@@ -117,6 +117,11 @@ try {
   await teacher.locator('[data-game="quiz"]').click();
   assert.deepEqual(await teacher.locator('#quizStartInput option').evaluateAll(opts => opts.map(o => o.value)), ['1', '2']);
   assert.equal(await teacher.locator('#quizStartInput').inputValue(), '1');
+  const dropdownContrast = await teacher.locator('#quizStartInput option').first().evaluate(option => {
+    const style = getComputedStyle(option);
+    return { color: style.color, backgroundColor: style.backgroundColor };
+  });
+  assert.deepEqual(dropdownContrast, { color: 'rgb(246, 247, 255)', backgroundColor: 'rgb(23, 27, 53)' });
   await teacher.locator('#quizSecondsInput').selectOption('5');
   assert.equal(await teacher.locator('#quizCoinsPerCorrectInput').isDisabled(), true);
   await teacher.locator('#quizCoinRewardToggle').check();
