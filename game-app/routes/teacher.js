@@ -6,6 +6,7 @@ const router = express.Router();
 const { requireTeacher } = require('../../math-app/middleware/auth');
 const sets = require('../repositories/questionSets.repo');
 const demoSet = require('../lib/demoSet');
+const { parseGrade, parseSubject } = require('../lib/questionSetMetadata');
 
 router.use(requireTeacher);
 
@@ -71,7 +72,7 @@ function parseQuestions(body) {
 // List sets (demo set is always present, DB sets only in postgres mode)
 router.get('/sets', async (req, res) => {
   try {
-    const demo = { id: demoSet.id, title: demoSet.title, questionCount: demoSet.questions.length, builtin: true };
+    const demo = { id: demoSet.id, title: demoSet.title, grade: null, subject: null, questionCount: demoSet.questions.length, builtin: true };
     if (!sets.pgAvailable()) {
       return res.json({ success: true, sets: [demo], dbAvailable: false });
     }
@@ -83,7 +84,7 @@ router.get('/sets', async (req, res) => {
 router.get('/sets/:setId', async (req, res) => {
   try {
     if (req.params.setId === demoSet.id) {
-      return res.json({ success: true, set: demoSet });
+      return res.json({ success: true, set: { ...demoSet, grade: null, subject: null } });
     }
     const set = await sets.getSetWithQuestions(req.params.setId);
     if (!set || set.createdBy !== teacherId(req)) {
@@ -97,8 +98,10 @@ router.post('/sets', async (req, res) => {
   try {
     const title = String(req.body?.title || '').trim();
     if (!title) return res.status(400).json({ success: false, message: '缺少題庫名稱。' });
+    const grade = parseGrade(req.body?.grade);
+    const subject = parseSubject(req.body?.subject);
     const questions = parseQuestions(req.body);
-    const setId = await sets.createSet({ teacherId: teacherId(req), title, questions });
+    const setId = await sets.createSet({ teacherId: teacherId(req), title, grade, subject, questions });
     res.status(201).json({ success: true, setId });
   } catch (e) { handle(res, e); }
 });
@@ -110,8 +113,10 @@ router.put('/sets/:setId', async (req, res) => {
     }
     const title = String(req.body?.title || '').trim();
     if (!title) return res.status(400).json({ success: false, message: '缺少題庫名稱。' });
+    const grade = parseGrade(req.body?.grade);
+    const subject = parseSubject(req.body?.subject);
     const questions = parseQuestions(req.body);
-    await sets.replaceSetQuestions({ setId: req.params.setId, teacherId: teacherId(req), title, questions });
+    await sets.replaceSetQuestions({ setId: req.params.setId, teacherId: teacherId(req), title, grade, subject, questions });
     res.json({ success: true });
   } catch (e) { handle(res, e); }
 });

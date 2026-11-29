@@ -57,9 +57,68 @@ async function resolveRole(){
   return role;
 }
 
+const GRADES=['P1','P2','P3','P4','P5','P6'];
+const SUBJECTS=['chinese','english','math','general-studies','humanities','science','putonghua','computer','visual-arts','music','pe'];
+
+function gradeLabel(grade){return grade||t('gh.general');}
+function subjectLabel(subject){return subject?t(`gh.subj.${subject}`):t('gh.general');}
+
+function populateBankMetadataSelects(){
+  const gradeOptions=GRADES.map(g=>`<option value="${g}">${escapeHtml(g)}</option>`).join('');
+  const subjectOptions=SUBJECTS.map(s=>`<option value="${s}">${escapeHtml(t(`gh.subj.${s}`))}</option>`).join('');
+  $('filterGrade').innerHTML=`<option value="all">${escapeHtml(t('gh.allGrades'))}</option><option value="general">${escapeHtml(t('gh.general'))}</option>${gradeOptions}`;
+  $('filterSubject').innerHTML=`<option value="all">${escapeHtml(t('gh.allSubjects'))}</option><option value="general">${escapeHtml(t('gh.general'))}</option>${subjectOptions}`;
+  $('editorSetGrade').innerHTML=`<option value="">${escapeHtml(t('gh.general'))}</option>${gradeOptions}`;
+  $('editorSetSubject').innerHTML=`<option value="">${escapeHtml(t('gh.general'))}</option>${subjectOptions}`;
+}
+
+function setTagBadges(set){
+  if(!set.grade&&!set.subject)return `<i class="set-tag is-general">${escapeHtml(t('gh.general'))}</i>`;
+  const gradeTag=set.grade?`<i class="set-tag">${escapeHtml(set.grade)}</i>`:`<i class="set-tag is-general">${escapeHtml(t('gh.generalGradeTag'))}</i>`;
+  const subjectTag=set.subject?`<i class="set-tag">${escapeHtml(subjectLabel(set.subject))}</i>`:`<i class="set-tag is-general">${escapeHtml(t('gh.generalSubjectTag'))}</i>`;
+  return gradeTag+subjectTag;
+}
+
+function matchesBankFilters(set){
+  const gradeFilter=$('filterGrade')?.value||'all';
+  const subjectFilter=$('filterSubject')?.value||'all';
+  const setGrade=set.grade||'general';
+  const setSubject=set.subject||'general';
+  return (gradeFilter==='all'||setGrade===gradeFilter)&&(subjectFilter==='all'||setSubject===subjectFilter);
+}
+
+function renderQuestionSets(preselectId=null){
+  const list=$('hubSetList');
+  const visible=questionSets.filter(matchesBankFilters);
+  if(selectedSet&&!visible.some(item=>String(item.id)===String(selectedSet.id))&&!preselectId)resetSelection();
+  if(!visible.length){
+    list.innerHTML=`<div class="bank-empty-filter"><span>${escapeHtml(t('gh.noMatchingBanks'))}</span><button id="clearBankFiltersBtn" class="clear-filters-button" type="button">${escapeHtml(t('gh.clearFilters'))}</button></div>`;
+    $('clearBankFiltersBtn').addEventListener('click',()=>{$('filterGrade').value='all';$('filterSubject').value='all';renderQuestionSets();});
+    return;
+  }
+  list.innerHTML=visible.map(set=>`<article class="hub-set-row" data-set-row="${escapeHtml(set.id)}"><button class="hub-set" type="button" data-select-set="${escapeHtml(set.id)}"><span class="set-orb">?</span><span><b>${escapeHtml(set.title)}</b><small class="set-meta"><span>${escapeHtml(t('gh.questionCount',{count:set.questionCount}))}${set.builtin?escapeHtml(t('gh.builtinSuffix')):''}</span><span class="set-tags">${setTagBadges(set)}</span></small></span><em>${escapeHtml(t(set.games.length===3?'gh.allGames':set.games.length===2?'gh.bothGames':'gh.climbOnly'))}</em></button>${set.builtin?'':`<div class="set-actions"><button type="button" data-edit-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.editNamed',{title:set.title}))}">${escapeHtml(t('gh.edit'))}</button><button class="danger" type="button" data-delete-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.deleteNamed',{title:set.title}))}">${escapeHtml(t('gh.delete'))}</button></div>`}</article>`).join('');
+  list.querySelectorAll('[data-select-set]').forEach(button=>button.addEventListener('click',()=>{
+    const set=questionSets.find(item=>String(item.id)===button.dataset.selectSet);if(set)selectSet(set,button);
+  }));
+  list.querySelectorAll('[data-edit-set]').forEach(button=>button.addEventListener('click',()=>openEditor(button.dataset.editSet)));
+  list.querySelectorAll('[data-delete-set]').forEach(button=>button.addEventListener('click',()=>deleteSet(button.dataset.deleteSet)));
+  const targetId=preselectId||selectedSet?.id;
+  if(targetId){
+    const button=[...list.querySelectorAll('[data-select-set]')].find(item=>item.dataset.selectSet===String(targetId));
+    const set=visible.find(item=>String(item.id)===String(targetId));
+    if(button&&set)selectSet(set,button);
+  }
+}
+
 async function init(){
   await resolveRole();$('roleBadge').textContent=t(role==='teacher'?'gh.roleTeacher':'gh.roleStudent');
-  if(role==='teacher'){show('teacherView');await loadQuestionSets();}
+  if(role==='teacher'){
+    show('teacherView');
+    populateBankMetadataSelects();
+    $('filterGrade').addEventListener('change',()=>renderQuestionSets());
+    $('filterSubject').addEventListener('change',()=>renderQuestionSets());
+    await loadQuestionSets();
+  }
   else{show('studentView');bindFilters();await loadRooms();roomsTimer=setInterval(loadRooms,3000);}
 }
 
@@ -69,18 +128,8 @@ async function loadQuestionSets(preselectId=null){
     const response=await fetch('/api/games/sets',{credentials:'include',headers:previewHeaders});
     const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||t('gh.setsFailed'));
     questionSets=data.sets;
-    list.innerHTML=questionSets.map(set=>`<article class="hub-set-row" data-set-row="${escapeHtml(set.id)}"><button class="hub-set" type="button" data-select-set="${escapeHtml(set.id)}"><span class="set-orb">?</span><span><b>${escapeHtml(set.title)}</b><small>${escapeHtml(t('gh.questionCount',{count:set.questionCount}))}${set.builtin?escapeHtml(t('gh.builtinSuffix')):''}</small></span><em>${escapeHtml(t(set.games.length===3?'gh.allGames':set.games.length===2?'gh.bothGames':'gh.climbOnly'))}</em></button>${set.builtin?'':`<div class="set-actions"><button type="button" data-edit-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.editNamed',{title:set.title}))}">${escapeHtml(t('gh.edit'))}</button><button class="danger" type="button" data-delete-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.deleteNamed',{title:set.title}))}">${escapeHtml(t('gh.delete'))}</button></div>`}</article>`).join('');
-    list.querySelectorAll('[data-select-set]').forEach(button=>button.addEventListener('click',()=>{
-      const set=questionSets.find(item=>String(item.id)===button.dataset.selectSet);if(set)selectSet(set,button);
-    }));
-    list.querySelectorAll('[data-edit-set]').forEach(button=>button.addEventListener('click',()=>openEditor(button.dataset.editSet)));
-    list.querySelectorAll('[data-delete-set]').forEach(button=>button.addEventListener('click',()=>deleteSet(button.dataset.deleteSet)));
+    renderQuestionSets(preselectId);
     $('bankAvailabilityNote').textContent=t(data.dbAvailable?'gh.banksSaved':'gh.banksNotSaved');
-    if(preselectId){
-      const button=[...list.querySelectorAll('[data-select-set]')].find(item=>item.dataset.selectSet===String(preselectId));
-      const set=questionSets.find(item=>String(item.id)===String(preselectId));
-      if(button&&set)selectSet(set,button);
-    }
   }catch(error){window.BuiLoading.recover(error,()=>loadQuestionSets(preselectId),list);}
 }
 
@@ -146,10 +195,31 @@ function questionBlock(question={}){
 }
 
 function renumberQuestions(){
-  [...$('editorQuestions').children].forEach((block,index)=>{block.querySelector('.question-number').textContent=t('gh.questionNo',{n:index+1});});
+  const list=$('editorQuestions');
+  list.querySelectorAll('.insert-question-row').forEach(node=>node.remove());
+  const blocks=[...list.querySelectorAll('.editor-question')];
+  blocks.forEach((block,index)=>{
+    block.querySelector('.question-number').textContent=t('gh.questionNo',{n:index+1});
+    const divider=document.createElement('div');
+    divider.className='insert-question-row';
+    divider.innerHTML=`<button type="button" class="insert-question-button">${escapeHtml(t('gh.insertQuestion'))}</button>`;
+    divider.querySelector('button').addEventListener('click',()=>{
+      const created=insertQuestion({},block);
+      created.querySelector('.q-question')?.focus();
+    });
+    list.insertBefore(divider,block);
+  });
 }
 
-function addQuestion(question){$('editorQuestions').appendChild(questionBlock(question));renumberQuestions();}
+function insertQuestion(question={},beforeBlock=null,{renumber=true}={}){
+  const block=questionBlock(question);
+  if(beforeBlock)$('editorQuestions').insertBefore(block,beforeBlock);
+  else $('editorQuestions').appendChild(block);
+  if(renumber)renumberQuestions();
+  return block;
+}
+
+function addQuestion(question,options){return insertQuestion(question,null,options);}
 
 function closeEditor(){
   importSequence++;$('excelImportBtn').disabled=false;$('saveSetBtn').disabled=false;
@@ -163,9 +233,17 @@ async function openEditor(setId=null){
     if(editingSetId){
       const response=await fetch(`/api/game/teacher/sets/${encodeURIComponent(editingSetId)}`,{credentials:'include'});
       const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||t('gh.editorLoadFailed'));
-      $('editorSetTitle').value=data.set.title;data.set.questions.forEach(addQuestion);
+      $('editorSetTitle').value=data.set.title;
+      $('editorSetGrade').value=data.set.grade||'';
+      $('editorSetSubject').value=data.set.subject||'';
+      data.set.questions.forEach(question=>addQuestion(question,{renumber:false}));
+      renumberQuestions();
     }else{
-      $('editorSetTitle').value='';for(let index=0;index<3;index++)addQuestion();
+      $('editorSetTitle').value='';
+      $('editorSetGrade').value='';
+      $('editorSetSubject').value='';
+      for(let index=0;index<3;index++)addQuestion(undefined,{renumber:false});
+      renumberQuestions();
     }
     $('questionBankModal').hidden=false;document.body.classList.add('modal-open');setTimeout(()=>$('editorSetTitle').focus(),0);
   }catch(error){window.BuiLoading.recover(error,()=>openEditor(setId),$('teacherHubError'));editingSetId=null;}
@@ -219,7 +297,7 @@ async function importExcelQuestions(event){
       questions.push({question,choices,correctIndex:correctAnswer.charCodeAt(0)-65,image:imageByRow.get(rowNumber)||null});
     }
     if(!questions.length)throw new Error(t('gh.excelEmpty'));
-    $('editorQuestions').innerHTML='';questions.forEach(addQuestion);
+    $('editorQuestions').innerHTML='';questions.forEach(question=>addQuestion(question,{renumber:false}));renumberQuestions();
     if(!$('editorSetTitle').value.trim())$('editorSetTitle').value=file.name.replace(/\.xlsx$/i,'').slice(0,60);
     $('excelImportStatus').textContent=t('gh.excelImported',{count:questions.length});
   }catch(error){
@@ -252,7 +330,7 @@ async function downloadExcelTemplate(){
 }
 
 async function saveSet(){
-  const title=$('editorSetTitle').value.trim(),blocks=[...$('editorQuestions').children];$('editorError').textContent='';
+  const title=$('editorSetTitle').value.trim(),grade=$('editorSetGrade').value||null,subject=$('editorSetSubject').value||null,blocks=[...$('editorQuestions').querySelectorAll('.editor-question')];$('editorError').textContent='';
   try{
     if(!title)throw new Error(t('gh.needTitle'));if(!blocks.length)throw new Error(t('gh.needOne'));
     const questions=blocks.map((block,index)=>{
@@ -260,18 +338,18 @@ async function saveSet(){
       if(!question)throw new Error(t('gh.needQuestion',{n:index+1}));if(choices.some(choice=>!choice))throw new Error(t('gh.needChoices',{n:index+1}));if(!checked)throw new Error(t('gh.needAnswer',{n:index+1}));
       return{question,choices,correctIndex:Number(checked.value),image:block.dataset.image||null};
     });
-    const setBeingEdited=editingSetId;const response=await fetch(setBeingEdited?`/api/game/teacher/sets/${encodeURIComponent(setBeingEdited)}`:'/api/game/teacher/sets',{method:setBeingEdited?'PUT':'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({title,questions})});
+    const setBeingEdited=editingSetId;const response=await fetch(setBeingEdited?`/api/game/teacher/sets/${encodeURIComponent(setBeingEdited)}`:'/api/game/teacher/sets',{method:setBeingEdited?'PUT':'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({title,grade,subject,questions})});
     const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||t('gh.saveFailed'));
+    if($('filterGrade').value!=='all'&&$('filterGrade').value!==(grade||'general'))$('filterGrade').value='all';
+    if($('filterSubject').value!=='all'&&$('filterSubject').value!==(subject||'general'))$('filterSubject').value='all';
     closeEditor();await loadQuestionSets(data.setId||setBeingEdited);
   }catch(error){$('editorError').textContent=error.message||t('gh.saveFailed');}
 }
 
 $('newSetBtn').addEventListener('click',()=>openEditor());
 $('closeEditorBtn').addEventListener('click',closeEditor);$('cancelEditorBtn').addEventListener('click',closeEditor);
-$('questionBankModal').addEventListener('click',event=>{if(event.target===$('questionBankModal'))closeEditor();});
-$('addQuestionBtn').addEventListener('click',()=>addQuestion());$('excelImportBtn').addEventListener('click',()=>$('excelImportInput').click());
+$('addQuestionBtn').addEventListener('click',()=>{const created=addQuestion();created.querySelector('.q-question')?.focus();});$('excelImportBtn').addEventListener('click',()=>$('excelImportInput').click());
 $('excelImportInput').addEventListener('change',importExcelQuestions);$('excelTemplateBtn').addEventListener('click',downloadExcelTemplate);$('saveSetBtn').addEventListener('click',saveSet);
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('questionBankModal').hidden)closeEditor();});
 
 document.querySelectorAll('[data-game]').forEach(button=>button.addEventListener('click',()=>{
   if(button.disabled||!selectedSet)return;selectedGame=button.dataset.game;

@@ -30,10 +30,30 @@ async function ensureQuestionImages(pool) {
   await imageSchemaPromise;
 }
 
+let setMetadataSchemaPromise;
+async function ensureSetMetadata(pool) {
+  if (!setMetadataSchemaPromise) setMetadataSchemaPromise = (async () => {
+    const { rows } = await pool.query(`
+      SELECT column_name
+        FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'game_question_sets'
+         AND column_name IN ('grade', 'subject')`);
+    const existing = new Set(rows.map(r => r.column_name));
+    if (!existing.has('grade') || !existing.has('subject')) {
+      await pool.query(`
+        ALTER TABLE public.game_question_sets
+          ADD COLUMN IF NOT EXISTS grade text,
+          ADD COLUMN IF NOT EXISTS subject text`);
+    }
+  })().catch(error => { setMetadataSchemaPromise = null; throw error; });
+  await setMetadataSchemaPromise;
+}
+
 async function listSets(teacherId) {
   const pool = requirePg();
+  await ensureSetMetadata(pool);
   const { rows } = await pool.query(`
-    SELECT s.id, s.title, s.created_at, COUNT(q.id)::int AS question_count
+    SELECT s.id, s.title, s.grade, s.subject, s.created_at, COUNT(q.id)::int AS question_count
       FROM game_question_sets s
       LEFT JOIN game_questions q ON q.set_id = s.id
      WHERE s.created_by = $1
@@ -42,6 +62,8 @@ async function listSets(teacherId) {
   return rows.map(r => ({
     id: r.id,
     title: r.title,
+    grade: r.grade || null,
+    subject: r.subject || null,
     createdAt: r.created_at,
     questionCount: r.question_count,
   }));
@@ -49,8 +71,9 @@ async function listSets(teacherId) {
 
 async function getSetWithQuestions(setId, { includeImages = true } = {}) {
   const pool = requirePg();
+  if (includeImages) await ensureSetMetadata(pool);
   const { rows: sets } = await pool.query(
-    'SELECT id, title, created_by FROM game_question_sets WHERE id = $1', [setId]);
+    `SELECT id, title, created_by${includeImages ? ', grade, subject' : ''} FROM game_question_sets WHERE id = $1`, [setId]);
   if (!sets[0]) return null;
   if (includeImages) await ensureQuestionImages(pool);
   const { rows } = await pool.query(`
@@ -61,20 +84,23 @@ async function getSetWithQuestions(setId, { includeImages = true } = {}) {
   return {
     id: sets[0].id,
     title: sets[0].title,
+    grade: sets[0].grade || null,
+    subject: sets[0].subject || null,
     createdBy: sets[0].created_by,
     questions: rows.map(mapQuestion),
   };
 }
 
-async function createSet({ teacherId, title, questions }) {
+async function createSet({ teacherId, title, grade = null, subject = null, questions }) {
   const pool = requirePg();
+  await ensureSetMetadata(pool);
   if (questions.length) await ensureQuestionImages(pool);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(`
-      INSERT INTO game_question_sets (title, created_by)
-      VALUES ($1, $2) RETURNING id`, [title, teacherId]);
+      INSERT INTO game_question_sets (title, created_by, grade, subject)
+      VALUES ($1, $2, $3, $4) RETURNING id`, [title, teacherId, grade || null, subject || null]);
     const setId = rows[0].id;
     if (questions.length) {
       await client.query(
@@ -101,15 +127,16 @@ async function createSet({ teacherId, title, questions }) {
   }
 }
 
-async function replaceSetQuestions({ setId, teacherId, title, questions }) {
+async function replaceSetQuestions({ setId, teacherId, title, grade = null, subject = null, questions }) {
   const pool = requirePg();
+  await ensureSetMetadata(pool);
   if (questions.length) await ensureQuestionImages(pool);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rowCount } = await client.query(`
-      UPDATE game_question_sets SET title = $1
-       WHERE id = $2 AND created_by = $3`, [title, setId, teacherId]);
+      UPDATE game_question_sets SET title = $1, grade = $4, subject = $5
+       WHERE id = $2 AND created_by = $3`, [title, setId, teacherId, grade || null, subject || null]);
     if (!rowCount) {
       const err = new Error('題庫不存在或無權限。');
       err.statusCode = 404;

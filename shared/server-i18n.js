@@ -145,6 +145,8 @@ const EXACT = new Map(Object.entries({
   // --- Quiz games / question banks --------------------------------------
   '只有老師可以選擇課堂題庫。': 'Only teachers can choose the class question bank.',
   '缺少題庫名稱。': 'The question bank needs a name.',
+  '年級選項無效。': 'Invalid grade.',
+  '科目選項無效。': 'Invalid subject.',
   '至少需要一條題目。': 'At least one question is needed.',
   '題庫不存在。': 'That question bank does not exist.',
   '題庫不存在或沒有題目。': 'That question bank does not exist, or has no questions.',

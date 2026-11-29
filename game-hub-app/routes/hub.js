@@ -22,6 +22,8 @@ function publicBuiltin(set) {
   return {
     id: set.id,
     title: set.title,
+    grade: null,
+    subject: null,
     questionCount: set.questions.length,
     builtin: true,
     games: ['climb', 'tower-defense', 'quiz'],

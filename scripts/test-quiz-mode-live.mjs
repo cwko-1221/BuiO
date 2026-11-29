@@ -243,6 +243,7 @@ try {
   assert.equal(await students[2].locator('.coin-feedback').count(), 0, 'wrong answers do not earn coin rewards');
   for (const student of students.slice(0, 2)) {
     await student.waitForSelector('.coin-feedback');
+    await student.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
     assert.equal(await student.locator('#questionText').isVisible(), true);
     assert.equal(await student.locator('#questionImage').isVisible(), true);
     assert.deepEqual(await student.locator('#answerPad .choice-text').allTextContents(), set.questions[0].choices);
