@@ -29,6 +29,8 @@ BuiI18n.register({
   'qm.secondsValue': { 'zh-HK': '{n} 秒', 'en-US': '{n} seconds' },
   'qm.limit': { 'zh-HK': '題數', 'en-US': 'Questions' },
   'qm.all': { 'zh-HK': '全部題目', 'en-US': 'All questions' },
+  'qm.startFrom': { 'zh-HK': '開始題目', 'en-US': 'Start from' },
+  'qm.startFromOption': { 'zh-HK': '從第 {n} 題開始', 'en-US': 'Question {n}' },
   'qm.create': { 'zh-HK': '建立課堂', 'en-US': 'Create class' },
   'qm.join': { 'zh-HK': '加入課堂', 'en-US': 'Join class' },
   'qm.code': { 'zh-HK': '房間號碼', 'en-US': 'Game PIN' },

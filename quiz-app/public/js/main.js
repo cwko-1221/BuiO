@@ -281,8 +281,12 @@ function render() {
   presentation.capturePositions();
   $('main').classList.toggle('player-main', !host);
   if (host) renderHost(); else renderStudent();
-  if (host && state.phase === 'lobby' && state.coinRewards?.enabled) {
-    document.querySelector('.lobby-facts').insertAdjacentHTML('beforeend', `<span>${text('qm.coinSetting', { n: state.coinRewards.perCorrect })}${state.coinRewards.preview ? ` · ${text('qm.coinPreviewNote')}` : ''}</span>`);
+  if (host && state.phase === 'lobby') {
+    const facts = document.querySelector('.lobby-facts');
+    if (state.startFrom > 1) facts.insertAdjacentHTML('beforeend', `<span>${text('qm.startFromOption', { n: state.startFrom })}</span>`);
+    if (state.coinRewards?.enabled) {
+      facts.insertAdjacentHTML('beforeend', `<span>${text('qm.coinSetting', { n: state.coinRewards.perCorrect })}${state.coinRewards.preview ? ` · ${text('qm.coinPreviewNote')}` : ''}</span>`);
+    }
   }
   if (!host && state.phase === 'results') {
     const feedback = coinFeedback();
@@ -318,11 +322,18 @@ async function setupHost() {
   const data = await response.json();
   if (!response.ok || !data.success) throw new Error(data.message || t('qm.failed'));
   const sets = data.sets.filter(set => set.games.includes('quiz'));
-  $('main').innerHTML = `<section class="setup"><h1>${text('qm.title')}</h1><form id="setupForm"><label class="field">${text('qm.bank')}<select id="bankSelect">${sets.map(set => `<option value="${escapeHtml(set.id)}">${escapeHtml(set.title)} (${set.questionCount})</option>`).join('')}</select></label><div class="setup-row"><label class="field">${text('qm.seconds')}<select id="secondsSelect">${[5, 10, 15, 20, 30, 45, 60, 90, 120].map(n => `<option value="${n}" ${n === 20 ? 'selected' : ''}>${text('qm.secondsValue', { n })}</option>`).join('')}</select></label><label class="field">${text('qm.limit')}<select id="limitSelect"><option value="0">${text('qm.all')}</option>${[5, 10, 20].map(n => `<option value="${n}">${text('qm.questionCount', { n })}</option>`).join('')}</select></label></div><button id="createBtn" class="primary" type="submit">${text('qm.create')}</button></form></section>`;
+  $('main').innerHTML = `<section class="setup"><h1>${text('qm.title')}</h1><form id="setupForm"><label class="field">${text('qm.bank')}<select id="bankSelect">${sets.map(set => `<option value="${escapeHtml(set.id)}">${escapeHtml(set.title)} (${set.questionCount})</option>`).join('')}</select></label><div class="setup-row"><label class="field">${text('qm.seconds')}<select id="secondsSelect">${[5, 10, 15, 20, 30, 45, 60, 90, 120].map(n => `<option value="${n}" ${n === 20 ? 'selected' : ''}>${text('qm.secondsValue', { n })}</option>`).join('')}</select></label><label class="field">${text('qm.limit')}<select id="limitSelect"><option value="0">${text('qm.all')}</option>${[5, 10, 20].map(n => `<option value="${n}">${text('qm.questionCount', { n })}</option>`).join('')}</select></label></div><label class="field">${text('qm.startFrom')}<select id="startSelect"></select></label><button id="createBtn" class="primary" type="submit">${text('qm.create')}</button></form></section>`;
+  const updateStartOptions = () => {
+    const selected = sets.find(set => String(set.id) === $('bankSelect').value);
+    const count = Math.max(1, Number(selected?.questionCount) || 1);
+    $('startSelect').innerHTML = Array.from({ length: count }, (_, index) => `<option value="${index + 1}">${text('qm.startFromOption', { n: index + 1 })}</option>`).join('');
+  };
+  updateStartOptions();
+  $('bankSelect').addEventListener('change', updateStartOptions);
   $('setupForm').onsubmit = async event => {
     event.preventDefault(); $('createBtn').disabled = true;
     try { await create({ setId: $('bankSelect').value, seconds: $('secondsSelect').value, limit: $('limitSelect').value,
-      coinRewardEnabled: $('coinRewardToggle').checked, coinsPerCorrect: Number($('coinsPerCorrectInput').value) }); }
+      startFrom: $('startSelect').value, coinRewardEnabled: $('coinRewardToggle').checked, coinsPerCorrect: Number($('coinsPerCorrectInput').value) }); }
     catch (e) { error(e.message); if ($('createBtn')) $('createBtn').disabled = false; }
   };
   $('createBtn').insertAdjacentHTML('beforebegin', `<div class="setup-row"><label class="coin-toggle"><span><b>${text('qm.coinReward')}</b><small>${text('qm.coinRule')}</small></span><input id="coinRewardToggle" type="checkbox"></label><label class="field">${text('qm.coinsPerCorrect')}<input id="coinsPerCorrectInput" type="number" min="1" max="1000" step="1" value="10" disabled></label></div>`);
@@ -390,7 +401,7 @@ socket.on('connect', async () => {
     }
     if (host) {
       if (params.get('autocreate') === '1') await create({ setId: params.get('setId') || 'demo', seconds: params.get('seconds'), limit: params.get('limit'),
-        coinRewardEnabled: params.get('coinReward') === '1', coinsPerCorrect: Number(params.get('coinsPerCorrect') || 10) });
+        startFrom: params.get('startFrom'), coinRewardEnabled: params.get('coinReward') === '1', coinsPerCorrect: Number(params.get('coinsPerCorrect') || 10) });
       else await setupHost();
     } else setupStudent();
   } catch (e) { error(e.message); if (host) await setupHost().catch(failure => error(failure.message)); }

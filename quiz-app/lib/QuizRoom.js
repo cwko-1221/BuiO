@@ -11,13 +11,24 @@ function pointsForAnswer(correct, elapsedMs, durationMs) {
 function fail(message) { throw new Error(message); }
 
 class QuizRoom {
-  constructor({ code, set, hostName, seconds = 20, limit = 0, coinRewardEnabled = false, coinsPerCorrect = 10, now = Date.now() }) {
+  constructor({ code, set, hostName, seconds = 20, limit = 0, startFrom = 1, coinRewardEnabled = false, coinsPerCorrect = 10, now = Date.now() }) {
     if (typeof coinRewardEnabled !== 'boolean') fail('金幣獎勵設定無效。');
     if (coinRewardEnabled && (!Number.isInteger(coinsPerCorrect) || coinsPerCorrect < 1 || coinsPerCorrect > 1000)) fail('每題金幣必須是 1 至 1000 的整數。');
+    const rawStart = typeof startFrom === 'string' ? startFrom.trim() : startFrom;
+    const start = rawStart === undefined || rawStart === null || rawStart === ''
+      ? 1
+      : (typeof rawStart === 'number' || (typeof rawStart === 'string' && /^\d+$/.test(rawStart)))
+        ? Number(rawStart)
+        : NaN;
+    if (set.questions.length && (!Number.isInteger(start) || start < 1 || start > set.questions.length)) {
+      fail(`開始題目必須是 1 至 ${set.questions.length} 的整數。`);
+    }
     this.code = code;
     this.hostName = hostName;
     this.setTitle = set.title;
-    this.questions = set.questions.slice(0, limit || set.questions.length);
+    this.startFrom = set.questions.length ? start : 1;
+    const startIndex = this.startFrom - 1;
+    this.questions = set.questions.slice(startIndex, limit ? startIndex + limit : set.questions.length);
     this.durationMs = Math.min(120, Math.max(5, Math.round(Number(seconds) || 20))) * 1000;
     this.phase = 'lobby';
     this.index = -1;
@@ -100,7 +111,7 @@ class QuizRoom {
 
   common(now = Date.now()) {
     return { code: this.code, hostName: this.hostName, setTitle: this.setTitle, phase: this.phase,
-      questionIndex: this.index, questionCount: this.questions.length, roundId: this.roundId,
+      startFrom: this.startFrom, questionIndex: this.index, questionCount: this.questions.length, roundId: this.roundId,
       opensAt: this.opensAt || null, closesAt: this.closesAt || null, serverNow: now,
       answered: this.answers.size, total: this.participants.size, hostConnected: this.hostConnected,
       coinRewards: { ...this.coinRewards, preview: this.rewardPreview } };

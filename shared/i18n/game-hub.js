@@ -28,6 +28,8 @@ BuiI18n.register({
   'gh.quizTime':       { 'zh-HK': '每題作答時間', 'en-US': 'Time per question' },
   'gh.quizCount':      { 'zh-HK': '題數', 'en-US': 'Question count' },
   'gh.quizAll':        { 'zh-HK': '全部題目', 'en-US': 'All questions' },
+  'gh.quizStartFrom':  { 'zh-HK': '開始題目', 'en-US': 'Start from' },
+  'gh.quizStartOption': { 'zh-HK': '從第 {n} 題開始', 'en-US': 'Question {n}' },
   'gh.quizSettingsLead': { 'zh-HK': '設定問答課堂', 'en-US': 'Set up the live quiz' },
   'gh.allGames':       { 'zh-HK': '三款遊戲', 'en-US': 'All three games' },
   'gh.climbName':      { 'zh-HK': '唔好望落嚟', 'en-US': 'Don’t Look Down' },

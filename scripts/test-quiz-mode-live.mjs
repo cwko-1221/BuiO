@@ -108,8 +108,15 @@ const audioLevel = () => teacher.evaluate(async () => {
 });
 try {
   await teacher.goto(`${base}/games/preview?role=teacher`);
+  await teacher.locator('[data-select-set="demo"]').click();
+  await teacher.locator('[data-game="quiz"]').click();
+  assert.deepEqual(await teacher.locator('#quizStartInput option').evaluateAll(opts => opts.map(o => o.value)),
+    Array.from({ length: 20 }, (_, i) => String(i + 1)));
+  await teacher.locator('#quizStartInput').selectOption('5');
   await teacher.locator('[data-select-set="quiz-fixture"]').click();
   await teacher.locator('[data-game="quiz"]').click();
+  assert.deepEqual(await teacher.locator('#quizStartInput option').evaluateAll(opts => opts.map(o => o.value)), ['1', '2']);
+  assert.equal(await teacher.locator('#quizStartInput').inputValue(), '1');
   await teacher.locator('#quizSecondsInput').selectOption('5');
   assert.equal(await teacher.locator('#quizCoinsPerCorrectInput').isDisabled(), true);
   await teacher.locator('#quizCoinRewardToggle').check();
@@ -413,7 +420,10 @@ try {
   allowPayments = true;
   await teacher.goto(`${base}/quiz-mode/host`);
   await teacher.waitForSelector('#coinRewardToggle');
+  assert.deepEqual(await teacher.locator('#startSelect option').evaluateAll(opts => opts.map(o => o.value)),
+    Array.from({ length: 20 }, (_, i) => String(i + 1)));
   await teacher.locator('#bankSelect').selectOption('quiz-fixture');
+  assert.deepEqual(await teacher.locator('#startSelect option').evaluateAll(opts => opts.map(o => o.value)), ['1', '2']);
   await teacher.locator('#coinRewardToggle').check();
   await teacher.locator('#coinsPerCorrectInput').fill('8');
   await teacher.locator('#createBtn').click();
@@ -437,6 +447,24 @@ try {
   assert.equal(payments, 2);
   await teacher.locator('#endBtn').click();
   await teacher.waitForSelector('#closeBtn'); await teacher.locator('#closeBtn').click();
+  await teacher.goto(`${base}/games/preview?role=teacher`);
+  await teacher.locator('[data-select-set="quiz-fixture"]').click();
+  await teacher.locator('[data-game="quiz"]').click();
+  await teacher.locator('#quizStartInput').selectOption('2');
+  await teacher.locator('#createGameBtn').click();
+  await teacher.waitForURL(/\/quiz-mode\/host\/preview/);
+  await teacher.waitForSelector('#nextBtn:disabled');
+  assert.match(await teacher.locator('.lobby-facts').textContent(), /1 題/);
+  assert.match(await teacher.locator('.lobby-facts').textContent(), /從第 2 題開始/);
+  const startFromCode = (await teacher.locator('#pinValue').textContent()).trim();
+  await students[0].goto(`${base}/quiz-mode/preview?room=${startFromCode}&autojoin=1&name=Resume`);
+  await teacher.locator('#nextBtn:enabled').click();
+  await teacher.waitForSelector('#questionIntro', { state: 'hidden' });
+  assert.equal(await teacher.locator('#questionText').textContent(), set.questions[1].question);
+  assert.equal(await students[0].locator('#questionText').textContent(), set.questions[1].question);
+  assert.match(await teacher.locator('.round-meta').textContent(), /1 \/ 1/);
+  await teacher.locator('#endBtn').click();
+  await teacher.waitForSelector('#closeBtn'); await teacher.locator('#closeBtn').click();
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ code, checks: ['hub integration', 'projected image and choices', 'three student screens', 'touch answers',
     'real-time counts', 'teacher and student reconnects', 'all-answered reveal', 'bar voter details', 'speed points', 'timeout and non-answers',
@@ -446,7 +474,7 @@ try {
     'custom trophy assets', 'responsive answer targets', 'lobby artwork', 'bounded spark effects',
     'fullscreen pre-question countdown', 'preserved answer duration', 'intro reconnect handling', 'intro cancellation',
     'coin settings and preview isolation', 'large bilingual question images at 100% zoom',
-    'student question text, image and choices across viewports'], audio: music, firstScores, output }, null, 2));
+    'student question text, image and choices across viewports', 'start from chosen question'], audio: music, firstScores, output }, null, 2));
 } catch (failure) {
   console.error(JSON.stringify({ errors, teacher: await teacher.locator('body').innerText(),
     students: await Promise.all(students.map(page => page.locator('body').innerText())) }, null, 2));

@@ -16,6 +16,16 @@ for (const coinsPerCorrect of [0, -1, 1.5, 1001, Infinity, '10']) {
 assert.throws(() => new QuizRoom({ code: 'bad', set, coinRewardEnabled: 'true' }), /設定無效/);
 const rewarded = new QuizRoom({ code: 'coins', set, coinRewardEnabled: true, coinsPerCorrect: 25 });
 assert.deepEqual(rewarded.coinRewards, { enabled: true, perCorrect: 25 });
+for (const startFrom of [0, -1, 1.5, 3, '2a', true]) {
+  assert.throws(() => new QuizRoom({ code: 'bad-start', set, startFrom }), /開始題目/);
+}
+const sliced = new QuizRoom({ code: 'sliced', set, startFrom: '2' });
+assert.equal(sliced.startFrom, 2);
+assert.equal(sliced.hostView(0).startFrom, 2);
+assert.deepEqual(sliced.questions.map(q => q.question), ['Next question']);
+const fourSet = { title: 'Four', questions: [1, 2, 3, 4].map(n => ({ question: `Q${n}`, choices: ['A', 'B', 'C', 'D'], correctIndex: 0 })) };
+const windowed = new QuizRoom({ code: 'win', set: fourSet, startFrom: 2, limit: 2 });
+assert.deepEqual(windowed.questions.map(q => q.question), ['Q2', 'Q3']);
 const room = new QuizRoom({ code: '123456', set, hostName: 'Teacher', seconds: 20, now: 0 });
 assert.throws(() => room.startQuestion(0), /未有學生/);
 room.join('fast', 'Fast', 0); room.join('slow', 'Slow', 1); room.join('wrong', 'Wrong', 2); room.join('absent', 'Absent', 3);

@@ -118,7 +118,7 @@ module.exports = function registerQuiz(io, app) {
       });
     }
 
-    handle('host:create', async ({ setId = 'demo', hostName, seconds, limit, coinRewardEnabled, coinsPerCorrect }) => {
+    handle('host:create', async ({ setId = 'demo', hostName, seconds, limit, startFrom, coinRewardEnabled, coinsPerCorrect }) => {
       if (!teacher(socket)) throw new Error('只有老師可以建立課堂。');
       if (socket.data.creating) throw new Error('正在建立課堂，請稍候。');
       if (socket.data.code && rooms.has(socket.data.code)) throw new Error('請先關閉目前的房間。');
@@ -135,7 +135,7 @@ module.exports = function registerQuiz(io, app) {
         do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (rooms.has(code));
         const questionLimit = Math.min(200, Math.max(0, Math.round(Number(limit) || 0)));
         const room = new QuizRoom({ code, set, hostName: String(hostName || '老師').trim().slice(0, 30), seconds, limit: questionLimit,
-          coinRewardEnabled, coinsPerCorrect });
+          startFrom, coinRewardEnabled, coinsPerCorrect });
         room.hostToken = randomBytes(24).toString('hex');
         room.owner = session(socket)?.studentId || null;
         room.rewardPreview = isPreview(socket);

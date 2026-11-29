@@ -84,6 +84,14 @@ async function loadQuestionSets(preselectId=null){
   }catch(error){window.BuiLoading.recover(error,()=>loadQuestionSets(preselectId),list);}
 }
 
+function populateQuizStartOptions(questionCount){
+  const select=$('quizStartInput');
+  if(!select)return;
+  const count=Math.max(1,Number(questionCount)||1);
+  select.innerHTML=Array.from({length:count},(_,index)=>`<option value="${index+1}">${escapeHtml(t('gh.quizStartOption',{n:index+1}))}</option>`).join('');
+  select.value='1';
+}
+
 function selectSet(set,button){
   selectedSet=set;selectedGame=null;
   document.querySelectorAll('[data-select-set]').forEach(item=>item.classList.toggle('selected',item===button));
@@ -91,6 +99,7 @@ function selectSet(set,button){
   document.querySelectorAll('[data-game]').forEach(item=>{item.classList.remove('selected');item.disabled=!set.games.includes(item.dataset.game);});
   $('compatibilityNote').textContent=t(set.games.includes('tower-defense')?'gh.compatBoth':'gh.compatClimb');
   $('climbSettings').hidden=true;$('towerSettings').hidden=true;$('quizSettings').hidden=true;$('createGameBtn').disabled=true;
+  populateQuizStartOptions(set.questionCount);
 }
 
 function resetSelection(){
@@ -293,7 +302,7 @@ $('createGameBtn').addEventListener('click',()=>{
   }else if(selectedGame==='quiz'){
     const reward=$('quizCoinRewardToggle').checked,amount=Number($('quizCoinsPerCorrectInput').value);
     if(reward&&(!Number.isInteger(amount)||amount<1||amount>1000)){$('teacherHubError').textContent=t('gh.quizCoinRange');return;}
-    params.set('seconds',$('quizSecondsInput').value);params.set('limit',$('quizLimitInput').value);
+    params.set('seconds',$('quizSecondsInput').value);params.set('limit',$('quizLimitInput').value);params.set('startFrom',$('quizStartInput').value||'1');
     params.set('coinReward',reward?'1':'0');if(reward)params.set('coinsPerCorrect',String(amount));
     location.href=preview?`/quiz-mode/host/preview?${params}`:`/quiz-mode/host?${params}`;
   }else location.href=preview?`/tower-defense/teacher/preview?${params}`:`/tower-defense/teacher?${params}`;
