@@ -36,7 +36,7 @@ export async function loadTrialModels(progress?:LoadProgress):Promise<TrialModel
     const object=new T.Group();
     object.name='moonbay-trial-'+id;object.add(scene);
     object.scale.setScalar(scale);
-    object.rotateY(placement.yaw);
+    object.rotation.set(0,placement.yaw,0);
     object.traverse(child=>{
       if(typeof child.userData?.walkGroundSpeed==='number' && child.userData.walkGroundSpeed>0){
         rawWalkSpeed=child.userData.walkGroundSpeed;
@@ -44,7 +44,15 @@ export async function loadTrialModels(progress?:LoadProgress):Promise<TrialModel
       if(child instanceof T.Mesh){
         child.castShadow=true;
         child.receiveShadow=true;
-        if(child instanceof T.SkinnedMesh)child.frustumCulled=false;
+        if(child instanceof T.SkinnedMesh){
+          child.computeBoundingSphere();
+          if(child.boundingSphere){
+            child.boundingSphere.radius=Math.max(child.boundingSphere.radius+0.45,1.25);
+            child.frustumCulled=true;
+          }else{
+            child.frustumCulled=false;
+          }
+        }
       }
     });
     const walkGroundSpeed=rawWalkSpeed?rawWalkSpeed*scale:undefined;

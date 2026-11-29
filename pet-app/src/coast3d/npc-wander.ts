@@ -34,6 +34,7 @@ export interface WanderAgent {
   walkAction?: T.AnimationAction;
   activeClip: 'idle' | 'walk';
   walkBaseSpeed: number;
+  mixerAcc: number;
 }
 
 export interface NpcWanderSystem {
@@ -242,6 +243,7 @@ export function createNpcWanderSystem(
       walkAction,
       activeClip: 'idle',
       walkBaseSpeed: walkGroundSpeed ?? 0.34,
+      mixerAcc: 0,
     });
   }
 
@@ -356,13 +358,16 @@ export function createNpcWanderSystem(
             const desiredYaw = Math.atan2(dx, dz);
             a.targetYaw = desiredYaw;
             const yawDiff = Math.abs(wrapAngle(desiredYaw - a.yaw));
-            // Turn in place briefly if facing sharply away, then stroll smoothly.
-            const moveFactor = yawDiff > 1.1 ? 0.25 : 1;
+            // Turn cleanly in place before stepping forward so NPCs never slide sideways/backward on U-turns.
+            const moveFactor = yawDiff > 0.75 ? 0 : yawDiff > 0.35 ? 0.5 : 1;
             const stepDist = Math.min(remain, a.speed * moveFactor * dt);
             const nx = a.x + (dx / remain) * stepDist;
             const nz = a.z + (dz / remain) * stepDist;
             const playerClear = Math.hypot(nx - player.x, nz - player.z) > a.radius + 0.72;
-            if (playerClear && isWalkablePoint(nx, nz, a, staticObstacles, agents, 0.16)) {
+            if (moveFactor === 0) {
+              moving = false;
+              actualSpeed = 0;
+            } else if (playerClear && isWalkablePoint(nx, nz, a, staticObstacles, agents, 0.16)) {
               a.x = nx;
               a.z = nz;
               const targetY = surfaceY(nx, nz, a.deckOnly);
@@ -376,14 +381,23 @@ export function createNpcWanderSystem(
           }
         }
 
-        a.yaw = lerpAngle(a.yaw, a.targetYaw, 1 - Math.exp(-dt * (moving ? 6.5 : 4.2)));
+        a.yaw = lerpAngle(a.yaw, a.targetYaw, 1 - Math.exp(-dt * (moving ? 6.5 : 5.5)));
         a.object.position.set(a.x, a.y, a.z);
-        a.object.rotation.y = a.yaw;
+        a.object.rotation.set(0, a.yaw, 0);
         syncCollider?.(a.id, a.x, a.y, a.z);
 
         if (a.mixer) {
           switchClip(a, moving, actualSpeed);
-          a.mixer.update(dt);
+          if (distPlayer > 48) {
+            a.mixerAcc += dt;
+            if (a.mixerAcc >= 0.066) {
+              a.mixer.update(a.mixerAcc);
+              a.mixerAcc = 0;
+            }
+          } else {
+            a.mixer.update(dt + a.mixerAcc);
+            a.mixerAcc = 0;
+          }
         } else {
           // Expressive cozy figurine waddle-hop when walking; soft breathing when idle.
           const invScale = a.object.scale.x > 0.001 ? 1 / a.object.scale.x : 1;

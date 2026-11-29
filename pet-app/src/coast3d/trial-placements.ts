@@ -31,6 +31,16 @@ export const TRIAL_MODELS = {
   'bear-explorer': {source:'npc_done/bear explorer 3d model.glb',area:'square',x:126.3,z:105.5,yaw:-.60,metres:1.4,collider:'round',wander:{radius:5.6,speed:.66,pause:[2.4,4.8]}},
   'garden-deer': {source:'npc_done/cute deer 3d model.glb',area:'garden',x:40.8,z:89.6,yaw:.52,metres:1.23,collider:'round',wander:{radius:4.2,speed:.68,pause:[2.2,4.6]}},
   'hedgehog-scout': {source:'npc_done/hedgehog scout 3d model.glb',area:'observatory',x:185.4,z:46.7,yaw:-.95,metres:1.12,collider:'round',wander:{radius:3.8,speed:.60,pause:[2.4,4.8]}},
+  'corgi-baker': {source:'npc_done/corgi-baker.glb',area:'square',x:127.5,z:74.5,yaw:-2.45,metres:1.14,collider:'round',wander:{radius:4.6,speed:.62,pause:[2.0,4.4]}},
+  'fox-painter': {source:'npc_done/fox-painter.glb',area:'square',x:108.8,z:98.5,yaw:.95,metres:1.22,collider:'round',wander:{radius:4.8,speed:.64,pause:[2.2,4.6]}},
+  'cat-grocer': {source:'npc_done/cat-grocer.glb',area:'market',x:55.2,z:51.8,yaw:.75,metres:1.18,collider:'round',wander:{radius:4.2,speed:.64,pause:[2.0,4.4]}},
+  'raccoon-tinker': {source:'npc_done/raccoon-tinker.glb',area:'market',x:84.5,z:46.8,yaw:-1.15,metres:1.18,collider:'round',wander:{radius:4.0,speed:.66,pause:[2.0,4.2]}},
+  'alpaca-florist': {source:'npc_done/alpaca-florist.glb',area:'garden',x:45.4,z:100.8,yaw:-.55,metres:1.28,collider:'round',wander:{radius:4.0,speed:.60,pause:[2.4,4.8]}},
+  'frog-gardener': {source:'npc_done/frog-gardener.glb',area:'garden',x:33.2,z:102.2,yaw:.62,metres:1.06,collider:'round',wander:{radius:3.8,speed:.66,pause:[1.8,4.0]}},
+  'owl-astronomer': {source:'npc_done/owl-astronomer.glb',area:'observatory',x:193.2,z:42.4,yaw:-.75,metres:1.24,collider:'round',wander:{radius:3.6,speed:.54,pause:[2.6,5.2]}},
+  'pelican-captain': {source:'npc_done/pelican-captain.glb',area:'marina',x:212.5,z:83.9,yaw:2.15,metres:1.24,ground:'deck',collider:'round',wander:{radius:3.6,speed:.58,pause:[2.4,4.8]}},
+  'redpanda-teahouse': {source:'npc_done/redpanda-teahouse.glb',area:'village',x:153.8,z:146.8,yaw:-.28,metres:1.18,collider:'round',wander:{radius:4.5,speed:.64,pause:[2.2,4.6]}},
+  'capybara-traveler': {source:'npc_done/capybara-traveler.glb',area:'village',x:191.5,z:149.2,yaw:-1.25,metres:1.24,collider:'round',wander:{radius:4.2,speed:.52,pause:[2.8,5.6]}},
 } as const satisfies Record<string,TrialPlacement>;
 
 export type TrialModelId=keyof typeof TRIAL_MODELS;
