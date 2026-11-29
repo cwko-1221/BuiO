@@ -72,6 +72,12 @@ export const api = {
   brawlAbandon: (id: string) => request<{ run: BrawlRun }>(`/api/pet/brawl/runs/${encodeURIComponent(id)}/abandon`, {method:'POST',body:'{}'}),
   identity: async () => (await request<{ student: Identity }>('/api/auth/me')).student,
   bootstrap: () => request<Bootstrap & { success: true }>('/api/pet/bootstrap'),
+  coastQuests: () => request<{ daily: { day: string; cap: number; completed: number; remaining: number; bakery: number; postman: number } }>('/api/pet/coast/quests'),
+  completeCoastQuest: (body: { questType: 'bakery' | 'postman'; difficulty: 'low' | 'mid' | 'high'; petId?: string }, key: string) =>
+    request<{ questType: 'bakery' | 'postman'; difficulty: string; rewarded: boolean; coins: number; xp: number; evolved: boolean; balance: number; daily: { day: string; cap: number; completed: number; remaining: number; bakery: number; postman: number } }>(
+      '/api/pet/coast/quests/complete',
+      { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) },
+    ),
   hatch: (key: string) => request<any>('/api/pet/starter-egg/hatch', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' }),
   buyEgg: (body: { kind: 'random' | 'direct'; speciesId?: string }, key: string) => request<any>('/api/pet/eggs/purchase', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) }),
   playCoinPusher: (key: string) => arcadeRequest<any>('/api/pet/coin-pusher/play', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' }),

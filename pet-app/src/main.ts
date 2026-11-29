@@ -579,7 +579,14 @@ class StudentApp {
       document.querySelector<HTMLElement>('#gameHud')!.replaceChildren();
       const root = document.querySelector<HTMLElement>('#park-root')!;
       root.hidden = false;
-      this.moonbay = new Coast3dView(root, { definition, locale: this.locale, close: () => this.openTab('home') });
+      this.moonbay = new Coast3dView(root, {
+        definition,
+        locale: this.locale,
+        className: this.identity.className,
+        petId: pet?.id,
+        onQuestReward: () => { void this.reload().then(() => this.updatePetStatusBar()).catch(() => {}); },
+        close: () => this.openTab('home'),
+      });
       this.moonbay.setLocked(this.accessLocked);
       sessionStorage.setItem('pet-park-open:' + this.identity.id, '1');
       await this.moonbay.open();
@@ -774,10 +781,18 @@ class StudentApp {
     this.refreshStage();
   }
 
-  private renderHomePanel() {
-    const pet=this.activePet();const definition=this.definition(pet);if(!pet||!definition){this.renderHatch();return;}const next=this.state.catalog.evolutionThresholds[pet.stage]||pet.xp;const previous=this.state.catalog.evolutionThresholds[pet.stage-1]||0;const progress=pet.stage===4?100:Math.round(((pet.xp-previous)/(next-previous))*100);const stage=displayPetStage(pet.stage);
-    this.setLayout('room');
+  private updatePetStatusBar() {
+    const pet=this.activePet();const definition=this.definition(pet);if(!pet||!definition)return;
+    const next=this.state.catalog.evolutionThresholds[pet.stage]||pet.xp;const previous=this.state.catalog.evolutionThresholds[pet.stage-1]||0;
+    const progress=pet.stage===4?100:Math.round(((pet.xp-previous)/(next-previous))*100);const stage=displayPetStage(pet.stage);
     const dailyXp=pet.dailyXpDate===this.state.serverDay?pet.dailyXp:0;
+    const el=document.querySelector('#petStatus');
+    if(el)el.innerHTML=`<span class="rarity ${definition.rarity}">${definition.rarity}</span><b>${escapeHtml(this.petName(definition,stage))}</b><span class="room-bar-stage">Stage ${stage}/4</span><div class="progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div><small>${pet.xp.toLocaleString()} XP · ${this.t('daily')} ${dailyXp}/${this.state.catalog.dailyXpCap}</small>`;
+  }
+
+  private renderHomePanel() {
+    const pet=this.activePet();const definition=this.definition(pet);if(!pet||!definition){this.renderHatch();return;}
+    this.setLayout('room');
     const actions: [string,string,string][] = [
       ['play','play',this.t('play')],
       ['sleep','moon',this.t('sleep')],
@@ -789,7 +804,7 @@ class StudentApp {
     }
     actions.push(['arcade-prize-bag','spark',this.locale==='zh-HK'?'獎品袋':'Prize bag']);
     // Identity rides in the top bar alongside the coin pill; the room bar carries only actions.
-    document.querySelector('#petStatus')!.innerHTML=`<span class="rarity ${definition.rarity}">${definition.rarity}</span><b>${escapeHtml(this.petName(definition,stage))}</b><span class="room-bar-stage">Stage ${stage}/4</span><div class="progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div><small>${pet.xp.toLocaleString()} XP · ${this.t('daily')} ${dailyXp}/${this.state.catalog.dailyXpCap}</small>`;
+    this.updatePetStatusBar();
     document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-actions">${actions.map(([action,glyph,label])=>`<button data-action="${action}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</div>`;
   }
 

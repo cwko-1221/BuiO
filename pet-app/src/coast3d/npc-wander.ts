@@ -35,12 +35,17 @@ export interface WanderAgent {
   activeClip: 'idle' | 'walk';
   walkBaseSpeed: number;
   mixerAcc: number;
+  marker?: T.Sprite;
+  markerBaseY: number;
 }
+
+export type QuestMarkerKind = 'available' | 'target' | 'turnin';
 
 export interface NpcWanderSystem {
   agents: readonly WanderAgent[];
   findNearest(x: number, z: number, maxRange: number): { id: string; x: number; y: number; z: number; distance: number } | null;
   setTalking(id: string | null): void;
+  setQuestMarkers(markers: ReadonlyMap<string, QuestMarkerKind>): void;
   update(
     dt: number,
     player: { x: number; z: number },
@@ -168,12 +173,71 @@ function isSegmentClear(
   return true;
 }
 
+function makeQuestMarkerMaterial(kind: QuestMarkerKind): T.SpriteMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const palette =
+      kind === 'available'
+        ? { top: '#ffe47a', bot: '#f2a929', rim: '#8a500c', glyph: '!', text: '#4a2500' }
+        : kind === 'target'
+          ? { top: '#7ef0d6', bot: '#2aa897', rim: '#11544b', glyph: '?', text: '#ffffff' }
+          : { top: '#ffd280', bot: '#eb7a34', rim: '#7c340b', glyph: '★', text: '#fffdf2' };
+
+    ctx.clearRect(0, 0, 128, 128);
+    // Soft outer glow
+    ctx.beginPath();
+    ctx.arc(64, 60, 50, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 252, 232, 0.35)';
+    ctx.fill();
+
+    // Pointer tail
+    ctx.beginPath();
+    ctx.moveTo(50, 96);
+    ctx.lineTo(78, 96);
+    ctx.lineTo(64, 118);
+    ctx.closePath();
+    ctx.fillStyle = palette.rim;
+    ctx.fill();
+
+    // Main circular badge
+    const grad = ctx.createLinearGradient(0, 16, 0, 102);
+    grad.addColorStop(0, palette.top);
+    grad.addColorStop(1, palette.bot);
+    ctx.beginPath();
+    ctx.arc(64, 58, 42, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#fffaf0';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(64, 58, 45, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = palette.rim;
+    ctx.stroke();
+
+    ctx.fillStyle = palette.text;
+    ctx.font = kind === 'turnin' ? '900 50px system-ui, sans-serif' : '900 56px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(palette.glyph, 64, kind === 'turnin' ? 60 : 61);
+  }
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  return new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+}
+
 export function createNpcWanderSystem(
   trials: readonly TrialModel[],
   allBoxes: readonly IslandCollider[],
 ): NpcWanderSystem {
   const staticObstacles = allBoxes.filter((b) => !b.walkable && !b.dynamic);
   const agents: WanderAgent[] = [];
+  const markerMaterials = new Map<QuestMarkerKind, T.SpriteMaterial>();
 
   for (const trial of trials) {
     const { id, placement, object, size, animations, walkGroundSpeed } = trial;
@@ -244,6 +308,7 @@ export function createNpcWanderSystem(
       activeClip: 'idle',
       walkBaseSpeed: walkGroundSpeed ?? 0.34,
       mixerAcc: 0,
+      markerBaseY: (size.y + 0.44) * invScale,
     });
   }
 
@@ -301,6 +366,32 @@ export function createNpcWanderSystem(
     },
     setTalking(id) {
       talkingId = id;
+    },
+    setQuestMarkers(markers) {
+      for (const a of agents) {
+        const kind = markers.get(a.id);
+        if (!kind) {
+          if (a.marker) a.marker.visible = false;
+          continue;
+        }
+        let mat = markerMaterials.get(kind);
+        if (!mat) {
+          mat = makeQuestMarkerMaterial(kind);
+          markerMaterials.set(kind, mat);
+        }
+        const invScale = a.object.scale.x > 0.001 ? 1 / a.object.scale.x : 1;
+        if (!a.marker) {
+          a.marker = new T.Sprite(mat);
+          a.marker.name = `npc-quest-marker-${a.id}`;
+          a.marker.scale.setScalar(0.56 * invScale);
+          a.marker.position.set(0, a.markerBaseY, 0);
+          a.marker.renderOrder = 6;
+          a.object.add(a.marker);
+        } else {
+          a.marker.material = mat;
+          a.marker.visible = true;
+        }
+      }
     },
     update(dt, player, syncCollider, reducedMotion = false) {
       if (dt <= 0 || agents.length === 0) return;
@@ -423,6 +514,10 @@ export function createNpcWanderSystem(
             a.shadow.scale.setScalar((a.radius * 0.85) * invScale);
           }
         }
+        if (a.marker && a.marker.visible) {
+          const invScale = a.object.scale.x > 0.001 ? 1 / a.object.scale.x : 1;
+          a.marker.position.y = a.markerBaseY + Math.sin(a.idlePhase * 1.9) * 0.075 * invScale;
+        }
       }
     },
     release() {
@@ -431,6 +526,11 @@ export function createNpcWanderSystem(
         a.shadow.geometry.dispose();
         (a.shadow.material as T.Material).dispose();
       }
+      for (const mat of markerMaterials.values()) {
+        mat.map?.dispose();
+        mat.dispose();
+      }
+      markerMaterials.clear();
     },
   };
 }

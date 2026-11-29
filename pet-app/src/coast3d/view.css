@@ -82,7 +82,16 @@
 .moonbay-3d[data-overview="true"] .coast3d-controls,
 .moonbay-3d[data-dialogue] .coast3d-controls,
 .moonbay-3d[data-dialogue] .moonbay-hint,
-.moonbay-3d:not([data-ready]) .coast3d-controls { display: none; }
+.moonbay-3d[data-quest-modal] .coast3d-controls,
+.moonbay-3d[data-quest-modal] .moonbay-hint,
+.moonbay-3d[data-quest-modal] .coast3d-quest-hud,
+.moonbay-3d[data-overview="true"] .coast3d-quest-hud,
+.moonbay-3d[data-overview="true"] .coast3d-compass,
+.moonbay-3d[data-dialogue] .coast3d-compass,
+.moonbay-3d[data-quest-modal] .coast3d-compass,
+.moonbay-3d:not([data-ready]) .coast3d-controls,
+.moonbay-3d:not([data-ready]) .coast3d-quest-hud,
+.moonbay-3d:not([data-ready]) .coast3d-compass { display: none; }
 .coast3d-dialogue {
   position: absolute;
   left: 50%;
@@ -216,14 +225,194 @@
 }
 .coast3d-map-marker {
   position: absolute;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid #fff9e0;
-  background: #ea784b;
-  box-shadow: 0 1px 5px #002b34b3;
+  z-index: 4;
   translate: -50% -50%;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.coast3d-map-marker[hidden] { display: none; }
+.coast3d-map-me-ring {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid #ff5a36;
+  background: #ff6b4238;
+  animation: coast3d-map-pulse 1.5s ease-out infinite;
+}
+.coast3d-map-me-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #fffdf5;
+  background: linear-gradient(180deg, #ff7048 0%, #e04322 100%);
+  box-shadow: 0 3px 12px #092128b8, 0 0 0 2px #8a200d99;
+  font-size: 13px;
+  line-height: 1;
+}
+@keyframes coast3d-map-pulse {
+  0% { transform: scale(.6); opacity: .95; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.coast3d-map-north {
+  position: absolute;
+  right: max(var(--coast-side), env(safe-area-inset-right));
+  top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 52px);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #fff9e8eb;
+  border: 2px solid #c0a067;
+  box-shadow: 0 4px 14px #0e2a2640;
+  color: #b83a22;
+  pointer-events: none;
+}
+.coast3d-map-north[hidden] { display: none; }
+.coast3d-map-north span { font-size: 15px; font-weight: 900; line-height: 1; }
+.coast3d-map-north b { font-size: 11px; font-weight: 900; line-height: 1.1; color: #244540; }
+
+.coast3d-map-quests {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.coast3d-map-quests[hidden] { display: none; }
+.moonbay-3d .coast3d-map-qpin {
+  position: absolute;
+  translate: -50% -100%;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  padding: 5px 11px 5px 6px;
+  border-radius: 999px;
+  border: 2px solid #fffdf4;
+  background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%);
+  box-shadow: 0 4px 12px #0b242980, 0 0 0 1.5px #96570e99;
+  color: #4a2603;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: coast3d-qpin-bob 1.8s ease-in-out infinite;
+}
+.moonbay-3d .coast3d-map-qpin-target {
+  background: linear-gradient(180deg, #9ff7e4 0%, #2eb09e 100%);
+  box-shadow: 0 4px 12px #0b242980, 0 0 0 1.5px #145e5499;
+  color: #0b3932;
+}
+.moonbay-3d .coast3d-map-qpin-turnin {
+  background: linear-gradient(180deg, #ffd187 0%, #e57128 100%);
+  box-shadow: 0 4px 12px #0b242980, 0 0 0 1.5px #85350b99;
+  color: #fffdf5;
+}
+.coast3d-map-qbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fffdf5;
+  color: #9e560a;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+.coast3d-map-qpin-target .coast3d-map-qbadge { color: #167a6c; }
+.coast3d-map-qpin-turnin .coast3d-map-qbadge { color: #c85414; }
+@keyframes coast3d-qpin-bob {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -4px; }
+}
+
+/* ---- Live 3D HUD Compass ---- */
+.coast3d-compass {
+  position: absolute;
+  right: max(var(--coast-side), env(safe-area-inset-right));
+  top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 52px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.coast3d-compass-pointer {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid #d4472a;
+  filter: drop-shadow(0 1px 2px #00000044);
+  margin-bottom: -3px;
+  z-index: 2;
+}
+.coast3d-compass-ring {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fffef8f2 0%, #f5e6c3eb 100%);
+  border: 2.5px solid #bfa066;
+  box-shadow: 0 4px 0 #6d583040, 0 8px 20px #122d2838, inset 0 0 0 2px #fffdf6aa;
+  position: relative;
+  overflow: hidden;
+}
+.coast3d-compass-dial {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.coast3d-compass-dial span {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: #36564f;
+}
+.coast3d-compass-dial .c-n { top: 4px; left: 50%; translate: -50% 0; color: #cc3a20; font-size: 12px; }
+.coast3d-compass-dial .c-s { bottom: 4px; left: 50%; translate: -50% 0; }
+.coast3d-compass-dial .c-e { right: 5px; top: 50%; translate: 0 -50%; }
+.coast3d-compass-dial .c-w { left: 5px; top: 50%; translate: 0 -50%; }
+.coast3d-compass-needle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 26px;
+  translate: -50% -50%;
+  background: linear-gradient(180deg, #d84326 0% 50%, #5c7b74 50% 100%);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+.coast3d-compass-readout {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fff9e9eb;
+  border: 1.5px solid #c2a46c;
+  color: #21413c;
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  box-shadow: 0 2px 6px #112d282e;
+}
+@media (max-width: 560px) {
+  .coast3d-compass { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 46px); }
+  .coast3d-compass-ring { width: 56px; height: 56px; }
+  .coast3d-compass-dial span { font-size: 10px; }
+  .coast3d-compass-dial .c-n { font-size: 11px; }
 }
 .coast3d-joystick {
   display: none;
@@ -316,6 +505,433 @@
 .moonbay-3d .moonbay-status[data-mode="notice"] :is(.coast3d-status-pct, .coast3d-progress) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .coast3d-progress-bar { transition: none; }
-  .coast3d-controls .coast3d-btn-interact[data-available="true"] { animation: none; }
+  .coast3d-controls .coast3d-btn-interact[data-available="true"],
+  .coast3d-map-me-ring,
+  .coast3d-map-qpin { animation: none; }
 }
 .moonbay-3d[data-overview="true"] [data-coast="turn"] { display: none; }
+
+/* ---- Coast 3D Educational Quests (Bakery Math & Postman Clues) ---- */
+.coast3d-quest-hud {
+  position: absolute;
+  left: max(var(--coast-side), env(safe-area-inset-left));
+  top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 54px);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-width: min(290px, calc(100% - 28px));
+  pointer-events: none;
+}
+.coast3d-quest-hud[hidden] { display: none; }
+.coast3d-quest-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 13px;
+  border-radius: 16px;
+  border: 2px solid #c9a76a;
+  background: linear-gradient(180deg, #fffdf4f2 0%, #faedd0f2 100%);
+  box-shadow: 0 4px 0 #6e572f38, 0 8px 20px #122d2730;
+  color: #24403b;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: transform .1s ease;
+}
+.coast3d-quest-pill:active { transform: translateY(1px); }
+.coast3d-quest-pill-postman { border-color: #c88663; }
+.coast3d-quest-pill-icon { font-size: 20px; line-height: 1; flex: 0 0 auto; }
+.coast3d-quest-pill-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.coast3d-quest-pill-body b { font-size: 13px; font-weight: 800; color: #1f3c37; line-height: 1.2; }
+.coast3d-quest-pill-body small { font-size: 11.5px; font-weight: 600; color: #5b4d31; line-height: 1.25; }
+
+.coast3d-dialogue-deliver {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1.5px dashed #d8c499;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.coast3d-dialogue-deliver[hidden] { display: none; }
+
+.coast3d-quest-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: #10262366;
+  backdrop-filter: blur(4px);
+}
+.coast3d-quest-backdrop[hidden] { display: none; }
+.coast3d-quest-card {
+  width: min(540px, 100%);
+  max-height: min(88vh, 660px);
+  overflow-y: auto;
+  padding: 18px 20px 18px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fffef8 0%, #fcf1d8 100%);
+  border: 2.5px solid #c2a266;
+  box-shadow: 0 8px 0 #664e273d, 0 22px 48px #0c231f59;
+  color: #25423d;
+}
+.coast3d-quest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.coast3d-quest-lead {
+  margin: 0 0 12px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  font-weight: 600;
+  color: #2c4a45;
+}
+.coast3d-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.coast3d-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #cbb68a;
+  background: #fff9ea;
+  color: #55472d;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.coast3d-chip.active {
+  background: linear-gradient(180deg, #ffe294 0%, #f5ba52 100%);
+  border-color: #b56f1c;
+  color: #4a2804;
+}
+.coast3d-recipe-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #fffdf6;
+  border: 1.5px solid #dfc99b;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.coast3d-recipe-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.coast3d-recipe-price {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f6ebd1;
+  color: #6a4c1d;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.coast3d-quest-deal {
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #fff0d1;
+  border: 1.5px dashed #d68536;
+  color: #7c3f0c;
+  font-size: 13px;
+  font-weight: 800;
+}
+.coast3d-quest-budget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #e7f6f1 0%, #f5f9e6 100%);
+  border: 1.5px solid #96c7ba;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.coast3d-quest-budget strong {
+  font-size: 18px;
+  font-weight: 900;
+  color: #196b62;
+}
+.coast3d-recipe-mini {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.coast3d-recipe-mini span {
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #fff7e2;
+  border: 1px solid #dcc493;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.coast3d-basket-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.coast3d-basket-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 15px;
+  background: #fffdf6;
+  border: 1.5px solid #e0cba0;
+}
+.coast3d-basket-info { display: flex; align-items: center; gap: 10px; }
+.coast3d-basket-emoji { font-size: 24px; line-height: 1; }
+.coast3d-basket-info strong { display: block; font-size: 14px; color: #1f3c37; }
+.coast3d-basket-info small { font-size: 12px; color: #6c5938; font-weight: 600; }
+.coast3d-stepper { display: inline-flex; align-items: center; gap: 10px; }
+.coast3d-stepper button {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 2px solid #c3a46a;
+  background: #fff5d9;
+  color: #3a2b12;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.coast3d-stepper button:active { transform: scale(.94); }
+.coast3d-stepper span {
+  min-width: 24px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.coast3d-math-prompt {
+  margin: 4px 0 10px;
+  text-align: center;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #1f4c46;
+}
+.coast3d-change-eq {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 14px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fffdf5;
+  border: 1.5px solid #dec797;
+  font-size: 19px;
+  font-weight: 900;
+}
+.coast3d-change-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffe39b;
+  border: 2px solid #c78122;
+  color: #5b3204;
+}
+.coast3d-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.coast3d-choice {
+  min-height: 50px;
+  border-radius: 16px;
+  border: 2px solid #c5a66d;
+  background: linear-gradient(180deg, #fffdf4 0%, #f8e9c5 100%);
+  box-shadow: 0 3px 0 #7a603238;
+  color: #21403b;
+  font-size: 19px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.coast3d-choice:hover { background: linear-gradient(180deg, #fff7d8 0%, #ffe09b 100%); border-color: #bc7a1e; }
+.coast3d-choice:active { transform: translateY(1px); }
+.coast3d-quest-feedback {
+  margin: 8px 0 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.coast3d-quest-feedback.warn { background: #fff0da; border: 1.5px solid #e09645; color: #7a3e0a; }
+.coast3d-quest-feedback.ok { background: #e3f7ee; border: 1.5px solid #4cab86; color: #165941; }
+
+.coast3d-postcard {
+  position: relative;
+  margin-bottom: 12px;
+  padding: 15px 16px 14px;
+  border-radius: 16px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #fffdf7,
+    #fffdf7 14px,
+    #faf4e6 14px,
+    #faf4e6 28px
+  );
+  border: 2px solid #cfa37a;
+  box-shadow: inset 0 0 0 4px #fffdf8;
+}
+.coast3d-postcard-stamp {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 3px 8px;
+  border: 1.5px dashed #c17652;
+  border-radius: 6px;
+  background: #fff6ea;
+  color: #9b4f2b;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.coast3d-postcard h4 {
+  margin: 0 0 8px;
+  padding-right: 92px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #7c4223;
+}
+.coast3d-postcard ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: #2b4540;
+}
+.coast3d-quest-hint {
+  margin-bottom: 12px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: #e9f6f2;
+  border: 1.5px solid #7fc2b2;
+  color: #19534b;
+  font-size: 13px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.coast3d-quest-success-box {
+  text-align: center;
+  padding: 10px 6px 14px;
+}
+.coast3d-quest-trophy { font-size: 36px; margin-bottom: 6px; }
+.coast3d-quest-success-box h3 { margin: 0 0 8px; font-size: 17px; color: #1c443e; }
+.coast3d-quest-success-box p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; font-weight: 600; }
+.coast3d-formula {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #f5ebd1;
+  color: #5b3f11;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+}
+.coast3d-reward-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.coast3d-reward-pills span {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff3c7 0%, #ffd979 100%);
+  border: 1.5px solid #c37f1f;
+  color: #4f2c05;
+  font-size: 13.5px;
+  font-weight: 900;
+}
+.coast3d-quest-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+.coast3d-daily-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6a5a3c;
+}
+.coast3d-quest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.coast3d-qbtn {
+  min-height: 40px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+.coast3d-qbtn.primary {
+  background: linear-gradient(180deg, #ffe294 0%, #f5b94e 100%);
+  border-color: #b76f1c;
+  color: #4d2904;
+  box-shadow: 0 3px 0 #8a511047;
+}
+.coast3d-qbtn.secondary {
+  background: #eaf7f3;
+  border-color: #6eb3a3;
+  color: #175249;
+}
+.coast3d-qbtn.ghost {
+  background: #fff9ea;
+  border-color: #cbb588;
+  color: #54462b;
+}
+.coast3d-qbtn.danger-link {
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  min-height: 0;
+  color: #99553e;
+  font-size: 12.5px;
+  text-decoration: underline;
+}
+@media (max-width: 560px) {
+  .coast3d-quest-hud { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 48px); max-width: calc(100% - 24px); }
+  .coast3d-quest-card { padding: 15px 15px 15px; border-radius: 20px; }
+  .coast3d-choice { min-height: 46px; font-size: 17px; }
+}

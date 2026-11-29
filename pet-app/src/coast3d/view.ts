@@ -9,6 +9,7 @@ import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTr
 import { CAMERA, FollowCamera } from './follow-camera';
 import { createMovement, WALK_SPEED } from './movement';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
+import { CoastQuestController } from './quest-ui';
 import type { ArtMaterials } from './terrain';
 import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type LoadProgress } from './world';
 import '../coast/coast.css';
@@ -17,6 +18,9 @@ import './view.css';
 const moves:Record<string,Point>={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
   KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
 const cameraKeys:Record<string,readonly [yaw:number,pitch:number]>={KeyQ:[-.10,0],KeyE:[.10,0],PageUp:[0,-.09],PageDown:[0,.09]};
+const COMPASS_DIRS:readonly [zh:string,en:string][]=[
+  ['北','N'],['東北','NE'],['東','E'],['東南','SE'],['南','S'],['西南','SW'],['西','W'],['西北','NW'],
+];
 const STILL:Point=[0,0];
 function unit(x:number,z:number):Point {const l=Math.hypot(x,z);return l>0?[x/l,z/l]:[0,0];}
 const nextFrame=(signal:AbortSignal)=>new Promise<void>(resolve=>{
@@ -94,8 +98,25 @@ export class Coast3dView {
   private dialogueCharAccum=0;
   private readonly npcStoryCursor=new Map<string,number>();
   private noticeTimer=0;
+  private readonly quests:CoastQuestController;
+  private compassDialEl?:HTMLElement;
+  private compassLabelEl?:HTMLElement;
+  private lastCompassDir=-1;
+  private lastCompassDeg=NaN;
+  private mapQuestKey='';
 
-  constructor(private readonly root:HTMLElement,private readonly options:{locale:Locale;definition:PetDefinition;close:()=>void;requireFinal?:boolean}) {
+  constructor(
+    private readonly root:HTMLElement,
+    private readonly options:{
+      locale:Locale;
+      definition:PetDefinition;
+      close:()=>void;
+      requireFinal?:boolean;
+      className?:string;
+      petId?:string;
+      onQuestReward?:(reward:{coins:number;xp:number;evolved:boolean;balance:number})=>void;
+    },
+  ) {
     const t=(zh:string,en:string)=>this.t(zh,en);
     this.releaseBrowserLock=lockGameBrowserInteractions('coast-input-locked');
     root.className='moonbay moonbay-3d';
@@ -109,7 +130,25 @@ export class Coast3dView {
           <button type="button" data-coast="home">${t('回房間','My room')}</button>
         </div>
       </div>
-      <div class="coast3d-map-marker" hidden aria-hidden="true"></div>
+      <div class="coast3d-compass" aria-hidden="true">
+        <div class="coast3d-compass-pointer"></div>
+        <div class="coast3d-compass-ring">
+          <div class="coast3d-compass-dial">
+            <span class="c-n">${t('北','N')}</span>
+            <span class="c-e">${t('東','E')}</span>
+            <span class="c-s">${t('南','S')}</span>
+            <span class="c-w">${t('西','W')}</span>
+            <i class="coast3d-compass-needle"></i>
+          </div>
+        </div>
+        <span class="coast3d-compass-readout">${t('北','N')}</span>
+      </div>
+      <div class="coast3d-map-north" hidden aria-hidden="true"><span>↑</span><b>${t('北 N','N')}</b></div>
+      <div class="coast3d-map-marker" hidden aria-hidden="true">
+        <span class="coast3d-map-me-ring"></span>
+        <span class="coast3d-map-me-dot">🐾</span>
+      </div>
+      <div class="coast3d-map-quests" hidden aria-label="${t('地圖任務標記','Quest markers on map')}"></div>
       <div class="coast3d-destinations" aria-label="${t('選擇目的地','Choose a destination')}" hidden>
         ${DISTRICTS.map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}</button>`).join('')}
       </div>
@@ -138,6 +177,9 @@ export class Coast3dView {
           <button type="button" class="coast3d-dialogue-close" data-coast="dialogue-close" aria-label="${t('關閉對話','Close dialogue')}">✕</button>
         </div>
         <p class="coast3d-dialogue-text"></p>
+        <div class="coast3d-dialogue-deliver" hidden>
+          <button type="button" class="coast3d-qbtn primary" data-coast="dialogue-deliver-postman">✉️ ${t('遞交神秘明信片','Deliver mystery postcard')}</button>
+        </div>
       </section>
       <p class="moonbay-hint"><span class="coast3d-hint-desktop">${t('方向鍵移動 · Shift 跑步 · 空白鍵跳躍 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift run · Space jump · F talk · Drag to look')}</span><span class="coast3d-hint-touch">${t('按住左邊滑動移動 · 右邊滑動控制視角 · 右下互動跑步跳躍','Hold left side to move · Drag right to look · Talk, Run & Jump on bottom right')}</span></p>
       <div class="moonbay-status" role="status">
@@ -149,6 +191,21 @@ export class Coast3dView {
           <span class="coast3d-progress-bar"></span>
         </div>
       </div>`;
+    this.compassDialEl=root.querySelector<HTMLElement>('.coast3d-compass-dial')??undefined;
+    this.compassLabelEl=root.querySelector<HTMLElement>('.coast3d-compass-readout')??undefined;
+    this.quests=new CoastQuestController(root,{
+      locale:options.locale,
+      className:options.className,
+      petId:options.petId,
+      onMarkersChange:markers=>this.island?.npcs.setQuestMarkers(markers),
+      onModalToggle:(open,npcId)=>{
+        if(open){this.closeDialogue();this.clearInput();this.cancelRoute();}
+        this.island?.npcs.setTalking(open?npcId:null);
+      },
+      onOpenStory:npcId=>this.openDialogue(npcId),
+      onRewardClaimed:reward=>this.options.onQuestReward?.(reward),
+      onNotice:(text,ms)=>this.showStatusNote(text,ms??2600),
+    });
     this.bind();
   }
   private t(zh:string,en:string){return this.options.locale==='zh-HK'?zh:en;}
@@ -272,6 +329,7 @@ export class Coast3dView {
       await nextFrame(signal);
       if(signal.aborted)return;
       this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value);
+      this.quests.syncMarkers();
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures];
       const radius=walker.value.radius;
       this.setProgress(82,this.t('正在建立移動與物理碰撞…','Building terrain physics…'));
@@ -405,8 +463,11 @@ export class Coast3dView {
           const topCalls=[...byName.entries()].map(([name,v])=>({name,...v})).sort((a,b)=>b.calls-a.calls).slice(0,20);
           return {totalCalls,totalTris,topByTris:top,topByCalls:topCalls};
         };
+        const interactNpc=(npcId:string)=>{if(!this.quests.handleNpcInteract(npcId))this.openDialogue(npcId);};
+        const questDebug=()=>this.quests.debugState();
         Object.assign(window,{__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
-          __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown});
+          __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
+          __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug});
         signal.addEventListener('abort',()=>{
           Reflect.deleteProperty(window,'__moonbay3dAudit');
           Reflect.deleteProperty(window,'__moonbay3dTrialPlacements');
@@ -414,6 +475,8 @@ export class Coast3dView {
           Reflect.deleteProperty(window,'__moonbay3dPhysicsProbe');
           Reflect.deleteProperty(window,'__moonbay3dFountainFrame');
           Reflect.deleteProperty(window,'__moonbay3dDrawBreakdown');
+          Reflect.deleteProperty(window,'__moonbay3dInteractNpc');
+          Reflect.deleteProperty(window,'__moonbay3dQuestDebug');
         },{once:true});
       }
       this.scene.add(walker.value.pivot);
@@ -477,7 +540,7 @@ export class Coast3dView {
     if(btn)btn.setAttribute('aria-pressed',String(this.isRunning()));
   }
   private triggerJump(){
-    if(this.locked||this.overview||this.dialogueNpc||!this.walk)return;
+    if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk)return;
     this.walk.jump();
   }
   private syncInteractButton(npcId:string|null) {
@@ -513,6 +576,16 @@ export class Coast3dView {
     panel.querySelector('.coast3d-dialogue-name')!.textContent=this.t(profile.name.zh,profile.name.en);
     panel.querySelector('.coast3d-dialogue-role')!.textContent=this.t(profile.title.zh,profile.title.en);
     panel.querySelector('.coast3d-dialogue-text')!.textContent=this.dialogueFullText.slice(0,this.dialogueShownChars);
+    const deliverBox=panel.querySelector<HTMLElement>('.coast3d-dialogue-deliver');
+    if(deliverBox){
+      const canDeliver=this.quests.hasActivePostman() && profile.id!=='rabbit-mailman';
+      deliverBox.hidden=!canDeliver;
+      const btn=deliverBox.querySelector('button');
+      if(btn && canDeliver){
+        const name=this.t(profile.name.zh,profile.name.en);
+        btn.textContent=`✉️ ${this.t(`遞交明信片給${name}`,`Deliver postcard to ${name}`)}`;
+      }
+    }
     panel.hidden=false;
   }
   private openDialogue(npcId:string) {
@@ -555,10 +628,12 @@ export class Coast3dView {
   }
   private triggerInteract() {
     if(this.locked||this.overview||!this.walk||!this.island)return;
+    if(this.quests.isModalOpen())return;
     if(this.dialogueNpc){this.advanceDialogue();return;}
     const p=this.walk.position();
     const near=this.island.npcs.findNearest(p.x,p.z,3.8);
     if(near){
+      if(this.quests.handleNpcInteract(near.id))return;
       this.openDialogue(near.id);
     } else {
       this.showStatusNote(this.t('走近小鎮居民，就能按「互動」聽他們的故事喔！','Walk closer to a villager to chat and hear their story!'),2200);
@@ -575,9 +650,12 @@ export class Coast3dView {
       if(this.locked||e.defaultPrevented)return;
       if(e.code==='ShiftLeft'||e.code==='ShiftRight'){this.sprintKey=true;this.syncRunButton();return;}
       if(e.code==='Escape') {
-        if(this.dialogueNpc)this.closeDialogue();
+        if(this.quests.isModalOpen())this.quests.closeModal();
+        else if(this.dialogueNpc)this.closeDialogue();
         else if(this.overview)this.setMap(false);
         else this.options.close();
+      } else if(this.quests.isModalOpen()) {
+        return;
       } else if(this.dialogueNpc && (e.code==='Space'||e.code==='Enter'||e.code==='KeyF')) {
         e.preventDefault();
         if(!e.repeat)this.advanceDialogue();
@@ -635,6 +713,13 @@ export class Coast3dView {
       if(button?.dataset.coast==='home'){this.options.close();return;}
       if(!this.walk)return;
       if(button?.dataset.coast==='dialogue-close'){this.closeDialogue();if(e.detail>0)button.blur();return;}
+      if(button?.dataset.coast==='dialogue-deliver-postman'){
+        const npcId=this.dialogueNpc?.id;
+        this.closeDialogue();
+        if(npcId)this.quests.attemptPostmanDelivery(npcId);
+        if(e.detail>0)button.blur();
+        return;
+      }
       if(button?.dataset.coast==='interact'){this.triggerInteract();if(e.detail>0)button.blur();return;}
       if(this.dialogueNpc && (e.target as HTMLElement).closest('.coast3d-dialogue') && !button){
         this.advanceDialogue();
@@ -648,7 +733,7 @@ export class Coast3dView {
       }
       if(button?.dataset.coast==='map')this.setMap(!this.overview);
       if(button?.dataset.coast==='turn'){this.camera.reset();if(e.detail>0)button.blur();}
-      const destination=button?.dataset.coastPlace;
+      const destination=button?.dataset.coastPlace||button?.dataset.coastQuestPlace;
       if(destination && this.overview){
         const p=this.walk.position();
         this.cancelRoute();this.target=destination;
@@ -687,11 +772,11 @@ export class Coast3dView {
       e.preventDefault();
     },{signal});
     drag.addEventListener('touchstart',e=>{
-      if(this.locked||this.overview||this.dialogueNpc)return;
+      if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen())return;
       if(e.cancelable)e.preventDefault();
     },{signal,passive:false});
     drag.addEventListener('pointerdown',e=>{
-      if(this.locked||this.overview||this.dialogueNpc)return;
+      if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen())return;
       if(e.pointerType==='mouse'&&e.button!==0)return;
       const rect=drag.getBoundingClientRect();
       const localX=e.clientX-rect.left,localY=e.clientY-rect.top;
@@ -724,12 +809,55 @@ export class Coast3dView {
     },{signal});
   }
   private setMap(active:boolean) {
-    if(active)this.closeDialogue();
+    if(active){this.closeDialogue();this.quests.closeModal();}
     this.overview=active;this.clearInput();
     this.root.dataset.overview=String(active);
     this.root.querySelector('[data-coast="map"]')!.setAttribute('aria-pressed',String(active));
     this.root.querySelector<HTMLElement>('.coast3d-destinations')!.hidden=!active;
     this.root.querySelector<HTMLElement>('.coast3d-map-marker')!.hidden=!active;
+    this.root.querySelector<HTMLElement>('.coast3d-map-quests')!.hidden=!active;
+    this.root.querySelector<HTMLElement>('.coast3d-map-north')!.hidden=!active;
+    if(active)this.syncMapQuestPins();
+  }
+  private syncMapQuestPins() {
+    const layer=this.root.querySelector<HTMLElement>('.coast3d-map-quests');
+    if(!layer)return;
+    const pins=this.quests.getMapPins();
+    const key=pins.map(p=>`${p.npcId}:${p.kind}:${p.glyph}`).join('|');
+    if(key!==this.mapQuestKey){
+      this.mapQuestKey=key;
+      layer.innerHTML=pins.map(p=>`
+        <button type="button" class="coast3d-map-qpin coast3d-map-qpin-${p.kind}" data-coast-quest-place="${p.districtId}" data-map-npc="${p.npcId}">
+          <span class="coast3d-map-qbadge">${p.glyph}</span>
+          <span class="coast3d-map-qlabel">${this.t(p.label.zh,p.label.en)}</span>
+        </button>
+      `).join('');
+    }
+    if(!this.island)return;
+    for(const el of layer.querySelectorAll<HTMLElement>('[data-map-npc]')){
+      const npcId=el.dataset.mapNpc!;
+      const agent=this.island.npcs.agents.find(a=>a.id===npcId);
+      if(!agent)continue;
+      this.framing.set(agent.x,agent.y+1.2,agent.z).project(this.mapCamera);
+      el.style.left=50+this.framing.x*50+'%';
+      el.style.top=50-this.framing.y*50+'%';
+    }
+  }
+  private updateCompass() {
+    if(!this.compassDialEl||!this.compassLabelEl)return;
+    const deg=Math.round((this.camera.yaw*180/Math.PI)*2)/2;
+    if(deg!==this.lastCompassDeg){
+      this.lastCompassDeg=deg;
+      this.compassDialEl.style.transform=`rotate(${deg}deg)`;
+    }
+    // World -Z is North (yaw = 0); turning right (negative yaw) faces East (+X).
+    const headingDeg=(((-this.camera.yaw*180/Math.PI)%360)+360)%360;
+    const idx=Math.round(headingDeg/45)%8;
+    if(idx!==this.lastCompassDir){
+      this.lastCompassDir=idx;
+      const [zh,en]=COMPASS_DIRS[idx];
+      this.compassLabelEl.textContent=this.t(zh,en);
+    }
   }
   private fit() {
     const {clientWidth:w,clientHeight:h}=this.root;
@@ -801,7 +929,7 @@ export class Coast3dView {
     }
     const dt=this.last?Math.max(0,Math.min(.10,(time-this.last)/1000)):0;this.last=time;
     {
-      const travel=this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc;
+      const travel=this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
       const input=canMove?this.manualDirection():STILL;
       const manual=!!(input[0]||input[1]);
       const here:Point=[start.x,start.z];
@@ -893,8 +1021,12 @@ export class Coast3dView {
         this.framing.set(p.x,p.y,p.z).project(this.mapCamera);
         marker.style.left=50+this.framing.x*50+'%';
         marker.style.top=50-this.framing.y*50+'%';
+        this.syncMapQuestPins();
       }
-      else this.island!.softenCanopies(this.camera.camera.position,this.walker!.pivot.position);
+      else {
+        this.island!.softenCanopies(this.camera.camera.position,this.walker!.pivot.position);
+        this.updateCompass();
+      }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
       this.island!.sky.mesh.visible=!this.overview;
       if(!this.overview)this.island!.sky.mesh.position.set(activeCamera.position.x,0,activeCamera.position.z);
@@ -929,6 +1061,7 @@ export class Coast3dView {
   destroy() {
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
+    this.quests.destroy();
     this.releaseBrowserLock?.();this.releaseBrowserLock=undefined;
     this.abort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
