@@ -370,7 +370,13 @@ function enhanceFoliageMaterial(material:T.Material) {
   if(!(material instanceof T.MeshStandardMaterial) || material.userData.foliageEnhanced)return;
   material.userData.foliageEnhanced=true;
   material.side=T.DoubleSide;
-  if(material.alphaTest>0)material.alphaTest=Math.max(material.alphaTest,.40);
+  if(material.transparent || material.alphaTest>0){
+    // Convert alpha-blended tree foliage cards to alpha-cutout with depthWrite so
+    // closer canopies cleanly occlude farther trees with zero Z-sorting bleed-through.
+    material.transparent=false;
+    material.depthWrite=true;
+    material.alphaTest=Math.max(material.alphaTest,.42);
+  }
   const prevCompile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
     prevCompile?.(shader,renderer);
