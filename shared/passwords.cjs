@@ -1,53 +1,105 @@
 'use strict';
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
+const { requests } = require('./request-metrics');
 
-// bcryptjs is CPU work even when its Promise API is used. Keep that work off
-// the thread which runs live game ticks and HTTP, with one bounded worker.
+// Keep expensive password checks off the HTTP and game event loop. Hold queued
+// jobs here so a disconnected request can free its slot before the worker runs it.
 function createPasswordPool({ maxPending = 64, timeoutMs = 60000 } = {}) {
-  let worker, sequence = 0, closed = false;
-  const pending = new Map();
+  let worker, active, sequence = 0, closed = false;
+  const queued = new Map();
   const unavailable = () => Object.assign(new Error('登入服務正忙，請稍候再試。'), { status: 503, retryable: true });
-  function finish(id, error, result) {
-    const job = pending.get(id);
-    if (!job) return;
-    pending.delete(id); clearTimeout(job.timer);
-    if (!pending.size) worker?.unref();
-    error ? job.reject(error) : job.resolve(result);
+
+  function settle(job, error, result) {
+    if (job.settled) return;
+    job.settled = true;
+    job.signal?.removeEventListener('abort', job.cancel);
+    if (error) job.reject(error);
+    else job.resolve(result);
   }
+
+  function finish(job, error, result) {
+    clearTimeout(job.timer);
+    settle(job, error, result);
+  }
+
   function retire(target) {
     if (worker !== target) return;
     worker = undefined;
-    for (const id of pending.keys()) finish(id, unavailable());
+    if (active) finish(active, unavailable());
+    active = undefined;
+    for (const job of queued.values()) finish(job, unavailable());
+    queued.clear();
     return target.terminate();
   }
-  function run(operation, password, value) {
-    if (closed || pending.size >= maxPending) return Promise.reject(unavailable());
+
+  function record(job, phase, began) {
+    if (job.metrics) job.metrics.phases[phase] = performance.now() - began;
+  }
+
+  function startNext() {
+    if (active) return;
+    const next = queued.values().next().value;
+    if (!next) {
+      worker?.unref();
+      return;
+    }
     if (!worker) {
       try {
         const target = worker = new Worker(path.join(__dirname, 'password-worker.cjs'));
         target.on('message', ({ id, result, failed }) => {
-          if (worker === target) finish(id, failed ? unavailable() : null, result);
+          if (worker !== target || active?.id !== id) return;
+          const done = active;
+          active = undefined;
+          record(done, 'passwordWork', done.startedAt);
+          finish(done, failed ? unavailable() : null, result);
+          startNext();
         });
         target.on('error', () => retire(target));
         target.on('exit', () => retire(target));
-      } catch { return Promise.reject(unavailable()); }
+      } catch {
+        for (const job of queued.values()) finish(job, unavailable());
+        queued.clear();
+        return;
+      }
     }
-    const target = worker, id = ++sequence;
-    target.ref();
+    queued.delete(next.id);
+    active = next;
+    worker.ref();
+    next.startedAt = performance.now();
+    record(next, 'passwordQueue', next.queuedAt);
+    try {
+      const { id, operation, password, value } = next;
+      worker.postMessage({ id, operation, password, value });
+    } catch {
+      void retire(worker);
+    }
+  }
+
+  function run(operation, password, value, signal) {
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    if (closed || queued.size + Number(Boolean(active)) >= maxPending) return Promise.reject(unavailable());
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => retire(target), timeoutMs);
-      pending.set(id, { resolve, reject, timer });
-      try { target.postMessage({ id, operation, password, value }); }
-      catch { finish(id, unavailable()); }
+      const job = { id: ++sequence, operation, password, value, signal, resolve, reject, queuedAt: performance.now(), metrics: requests.getStore() };
+      job.cancel = () => {
+        if (queued.delete(job.id)) finish(job, signal.reason);
+        else settle(job, signal.reason);
+      };
+      job.timer = setTimeout(() => {
+        if (active === job) void retire(worker);
+        else if (queued.delete(job.id)) finish(job, unavailable());
+      }, timeoutMs);
+      signal?.addEventListener('abort', job.cancel, { once: true });
+      queued.set(job.id, job);
+      startNext();
     });
   }
+
   async function close() {
     closed = true;
-    const target = worker;
-    if (target) await retire(target);
+    if (worker) await retire(worker);
   }
-  return { compare: (password, hash) => run('compare', password, hash),
+  return { compare: (password, hash, { signal } = {}) => run('compare', password, hash, signal),
     hash: (password, rounds = 10) => run('hash', password, rounds), close };
 }
 

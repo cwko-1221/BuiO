@@ -64,6 +64,7 @@ export class Coast3dView {
   private analog:Point=STILL;
   private releasePointers?:()=>void;
   private overview=false;
+  private mapNeedsRender=true;
   private mapCamera=overviewCamera(1);
   private locked=false;
   private stall=0;
@@ -708,6 +709,7 @@ export class Coast3dView {
       if(document.hidden){
         if(this.frame){cancelAnimationFrame(this.frame);this.frame=0;}
       } else if(this.root.dataset.ready && !this.frame && !this.failed && !this.abort.signal.aborted){
+        this.mapNeedsRender=true;
         this.frame=requestAnimationFrame(this.draw);
       }
     },{signal});
@@ -834,7 +836,7 @@ export class Coast3dView {
   }
   private setMap(active:boolean) {
     if(active){this.closeDialogue();this.quests.closeModal();}
-    this.overview=active;this.clearInput();
+    this.overview=active;this.mapNeedsRender=true;this.clearInput();
     this.root.dataset.overview=String(active);
     this.root.querySelector('[data-coast="map"]')!.setAttribute('aria-pressed',String(active));
     this.root.querySelector<HTMLElement>('.coast3d-destinations')!.hidden=!active;
@@ -886,6 +888,7 @@ export class Coast3dView {
   private fit() {
     const {clientWidth:w,clientHeight:h}=this.root;
     if(!w||!h)return;
+    this.mapNeedsRender=true;
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5);
       const maxPixels=this.reducedGraphics?370000:this.phoneViewport?510000:this.tier==='tablet'?650000:Infinity;
@@ -1045,11 +1048,12 @@ export class Coast3dView {
       this.island!.fountain.clock.value=this.island!.water.material.uniforms.clock.value;
       this.island!.waterfall.clock.value=this.island!.water.material.uniforms.clock.value;
       this.island!.sky.clock.value=this.island!.water.material.uniforms.clock.value;
-      const fog=this.scene.fog;
-      this.island!.showChunks(p.x,p.z,this.overview);
-      this.updateShadowBox(p.x,p.y,p.z);
+      const shouldRender=!this.overview||this.mapNeedsRender;
+      if(shouldRender){
+        this.island!.showChunks(p.x,p.z,this.overview);
+        this.updateShadowBox(p.x,p.y,p.z);
+      }
       if(this.overview){
-        this.scene.fog=null;
         const marker=this.root.querySelector<HTMLElement>('.coast3d-map-marker')!;
         this.framing.set(p.x,p.y,p.z).project(this.mapCamera);
         marker.style.left=50+this.framing.x*50+'%';
@@ -1061,12 +1065,20 @@ export class Coast3dView {
         this.updateCompass();
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
-      this.island!.sky.mesh.visible=!this.overview;
-      if(!this.overview)this.island!.sky.mesh.position.set(activeCamera.position.x,0,activeCamera.position.z);
       const tRen=perf?performance.now():0;
-      if(!this.overview)this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
-      this.renderer!.render(this.scene,activeCamera);
-      this.scene.fog=fog;
+      if(shouldRender){
+        const fog=this.scene.fog;
+        this.island!.sky.mesh.visible=!this.overview;
+        if(this.overview)this.scene.fog=null;
+        else {
+          this.island!.sky.mesh.position.set(activeCamera.position.x,0,activeCamera.position.z);
+          this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
+        }
+        this.renderer!.render(this.scene,activeCamera);
+        this.scene.fog=fog;
+        // The overview camera is fixed. Its live markers are separate DOM elements.
+        this.mapNeedsRender=false;
+      }
       if(perf){
         const tEnd=performance.now();
         this.perfFrames++;
@@ -1084,7 +1096,7 @@ export class Coast3dView {
           const sec=Math.floor((tEnd-this.openedAt)/1000);
           const tag=this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk';
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
-          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${info.render.calls} ${Math.round(info.render.triangles/1000)}k t${info.memory.textures} s${this.perfShd}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}`;
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
       }

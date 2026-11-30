@@ -54,6 +54,9 @@ function requireAdminUnlocked(req, res, next) {
 // POST /login
 // ----------------------------------------------------------------
 router.post('/login', async (req, res, next) => {
+  const controller = new AbortController();
+  const disconnected = () => { if (!res.writableEnded) controller.abort(); };
+  res.once('close', disconnected);
   try {
     const { studentId, password } = req.body;
     if (!studentId || !password) {
@@ -61,10 +64,13 @@ router.post('/login', async (req, res, next) => {
     }
     const id = normalizeStudentId(studentId);
     const user = await users.findById(id);
+    if (controller.signal.aborted || res.destroyed) return;
     if (!user) {
       return res.status(401).json({ success: false, message: '學號不存在' });
     }
-    if (!await passwords.compare(password, user.passwordhash)) {
+    const valid = await passwords.compare(password, user.passwordhash, { signal: controller.signal });
+    if (controller.signal.aborted || res.destroyed) return;
+    if (!valid) {
       return res.status(401).json({ success: false, message: '密碼錯誤' });
     }
     req.session.studentId = user.studentid;
@@ -86,7 +92,9 @@ router.post('/login', async (req, res, next) => {
         language: user.language || 'zh-HK',
       },
     });
-  } catch (e) { next(e); }
+  } catch (error) {
+    if (!controller.signal.aborted && !res.destroyed) next(error);
+  } finally { res.off('close', disconnected); }
 });
 
 // ----------------------------------------------------------------
