@@ -144,8 +144,10 @@ const REFUSALS: Record<string, string> = {
 class StudentApp {
   private moonbay?: Coast3dView;
   private parkGeneration = 0;
+  private parkRecovery?: () => void;
   private restoreParkWhenAllowed = false;
   private accessLocked = false;
+  private accessOpened = false;
   private pvp?:PvPClient;
   private brawlController?: BrawlController;
   private brawlGeneration = 0;
@@ -221,10 +223,12 @@ class StudentApp {
       void this.persistCoinPusherSession();
     }
     else {
+      const reopening = this.accessOpened;
+      this.accessOpened = true;
       if (this.game?.isBooted && !this.moonbay) this.game.loop.wake();
       if (this.coinPusherPendingDrop && !this.coinPusherPendingDrop.applied) void this.dropCoinPusher(this.coinPusherPendingDrop.worldX, true);
       this.retryPendingCoinPusherPayouts();
-      if(this.state)void api.bootstrap().then(state=>{this.state=state;this.updateWallet();}).catch(()=>{});
+      if(reopening&&this.state)void api.bootstrap().then(state=>{this.state=state;this.updateWallet();}).catch(()=>{});
     }
   }
   t(key: keyof typeof UI['zh-HK']) { return UI[this.locale][key] || UI['zh-HK'][key]; }
@@ -267,11 +271,9 @@ class StudentApp {
     this.roomPlacements = this.state.room.placements.map((item) => ({...item})); this.renderShell();
     if (!this.state.profile.starterEggClaimed) this.renderHatch(); else {
       const restorePark = sessionStorage.getItem('pet-park-open:' + this.identity.id) === '1';
-      if (restorePark && !this.accessLocked) this.openTab('park');
-      else {
-        this.openHome();
-        if (restorePark) this.restoreParkWhenAllowed = true;
-      }
+      if (restorePark && this.accessLocked) this.restoreParkWhenAllowed = true;
+      else if (restorePark) this.openTab('park');
+      else this.openHome();
       // A failed WASM/module evaluation is cached by the browser. An explicit retry therefore
       // reloads the app once, preserving the student's session and returning directly to the
       // arcade instead of repeating the same failed module evaluation in-place.
@@ -280,8 +282,7 @@ class StudentApp {
         this.openTab('coinPusher');
       }
     }
-    const { grants } = await grantNotifications;
-    if (grants.length) this.renderGrantNotifications(grants);
+    void grantNotifications.then(({ grants }) => { if (grants.length) this.renderGrantNotifications(grants); });
   }
   renderShell() {
     app.innerHTML = `<div class="pet-shell">
@@ -557,6 +558,7 @@ class StudentApp {
   private destroyPark(clearRestore = true) {
     const leavingPark = !!this.moonbay;
     this.parkGeneration++;
+    this.parkRecovery?.(); this.parkRecovery = undefined;
     this.moonbay?.destroy(); this.moonbay = undefined;
     const root = document.querySelector<HTMLElement>('#park-root'); if (root) { root.hidden = true; root.innerHTML = ''; }
     if (leavingPark && !this.accessLocked && this.game?.isBooted) this.game.loop.wake();
@@ -571,6 +573,9 @@ class StudentApp {
       return;
     }
     const generation = this.parkGeneration;
+    const preloads = () => [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"], link[rel="stylesheet"]')]
+      .map(link => link.href).filter(href => href.startsWith(location.origin + "/pet/assets/"));
+    const previousPreloads = new Set(preloads());
     const done = (window as any).BuiLoading?.begin(this.locale==='zh-HK'?'正在載入海岸小鎮…':'Loading Moonbay Coast…');
     try {
       sessionStorage.setItem('pet-park-open:' + this.identity.id, '1');
@@ -594,12 +599,25 @@ class StudentApp {
         retry: () => this.openTab('park', true),
       });
       this.moonbay.setLocked(this.accessLocked);
+      this.updatePetStatusBar();
       done?.();
       await this.moonbay.open();
     } catch(error) {
       if (generation === this.parkGeneration) {
         console.warn('[moonbay] Could not open the coast',error);
-        (window as any).BuiLoading?.recover(error);
+        const files = preloads().filter(url => !previousPreloads.has(url));
+        this.parkRecovery = (window as any).BuiLoading?.recover(error, async () => {
+          // WebKit can remember a failed module preload even after reloading the document.
+          const controller = new AbortController();
+          const timeout = window.setTimeout(() => controller.abort(), 6500);
+          try {
+            await Promise.allSettled(files.map(async url => {
+              const response = await fetch(url, { cache: "reload", signal: controller.signal });
+              await response.arrayBuffer();
+            }));
+          } finally { window.clearTimeout(timeout); }
+          if (generation === this.parkGeneration) location.reload();
+        });
       }
     }finally{done?.();}
   }
