@@ -117,7 +117,7 @@ class QuizRoom {
       coinRewards: { ...this.coinRewards, preview: this.rewardPreview } };
   }
 
-  hostView(now = Date.now()) {
+  hostView(now = Date.now(), rankings) {
     const state = this.common(now);
     const jobs = [...this.rewardJobs.values()];
     state.coinDelivery = { pending: jobs.filter(job => job.status === 'pending').length, failed: jobs.filter(job => job.status === 'failed').length };
@@ -133,11 +133,11 @@ class QuizRoom {
         state.unanswered = [...this.participants].filter(key => !this.answers.has(key)).map(key => ({ key, name: this.players.get(key).name }));
       }
     }
-    if (this.phase !== 'question') state.leaderboard = this.leaderboard();
+    if (this.phase !== 'question') state.leaderboard = rankings?.rows ?? this.leaderboard();
     return state;
   }
 
-  playerView(key, now = Date.now()) {
+  playerView(key, now = Date.now(), { rankings, includeResultsTable = true } = {}) {
     const state = this.common(now);
     const player = this.players.get(key);
     state.me = { key, name: player.name, score: player.score, choice: this.answers.get(key)?.choice ?? null };
@@ -149,9 +149,10 @@ class QuizRoom {
       state.me.result = this.participants.has(key) ? player.last : null;
       const reward = this.rewardJobs.get(this.roundId);
       if (reward?.playerKeys.includes(key)) state.me.coinReward = { amount: reward.amount, status: reward.status };
-      state.me.rank = this.leaderboard().find(p => p.key === key)?.rank;
+      const rows = rankings?.rows ?? this.leaderboard();
+      state.me.rank = rankings ? rankings.ranks.get(key) : rows.find(p => p.key === key)?.rank;
       state.correctIndex = this.index >= 0 ? this.questions[this.index].correctIndex : null;
-      state.leaderboard = this.leaderboard();
+      if (this.phase !== 'results' || includeResultsTable) state.leaderboard = rows;
     }
     return state;
   }

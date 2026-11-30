@@ -19,7 +19,7 @@ const presentation = new QuizPresentation($('main'));
 let saved;
 try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
 const playerToken = saved?.playerToken || crypto.randomUUID();
-const socket = window.io('/quiz', { autoConnect: false, auth: { preview } });
+const socket = window.io('/quiz', { autoConnect: false, auth: { preview, compactQuiz: true } });
 
 function save(value) {
   saved = value;
@@ -364,6 +364,16 @@ async function join(code, name) {
 }
 
 socket.on('quiz:state', applyState);
+socket.on('quiz:answer-confirmed', ({ roundId, choice, answered, total, serverNow }) => {
+  if (state?.phase === 'question' && state.roundId === roundId) {
+    applyState({ ...state, answered, total, serverNow, me: { ...state.me, choice } });
+  }
+});
+socket.on('quiz:host-status', ({ code, roundId, hostConnected, serverNow }) => {
+  if (state?.code === code && state.roundId === roundId) {
+    applyState({ ...state, hostConnected, serverNow });
+  }
+});
 socket.on('quiz:progress', update => {
   if (state?.phase === 'question' && update.roundId === state.roundId) {
     if (host && update.answered > state.answered) audio.play('answer');

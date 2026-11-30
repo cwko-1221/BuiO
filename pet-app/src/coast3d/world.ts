@@ -1078,20 +1078,23 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     add(p);
   }
   planterPlants.forEach(add);
-  for(const {id:trialId,placement,object,size} of trials){
-    if(trialId==='wooden-signpost' && approved.has('market-sign'))continue;
+  function registerTrial({id:trialId,placement,object,size}:TrialModel){
+    if(trialId==='wooden-signpost' && approved.has('market-sign'))return;
     object.traverse(child=>{if(child instanceof T.Mesh){child.layers.set(CLUTTER_LAYER);if(coarseDevice && size.y<=1.45)child.castShadow=false;}});
     group.add(object);
     const {x,z,yaw,collider}=placement;
-    if(!collider)continue;
+    if(!collider)return;
     const actor=placement.source.startsWith('npc_done/');
     const h=size.y;
     const w=size.x*(actor ? .92 : .96),d=size.z*(actor ? .90 : .96);
     const shape=collider==='round'?'round':undefined;
     const walkable=trialId==='stone-platform';
     const bh=walkable ? h : (trialId==='stone-fountain' ? Math.max(h,2.8) : Math.max(h,1.9));
-    boxes.push({x,z,y:object.position.y+bh/2,yaw,w,h:bh,d,shape,walkable,noCamera:true,dynamic:actor&&placement.wander?trialId:undefined});
+    const box:IslandCollider={x,z,y:object.position.y+bh/2,yaw,w,h:bh,d,shape,walkable,noCamera:true,dynamic:actor&&placement.wander?trialId:undefined};
+    boxes.push(box);
+    return box;
   }
+  trials.forEach(registerTrial);
   const bySpan=[
     {a:'west-north',b:'west-south',c:'west-crown',id:'west-bridge',rail:'west-rail',post:'west-post'},
     {a:'east-north',b:'east-south',c:'east-crown',id:'east-bridge',rail:'east-rail',post:'east-post'},
@@ -1593,7 +1596,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
     return y;
   }
-  return {group,pieces,structures,boxes,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,finish() {
+  return {group,pieces,structures,boxes,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,
+    addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
+      for(const model of models) {
+        const box=registerTrial(model);
+        if(box)addObstacle(box);
+      }
+      npcs.addResidents(models);
+    },
+    finish() {
     fountain.release();
     sky.release();
     npcs.release();

@@ -80,11 +80,13 @@ test('coast shares live positions only with currently enrolled classmates', { ti
     assert.match((await rejected).message, /Student login required/);
   }
 
-  const { socket: ming } = await join('A001');
+  const { socket: ming, welcome: m } = await join('A001');
+  const firstFull = wait(ming, 'coast:frame');
   const mingSeesYing = wait(ming, 'coast:join');
   const { socket: ying, welcome: y } = await join('A002');
   assert.deepEqual(y.peers.map(p => [p.name, p.speciesId]), [['Ming', 'starpatch-cat']]);
   assert.deepEqual(await mingSeesYing, { id: y.id, name: 'Ying', speciesId: 'cloud-ear-dog', position: [121, 4, 117] });
+  assert.deepEqual((await firstFull).map(row => row[0]).sort((a, b) => a - b), [m.id, y.id]);
 
   const { socket: yan, welcome: z } = await join('B001');
   assert.deepEqual(z.peers, []);
@@ -96,7 +98,9 @@ test('coast shares live positions only with currently enrolled classmates', { ti
   await delay(145);
   const frame = wait(ming, 'coast:frame');
   ying.emit('coast:position', [122.234, 4.444, 115.811]);
-  assert.deepEqual((await frame).find(p => p[0] === y.id), [y.id, 122.2, 4.4, 115.8]);
+  assert.deepEqual(await frame, [[y.id, 122.2, 4.4, 115.8]], 'moving frame omits stationary classmates');
+  const resync = await wait(ming, 'coast:frame');
+  assert.deepEqual(resync, [[m.id, 121, 4, 117], [y.id, 122.2, 4.4, 115.8]]);
   assert.equal(leaked, false);
 
   const leave = wait(ming, 'coast:leave');

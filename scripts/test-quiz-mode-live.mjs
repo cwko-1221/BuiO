@@ -92,6 +92,9 @@ for (const page of students) page.on('websocket', ws => ws.on('framereceived', (
   if (!packet.startsWith('42/quiz,')) return;
   const [event, value] = JSON.parse(packet.slice(packet.indexOf('[')));
   if (event === 'quiz:state') studentPackets.push(value);
+  if (event === 'quiz:answer-confirmed') {
+    assert.deepEqual(Object.keys(value).sort(), ['answered', 'choice', 'roundId', 'serverNow', 'total']);
+  }
 }));
 const numberIn = value => Number(value.replace(/[^0-9]/g, ''));
 const settledScores = () => teacher.waitForFunction(() => [...document.querySelectorAll('.score-value')]
@@ -332,6 +335,7 @@ try {
     if (['question', 'results'].includes(packet.phase)) {
       assert.ok(packet.question && typeof packet.question.question === 'string' && packet.question.choices.length === 4, 'student receives question and choices during active/results phase');
       assert.equal(packet.question.correctIndex, undefined, 'question payload never includes correctIndex');
+      if (packet.question.image) assert.match(packet.question.image, /^\/quiz-mode\/media\//);
     } else {
       assert.equal(packet.question, undefined, 'non-question phases do not carry question payloads');
     }
@@ -341,6 +345,7 @@ try {
       assert.equal(packet.me.coinReward, undefined);
       assert.equal(packet.leaderboard, undefined);
     }
+    if (packet.phase === 'results') assert.equal(packet.leaderboard, undefined, 'the personal results screen excludes the class table');
   }
 
   const attacker = await pageFor('student', 'attacker');

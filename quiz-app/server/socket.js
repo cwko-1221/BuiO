@@ -14,6 +14,7 @@ module.exports = function registerQuiz(io, app) {
   const isPreview = socket => !config.isProd && config.isExplicitDevelopment && socket.handshake.auth?.preview === true;
   const session = socket => socket.request.session;
   const teacher = socket => session(socket)?.role === 'teacher' || isPreview(socket);
+  const compact = socket => socket?.handshake.auth?.compactQuiz === true;
   const sameSecret = (a, b) => {
     if (typeof a !== 'string' || typeof b !== 'string') return false;
     const first = Buffer.from(a), second = Buffer.from(b);
@@ -35,17 +36,74 @@ module.exports = function registerQuiz(io, app) {
         players: [...room.players.values()].filter(p => p.connected).length })) });
   });
 
+  app.get('/quiz-mode/media/:code/:roundId', (req, res) => {
+    const room = rooms.get(req.params.code);
+    const studentId = req.session?.studentId;
+    const member = studentId && (room?.owner === studentId || room?.players.has(`student:${studentId}`));
+    const localPreview = !config.isProd && config.isExplicitDevelopment && room?.rewardPreview;
+    const media = room?.roundId === req.params.roundId && room.questionMedia;
+    if (!media || (!member && !localPreview)) {
+      return res.set('Cache-Control', 'no-store').status(404).end();
+    }
+    res.set({
+      'Cache-Control': 'private, max-age=7200, immutable',
+      'Content-Type': media.type,
+      'Content-Length': String(media.bytes.length),
+      'X-Content-Type-Options': 'nosniff',
+    }).end(media.bytes);
+  });
+
+  function prepareQuestionMedia(room) {
+    room.questionMedia = undefined;
+    const image = room.questions[room.index].image;
+    if (typeof image !== 'string') return;
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
+    if (!match) return;
+    room.questionMedia = { type: match[1], bytes: Buffer.from(match[2], 'base64'),
+      url: `/quiz-mode/media/${room.code}/${room.roundId}` };
+  }
+
+  function stateFor(room, socketId, playerKey, rankings, now = Date.now()) {
+    const smaller = compact(nsp.sockets.get(socketId));
+    const state = playerKey
+      ? room.playerView(playerKey, now, { rankings, includeResultsTable: !smaller })
+      : room.hostView(now, rankings);
+    if (smaller && state.question && room.questionMedia) state.question.image = room.questionMedia.url;
+    return state;
+  }
+
+  function sendHost(room) {
+    if (room.hostConnected) nsp.to(room.hostSocket).emit('quiz:state', stateFor(room, room.hostSocket));
+  }
+
   function broadcast(room) {
-    if (room.hostConnected) nsp.to(room.hostSocket).emit('quiz:state', room.hostView());
-    for (const player of room.players.values()) if (player.connected) nsp.to(player.socketId).emit('quiz:state', room.playerView(player.key));
+    const rows = room.phase === 'question' ? null : room.leaderboard();
+    const rankings = rows && { rows, ranks: new Map(rows.map(p => [p.key, p.rank])) };
+    const now = Date.now();
+    if (room.hostConnected) nsp.to(room.hostSocket).emit('quiz:state', stateFor(room, room.hostSocket, null, rankings, now));
+    for (const player of room.players.values()) if (player.connected) {
+      nsp.to(player.socketId).emit('quiz:state', stateFor(room, player.socketId, player.key, rankings, now));
+    }
   }
 
   function broadcastPresence(room, targetPlayer = null) {
-    if (['question', 'results'].includes(room.phase)) {
-      if (room.hostConnected) nsp.to(room.hostSocket).emit('quiz:state', room.hostView());
-      if (targetPlayer?.connected) nsp.to(targetPlayer.socketId).emit('quiz:state', room.playerView(targetPlayer.key));
-    } else {
-      broadcast(room);
+    if (['leaderboard', 'ended'].includes(room.phase)) return broadcast(room);
+    sendHost(room);
+    // The lobby UI on students' devices does not display changes to the roster.
+    for (const player of room.phase === 'lobby' ? room.players.values() : targetPlayer ? [targetPlayer] : []) {
+      if (player.connected && !compact(nsp.sockets.get(player.socketId))) {
+        nsp.to(player.socketId).emit('quiz:state', stateFor(room, player.socketId, player.key));
+      }
+    }
+  }
+
+  function broadcastConnection(room) {
+    const update = { code: room.code, roundId: room.roundId, hostConnected: room.hostConnected, serverNow: Date.now() };
+    for (const player of room.players.values()) {
+      if (!player.connected) continue;
+      const target = nsp.to(player.socketId);
+      if (compact(nsp.sockets.get(player.socketId))) target.emit('quiz:host-status', update);
+      else target.emit('quiz:state', stateFor(room, player.socketId, player.key));
     }
   }
 
@@ -144,7 +202,7 @@ module.exports = function registerQuiz(io, app) {
         socket.data = { role: 'host', code };
         socket.join(code);
         expire(room);
-        return { code, hostToken: room.hostToken, state: room.hostView() };
+        return { code, hostToken: room.hostToken, state: stateFor(room, socket.id) };
       } finally { socket.data.creating = false; }
     });
 
@@ -162,14 +220,15 @@ module.exports = function registerQuiz(io, app) {
       socket.data = { role: 'host', code: room.code }; socket.join(room.code);
       if (room.phase === 'question' && Date.now() >= room.closesAt) endQuestion(room);
       for (const job of room.rewardJobs.values()) if (job.status === 'failed') void payRewards(room, job);
-      broadcast(room);
-      return { code: room.code, state: room.hostView() };
+      broadcastConnection(room);
+      return { code: room.code, state: stateFor(room, socket.id) };
     });
 
     handle('host:next', () => {
       const room = owned(socket);
       if (unsettledRewards(room)) throw new Error('金幣尚未派發完成，請稍候或重試派發。');
       room.startQuestion();
+      prepareQuestionMedia(room);
       expire(room);
       room.questionTimer = setTimeout(() => endQuestion(room), room.closesAt - Date.now());
       broadcast(room);
@@ -214,7 +273,7 @@ module.exports = function registerQuiz(io, app) {
       socket.data = { role: 'player', code: room.code, playerKey: key }; socket.join(room.code);
       if (room.phase === 'question' && Date.now() >= room.closesAt) endQuestion(room);
       broadcastPresence(room, player);
-      return { state: room.playerView(key) };
+      return { state: stateFor(room, socket.id, key) };
     });
 
     handle('player:answer', ({ roundId, choice }) => {
@@ -225,8 +284,10 @@ module.exports = function registerQuiz(io, app) {
       const complete = room.answer(player.key, roundId, choice);
       if (complete) endQuestion(room);
       else {
-        nsp.to(room.hostSocket).emit('quiz:progress', { roundId: room.roundId, answered: room.answers.size, total: room.participants.size });
-        nsp.to(player.socketId).emit('quiz:state', room.playerView(player.key));
+        const progress = { roundId: room.roundId, answered: room.answers.size, total: room.participants.size };
+        nsp.to(room.hostSocket).emit('quiz:progress', progress);
+        if (compact(socket)) nsp.to(player.socketId).emit('quiz:answer-confirmed', { ...progress, choice, serverNow: Date.now() });
+        else nsp.to(player.socketId).emit('quiz:state', stateFor(room, socket.id, player.key));
       }
       return { accepted: true };
     });
@@ -236,7 +297,7 @@ module.exports = function registerQuiz(io, app) {
       if (!room) return;
       if (socket.data.role === 'host' && room.hostSocket === socket.id) {
         room.hostConnected = false;
-        broadcast(room);
+        broadcastConnection(room);
         room.hostTimer = setTimeout(() => close(room, '老師離線超時，課堂已關閉。'), 120000);
         room.hostTimer.unref?.();
       } else {

@@ -65,6 +65,7 @@ module.exports = function registerCoast(io) {
     if (students.get(player.studentId) === player) students.delete(player.studentId);
     const { room, socket } = player;
     room.players.delete(player.id);
+    room.changed.delete(player.id);
     if (!room.players.size) rooms.delete(room.key);
     else if (player.position) ns.to(room.key).except(socket.id).emit('coast:leave', player.id);
   }
@@ -133,7 +134,7 @@ module.exports = function registerCoast(io) {
     }
     let room = rooms.get(key);
     if (!room) {
-      room = { key, players: new Map(), dirty: false, lastFrame: 0 };
+      room = { key, players: new Map(), changed: new Set(), lastFullFrame: 0 };
       rooms.set(key, room);
     }
     if (room.players.size >= MAX_CLASS_SIZE) {
@@ -161,7 +162,7 @@ module.exports = function registerCoast(io) {
         socket.to(key).emit('coast:join', appearance(player));
       } else if (position.some((n, i) => n !== player.position[i])) {
         player.position = position;
-        room.dirty = true;
+        room.changed.add(player.id);
       }
     });
   });
@@ -173,13 +174,16 @@ module.exports = function registerCoast(io) {
     }
     if (permissionsDirty || checking) return;
     for (const room of rooms.values()) {
-      if (room.players.size < 2 || (!room.dirty && time - room.lastFrame < RESYNC_MS)) continue;
+      if (room.players.size < 2) continue;
+      const full = time - room.lastFullFrame >= RESYNC_MS;
+      if (!full && !room.changed.size) continue;
       const frame = [];
-      for (const player of room.players.values()) if (player.position) frame.push([player.id, ...player.position]);
+      const players = full ? room.players.values() : Array.from(room.changed, id => room.players.get(id));
+      for (const player of players) if (player?.position) frame.push([player.id, ...player.position]);
       if (!frame.length) continue;
       ns.to(room.key).volatile.compress(false).emit('coast:frame', frame);
-      room.lastFrame = time;
-      room.dirty = false;
+      if (full) room.lastFullFrame = time;
+      room.changed.clear();
     }
   }, FRAME_MS);
   const permissions = setInterval(() => void checkPermissions(), 3000);

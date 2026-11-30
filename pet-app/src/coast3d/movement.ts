@@ -22,7 +22,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     const surfaceCollider=world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(position),new Uint32Array(surface.index!.array)));
     supports.add(surfaceCollider.handle);
   }
-  for(const b of boxes) {
+  function addObstacle(b:IslandCollider) {
     const axis=Math.sin(b.yaw*.5);
     let shape=RAPIER.ColliderDesc.cuboid(b.w*.5,b.h*.5,b.d*.5);
     if(b.shape==='round'&&Math.abs(b.w-b.d)<.012)shape=RAPIER.ColliderDesc.cylinder(b.h*.5,b.w*.5);
@@ -46,6 +46,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     if(b.walkable)supports.add(collider.handle);
     if(b.noCamera)noCamera.add(collider.handle);
   }
+  for(const box of boxes)addObstacle(box);
   const start=options.start??SPAWN, radius=Math.max(.29,Math.min(.44,options.radius??.29));
   const startY=ground(...start), body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
     .setTranslation(start[0],startY+CENTER+.05,start[1]));
@@ -183,6 +184,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       const hit=world.castShape(subject,rotation,direction,cameraProbe,.06,length,false,undefined,undefined,avatar,body,isCameraBlocker);
       return hit ? Math.max(.28,(hit.time_of_impact-.08)/length) : 1;
     },
+    addObstacle,
     moveDynamic(id:string,x:number,y:number,z:number) {
       const entry=dynamicBodies.get(id);
       if(entry)entry.body.setNextKinematicTranslation({x,y:y+entry.halfH,z});

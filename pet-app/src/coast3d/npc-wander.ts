@@ -43,6 +43,7 @@ export type QuestMarkerKind = 'available' | 'target' | 'turnin';
 
 export interface NpcWanderSystem {
   agents: readonly WanderAgent[];
+  addResidents(trials:readonly TrialModel[]):void;
   findNearest(x: number, z: number, maxRange: number): { id: string; x: number; y: number; z: number; distance: number } | null;
   setTalking(id: string | null): void;
   setQuestMarkers(markers: ReadonlyMap<string, QuestMarkerKind>): void;
@@ -239,9 +240,9 @@ export function createNpcWanderSystem(
   const agents: WanderAgent[] = [];
   const markerMaterials = new Map<QuestMarkerKind, T.SpriteMaterial>();
 
-  for (const trial of trials) {
+  function addResident(trial:TrialModel) {
     const { id, placement, object, size, animations, walkGroundSpeed } = trial;
-    if (!placement.source.startsWith('npc_done/') || !placement.wander) continue;
+    if (!placement.source.startsWith('npc_done/') || !placement.wander) return;
 
     // Wrap child visual meshes inside a local animation rig so procedural fallback
     // never interferes with the outer world scale or world yaw.
@@ -311,6 +312,7 @@ export function createNpcWanderSystem(
       markerBaseY: (size.y + 0.44) * invScale,
     });
   }
+  trials.forEach(addResident);
 
   function pickNextWaypoint(agent: WanderAgent, player: { x: number; z: number }) {
     const attempts = agent.deckOnly ? 32 : 18;
@@ -353,6 +355,7 @@ export function createNpcWanderSystem(
 
   return {
     agents,
+    addResidents(models) { models.forEach(addResident); },
     findNearest(x, z, maxRange) {
       let best: { id: string; x: number; y: number; z: number; distance: number } | null = null;
       for (let i = 0; i < agents.length; i++) {

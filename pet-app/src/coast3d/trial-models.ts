@@ -15,10 +15,11 @@ export interface TrialModel {
   walkGroundSpeed?: number;
 }
 
-export async function loadTrialModels(progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)):Promise<TrialModel[]> {
+export async function loadTrialModels(progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url),
+  include:(placement:TrialPlacement)=>boolean=()=>true):Promise<TrialModel[]> {
   const files=import.meta.glob<string>('./trial-assets/*.glb',{eager:true,query:'?url',import:'default'});
   const loader=createIslandModelLoader();
-  const entries=Object.entries(TRIAL_MODELS) as [TrialModelId,TrialPlacement][];
+  const entries=(Object.entries(TRIAL_MODELS) as [TrialModelId,TrialPlacement][]).filter(([,placement])=>include(placement));
   progress?.addTotal(entries.length);
   const results=await Promise.allSettled(entries.map(async ([id,placement])=>{
     const file=files['./trial-assets/'+id+'.glb'];
