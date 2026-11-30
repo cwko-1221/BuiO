@@ -270,22 +270,20 @@ async function getBootstrap(studentId) {
   await ensureStudent(studentId);
   await require('./brawl-ranking.repo').distribute(Date.now(), studentId);
   if (config.db.mode === 'postgres') {
-    const pool = getPool();
-    const [snapshot, coinPusherSettings] = await Promise.all([
-      pool.query(`SELECT
+    const snapshot = await getPool().query(`SELECT
         (SELECT row_to_json(p) FROM (SELECT StudentID AS "studentId",ActivePetID AS "activePetId",StarterEggClaimed AS "starterEggClaimed",EggPity AS "eggPity",Stardust AS stardust FROM PetProfiles WHERE StudentID=$1) p) AS profile,
         (SELECT Balance FROM PetWallets WHERE StudentID=$1) AS balance,
         (SELECT COALESCE(json_agg(p), '[]'::json) FROM (SELECT PetID AS "petId",SpeciesID AS "speciesId",XP AS xp,Stage AS stage,DailyXP AS "dailyXp",DailyXPDate AS "dailyXpDate",EquippedSkills AS "equippedSkills",EquippedWearables AS "equippedWearables" FROM PetInstances WHERE StudentID=$1 ORDER BY CreatedAt) p) AS pets,
         (SELECT COALESCE(json_agg(i), '[]'::json) FROM (SELECT ItemID AS "itemId",Quantity AS quantity FROM PetInventory WHERE StudentID=$1 AND Quantity>0) i) AS inventory,
         (SELECT row_to_json(r) FROM (SELECT ThemeID AS "themeId",Visibility AS visibility,Placements AS placements,UpdatedAt AS "updatedAt" FROM PetRoomLayouts WHERE StudentID=$1) r) AS room,
-        (SELECT COALESCE(SUM(Amount),0) FROM PetCoinPusherPayouts WHERE StudentID=$1) AS "returnedCoins"`, [studentId]),
-      getCoinPusherSettings(pool),
-    ]);
+        (SELECT COALESCE(SUM(Amount),0) FROM PetCoinPusherPayouts WHERE StudentID=$1) AS "returnedCoins",
+        (SELECT row_to_json(s) FROM (SELECT RewardPerCoin AS "rewardPerCoin",UpdatedBy AS "updatedBy",UpdatedAt AS "updatedAt" FROM PetCoinPusherSettings WHERE SettingID=1) s) AS "coinPusherSettings"`, [studentId]);
     const row = snapshot.rows[0];
+    if (row.coinPusherSettings?.updatedAt) row.coinPusherSettings.updatedAt = new Date(row.coinPusherSettings.updatedAt);
     const pets = releasedPets(row.pets);
     const profile = releasedProfile(row.profile, pets);
     const room = row.room && { ...row.room, updatedAt: new Date(row.room.updatedAt).toISOString() };
-    return { profile, wallet: { balance: Number(row.balance) || 0 }, pets, inventory: row.inventory.map(item => ({ ...item, quantity: Number(item.quantity) })), room, catalog: catalogFor(pets), serverDay: hkDay(), coinPusherSettings, coinPusherCollection: { returnedCoins: Number(row.returnedCoins) || 0 } };
+    return { profile, wallet: { balance: Number(row.balance) || 0 }, pets, inventory: row.inventory.map(item => ({ ...item, quantity: Number(item.quantity) })), room, catalog: catalogFor(pets), serverDay: hkDay(), coinPusherSettings: publicCoinPusherSettings(row.coinPusherSettings), coinPusherCollection: { returnedCoins: Number(row.returnedCoins) || 0 } };
   }
   const coinPusherSettings = await getCoinPusherSettings();
   const data = ensureJsonData();
@@ -450,12 +448,16 @@ async function purchaseEgg(studentId, options = {}) {
   return config.db.mode === 'postgres' ? applyPostgresEgg(studentId, { ...options, directSpeciesId }) : applyJsonEgg(studentId, { ...options, directSpeciesId });
 }
 
+function publicCoinPusherSettings(row) {
+  return { rewardPerCoin: Number(row?.rewardPerCoin) || COIN_PUSHER_REWARD_PER_COIN, updatedBy: row?.updatedBy || null, updatedAt: row?.updatedAt || null };
+}
+
 async function getCoinPusherSettings(runner) {
   await ensureSchema();
   const row = config.db.mode === 'postgres'
     ? (await (runner || getPool()).query(`SELECT RewardPerCoin AS "rewardPerCoin",UpdatedBy AS "updatedBy",UpdatedAt AS "updatedAt" FROM PetCoinPusherSettings WHERE SettingID=1`)).rows[0]
     : ensureJsonData().petCoinPusherSettings.find(entry => entry.settingId === 1);
-  return { rewardPerCoin: Number(row?.rewardPerCoin) || COIN_PUSHER_REWARD_PER_COIN, updatedBy: row?.updatedBy || null, updatedAt: row?.updatedAt || null };
+  return publicCoinPusherSettings(row);
 }
 
 async function updateCoinPusherSettings(actorId, { rewardPerCoin } = {}) {
@@ -803,42 +805,35 @@ async function getRoomSnapshot(studentId, { create = true } = {}) {
   return { ownerStudentId: studentId, themeId: bootstrap.room.themeId, visibility: bootstrap.room.visibility, placements: bootstrap.room.placements || [], activePet, reactions: await reactionCounts(studentId) };
 }
 
-/**
- * Class-visit listing. Fetching this per classmate meant one getBootstrap (seven queries) each;
- * a class of thirty cost roughly two hundred sequential round-trips. This resolves the whole
- * class in a fixed four queries, and only touches students who have actually opened their room,
- * so listing a class no longer materialises pet profiles for everyone in it.
- */
+/** Read the visible room and its active released pet together, using one pool slot per request. */
 async function listVisitableRooms(studentIds) {
   const ids = [...new Set(studentIds)];
   if (!ids.length) return [];
   await ensureSchema();
 
   if (config.db.mode === 'postgres') {
-    const pool = getPool();
-    const [layouts, profiles, pets, reactions] = await Promise.all([
-      pool.query(`SELECT StudentID AS "studentId",ThemeID AS "themeId",Visibility AS visibility,Placements AS placements FROM PetRoomLayouts WHERE StudentID=ANY($1::text[]) AND Visibility='class'`, [ids]),
-      pool.query(`SELECT StudentID AS "studentId",ActivePetID AS "activePetId" FROM PetProfiles WHERE StudentID=ANY($1::text[])`, [ids]),
-      pool.query(`SELECT StudentID AS "studentId",PetID AS "petId",SpeciesID AS "speciesId",XP AS xp,Stage AS stage,DailyXP AS "dailyXp",DailyXPDate AS "dailyXpDate",EquippedSkills AS "equippedSkills",EquippedWearables AS "equippedWearables" FROM PetInstances WHERE StudentID=ANY($1::text[]) ORDER BY CreatedAt`, [ids]),
-      pool.query(`SELECT OwnerStudentID AS "ownerStudentId",Reaction AS reaction,COUNT(*)::int AS count FROM PetRoomReactions WHERE OwnerStudentID=ANY($1::text[]) GROUP BY OwnerStudentID,Reaction`, [ids]),
-    ]);
-    const activeByStudent = new Map(profiles.rows.map((row) => [row.studentId, row.activePetId]));
-    const petsByStudent = new Map();
-    for (const row of pets.rows) {
-      if (!petsByStudent.has(row.studentId)) petsByStudent.set(row.studentId, []);
-      petsByStudent.get(row.studentId).push(row);
-    }
-    const reactionsByOwner = new Map();
-    for (const row of reactions.rows) {
-      if (!reactionsByOwner.has(row.ownerStudentId)) reactionsByOwner.set(row.ownerStudentId, {});
-      reactionsByOwner.get(row.ownerStudentId)[row.reaction] = Number(row.count);
-    }
-    return layouts.rows.map((room) => {
-      const owned = (petsByStudent.get(room.studentId) || [])
-        .filter((pet) => indexes.pets.has(pet.speciesId));
-      const active = owned.find((pet) => pet.petId === activeByStudent.get(room.studentId)) || owned[0] || null;
-      return { ownerStudentId: room.studentId, themeId: room.themeId, visibility: room.visibility, placements: room.placements || [], activePet: active ? publicPet(active) : null, reactions: reactionsByOwner.get(room.studentId) || {} };
-    });
+    const { rows } = await getPool().query(`SELECT
+      layout.StudentID AS "ownerStudentId", layout.ThemeID AS "themeId", layout.Visibility AS visibility, layout.Placements AS placements,
+      row_to_json(active) AS "activePet",
+      COALESCE((SELECT json_object_agg(reaction, count) FROM (
+        SELECT Reaction AS reaction, COUNT(*)::int AS count
+        FROM PetRoomReactions WHERE OwnerStudentID=layout.StudentID GROUP BY Reaction
+      ) reactions), '{}'::json) AS reactions
+      FROM PetRoomLayouts layout
+      LEFT JOIN PetProfiles profile ON profile.StudentID=layout.StudentID
+      LEFT JOIN LATERAL (
+        SELECT PetID AS "petId",SpeciesID AS "speciesId",XP AS xp,Stage AS stage,DailyXP AS "dailyXp",
+          DailyXPDate AS "dailyXpDate",EquippedWearables AS "equippedWearables"
+        FROM PetInstances WHERE StudentID=layout.StudentID AND SpeciesID=ANY($2::text[])
+        ORDER BY (PetID IS NOT DISTINCT FROM profile.ActivePetID) DESC, CreatedAt
+        LIMIT 1
+      ) active ON true
+      WHERE layout.StudentID=ANY($1::text[]) AND layout.Visibility='class'`, [ids, [...indexes.pets.keys()]]);
+    return rows.map(room => ({
+      ...room,
+      placements: room.placements || [],
+      activePet: room.activePet ? publicPet(room.activePet) : null,
+    }));
   }
 
   const data = ensureJsonData();

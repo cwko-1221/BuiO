@@ -8,6 +8,7 @@ import { detectDeviceTier, type DeviceTier } from './device';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
 import { createMovement, WALK_SPEED } from './movement';
+import { createModelFetch } from './model-fetch';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
 import { CoastQuestController } from './quest-ui';
 import type { ArtMaterials } from './terrain';
@@ -38,6 +39,8 @@ export class Coast3dView {
   private readonly scene=new T.Scene();
   private readonly camera=new FollowCamera();
   private readonly abort=new AbortController();
+  private readonly modelAbort=new AbortController();
+  private failed=false;
   private readonly prefersReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly held=new Set<string>();
   private readonly framing=new T.Vector3();
@@ -71,6 +74,8 @@ export class Coast3dView {
   private tier:DeviceTier='desktop';
   private phoneViewport=false;
   private minFrameMs=0;
+  private slowFrames=0;
+  private reducedGraphics=false;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
   private perfOn=new URLSearchParams(location.search).get('perf')==='1';
@@ -111,6 +116,7 @@ export class Coast3dView {
       locale:Locale;
       definition:PetDefinition;
       close:()=>void;
+      retry?:()=>void;
       requireFinal?:boolean;
       className?:string;
       petId?:string;
@@ -190,6 +196,7 @@ export class Coast3dView {
         <div class="coast3d-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-progress="0">
           <span class="coast3d-progress-bar"></span>
         </div>
+        <button type="button" class="coast3d-retry" data-coast="retry" hidden></button>
       </div>`;
     this.compassDialEl=root.querySelector<HTMLElement>('.coast3d-compass-dial')??undefined;
     this.compassLabelEl=root.querySelector<HTMLElement>('.coast3d-compass-readout')??undefined;
@@ -212,7 +219,7 @@ export class Coast3dView {
   private get status(){return this.root.querySelector<HTMLElement>('.moonbay-status')!;}
   private highestProgress=0;
   private setProgress(percent:number,label?:string) {
-    if(this.abort.signal.aborted)return;
+    if(this.abort.signal.aborted||this.failed)return;
     const clamped=Math.max(this.highestProgress,Math.min(100,Math.round(percent)));
     this.highestProgress=clamped;
     const status=this.status;
@@ -240,6 +247,7 @@ export class Coast3dView {
 
   async open() {
     const signal=this.abort.signal;
+    const downloadDeadline=window.setTimeout(()=>this.modelAbort.abort(),60000);
     try {
       this.tier=detectDeviceTier();
       const coarsePointer=this.tier!=='desktop';
@@ -252,6 +260,7 @@ export class Coast3dView {
         powerPreference:coarsePointer?'default':'high-performance',
       });
       this.renderer=renderer;
+      this.root.dataset.graphics=coarsePointer?'compact':'full';
       renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.phoneViewport?1.75:coarsePointer?1.5:1.5));
       renderer.outputColorSpace=T.SRGBColorSpace;
       renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -263,7 +272,10 @@ export class Coast3dView {
       this.mapCamera.layers.enable(CLUTTER_LAYER);
       renderer.domElement.setAttribute('aria-label',this.t('完整 3D 海岸小鎮','Full 3D Moonbay Coast'));
       this.root.querySelector('.moonbay-world')!.append(renderer.domElement);
-      renderer.domElement.addEventListener('webglcontextlost', e=>{e.preventDefault();cancelAnimationFrame(this.frame);this.fail();},{signal});
+      renderer.domElement.addEventListener('webglcontextlost', e=>{
+        e.preventDefault();
+        this.fail(this.t('3D 畫面已中斷。','3D graphics were interrupted.'));
+      },{signal});
       const preview=import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1';
       const sources=preview&&!this.options.requireFinal?import('./trial-models'):undefined;
       let loadedAssets=0,totalAssets=0,registrations=0;
@@ -282,19 +294,22 @@ export class Coast3dView {
       };
       this.setProgress(5,loadingModelsText);
       progress.addTotal(1);
-      const walkerTask=loadWalker(this.options.definition.id,1).finally(()=>progress.step());
-      const trials=sources?.then(module=>module.loadTrialModels(progress))??Promise.resolve([]);
-      const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress))??Promise.resolve(new Map());
+      const load=createModelFetch(this.modelAbort,coarsePointer?4:6);
+      const walkerTask=loadWalker(this.options.definition.id,1,load).finally(()=>progress.step());
+      const trials=sources?.then(module=>module.loadTrialModels(progress,load))??Promise.resolve([]);
+      const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
       const materials:Promise<ArtMaterials>=sources?.then(module=>module.loadArtMaterials(progress))??Promise.resolve({});
-      const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,officialModels(progress),trials,drafts,materials] as const);
+      const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,officialModels(progress,load),trials,drafts,materials] as const);
+      window.clearTimeout(downloadDeadline);
       if(walker.status==='fulfilled')this.walker=walker.value;
-      if(signal.aborted||walker.status==='rejected'||assets.status==='rejected'||additions.status==='rejected'||sculpted.status==='rejected'||surfaces.status==='rejected'){
+      if(signal.aborted||this.failed||walker.status==='rejected'||assets.status==='rejected'||additions.status==='rejected'||sculpted.status==='rejected'||surfaces.status==='rejected'){
         if(additions.status==='fulfilled')additions.value.forEach(item=>disposeGroup(item.object));
         if(sculpted.status==='fulfilled')sculpted.value.forEach(item=>disposeGroup(item.model));
         if(assets.status==='fulfilled')assets.value.forEach(item=>disposeGroup(item.model));
         if(surfaces.status==='fulfilled')for(const texture of Object.values(surfaces.value))texture?.dispose();
-        if(signal.aborted){
+        if(signal.aborted||this.failed){
           releaseWalker(this.walker);
+          this.walker=undefined;
           return;
         }
       }
@@ -323,7 +338,7 @@ export class Coast3dView {
       for(const item of assets.value.values())capModelTextures(item.model,maxTextureDim,stripSecondary);
       for(const item of sculpted.value.values())capModelTextures(item.model,maxTextureDim,stripSecondary);
       for(const item of additions.value)capModelTextures(item.object,maxTextureDim,stripSecondary);
-      if(this.phoneViewport)capArtTextures(surfaces.value,384);
+      if(coarsePointer)capArtTextures(surfaces.value,384);
       releaseTextureScratch();
       this.setProgress(75,this.t('正在建立島嶼地形與場景…','Building island & terrain…'));
       await nextFrame(signal);
@@ -485,12 +500,8 @@ export class Coast3dView {
       this.scene.add(this.petShadow);
       this.sun=lighting(this.scene);
       this.shadowLead=coarsePointer?0:24;
-      if(this.phoneViewport){
+      if(coarsePointer){
         this.sun.shadow.mapSize.set(512,512);
-        Object.assign(this.sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:108});
-        this.sun.shadow.camera.updateProjectionMatrix();
-      } else if(coarsePointer){
-        this.sun.shadow.mapSize.set(768,768);
         Object.assign(this.sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:108});
         this.sun.shadow.camera.updateProjectionMatrix();
       }
@@ -507,13 +518,15 @@ export class Coast3dView {
       this.setProgress(88,this.t('正在準備光影與水面著色…','Preparing lighting & water shaders…'));
       await nextFrame(signal);
       if(signal.aborted)return;
-      this.island.showChunks(sx,sz,true);
+      this.island.showChunks(sx,sz,!coarsePointer);
       await renderer.compileAsync(this.scene,this.camera.camera);
-      if(signal.aborted)return;
-      this.setProgress(95,this.t('正在預熱噴泉倒影…','Warming fountain reflection…'));
-      await nextFrame(signal);
-      if(signal.aborted)return;
-      this.island.fountain.warm(renderer,this.scene);
+      if(signal.aborted||this.failed)return;
+      if(!coarsePointer){
+        this.setProgress(95,this.t('正在預熱噴泉倒影…','Warming fountain reflection…'));
+        await nextFrame(signal);
+        if(signal.aborted||this.failed)return;
+        this.island.fountain.warm(renderer,this.scene);
+      }
       if(this.island.showChunks(sx,sz,false))renderer.shadowMap.needsUpdate=true;
       if(signal.aborted)return;
       this.setProgress(100,this.t('載入完成！','Ready!'));
@@ -523,10 +536,20 @@ export class Coast3dView {
       this.perfEl=this.root.querySelector<HTMLElement>('.coast3d-perf')!;
       if(this.perfOn)this.perfEl.hidden=false;
       this.draw(performance.now());
-    }catch(error){if(!signal.aborted){console.error('[moonbay 3d]',error);this.fail();}}
+    }catch(error){
+      if(!signal.aborted&&!this.failed){console.error('[moonbay 3d]',error);this.fail();}
+    }finally{window.clearTimeout(downloadDeadline);}
   }
-  private fail() {
-    this.showStatusNote(this.t('海岸小鎮未能載入，請返回房間再試。','The coast could not load. Return to your room and try again.'));
+  private fail(message=this.t('海岸小鎮未能載入。','The coast could not load.')) {
+    if(this.failed||this.abort.signal.aborted)return;
+    this.failed=true;
+    this.modelAbort.abort();
+    cancelAnimationFrame(this.frame);this.frame=0;
+    delete this.root.dataset.ready;
+    this.showStatusNote(message);
+    const button=this.status.querySelector<HTMLButtonElement>('[data-coast="retry"]')!;
+    button.hidden=false;
+    button.textContent=this.options.retry?this.t('再試一次','Try again'):this.t('回房間','My room');
   }
   setLocked(value:boolean) {
     this.locked=value;
@@ -678,13 +701,13 @@ export class Coast3dView {
       if(e.code==='ShiftLeft'||e.code==='ShiftRight'){this.sprintKey=false;this.syncRunButton();}
       this.held.delete(e.code);
     },{signal});
-    const stop=()=>{this.clearInput();this.last=0;};
+    const stop=()=>{this.clearInput();this.last=0;this.slowFrames=0;};
     window.addEventListener('blur',stop,{signal});
     document.addEventListener('visibilitychange',()=>{
       stop();
       if(document.hidden){
         if(this.frame){cancelAnimationFrame(this.frame);this.frame=0;}
-      } else if(this.renderer && this.walk && !this.frame && !this.abort.signal.aborted){
+      } else if(this.root.dataset.ready && !this.frame && !this.failed && !this.abort.signal.aborted){
         this.frame=requestAnimationFrame(this.draw);
       }
     },{signal});
@@ -711,7 +734,8 @@ export class Coast3dView {
       if(this.locked)return;
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if(button?.dataset.coast==='home'){this.options.close();return;}
-      if(!this.walk)return;
+      if(button?.dataset.coast==='retry'&&this.failed){(this.options.retry??this.options.close)();return;}
+      if(!this.walk||this.failed)return;
       if(button?.dataset.coast==='dialogue-close'){this.closeDialogue();if(e.detail>0)button.blur();return;}
       if(button?.dataset.coast==='dialogue-deliver-postman'){
         const npcId=this.dialogueNpc?.id;
@@ -863,8 +887,8 @@ export class Coast3dView {
     const {clientWidth:w,clientHeight:h}=this.root;
     if(!w||!h)return;
     if(this.renderer){
-      const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:this.tier==='tablet'?1.5:1.5);
-      const maxPixels=this.phoneViewport?720000:this.tier==='tablet'?1250000:Infinity;
+      const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5);
+      const maxPixels=this.reducedGraphics?370000:this.phoneViewport?510000:this.tier==='tablet'?650000:Infinity;
       const area=w*h;
       const dpr=area*baseDpr*baseDpr>maxPixels?Math.max(.55,Math.sqrt(maxPixels/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
@@ -916,7 +940,7 @@ export class Coast3dView {
     if(this.perfOn)this.perfShd++;
   }
   private draw=(time:number)=>{
-    if(document.hidden){this.frame=0;return;}
+    if(document.hidden||this.failed){this.frame=0;return;}
     if(this.minFrameMs && this.last && time-this.last<this.minFrameMs){
       this.frame=requestAnimationFrame(this.draw);
       return;
@@ -928,6 +952,15 @@ export class Coast3dView {
       this.perfLastRaf=t0;
     }
     const dt=this.last?Math.max(0,Math.min(.10,(time-this.last)/1000)):0;this.last=time;
+    if(this.tier!=='desktop'&&!this.reducedGraphics&&time-this.openedAt>1200){
+      this.slowFrames=dt>.043?this.slowFrames+1:Math.max(0,this.slowFrames-2);
+      if(this.slowFrames>=12){
+        this.reducedGraphics=true;
+        this.root.dataset.graphics='reduced';
+        this.renderer!.shadowMap.enabled=false;
+        this.fit();
+      }
+    }
     {
       const travel=this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
       const input=canMove?this.manualDirection():STILL;
@@ -1063,10 +1096,11 @@ export class Coast3dView {
     this.closeDialogue();
     this.quests.destroy();
     this.releaseBrowserLock?.();this.releaseBrowserLock=undefined;
-    this.abort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
+    this.abort.abort();this.modelAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
-    this.sun?.shadow.dispose();this.renderer?.dispose();
+    this.sun?.shadow.dispose();
+    this.renderer?.dispose();this.renderer?.forceContextLoss();
     this.scene.clear();this.root.replaceChildren();
     for(const key of Object.keys(this.root.dataset))delete this.root.dataset[key];
   }

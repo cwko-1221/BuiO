@@ -131,7 +131,7 @@ export function hasWalker(petId: string) {
   return Object.hasOwn(pets, petId);
 }
 
-export async function loadWalker(petId: string, height = 5.0) {
+export async function loadWalker(petId: string, height = 5.0, load: import('../coast3d/model-fetch').ModelFetch = (loader, url) => loader.loadAsync(url)) {
   const companion = !hasWalker(petId), id = companion ? 'golden-pup' : pets[petId];
   const loader = new GLTFLoader();
   // Decode embedded images through Image; the app's image policy allows blob URLs.
@@ -139,7 +139,7 @@ export async function loadWalker(petId: string, height = 5.0) {
     parser.textureLoader = new T.TextureLoader(loader.manager);
     return { name: 'MoonbayEmbeddedImages' };
   });
-  const { scene, animations } = await loader.loadAsync(models['./assets/' + id + '.glb']);
+  const { scene, animations } = await load(loader, models['./assets/' + id + '.glb']);
   const clipByName = (name: string) => animations.find(clip => clip.name === name);
   const idleClip = clipByName('Idle');
   const walkClip = clipByName('Walk');

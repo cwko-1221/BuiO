@@ -98,7 +98,7 @@ export function createSkyDome() {
   const clock = { value: 0 };
   const uReflect = { value: 0 };
   const tier = detectDeviceTier();
-  const cloudSteps = tier === 'phone' ? 5 : tier === 'tablet' ? 6 : 8;
+  const cloudSteps = tier === 'desktop' ? 8 : 4;
   const noiseTex = createCloudNoiseTexture(256);
 
   const material = new T.ShaderMaterial({

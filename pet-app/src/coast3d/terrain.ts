@@ -38,7 +38,7 @@ function surfaceTexture(key:Surface) {
   return t;
 }
 export function groundMaterials(art:ArtMaterials={}) {
-  const phone=detectDeviceTier()==='phone';
+  const phone=detectDeviceTier()!=='desktop';
   const textures=Object.fromEntries(palette.map(k=>[k,art[k]??surfaceTexture(k)])) as Record<Surface,T.Texture>;
   const terrainMaterial=new T.MeshStandardMaterial({ roughness:.93, map:textures.grass });
   terrainMaterial.onBeforeCompile = shader => {
@@ -231,7 +231,7 @@ export function createScarps(grain:T.Texture) {
 }
 
 export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly [x:number,z:number,r:number])[], cachedEdges?:Float32Array) {
-  const phone=detectDeviceTier()==='phone';
+  const phone=detectDeviceTier()!=='desktop';
   const material=new T.ShaderMaterial({
     uniforms:{ clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
     vertexShader:`varying vec3 world; void main(){ world=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0); }`,

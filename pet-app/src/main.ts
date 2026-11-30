@@ -266,9 +266,11 @@ class StudentApp {
     });
     this.roomPlacements = this.state.room.placements.map((item) => ({...item})); this.renderShell();
     if (!this.state.profile.starterEggClaimed) this.renderHatch(); else {
-      this.openHome();
-      if (sessionStorage.getItem('pet-park-open:' + this.identity.id) === '1') {
-        if (this.accessLocked) this.restoreParkWhenAllowed = true; else this.openTab('park');
+      const restorePark = sessionStorage.getItem('pet-park-open:' + this.identity.id) === '1';
+      if (restorePark && !this.accessLocked) this.openTab('park');
+      else {
+        this.openHome();
+        if (restorePark) this.restoreParkWhenAllowed = true;
       }
       // A failed WASM/module evaluation is cached by the browser. An explicit retry therefore
       // reloads the app once, preserving the student's session and returning directly to the
@@ -541,7 +543,8 @@ class StudentApp {
     element.classList.remove('is-pressed'); void element.offsetWidth; element.classList.add('is-pressed');
     window.setTimeout(()=>element.classList.remove('is-pressed'),200);
   }
-  private openTab(tab: string) {
+  private openTab(tab: string, restartPark = false) {
+    if(tab==='park'&&this.tab==='park'&&!restartPark)return;
     if(this.pvp?.session&&!['finished','cancelled'].includes(this.pvp.session.phase)&&tab!=='brawl'){this.toast(this.locale==='zh-HK'?'請先完成或投降本次同學對戰。':'Finish or surrender your live duel first.');return;}
     this.pvp?.setBusy(tab==='coinPusher');
     this.destroyPark(tab !== 'park');
@@ -568,7 +571,9 @@ class StudentApp {
       return;
     }
     const generation = this.parkGeneration;
+    const done = (window as any).BuiLoading?.begin(this.locale==='zh-HK'?'正在載入海岸小鎮…':'Loading Moonbay Coast…');
     try {
+      sessionStorage.setItem('pet-park-open:' + this.identity.id, '1');
       const { Coast3dView } = await import('./coast3d/view');
       if (generation !== this.parkGeneration || this.tab !== 'park') return;
       this.destroyCoinPusher(true); this.game?.scene.stop('Bedroom'); this.game?.loop.sleep(); this.setLayout('room');
@@ -586,15 +591,17 @@ class StudentApp {
         petId: pet?.id,
         onQuestReward: () => { void this.reload().then(() => this.updatePetStatusBar()).catch(() => {}); },
         close: () => this.openTab('home'),
+        retry: () => this.openTab('park', true),
       });
       this.moonbay.setLocked(this.accessLocked);
-      sessionStorage.setItem('pet-park-open:' + this.identity.id, '1');
+      done?.();
       await this.moonbay.open();
     } catch(error) {
       if (generation === this.parkGeneration) {
-        this.toast((error as Error).message); this.openTab('home');
+        console.warn('[moonbay] Could not open the coast',error);
+        (window as any).BuiLoading?.recover(error);
       }
-    }
+    }finally{done?.();}
   }
   private async openLiveDuel(){
     if(this.accessLocked)return;

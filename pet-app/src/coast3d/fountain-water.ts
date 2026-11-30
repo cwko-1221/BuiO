@@ -283,8 +283,9 @@ export function createFountainWater(
           float reflWeight=clamp(.03+.84*pow(1.-ndv,4.2),.03,.85);
 
           // Silky organic live reflection warp (0.088) so moon, plinth, trees & banners shimmer naturally.
+          ${compact ? "vec3 mirror=mix(vec3(.11,.26,.29),vec3(.56,.75,.83),.5+slope.x*.18);" : `
           vec2 reflUv=reflection.xy/reflection.w+slope*.088;
-          vec3 mirror=texture2D(tDiffuse,clamp(reflUv,.002,.998)).rgb;
+          vec3 mirror=texture2D(tDiffuse,clamp(reflUv,.002,.998)).rgb;`}
 
           // True Beer-Lambert optical depth & wet-stone AO (TRUE LINEAR RGB for ACES + sRGB output).
           float outerShallow=1.-smoothstep(radius*.60,radius,pr);
@@ -353,6 +354,7 @@ export function createFountainWater(
   const moveIntervalMs = phone ? 85 : compact ? 64 : 48;
   const idleIntervalMs = phone ? 300 : compact ? 200 : 140;
   const update=(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,force=false)=>{
+    if(compact&&!force)return;
     if(!force){
       const dx=x-camera.position.x, dz=z-camera.position.z, distSq=dx*dx+dz*dz;
       if(distSq>maxDistSq && previousCamera!==undefined)return;

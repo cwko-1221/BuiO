@@ -1,0 +1,59 @@
+import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export type ModelFetch = (loader: GLTFLoader, url: string) => Promise<GLTF>;
+
+function checkAbort(signal: AbortSignal) {
+  if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+}
+
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    checkAbort(signal);
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, ms);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function fetchModel(url: string, signal: AbortSignal) {
+  for (let attempt = 0; ; attempt++) {
+    checkAbort(signal);
+    const request = new AbortController();
+    const abort = () => request.abort(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(() => request.abort(), 15000);
+    try {
+      const response = await fetch(url, { signal: request.signal });
+      if (response.ok) return await response.arrayBuffer();
+      void response.body?.cancel().catch(() => {});
+      if (attempt === 1 || (response.status < 500 && ![408, 429].includes(response.status))) return Promise.reject(Error("Model download failed (" + response.status + "): " + url));
+    } catch (error) {
+      checkAbort(signal);
+      if (attempt === 1) throw error;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    }
+    await pause(700 + Math.random() * 600, signal);
+  }
+}
+
+// One queue covers the walker, scenery and residents. Leaving the town aborts queued and active downloads.
+export function createModelFetch(controller: AbortController, concurrency: number): ModelFetch {
+  const { signal } = controller;
+  const lanes = Array.from({ length: concurrency }, () => Promise.resolve());
+  let next = 0;
+  return (loader, url) => {
+    const lane = next++ % lanes.length;
+    const model = lanes[lane].then(async () => {
+      const bytes = await fetchModel(url, signal);
+      checkAbort(signal);
+      return loader.parseAsync(bytes, new URL(".", new URL(url, location.href)).href);
+    }).catch(error => {
+      if (!signal.aborted) controller.abort(error);
+      throw error;
+    });
+    lanes[lane] = model.then(() => {}, () => {});
+    return model;
+  };
+}

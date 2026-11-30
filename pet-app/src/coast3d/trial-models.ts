@@ -4,6 +4,7 @@ import { ground, terrain } from './island';
 import { ASSETS, type AssetId } from './assets';
 import { createIslandModelLoader, type Appearance, type LoadProgress } from './world';
 import { TRIAL_MODELS, type TrialModelId, type TrialPlacement } from './trial-placements';
+import type { ModelFetch } from './model-fetch';
 
 export interface TrialModel {
   id: TrialModelId;
@@ -14,7 +15,7 @@ export interface TrialModel {
   walkGroundSpeed?: number;
 }
 
-export async function loadTrialModels(progress?:LoadProgress):Promise<TrialModel[]> {
+export async function loadTrialModels(progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)):Promise<TrialModel[]> {
   const files=import.meta.glob<string>('./trial-assets/*.glb',{eager:true,query:'?url',import:'default'});
   const loader=createIslandModelLoader();
   const entries=Object.entries(TRIAL_MODELS) as [TrialModelId,TrialPlacement][];
@@ -22,7 +23,7 @@ export async function loadTrialModels(progress?:LoadProgress):Promise<TrialModel
   const results=await Promise.allSettled(entries.map(async ([id,placement])=>{
     const file=files['./trial-assets/'+id+'.glb'];
     if(!file)throw Error('Trial model missing from the preview: '+id);
-    const {scene,animations}=await loader.loadAsync(file);
+    const {scene,animations}=await load(loader,file);
     progress?.step();
     const box=new T.Box3().setFromObject(scene,true);
     const size=box.getSize(new T.Vector3()), centre=box.getCenter(new T.Vector3());
@@ -76,7 +77,7 @@ export async function loadTrialModels(progress?:LoadProgress):Promise<TrialModel
   return models;
 }
 
-export async function loadSculptedModels(skipGeneratedIds?:ReadonlySet<AssetId>, progress?:LoadProgress) {
+export async function loadSculptedModels(skipGeneratedIds?:ReadonlySet<AssetId>, progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)) {
   const generated=import.meta.glob<string>('./generated-models/*.glb',{eager:true,query:'?url',import:'default'});
   const previews=import.meta.glob<string>('./preview-models/*.glb',{eager:true,query:'?url',import:'default'});
   const files=new Map<string,{url:string;preview:boolean}>();
@@ -90,7 +91,7 @@ export async function loadSculptedModels(skipGeneratedIds?:ReadonlySet<AssetId>,
   const results=await Promise.allSettled(Array.from(files,async ([name,{url,preview}])=>{
     const id=name as AssetId;
     if(!Object.hasOwn(ASSETS,id))throw Error('Unknown sculpted model: '+id);
-    const {scene}=await loader.loadAsync(url);
+    const {scene}=await load(loader,url);
     progress?.step();
     const bbox=new T.Box3().setFromObject(scene);
     const size=bbox.getSize(new T.Vector3()),[w,d,h]=ASSETS[id].size;

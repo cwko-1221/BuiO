@@ -8,13 +8,15 @@ const folders = ['src', 'shared/i18n', 'report-app/js', 'report-app/css', 'buzze
   'phonics-app/public/js', 'phonics-app/public/css', 'homework-app/public/js', 'homework-app/public/css',
   'game-app/public/js', 'game-app/public/css', 'tower-defense-app/public/js', 'tower-defense-app/public/css',
   'whiteboard-app/client/dist/assets', 'science-lab-app/dist/assets', 'pet-app/dist/assets', 'pokemon-rpg-app/dist/assets'];
+const petAssets = path.join(root, 'pet-app', 'dist', 'assets') + path.sep;
 let files = 0, before = 0, after = 0;
 async function writeChanged(file, bytes) {
   const existing = await fs.readFile(file).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
   if (!existing?.equals(bytes)) await fs.writeFile(file, bytes);
 }
 async function compress(file) {
-  if (!/\.(js|css|json|svg|wasm)$/.test(file)) return;
+  const petModel = file.startsWith(petAssets) && file.endsWith('.glb');
+  if (!petModel && !/\.(js|css|json|svg|wasm)$/.test(file)) return;
   const input = await fs.readFile(file);
   if (input.length < 1024) return;
   let br = brotliCompressSync(input, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } });

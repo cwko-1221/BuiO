@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { disposeGroup } from '../coast/scenery';
 import { ASSETS, authoredObjectCount, cottageLocation, cottagePlots, fountainPlacement, moonPlacement, objects, type Asset, type AssetId, type Placement } from './assets';
 import { detectDeviceTier } from './device';
+import type { ModelFetch } from './model-fetch';
 import { createFountainWater } from './fountain-water';
 import { createNpcWanderSystem } from './npc-wander';
 import { createSkyDome } from './sky';
@@ -814,24 +816,27 @@ export function createIslandModelLoader() {
   loader.register(parser=>{parser.textureLoader=new T.TextureLoader(loader.manager);return {name:'Moonbay3dEmbeddedTextures'};});
   return loader;
 }
-export async function officialModels(progress?:LoadProgress) {
+export async function officialModels(progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)) {
   const loader=createIslandModelLoader();
   const entries=Object.entries(officialGlbUrls);
   progress?.addTotal(entries.length);
   const models = new Map<AssetId,Appearance>();
-  await Promise.all(entries.map(async ([file,url])=>{
+  const results=await Promise.allSettled(entries.map(async ([file,url])=>{
     const id=file.slice('./models/'.length,-4) as AssetId;
     if(!Object.hasOwn(ASSETS,id))throw Error('Unknown Moonbay model '+id);
-    const {scene}=await loader.loadAsync(url);
+    const {scene}=await load(loader,url);
     progress?.step();
     const bbox=new T.Box3().setFromObject(scene), measures=bbox.getSize(new T.Vector3());
     const [w,d,h]=ASSETS[id].size;
     if (Math.abs(measures.x/w-1)>.12 || Math.abs(measures.z/d-1)>.12 || Math.abs(measures.y/h-1)>.12 ||
       Math.abs(bbox.min.y)>.10 || Math.abs(bbox.min.x+bbox.max.x)>.14 || Math.abs(bbox.min.z+bbox.max.z)>.14) {
+      disposeGroup(scene);
       throw Error('GLB dimensions or origin do not match the handoff: '+id);
     }
     models.set(id,{model:scene,official:true});
   }));
+  const failure=results.find(result=>result.status==='rejected');
+  if(failure){models.forEach(({model})=>disposeGroup(model));throw failure.reason;}
   return models;
 }
 
@@ -1539,7 +1544,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   // Cape, beach and plains use the same chunk meshes for visible ground and collision.
   const npcs=createNpcWanderSystem(trials,boxes);
   scene.add(group);
-  const skylineRange=phoneDevice?82:coarseDevice?120:220, detailRange=phoneDevice?36:coarseDevice?58:145;
+  const skylineRange=coarseDevice?88:220, detailRange=phoneDevice?36:coarseDevice?44:145;
   const faded = new Map<Vegetation,T.Mesh>();
   const ray=new T.Line3(), closest=new T.Vector3(), canopyRay=new T.Ray(), hit=new T.Vector3();
   function softenCanopies(eye:T.Vector3,subject:T.Vector3) {

@@ -503,6 +503,19 @@
 .moonbay-3d .moonbay-status[data-mode="notice"] { text-align: center; }
 .moonbay-3d .moonbay-status[data-mode="notice"] .coast3d-status-head { justify-content: center; margin-bottom: 0; }
 .moonbay-3d .moonbay-status[data-mode="notice"] :is(.coast3d-status-pct, .coast3d-progress) { display: none; }
+.coast3d-retry {
+  display: block;
+  margin: 12px auto 0;
+  padding: 8px 16px;
+  border: 1px solid #1b6f6a;
+  border-radius: 10px;
+  background: #e4f4e9;
+  color: #24534d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.coast3d-retry[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .coast3d-progress-bar { transition: none; }
   .coast3d-controls .coast3d-btn-interact[data-available="true"],

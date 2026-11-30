@@ -194,3 +194,41 @@ test('Postgres reward sweeps return only eligible unpaid ranks and preserve midn
   assert.equal(await rank.distribute(at + 86401000, 'S005'), 300);
   assert.equal(await rank.distribute(at + 86401000, 'S005'), 0);
 });
+
+test('pet bootstrap and class visits keep their response semantics with one snapshot query each', async t => {
+  const f = await fixture(t);
+  const repo = load('pet-app/repositories/pet.repo.js', f.api, {
+    './brawl-ranking.repo': { distribute: async () => 0 },
+  });
+  const { indexes } = require('../lib/catalog');
+  const [oldSpecies, newSpecies] = indexes.pets.keys();
+  const oldPet = '10000000-0000-4000-8000-000000000001';
+  const newPet = '10000000-0000-4000-8000-000000000002';
+  const retiredPet = '10000000-0000-4000-8000-000000000003';
+  await repo.ensureStudent('S001');
+  await repo.ensureStudent('S002');
+  await repo.ensureStudent('S003');
+  await repo.updateCoinPusherSettings('T001', { rewardPerCoin: 7 });
+  await f.db.query("UPDATE PetRoomLayouts SET Visibility='class' WHERE StudentID IN ('S001','S003')");
+  await f.db.query("INSERT INTO PetInstances (StudentID,PetID,SpeciesID,CreatedAt) VALUES ('S001',$1,$2,'2026-01-01'),('S001',$3,$4,'2026-01-02'),('S001',$5,'retired-fixture','2026-01-03')",
+    [oldPet, oldSpecies, newPet, newSpecies, retiredPet]);
+  await f.db.query("UPDATE PetProfiles SET ActivePetID=$1,StarterEggClaimed=true WHERE StudentID='S001'", [retiredPet]);
+  await f.db.query("INSERT INTO PetRoomReactions (OwnerStudentID,VisitorStudentID,ReactionDay,Reaction) VALUES ('S001','S002','2026-11-30','heart')");
+
+  f.reads.length = 0;
+  const bootstrap = await repo.getBootstrap('S001');
+  assert.equal(f.reads.length, 1);
+  assert.equal(bootstrap.profile.activePetId, oldPet);
+  assert.equal(bootstrap.coinPusherSettings.rewardPerCoin, 7);
+  assert.equal(bootstrap.coinPusherSettings.updatedBy, 'T001');
+
+  f.reads.length = 0;
+  const rooms = await repo.listVisitableRooms(['S002','S003','S001','S001']);
+  assert.equal(f.reads.length, 1);
+  assert.equal(rooms.length, 2);
+  assert.equal(rooms.find(room => room.ownerStudentId === 'S001').activePet.id, oldPet);
+  assert.equal(rooms.find(room => room.ownerStudentId === 'S001').reactions.heart, 1);
+  assert.equal(rooms.find(room => room.ownerStudentId === 'S003').activePet, null);
+  await f.db.query("UPDATE PetProfiles SET ActivePetID=$1 WHERE StudentID='S001'", [newPet]);
+  assert.equal((await repo.listVisitableRooms(['S001']))[0].activePet.id, newPet);
+});
