@@ -216,6 +216,7 @@ require('./tower-defense-app/server/socket')(io, app); // namespace /tower-defen
 require('./quiz-app/server/socket')(io, app); // namespace /quiz, big-screen live quiz
 require('./pet-app/server/duel')(io); // student presence, invitations and authoritative duels
 require('./pet-app/server/park')(io); // shared outdoor park and verified NPC interactions
+require('./pet-app/server/coast')(io); // same-class presence for the 3D coast
 
 // ----------------------------------------------------------------
 // Health / debug

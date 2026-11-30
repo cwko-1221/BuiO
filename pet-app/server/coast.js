@@ -1,0 +1,197 @@
+'use strict';
+
+const config = require('../../config');
+const access = require('../repositories/access-lock.repo');
+const pets = require('../repositories/pet.repo');
+
+const MAX_CLASS_SIZE = 150;
+const FRAME_MS = 250;
+const RESYNC_MS = 2000;
+const IDLE_TIMEOUT_MS = 20000;
+
+const roomFor = status => {
+  const name = status?.className?.trim();
+  return name && name !== '\u0000' && name.toLowerCase() !== 'graduated'
+    ? JSON.stringify([status.academicYear, name])
+    : null;
+};
+
+function readPosition(value) {
+  if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) return null;
+  const [x, y, z] = value;
+  if (x < 0 || x > 240 || y < -8 || y > 32 || z < 0 || z > 192) return null;
+  return value.map(n => Math.round(n * 10) / 10);
+}
+
+module.exports = function registerCoast(io) {
+  const ns = io.of('/pet-coast');
+  const students = new Map(), rooms = new Map(), pendingProfiles = new Map();
+  let nextPeerId = 0, profileTimer, disposed = false, checking = false, permissionsDirty = false;
+
+  function scheduleProfiles() {
+    if (profileTimer || disposed || !pendingProfiles.size) return;
+    profileTimer = setTimeout(async () => {
+      const batch = [...pendingProfiles.entries()];
+      pendingProfiles.clear();
+      try {
+        const profiles = await pets.coastProfiles(batch.map(([id]) => id));
+        for (const [id, entry] of batch) entry.resolve(profiles.get(id));
+      } catch (error) {
+        for (const [, entry] of batch) entry.reject(error);
+      } finally {
+        profileTimer = undefined;
+        scheduleProfiles();
+      }
+    }, 45);
+    profileTimer.unref();
+  }
+
+  function profileFor(id) {
+    const pending = pendingProfiles.get(id);
+    if (pending) return pending.promise;
+    if (pendingProfiles.size >= MAX_CLASS_SIZE || disposed) return Promise.reject(new Error('Coast is busy'));
+    let resolve, reject;
+    const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    pendingProfiles.set(id, { promise, resolve, reject });
+    scheduleProfiles();
+    return promise;
+  }
+
+  function appearance(player) {
+    return { id: player.id, name: player.name, speciesId: player.speciesId, position: player.position };
+  }
+
+  function remove(player) {
+    if (students.get(player.studentId) === player) students.delete(player.studentId);
+    const { room, socket } = player;
+    room.players.delete(player.id);
+    if (!room.players.size) rooms.delete(room.key);
+    else if (player.position) ns.to(room.key).except(socket.id).emit('coast:leave', player.id);
+  }
+
+  async function checkPermissions() {
+    if (!students.size || disposed || checking) return;
+    checking = true;
+    try {
+      do {
+        permissionsDirty = false;
+        const players = [...students.values()];
+        const statuses = await access.studentStatuses(players.map(p => p.studentId));
+        if (permissionsDirty) continue;
+        for (const player of players) {
+          if (students.get(player.studentId) !== player) continue;
+          const status = statuses.get(player.studentId);
+          if (status?.locked || roomFor(status) !== player.room.key) {
+            player.socket.emit('coast:unavailable', status?.locked ? status : null);
+            player.socket.disconnect();
+          }
+        }
+      } while (permissionsDirty && !disposed);
+    } catch (error) {
+      for (const player of students.values()) {
+        player.socket.emit('coast:unavailable');
+        player.socket.disconnect();
+      }
+      console.warn('[pet-coast] access check failed:', error.message);
+    } finally {
+      checking = false;
+    }
+  }
+  const accessChanged = () => { permissionsDirty = true; void checkPermissions(); };
+  access.events.on('changed', accessChanged);
+
+  ns.use(async (socket, next) => {
+    try {
+      const session = socket.request.session;
+      const origin = socket.request.headers.origin;
+      if (origin && new URL(origin).host !== socket.request.headers.host && !config.cors.origins.includes(origin)) {
+        return next(new Error('Forbidden origin'));
+      }
+      if (!session?.studentId || session.role !== 'student') return next(new Error('Student login required'));
+      const studentId = session.studentId;
+      const initial = await access.assertAllowed(studentId);
+      if (!roomFor(initial)) return next(new Error('No current class'));
+      const profile = await profileFor(studentId);
+      const latest = await access.assertAllowed(studentId);
+      const key = roomFor(latest);
+      if (!key || !profile) return next(new Error('Class or pet unavailable'));
+      socket.data.coast = { studentId, key, name: String(profile.name || '').trim().slice(0, 64), speciesId: profile.speciesId };
+      next();
+    } catch (error) {
+      const rejected = new Error('Classmates unavailable');
+      if (error.access) rejected.data = { access: error.access };
+      next(rejected);
+    }
+  });
+
+  ns.on('connection', socket => {
+    const { studentId, key, name, speciesId } = socket.data.coast;
+    const previous = students.get(studentId);
+    if (previous) {
+      previous.socket.emit('coast:unavailable');
+      previous.socket.disconnect();
+    }
+    let room = rooms.get(key);
+    if (!room) {
+      room = { key, players: new Map(), dirty: false, lastFrame: 0 };
+      rooms.set(key, room);
+    }
+    if (room.players.size >= MAX_CLASS_SIZE) {
+      socket.disconnect();
+      return;
+    }
+    const player = { id: ++nextPeerId, studentId, name, speciesId, room, socket, position: null,
+      seenAt: Date.now(), expiresAt: Date.now() + config.session.maxAge, sampledAt: 0 };
+    students.set(studentId, player);
+    room.players.set(player.id, player);
+    socket.join(key);
+    if (permissionsDirty) void checkPermissions();
+    socket.on('disconnect', () => remove(player));
+    socket.on('coast:position', value => {
+      const now = Date.now();
+      if (checking || permissionsDirty || now - player.sampledAt < 125) return;
+      player.sampledAt = now;
+      const position = readPosition(value);
+      if (!position) return;
+      player.seenAt = now;
+      if (!player.position) {
+        player.position = position;
+        socket.emit('coast:welcome', { id: player.id, peers: [...room.players.values()]
+          .filter(peer => peer !== player && peer.position).map(appearance) });
+        socket.to(key).emit('coast:join', appearance(player));
+      } else if (position.some((n, i) => n !== player.position[i])) {
+        player.position = position;
+        room.dirty = true;
+      }
+    });
+  });
+
+  const frames = setInterval(() => {
+    const time = Date.now();
+    for (const player of students.values()) {
+      if (time > player.expiresAt || time - player.seenAt > IDLE_TIMEOUT_MS) player.socket.disconnect();
+    }
+    if (permissionsDirty || checking) return;
+    for (const room of rooms.values()) {
+      if (room.players.size < 2 || (!room.dirty && time - room.lastFrame < RESYNC_MS)) continue;
+      const frame = [];
+      for (const player of room.players.values()) if (player.position) frame.push([player.id, ...player.position]);
+      if (!frame.length) continue;
+      ns.to(room.key).volatile.compress(false).emit('coast:frame', frame);
+      room.lastFrame = time;
+      room.dirty = false;
+    }
+  }, FRAME_MS);
+  const permissions = setInterval(() => void checkPermissions(), 3000);
+  frames.unref();
+  permissions.unref();
+  io.httpServer?.once('close', () => {
+    disposed = true;
+    clearTimeout(profileTimer);
+    clearInterval(frames);
+    clearInterval(permissions);
+    access.events.off('changed', accessChanged);
+    for (const entry of pendingProfiles.values()) entry.resolve(undefined);
+    pendingProfiles.clear();
+  });
+};

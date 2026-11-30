@@ -852,6 +852,37 @@ async function listVisitableRooms(studentIds) {
     });
 }
 
+/** The school name and released active species for students joining the coast. */
+async function coastProfiles(studentIds) {
+  if (!studentIds.length) return new Map();
+  await ensureSchema();
+  if (config.db.mode === 'postgres') {
+    const { rows } = await getPool().query(`SELECT u.StudentID AS id, u.Name AS name, active.SpeciesID AS "speciesId"
+      FROM Users u LEFT JOIN PetProfiles profile ON profile.StudentID=u.StudentID
+      JOIN LATERAL (
+        SELECT SpeciesID FROM PetInstances WHERE StudentID=u.StudentID AND SpeciesID=ANY($2::text[])
+        ORDER BY (PetID IS NOT DISTINCT FROM profile.ActivePetID) DESC, CreatedAt
+        LIMIT 1
+      ) active ON true
+      WHERE u.StudentID=ANY($1::text[]) AND u.Role='student'`, [studentIds, [...indexes.pets.keys()]]);
+    return new Map(rows.map(({ id, ...profile }) => [id, profile]));
+  }
+  const data = ensureJsonData();
+  const wanted = new Set(studentIds);
+  const activeByStudent = new Map(data.petProfiles.filter(p => wanted.has(p.studentId)).map(p => [p.studentId, p.activePetId]));
+  const pets = new Map();
+  for (const pet of data.petInstances) {
+    if (!wanted.has(pet.studentId) || !indexes.pets.has(pet.speciesId)) continue;
+    if (!pets.has(pet.studentId) || pet.petId === activeByStudent.get(pet.studentId)) pets.set(pet.studentId, pet);
+  }
+  const profiles = new Map();
+  for (const user of data.users) {
+    const pet = pets.get(user.studentid);
+    if (pet && (user.role || 'student') === 'student') profiles.set(user.studentid, { name: user.name, speciesId: pet.speciesId });
+  }
+  return profiles;
+}
+
 async function reactionCounts(ownerStudentId) {
   if (config.db.mode === 'postgres') {
     const result = await getPool().query(`SELECT Reaction AS reaction,COUNT(*)::int AS count FROM PetRoomReactions WHERE OwnerStudentID=$1 GROUP BY Reaction`, [ownerStudentId]);
@@ -1081,7 +1112,7 @@ async function grantUnlimitedMoney(studentId, amount = 999999) {
 }
 
 module.exports = {
-  ensureSchema, ensureStudent, getBootstrap, hatchStarter, purchaseEgg, activatePet, feedPet,
+  ensureSchema, ensureStudent, getBootstrap, coastProfiles, hatchStarter, purchaseEgg, activatePet, feedPet,
   playCoinPusher, payoutCoinPusher, purchaseItem, setOutfit, saveRoom, getRoomSnapshot, listVisitableRooms, addReaction,
   getCoinPusherSettings, updateCoinPusherSettings,
   walletBalances, activePetLooks, grantCoins, listUnseenTeacherGrants, acknowledgeTeacherGrants,

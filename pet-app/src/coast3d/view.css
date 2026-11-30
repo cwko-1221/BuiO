@@ -17,6 +17,52 @@
   inset: max(var(--coast-side), env(safe-area-inset-top)) max(var(--coast-side), env(safe-area-inset-right)) auto max(var(--coast-side), env(safe-area-inset-left));
 }
 .moonbay-3d .moonbay-area { pointer-events: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+.coast3d-classmate-count {
+  display: block;
+  margin-top: 4px;
+  color: #30645c;
+  font-size: .63em;
+  font-weight: 800;
+}
+.coast3d-classmate-count[hidden],
+.coast3d-classmate-labels[hidden],
+.coast3d-classmate-map[hidden],
+.coast3d-classmate-label[hidden],
+.coast3d-classmate-dot[hidden] { display: none; }
+.coast3d-classmate-labels,
+.coast3d-classmate-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.coast3d-classmate-label {
+  position: absolute;
+  translate: -50% -100%;
+  max-width: 8em;
+  overflow: hidden;
+  padding: 2px 7px;
+  border: 1px solid #b7ded3;
+  border-radius: 999px;
+  background: #f3fff5f2;
+  color: #17473e;
+  font-size: clamp(10px, 1.5vw, 13px);
+  font-weight: 800;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coast3d-classmate-dot {
+  position: absolute;
+  translate: -50% -50%;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #eaffee;
+  border-radius: 50%;
+  background: #077368;
+  box-shadow: 0 1px 2px #183d53a0;
+}
 .coast3d-controls {
   position: absolute;
   right: max(var(--coast-side), env(safe-area-inset-right));

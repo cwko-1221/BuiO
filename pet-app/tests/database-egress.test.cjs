@@ -231,4 +231,10 @@ test('pet bootstrap and class visits keep their response semantics with one snap
   assert.equal(rooms.find(room => room.ownerStudentId === 'S003').activePet, null);
   await f.db.query("UPDATE PetProfiles SET ActivePetID=$1 WHERE StudentID='S001'", [newPet]);
   assert.equal((await repo.listVisitableRooms(['S001']))[0].activePet.id, newPet);
+
+  f.reads.length = 0;
+  const classmates = await repo.coastProfiles(['S001', 'S002', 'T001']);
+  assert.equal(f.reads.length, 1, 'one profile query for the arriving students');
+  assert.deepEqual([...classmates].map(([id, pet]) => [id, pet.name, pet.speciesId]),
+    [['S001', 'Student 1', newSpecies]]);
 });

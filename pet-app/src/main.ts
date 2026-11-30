@@ -591,6 +591,7 @@ class StudentApp {
       root.hidden = false;
       this.moonbay = new Coast3dView(root, {
         definition,
+        definitions: this.state.catalog.pets,
         locale: this.locale,
         className: this.identity.className,
         petId: pet?.id,

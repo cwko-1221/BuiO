@@ -4,6 +4,7 @@ import { loadWalker } from '../coast/pet-model';
 import { contactShadow, disposeGroup } from '../coast/scenery';
 import { lockGameBrowserInteractions } from '../game/GameBrowserInteractions';
 import { ASSETS } from './assets';
+import { CoastClassmates } from './classmates';
 import { detectDeviceTier, type DeviceTier } from './device';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
@@ -56,6 +57,7 @@ export class Coast3dView {
   private island?: ReturnType<typeof createIsland>;
   private walker?: Awaited<ReturnType<typeof loadWalker>>;
   private walk?: ReturnType<typeof createMovement>;
+  private classmates?:CoastClassmates;
   private resize?:ResizeObserver;
   private frame=0;
   private last=0;
@@ -116,6 +118,7 @@ export class Coast3dView {
     private readonly options:{
       locale:Locale;
       definition:PetDefinition;
+      definitions:PetDefinition[];
       close:()=>void;
       retry?:()=>void;
       requireFinal?:boolean;
@@ -129,8 +132,10 @@ export class Coast3dView {
     root.className='moonbay moonbay-3d';
     root.innerHTML=`
       <div class="moonbay-world"></div>
+      <div class="coast3d-classmate-labels" aria-hidden="true"></div>
+      <div class="coast3d-classmate-map" aria-hidden="true" hidden></div>
       <div class="moonbay-hud">
-        <div class="moonbay-area" aria-live="polite"><strong>${t('月灣廣場','Crescent Square')}</strong><small class="coast3d-guide" hidden></small><small class="coast3d-perf" hidden></small></div>
+        <div class="moonbay-area" aria-live="polite"><strong>${t('月灣廣場','Crescent Square')}</strong><small class="coast3d-classmate-count" hidden></small><small class="coast3d-guide" hidden></small><small class="coast3d-perf" hidden></small></div>
         <div class="moonbay-actions">
           <button type="button" data-coast="turn">${t('鏡頭回正','Reset camera')}</button>
           <button type="button" data-coast="map" aria-pressed="false">${t('全島地圖','Island map')}</button>
@@ -537,6 +542,9 @@ export class Coast3dView {
       this.perfEl=this.root.querySelector<HTMLElement>('.coast3d-perf')!;
       if(this.perfOn)this.perfEl.hidden=false;
       this.draw(performance.now());
+      this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,this.options.definitions);
+      this.classmates.setLocked(this.locked);
+      this.classmates.start();
     }catch(error){
       if(!signal.aborted&&!this.failed){console.error('[moonbay 3d]',error);this.fail();}
     }finally{window.clearTimeout(downloadDeadline);}
@@ -544,6 +552,7 @@ export class Coast3dView {
   private fail(message=this.t('海岸小鎮未能載入。','The coast could not load.')) {
     if(this.failed||this.abort.signal.aborted)return;
     this.failed=true;
+    this.classmates?.destroy();this.classmates=undefined;
     this.modelAbort.abort();
     cancelAnimationFrame(this.frame);this.frame=0;
     delete this.root.dataset.ready;
@@ -554,6 +563,7 @@ export class Coast3dView {
   }
   setLocked(value:boolean) {
     this.locked=value;
+    this.classmates?.setLocked(value);
     if(value)this.clearInput();
     if(value)this.cancelRoute();
   }
@@ -1065,6 +1075,8 @@ export class Coast3dView {
         this.updateCompass();
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
+      const maxClassmates=this.reducedGraphics||this.tier==='phone'?6:this.tier==='tablet'?8:12;
+      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z},activeCamera,this.overview,maxClassmates);
       const tRen=perf?performance.now():0;
       if(shouldRender){
         const fog=this.scene.fog;
@@ -1107,6 +1119,7 @@ export class Coast3dView {
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
     this.quests.destroy();
+    this.classmates?.destroy();this.classmates=undefined;
     this.releaseBrowserLock?.();this.releaseBrowserLock=undefined;
     this.abort.abort();this.modelAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
