@@ -1,6 +1,7 @@
 import * as T from 'three';
-import type { Locale, PetDefinition } from '../types';
-import { DISPLAY_PET_STAGE } from '../game/petDisplay';
+import type { Locale } from '../types';
+import { walkerModelId, type loadWalker } from '../coast/pet-model';
+import { ClassmateModels, type ClassmateModel } from './classmate-models';
 
 type Position = [number, number, number];
 type Presence = { id: number; name: string; speciesId: string; position: Position };
@@ -39,22 +40,20 @@ function loadSocket() {
   });
 }
 
-type Peer = { presence: Presence; position: T.Vector3; target: T.Vector3; dot?: HTMLSpanElement };
-type Avatar = { sprite: T.Sprite; label: HTMLSpanElement };
-type Picture = { material: T.SpriteMaterial; texture?: T.CanvasTexture; image?: HTMLImageElement };
+type Gait = 'idle' | 'walk' | 'run' | 'jump';
+type Peer = { presence: Presence; position: T.Vector3; target: T.Vector3; heading: number; gait: Gait; motionUntil: number; dot?: HTMLSpanElement };
+type Avatar = { rig: ClassmateModel; pivot: T.Group; label: HTMLSpanElement };
 
 export class CoastClassmates {
   private readonly peers = new Map<number, Peer>();
   private readonly avatars = new Map<number, Avatar>();
-  private readonly pictures = new Map<string, Picture>();
-  private readonly defs: Map<string, PetDefinition>;
+  private readonly models: ClassmateModels;
   private readonly layer: HTMLElement;
   private readonly map: HTMLElement;
   private readonly count: HTMLElement;
   private readonly marker = new T.Vector3();
   private readonly group = new T.Group();
   private readonly abort = new AbortController();
-  private readonly fallback: T.CanvasTexture;
   private socket?: Socket;
   private active = false;
   private locked = false;
@@ -66,32 +65,17 @@ export class CoastClassmates {
   private nextSend = 0;
   private nextChoice = 0;
   private nextMap = 0;
+  private animationElapsed = 0;
   private previousOverview = false;
   private limit = 0;
   private unavailable = false;
 
-  constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale, definitions: PetDefinition[]) {
+  constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale,
+    local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], mobile: boolean) {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
-    this.defs = new Map(definitions.map(def => [def.id, def]));
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 48;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#fdf5d5';
-      ctx.beginPath();
-      ctx.arc(24, 24, 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#267768';
-      for (const [x, y, radius] of [[15, 20, 4], [24, 14, 4], [33, 20, 4], [24, 30, 8]]) {
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    this.fallback = new T.CanvasTexture(canvas);
-    this.fallback.colorSpace = T.SRGBColorSpace;
+    this.models = new ClassmateModels(local, mobile ? 1 : 2);
     scene.add(this.group);
     const { signal } = this.abort;
     document.addEventListener('visibilitychange', () => this.syncConnection(), { signal });
@@ -115,6 +99,7 @@ export class CoastClassmates {
     this.socket?.disconnect();
     this.last = undefined;
     this.clearPeers();
+    this.models.trim(new Set(), 1);
     this.count.hidden = true;
   }
 
@@ -165,7 +150,18 @@ export class CoastClassmates {
     socket.on('coast:join', peer => { this.add(peer); this.syncCount(); });
     socket.on('coast:leave', id => { this.remove(id); this.syncCount(); });
     socket.on('coast:frame', frame => {
-      for (const [id, x, y, z] of frame) this.peers.get(id)?.target.set(x, y, z);
+      const now = performance.now();
+      for (const [id, x, y, z] of frame) {
+        const peer = this.peers.get(id);
+        if (!peer) continue;
+        const dx = x - peer.target.x, dy = y - peer.target.y, dz = z - peer.target.z;
+        const steps = Math.hypot(dx, dz);
+        if (steps > .07) peer.heading = Math.atan2(dx, dz);
+        if (Math.abs(dy) > .32 && steps < .65) peer.gait = 'jump';
+        else if (steps > .07) peer.gait = steps > 1.45 ? 'run' : 'walk';
+        if (steps > .07 || Math.abs(dy) > .32) peer.motionUntil = now + 550;
+        peer.target.set(x, y, z);
+      }
     });
   }
 
@@ -187,14 +183,15 @@ export class CoastClassmates {
 
   private add(presence: Presence) {
     const position = new T.Vector3(...presence.position);
-    this.peers.set(presence.id, { presence, position, target: position.clone() });
+    this.peers.set(presence.id, { presence, position, target: position.clone(), heading: 0, gait: 'idle', motionUntil: 0 });
     this.nextChoice = this.nextMap = 0;
   }
 
   private dropAvatar(id: number) {
     const avatar = this.avatars.get(id);
     if (!avatar) return;
-    avatar.sprite.removeFromParent();
+    avatar.rig.release();
+    avatar.pivot.removeFromParent();
     avatar.label.remove();
     this.avatars.delete(id);
   }
@@ -210,49 +207,6 @@ export class CoastClassmates {
     for (const id of this.peers.keys()) this.remove(id);
   }
 
-  private picture(speciesId: string) {
-    const existing = this.pictures.get(speciesId);
-    if (existing) {
-      this.pictures.delete(speciesId);
-      this.pictures.set(speciesId, existing);
-      return existing.material;
-    }
-    const material = new T.SpriteMaterial({ map: this.fallback, transparent: true, alphaTest: .05, depthWrite: false });
-    const picture: Picture = { material };
-    this.pictures.set(speciesId, picture);
-    const src = this.defs.get(speciesId)?.art[DISPLAY_PET_STAGE - 1];
-    if (src) {
-      const image = picture.image = new Image();
-      image.onload = () => {
-        if (this.pictures.get(speciesId) !== picture) return;
-        picture.image = undefined;
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 128;
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        const scale = 128 / Math.max(image.naturalWidth, image.naturalHeight);
-        const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-        context.drawImage(image, (128 - width) / 2, 128 - height, width, height);
-        const texture = picture.texture = new T.CanvasTexture(canvas);
-        texture.colorSpace = T.SRGBColorSpace;
-        material.map = texture;
-      };
-      image.onerror = () => { picture.image = undefined; };
-      image.src = src;
-    }
-    return material;
-  }
-
-  private discard(id: string, picture: Picture) {
-    if (picture.image) {
-      picture.image.onload = picture.image.onerror = null;
-      picture.image.removeAttribute('src');
-    }
-    picture.texture?.dispose();
-    picture.material.dispose();
-    this.pictures.delete(id);
-  }
-
   private choose(local: { x: number; z: number }, camera: T.Camera, max: number) {
     const candidates: { peer: Peer; distance: number }[] = [];
     for (const peer of this.peers.values()) {
@@ -263,30 +217,39 @@ export class CoastClassmates {
       if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1.22 || Math.abs(p.y) > 1.22) continue;
       candidates.push({ peer, distance });
     }
-    const nearby = candidates.sort((a, b) => a.distance - b.distance).slice(0, max);
+    // Most walkers are about 10,000 triangles. The shared golden rig is about 29,000.
+    let capacity = max;
+    const nearby: {peer: Peer; modelId: string}[] = [];
+    for (const { peer } of candidates.sort((a, b) => a.distance - b.distance)) {
+      const modelId = walkerModelId(peer.presence.speciesId);
+      const cost = modelId === 'golden-pup' ? 3 : 1;
+      if (cost > capacity) continue;
+      nearby.push({peer, modelId});
+      capacity -= cost;
+      if (!capacity) break;
+    }
     const visible = new Set(nearby.map(({ peer }) => peer.presence.id));
     for (const id of this.avatars.keys()) if (!visible.has(id)) this.dropAvatar(id);
     const inUse = new Set<string>();
-    for (const { peer } of nearby) {
-      const { id, name, speciesId } = peer.presence;
-      inUse.add(speciesId);
+    for (const { peer, modelId } of nearby) {
+      const { id, name } = peer.presence;
+      inUse.add(modelId);
       if (this.avatars.has(id)) continue;
-      const sprite = new T.Sprite(this.picture(speciesId));
-      sprite.name = 'classmate';
-      sprite.center.set(.5, .11);
-      sprite.scale.set(1.45, 1.45, 1);
-      this.group.add(sprite);
+      const rig = this.models.get(modelId);
+      if (!rig) continue;
+      const pivot = new T.Group();
+      pivot.rotation.y = peer.heading;
+      pivot.add(rig.model);
+      this.group.add(pivot);
       const label = document.createElement('span');
       label.className = 'coast3d-classmate-label';
+      label.dataset.model = modelId;
       label.textContent = name || (this.locale === 'zh-HK' ? '同班同學' : 'Classmate');
       label.hidden = true;
       this.layer.append(label);
-      this.avatars.set(id, { sprite, label });
+      this.avatars.set(id, { rig, pivot, label });
     }
-    for (const [id, picture] of this.pictures) {
-      if (this.pictures.size <= max + 3) break;
-      if (!inUse.has(id)) this.discard(id, picture);
-    }
+    this.models.trim(inUse, max + 1);
   }
 
   private project(element: HTMLElement, camera: T.Camera) {
@@ -348,24 +311,29 @@ export class CoastClassmates {
       this.limit = max;
       this.choose(local, camera, max);
     }
-    for (const [id, { sprite, label }] of this.avatars) {
-      const position = this.peers.get(id)!.position;
-      sprite.position.copy(position);
-      // Players enter at the same point; separate their portraits just enough to see both.
+    this.animationElapsed += dt;
+    const animate = this.animationElapsed >= 1 / 20;
+    for (const [id, { rig, pivot, label }] of this.avatars) {
+      const { position, heading, gait, motionUntil } = this.peers.get(id)!;
+      pivot.position.copy(position);
+      // Players enter at the same point; leave enough room to distinguish each pet.
       const crowd = Math.max(0, 1 - Math.hypot(position.x - local.x, position.z - local.z));
-      sprite.position.x += crowd * (id % 2 ? 1 : -1) * (1.4 + (id % 3) * .38);
-      sprite.position.z += crowd * (id % 4) * .45;
-      this.marker.copy(sprite.position);
-      this.marker.y += 1.47;
+      pivot.position.x += crowd * (id % 2 ? 1 : -1) * (1.4 + (id % 3) * .38);
+      pivot.position.z += crowd * (id % 4) * .45;
+      const turn = heading - pivot.rotation.y;
+      pivot.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;
+      if (animate) rig.update(this.animationElapsed, time < motionUntil ? gait : 'idle');
+      this.marker.copy(pivot.position);
+      this.marker.y += 1.15;
       this.project(label, camera);
     }
+    if (animate) this.animationElapsed = 0;
   }
 
   destroy() {
     this.abort.abort();
     this.suspend();
     this.group.removeFromParent();
-    for (const [id, picture] of this.pictures) this.discard(id, picture);
-    this.fallback.dispose();
+    this.models.destroy();
   }
 }

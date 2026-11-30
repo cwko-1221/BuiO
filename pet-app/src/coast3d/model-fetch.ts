@@ -39,7 +39,7 @@ async function fetchModel(url: string, signal: AbortSignal) {
 }
 
 // One queue covers the walker, scenery and residents. Leaving the town aborts queued and active downloads.
-export function createModelFetch(controller: AbortController, concurrency: number): ModelFetch {
+export function createModelFetch(controller: AbortController, concurrency: number, { failFast = true } = {}): ModelFetch {
   const { signal } = controller;
   const lanes = Array.from({ length: concurrency }, () => Promise.resolve());
   let next = 0;
@@ -50,7 +50,7 @@ export function createModelFetch(controller: AbortController, concurrency: numbe
       checkAbort(signal);
       return loader.parseAsync(bytes, new URL(".", new URL(url, location.href)).href);
     }).catch(error => {
-      if (!signal.aborted) controller.abort(error);
+      if (failFast && !signal.aborted) controller.abort(error);
       throw error;
     });
     lanes[lane] = model.then(() => {}, () => {});

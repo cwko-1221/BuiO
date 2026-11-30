@@ -5,6 +5,7 @@ import { contactShadow, disposeGroup } from '../coast/scenery';
 import { lockGameBrowserInteractions } from '../game/GameBrowserInteractions';
 import { ASSETS } from './assets';
 import { CoastClassmates } from './classmates';
+import { CLASSMATE_LAYER } from './classmate-models';
 import { detectDeviceTier, type DeviceTier } from './device';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
@@ -118,7 +119,6 @@ export class Coast3dView {
     private readonly options:{
       locale:Locale;
       definition:PetDefinition;
-      definitions:PetDefinition[];
       close:()=>void;
       retry?:()=>void;
       requireFinal?:boolean;
@@ -275,6 +275,7 @@ export class Coast3dView {
       renderer.shadowMap.type=coarsePointer?T.PCFShadowMap:T.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate=false;
       this.camera.camera.layers.enable(CLUTTER_LAYER);
+      this.camera.camera.layers.enable(CLASSMATE_LAYER);
       this.mapCamera.layers.enable(CLUTTER_LAYER);
       renderer.domElement.setAttribute('aria-label',this.t('完整 3D 海岸小鎮','Full 3D Moonbay Coast'));
       this.root.querySelector('.moonbay-world')!.append(renderer.domElement);
@@ -542,7 +543,7 @@ export class Coast3dView {
       this.perfEl=this.root.querySelector<HTMLElement>('.coast3d-perf')!;
       if(this.perfOn)this.perfEl.hidden=false;
       this.draw(performance.now());
-      this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,this.options.definitions);
+      this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,walker.value.peerSource,coarsePointer);
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){

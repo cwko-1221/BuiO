@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { disposeGroup } from './scenery';
+import type { ModelFetch } from '../coast3d/model-fetch';
 
 const pets: Record<string, string> = {
   'starpatch-cat': 'star-cat', 'cloud-ear-dog': 'blue-puppy', 'golden-retriever-dog': 'golden-pup',
@@ -131,15 +132,32 @@ export function hasWalker(petId: string) {
   return Object.hasOwn(pets, petId);
 }
 
-export async function loadWalker(petId: string, height = 5.0, load: import('../coast3d/model-fetch').ModelFetch = (loader, url) => loader.loadAsync(url)) {
-  const companion = !hasWalker(petId), id = companion ? 'golden-pup' : pets[petId];
+export function walkerModelId(petId: string) {
+  return hasWalker(petId) ? pets[petId] : 'golden-pup';
+}
+
+export function fetchWalkerAsset(id: string, load: ModelFetch) {
   const loader = new GLTFLoader();
   // Decode embedded images through Image; the app's image policy allows blob URLs.
   loader.register(parser => {
     parser.textureLoader = new T.TextureLoader(loader.manager);
     return { name: 'MoonbayEmbeddedImages' };
   });
-  const { scene, animations } = await load(loader, models['./assets/' + id + '.glb']);
+  return load(loader, models['./assets/' + id + '.glb']);
+}
+
+export function fitWalkerModel(scene: T.Group, height: number) {
+  const bounds = new T.Box3().setFromObject(scene, true);
+  const size = bounds.getSize(new T.Vector3()), middle = bounds.getCenter(new T.Vector3());
+  const scale = Math.min(height / size.y, height * 1.24 / Math.max(size.x, size.z));
+  scene.scale.multiplyScalar(scale);
+  scene.position.set(-middle.x * scale, -bounds.min.y * scale, -middle.z * scale);
+  return { size, scale };
+}
+
+export async function loadWalker(petId: string, height = 5.0, load: ModelFetch = (loader, url) => loader.loadAsync(url)) {
+  const id = walkerModelId(petId), companion = !hasWalker(petId);
+  const { scene, animations } = await fetchWalkerAsset(id, load);
   const clipByName = (name: string) => animations.find(clip => clip.name === name);
   const idleClip = clipByName('Idle');
   const walkClip = clipByName('Walk');
@@ -155,13 +173,9 @@ export async function loadWalker(petId: string, height = 5.0, load: import('../c
     }
   });
   if (!idleClip || !walkClip || !joints) { disposeGroup(scene); throw Error('Incomplete walking rig: ' + id); }
-  const bounds = new T.Box3().setFromObject(scene, true);
-  const size = bounds.getSize(new T.Vector3()), middle = bounds.getCenter(new T.Vector3());
-  const scale = Math.min(height / size.y, height * 1.24 / Math.max(size.x, size.z));
+  const { size, scale } = fitWalkerModel(scene, height);
   const pivot = new T.Group();
   const stance = new T.Group();
-  scene.scale.multiplyScalar(scale);
-  scene.position.set(-middle.x * scale, -bounds.min.y * scale, -middle.z * scale);
   stance.add(scene);pivot.add(stance);
   boostWalkClip(walkClip);
   const strideSpeed = measureStrideSpeed(pivot, scene, walkClip, height);
@@ -206,6 +220,7 @@ export async function loadWalker(petId: string, height = 5.0, load: import('../c
 
   return {
     pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed,
+    peerSource: { id, scene, animations },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
       const gait = pose?.gait ?? (isMoving ? 'walk' : 'idle');
       const isJump = gait === 'jump';
