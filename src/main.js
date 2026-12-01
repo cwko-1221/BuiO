@@ -759,63 +759,102 @@ function bindEvents() {
     }
   });
 
-  document.querySelectorAll('.teacher-account-row').forEach(row => {
-    const form = row.querySelector('.teacher-password-form');
-    const toggle = row.querySelector('.teacher-password-toggle');
-    const cancel = row.querySelector('.teacher-password-cancel');
-    const save = form.querySelector('[type="submit"]');
-    const message = row.querySelector('.teacher-password-message');
-    const close = () => {
-      form.reset();
-      form.hidden = true;
-      toggle.setAttribute('aria-expanded', 'false');
-      toggle.focus();
-    };
-    toggle.addEventListener('click', () => {
-      message.hidden = true;
-      if (!form.hidden) return close();
-      form.hidden = false;
-      toggle.setAttribute('aria-expanded', 'true');
-      form.elements.password.focus();
+  const bindPasswordChangeRows = ({
+    rowSelector, formSelector, toggleSelector, cancelSelector, messageSelector, endpoint, idField, messages,
+  }) => {
+    document.querySelectorAll(rowSelector).forEach(row => {
+      const form = row.querySelector(formSelector);
+      const toggle = row.querySelector(toggleSelector);
+      const cancel = row.querySelector(cancelSelector);
+      const message = row.querySelector(messageSelector);
+      if (!form || !toggle || !cancel || !message) return;
+      const save = form.querySelector('[type="submit"]');
+      const close = () => {
+        form.reset();
+        form.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.focus();
+      };
+      toggle.addEventListener('click', () => {
+        message.hidden = true;
+        if (!form.hidden) return close();
+        form.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        form.elements.password.focus();
+      });
+      cancel.addEventListener('click', () => { message.hidden = true; close(); });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        message.hidden = true;
+        message.classList.add('is-error');
+        if (form.elements.password.value !== form.elements.confirmPassword.value) {
+          message.textContent = t(messages.mismatch);
+          message.hidden = false;
+          form.elements.confirmPassword.focus();
+          return;
+        }
+        save.disabled = cancel.disabled = toggle.disabled = true;
+        save.textContent = t(messages.saving);
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              [idField]: form.dataset.id,
+              password: form.elements.password.value,
+              confirmPassword: form.elements.confirmPassword.value,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok || !data.success) throw new Error(data.message || t(messages.failed));
+          close();
+          message.classList.remove('is-error');
+          message.textContent = t(messages.saved);
+        } catch (error) {
+          message.textContent = error.message || t(messages.failed);
+        } finally {
+          message.hidden = false;
+          save.disabled = cancel.disabled = toggle.disabled = false;
+          save.textContent = t(messages.save);
+          if (form.hidden) toggle.focus();
+        }
+      });
     });
-    cancel.addEventListener('click', () => { message.hidden = true; close(); });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      message.hidden = true;
-      message.classList.add('is-error');
-      if (form.elements.password.value !== form.elements.confirmPassword.value) {
-        message.textContent = t('teacher_password_mismatch');
-        message.hidden = false;
-        form.elements.confirmPassword.focus();
-        return;
-      }
-      save.disabled = cancel.disabled = toggle.disabled = true;
-      save.textContent = t('teacher_password_saving');
-      try {
-        const response = await fetch('/api/auth/change-teacher-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            teacherId: form.dataset.id,
-            password: form.elements.password.value,
-            confirmPassword: form.elements.confirmPassword.value,
-          }),
-        });
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || t('teacher_password_failed'));
-        close();
-        message.classList.remove('is-error');
-        message.textContent = t('teacher_password_saved');
-      } catch (error) {
-        message.textContent = error.message || t('teacher_password_failed');
-      } finally {
-        message.hidden = false;
-        save.disabled = cancel.disabled = toggle.disabled = false;
-        save.textContent = t('teacher_password_save');
-        if (form.hidden) toggle.focus();
-      }
-    });
+  };
+
+  bindPasswordChangeRows({
+    rowSelector: '.teacher-account-row',
+    formSelector: '.teacher-password-form',
+    toggleSelector: '.teacher-password-toggle',
+    cancelSelector: '.teacher-password-cancel',
+    messageSelector: '.teacher-password-message',
+    endpoint: '/api/auth/change-teacher-password',
+    idField: 'teacherId',
+    messages: {
+      mismatch: 'teacher_password_mismatch',
+      saving: 'teacher_password_saving',
+      save: 'teacher_password_save',
+      saved: 'teacher_password_saved',
+      failed: 'teacher_password_failed',
+    },
+  });
+
+  bindPasswordChangeRows({
+    rowSelector: '.management-student-row',
+    formSelector: '.student-password-form',
+    toggleSelector: '.student-password-toggle',
+    cancelSelector: '.student-password-cancel',
+    messageSelector: '.student-password-message',
+    endpoint: '/api/auth/change-student-password',
+    idField: 'studentId',
+    messages: {
+      mismatch: 'student_password_mismatch',
+      saving: 'student_password_saving',
+      save: 'student_password_save',
+      saved: 'student_password_saved',
+      failed: 'student_password_failed',
+    },
   });
 
   // 學生管理：刪除

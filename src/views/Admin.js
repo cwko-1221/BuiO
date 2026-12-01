@@ -144,8 +144,8 @@ export function renderStudentManagement() {
           <div class="student-row management-student-row">
             <div>
               <div style="display:flex; align-items:baseline; gap:8px;">
-                <strong style="font-size:1.05em;">${s.name}</strong>
-                <span style="color:var(--text-muted); font-size:0.9em;">${s.id}</span>
+                <strong style="font-size:1.05em;">${escapeHtml(s.name)}</strong>
+                <span style="color:var(--text-muted); font-size:0.9em;">${escapeHtml(s.id)}</span>
               </div>
               <div style="margin-top:6px;">
                 <span style="background:var(--violet); color:white; padding:3px 8px; border-radius:12px; font-size:0.8em; display:inline-block;">${t('role_student')}</span>
@@ -154,34 +154,48 @@ export function renderStudentManagement() {
             <div class="student-edit-fields">
               <label style="margin:0; display:flex; align-items:center; gap:6px; color:var(--muted);">
                 ${t('form_class_label')}
-                <select class="inline-edit" data-id="${s.id}" data-field="className" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
+                <select class="inline-edit" data-id="${escapeHtml(s.id)}" data-field="className" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
                   ${['', 'P1','P2','P3','P4','P5','P6','Graduated'].map(o => `<option value="${o}" ${s.className === o ? 'selected' : ''}>${o || t('group_unset')}</option>`).join('')}
                 </select>
               </label>
               <label style="margin:0; display:flex; align-items:center; gap:6px; color:var(--muted);">
                 ${t('form_classno_label')}
-                <input class="inline-edit class-number-input" data-id="${s.id}" data-field="classNo" type="number" min="1" max="99" inputmode="numeric" value="${s.classNo || ''}" placeholder="--" ${isCurrentYear ? '' : 'disabled'}>
+                <input class="inline-edit class-number-input" data-id="${escapeHtml(s.id)}" data-field="classNo" type="number" min="1" max="99" inputmode="numeric" value="${escapeHtml(s.classNo || '')}" placeholder="--" ${isCurrentYear ? '' : 'disabled'}>
               </label>
               <label style="margin:0; display:flex; align-items:center; gap:6px; color:var(--muted);">
                 ${t('col_chi')}
-                <select class="inline-edit" data-id="${s.id}" data-field="chineseGroup" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
+                <select class="inline-edit" data-id="${escapeHtml(s.id)}" data-field="chineseGroup" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
                   ${['', 'A組','B組'].map(o => `<option value="${o}" ${s.chineseGroup === o ? 'selected' : ''}>${groupLabel(o)}</option>`).join('')}
                 </select>
               </label>
               <label style="margin:0; display:flex; align-items:center; gap:6px; color:var(--muted);">
                 ${t('col_eng')}
-                <select class="inline-edit" data-id="${s.id}" data-field="englishGroup" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
+                <select class="inline-edit" data-id="${escapeHtml(s.id)}" data-field="englishGroup" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
                   ${['', 'A組','B組'].map(o => `<option value="${o}" ${s.englishGroup === o ? 'selected' : ''}>${groupLabel(o)}</option>`).join('')}
                 </select>
               </label>
               <label style="margin:0; display:flex; align-items:center; gap:6px; color:var(--muted);">
                 ${t('col_math')}
-                <select class="inline-edit" data-id="${s.id}" data-field="mathGroup" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
+                <select class="inline-edit" data-id="${escapeHtml(s.id)}" data-field="mathGroup" ${isCurrentYear ? '' : 'disabled'} style="padding:6px; border:1px solid var(--line); border-radius:6px; min-width:80px; background:var(--surface);">
                   ${['', 'A組','B組'].map(o => `<option value="${o}" ${s.mathGroup === o ? 'selected' : ''}>${groupLabel(o)}</option>`).join('')}
                 </select>
               </label>
             </div>
-            <div>${isCurrentYear ? `<button class="danger-action delete-student-btn" data-id="${s.id}">${t('delete_btn')}</button>` : ''}</div>
+            <div class="student-account-actions">${isCurrentYear ? `
+              <button type="button" class="secondary-action student-password-toggle" aria-expanded="false">${t('student_password_btn')}</button>
+              <button type="button" class="danger-action delete-student-btn" data-id="${escapeHtml(s.id)}">${t('delete_btn')}</button>
+            ` : ''}</div>
+            ${isCurrentYear ? `
+            <form class="login-form student-password-form" data-id="${escapeHtml(s.id)}" hidden>
+              <label>${t('student_new_password')}<input name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label>
+              <label>${t('student_confirm_password')}<input name="confirmPassword" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label>
+              <div class="student-account-actions">
+                <button type="submit" class="primary-action">${t('student_password_save')}</button>
+                <button type="button" class="secondary-action student-password-cancel">${t('student_password_cancel')}</button>
+              </div>
+            </form>
+            <div class="student-password-message" role="status" aria-live="polite" hidden></div>
+            ` : ''}
           </div>
         `).join('') || `<div style="padding:1rem; color:var(--text-muted)">${t('no_students')}</div>`}
       </div>

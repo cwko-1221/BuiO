@@ -1332,11 +1332,19 @@ input:focus {
 }
 
 .teacher-account-row { grid-template-columns: minmax(0, 1fr) auto; }
-.teacher-account-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.teacher-password-form { grid-column: 1 / -1; width: 100%; max-width: 400px; }
-.teacher-password-form[hidden], .teacher-password-message[hidden] { display: none; }
-.teacher-password-message { grid-column: 1 / -1; color: var(--teal); overflow-wrap: anywhere; }
-.teacher-password-message.is-error { color: var(--coral); }
+.teacher-account-actions,
+.student-account-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.teacher-password-form,
+.student-password-form { grid-column: 1 / -1; width: 100%; max-width: 400px; }
+.student-password-form { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.teacher-password-form[hidden],
+.teacher-password-message[hidden],
+.student-password-form[hidden],
+.student-password-message[hidden] { display: none; }
+.teacher-password-message,
+.student-password-message { grid-column: 1 / -1; color: var(--teal); overflow-wrap: anywhere; }
+.teacher-password-message.is-error,
+.student-password-message.is-error { color: var(--coral); }
 @media (max-width: 640px) {
   .teacher-account-row { grid-template-columns: minmax(0, 1fr); }
 }

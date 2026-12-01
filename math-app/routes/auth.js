@@ -377,6 +377,32 @@ router.post('/change-teacher-password', requireTeacher, requireAdminUnlocked, as
 });
 
 // ----------------------------------------------------------------
+// POST /change-student-password (teachers only; student accounts only)
+// ----------------------------------------------------------------
+router.post('/change-student-password', requireTeacher, async (req, res, next) => {
+  try {
+    const { studentId, password, confirmPassword } = req.body || {};
+    if (typeof studentId !== 'string' || !isValidStudentId(normalizeStudentId(studentId))) {
+      return res.status(400).json({ success: false, message: '請提供有效的學號' });
+    }
+    if (typeof password !== 'string' || password.length < 6 || !password.trim()) {
+      return res.status(400).json({ success: false, message: '密碼最少需要 6 個字元' });
+    }
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      return res.status(400).json({ success: false, message: '密碼過長，請使用不超過 72 位元組的密碼' });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({ success: false, message: '兩次輸入的新密碼不一致' });
+    }
+    const passwordHash = await passwords.hash(password, 10);
+    if (!await users.updateStudentPasswordHash(normalizeStudentId(studentId), passwordHash)) {
+      return res.status(404).json({ success: false, message: '找不到該學生帳戶' });
+    }
+    res.json({ success: true, message: '學生密碼已更新' });
+  } catch (e) { next(e); }
+});
+
+// ----------------------------------------------------------------
 // POST /update-student
 // ----------------------------------------------------------------
 router.post('/update-student', requireTeacher, async (req, res, next) => {

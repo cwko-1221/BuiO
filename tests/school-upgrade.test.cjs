@@ -383,3 +383,84 @@ test('HTTP duration metrics aggregate complete requests without dynamic paths', 
   );
   assert.equal(metrics.drain(), null);
 });
+
+test('Teachers change student passwords without Admin unlock, with validation, role checks and persistent hashes', async t => {
+  const bcrypt = require('bcryptjs');
+  for (const mode of ['json', 'postgres']) await t.test(mode, async t => {
+    const config = { adminPassword: 'fixture-admin', session: { secret: 'fixture-session', maxAge: 100000 }, db: { mode } };
+    const oldHash = await bcrypt.hash('old-password', 10);
+    let repo, readUser;
+    if (mode === 'postgres') {
+      const f = await fixture(t);
+      await f.db.query('UPDATE users SET passwordhash=$1', [oldHash]);
+      const api = { ...f.api, queryWithRetry: (sql, values) => f.api.getPool().query(sql, values) };
+      repo = load('math-app/repositories/users.repo.js', api);
+      readUser = async id => (await f.db.query('SELECT * FROM users WHERE studentid=$1', [id])).rows[0];
+    } else {
+      const data = { users: [
+        { studentid: 'T1', name: 'One', role: 'teacher', passwordhash: oldHash },
+        { studentid: 'T2', name: 'Two', role: 'teacher', passwordhash: oldHash },
+        { studentid: 'S1', name: 'Student One', role: 'student', passwordhash: oldHash },
+        { studentid: 'S2', name: 'Student Two', role: 'student', passwordhash: oldHash },
+      ] };
+      let saved = structuredClone(data);
+      repo = load('math-app/repositories/users.repo.js', {}, {
+        '../../config': config, '../../db/jsonStore': { load: () => data, save: () => { saved = structuredClone(data); } },
+      });
+      readUser = async id => saved.users.find(user => user.studentid === id);
+    }
+    const admin = load('shared/admin-auth.js', {}, { '../config': config });
+    const router = load('math-app/routes/auth.js', {}, {
+      '../../config': config, '../../shared/admin-auth': admin, '../repositories/users.repo': repo,
+    });
+    const app = require('express')(); app.use(require('express').json());
+    app.use((req, res, next) => {
+      const access = req.get('x-access') || 'teacher';
+      req.session = access === 'anonymous' ? {} : {
+        studentId: access === 'student' ? 'S1' : 'T1',
+        role: access === 'student' ? 'student' : 'teacher',
+        adminUnlocked: false,
+      };
+      next();
+    });
+    app.use(router);
+    const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const post = (endpoint, body, access = 'teacher') => fetch(base + endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-access': access }, body: JSON.stringify(body),
+    });
+    const valid = { studentId: 'S1', password: 'new-student-pw', confirmPassword: 'new-student-pw' };
+    for (const access of ['anonymous', 'student']) {
+      assert.equal((await post('/change-student-password', valid, access)).status, 403, access);
+    }
+    for (const body of [
+      {}, { ...valid, studentId: [] }, { ...valid, studentId: 'invalid id' },
+      { ...valid, password: 'short' }, { ...valid, password: 123456 },
+      { ...valid, password: '      ', confirmPassword: '      ' },
+      { ...valid, confirmPassword: 'different-password' },
+      { ...valid, password: 'a'.repeat(73), confirmPassword: 'a'.repeat(73) },
+      { ...valid, password: '密'.repeat(25), confirmPassword: '密'.repeat(25) },
+    ]) assert.equal((await post('/change-student-password', body)).status, 400);
+    for (const studentId of ['T1', 'T2', 'MISSING']) {
+      assert.equal((await post('/change-student-password', { ...valid, studentId })).status, 404);
+    }
+    assert.equal((await readUser('T1')).passwordhash, oldHash);
+    assert.equal((await readUser('S1')).passwordhash, oldHash);
+    const before = await readUser('S1');
+    const response = await post('/change-student-password', { ...valid, studentId: 's1' });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.success, true);
+    assert.equal(JSON.stringify(result).includes(valid.password), false);
+    const after = await readUser('S1');
+    assert.notEqual(after.passwordhash, valid.password);
+    assert.equal(await bcrypt.compare(valid.password, after.passwordhash), true);
+    assert.deepEqual({ ...after, passwordhash: oldHash }, { ...before, passwordhash: oldHash });
+    assert.equal((await post('/login', { studentId: 'S1', password: 'old-password' })).status, 401);
+    assert.equal((await post('/login', { studentId: 'S1', password: valid.password })).status, 200);
+    assert.equal((await readUser('S2')).passwordhash, oldHash);
+    assert.equal((await readUser('T1')).passwordhash, oldHash);
+    assert.equal((await readUser('T2')).passwordhash, oldHash);
+  });
+});

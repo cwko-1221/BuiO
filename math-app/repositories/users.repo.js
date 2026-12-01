@@ -203,6 +203,22 @@ async function updateTeacherPasswordHash(teacherId, passwordHash) {
   return true;
 }
 
+async function updateStudentPasswordHash(studentId, passwordHash) {
+  if (config.db.mode === 'postgres') {
+    const { rowCount } = await getPool().query(
+      "UPDATE Users SET PasswordHash = $1 WHERE StudentID = $2 AND COALESCE(LOWER(Role), 'student') <> 'teacher' RETURNING StudentID",
+      [passwordHash, studentId]);
+    return rowCount > 0;
+  }
+  const student = store.load().users.find(
+    user => user.studentid === studentId && (user.role || 'student').toLowerCase() !== 'teacher'
+  );
+  if (!student) return false;
+  student.passwordhash = passwordHash;
+  store.save();
+  return true;
+}
+
 async function deleteById(studentId) {
   await require('../../pet-app/repositories/brawl-duel.repo').cancelForStudent(studentId);
   if (config.db.mode === 'postgres') {
@@ -312,6 +328,7 @@ module.exports = {
   updateField,
   updateLanguage,
   updateTeacherPasswordHash,
+  updateStudentPasswordHash,
   deleteById,
   upgradeAllStudents,
   listForTeacher,
