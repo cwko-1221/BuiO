@@ -40,7 +40,7 @@ for (const studentId of ['T1', 'T2', ...roster.students.map(student => student.s
   identities.set(token, { role: studentId.startsWith('T') ? 'teacher' : 'student', studentId });
 }
 
-// This dependency is unused with rosterProvider. Block it before importing the
+// This dependency is unused with the fixture's audience providers. Block it before importing the
 // real socket module so an accidental fallback fails, never reaches real data.
 const yearsPath = require.resolve('../math-app/repositories/academic-years.repo');
 assert.equal(require.cache[yearsPath], undefined, 'run the fixture in its own Node process');
@@ -185,19 +185,24 @@ function createFixture(dist) {
     socket.request.session = sessionFromCookies(socket.request.headers);
     next();
   });
-  const whiteboard = registerWhiteboard(io, app, { rosterProvider: async () => structuredClone(roster), teacherReconnectGraceMs: 100 });
+  const whiteboard = registerWhiteboard(io, app, {
+    rosterProvider: async () => structuredClone(roster),
+    enrollmentProvider: async studentId => roster.students.find(student => student.studentId === studentId),
+    checkpointStore: null,
+    teacherReconnectGraceMs: 100,
+  });
   app.get('/api/classroom/sessions', async (req, res) => res.json({ success: true,
     whiteboards: await whiteboard.listSessions(req.session), buzzers: [], partial: false }));
   io.on('connection', socket => socket.on('__fixture-barrier', acknowledge => acknowledge()));
   app.use('/shared', express.static(path.join(project, 'shared')));
   app.use('/src', express.static(path.join(project, 'src')));
   app.use('/math-app/images', express.static(path.join(project, 'math-app/public/images')));
-  app.get('/', (_req, res) => res.sendFile(path.join(project, 'index.html')));
+  app.get('/', (_req, res) => res.sendFile('index.html', { root: project }));
   app.use('/whiteboard', express.static(dist));
   app.get('/whiteboard/{*route}', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   app.get('/class-teacher', (req, res) => res.redirect(`/whiteboard/class-teacher?${new URLSearchParams(req.query)}`));
   app.use('/buzzer/assets', express.static(path.join(project, 'buzzer-app/public')));
-  app.get('/buzzer', (_req, res) => res.sendFile(path.join(project, 'buzzer-app/public/index.html')));
+  app.get('/buzzer', (_req, res) => res.sendFile('index.html', { root: path.join(project, 'buzzer-app/public') }));
   app.get('/__audience-fixture', (_req, res) => res.type('html').send(
     '<!doctype html><html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audience dialog fixture</title></head><body><form id="ancestor"><button type="button" id="opener">Open audience dialog</button></form></body></html>',
   ));

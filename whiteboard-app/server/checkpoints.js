@@ -1,11 +1,10 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const config = require('../../config');
 const TTL = 2 * 60 * 60 * 1000;
 
 // One row per changed board, not one complete classroom per pen movement.
-function createStore({ mode = config.db.mode, query, file = path.join(path.dirname(process.env.BUIO_JSON_DB_FILE || path.join(__dirname, '../../data/db.json')), 'whiteboard-checkpoints.json') } = {}) {
+function createStore({ mode = require('../../config').db.mode, query, file = path.join(path.dirname(process.env.BUIO_JSON_DB_FILE || path.join(__dirname, '../../data/db.json')), 'whiteboard-checkpoints.json') } = {}) {
   let schema, records;
   const sql = query || ((...args) => require('../../math-app/db/database').getPool().query(...args));
   async function prepare() {

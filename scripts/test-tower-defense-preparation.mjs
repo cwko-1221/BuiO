@@ -199,6 +199,20 @@ try {
   assert.equal((await emit(pupil.player,'question:next',quizBody)).status,409);
   assert.equal((await emit(outsider,'question:next',quizBody)).status,404);
   reports.push({scenario:'25 protocol pupils; 8 stalled HTTP paths recover via authenticated socket before teacher starts',ready:25});
+  const rosterPackets = [];
+  load.teacher.on('classroom:roster', players => rosterPackets.push(players));
+  for (const [index, { player }] of students.entries()) {
+    player.emit('player:state', { status: 'playing', wave: 2, score: 100 + index });
+  }
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(rosterPackets.length, 1, 'one teacher roster covers the whole progress burst');
+  assert.equal(rosterPackets[0].filter(player => player.status === 'playing').length, students.length);
+  for (const [index, { player }] of students.entries()) {
+    player.emit('player:state', { status: 'playing', wave: 2, score: 100 + index });
+  }
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(rosterPackets.length, 1, 'unchanged progress generates no roster');
+  reports.push({ scenario: '25 classroom progress packets coalesce into one teacher roster; duplicate burst stays silent' });
   load.teacher.emit('host:close');
   for(const [engine,type,launch]of [['chromium',chromium,chromePath?{executablePath:chromePath}:{}],['webkit',webkit,{}]]){
     const browser=await type.launch({headless:true,...launch});

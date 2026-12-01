@@ -39,12 +39,26 @@ async function loadQuestionSet(setId) {
 
 module.exports = function registerTowerDefenseClassrooms(io, app) {
   const nsp = io.of('/tower-defense');
+  const pendingRoster = new Map();
+
+  function cancelRoster(room) {
+    clearTimeout(pendingRoster.get(room));
+    pendingRoster.delete(room);
+  }
 
   function emitRoster(room) {
+    cancelRoster(room);
     nsp.to(room.hostSocket).emit('classroom:roster', roster(room));
   }
 
+  function scheduleRoster(room) {
+    if (!pendingRoster.has(room)) {
+      pendingRoster.set(room, setTimeout(() => emitRoster(room), 250).unref());
+    }
+  }
+
   function closeRoom(room, message) {
+    cancelRoster(room);
     rooms.delete(room.code);
     nsp.to(room.code).emit('classroom:closed', { message });
   }
@@ -168,6 +182,7 @@ module.exports = function registerTowerDefenseClassrooms(io, app) {
       const room = rooms.get(socket.data.code);
       if (!room || room.hostSocket !== socket.id) return ack?.({ ok: false });
       room.phase = 'ended';
+      cancelRoster(room);
       const results = roster(room).sort((a, b) => b.score - a.score);
       nsp.to(room.code).emit('classroom:ended', { results });
       rooms.delete(room.code);
@@ -260,13 +275,16 @@ module.exports = function registerTowerDefenseClassrooms(io, app) {
     socket.on('player:state', raw => {
       const room = rooms.get(socket.data.code);
       const player = room?.players.get(socket.data.playerKey);
-      if (!room || !player || room.phase !== 'playing') return;
-      player.status = ['playing', 'won', 'lost'].includes(raw?.status) ? raw.status : 'playing';
-      player.wave = Math.min(15, Math.max(0, Math.round(Number(raw?.wave) || 0)));
-      player.score = Math.max(0, Math.round(Number(raw?.score) || 0));
-      player.quizCorrect = Math.max(0, Math.round(Number(raw?.quizCorrect) || 0));
-      player.quizAnswered = Math.max(player.quizCorrect, Math.round(Number(raw?.quizAnswered) || 0));
-      emitRoster(room);
+      if (!room || !player || player.socketId !== socket.id || room.phase !== 'playing') return;
+      const status = ['playing', 'won', 'lost'].includes(raw?.status) ? raw.status : 'playing';
+      const wave = Math.min(15, Math.max(0, Math.round(Number(raw?.wave) || 0)));
+      const score = Math.max(0, Math.round(Number(raw?.score) || 0));
+      const quizCorrect = Math.max(0, Math.round(Number(raw?.quizCorrect) || 0));
+      const quizAnswered = Math.max(quizCorrect, Math.round(Number(raw?.quizAnswered) || 0));
+      if (player.status === status && player.wave === wave && player.score === score
+        && player.quizCorrect === quizCorrect && player.quizAnswered === quizAnswered) return;
+      Object.assign(player, { status, wave, score, quizCorrect, quizAnswered });
+      scheduleRoster(room);
     });
 
     socket.on('disconnect', () => {

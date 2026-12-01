@@ -402,17 +402,65 @@ async function listRecords(filters = {}) {
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY RecordDate DESC, Subject`, values);
     return rows.map(mapRecord);
   }
+  return listJsonRecords(filters).map(mapRecord);
+}
+
+function listJsonRecords(filters) {
   return jsonData().homeworkRecords.filter(row =>
     (!filters.academicYear || row.academicYear === filters.academicYear)
     && (!filters.className || row.className === filters.className)
     && (!filters.subject || row.subject === filters.subject)
     && (!filters.dateFrom || row.date >= filters.dateFrom)
     && (!filters.dateTo || row.date <= filters.dateTo))
-    .sort((a, b) => b.date.localeCompare(a.date) || a.subject.localeCompare(b.subject)).map(mapRecord);
+    .sort((a, b) => b.date.localeCompare(a.date) || a.subject.localeCompare(b.subject));
+}
+
+async function listStudentReminders({ academicYear, className, studentId, dateFrom, dateTo }) {
+  if (!className) return [];
+  await ensureSchema();
+  if (config.db.mode === 'postgres') {
+    const { rows } = await getPool().query(`
+      SELECT r.RecordDate::text AS date, r.Subject AS subject,
+        homework.data->'title' AS homework, recorded.status AS status
+      FROM HomeworkRecords r
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(r.Homeworks)='array' THEN r.Homeworks ELSE '[]'::jsonb END
+      ) WITH ORDINALITY AS homework(data, position)
+      CROSS JOIN LATERAL (
+        SELECT entry.data AS status
+        FROM jsonb_array_elements(
+          CASE WHEN jsonb_typeof(homework.data->'statuses')='array'
+            THEN homework.data->'statuses' ELSE '[]'::jsonb END
+        ) WITH ORDINALITY AS entry(data, position)
+        WHERE entry.data->'studentId'=to_jsonb($3::text)
+        ORDER BY entry.position
+        LIMIT 1
+      ) AS recorded
+      WHERE r.AcademicYear=$1 AND r.ClassName=$2
+        AND ($4::date IS NULL OR r.RecordDate >= $4)
+        AND ($5::date IS NULL OR r.RecordDate <= $5)
+        AND recorded.status->>'status' IN ('missing', 'made_up')
+      ORDER BY r.RecordDate DESC, r.Subject, homework.position`,
+    [academicYear, className, studentId, dateFrom || null, dateTo || null]);
+    return rows.map(({ status, ...reminder }) => ({
+      ...reminder, madeUp: status.status === 'made_up' || Boolean(status.madeUp),
+    }));
+  }
+  const reminders = [];
+  for (const { date, subject, homeworks } of listJsonRecords({ academicYear, className, dateFrom, dateTo })) {
+    for (const homework of Array.isArray(homeworks) ? homeworks : []) {
+      const statuses = Array.isArray(homework.statuses) ? homework.statuses : [];
+      const item = statuses.find(row => row?.studentId === studentId);
+      if (item?.status === 'missing' || item?.status === 'made_up') {
+        reminders.push({ date, subject, homework: homework.title, madeUp: item.status === 'made_up' || Boolean(item.madeUp) });
+      }
+    }
+  }
+  return reminders;
 }
 
 module.exports = {
   ensureSchema, listStudents, listClassStudents, findUser, listMonitors, replaceMonitors,
   listTeachers, listSubjectTeachers, replaceSubjectTeachers, replaceSubjectTeacher,
-  findRecord, createRecord, updateRecord, deleteRecord, listRecords,
+  findRecord, createRecord, updateRecord, deleteRecord, listRecords, listStudentReminders,
 };

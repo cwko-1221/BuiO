@@ -9,6 +9,7 @@ const { fail } = require('./repository');
 const MAX_BYTES = 250 * 1024 * 1024;
 const MAX_DURATION = 60;
 const MAX_OUTPUT_BYTES = 48 * 1024 * 1024;
+const MAX_FPS = 30;
 const ffmpegPath = () => process.env.FFMPEG_PATH || require('ffmpeg-static');
 const ffprobePath = () => process.env.FFPROBE_PATH || require('@ffprobe-installer/ffprobe').path;
 const inputOptions = ['-protocol_whitelist','file,pipe','-format_whitelist','mov,matroska,webm','-threads','2'];
@@ -48,12 +49,14 @@ async function processVideo(input, directory) {
       '-map','0:v:0','-map','0:a:0?','-t',String(MAX_DURATION),'-map_metadata','-1','-map_chapters','-1',
       '-vf',"scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':h='if(gte(iw,ih),min(1080,ih),min(1920,ih))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
       '-c:v','libx264','-preset','fast','-crf','23','-maxrate','2000k','-bufsize','4000k','-threads','2',
-      '-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','128k','-ac','2','-movflags','+faststart','-y',output],
+      '-pix_fmt','yuv420p','-fpsmax',String(MAX_FPS),'-c:a','aac','-b:a','128k','-ac','2','-movflags','+faststart','-y',output],
     { timeout:240000, maxBuffer:1024*1024, windowsHide:true });
     // A small, already compatible file can be losslessly repackaged instead of made larger.
     const originalBytes = (await fs.stat(input)).size;
+    const [fpsNumerator, fpsDenominator] = String(source.stream.r_frame_rate).split('/').map(Number);
     if ((await fs.stat(output)).size >= originalBytes && source.stream.codec_name === 'h264'
       && source.stream.pix_fmt === 'yuv420p' && source.stream.width <= 1920 && source.stream.height <= 1080
+      && fpsNumerator > 0 && fpsDenominator > 0 && fpsNumerator <= MAX_FPS * fpsDenominator
       && source.streams.every(item => ['video','audio'].includes(item.codec_type) && (item.codec_type !== 'audio' || item.codec_name === 'aac'))
       && originalBytes <= MAX_OUTPUT_BYTES) {
       const remux = path.join(directory,'remux.mp4');

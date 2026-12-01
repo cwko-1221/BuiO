@@ -633,22 +633,20 @@ router.get('/pending', async (req, res, next) => {
     if (!user) return fail(res, 404, '找不到學生');
     const settings = await termRepo.getSettings(academicYear);
     const term = settings?.activeTerm || null;
-    const [records, rewardProgress] = await Promise.all([
-      repo.listRecords({ academicYear, className: user.classname || '', ...settings?.terms?.[term] }),
+    const [reminders, rewardProgress] = await Promise.all([
+      repo.listStudentReminders({ academicYear, className: user.classname, studentId: req.session.studentId, ...settings?.terms?.[term] }),
       settings ? rewards.getProgress(academicYear, req.session.studentId) : null,
     ]);
     const pending = [];
     const history = [];
-    for (const record of records) for (const homework of record.homeworks) {
-      const item = homework.statuses.find(entry => entry.studentId === req.session.studentId);
-      if (item?.status !== 'missing') continue;
+    for (const { date, subject, homework, madeUp } of reminders) {
       const reminder = {
-        date: record.date,
-        subject: record.subject,
-        subjectName: subjectById(record.subject)?.name || record.subject,
-        homework: homework.title,
+        date,
+        subject,
+        subjectName: subjectById(subject)?.name || subject,
+        homework,
       };
-      if (item.madeUp) history.push({ ...reminder, madeUp: true });
+      if (madeUp) history.push({ ...reminder, madeUp: true });
       else pending.push(reminder);
     }
     res.set('Cache-Control', 'no-store').json({

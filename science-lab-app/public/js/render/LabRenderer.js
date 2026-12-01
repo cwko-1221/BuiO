@@ -65,7 +65,11 @@ export class LabRenderer {
     this.frameAccumulator = 0;
     this.destroyed = false;
     this.resizeHandler = () => this.resize();
-    this.visibilityHandler = () => { this.paused = document.hidden; };
+    this.visibilityHandler = () => {
+      this.paused = document.hidden;
+      this.lastFrame = performance.now();
+      this.frameAccumulator = 0;
+    };
   }
 
   async init() {
@@ -1457,6 +1461,7 @@ export class LabRenderer {
   getDebugStats() {
     return {
       mode: this.mode,
+      elapsed: this.elapsed,
       worldChildren: this.world.children.length,
       environmentChildren: this.environment.children.length,
       background: `#${this.scene.background.getHexString()}`,
@@ -1545,11 +1550,12 @@ export class LabRenderer {
 
   #frame(timeMs) {
     if (this.destroyed || this.paused) return;
-    const dt = Math.min(.05, (timeMs - this.lastFrame) / 1000 || .016);
+    let dt = Math.min(.05, (timeMs - this.lastFrame) / 1000 || .016);
     this.lastFrame = timeMs;
     if (this.#quality() === 'low') {
       this.frameAccumulator += dt;
-      if (this.frameAccumulator < 1/30) return;
+      if (this.frameAccumulator + 1e-6 < 1/30) return;
+      dt = Math.min(.05, this.frameAccumulator);
       this.frameAccumulator = 0;
     }
     this.elapsed += dt;

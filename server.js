@@ -18,9 +18,15 @@ const serverI18n = require('./shared/server-i18n');
 const db = require('./db');                  // JSON seed-on-boot side effect (json mode only)
 const { queryWithDeadline } = require('./math-app/db/database');
 const { requests } = require('./shared/request-metrics');
+const { createHttpDurationMetrics, httpMetricGroup } = require('./shared/http-duration-metrics');
 
 const app = express();
 const PORT = config.port;
+const httpMetrics = createHttpDurationMetrics();
+setInterval(() => {
+  const report = httpMetrics.drain();
+  if (report) console.info('[http-duration]', JSON.stringify(report));
+}, 60_000).unref();
 
 // ----------------------------------------------------------------
 // Middleware
@@ -42,6 +48,7 @@ app.use((req, res, next) => {
     return writeHead.apply(this, args);
   };
 
+  const metricGroup = httpMetricGroup(req.path);
   const isApiRequest = req.path.startsWith('/api/');
   const isNavigation = ['/', '/math', '/quiz.html', '/dashboard.html'].includes(req.path);
   const isLoginRequest = req.path === '/api/auth/login';
@@ -51,8 +58,11 @@ app.use((req, res, next) => {
   req.logPath = safePath;
 
   res.on('finish', () => {
+    if (!metricGroup && !isApiRequest && !isNavigation) return;
+    const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+    if (metricGroup) httpMetrics.record(metricGroup, elapsedMs, res.statusCode);
     if (!isApiRequest && !isNavigation) return;
-    const durationMs = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
+    const durationMs = Math.round(elapsedMs);
     const rate = Number(process.env.REQUEST_METRICS_SAMPLE_RATE ?? '0.02');
     const homeworkRejected = safePath === '/api/homework/records' && ['POST', 'PUT'].includes(req.method) && res.statusCode >= 400;
     if (isLoginRequest || homeworkRejected || res.statusCode >= 500 || durationMs >= 1000 || Math.random() < Math.max(0, Math.min(1, rate || 0))) {
@@ -73,7 +83,9 @@ app.use((req, res, next) => {
   });
 
   res.on('close', () => {
-    if ((!isApiRequest && !isNavigation) || res.writableEnded) return;
+    if (res.writableFinished) return;
+    if (metricGroup) httpMetrics.record(metricGroup, 0, null);
+    if (!isApiRequest && !isNavigation) return;
     const durationMs = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
     console.warn('[request]', JSON.stringify({
       event: 'aborted',

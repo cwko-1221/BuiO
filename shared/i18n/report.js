@@ -118,6 +118,7 @@ BuiI18n.register({
   'r.uploaded':      { 'zh-HK': '已上傳 {count} 個 Excel 到伺服器', 'en-US': 'Uploaded {count} Excel files to the server' },
   'r.uploadedFailed': { 'zh-HK': '，{count} 個失敗', 'en-US': ', {count} failed' },
   'r.uploadFailed':  { 'zh-HK': '上傳失敗，請檢查 Excel 格式', 'en-US': 'Upload failed — check the Excel layout' },
+  'r.xlsxLoadFailed': { 'zh-HK': 'Excel 工具暫時無法使用，請再選擇檔案重試。', 'en-US': 'The Excel tool is temporarily unavailable. Select the file again to retry.' },
   'r.downloadSource': { 'zh-HK': '下載原檔', 'en-US': 'Download the original' },
   'r.preloadedNote': { 'zh-HK': '歷史預載資料', 'en-US': 'Preloaded history' },
   'r.generatingPdf': { 'zh-HK': '正在生成 PDF...', 'en-US': 'Building the PDF…' },

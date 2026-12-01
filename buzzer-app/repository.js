@@ -10,6 +10,8 @@ const users = require('../math-app/repositories/users.repo');
 const pet = require('../pet-app/repositories/pet.repo');
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
+// Match the canonical text PostgreSQL returned before the UUID comparison moved to the index.
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 let schemaPromise;
 let queue = Promise.resolve();
 const changes = new EventEmitter();
@@ -47,10 +49,11 @@ async function locked(operation, id) {
   if (config.db.mode === 'postgres') {
     let changed;
     const result = await withTransaction(async client => {
-      if (!id) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['buzzer-classrooms']);
-      const { rows } = await client.query(id
-        ? 'SELECT State AS state FROM BuzzerSessions WHERE SessionID::text=$1 FOR UPDATE'
-        : 'SELECT State AS state FROM BuzzerSessions', id ? [id] : []);
+      if (id === undefined) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['buzzer-classrooms']);
+      const { rows } = id === undefined
+        ? await client.query('SELECT State AS state FROM BuzzerSessions')
+        : await client.query('SELECT State AS state FROM BuzzerSessions WHERE SessionID=$1::uuid FOR UPDATE',
+          [SESSION_ID.test(id) ? id : null]);
       return operation(rows.map(row => row.state), async session => {
         await client.query(`WITH saved AS (
         INSERT INTO BuzzerSessions(SessionID,TeacherID,State) VALUES($1::uuid,$2,$3::jsonb)
@@ -103,10 +106,25 @@ function view(session, user) {
 }
 
 async function sessions(user) {
-  return (await all()).filter(row => row.phase !== 'ended' && allowed(row, user)).map(row => ({
-    id: row.id, teacherId: row.id, teacherName: row.teacherName, roomCode: row.targetLabel,
-    startTime: row.createdAt, type: 'buzzer', active: true,
-  }));
+  let active;
+  if (config.db.mode === 'postgres') {
+    await ensureSchema();
+    const { rows } = await getPool().query(`
+      SELECT State->>'id' AS id, State->>'teacherName' AS "teacherName",
+        State->>'targetLabel' AS "roomCode", State->'createdAt' AS "startTime"
+      FROM BuzzerSessions
+      WHERE State->>'phase' IS DISTINCT FROM 'ended' AND (
+        ($1='teacher' AND TeacherID=$2 AND State->>'teacherId'=$2) OR
+        ($1='student' AND (State->'audienceRules'='[]'::jsonb
+          OR State->'eligible' @> jsonb_build_array(jsonb_build_object('studentId',$2::text))))
+      )`, [user.role, user.studentId]);
+    active = rows;
+  } else {
+    active = (await all()).filter(row => row.phase !== 'ended' && allowed(row, user)).map(row => ({
+      id: row.id, teacherName: row.teacherName, roomCode: row.targetLabel, startTime: row.createdAt,
+    }));
+  }
+  return active.map(row => ({ ...row, teacherId: row.id, type: 'buzzer', active: true }));
 }
 
 async function create(user, body) {
@@ -145,7 +163,8 @@ async function get(id, user) {
 async function raw(id) {
   await ensureSchema();
   if (config.db.mode === 'postgres') {
-    const { rows } = await getPool().query('SELECT State AS state FROM BuzzerSessions WHERE SessionID::text=$1', [id]);
+    if (!SESSION_ID.test(id)) return undefined;
+    const { rows } = await getPool().query('SELECT State AS state FROM BuzzerSessions WHERE SessionID=$1::uuid', [id]);
     return rows[0]?.state;
   }
   return structuredClone(store.load().buzzerSessions.find(row => row.id === id));
@@ -165,6 +184,7 @@ async function fastAction(id, user, body, receivedAt) {
   await ensureSchema();
   const type = body.action;
   const rtt = type === 'ready' ? syncOptions(body) : 0;
+  if (!SESSION_ID.test(id)) fail('找不到搶答課堂。', 404);
   const ready = `COALESCE(State->'readyIds','[]'::jsonb)`;
   const nextReady = `CASE WHEN ${ready} ? $2 THEN ${ready} ELSE ${ready} || to_jsonb($2::text) END`;
   const armed = `COALESCE(State->'armedIds','[]'::jsonb)`;
@@ -191,7 +211,7 @@ async function fastAction(id, user, body, receivedAt) {
   }
   const { rows } = await getPool().query(`WITH changed AS (
     UPDATE BuzzerSessions SET State=State || ${fields} || jsonb_build_object('revision',COALESCE((State->>'revision')::integer,0)+1),UpdatedAt=NOW()
-    WHERE SessionID::text=$1 AND (State->>'round')::integer=$3
+    WHERE SessionID=$1::uuid AND (State->>'round')::integer=$3
       AND (State->'audienceRules'='[]'::jsonb OR State->'eligible' @> jsonb_build_array(jsonb_build_object('studentId',$2::text)))
       AND State->'participants' @> jsonb_build_array(jsonb_build_object('studentId',$2::text)) AND $5::integer>=0 AND ${condition}
     RETURNING State

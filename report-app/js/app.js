@@ -18,6 +18,42 @@ if (window.Chart) {
     }
 }
 
+function reportLibrary(src, globalName) {
+    let pending;
+    let failed = false;
+    return () => {
+        if (window[globalName]) return Promise.resolve(window[globalName]);
+        if (!pending) {
+            pending = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = failed ? src + '?retry=' + Date.now() : src;
+                script.dataset.buiOptional = '';
+                const fail = () => {
+                    failed = true;
+                    clearTimeout(timer);
+                    script.remove();
+                    reject(new Error(`Failed to load ${globalName}`));
+                };
+                const timer = setTimeout(fail, 20000);
+                script.onload = () => {
+                    clearTimeout(timer);
+                    if (window[globalName]) resolve(window[globalName]);
+                    else fail();
+                };
+                script.onerror = fail;
+                document.head.appendChild(script);
+            }).catch(error => {
+                pending = null;
+                throw error;
+            });
+        }
+        return pending;
+    };
+}
+
+const loadReportXlsx = reportLibrary('https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js', 'XLSX');
+const loadReportPdf = reportLibrary('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', 'html2pdf');
+
 /* ---------- Navigation ---------- */
 function initNavigation() {
     const navItems = document.querySelectorAll('.nav-item');
@@ -79,9 +115,9 @@ function initUpload() {
     });
 
     fileInput.addEventListener('change', () => {
-        if (fileInput.files.length > 0) {
-            handleFiles(fileInput.files);
-        }
+        const files = Array.from(fileInput.files);
+        fileInput.value = '';
+        if (files.length) handleFiles(files);
     });
 
     // Clear data button
@@ -108,6 +144,15 @@ async function handleFiles(fileList) {
         return;
     }
     const loadingDone = window.BuiLoading.begin(undefined, { write: true });
+    let xlsx;
+    try {
+        xlsx = await loadReportXlsx();
+    } catch (error) {
+        loadingDone();
+        console.error(error);
+        showToast(t('r.xlsxLoadFailed'), 'error');
+        return;
+    }
 
     const progress = document.getElementById('upload-progress');
     const progressFill = document.getElementById('progress-fill');
@@ -123,7 +168,7 @@ async function handleFiles(fileList) {
         progressFill.style.width = ((i + 1) / files.length * 100) + '%';
 
         try {
-            const results = await DataManager.parseFile(file);
+            const results = await DataManager.parseFile(file, xlsx);
             if (results.length > 0) {
                 const payload = await ReportAPI.uploadFile(file, results);
                 DataManager.setServerData(payload);
@@ -207,10 +252,12 @@ function refreshHomeView() {
 
 /* ---------- PDF Export ---------- */
 function initExport() {
-    document.getElementById('btn-export-pdf')?.addEventListener('click', () => {
+    const exportButton = document.getElementById('btn-export-pdf');
+    exportButton?.addEventListener('click', async () => {
         const activeView = document.querySelector('.view.active');
-        if (!activeView) return;
+        if (!activeView || exportButton.disabled) return;
 
+        exportButton.disabled = true;
         showToast(t('r.generatingPdf'), 'info');
 
         const opt = {
@@ -221,18 +268,16 @@ function initExport() {
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
         };
 
-        // Clone the view for PDF rendering
-        const clone = activeView.cloneNode(true);
-        clone.style.background = '#1E293B';
-        clone.style.padding = '20px';
-        clone.style.color = '#F8FAFC';
-
-        html2pdf().set(opt).from(activeView).save().then(() => {
+        try {
+            const html2pdf = await loadReportPdf();
+            await html2pdf().set(opt).from(activeView).save();
             showToast(t('r.pdfDone'), 'success');
-        }).catch(e => {
-            console.error(e);
+        } catch (error) {
+            console.error(error);
             showToast(t('r.pdfFailed'), 'error');
-        });
+        } finally {
+            exportButton.disabled = false;
+        }
     });
 }
 

@@ -46,4 +46,10 @@ async function roster() {
   return { academicYear, students, classes: [...new Set(students.map(row => row.className).filter(Boolean))].sort() };
 }
 
-module.exports = { normalizeRules, matchesRules, describeRules, roster };
+async function currentStudentEnrollment(studentId) {
+  const academicYear = await years.getCurrentAcademicYear();
+  const student = await years.findEnrollment(academicYear, studentId);
+  return student && student.role !== 'teacher' ? student : null;
+}
+
+module.exports = { normalizeRules, matchesRules, describeRules, roster, currentStudentEnrollment };

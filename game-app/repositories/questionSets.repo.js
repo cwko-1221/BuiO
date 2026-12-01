@@ -49,11 +49,18 @@ async function ensureSetMetadata(pool) {
   await setMetadataSchemaPromise;
 }
 
-async function listSets(teacherId) {
+async function listSets(teacherId, { includeCompatibility = false } = {}) {
   const pool = requirePg();
   await ensureSetMetadata(pool);
+  const compatibilityColumns = includeCompatibility ? `,
+    BOOL_AND(CASE jsonb_typeof(q.choices)
+      WHEN 'array' THEN jsonb_array_length(q.choices) = 4
+      WHEN 'string' THEN true
+      ELSE false
+    END) AS four_choices,
+    JSONB_AGG(q.choices) FILTER (WHERE jsonb_typeof(q.choices) = 'string') AS serialized_choices` : '';
   const { rows } = await pool.query(`
-    SELECT s.id, s.title, s.grade, s.subject, s.created_at, COUNT(q.id)::int AS question_count
+    SELECT s.id, s.title, s.grade, s.subject, s.created_at, COUNT(q.id)::int AS question_count${compatibilityColumns}
       FROM game_question_sets s
       LEFT JOIN game_questions q ON q.set_id = s.id
      WHERE s.created_by = $1
@@ -66,6 +73,11 @@ async function listSets(teacherId) {
     subject: r.subject || null,
     createdAt: r.created_at,
     questionCount: r.question_count,
+    ...(includeCompatibility ? {
+      // Older choices stored as JSON strings are interpreted as in getSetWithQuestions.
+      supportsFourChoiceGames: r.question_count > 0 && r.four_choices
+        && (r.serialized_choices || []).every(choices => JSON.parse(choices)?.length === 4),
+    } : {}),
   }));
 }
 

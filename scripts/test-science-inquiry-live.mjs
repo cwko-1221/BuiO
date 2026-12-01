@@ -152,6 +152,37 @@ try {
   const secondApproved=await teacher.request.post(`${base}/api/science-inquiry/videos/${recordedItem.id}/review`,{data:{status:'published',revision:0}});
   assert.equal(secondApproved.status(),200,await secondApproved.text());assert.equal((await secondApproved.json()).item.rewardGranted,1000);
   assert.equal(await petBalance(student),startingBalance+2000,'each distinct approved video earns its own reward');
+  // A full mobile gallery should request the nearby posters and defer those further away.
+  const galleryPage = await other.newPage();
+  await galleryPage.setViewportSize({ width: 390, height: 844 });
+  const posterRequests = new Set();
+  galleryPage.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === item.posterUrl && url.searchParams.has('sample')) {
+      posterRequests.add(Number(url.searchParams.get('sample')));
+    }
+  });
+  await galleryPage.route(/\/api\/science-inquiry\/videos\?/, route => route.fulfill({
+    json: { success: true, items: Array.from({ length: 12 }, (_, index) => ({
+      ...item, status: 'published', id: `${item.id}-${index}`,
+      posterUrl: `${item.posterUrl}?sample=${index}`,
+    })), page: 1, hasMore: false },
+  }));
+  const firstPoster = galleryPage.waitForResponse(response => response.url().endsWith(`${item.posterUrl}?sample=0`));
+  await galleryPage.goto(`${base}/science-inquiry`);
+  const galleryVideos = galleryPage.locator('.video-card video');
+  await galleryVideos.first().waitFor();
+  assert.equal((await firstPoster).status(), 200);
+  assert.equal(await galleryVideos.count(), 12);
+  assert.equal(await galleryVideos.last().getAttribute('poster'), null);
+  assert.equal(posterRequests.has(11), false, 'offscreen poster does not use the authenticated media route');
+  const initialPosterRequests = posterRequests.size;
+  const lastPoster = galleryPage.waitForResponse(response => response.url().endsWith(`${item.posterUrl}?sample=11`));
+  await galleryVideos.last().scrollIntoViewIfNeeded();
+  assert.equal((await lastPoster).status(), 200, 'scrolling loads the poster through the authenticated media route');
+  assert.ok(posterRequests.has(0));
+  assert.ok(posterRequests.size < 12, 'nearby posters load without requesting the entire page');
+  await galleryPage.close();
   // Check language follows the platform, plus malformed uploads have no media side effects.
   await otherPage.goto(`${base}/science-inquiry?lang=en`);await otherPage.getByRole('tab',{name:'Discover',exact:true}).waitFor();await noOverflow(otherPage);
   const bad=await student.request.post(`${base}/api/science-inquiry/videos`,{multipart:{title:'壞的影片',description:'這不是影片',kind:'question',video:{name:'invalid.mp4',mimeType:'video/mp4',buffer:Buffer.from('not a video')}}});assert.equal(bad.status(),400);
@@ -159,6 +190,7 @@ try {
   // Media access errors from deliberately rejected requests above are API-only; browser pages stay clean.
   assert.deepEqual(errors,[]);
   await writeFile(path.join(qa,'result.json'),JSON.stringify({success:true,compression:{originalBytes:item.originalBytes,videoBytes:item.videoBytes},
+    mobileGallery:{cards:12,initialPosterRequests,posterRequestsAfterScrolling:posterRequests.size},
     checks:['student upload','phone layout','teacher playback','approval','public reply with approval','later teacher comments visible to classmates','private review notes stay private','1000 pet coins on first approval','no reward for comments or repeated approval','separate reward for each approved video','private pending media','published range streaming','likes persist/unlike','unpublish revokes media','teacher feedback','browser camera recording','English UI','invalid video cleanup'],browserErrors:errors},null,2));
   console.log('✓ Science Inquiry: upload → compress → review → publish + 1000 Pet Paradise coins; no duplicate rewards on republish; separate videos rewarded; private media; likes; camera; desktop/iPad/phone; English; invalid media cleanup.');
   await writeFile(path.join(qa,'server.log'),logs);

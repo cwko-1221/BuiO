@@ -63,20 +63,38 @@ function renderCommentEditor(id){
     const comments=renderTeacherComments(item.comments);
     const commentEditor=review?renderCommentEditor(item.id):'';
     const rewardBadge=item.rewardAmount?`<span class="reward-badge">${tr('已獲得 1,000 金幣','1,000 coins awarded')}</span>`:'';
-    return `<article class="video-card" data-id="${esc(item.id)}"><div class="video-wrap"><video controls playsinline preload="none" poster="${esc(item.posterUrl)}" src="${esc(item.videoUrl)}" aria-label="${esc(title)}"></video><span class="duration">${duration(item.duration)}</span></div><div class="card-content"><div class="card-top"><span class="kind-badge ${item.kind==='question'?'question':''}">${kindName(item.kind)}</span>${rewardBadge}${state.scope!=='published'?`<span class="status-badge ${item.status}">${statusName(item.status)}</span>`:''}</div><h3>${esc(title)}</h3>${item.description ? `<p class="video-description">${esc(item.description)}</p>` : ''}${comments}<div class="card-bottom"><div class="author">${esc(item.authorName)}${item.own?` · ${tr('我','Me')}`:''}<small>${date(item.publishedAt||item.createdAt)} · ${size(item.videoBytes)}</small></div>${item.status==='published'?`<button class="like" data-like="${esc(item.id)}" aria-label="${item.liked?tr('取消點讚','Unlike'):tr('點讚','Like')}" aria-pressed="${item.liked}" ${state.role==='teacher'?'disabled':''}>${heart}<span>${item.likeCount}</span></button>`:''}</div>${item.reviewNote?`<p class="review-note"><strong>${tr('老師回饋：','Teacher feedback: ')}</strong>${esc(item.reviewNote)}</p>`:''}${review?`<div class="review-box">${commentEditor}<label for="note-${item.id}">${tr('審核意見（只供上傳學生查看，退回時必填）','Private review note (required when returning)')}</label><textarea id="note-${item.id}" data-note maxlength="500" rows="2" placeholder="${tr('給同學一點建議…','Leave a suggestion…')}"></textarea><div class="review-actions">${item.status!=='published'?`<button class="primary" data-review="published">${tr('審核通過並發佈','Approve & publish')}</button>`:''}${item.status!=='rejected'?`<button class="danger" data-review="rejected">${item.status==='published'?tr('下架並退回','Unpublish & return'):tr('退回修改','Return for changes')}</button>`:''}${item.status==='rejected'?`<button class="secondary" data-review="pending">${tr('重新審核','Review again')}</button>`:''}</div></div>`:''}</div></article>`;
+    return `<article class="video-card" data-id="${esc(item.id)}"><div class="video-wrap"><video controls playsinline preload="none" data-poster="${esc(item.posterUrl)}" src="${esc(item.videoUrl)}" aria-label="${esc(title)}"></video><span class="duration">${duration(item.duration)}</span></div><div class="card-content"><div class="card-top"><span class="kind-badge ${item.kind==='question'?'question':''}">${kindName(item.kind)}</span>${rewardBadge}${state.scope!=='published'?`<span class="status-badge ${item.status}">${statusName(item.status)}</span>`:''}</div><h3>${esc(title)}</h3>${item.description ? `<p class="video-description">${esc(item.description)}</p>` : ''}${comments}<div class="card-bottom"><div class="author">${esc(item.authorName)}${item.own?` · ${tr('我','Me')}`:''}<small>${date(item.publishedAt||item.createdAt)} · ${size(item.videoBytes)}</small></div>${item.status==='published'?`<button class="like" data-like="${esc(item.id)}" aria-label="${item.liked?tr('取消點讚','Unlike'):tr('點讚','Like')}" aria-pressed="${item.liked}" ${state.role==='teacher'?'disabled':''}>${heart}<span>${item.likeCount}</span></button>`:''}</div>${item.reviewNote?`<p class="review-note"><strong>${tr('老師回饋：','Teacher feedback: ')}</strong>${esc(item.reviewNote)}</p>`:''}${review?`<div class="review-box">${commentEditor}<label for="note-${item.id}">${tr('審核意見（只供上傳學生查看，退回時必填）','Private review note (required when returning)')}</label><textarea id="note-${item.id}" data-note maxlength="500" rows="2" placeholder="${tr('給同學一點建議…','Leave a suggestion…')}"></textarea><div class="review-actions">${item.status!=='published'?`<button class="primary" data-review="published">${tr('審核通過並發佈','Approve & publish')}</button>`:''}${item.status!=='rejected'?`<button class="danger" data-review="rejected">${item.status==='published'?tr('下架並退回','Unpublish & return'):tr('退回修改','Return for changes')}</button>`:''}${item.status==='rejected'?`<button class="secondary" data-review="pending">${tr('重新審核','Review again')}</button>`:''}</div></div>`:''}</div></article>`;
   }
-  function renderVideos() {
-    $('videos').innerHTML=state.items.length?state.items.map(card).join(''):`<div class="empty"><span class="empty-symbol" aria-hidden="true">✧</span><strong>${state.scope==='mine'?tr('第一個發現，由你開始','Your first discovery starts here'):state.scope==='review'?tr('這裡暫時沒有影片','No videos here yet'):tr('好奇的眼睛，準備好了嗎？','Ready to get curious?')}</strong>${state.scope==='mine'?tr('拍下你的科學觀察或疑問，提交老師審核。','Film an observation or question and submit it for review.'):state.scope==='review'?tr('學生上傳影片後，便會出現在「審核中」。','New student uploads will appear under “Under review”.'):tr('老師審核發佈的科學探究影片，會在這裡和大家見面。','Teacher-approved discoveries will appear here for everyone to explore.')}</div>`;
+  function loadPoster(clip) {
+    clip.poster = clip.dataset.poster;
+    delete clip.dataset.poster;
+  }
+  const posterObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting || !target.isConnected) continue;
+      posterObserver.unobserve(target);
+      loadPoster(target);
+    }
+  }, { rootMargin: '240px 0px' }) : null;
+  function renderVideos(additionalItems) {
+    const gallery = $('videos');
+    if (additionalItems) gallery.insertAdjacentHTML('beforeend', additionalItems.map(card).join(''));
+    else gallery.innerHTML = state.items.length?state.items.map(card).join(''):`<div class="empty"><span class="empty-symbol" aria-hidden="true">✧</span><strong>${state.scope==='mine'?tr('第一個發現，由你開始','Your first discovery starts here'):state.scope==='review'?tr('這裡暫時沒有影片','No videos here yet'):tr('好奇的眼睛，準備好了嗎？','Ready to get curious?')}</strong>${state.scope==='mine'?tr('拍下你的科學觀察或疑問，提交老師審核。','Film an observation or question and submit it for review.'):state.scope==='review'?tr('學生上傳影片後，便會出現在「審核中」。','New student uploads will appear under “Under review”.'):tr('老師審核發佈的科學探究影片，會在這裡和大家見面。','Teacher-approved discoveries will appear here for everyone to explore.')}</div>`;
+    for (const clip of gallery.querySelectorAll('video[data-poster]')) {
+      if (posterObserver) posterObserver.observe(clip);
+      else loadPoster(clip);
+    }
     $('loadMore').hidden=!state.hasMore;
   }
   async function load(more=false) {
     const request=++state.request;
     state.busy=true; $('refresh').disabled=true; $('loadMore').disabled=true;
+    if (!more) posterObserver?.disconnect();
     if (!more) { state.items=[]; $('loadMore').hidden=true; $('videos').innerHTML=`<div class="empty">${tr('正在尋找生活中的科學…','Finding everyday science…')}</div>`; }
     try {
       const result=await api(`/videos?scope=${state.scope}&status=${state.reviewStatus}&page=${more?state.page+1:1}`);
       if (request!==state.request) return;
-      state.items=more?[...state.items,...result.items]:result.items; state.page=result.page; state.hasMore=result.hasMore; renderVideos();
+      state.items=more?[...state.items,...result.items]:result.items; state.page=result.page; state.hasMore=result.hasMore; renderVideos(more ? result.items : null);
     } catch(error) { if(request===state.request){notice(error.message,true); if(!more)$('videos').innerHTML='';} }
     finally { if(request===state.request){state.busy=false;$('refresh').disabled=false;$('loadMore').disabled=false;} }
   }

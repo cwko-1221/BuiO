@@ -13,14 +13,14 @@ const DataManager = {
     /* ---------- PUBLIC API ---------- */
 
     /** Parse an XLS/XLSX file locally before sending it to the server */
-    async parseFile(file) {
+    async parseFile(file, xlsx) {
         const data = await file.arrayBuffer();
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = xlsx.read(data, { type: 'array' });
         const results = [];
 
         for (const sheetName of workbook.SheetNames) {
             const sheet = workbook.Sheets[sheetName];
-            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            const rows = xlsx.utils.sheet_to_json(sheet, { header: 1, defval: '' });
             if (rows.length < 10) continue;
 
             const parsed = this._parseSheet(rows, file.name, sheetName);

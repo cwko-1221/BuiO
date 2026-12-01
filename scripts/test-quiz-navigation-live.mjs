@@ -58,6 +58,12 @@ try {
   assert.equal(await page.locator('#settingsForm [name="language"]').inputValue(), 'en-US');
   await page.locator('[data-view="dashboard"]').click();
   assert.match(await page.locator('.homework-reminders').innerText(), /Fixture homework/);
+  // Returning to the dashboard initiates the next pair of reads. Finish them
+  // before the interception records the next login generation.
+  await until(() => heldHomework.length === 2);
+  for (const route of heldHomework.splice(0)) {
+    await route.fulfill({ json: { success: true, canAccess: true, pending: [], history: [] } });
+  }
   await page.unroute('**/api/homework/{meta,pending}');
   pass('portal is usable while both homework requests are stalled; it does not invent an empty record or erase an open form');
 

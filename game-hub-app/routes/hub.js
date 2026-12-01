@@ -34,18 +34,12 @@ router.get('/sets', requireTeacherOrPreview, async (req, res, next) => {
   try {
     const available = [publicBuiltin(demoSet), publicBuiltin(crystalSet)];
     if (req.session?.role === 'teacher' && setsRepo.pgAvailable()) {
-      const rows = await setsRepo.listSets(req.session.studentId);
-      const detailed = await Promise.all(rows.map(async row => {
-        const set = await setsRepo.getSetWithQuestions(row.id, { includeImages: false });
-        const supportsTowerDefense = !!set?.questions?.length
-          && set.questions.every(question => question.choices.length === 4);
-        return {
-          ...row,
-          builtin: false,
-          games: supportsTowerDefense ? ['climb', 'tower-defense', 'quiz'] : ['climb'],
-        };
-      }));
-      available.push(...detailed);
+      const rows = await setsRepo.listSets(req.session.studentId, { includeCompatibility: true });
+      available.push(...rows.map(({ supportsFourChoiceGames, ...row }) => ({
+        ...row,
+        builtin: false,
+        games: supportsFourChoiceGames ? ['climb', 'tower-defense', 'quiz'] : ['climb'],
+      })));
     }
     res.json({ success: true, sets: available, dbAvailable: setsRepo.pgAvailable() });
   } catch (error) { next(error); }

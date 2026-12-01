@@ -220,7 +220,16 @@ test('real video processing compresses, preserves portrait shape, handles durati
     '-c:v','libvpx','-threads','2','-f','webm','pipe:1'],{encoding:'buffer',timeout:30000,maxBuffer:4*1024*1024,windowsHide:true});
   await fsp.writeFile(webm,camera.stdout);
   assert.ok((await video.probe(webm)).duration>=.9);
-  assert.ok((await video.processVideo(webm,directory)).duration>=.9);
+  const cameraResult=await video.processVideo(webm,directory);
+  assert.ok(cameraResult.duration>=.9);
+  assert.equal((await video.probe(cameraResult.output)).stream.avg_frame_rate,'15/1',
+    'lower-rate recordings keep their original frame rate');
+  const highRate=path.join(directory,'high-rate.mp4');
+  await generate(['-f','lavfi','-i','testsrc2=size=320x240:rate=60:duration=2','-c:v','libx264',
+    '-preset','fast','-crf','38','-threads','2',highRate]);
+  const highRateResult=await video.processVideo(highRate,directory);
+  assert.equal((await video.probe(highRateResult.output)).stream.avg_frame_rate,'30/1',
+    'a low-bitrate 60 fps MP4 cannot bypass the frame-rate cap through remuxing');
   const boundary=path.join(directory,'one-minute.mp4');
   await generate(['-f','lavfi','-i','color=c=green:size=160x90:rate=1:duration=60','-c:v','libx264','-preset','ultrafast','-threads','1',boundary]);
   assert.equal((await video.processVideo(boundary,directory)).duration,60);

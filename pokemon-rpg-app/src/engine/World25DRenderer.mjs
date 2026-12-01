@@ -438,38 +438,6 @@ export class World25DRenderer {
     for (const npc of NPCS) {
       this.getImg(npc.sprite);
     }
-    // 4-Directional Sprites (& AI Walk Atlases when ready) for all 4 trainer avatars
-    for (const av of ['blaze', 'azure', 'emerald', 'violet']) {
-      const draft=this.currentArtPreview ? CURRENT_TRAINER_DRAFTS[av] : this.artWalkTrial?.avatarId===av ? this.artWalkTrial : null;
-      if(draft) {
-        this.getImg(draft.src);
-        if(draft.idleSrc)this.getImg(draft.idleSrc);
-        continue;
-      }
-      if (WALK_ATLASES.trainers[av]) {
-        const accepted=WALK_ATLASES.trainers[av];
-        this.getImg(accepted.src);
-        if(accepted.idleSrc)this.getImg(accepted.idleSrc);
-        continue;
-      }
-      if (AI_WALK_ATLAS_TRAINERS.has(av)) {
-        this.getImg(`/pokemon-rpg/assets/sprites/trainers/${av}_walk.webp`);
-      }
-      for (const d of ['down', 'up', 'left', 'right']) {
-        this.getImg(`/pokemon-rpg/assets/sprites/trainers/${av}_${d}.webp`);
-      }
-    }
-    // 4-Directional Sprites (& AI Walk Atlases when ready) for starter Pokémon
-    for (const p of ['pikachu', 'charmander', 'eevee', 'bulbasaur', 'squirtle']) {
-      if(this.artPokemonTrial?.speciesId===p) {this.getImg(this.artPokemonTrial.src);continue;}
-      if (WALK_ATLASES.pokemon[p]) this.getImg(WALK_ATLASES.pokemon[p].src);
-      if (AI_WALK_ATLAS_POKEMON.has(p)) {
-        this.getImg(`/pokemon-rpg/assets/sprites/pokemon/${p}_walk.webp`);
-      }
-      for (const d of ['down', 'up', 'left', 'right']) {
-        this.getImg(`/pokemon-rpg/assets/sprites/pokemon/${p}_${d}.webp`);
-      }
-    }
     // Bespoke Battle Skill Sprites
     for (const sk of [
       'skill_fireball',
@@ -604,10 +572,13 @@ export class World25DRenderer {
   setTrainerAvatar(avatarId) {
     this.avatarId = avatarId || 'blaze';
     const draft=this.currentArtPreview ? CURRENT_TRAINER_DRAFTS[this.avatarId] : this.artWalkTrial?.avatarId===this.avatarId ? this.artWalkTrial : null;
-    if(draft) {
-      this.getImg(draft.src);
-      if(draft.idleSrc)this.getImg(draft.idleSrc);
-      return;
+    // Load the chosen trainer's motion as the save is applied. The title's
+    // background can still load its visible trainer through the renderer.
+    const atlas = draft || WALK_ATLASES.trainers[this.avatarId];
+    if (atlas) {
+      this.getImg(atlas.src);
+      if (atlas.idleSrc) this.getImg(atlas.idleSrc);
+      if (draft) return;
     }
     this.getImg(`/pokemon-rpg/assets/trainers/${this.avatarId}.webp`);
     if (AI_WALK_ATLAS_TRAINERS.has(this.avatarId)) {

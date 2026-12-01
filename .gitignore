@@ -23,6 +23,8 @@ data/science-inquiry-media/
 *.svg.br
 *.svg.gz
 *.wasm.gz
+*.glb.br
+*.glb.gz
 npm-debug.log*
 
 # Scratch. Screenshots, renders and QA evidence land here; scripts that write into it

@@ -94,6 +94,7 @@ async function replaceImport({ filename, mimeType = '', fileBuffer = null, recor
   const uploadedAt = new Date().toISOString();
   const fileSize = fileBuffer ? fileBuffer.length : 0;
   const incomingKeys = new Set(records.map(recordKey));
+  const imported = { id, filename, mimeType, fileSize, records, source, uploadedBy, uploadedAt };
 
   if (config.db.mode === 'postgres') {
     const client = await getPool().connect();
@@ -132,20 +133,13 @@ async function replaceImport({ filename, mimeType = '', fileBuffer = null, recor
       const retained = retainUnmatchedRecords(row.records, incomingKeys);
       return retained.length > 0 ? [{ ...row, records: retained }] : [];
     });
-    data.assessmentImports.push({
-      id,
-      filename,
-      mimeType,
-      fileSize,
-      fileBase64: fileBuffer ? fileBuffer.toString('base64') : '',
-      records,
-      source,
-      uploadedBy,
-      uploadedAt,
-    });
+    data.assessmentImports.push({ ...imported, fileBase64: fileBuffer ? fileBuffer.toString('base64') : '' });
     store.save();
   }
-  return (await listImports()).find(row => row.id === id);
+  return {
+    ...normalizeImport(imported),
+    originalAvailable: config.db.mode === 'postgres' ? Boolean(fileBuffer) : fileSize > 0,
+  };
 }
 
 async function getOriginal(id) {

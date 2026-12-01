@@ -78,15 +78,18 @@ export async function loadTrialModels(progress?:LoadProgress, load:ModelFetch=(l
   return models;
 }
 
-export async function loadSculptedModels(skipGeneratedIds?:ReadonlySet<AssetId>, progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)) {
+export async function loadSculptedModels(approvedIds?:ReadonlySet<AssetId>, progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)) {
   const generated=import.meta.glob<string>('./generated-models/*.glb',{eager:true,query:'?url',import:'default'});
   const previews=import.meta.glob<string>('./preview-models/*.glb',{eager:true,query:'?url',import:'default'});
   const files=new Map<string,{url:string;preview:boolean}>();
   for(const [file,url] of Object.entries(generated)){
     const id=file.slice('./generated-models/'.length,-4) as AssetId;
-    if(!skipGeneratedIds?.has(id))files.set(id,{url,preview:false});
+    if(!approvedIds?.has(id))files.set(id,{url,preview:false});
   }
-  for(const [file,url] of Object.entries(previews))files.set(file.slice('./preview-models/'.length,-4),{url,preview:true});
+  for(const [file,url] of Object.entries(previews)){
+    const id=file.slice('./preview-models/'.length,-4) as AssetId;
+    if(!approvedIds?.has(id))files.set(id,{url,preview:true});
+  }
   progress?.addTotal(files.size);
   const loader=createIslandModelLoader();
   const results=await Promise.allSettled(Array.from(files,async ([name,{url,preview}])=>{

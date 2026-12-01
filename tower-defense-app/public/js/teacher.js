@@ -65,7 +65,11 @@ function renderLiveRoster(){
   $('teacherLiveRoster').innerHTML=sorted.map(player=>playerCard(player,true)).join('')||`<div class="room-empty">${escapeHtml(t('td.awaitingLive'))}</div>`;
 }
 
-socket.on('classroom:roster',players=>{latestRoster=players;renderLobbyRoster();renderLiveRoster();});
+socket.on('classroom:roster', players => {
+  latestRoster = players;
+  if ($('teacherLobby').classList.contains('active')) renderLobbyRoster();
+  if ($('teacherLive').classList.contains('active')) renderLiveRoster();
+});
 
 $('startClassroomBtn').addEventListener('click',()=>{
   $('lobbyError').textContent='';

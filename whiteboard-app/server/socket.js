@@ -13,6 +13,7 @@ const TEACHER_RECONNECT_GRACE_MS = 2 * 60 * 1000;
 module.exports = function(io, app, {
   teacherReconnectGraceMs = TEACHER_RECONNECT_GRACE_MS,
   rosterProvider = audience.roster,
+  enrollmentProvider = audience.currentStudentEnrollment,
   checkpointStore = createStore(), checkpointIntervalMs = 10000, repairIntervalMs = 8000,
 } = {}) {
   // A room holds students who may have chosen different languages, so the
@@ -73,12 +74,10 @@ module.exports = function(io, app, {
     catch (error) { res.status(error.status || 503).json({ success: false, message: error.status ? error.message : '未能讀取課堂設定，請稍後重試。' }); }
   };
 
-  function canSee(room, session, students = []) {
+  function canSee(room, session, student) {
     if (!session?.studentId || !['teacher', 'student'].includes(session.role)) return false;
     if (!room.audienceRules.length || session?.role === 'teacher') return true;
-    return session?.role === 'student' && audience.matchesRules(
-      students.find(row => row.studentId === session.studentId), room.audienceRules,
-    );
+    return session.role === 'student' && audience.matchesRules(student, room.audienceRules);
   }
 
   function requireOwner(room, session) {
@@ -316,8 +315,9 @@ module.exports = function(io, app, {
     room.audienceRules = rules;
     // Enforce the new scope for connected students too, while keeping saved
     // boards available if their accounts become eligible again later.
+    const enrollments = new Map(students.map(student => [student.studentId, student]));
     for (const [key, participant] of room.students) {
-      if (canSee(room, { role: 'student', studentId: participant.studentId }, students)) continue;
+      if (canSee(room, { role: 'student', studentId: participant.studentId }, enrollments.get(participant.studentId))) continue;
       for (const id of participant.sockets) {
         const client = io.sockets.sockets.get(id);
         if (client) {
@@ -339,8 +339,9 @@ module.exports = function(io, app, {
   app.get('/api/room-type/:roomId', requireAuth, wrap(async (req, res) => {
     await ready();
     const room = rooms.get(req.params.roomId);
-    const students = room?.audienceRules.length && req.session?.role === 'student' ? (await rosterProvider()).students : [];
-    res.json(room && canSee(room, req.session, students) ? { exists: true, type: room.type } : { exists: false, type: null });
+    const student = room?.audienceRules.length && req.session?.role === 'student'
+      ? await enrollmentProvider(req.session.studentId) : null;
+    res.json(room && canSee(room, req.session, student) ? { exists: true, type: room.type } : { exists: false, type: null });
   }));
 
   // ========================================
@@ -349,10 +350,10 @@ module.exports = function(io, app, {
   async function listSessions(session) {
     await ready();
     const activeSessions = [];
-    const needsRoster = session?.role === 'student' && [...rooms.values()].some(room => room.audienceRules.length);
-    const students = needsRoster ? (await rosterProvider()).students : [];
+    const restricted = session?.role === 'student' && [...rooms.values()].some(room => room.audienceRules.length);
+    const student = restricted ? await enrollmentProvider(session.studentId) : null;
     for (const [roomId, room] of rooms.entries()) {
-      if (!canSee(room, session, students)) continue;
+      if (!canSee(room, session, student)) continue;
       activeSessions.push({
         teacherId: roomId,
         teacherName: roomId,
@@ -404,10 +405,10 @@ module.exports = function(io, app, {
           if (existingRoom?.ownerId && (session.role !== 'teacher' || existingRoom.ownerId !== String(session.studentId))) fail('只可設定自己的課堂。');
           if (!existingRoom && audienceRules !== undefined && audience.normalizeRules(audienceRules).length && session.role !== 'teacher') fail('請先以老師帳戶登入。');
         } else if (existingRoom?.audienceRules.length) {
-          const { students } = await rosterProvider();
+          const student = session.role === 'student' ? await enrollmentProvider(session.studentId) : null;
           if (!socket.connected) return;
           if (rooms.get(roomId) !== existingRoom) fail('課堂已關閉，請重新開啟。', 404);
-          if (!canSee(existingRoom, session, students)) fail('你不屬於這個課堂。');
+          if (!canSee(existingRoom, session, student)) fail('你不屬於這個課堂。');
         }
         // Only teachers create rooms. A student reconnecting after an actual
         // end/expiry must not silently create an empty replacement classroom.

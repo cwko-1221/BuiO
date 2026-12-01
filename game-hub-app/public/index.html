@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#11142a">
   <title data-i18n="gh.pageTitle">遊戲問答 | BuiO</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/game-hub.js?v=20261129-editor-insert-1"></script>
-  <link rel="stylesheet" href="/games/css/game-hub.css?v=20261129-bank-filters-1">
+  <script src="/shared/i18n/game-hub.js?v=20261201-room-polling-1"></script>
+  <link rel="stylesheet" href="/games/css/game-hub.css?v=20261201-room-polling-1">
   <link rel="stylesheet" href="/games/css/question-bank-editor.css?v=20261129-editor-insert-1">
 </head>
 <body>
@@ -88,6 +88,7 @@
     <section id="studentView" class="hub-view student-view">
       <div class="student-hero"><div><div class="eyebrow">LIVE QUIZ ROOMS</div><h1 data-i18n-html="gh.studentTitle">選擇老師的<br><em>遊戲房間</em></h1><p data-i18n="gh.studentLead">加入後會直接進入該遊戲原有學生等待介面。</p></div><div class="live-chip"><i></i><span data-i18n="gh.autoRefresh">自動更新</span></div></div>
       <div class="room-filter" role="group" aria-label="篩選遊戲" data-i18n-attr="aria-label:gh.filterGames"><button class="selected" data-filter="all" data-i18n="gh.allRooms">全部房間</button><button data-filter="climb" data-i18n="gh.climbName">唔好望落嚟</button><button data-filter="tower-defense" data-i18n="gh.towerName">晶核守衛戰</button><button data-filter="quiz" data-i18n="gh.quizName">問答模式</button></div>
+      <div id="roomRefreshStatus" class="room-refresh-status" hidden><span role="status" data-i18n="gh.roomsFailed">遊戲房間未能全部更新。</span><button id="retryRoomsBtn" class="clear-filters-button" type="button" data-i18n="gh.retryRooms">立即重試</button></div>
       <div id="unifiedRoomList" class="unified-room-list"><div class="empty-state"><i></i><span data-i18n="gh.searchingRooms">正在搜尋老師開啟的房間…</span></div></div>
       <div id="studentHubError" class="hub-error"></div>
     </section>
@@ -121,6 +122,6 @@
       </footer>
     </section>
   </div>
-  <script type="module" src="/games/js/game-hub.js?v=20261129-editor-insert-1"></script>
+  <script type="module" src="/games/js/game-hub.js?v=20261201-room-polling-1"></script>
 </body>
 </html>

@@ -420,6 +420,24 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openExperiment(page, density);
   const firstSceneStats = await page.evaluate(() => window.__scienceLabTest.getDebugStats());
+  // Compare each low-quality update with the display time it spans, including skipped frames.
+  const lowQualityTiming = await page.evaluate(async () => {
+    const updates = [];
+    for (let frame = 0; frame < 40; frame += 1) {
+      const timestamp = await new Promise(resolve => requestAnimationFrame(resolve));
+      const { elapsed } = window.__scienceLabTest.getDebugStats();
+      if (elapsed !== updates.at(-1)?.elapsed) updates.push({ timestamp, elapsed });
+    }
+    return updates.slice(1).map(({ timestamp, elapsed }, index) => ({
+      advanced: elapsed - updates[index].elapsed,
+      expected: Math.min(.05, (timestamp - updates[index].timestamp) / 1000),
+    }));
+  });
+  assert.ok(lowQualityTiming.length > 8, 'low quality keeps rendering during an active experiment');
+  const simulated = lowQualityTiming.reduce((sum, sample) => sum + sample.advanced, 0);
+  const expectedTime = lowQualityTiming.reduce((sum, sample) => sum + sample.expected, 0);
+  assert.ok(Math.abs(simulated - expectedTime) < .08,
+    `low-quality simulation advanced ${simulated.toFixed(3)} s during ${expectedTime.toFixed(3)} s of display time`);
   await page.locator('#homeButton').click();
   await page.locator('#catalogScreen').waitFor({ state: 'visible' });
   const catalogStats = await page.evaluate(() => window.__scienceLabTest.getDebugStats());

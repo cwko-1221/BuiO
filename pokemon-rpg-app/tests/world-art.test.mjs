@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import { MAP_ZONES, isPositionWalkable, findNearestWalkablePosition } from '../src/data/world.mjs';
 import { NPCS } from '../src/data/trainers.mjs';
 import { insideTerrainRegion } from '../src/data/worldArtLayouts.mjs';
+import { WALK_ATLASES } from '../src/data/walkAtlases.mjs';
+import { World25DRenderer } from '../src/engine/World25DRenderer.mjs';
+
+test('the world waits for an active trainer and followers before loading their animation atlases', () => {
+  const requests = new Set();
+  const renderer = Object.assign(Object.create(World25DRenderer.prototype), {
+    getImg: url => requests.add(url),
+  });
+  renderer._preloadCoreArt();
+  for (const atlas of [...Object.values(WALK_ATLASES.trainers), ...Object.values(WALK_ATLASES.pokemon)]) {
+    assert.equal(requests.has(atlas.src), false, `unused motion atlas: ${atlas.src}`);
+  }
+  renderer.setTrainerAvatar('azure');
+  renderer.syncFollowers([{ speciesId: 'charmander' }]);
+  assert.ok(requests.has(WALK_ATLASES.trainers.azure.src));
+  assert.ok(requests.has(WALK_ATLASES.trainers.azure.idleSrc));
+  assert.ok(requests.has(WALK_ATLASES.pokemon.charmander.src));
+  assert.equal(requests.has(WALK_ATLASES.trainers.violet.src), false);
+  assert.equal(requests.has(WALK_ATLASES.pokemon.squirtle.src), false);
+});
 
 test('region graph extends beyond town spokes and all crossings arrive on safe land',()=>{
   assert.ok(MAP_ZONES.mosswood,'A sixth authored exploration region exists');

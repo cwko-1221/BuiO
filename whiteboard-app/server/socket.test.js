@@ -44,9 +44,17 @@ async function fixture(t, teacherReconnectGraceMs, serverOptions = {}) {
     { studentId: 'S2', name: 'Two', className: 'P1', chineseGroup: 'B', englishGroup: 'A', mathGroup: 'C' },
     { studentId: 'S3', name: 'Three', className: 'P2', chineseGroup: 'A', englishGroup: 'B', mathGroup: 'A' },
   ];
+  const audienceReads = { roster: 0, students: [] };
   registerWhiteboard(io, app, {
     checkpointStore: null, teacherReconnectGraceMs,
-    rosterProvider: async () => ({ academicYear: '2026-2027', students, classes: ['P1', 'P2'] }),
+    rosterProvider: async () => {
+      audienceReads.roster++;
+      return { academicYear: '2026-2027', students, classes: ['P1', 'P2'] };
+    },
+    enrollmentProvider: async studentId => {
+      audienceReads.students.push(studentId);
+      return students.find(student => student.studentId === studentId);
+    },
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -91,7 +99,7 @@ async function fixture(t, teacherReconnectGraceMs, serverOptions = {}) {
     return socket;
   }
 
-  return { api, client, join, baseUrl };
+  return { api, client, join, baseUrl, audienceReads };
 }
 
 test('teacher disconnect defaults to two minutes without ending the classroom immediately', async t => {
@@ -359,6 +367,10 @@ test('whiteboard audience filters the portal and direct joins using the authenti
   const spoofRejected = nextEvent(outsider, 'error');
   outsider.emit('join-room', { roomId: 'lesson', name: 'Teacher', isTeacher: true });
   assert.equal(await spoofRejected, '只可設定自己的課堂。');
+  assert.deepEqual(f.audienceReads.students, ['S1', 'S1', 'S3', 'S3', 'S2', 'S2', 'S2']);
+  assert.equal(f.audienceReads.roster, 0, 'discovery, prejoin and Socket.IO authorization must not load the full roster');
+  assert.equal((await f.api('/api/classroom-audience/options')).students.length, 3);
+  assert.equal(f.audienceReads.roster, 1, 'teacher audience configuration still gets the full roster');
 });
 
 test('visibility changes apply immediately and survive teacher reconnect; clearing them restores public access', async t => {

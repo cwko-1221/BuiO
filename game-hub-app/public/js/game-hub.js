@@ -36,7 +36,7 @@ const preview=location.pathname.endsWith('/preview');
 const previewRole=new URLSearchParams(location.search).get('role');
 const previewHeaders=preview?{'x-buio-preview':'1'}:{};
 let role=previewRole==='teacher'?'teacher':previewRole==='student'?'student':null;
-let selectedSet=null,selectedGame=null,rooms=[],filter='all',roomsTimer=null;
+let selectedSet=null,selectedGame=null,rooms=[],filter='all';
 let questionSets=[],editingSetId=null,questionSequence=0;
 let importSequence=0;
 
@@ -119,7 +119,7 @@ async function init(){
     $('filterSubject').addEventListener('change',()=>renderQuestionSets());
     await loadQuestionSets();
   }
-  else{show('studentView');bindFilters();await loadRooms();roomsTimer=setInterval(loadRooms,3000);}
+  else{show('studentView');bindFilters();startRoomPolling();}
 }
 
 async function loadQuestionSets(preselectId=null){
@@ -386,17 +386,72 @@ $('createGameBtn').addEventListener('click',()=>{
   }else location.href=preview?`/tower-defense/teacher/preview?${params}`:`/tower-defense/teacher?${params}`;
 });
 
-async function loadRooms(){
-  try{
-    const [climbResponse,towerResponse,quizResponse]=await Promise.all([
-      fetch('/api/game/sessions',{credentials:'include'}),
-      fetch('/api/tower-defense/sessions',{credentials:'include',headers:previewHeaders}),
-      fetch('/api/quiz-mode/sessions',{credentials:'include',headers:previewHeaders}),
-    ]);
-    const climbData=await climbResponse.json(),towerData=await towerResponse.json(),quizData=quizResponse.ok?await quizResponse.json():{sessions:[]};
-    rooms=[...(climbData.sessions||[]).map(room=>({...room,game:'climb'})),...(towerData.sessions||[]).map(room=>({...room,game:'tower-defense'})),...(quizData.sessions||[]).map(room=>({...room,game:'quiz'}))];
+const roomEndpoints = [
+  ['climb', '/api/game/sessions'],
+  ['tower-defense', '/api/tower-defense/sessions'],
+  ['quiz', '/api/quiz-mode/sessions'],
+];
+const roomsByGame = new Map();
+let roomSignature, roomsTimer, roomsRequest, roomFailures = 0;
+
+function stopRoomPolling() {
+  clearTimeout(roomsTimer);
+  roomsRequest?.abort();
+  roomsRequest = null;
+}
+
+async function loadRooms() {
+  if (document.hidden || !navigator.onLine || roomsRequest) return;
+  clearTimeout(roomsTimer);
+  const request = new AbortController();
+  roomsRequest = request;
+  const results = await Promise.allSettled(roomEndpoints.map(async ([game, url]) => {
+    const response = await window.BuiLoading.fetch(url, {
+      credentials: 'include', cache: 'no-store', headers: previewHeaders, signal: request.signal,
+    }, { retries: 0, timeoutMs: 8000, showStatus: false });
+    if (!response.ok) throw Object.assign(new Error(`Room discovery returned HTTP ${response.status}`), { status: response.status });
+    const data = await response.json();
+    if (!Array.isArray(data.sessions)) throw new Error('Room discovery did not return a room list');
+    return data.sessions.map(({ code, hostName, setTitle, players, phase }) => ({ game, code, hostName, setTitle, players, phase }));
+  }));
+  if (roomsRequest !== request) return;
+
+  roomsRequest = null;
+  results.forEach((result, index) => {
+    const [game] = roomEndpoints[index];
+    if (result.status === 'fulfilled') roomsByGame.set(game, result.value);
+    else if (result.reason?.status === 401 || result.reason?.status === 403) roomsByGame.delete(game);
+  });
+  const nextRooms = roomEndpoints.flatMap(([game]) => roomsByGame.get(game) || []);
+  const nextSignature = JSON.stringify(nextRooms);
+  if (nextSignature !== roomSignature) {
+    rooms = nextRooms;
+    roomSignature = nextSignature;
     renderRooms();
-  }catch(error){$('unifiedRoomList').innerHTML=`<div class="empty-state error">${escapeHtml(t('gh.roomsFailed'))}</div>`;}
+  }
+  const failed = results.some(result => result.status === 'rejected');
+  $('roomRefreshStatus').hidden = !failed;
+  roomFailures = failed ? Math.min(roomFailures + 1, 2) : 0;
+  const delay = 3000 * 2 ** roomFailures;
+  roomsTimer = setTimeout(loadRooms, delay + (failed ? Math.random() * 400 : 0));
+}
+
+function startRoomPolling() {
+  const refresh = () => { roomFailures = 0; void loadRooms(); };
+  $('retryRoomsBtn').addEventListener('click', refresh);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopRoomPolling();
+    else refresh();
+  });
+  window.addEventListener('offline', () => {
+    stopRoomPolling();
+    $('roomRefreshStatus').hidden = false;
+  });
+  window.addEventListener('online', refresh);
+  window.addEventListener('pagehide', stopRoomPolling);
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  if (!navigator.onLine) $('roomRefreshStatus').hidden = false;
+  refresh();
 }
 
 function bindFilters(){
@@ -414,7 +469,7 @@ function renderRooms(){
 }
 
 function joinRoom(game,code){
-  clearInterval(roomsTimer);const params=new URLSearchParams({room:code,autojoin:'1'});
+  stopRoomPolling();const params=new URLSearchParams({room:code,autojoin:'1'});
   if(game==='climb')location.href=preview?`/game/preview?${params}`:`/game?${params}`;
   else if(game==='quiz')location.href=preview?`/quiz-mode/preview?${params}`:`/quiz-mode?${params}`;
   else location.href=preview?`/tower-defense/preview?classroom=1&${params}`:`/tower-defense?${params}`;

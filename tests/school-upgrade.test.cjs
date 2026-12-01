@@ -17,7 +17,7 @@ function load(file, dbModule, overrides = {}) {
     if (id.endsWith('/db/database')) return dbModule;
     return native(id);
   };
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { require: localRequire, module, exports: module.exports, __dirname: path.dirname(filename), console, Buffer, Date, process, setTimeout, clearTimeout, structuredClone, URL }, { filename });
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { require: localRequire, module, exports: module.exports, __dirname: path.dirname(filename), console, Buffer, Date, process, setTimeout, clearTimeout, structuredClone, URL, AbortController }, { filename });
   return module.exports;
 }
 
@@ -358,4 +358,28 @@ test('Admin changes teacher passwords with validation, role checks and persisten
     }
     assert.equal((await readUser('S1')).passwordhash, oldHash);
   });
+});
+
+test('HTTP duration metrics aggregate complete requests without dynamic paths', () => {
+  const { createHttpDurationMetrics, httpMetricGroup } = require('../shared/http-duration-metrics');
+  const metrics = createHttpDurationMetrics();
+  const group = httpMetricGroup('/api/buzzer/sessions/dynamic-id');
+  assert.equal(group, 'api:buzzer');
+  assert.equal(httpMetricGroup('/quiz-mode/'), 'page:quiz-mode');
+  assert.equal(httpMetricGroup('/api/quiz-mode/sessions'), 'api:quiz-mode');
+  assert.equal(httpMetricGroup('/src/main.js'), null);
+  assert.equal(httpMetricGroup('/api/unknown/dynamic-id'), null);
+  metrics.record(group, 5, 200);
+  metrics.record(group, 5.01, 304);
+  metrics.record(group, 10200, 503);
+  metrics.record(group, 0, null);
+  const summary = metrics.drain();
+  assert.equal(summary.boundariesMs.length, 14);
+  const [first, second, ...rest] = summary.groups[group].buckets;
+  assert.deepEqual([first, second, rest.at(-1)], [1, 1, 1]);
+  assert.deepEqual(
+    { ...summary.groups[group], buckets: undefined },
+    { count: 3, serverErrors: 1, aborted: 1, buckets: undefined }
+  );
+  assert.equal(metrics.drain(), null);
 });

@@ -7,7 +7,9 @@ const { PGlite } = require(process.argv[2] ? path.resolve(process.argv[2]) : '@e
 const engine = new PGlite();
 process.env.NODE_ENV = 'development';
 process.env.SUPABASE_DB_URL = 'postgres://isolated-test-only';
+const statements = [];
 async function query(db, text, values = []) {
+  if (text.includes('BuzzerSessions')) statements.push({ text, values });
   const result = !values.length && text.includes(';') ? (await db.exec(text)).at(-1) : await db.query(text, values);
   return { ...result, rowCount: result.affectedRows || result.rows.length };
 }
@@ -64,5 +66,34 @@ try {
   await engine.query(`UPDATE BuzzerSessions SET State=State || jsonb_build_object('countdownAt',$2::bigint) WHERE SessionID=$1::uuid`, [id, Date.now() - 100]);
   await repo.interrupt(id, teacher, 4, true);
   assert.equal((await repo.get(id, teacher)).phase, 'waiting', 'missing final confirmation cannot start a countdown');
+  for (const missingId of ['bad-id', id.toUpperCase(), '00000000-0000-0000-0000-000000000000']) {
+    assert.equal(await repo.raw(missingId), undefined);
+    await assert.rejects(repo.action(missingId, teacher, { action: 'start', round: 4 }), { status: 404 });
+    await assert.rejects(repo.action(missingId, first, { action: 'buzz', round: 4 }), { status: 404 });
+  }
+
+  await engine.exec(`INSERT INTO BuzzerSessions(SessionID, TeacherID, State)
+    SELECT md5(i::text)::uuid, 'T001', jsonb_build_object('phase', 'ended', 'history', repeat('x', 2048))
+    FROM generate_series(1, 10000) AS history(i);
+    ANALYZE BuzzerSessions;`);
+  assert.deepEqual(await repo.sessions(teacher), [{
+    id, teacherId: id, teacherName: '老師', roomCode: room.targetLabel,
+    startTime: room.createdAt, type: 'buzzer', active: true,
+  }]);
+  assert.equal((await repo.sessions(first))[0].id, id);
+  assert.deepEqual(await repo.sessions({ studentId: 'S003', role: 'student' }), []);
+
+  const explain = async statement => {
+    const result = await engine.query(`EXPLAIN (FORMAT JSON) ${statement.text}`, statement.values);
+    return JSON.stringify(result.rows[0]['QUERY PLAN']);
+  };
+  const legacyPlan = await explain({ text: 'SELECT State FROM BuzzerSessions WHERE SessionID::text=$1', values: [id] });
+  assert.match(legacyPlan, /Seq Scan/);
+  for (const operation of ['SELECT State AS state FROM BuzzerSessions WHERE', 'FOR UPDATE', 'UPDATE BuzzerSessions SET State=State']) {
+    const statement = statements.find(entry => entry.text.includes(operation) && entry.values[0] === id);
+    assert.ok(statement, `captured repository statement for ${operation}`);
+    assert.match(await explain(statement), /Index Scan.*buzzersessions_pkey/);
+  }
   console.log('✓ PostgreSQL engine: schema/NOTIFY SQL; ready/armed barriers; 30 atomic racing buzzes; transactional/idempotent pet payout; stale-round and class authorization; interruption');
+  console.log('✓ Buzzer performance: 10,000 historical classes hidden from discovery; raw/lock/buzz indexed by UUID; invalid and unknown IDs keep 404 semantics');
 } finally { await engine.close(); }
