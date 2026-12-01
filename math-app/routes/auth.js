@@ -19,6 +19,7 @@ const {
 } = require('../validators');
 
 const admin = require('../../shared/admin-auth');
+const { uuid: attemptIdPattern } = require('../../shared/network-incidents.cjs');
 const adminFailures = new Map();
 const SESSION_POLICY_VERSION = 2;
 
@@ -78,6 +79,9 @@ router.post('/login', async (req, res, next) => {
     req.session.role = user.role || 'student';
     req.session.adminUnlocked = false;
     req.session.sessionPolicyVersion = SESSION_POLICY_VERSION;
+    const attempt = req.get('X-BuiO-Login-Attempt');
+    if (attempt && attemptIdPattern.test(attempt)) req.session.loginAttempt = attempt;
+    else delete req.session.loginAttempt;
     stampLanguage(req, res, user.language);
 
     res.json({
@@ -140,22 +144,26 @@ router.get('/me', async (req, res, next) => {
   if (!req.session.studentId) {
     return res.status(401).json({ success: false, message: '未登入' });
   }
+  const attempt = req.get('X-BuiO-Login-Attempt');
+  if (attempt && attempt !== req.session.loginAttempt) return res.json({ success: false });
   // Migrate existing sessions created with the former 24-hour cookie policy.
   // Touching the session makes cookie-session send a fresh cookie with the
   // current maxAge, so students do not need to log in again just for this
   // configuration change.
-  if (req.session.sessionPolicyVersion !== SESSION_POLICY_VERSION) {
+  if (!attempt && req.session.sessionPolicyVersion !== SESSION_POLICY_VERSION) {
     req.session.sessionPolicyVersion = SESSION_POLICY_VERSION;
   }
   try {
     const u = await users.findByIdSummary(req.session.studentId);
-    if (u) {
+    if (attempt && !u) return res.json({ success: false });
+    if (u && !attempt) {
       req.session.studentName = u.name;
       req.session.role = u.role || 'student';
     }
-    stampLanguage(req, res, u?.language);
+    if (!attempt) stampLanguage(req, res, u?.language);
     res.json({
       success: true,
+      ...(attempt ? { loginConfirmed: true } : {}),
       student: {
         id: req.session.studentId,
         name: u?.name || req.session.studentName,

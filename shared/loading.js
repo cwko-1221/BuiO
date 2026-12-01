@@ -1,8 +1,160 @@
+// Observe transport attempts below the retry layer, so each attempt carries its
+// own reference through the server even when response headers never arrive.
+(function installNetworkDiagnostics() {
+  'use strict';
+  if (window.BuiNetwork) return;
+  const send = window.fetch.bind(window);
+  const endpoint = '/api/diagnostics/network', prefix = 'buio:network:v1:';
+  const known = new Set('math auth buzzer chinese classroom classroom-audience english game games homework multiplication-checklist pet phonics pokemon-rpg quiz quiz-mode report room-type science-inquiry science-lab stats tower-defense whiteboard'.split(' '));
+  const moduleOf = path => {
+    if (path === '/') return 'portal';
+    const part = path.replace(/^\/(?:api\/)?/, '').split('/')[0];
+    if (['login.html','quiz.html','dashboard.html','teacher-topics.html','tag-picker.html'].includes(part)) return 'math';
+    if (part === 'report.html') return 'report';
+    return known.has(part) ? part : 'other';
+  };
+  const page = moduleOf(location.pathname);
+  const pagePart = location.pathname.split('/').filter(Boolean).pop() || '';
+  const screens = ['teacher','student','class-teacher','class-student','practice','host','preview','material-changes'];
+  const mathScreens = { 'dashboard.html': 'dashboard', 'login.html': 'login', 'quiz.html': 'quiz', 'teacher-topics.html': 'topics', 'tag-picker.html': 'tags' };
+  const screen = screens.includes(pagePart) ? pagePart : mathScreens[pagePart] || 'entry';
+  function makeId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+  const pending = new Map();
+  let timer, sending = false, delay = 1000;
+  function remove(key) {
+    pending.delete(key);
+    try { localStorage.removeItem(prefix + key); } catch {}
+  }
+  function trim() {
+    while (pending.size > 32) remove(pending.keys().next().value);
+  }
+  try {
+    for (const key of Object.keys(localStorage).filter(key => key.startsWith(prefix))) {
+      try {
+        const event = JSON.parse(localStorage.getItem(key));
+        if (event?.at > Date.now() - 86400000) pending.set(key.slice(prefix.length), event);
+        else localStorage.removeItem(key);
+      } catch { localStorage.removeItem(key); }
+    }
+    trim();
+  } catch { /* Private or restricted storage can still report from memory. */ }
+  function schedule() {
+    if (!timer && !sending && pending.size && navigator.onLine !== false) timer = setTimeout(flush, delay);
+  }
+  async function flush() {
+    timer = null;
+    for (const [key, event] of pending) if (event.at < Date.now() - 86400000) remove(key);
+    if (!pending.size || sending || !navigator.onLine) return;
+    sending = true;
+    const batch = [...pending.entries()].slice(0, 12);
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await send(endpoint, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+        cache: 'no-store', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+        body: JSON.stringify({ events: batch.map(([, event]) => event) }) });
+      if (!res.ok && res.status !== 400) throw Error();
+      batch.forEach(([key]) => remove(key)); delay = 1000;
+    } catch { delay = Math.min(60000, 2 * delay); }
+    finally { clearTimeout(deadline); sending = false; schedule(); }
+  }
+  function report(operation, phase, outcome, elapsedMs, fields = {}) {
+    const id = fields.id || makeId();
+    const key = [id, phase, outcome].join('.');
+    const event = { id, at: Date.now(), online: navigator.onLine, page, screen, module: page, operation,
+      phase, outcome, elapsedMs: Math.min(86400000, Math.max(0, Math.round(elapsedMs))), ...fields };
+    pending.set(key, event);
+    try { localStorage.setItem(prefix + key, JSON.stringify(event)); } catch {}
+    trim(); schedule();
+    return id;
+  }
+  function wake() { clearTimeout(timer); timer = null; delay = 250; schedule(); }
+  addEventListener('online', wake);
+  addEventListener('pageshow', wake);
+  schedule();
+  window.BuiNetwork = { report, makeId };
+
+  // Use only coarse, known operation names. Never send URLs, query strings,
+  // payloads, error messages, student identifiers, credentials or answers.
+  window.fetch = async function tracedFetch(input, options = {}) {
+    const path = new URL(input?.url || input, location.href);
+    if (path.origin !== location.origin || !path.pathname.startsWith('/api/') || path.pathname === endpoint) return send(input, options);
+    const headers = new Headers(options.headers ?? input?.headers);
+    const supplied = headers.get('X-BuiO-Request-ID');
+    const id = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(supplied) ? supplied : makeId();
+    headers.set('X-BuiO-Request-ID', id);
+    const signal = options.signal ?? input?.signal;
+    const operation = path.pathname === '/api/auth/login' ? 'login' : path.pathname === '/api/auth/me' ? 'identity' : 'api';
+    const fields = { id, module: moduleOf(path.pathname), method: String(options.method || input?.method || 'GET').toUpperCase() };
+    const start = performance.now();
+    let phase = 'headers', alarm, reported = false;
+    const mark = outcome => report(operation, phase, outcome, performance.now() - start, fields);
+    const slow = () => { alarm = setTimeout(() => mark('slow'), 12000); };
+    const failed = error => {
+      const reason = signal?.reason || error;
+      if (reported || (signal?.aborted && reason?.name !== 'TimeoutError')) return;
+      reported = true;
+      mark(reason?.name === 'TimeoutError' ? 'timeout' : navigator.onLine ? 'network' : 'offline');
+    };
+    const aborted = () => { clearTimeout(alarm); failed(signal.reason); };
+    function watch() { slow(); signal?.addEventListener('abort', aborted, { once: true }); }
+    function stop() { clearTimeout(alarm); signal?.removeEventListener('abort', aborted); }
+    watch();
+    let response;
+    try { response = await send(input, { ...options, headers }); }
+    catch (error) { failed(error); throw error; }
+    finally { stop(); }
+    fields.headersMs = Math.round(performance.now() - start);
+    fields.status = response.status;
+    if ([408,504].includes(response.status)) mark('http-timeout');
+    else if (response.status >= 500) mark('http-error');
+    // Preserve the original Response, streaming, and the caller's cancellation.
+    // The shared JSON loader consumes arrayBuffer; independent modules often use json directly.
+    for (const method of ['arrayBuffer', 'json', 'text', 'blob', 'formData']) {
+      const read = response[method].bind(response);
+      Object.defineProperty(response, method, { configurable: true, value: async (...args) => {
+        phase = 'body'; watch();
+        try {
+          const value = await read(...args);
+          if (operation === 'login') mark('completed');
+          return value;
+        } catch (error) { failed(error); throw error; }
+        finally { stop(); }
+      } });
+    }
+    return response;
+  };
+  const navigation = performance.getEntriesByType('navigation')[0];
+  const documentId = navigation?.serverTiming?.find(metric => metric.name === 'requestid')?.description;
+  const pageFields = documentId ? { id: documentId } : {};
+  if (navigation?.responseStart > 0) {
+    pageFields.dnsMs = Math.round(navigation.domainLookupEnd - navigation.domainLookupStart);
+    pageFields.connectMs = Math.round(navigation.connectEnd - navigation.connectStart);
+    pageFields.firstByteMs = Math.round(navigation.responseStart - navigation.requestStart);
+  }
+  const reportPage = () => report('document', 'page', 'slow', performance.now(), pageFields);
+  if (document.readyState !== 'complete') {
+    const deadline = setTimeout(() => { if (document.readyState !== 'complete') reportPage(); }, Math.max(0, 12000 - performance.now()));
+    addEventListener('load', () => clearTimeout(deadline), { once: true });
+  } else if (navigation?.loadEventEnd >= 12000) reportPage();
+  addEventListener('error', event => {
+    const tag = event.target;
+    if (tag?.matches?.('script[src],link[rel="stylesheet"]')) report(tag.tagName === 'SCRIPT' ? 'script' : 'style', 'asset', 'resource-error', performance.now());
+  }, true);
+})();
+
 // Small, local loading UI for every BuiO entry point. Only safe reads retry;
 // writes continue to use their existing transactions/idempotency/outbox rules.
 (function () {
   'use strict';
-  if (window.BuiLoading) return;
+  if (window.BuiLoading || document.currentScript?.hasAttribute('data-network-only')) return;
   const nativeFetch = window.fetch.bind(window);
   const jobs = new Map(), recoveries = new WeakMap(), panels = new Map();
   const reads = new Map();
@@ -76,6 +228,7 @@
   }
   function waitForConnection(signal) {
     if (navigator.onLine) return Promise.resolve();
+    window.BuiNetwork.report('api', 'connection', 'offline', 0);
     return new Promise((resolve, reject) => {
       const clean = () => { clearTimeout(timer); window.removeEventListener('online', online); signal?.removeEventListener('abort', abort); };
       const online = () => { clean(); resolve(); };
@@ -93,6 +246,16 @@
       try { Object.defineProperty(response, method, { configurable: true, value: (...args) => run(() => read(...args), undefined, { write }) }); } catch { /* a frozen Response retains the normal flow */ }
     }
     return response;
+  }
+  // Some browser transports acknowledge abort late. Release the caller on the
+  // deadline even if native fetch or its body reader has not rejected yet.
+  function untilAborted(task, signal) {
+    return new Promise((resolve, reject) => {
+      const abort = () => reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+      if (signal.aborted) abort();
+      else signal.addEventListener('abort', abort, { once: true });
+      task.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+    });
   }
   async function request(input, options = {}, policy = {}) {
     let url;
@@ -121,11 +284,12 @@
         const timeout = api ? setTimeout(() => { timedOut = true; controller.abort(new DOMException('Request timed out', 'TimeoutError')); }, timeoutMs) : null;
         let retryDelay;
         try {
-          let response = await nativeFetch(input, { ...options, signal: api ? controller.signal : signal });
+          const fetching = nativeFetch(input, { ...options, signal: api ? controller.signal : signal });
+          let response = api ? await untilAborted(fetching, controller.signal) : await fetching;
           // Headers are not a completed JSON read. Keep the same deadline and
           // caller cancellation alive through a stalled or truncated body.
           if (api && response.headers.get('Content-Type')?.includes('json') && method !== 'HEAD') {
-            const bytes = await response.arrayBuffer();
+            const bytes = await untilAborted(response.arrayBuffer(), controller.signal);
             if (bytes.byteLength && (response.ok || transientStatuses.has(response.status))) JSON.parse(new TextDecoder().decode(bytes));
             const original = response;
             response = new Response([204,205,304].includes(original.status) ? null : bytes,
@@ -240,7 +404,7 @@
     const errorField = '[class*="error"],[class*="Error"],[class*="warning"],[class*="Warning"],[id$="Error"],[id$="-error"],[role="alert"]';
     const candidates = [node, ...node.querySelectorAll('[class*="loading"],[data-i18n],[data-bui-loading],' + errorField)];
     for (const element of candidates) {
-      if (element.childElementCount || element.matches('script,style,input,textarea,option,select')) continue;
+      if (element.childElementCount || element.matches('script,style,input,textarea,option,select,[data-auth-feedback]')) continue;
       if (element.matches(errorField) && technical.test(element.textContent)) {
         element.textContent = say('正在等候連線，請保留此頁再試一次。', 'Waiting for a connection. Keep this page and try again.');
         element.classList.remove('error'); element.setAttribute('role', 'status'); element.setAttribute('data-bui-waiting', '');

@@ -23,9 +23,30 @@ test('real login, teacher registration and batch password changes keep existing 
                 throw new Error(logs);
             await new Promise(r => setTimeout(r, 100));
         }
-        const login = await post('login', { studentId: 'T001', password: 'fixture' });
+        const trace = crypto.randomUUID(), attempt = crypto.randomUUID();
+        const login = await fetch(base + '/api/auth/login', { method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-BuiO-Request-ID': trace, 'X-BuiO-Login-Attempt': attempt },
+            body: JSON.stringify({ studentId: 'T001', password: 'fixture' }) });
         assert.equal(login.status, 200);
+        assert.equal(login.headers.get('X-Request-ID'), trace);
         const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+        const confirm = async (token, session) => (await fetch(base + '/api/auth/me', {
+            headers: { Cookie: session, 'X-BuiO-Login-Attempt': token } })).json();
+        assert.equal((await confirm(attempt, cookie)).loginConfirmed, true);
+        assert.equal((await confirm(crypto.randomUUID(), cookie)).success, false);
+        assert.equal((await confirm(attempt, '')).success, false);
+        const event = { id: trace, operation: 'login', page: 'portal', module: 'auth', phase: 'body',
+            outcome: 'timeout', method: 'POST', elapsedMs: 12000, at: Date.now(), online: true, privateField: 'must-never-appear' };
+        const report = events => fetch(base + '/api/diagnostics/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }) });
+        assert.equal((await report([event])).status, 204);
+        assert.equal((await report([{ ...event, page: '/student/private' }])).status, 400);
+        for (let i = 0; i < 30 && !logs.includes('[network-incident]'); i++) await new Promise(r => setTimeout(r, 20));
+        const entry = JSON.parse(logs.split('[network-incident] ')[1].split('\n')[0]);
+        assert.equal(entry.client.id, trace);
+        assert.equal(entry.server.state, 'finished');
+        assert.equal(entry.server.status, 200);
+        assert.ok(entry.server.phases.passwordQueue >= 0 && entry.server.phases.passwordWork >= 0);
+        assert.ok(!JSON.stringify(entry).includes('must-never-appear'));
         assert.equal((await post('login', { studentId: 'T001', password: 'incorrect' })).status, 401);
         const registered = await post('register-student', { studentId: 'S901', name: 'First fixture', password: 'oldpass', className: '5A' }, cookie);
         assert.equal(registered.status, 200, await registered.text());

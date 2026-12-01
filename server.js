@@ -20,10 +20,12 @@ const db = require('./db');                  // JSON seed-on-boot side effect (j
 const { queryWithDeadline } = require('./math-app/db/database');
 const { requests } = require('./shared/request-metrics');
 const { createHttpDurationMetrics, httpMetricGroup } = require('./shared/http-duration-metrics');
+const { createNetworkIncidents, uuid: traceIdPattern } = require('./shared/network-incidents.cjs');
 
 const app = express();
 const PORT = config.port;
 const httpMetrics = createHttpDurationMetrics();
+const incidents = createNetworkIncidents();
 setInterval(() => {
   const report = httpMetrics.drain();
   if (report) console.info('[http-duration]', JSON.stringify(report));
@@ -38,29 +40,48 @@ setInterval(() => {
 // student identifiers or credentials. Login requests are always logged; APIs and
 // main documents are logged when slow, on server errors, or in the sample.
 app.use((req, res, next) => {
-  const requestId = crypto.randomUUID();
+  const isApiRequest = req.path.startsWith('/api/');
+  const eventStream = req.path.startsWith('/api/buzzer/sessions/') && req.path.endsWith('/events');
+  const traceId = isApiRequest && (req.get('X-BuiO-Request-ID') || (eventStream && req.query.trace));
+  const traced = typeof traceId === 'string' && traceIdPattern.test(traceId);
+  const requestId = traced ? traceId : crypto.randomUUID();
   const started = process.hrtime.bigint();
   req.requestId = requestId;
   const metrics = { requestId, sqlCount: 0, sqlMs: 0, poolWaitMs: 0, phases: {} };
   res.setHeader('X-Request-ID', requestId);
   const writeHead = res.writeHead;
   res.writeHead = function (...args) {
-    if (!res.headersSent) res.setHeader('Server-Timing', 'app;dur=' + (Number(process.hrtime.bigint() - started) / 1e6).toFixed(1));
+    if (record && !res.headersSent) {
+      record.headersMs = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
+      record.state = 'headers-sent';
+    }
+    if (!res.headersSent) res.setHeader('Server-Timing', 'app;dur=' + (Number(process.hrtime.bigint() - started) / 1e6).toFixed(1) +
+      (isNavigation ? ', requestid;desc="' + requestId + '"' : ''));
     return writeHead.apply(this, args);
   };
 
   const metricGroup = httpMetricGroup(req.path);
-  const isApiRequest = req.path.startsWith('/api/');
-  const isNavigation = ['/', '/math', '/quiz.html', '/dashboard.html'].includes(req.path);
+  const isNavigation = metricGroup?.startsWith('page:') || req.get('Sec-Fetch-Dest') === 'document' || req.get('Accept')?.includes('text/html');
   const isLoginRequest = req.path === '/api/auth/login';
   const safePath = req.path.startsWith('/api/room-type/') ? '/api/room-type/:roomId' : isLoginRequest
     ? req.path
     : req.path.split('/').slice(0, 4).join('/') || '/';
   req.logPath = safePath;
+  const record = traced || isNavigation ? { receivedAt: Date.now(), state: 'received', group: metricGroup, method: req.method } : null;
+  if (record) incidents.remember(requestId, record);
+  function timings() {
+    const phases = { ...metrics.phases };
+    if (metrics.passwordQueuedAt !== undefined) phases.passwordQueue = (metrics.passwordStartedAt ?? performance.now()) - metrics.passwordQueuedAt;
+    if (metrics.passwordStartedAt !== undefined && phases.passwordWork === undefined) phases.passwordWork = performance.now() - metrics.passwordStartedAt;
+    return { sqlCount: metrics.sqlCount, sqlMs: Math.round(metrics.sqlMs), poolWaitMs: Math.round(metrics.poolWaitMs),
+      phases: Object.fromEntries(Object.entries(phases).map(([key, value]) => [key, Math.round(value)])) };
+  }
 
   res.on('finish', () => {
     if (!metricGroup && !isApiRequest && !isNavigation) return;
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+    if (record) Object.assign(record, { state: 'finished', route: typeof req.route?.path === 'string' ? req.route.path : undefined,
+      status: res.statusCode, durationMs: Math.round(elapsedMs), ...timings() });
     if (metricGroup) httpMetrics.record(metricGroup, elapsedMs, res.statusCode);
     if (!isApiRequest && !isNavigation) return;
     const durationMs = Math.round(elapsedMs);
@@ -75,10 +96,7 @@ app.use((req, res, next) => {
         ...(homeworkRejected ? { failureCode: res.locals.homeworkFailure || 'HOMEWORK_REQUEST_REJECTED' } : {}),
         durationMs,
         responseBytes: Number(res.getHeader('Content-Length')) || null,
-        sqlCount: metrics.sqlCount,
-        sqlMs: Math.round(metrics.sqlMs),
-        poolWaitMs: Math.round(metrics.poolWaitMs),
-        phases: Object.fromEntries(Object.entries(metrics.phases).map(([key, value]) => [key, Math.round(value)])),
+        ...timings(),
       }));
     }
   });
@@ -88,12 +106,14 @@ app.use((req, res, next) => {
     if (metricGroup) httpMetrics.record(metricGroup, 0, null);
     if (!isApiRequest && !isNavigation) return;
     const durationMs = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
+    if (record) Object.assign(record, { state: 'aborted', route: typeof req.route?.path === 'string' ? req.route.path : undefined, durationMs, ...timings() });
     console.warn('[request]', JSON.stringify({
       event: 'aborted',
       requestId,
       method: req.method,
       path: safePath,
       durationMs,
+      ...timings(),
     }));
   });
 
@@ -103,6 +123,7 @@ app.use((req, res, next) => {
 // Compress text assets on the way out; already-compressed WebP/audio are skipped by the middleware.
 // Rapier's large physics WASM is served from its build-time Brotli sidecar below, with gzip as fallback.
 app.use(compression());
+app.use('/api/diagnostics/network', incidents.router);
 app.use(express.json({ limit: '16mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cors({
@@ -211,6 +232,17 @@ const io = new Server(httpServer, {
 // Share the signed login session with Socket.IO so whiteboard classroom events
 // can be tied to the same student account used by Pet Park rewards.
 io.engine.use(sessionMiddleware);
+function observeClassroomDisconnects(namespace) {
+  namespace.on('connection', socket => {
+    socket.on('disconnect', reason => {
+      if (reason === 'ping timeout' || reason === 'transport error') {
+        console.warn('[socket-transport]', JSON.stringify({ namespace: namespace.name, reason }));
+      }
+    });
+  });
+}
+observeClassroomDisconnects(io.of('/'));
+io.on('new_namespace', observeClassroomDisconnects);
 require('./math-app/server/quiz-socket')(io);
 const whiteboard = require('./whiteboard-app/server/socket')(io, app);
 const { requireAuth } = require('./math-app/middleware/auth');
@@ -226,7 +258,7 @@ app.get('/api/classroom/sessions', requireAuth, async (req, res, next) => {
 });
 require('./game-app/server/socket')(io, app);   // namespace /game
 require('./tower-defense-app/server/socket')(io, app); // namespace /tower-defense
-require('./quiz-app/server/socket')(io, app); // namespace /quiz, big-screen live quiz
+require('./quiz-app/server/socket')(io, app, incidents); // namespace /quiz, big-screen live quiz
 require('./pet-app/server/duel')(io); // student presence, invitations and authoritative duels
 require('./pet-app/server/park')(io); // shared outdoor park and verified NPC interactions
 require('./pet-app/server/coast')(io); // same-class presence for the 3D coast

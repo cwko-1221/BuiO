@@ -8,7 +8,8 @@ const towerSet = require('../../tower-defense-app/lib/defaultQuestions');
 const { QuizRoom } = require('../lib/QuizRoom');
 const petRepo = require('../../pet-app/repositories/pet.repo');
 
-module.exports = function registerQuiz(io, app) {
+const { uuid: traceIdPattern } = require('../../shared/network-incidents.cjs');
+module.exports = function registerQuiz(io, app, incidents) {
   const nsp = io.of('/quiz');
   const rooms = new Map();
   const isPreview = socket => !config.isProd && config.isExplicitDevelopment && socket.handshake.auth?.preview === true;
@@ -172,8 +173,12 @@ module.exports = function registerQuiz(io, app) {
       socket.on(event, async (payload, ack) => {
         if (typeof payload === 'function') { ack = payload; payload = {}; }
         if (typeof ack !== 'function') ack = () => {};
+        const record = incidents && typeof payload?.traceId === 'string' && traceIdPattern.test(payload.traceId)
+          ? { receivedAt: Date.now(), group: 'socket:quiz-mode', operation: event, state: 'received' } : null;
+        if (record) incidents.remember(payload.traceId, record);
         try { ack({ ok: true, ...await fn(payload || {}) }); }
         catch (error) { ack({ ok: false, message: error.message || '操作失敗，請重試。' }); }
+        finally { if (record) Object.assign(record, { state: 'handled', durationMs: Date.now() - record.receivedAt }); }
       });
     }
 

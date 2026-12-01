@@ -166,6 +166,17 @@ function renderCommentEditor(id){
     try {
       result=await new Promise((resolve,reject)=>{
         const xhr=new XMLHttpRequest();xhr.open('POST','/api/science-inquiry/videos');xhr.setRequestHeader('X-BuiO-Account',state.account);xhr.timeout=360000;
+        const trace = window.BuiNetwork?.makeId(), started = performance.now();
+        if (trace) {
+          xhr.setRequestHeader('X-BuiO-Request-ID', trace);
+          let phase = 'upload';
+          xhr.upload.addEventListener('load', () => { phase = 'headers'; });
+          xhr.addEventListener('readystatechange', () => { if (xhr.readyState === 2) phase = 'body'; });
+          const report = outcome => window.BuiNetwork.report('upload', phase, outcome, performance.now() - started, { id: trace, method: 'POST' });
+          xhr.addEventListener('error', () => report(navigator.onLine ? 'network' : 'offline'));
+          xhr.addEventListener('timeout', () => report('timeout'));
+          xhr.addEventListener('load', () => { if ([408, 504].includes(xhr.status)) report('http-timeout'); });
+        }
         xhr.upload.onprogress=progress=>{if(progress.lengthComputable){$('progress').value=Math.min(95,Math.round(progress.loaded/progress.total*95));$('progressText').textContent=`${tr('正在上傳影片','Uploading video')} ${Math.round(progress.loaded/progress.total*100)}%`;}};
         xhr.upload.onload=()=>{$('progress').removeAttribute('value');$('progressText').textContent=tr('上傳完成，正在壓縮及儲存影片，請保持頁面開啟…','Upload complete. Compressing and saving your video. Please keep this page open…');};
         xhr.onload=()=>{try{const data=JSON.parse(xhr.responseText);if(xhr.status>=200&&xhr.status<300&&data.success)resolve(data);else reject(new Error(data.message||tr('上傳失敗，請稍後重試。','Upload failed. Please try again.')));}catch(error){reject(error);}};

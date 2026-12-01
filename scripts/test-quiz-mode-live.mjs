@@ -26,6 +26,8 @@ require.cache[repoPath] = { id: repoPath, filename: repoPath, loaded: true, expo
   getSetWithQuestions: async id => id === set.id ? set : null,
 } };
 const app = express();
+const reported = [], handled = new Map();
+app.post('/api/diagnostics/network', express.json(), (req, res) => { reported.push(...req.body.events); res.sendStatus(204); });
 function fixtureSession(req, _res, next) {
   const role = req.headers['x-quiz-test-role'];
   const studentId = req.headers['x-quiz-test-user'] || role;
@@ -61,7 +63,7 @@ require.cache[petPath] = { id: petPath, filename: petPath, loaded: true, exports
   return { count: 1, amount: 8 };
 } } };
 io.engine.use(fixtureSession);
-require('../quiz-app/server/socket')(io, app);
+require('../quiz-app/server/socket')(io, app, { remember: (id, record) => handled.set(id, record) });
 const quiz = io.of('/quiz');
 const suppressConfirm = new Set();
 const suppressAck = new Set();
@@ -417,6 +419,8 @@ try {
   }));
   assert.match(anonymousDenied, /登入/);
   assert.deepEqual(errors, []);
+  assert.ok(reported.some(e => e.phase === 'ack' && e.operation === 'answer' && e.outcome === 'timeout'
+    && handled.get(e.id)?.state === 'handled' && handled.get(e.id)?.operation === 'player:answer'));
   await teacher.locator('#closeBtn').click();
   await teacher.waitForFunction(() => document.getElementById('roomPin').hidden);
   const cancelledIntro = await teacher.evaluate(async () => {

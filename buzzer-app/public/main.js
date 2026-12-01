@@ -4,6 +4,7 @@ import { mountAudienceEditor } from '/shared/classroom-audience-editor.mjs';
 const app = document.querySelector('#app');
 const clock = createClock();
 let user, roster, session, events, busy = false, noticeTimer;
+let streamTrace;
 let audienceEditor;
 let roundOffset = null, syncing, readyKey = '', armedKey = '', lastHeartbeat = 0;
 let connected = false, stateKey = '';
@@ -113,9 +114,19 @@ async function enter(id) {
   else accept((await api(`/sessions/${id}`)).session);
   history.replaceState(null, '', `/buzzer?session=${encodeURIComponent(id)}`);
   connection(false);
-  events = new EventSource(`/api/buzzer/sessions/${id}/events`);
+  streamTrace = window.BuiNetwork?.makeId();
+  const openedAt = performance.now();
+  let lastError = -Infinity;
+  events = new EventSource(`/api/buzzer/sessions/${id}/events` + (streamTrace ? '?trace=' + streamTrace : ''));
   events.onopen = () => { lastHeartbeat = performance.now(); connection(true); };
-  events.onerror = () => { connection(false); clock.invalidate(); void unready(); };
+  events.onerror = () => {
+    const now = performance.now();
+    if (now - lastError > 15000) {
+      window.BuiNetwork?.report('stream', 'connection', 'network', now - openedAt, { id: streamTrace });
+      lastError = now;
+    }
+    connection(false); clock.invalidate(); void unready();
+  };
   events.addEventListener('heartbeat', () => { lastHeartbeat = performance.now(); });
   events.onmessage = event => {
     try { accept(JSON.parse(event.data)); } catch { notice(tr('未能更新課堂。', 'Could not update the classroom.')); }
@@ -245,6 +256,7 @@ requestAnimationFrame(frame);
 setInterval(() => {
   if (!session && user?.role === 'student' && !document.hidden) void renderList().catch(() => {});
   if (session && connected && performance.now() - lastHeartbeat > 4000) {
+    window.BuiNetwork?.report('stream', 'heartbeat', 'timeout', performance.now() - lastHeartbeat, { id: streamTrace });
     events?.close(); connection(false); clock.invalidate(); void unready();
     setTimeout(() => { void enter(session.id).catch(error => notice(error.message)); }, 500);
   }

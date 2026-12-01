@@ -10,7 +10,7 @@ export default defineConfig({
   plugins:[{name:'native-material-changes-page',transformIndexHtml:{order:'pre',handler(html,context){
     if(!context.filename.replaceAll('\\','/').endsWith('/public/material-changes/index.html'))return html;
     return readFileSync(at('./material-changes/index.html'),'utf8')
-      .replace('</head>','<script src="/shared/i18n.js?v=20260910-1"></script></head>')
+      .replace('</head>','<script defer data-network-only src="/shared/loading.js?v=20261201-network"></script><script src="/shared/i18n.js?v=20260910-1"></script></head>')
       .replace('<script type="module" src="./app.js"></script>','<script type="module" src="/js/material-changes-entry.js"></script>');
   }}}],
   build: {

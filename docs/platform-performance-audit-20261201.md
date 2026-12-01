@@ -48,6 +48,14 @@
 
 ## 回歸及負載驗證
 
+### 課堂逾時定位
+
+部署含有網絡診斷的版本後，在 Render 服務日誌搜尋 `[network-incident]`。登入提示會顯示請求編號的首八個字元。其他頁面可按課堂時間、`client.page` 和 `client.screen` 查找。裝置離線時會暫存紀錄，補送後以 `client.at`（Unix 毫秒）還原學生見到問題的時間。
+
+- `client.phase=headers` 表示瀏覽器仍在等候回應標頭。`body` 表示已收到標頭，正在讀取內容。可用 `client.headersMs`、`server.headersMs` 和 `server.durationMs` 比較兩端等候的時間。登入再看 `server.phases.passwordQueue` 及 `passwordWork`。
+- 問答的 `phase=ack` 配上 `server.state=handled` 表示伺服器已處理事件，學生端未及收到確認。查詢房間狀態可核對答案。搶答器另有 `heartbeat`，科學影片上傳有 `upload`。Socket.IO 心跳逾時及傳輸錯誤可搜尋 `[socket-transport]`。
+- `server=null` 表示此次補送未配對到同一程序的近期紀錄。可用完整 `client.id` 再搜尋 `[request]`。程序重啟、超過 30 分鐘或較舊紀錄被換出都可能影響配對。若裝置連首頁 HTML 或診斷程式都未收到，須參照服務入口紀錄或該部 iPad 的網絡紀錄。
+
 - `npm run check`、`check:school-upgrade`、`check:classroom-hot-paths`、`check:classroom-performance` 和學習 SQL 回歸通過。
 - Chromium 或 Windows WebKit 已走過白板課堂及權限、30 人搶答同步、Game Hub 建房入場、塔防教室及 GPU 恢復、數學答題、功課恢復、Phonics、考評匯入與匯出、科學探究和實驗室。白板的首次瀏覽器執行在重連畫面選擇器超時，正式基準和修改版覆跑均通過。
 - 兩分鐘混合負載使用 Windows 上的 Node、Socket.IO 和隔離 JSON 資料庫。28 位白板學生與 8 位對戰學生並行，處理 83,020 筆筆畫事件、26,793 份對戰畫面、45 次登入及 12 次周報預覽。測試通過一次服務重啟及教室恢復，記錄 0 項流程錯誤。筆畫到老師端 p95 為 4 ms、健康檢查 p95 為 2.2 ms、六班周報一批 p95 為 76.7 ms。校內網速、PNG 底圖密集長課堂與 Render 容量仍需實測。

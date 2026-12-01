@@ -3,6 +3,7 @@
  * 處理學生登入表單提交
  */
 
+import { loginApi, requestAuth, resetLoginRecovery } from '/src/login-recovery.js';
 (function() {
     'use strict';
 
@@ -11,15 +12,16 @@
     const passwordInput = document.getElementById('password');
     const loginBtn = document.getElementById('login-btn');
     const errorDiv = document.getElementById('login-error');
+    let editing = false;
+    form.addEventListener('input', () => { editing = true; resetLoginRecovery(); });
 
     // 檢查是否已登入
     checkAuth();
 
     async function checkAuth() {
         try {
-            const res = await fetch('/api/auth/me', { credentials: 'include' });
-            if (res.ok) {
-                const data = await res.json();
+            const data = await requestAuth('/api/auth/me', 5000);
+            if (!editing && data.success && data.student) {
                 if (data.student.role === 'teacher') {
                     window.location.href = '/dashboard.html';
                 } else {
@@ -33,6 +35,8 @@
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (loginBtn.disabled) return;
+        editing = true;
         
         const studentId = studentIdInput.value.trim();
         const password = passwordInput.value;
@@ -44,20 +48,15 @@
 
         // 顯示載入狀態
         loginBtn.disabled = true;
+        studentIdInput.readOnly = passwordInput.readOnly = true;
         loginBtn.textContent = BuiI18n.t('m.loggingIn');
         hideError();
 
         try {
-            const res = await fetch('/api/auth/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({ studentId, password })
-            });
-
-            const data = await res.json();
+            const data = await loginApi(studentId, password);
 
             if (data.success) {
+                passwordInput.value = '';
                 // 登入成功，跳轉
                 loginBtn.textContent = BuiI18n.t('m.loginOk');
                 loginBtn.style.background = 'var(--gradient-success)';
@@ -72,12 +71,14 @@
             } else {
                 showError(data.message || BuiI18n.t('m.loginFailed'));
                 loginBtn.disabled = false;
+                studentIdInput.readOnly = passwordInput.readOnly = false;
                 loginBtn.textContent = BuiI18n.t('m.startLearning');
             }
         } catch (error) {
-            showError(BuiI18n.t('m.connectFailed'));
+            showError(BuiI18n.t('m.connectFailed') + (error.requestId ? ' · ' + error.requestId.slice(0, 8) : ''));
             loginBtn.disabled = false;
-            loginBtn.textContent = '🚀 開始學習';
+            studentIdInput.readOnly = passwordInput.readOnly = false;
+            loginBtn.textContent = BuiI18n.t('m.loginRetry');
         }
     });
 
@@ -89,13 +90,6 @@
     function hideError() {
         errorDiv.style.display = 'none';
     }
-
-    // Enter key 支援
-    passwordInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-            form.dispatchEvent(new Event('submit'));
-        }
-    });
 
     // 自動聚焦學號欄位
     studentIdInput.focus();

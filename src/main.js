@@ -18,7 +18,7 @@ function loadExcelJs() {
 import { MATH_QUIZ_URL, MATH_DASHBOARD_URL, WHITEBOARD_BASE, MODULES, iconSvg } from './config.js';
 import { state, updateState } from './store.js';
 import { t, I18N, currentLanguage } from './i18n.js';
-import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, loginApi, fetchHomeworkInfo, requestHomeworkTermSettings } from './services.js';
+import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, loginApi, resetLoginRecovery, fetchHomeworkInfo, requestHomeworkTermSettings } from './services.js';
 import { renderTopbar, renderShell } from './views/Shell.js';
 import { renderDashboard } from './views/Dashboard.js';
 import { renderModulesPage } from './views/Modules.js';
@@ -338,6 +338,7 @@ function joinTeacherSession(session) {
 // =============================================
 function bindEvents() {
   const loginForm = document.getElementById('loginForm');
+  loginForm?.addEventListener('input', resetLoginRecovery);
   loginForm?.addEventListener('submit', async event => {
     event.preventDefault();
     const button = loginForm.querySelector('button[type="submit"]');
@@ -361,6 +362,7 @@ function bindEvents() {
       failure = data?.message || failure;
     } catch (error) {
       failure = t(error.name === 'TimeoutError' ? 'login_timeout' : 'login_unavailable');
+      if (error.requestId) failure += ' · ' + error.requestId.slice(0, 8);
     }
 
     if (data?.success && data.student) {

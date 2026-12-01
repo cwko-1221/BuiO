@@ -36,6 +36,7 @@ BuiI18n.register({
   'm.loggingIn':     { 'zh-HK': '⏳ 登入中...', 'en-US': '⏳ Signing in…' },
   'm.loginOk':       { 'zh-HK': '✅ 登入成功！', 'en-US': '✅ Signed in!' },
   'm.loginFailed':   { 'zh-HK': '登入失敗', 'en-US': 'Sign-in failed' },
+  'm.loginRetry':    { 'zh-HK': '再試一次', 'en-US': 'Try again' },
   'm.startLearning': { 'zh-HK': '🚀 開始學習', 'en-US': '🚀 Start learning' },
   'm.connectFailed': { 'zh-HK': '連線失敗，請稍後再試', 'en-US': 'Could not connect. Please try again shortly.' },
 

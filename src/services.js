@@ -1,5 +1,7 @@
 import { state, updateState } from './store.js';
 import { t } from './i18n.js';
+import { requestAuth, resetLoginRecovery } from './login-recovery.js';
+export { loginApi, resetLoginRecovery } from './login-recovery.js';
 
 let activeSessionsCache = [];
 let sessionRequest = null;
@@ -13,33 +15,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 export function getActiveSessions() {
   return activeSessionsCache;
-}
-
-async function requestAuth(path, timeoutMs, init) {
-  const controller = new AbortController();
-  let timer;
-  const deadline = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new DOMException('Authentication request timed out', 'TimeoutError')), timeoutMs);
-  });
-  const request = (async () => {
-    const options = { ...init, cache: 'no-store', signal: controller.signal };
-    const response = window.BuiLoading
-      ? await window.BuiLoading.fetch(path, options, { retries: 0, showStatus: false })
-      : await fetch(path, options);
-    const credentialError = response.status === 400 || response.status === 401;
-    if ((!response.ok && !credentialError) || !response.headers.get('Content-Type')?.includes('application/json')) {
-      throw new Error('Authentication service unavailable');
-    }
-    const data = await response.json();
-    return response.ok ? data : { success: false, message: data?.message };
-  })();
-  try {
-    // Bound the UI wait even if the browser has not yet settled the fetch or body read.
-    return await Promise.race([request, deadline]);
-  } finally {
-    clearTimeout(timer);
-    controller.abort();
-  }
 }
 
 export async function checkSession() {
@@ -102,6 +77,7 @@ export async function requestHomeworkTermSettings(settings) {
 }
 
 export function clearSession() {
+  resetLoginRecovery();
   window.BuiReliable?.clear();
   sessionGeneration++;
   sessionRequest = null;
@@ -198,14 +174,6 @@ export async function fetchSubjectTeacherSettings(academicYear = state.subjectTe
     updateState({ subjectTeachersLoaded: true, subjectTeachersLoading: false, subjectTeacherError: error.message || t('subject_teacher_load_failed') });
     return false;
   }
-}
-
-export function loginApi(id, password) {
-  return requestAuth('/api/auth/login', 12000, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ studentId: id, password })
-  });
 }
 
 export async function addStudentApi(payload) {

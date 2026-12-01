@@ -13,11 +13,21 @@ const counts = new Map();
 const hubPath = '/hub-login-fixture';
 const hubStudent = { id: 'FIXTURE', name: 'Fixture Student', role: 'student', language: 'en-US' };
 const hubSubmissions = [];
+const incidents = [], attempts = new Map();
+let incompleteLogin, confirmOnRetry = false;
+let legacyPosts = 0;
 let hubSessionChecks = 0;
 const html = `<!doctype html><html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/shared/loading.css"><script src="/shared/loading.js"></script><script type="module" src="/slow-bootstrap.js"></script><style>body{margin:0;background:#f3f7fc;color:#254b61;font:16px system-ui}main{max-width:720px;margin:90px auto;padding:26px}h1{font-size:26px}.card{background:white;padding:32px;border-radius:22px;box-shadow:0 8px 30px #254b6112}input{padding:12px;border:1px solid #aac5d3;border-radius:10px;width:200px}</style></head><body><main><h1>BuiO 載入流程驗證</h1><div class="card" id="content"><p class="loading-card">正在準備內容…</p><label>保留中的輸入 <input id="draft" value="尚未儲存的內容"></label></div></main></body></html>`;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const count = (counts.get(url.pathname) || 0) + 1; counts.set(url.pathname, count);
+  if (url.pathname === '/api/diagnostics/network') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    incidents.push(...JSON.parse(Buffer.concat(chunks).toString()).events);
+    res.writeHead(204).end(); return;
+  }
+  if (req.headers['x-buio-request-id']) attempts.set(req.headers['x-buio-request-id'], url.pathname);
   if (url.pathname === '/') { res.setHeader('Content-Type', 'text/html'); res.end(html); return; }
   if (url.pathname === hubPath) {
     res.setHeader('Content-Type', 'text/html');
@@ -25,6 +35,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const referrer = new URL(req.headers.referer || 'http://localhost');
+  if (url.pathname === '/login.html' || url.pathname === '/math-app/js/login.js' || url.pathname === '/math-app/css/style.css') {
+    const asset = url.pathname.replace('/math-app/', '/');
+    res.setHeader('Content-Type', asset.endsWith('.html') ? 'text/html' : asset.endsWith('.js') ? 'text/javascript' : 'text/css');
+    res.end(await fs.readFile(path.join(root, 'math-app/public', asset))); return;
+  }
+  if (referrer.pathname === '/login.html' && url.pathname === '/api/auth/login') {
+    legacyPosts++;
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'verified=' + req.headers['x-buio-login-attempt'] + '; HttpOnly; Path=/' });
+    res.write('{"success":'); return;
+  }
+  if (referrer.pathname === '/login.html' && url.pathname === '/api/auth/me') {
+    const token = req.headers['x-buio-login-attempt'];
+    const matched = token && req.headers.cookie?.includes('verified=' + token);
+    res.writeHead(matched ? 200 : 401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(matched ? { success: true, loginConfirmed: true, student: hubStudent } : { success: false })); return;
+  }
   if (url.pathname === '/src/views/Admin.js' && referrer.searchParams.has('stall-module')) {
     res.setHeader('Content-Type', 'text/javascript');
     res.flushHeaders();
@@ -40,6 +66,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/auth/me' && referrer.pathname === hubPath) {
     res.setHeader('Content-Type', 'application/json');
+    if (req.headers['x-buio-login-attempt']) {
+      const matched = confirmOnRetry && req.headers['x-buio-login-attempt'] === incompleteLogin;
+      res.end(JSON.stringify({ success: true, loginConfirmed: matched, student: hubStudent }));
+      return;
+    }
     if (++hubSessionChecks === 1) {
       res.write('{"success":');
       return;
@@ -63,6 +94,10 @@ const server = http.createServer(async (req, res) => {
       case 3:
         res.statusCode = 503;
         res.end(JSON.stringify({ success: false }));
+        return;
+      case 4:
+        incompleteLogin = req.headers['x-buio-login-attempt'];
+        res.write('{"success":');
         return;
       default:
         res.end(JSON.stringify({ success: true, student: hubStudent }));
@@ -127,6 +162,33 @@ try {
   assert.equal(counts.get('/api/auth/me'), 1); assert.equal(recovery.copies[0].student.id, 'fixture');
   assert.equal(recovery.copies[1].student.id, 'fixture');
   pass('stalled/truncated JSON recovers, caller cancellation stops retries, uncertain writes do not replay, and duplicate reads share one download');
+  await page.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith('buio:network:v1:')));
+  assert.ok(incidents.some(e => e.phase === 'body' && e.outcome === 'timeout' && attempts.get(e.id) === '/api/body-stall'));
+  assert.ok(incidents.some(e => e.method === 'POST' && e.outcome === 'timeout' && attempts.get(e.id) === '/api/post-body-stall'));
+  assert.ok(!incidents.some(e => attempts.get(e.id) === '/api/abort-body'));
+  pass('read and write timeouts correlate to distinct transmitted requests without treating caller cancellation as a timeout');
+  const stuck = await context.newPage();
+  await stuck.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    const attempts = new Map();
+    window.fetch = (input, options) => {
+      const path = String(input);
+      if (!path.startsWith('/api/test-stuck-')) return send(input, options);
+      const count = (attempts.get(path) || 0) + 1;
+      attempts.set(path, count);
+      if (count === 1 && path.endsWith('headers')) return new Promise(() => {});
+      const body = count === 1 ? new ReadableStream({}) : JSON.stringify({ count });
+      return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'application/json' } }));
+    };
+  });
+  await stuck.goto(base);
+  const fixed = await stuck.evaluate(() => Promise.all(['headers', 'body'].map(async phase => {
+    const response = await BuiLoading.fetch('/api/test-stuck-' + phase, {}, { timeoutMs: 150, retries: 1 });
+    return (await response.json()).count;
+  })));
+  assert.deepEqual(fixed, [2, 2]);
+  await stuck.close();
+  pass('safe reads recover when the underlying transport ignores abort before headers or during the body');
 
   await page.evaluate(async () => {
     await fetch('/api/auth/me');
@@ -181,6 +243,25 @@ try {
   assert.equal(await page.locator('#draft').inputValue(), '尚未儲存的內容');
   await context.setOffline(false); assert.equal((await offline).value, 42);
   await status.waitFor({ state: 'hidden' }); pass('offline reads wait and resume without losing the form');
+  const offlineContext = await browser.newContext();
+  const disconnectedPage = await offlineContext.newPage();
+  await disconnectedPage.goto(base);
+  await offlineContext.setOffline(true);
+  const offlineId = await disconnectedPage.evaluate(async () => {
+    try { await fetch('/api/homework/records?private=never-export', { method: 'POST', body: 'private-fixture-body' }); } catch {}
+    const entries = Object.keys(localStorage).filter(key => key.startsWith('buio:network:v1:')).map(key => localStorage.getItem(key));
+    if (entries.some(value => /never-export|private-fixture-body/.test(value))) throw Error('diagnostic leaked request contents');
+    return entries.map(value => JSON.parse(value)).find(event => event.module === 'homework' && event.method === 'POST').id;
+  });
+  await disconnectedPage.close();
+  await offlineContext.setOffline(false);
+  const nextPage = await offlineContext.newPage();
+  await nextPage.goto(base);
+  await nextPage.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith('buio:network:v1:')));
+  assert.ok(incidents.some(e => e.id === offlineId && e.phase === 'headers' && e.outcome === 'offline'));
+  assert.ok(!attempts.has(offlineId));
+  await offlineContext.close();
+  pass('an offline write is never replayed and its anonymous trace is delivered after the original tab closes');
 
   await page.evaluate(() => window.BuiLoading.recover(Object.assign(new Error('raw private server details'), { status: 404 }), () => fetch('/api/value').then(r => r.json())));
   const panel = page.locator('.buio-loading-panel'); await panel.waitFor({ state: 'visible' });
@@ -278,6 +359,12 @@ try {
   await form.getByText('密碼錯誤').waitFor();
   await retryLogin.click();
   await form.getByText('Sign-in is temporarily unavailable.', { exact: false }).waitFor();
+  const interrupted = hub.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/login');
+  await retryLogin.click();
+  await interrupted;
+  await hub.clock.runFor(12100);
+  await form.getByText('The sign-in request timed out.', { exact: false }).waitFor();
+  confirmOnRetry = true;
   await retryLogin.click();
   await hub.locator('.app-shell').waitFor();
   assert.deepEqual(hubSubmissions, Array.from({ length: 4 }, () => ({ studentId: 'FIXTURE', password: 'fixture-password' })));
@@ -286,7 +373,20 @@ try {
   assert.equal(hubSessionChecks, 2);
   assert.equal(await form.count(), 0);
   await hubContext.close();
-  pass('hub handles rejected credentials, recovers from a temporary error, and restores a signed-in session');
+  pass('Try again resumes only the matching signed-in attempt without a fifth password submission');
+  const legacy = await context.newPage();
+  await legacy.clock.install();
+  await legacy.goto(base + '/login.html');
+  await legacy.locator('#student-id').fill(hubStudent.id);
+  await legacy.locator('#password').fill('fixture-password');
+  const legacyReply = legacy.waitForResponse(r => new URL(r.url()).pathname === '/api/auth/login');
+  await legacy.locator('#login-btn').click();
+  await legacyReply;
+  await legacy.clock.runFor(12100);
+  await legacy.waitForFunction(() => document.getElementById('password')?.value === '' || location.pathname === '/quiz.html');
+  assert.equal(legacyPosts, 1);
+  await legacy.close();
+  pass('math login automatically resumes from its HTTP-only cookie after a stalled reply without resubmitting the password');
 
   const recoveringContext = await browser.newContext(devices['iPad (gen 7) landscape']);
   const recoveringHub = await recoveringContext.newPage();

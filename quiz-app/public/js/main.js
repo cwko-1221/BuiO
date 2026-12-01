@@ -38,8 +38,13 @@ function error(message) {
 function emit(event, data = {}, timeoutMs = 8000) {
   const interrupted = () => Object.assign(new Error(t('qm.failed')), { retryable: true });
   if (!socket.connected) return Promise.reject(interrupted());
-  return new Promise((resolve, reject) => socket.timeout(timeoutMs).emit(event, data, (failure, response) => {
-    if (failure) return reject(interrupted());
+  const started = performance.now(), id = window.BuiNetwork?.makeId();
+  return new Promise((resolve, reject) => socket.timeout(timeoutMs).emit(event, { ...data, traceId: id }, (failure, response) => {
+    if (failure) {
+      const operation = event === 'player:answer' ? 'answer' : event === 'quiz:sync' ? 'sync' : 'socket';
+      window.BuiNetwork?.report(operation, 'ack', socket.connected ? 'timeout' : 'network', performance.now() - started, { id });
+      return reject(interrupted());
+    }
     if (!response?.ok) return reject(new Error(response?.message || t('qm.failed')));
     resolve(response);
   }));
@@ -445,6 +450,7 @@ socket.on('quiz:progress', update => {
 });
 socket.on('disconnect', () => { connected = false; renderKey = ''; updateConnection(); });
 socket.on('connect_error', e => {
+  if (e.message === 'timeout') window.BuiNetwork?.report('connect', 'connection', 'timeout', socket.io.timeout());
   connected = false; updateConnection(); error(e.message || t('qm.failed'));
   if (!state) {
     $('main').innerHTML = `<div class="waiting-state"><h1>${text('qm.failed')}</h1>${button('retryBtn', 'qm.retry', 'secondary')}</div>`;

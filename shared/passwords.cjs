@@ -67,6 +67,7 @@ function createPasswordPool({ maxPending = 64, timeoutMs = 60000 } = {}) {
     active = next;
     worker.ref();
     next.startedAt = performance.now();
+    if (next.metrics) next.metrics.passwordStartedAt = next.startedAt;
     record(next, 'passwordQueue', next.queuedAt);
     try {
       const { id, operation, password, value } = next;
@@ -81,6 +82,7 @@ function createPasswordPool({ maxPending = 64, timeoutMs = 60000 } = {}) {
     if (closed || queued.size + Number(Boolean(active)) >= maxPending) return Promise.reject(unavailable());
     return new Promise((resolve, reject) => {
       const job = { id: ++sequence, operation, password, value, signal, resolve, reject, queuedAt: performance.now(), metrics: requests.getStore() };
+      if (job.metrics) { job.metrics.passwordQueuedAt = job.queuedAt; delete job.metrics.passwordStartedAt; }
       job.cancel = () => {
         if (queued.delete(job.id)) finish(job, signal.reason);
         else settle(job, signal.reason);
