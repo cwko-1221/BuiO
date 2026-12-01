@@ -3,13 +3,15 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'node:http';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
+import recovery from '../shared/boot-recovery.js';
 
 process.env.NODE_ENV = 'development';
 const require = createRequire(import.meta.url);
 const express = require('express');
 const { Server } = require('socket.io');
-const root = resolve('.'), output = resolve('artifacts/quiz-mode-20261116');
+const root = resolve('.'), useWebkit = process.env.BUIO_QUIZ_ENGINE === 'webkit';
+const output = resolve('tmp', useWebkit ? 'quiz-safari-recovery' : 'quiz-classroom-recovery');
 mkdirSync(output, { recursive: true });
 const image = `data:image/webp;base64,${readFileSync(resolve('game-app/public/images/game/sky-panorama.webp')).toString('base64')}`;
 const set = { id: 'quiz-fixture', title: '問答課堂測試', createdBy: 'teacher', questions: [
@@ -20,13 +22,14 @@ const repoPath = require.resolve('../game-app/repositories/questionSets.repo');
 const originalRepo = require.cache[repoPath];
 require.cache[repoPath] = { id: repoPath, filename: repoPath, loaded: true, exports: {
   pgAvailable: () => true,
-  listSets: async () => [{ id: set.id, title: set.title, questionCount: 2 }],
+  listSets: async () => [{ id: set.id, title: set.title, questionCount: 2, supportsFourChoiceGames: true }],
   getSetWithQuestions: async id => id === set.id ? set : null,
 } };
 const app = express();
 function fixtureSession(req, _res, next) {
   const role = req.headers['x-quiz-test-role'];
-  req.session = role ? { studentId: req.headers['x-quiz-test-user'] || role, role } : {};
+  const studentId = req.headers['x-quiz-test-user'] || role;
+  req.session = role ? { studentId, studentName: names[studentId] || studentId, role } : {};
   next();
 }
 app.use(fixtureSession);
@@ -39,12 +42,15 @@ app.get(['/api/game/sessions', '/api/tower-defense/sessions'], (_req, res) => re
 app.use('/shared', express.static(resolve('shared')));
 app.use('/games/js', express.static(resolve('game-hub-app/public/js')));
 app.use('/games/css', express.static(resolve('game-hub-app/public/css')));
-app.get('/games/preview', (_req, res) => res.sendFile(resolve('game-hub-app/public/index.html')));
+app.get('/games/preview', (_req, res) => res.sendFile('game-hub-app/public/index.html', { root }));
 app.use('/quiz-mode/css', express.static(resolve('quiz-app/public/css')));
-app.use('/quiz-mode/js', express.static(resolve('quiz-app/public/js')));
+app.use(['/quiz-mode/js', /^\/boot-recovery\/[0-9]{13}\/quiz-mode\/js(?=\/)/], express.static(resolve('quiz-app/public/js')));
 app.use('/quiz-mode/assets', express.static(resolve('quiz-app/public/assets')));
 app.use('/game/js', express.static(resolve('game-app/public/js')));
-app.get(['/quiz-mode/host/preview', '/quiz-mode/preview', '/quiz-mode/host', '/quiz-mode'], (_req, res) => res.sendFile(resolve('quiz-app/public/index.html')));
+const quizDocument = readFileSync('quiz-app/public/index.html', 'utf8');
+app.get(['/quiz-mode/host/preview', '/quiz-mode/preview', '/quiz-mode/host', '/quiz-mode'], (req, res) => {
+  res.type('html').send(recovery.recoveryDocument(quizDocument, req.query._reload));
+});
 app.get('/fixture', (_req, res) => res.send('<script src="/socket.io/socket.io.js"></script>'));
 const http = createServer(app), io = new Server(http, { maxHttpBufferSize: 10 * 1024 * 1024 });
 const petPath = require.resolve('../pet-app/repositories/pet.repo');
@@ -56,11 +62,31 @@ require.cache[petPath] = { id: petPath, filename: petPath, loaded: true, exports
 } } };
 io.engine.use(fixtureSession);
 require('../quiz-app/server/socket')(io, app);
+const quiz = io.of('/quiz');
+const suppressConfirm = new Set();
+const suppressAck = new Set();
+const dropped = { confirmations: 0, acknowledgements: 0 };
+const broadcast = quiz.adapter.broadcast.bind(quiz.adapter);
+quiz.adapter.broadcast = (packet, options) => {
+  if (packet.data?.[0] === 'quiz:answer-confirmed'
+    && [...options.rooms].some(id => suppressConfirm.delete(quiz.sockets.get(id)?.request.session.studentId))) {
+    dropped.confirmations++;
+    return;
+  }
+  return broadcast(packet, options);
+};
+quiz.on('connection', socket => socket.use((packet, next) => {
+  if (packet[0] === 'player:answer' && suppressAck.delete(socket.request.session.studentId)) {
+    packet[2] = () => {};
+    dropped.acknowledgements++;
+  }
+  next();
+}));
 await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${http.address().port}`;
 const executablePath = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean).find(existsSync);
-const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+const browser = await (useWebkit ? webkit : chromium).launch({ headless: true, ...(!useWebkit && executablePath ? { executablePath } : {}) });
 const errors = [];
 const contexts = [];
 const pageFor = async (role, user, viewport = { width: 1440, height: 900 }, mobile = false) => {
@@ -68,15 +94,15 @@ const pageFor = async (role, user, viewport = { width: 1440, height: 900 }, mobi
     extraHTTPHeaders: role ? { 'x-quiz-test-role': role, 'x-quiz-test-user': user } : {} });
   contexts.push(context);
   const page = await context.newPage();
-  page.on('pageerror', e => errors.push(e.message));
+  page.on('pageerror', e => errors.push(user + ': ' + e.message));
   page.on('dialog', dialog => void dialog.accept());
   return page;
 };
 const teacher = await pageFor('teacher', 'teacher');
 await teacher.addInitScript(() => {
   window.__quizTestContexts = []; window.__quizTestAnimations = [];
-  const NativeContext = window.AudioContext;
-  window.AudioContext = class extends NativeContext {
+  const NativeContext = window.AudioContext || window.webkitAudioContext;
+  if (NativeContext) window.AudioContext = class extends NativeContext {
     constructor(...args) { super(...args); window.__quizTestContexts.push(this); }
     createDynamicsCompressor() { const compressor = super.createDynamicsCompressor(); window.__quizTestCompressor = compressor; return compressor; }
   };
@@ -135,12 +161,17 @@ try {
   await teacher.waitForSelector('#nextBtn:disabled');
   const code = (await teacher.locator('#pinValue').textContent()).trim();
   assert.match(code, /^\d{6}$/);
-  for (const student of students) {
+  for (const student of students.slice(0, 2)) {
     await student.goto(`${base}/games/preview?role=student`);
     await student.locator('[data-filter="quiz"]').click();
     await student.locator(`[data-room-code="${code}"]`).click();
     await student.waitForSelector('.waiting-state h1');
   }
+  await students[2].route('**/api/auth/me', () => {});
+  await students[2].goto(base + '/quiz-mode/preview?room=' + code + '&autojoin=1');
+  await students[2].waitForSelector('.waiting-state h1', { timeout: 4000 });
+  assert.match(await students[2].locator('#identity').textContent(), /芷晴/);
+  await students[2].unroute('**/api/auth/me');
   await teacher.waitForFunction(() => document.querySelectorAll('#roster li').length === 3);
   assert.match(await teacher.locator('.lobby-facts').textContent(), /17/);
   await teacher.waitForFunction(() => document.querySelector('.lobby-trophy')?.naturalWidth > 100);
@@ -151,7 +182,9 @@ try {
   await teacher.locator('#audioSettings summary').click();
   assert.equal(await teacher.locator('#musicToggle').isChecked(), true, 'teacher background music is on by default');
   const music = await audioLevel();
-  assert.equal(music.state, 'running'); assert.ok(music.rms > .0001, 'the soundtrack produces real audio samples');
+  if (music.state !== 'missing' || !useWebkit) {
+    assert.equal(music.state, 'running'); assert.ok(music.rms > .0001, 'the soundtrack produces real audio samples');
+  }
   await teacher.locator('#volumeSlider').focus(); await teacher.locator('#volumeSlider').press('Home');
   assert.ok((await audioLevel()).rms < .0001, 'zero volume silences the output');
   await teacher.locator('#volumeSlider').evaluate(input => { input.value = '35'; input.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -227,9 +260,16 @@ try {
   }
   await students[0].screenshot({ path: resolve(output, 'ipad-student-buttons.png') });
   await students[1].screenshot({ path: resolve(output, 'phone-student-buttons.png') });
+  suppressConfirm.add('s1');
   await students[0].locator('[data-answer="1"]').tap();
+  await students[0].waitForSelector('[data-answer="1"][aria-pressed="true"]:disabled', { timeout: 1500 });
+  assert.equal(dropped.confirmations, 1, 'the reply alone confirms an accepted answer');
   await teacher.waitForFunction(() => document.getElementById('answerCount')?.textContent.includes('1 / 3'));
-  await students[0].reload();
+  await students[0].evaluate(() => {
+    dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await students[0].waitForSelector('#connectionStatus', { state: 'hidden' });
   await students[0].waitForSelector('[data-answer="1"][aria-pressed="true"]:disabled');
   assert.equal(await students[0].locator('#questionIntro').isVisible(), false, 'reconnecting during answers does not replay the intro');
   assert.equal(numberIn(await students[0].locator('.personal-score').textContent()), 0, 'live scores do not disclose correctness');
@@ -303,7 +343,11 @@ try {
   }
   await students[1].screenshot({ path: resolve(output, 'phone-student-text-question.png') });
   await students[0].locator('[data-answer="2"]').tap();
+  suppressConfirm.add('s2');
+  suppressAck.add('s2');
   await students[1].locator('[data-answer="0"]').tap();
+  await students[1].waitForSelector('[data-answer="0"][aria-pressed="true"]:disabled', { timeout: 4300 });
+  assert.deepEqual(dropped, { confirmations: 2, acknowledgements: 1 });
   await teacher.waitForSelector('#distributionChart', { timeout: 10000 });
   await teacher.locator('#unansweredBtn').click();
   assert.match(await teacher.locator('#voterDetails').textContent(), /芷晴/);
@@ -347,6 +391,16 @@ try {
     }
     if (packet.phase === 'results') assert.equal(packet.leaderboard, undefined, 'the personal results screen excludes the class table');
   }
+
+  const recovering = await pageFor('student', 'recovering');
+  await recovering.clock.install();
+  await recovering.route(url => url.pathname === '/quiz-mode/js/QuizAudio.js', () => {});
+  await recovering.goto(base + '/quiz-mode/preview', { waitUntil: 'commit' });
+  await recovering.locator('#quizBootRetry').waitFor({ state: 'attached' });
+  await recovering.clock.runFor(7200);
+  await recovering.locator('#quizBootRetry').click();
+  await recovering.locator('#joinForm').waitFor({ timeout: 6000 });
+  assert.match(recovering.url(), /_reload=\d{13}/);
 
   const attacker = await pageFor('student', 'attacker');
   await attacker.goto(`${base}/fixture`);

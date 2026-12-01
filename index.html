@@ -9,6 +9,7 @@
         const retry = document.getElementById('hub-boot-retry');
         if (!retry) return;
         retry.hidden = false;
+        document.querySelector('.boot-splash__spinner')?.setAttribute('hidden', '');
         window.BuiLoading?.ready();
         retry.addEventListener('click', () => {
           retry.disabled = true;
@@ -18,7 +19,7 @@
           url.searchParams.set('_reload', Date.now());
           location.replace(url);
         });
-      }, 10000);
+      }, 7000);
     </script>
     <link rel="modulepreload" href="/src/main.js" />
     <link rel="modulepreload" href="/src/services.js" />

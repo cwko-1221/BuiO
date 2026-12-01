@@ -167,6 +167,7 @@ module.exports = function registerQuiz(io, app) {
   }
 
   nsp.on('connection', socket => {
+    socket.emit('quiz:identity', { name: session(socket)?.studentName || null });
     function handle(event, fn) {
       socket.on(event, async (payload, ack) => {
         if (typeof payload === 'function') { ack = payload; payload = {}; }
@@ -192,7 +193,7 @@ module.exports = function registerQuiz(io, app) {
         let code;
         do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (rooms.has(code));
         const questionLimit = Math.min(200, Math.max(0, Math.round(Number(limit) || 0)));
-        const room = new QuizRoom({ code, set, hostName: String(hostName || '老師').trim().slice(0, 30), seconds, limit: questionLimit,
+        const room = new QuizRoom({ code, set, hostName: String(session(socket)?.studentName || hostName || '老師').trim().slice(0, 30), seconds, limit: questionLimit,
           startFrom, coinRewardEnabled, coinsPerCorrect });
         room.hostToken = randomBytes(24).toString('hex');
         room.owner = session(socket)?.studentId || null;
@@ -263,7 +264,7 @@ module.exports = function registerQuiz(io, app) {
         socket.leave(socket.data.code);
       }
       const existing = room.players.get(key);
-      const player = room.join(key, String(name || studentId || '學生').trim().slice(0, 30) || '學生');
+      const player = room.join(key, String(name || session(socket)?.studentName || studentId || '學生').trim().slice(0, 30) || '學生');
       player.studentId = session(socket)?.role === 'student' && !isPreview(socket) ? studentId : null;
       if (existing?.socketId && existing.socketId !== socket.id) {
         const previous = nsp.sockets.get(existing.socketId);
@@ -276,20 +277,31 @@ module.exports = function registerQuiz(io, app) {
       return { state: stateFor(room, socket.id, key) };
     });
 
+    handle('quiz:sync', () => {
+      const room = rooms.get(socket.data.code);
+      const key = socket.data.playerKey;
+      const isHost = socket.data.role === 'host' && room?.hostSocket === socket.id;
+      const isPlayer = socket.data.role === 'player' && room?.players.get(key)?.socketId === socket.id;
+      if (!isHost && !isPlayer) throw new Error('請先加入課堂。');
+      if (room.phase === 'question' && Date.now() >= room.closesAt) endQuestion(room);
+      return { state: stateFor(room, socket.id, key) };
+    });
+
     handle('player:answer', ({ roundId, choice }) => {
       const room = rooms.get(socket.data.code);
       const player = room?.players.get(socket.data.playerKey);
       if (socket.data.role !== 'player' || !room || player?.socketId !== socket.id) throw new Error('請先加入課堂。');
       if (room.phase === 'question' && Date.now() >= room.closesAt) endQuestion(room);
       const complete = room.answer(player.key, roundId, choice);
+      const progress = { roundId, answered: room.answers.size, total: room.participants.size };
+      const confirmation = { ...progress, choice, serverNow: Date.now() };
       if (complete) endQuestion(room);
       else {
-        const progress = { roundId: room.roundId, answered: room.answers.size, total: room.participants.size };
         nsp.to(room.hostSocket).emit('quiz:progress', progress);
-        if (compact(socket)) nsp.to(player.socketId).emit('quiz:answer-confirmed', { ...progress, choice, serverNow: Date.now() });
+        if (compact(socket)) nsp.to(player.socketId).emit('quiz:answer-confirmed', confirmation);
         else nsp.to(player.socketId).emit('quiz:state', stateFor(room, socket.id, player.key));
       }
-      return { accepted: true };
+      return { accepted: true, confirmation };
     });
 
     socket.on('disconnect', () => {

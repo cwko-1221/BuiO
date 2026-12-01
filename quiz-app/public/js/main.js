@@ -11,15 +11,17 @@ const letters = ['A', 'B', 'C', 'D'];
 const TROPHY_ART = '/quiz-mode/assets/quiz-cup.webp?v=20261029-1';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const text = (key, values) => escapeHtml(t(key, values));
-let state = null, identity = null, busy = false, connected = false, pending = false, selectedBar = null, renderKey = '';
+let state = null, identityName = '', busy = false, connected = false, pending = false, selectedBar = null, renderKey = '';
 let clockOffset = 0, errorTimer = null;
+let syncing = null, recoveryMessage = '', stopped = false, checkedRound = null;
 let reviewQuestion = false, lastCountdown = null;
 const audio = new QuizAudio({ host });
 const presentation = new QuizPresentation($('main'));
 let saved;
 try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
-const playerToken = saved?.playerToken || crypto.randomUUID();
-const socket = window.io('/quiz', { autoConnect: false, auth: { preview, compactQuiz: true } });
+const playerToken = saved?.playerToken || crypto.randomUUID?.()
+  || Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+const socket = window.io('/quiz', { autoConnect: false, timeout: 6000, auth: { preview, compactQuiz: true } });
 
 function save(value) {
   saved = value;
@@ -33,9 +35,11 @@ function error(message) {
   errorTimer = setTimeout(() => { $('error').hidden = true; }, 7000);
 }
 
-function emit(event, data = {}) {
-  return new Promise((resolve, reject) => socket.timeout(8000).emit(event, data, (failure, response) => {
-    if (failure) return reject(new Error(t('qm.failed')));
+function emit(event, data = {}, timeoutMs = 8000) {
+  const interrupted = () => Object.assign(new Error(t('qm.failed')), { retryable: true });
+  if (!socket.connected) return Promise.reject(interrupted());
+  return new Promise((resolve, reject) => socket.timeout(timeoutMs).emit(event, data, (failure, response) => {
+    if (failure) return reject(interrupted());
     if (!response?.ok) return reject(new Error(response?.message || t('qm.failed')));
     resolve(response);
   }));
@@ -91,7 +95,11 @@ async function action(event) {
   busy = true;
   $('controls').querySelectorAll('button').forEach(b => { b.disabled = true; });
   let failed = false;
-  try { await emit(event); } catch (e) { failed = true; error(e.message); }
+  try { await emit(event); } catch (e) {
+    failed = true;
+    if (e.retryable) await syncRoom();
+    error(e.message);
+  }
   finally { busy = false; if (failed && state) render(); }
 }
 
@@ -101,6 +109,7 @@ function applyState(next) {
   if (state?.roundId !== next.roundId || next.phase !== 'results') reviewQuestion = false;
   const previous = renderKey;
   state = next;
+  recoveryMessage = '';
   audio.setPhase(state.phase);
   if (prior && prior.phase !== state.phase) {
     if (state.phase === 'results') audio.play(host ? 'reveal' : state.me.result?.correct ? 'correct' : 'wrong');
@@ -131,11 +140,33 @@ function applyState(next) {
 }
 
 function updateConnection() {
-  const message = !connected ? t('qm.disconnected') : state && !state.hostConnected ? t('qm.hostOffline') : '';
-  $('connectionStatus').hidden = !message;
-  $('connectionStatus').textContent = message;
+  const message = recoveryMessage || (!connected ? t(state || saved?.code ? 'qm.disconnected' : 'qm.loading') : state && !state.hostConnected ? t('qm.hostOffline') : '');
+  $('connectionStatus').hidden = stopped || !message;
+  $('connectionMessage').textContent = message;
   audio.pause(!connected || (state && !state.hostConnected));
   updateClock();
+}
+
+function reconnectRoom() {
+  if (stopped) return;
+  connected = false;
+  recoveryMessage = '';
+  updateConnection();
+  socket.disconnect().connect();
+}
+
+function syncRoom() {
+  if (stopped || document.hidden || (!state && !saved?.code)) return;
+  if (!socket.connected) { if (connected || !socket.active) reconnectRoom(); return; }
+  if (!connected || !state) return;
+  if (syncing) return syncing;
+  const connection = socket.id;
+  syncing = emit('quiz:sync', {}, 2400).then(result => {
+    if (socket.id === connection && !stopped) applyState(result.state);
+  }).catch(() => {
+    if (socket.id === connection) reconnectRoom();
+  }).finally(() => { syncing = null; });
+  return syncing;
 }
 
 function roundMeta() {
@@ -147,6 +178,11 @@ function updateClock() {
   const now = Date.now() + clockOffset;
   const preparing = state.phase === 'question' && now < state.opensAt;
   const remaining = Math.max(0, Math.ceil((state.closesAt - now) / 1000));
+  if (connected && state.phase === 'question' && now > state.closesAt + 1500
+    && checkedRound !== state.roundId && !document.hidden) {
+    checkedRound = state.roundId;
+    void syncRoom();
+  }
   const clock = $('questionClock');
   presentation.questionIntro({
     key: preparing ? `${state.code}:${state.roundId}` : null,
@@ -302,9 +338,16 @@ async function answer(choice) {
   if (pending || !connected || !state?.hostConnected || state.phase !== 'question' || state.me.choice != null) return;
   pending = true; updateClock();
   const roundId = state.roundId;
-  try { await emit('player:answer', { roundId, choice }); audio.play('submit'); }
-  catch (e) { error(e.message); }
-  finally { pending = false; updateClock(); }
+  try {
+    const result = await emit('player:answer', { roundId, choice }, 3000);
+    applyAnswerConfirmation(result.confirmation);
+    audio.play('submit');
+  } catch (e) {
+    if (e.retryable) await syncRoom();
+    if (state?.roundId === roundId && state.phase === 'question' && state.me.choice == null) error(e.message);
+  } finally {
+    if (state?.roundId === roundId) { pending = false; updateClock(); }
+  }
 }
 
 function exportScores() {
@@ -341,34 +384,54 @@ async function setupHost() {
 }
 
 async function create(settings) {
-  const result = await emit('host:create', { ...settings, hostName: identity?.name || t('qm.teacher') });
+  const result = await emit('host:create', { ...settings, hostName: identityName || t('qm.teacher') });
   save({ code: result.code, hostToken: result.hostToken });
   applyState(result.state);
 }
 
 function setupStudent() {
   controls();
-  $('main').innerHTML = `<section class="setup"><h1>${text('qm.join')}</h1><form id="joinForm"><label class="field">${text('qm.code')}<input id="codeInput" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" value="${escapeHtml(params.get('room') || saved?.code || '')}" required></label><label class="field">${text('qm.name')}<input id="nameInput" maxlength="30" autocomplete="name" value="${escapeHtml(saved?.name || identity?.name || (preview ? params.get('name') : '') || t('qm.previewStudent', { n: Math.floor(1000 + Math.random() * 9000) }))}" required></label><button id="joinBtn" class="primary" type="submit">${text('qm.join')}</button></form></section>`;
+  $('main').innerHTML = `<section class="setup"><h1>${text('qm.join')}</h1><form id="joinForm"><label class="field">${text('qm.code')}<input id="codeInput" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" value="${escapeHtml(params.get('room') || saved?.code || '')}" required></label><label class="field">${text('qm.name')}<input id="nameInput" maxlength="30" autocomplete="name" value="${escapeHtml(saved?.name || identityName || (preview ? params.get('name') : '') || t('qm.previewStudent', { n: Math.floor(1000 + Math.random() * 9000) }))}" required></label><button id="joinBtn" class="primary" type="submit">${text('qm.join')}</button></form></section>`;
+  const nameInput = $('nameInput');
+  nameInput.dataset.initial = nameInput.value;
   $('joinForm').onsubmit = async event => {
     event.preventDefault(); $('joinBtn').disabled = true;
     try { await join($('codeInput').value, $('nameInput').value); }
     catch (e) { error(e.message); if ($('joinBtn')) $('joinBtn').disabled = false; }
   };
-  if (params.get('room') && params.get('autojoin') === '1') $('joinForm').requestSubmit();
+  if (params.get('room') && params.get('autojoin') === '1') {
+    $('joinBtn').disabled = true;
+    void join(params.get('room'), (preview && params.get('name')) || identityName).catch(e => {
+      error(e.message);
+      if ($('joinBtn')) $('joinBtn').disabled = false;
+    });
+  }
 }
 
 async function join(code, name) {
+  const connection = socket.id;
   const result = await emit('player:join', { code: code.trim(), name: name.trim(), playerToken });
-  save({ code: code.trim(), name: name.trim(), playerToken });
+  if (socket.id !== connection || stopped) return;
+  connected = true;
+  save({ code: code.trim(), name: result.state.me.name, playerToken });
   applyState(result.state);
 }
 
-socket.on('quiz:state', applyState);
-socket.on('quiz:answer-confirmed', ({ roundId, choice, answered, total, serverNow }) => {
-  if (state?.phase === 'question' && state.roundId === roundId) {
+function applyAnswerConfirmation(confirmation) {
+  if (!confirmation) return;
+  const { roundId, choice, answered, total, serverNow } = confirmation;
+  if (state?.phase === 'question' && state.roundId === roundId && state.me.choice == null) {
     applyState({ ...state, answered, total, serverNow, me: { ...state.me, choice } });
   }
+}
+
+socket.on('quiz:identity', ({ name }) => {
+  identityName = name || '';
+  const input = $('nameInput');
+  if (input && identityName && !saved?.name && input.value === input.dataset.initial) input.value = identityName;
 });
+socket.on('quiz:state', applyState);
+socket.on('quiz:answer-confirmed', applyAnswerConfirmation);
 socket.on('quiz:host-status', ({ code, roundId, hostConnected, serverNow }) => {
   if (state?.code === code && state.roundId === roundId) {
     applyState({ ...state, hostConnected, serverNow });
@@ -380,7 +443,7 @@ socket.on('quiz:progress', update => {
     Object.assign(state, update); updateClock();
   }
 });
-socket.on('disconnect', () => { connected = false; updateConnection(); });
+socket.on('disconnect', () => { connected = false; renderKey = ''; updateConnection(); });
 socket.on('connect_error', e => {
   connected = false; updateConnection(); error(e.message || t('qm.failed'));
   if (!state) {
@@ -389,25 +452,40 @@ socket.on('connect_error', e => {
   }
 });
 socket.on('quiz:replaced', () => {
+  stopped = true;
   audio.setPhase(null); presentation.destroy();
   save(null); state = null; socket.disconnect();
   $('roomPin').hidden = true; controls();
   $('main').innerHTML = `<div class="waiting-state"><h1>${text('qm.replaced')}</h1><a href="${preview ? '/games/preview?role=student' : '/games'}">${text('qm.back')}</a></div>`;
 });
 socket.on('quiz:closed', () => {
+  stopped = true;
   audio.pause(true); audio.setPhase(null); presentation.destroy();
   save(null); state = null; renderKey = ''; $('roomPin').hidden = true; controls();
   $('main').innerHTML = `<div class="waiting-state"><h1>${text('qm.closed')}</h1><a href="${preview ? `/games/preview?role=${host ? 'teacher' : 'student'}` : '/games'}">${text('qm.back')}</a></div>`;
 });
 socket.on('connect', async () => {
-  connected = true; updateConnection();
+  const connection = socket.id;
+  const resuming = saved?.code && (host || !params.get('room') || params.get('room') === saved.code);
+  connected = !resuming;
+  updateConnection();
   try {
-    if (saved?.code && (host || !params.get('room') || params.get('room') === saved.code)) {
+    if (resuming) {
       try {
-        if (host) { const result = await emit('host:resume', saved); applyState(result.state); }
-        else await join(saved.code, saved.name);
+        if (host) {
+          const result = await emit('host:resume', saved);
+          if (socket.id !== connection || stopped) return;
+          connected = true;
+          applyState(result.state);
+        } else await join(saved.code, saved.name);
         return;
-      } catch { save(null); state = null; renderKey = ''; audio.setPhase(null); }
+      } catch (e) {
+        if (socket.id !== connection || stopped) return;
+        if (e.retryable) { recoveryMessage = t('qm.failed'); updateConnection(); return; }
+        save(null); state = null; renderKey = ''; audio.setPhase(null);
+        connected = true;
+        updateConnection();
+      }
     }
     if (host) {
       if (params.get('autocreate') === '1') await create({ setId: params.get('setId') || 'demo', seconds: params.get('seconds'), limit: params.get('limit'),
@@ -432,13 +510,26 @@ $('musicToggle').addEventListener('change', applyAudioSettings);
 $('effectsToggle').addEventListener('change', applyAudioSettings);
 $('volumeSlider').addEventListener('input', applyAudioSettings);
 for (const event of ['pointerdown', 'keydown']) document.addEventListener(event, () => { void audio.unlock(); }, { passive: true });
-document.addEventListener('visibilitychange', () => audio.pause(document.hidden || !connected || (state && !state.hostConnected)));
+$('reconnectQuiz').onclick = reconnectRoom;
+document.addEventListener('visibilitychange', () => {
+  audio.pause(document.hidden || !connected || (state && !state.hostConnected));
+  if (!document.hidden) void syncRoom();
+});
+window.addEventListener('online', () => { void syncRoom(); });
+window.addEventListener('pageshow', event => { if (event.persisted) void syncRoom(); });
 document.addEventListener('click', event => { if (!$('audioSettings').contains(event.target)) $('audioSettings').open = false; });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') $('audioSettings').open = false; });
-window.addEventListener('pagehide', () => { audio.destroy(); presentation.destroy(); });
+window.addEventListener('pagehide', event => {
+  if (event.persisted) {
+    audio.pause(true);
+    socket.disconnect();
+  } else {
+    audio.destroy();
+    presentation.destroy();
+  }
+});
 setInterval(updateClock, 100);
-try {
-  const response = await fetch('/api/auth/me', { credentials: 'include' });
-  if (response.ok) identity = (await response.json()).student;
-} catch {}
+$('quizBootRetry').dataset.started = 'true';
+$('quizBootRetry').hidden = true;
+updateConnection();
 socket.connect();

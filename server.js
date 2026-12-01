@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { assetStatic } = require('./shared/asset-static');
+const { recoveryDocument } = require('./shared/boot-recovery');
 const session = require('cookie-session');
 const cors = require('cors');
 const crypto = require('crypto');
@@ -330,7 +331,7 @@ const CACHE_APP    = { maxAge: 0, setHeaders: res => res.setHeader('Cache-Contro
 // One i18n runtime and one dictionary per module, shared by every page on the
 // platform so the hub's language switch reaches all of them.
 app.use('/shared', assetStatic(path.join(__dirname, 'shared'), CACHE_APP));
-app.use('/src', assetStatic(path.join(__dirname, 'src'), CACHE_APP));
+app.use(['/src', /^\/boot-recovery\/[0-9]{13}\/src(?=\/)/], assetStatic(path.join(__dirname, 'src'), CACHE_APP));
 app.use('/vendor', assetStatic(path.join(__dirname, 'node_modules', 'exceljs', 'dist'), CACHE_VENDOR));
 app.use('/vendor/jszip/3.10.1', assetStatic(path.join(__dirname, 'node_modules', 'jszip', 'dist'), CACHE_VENDOR));
 app.use('/vendor/chart.js/4.4.7', assetStatic(path.join(__dirname, 'node_modules', 'chart.js', 'dist'), CACHE_VENDOR));
@@ -428,19 +429,23 @@ app.get('/games', requireSession, (_req, res) => {
 
 // Projector-led live quiz and student controllers
 app.use('/quiz-mode/css', assetStatic(path.join(__dirname, 'quiz-app', 'public', 'css'), CACHE_APP));
-app.use('/quiz-mode/js', assetStatic(path.join(__dirname, 'quiz-app', 'public', 'js'), CACHE_APP));
+app.use(['/quiz-mode/js', /^\/boot-recovery\/[0-9]{13}\/quiz-mode\/js(?=\/)/], assetStatic(path.join(__dirname, 'quiz-app', 'public', 'js'), CACHE_APP));
+const quizDocument = fs.readFileSync(path.join(__dirname, 'quiz-app', 'public', 'index.html'), 'utf8');
+function sendQuiz(req, res) {
+  res.set('Cache-Control', 'no-store').type('html').send(recoveryDocument(quizDocument, req.query._reload));
+}
 app.use('/quiz-mode/assets', assetStatic(path.join(__dirname, 'quiz-app', 'public', 'assets'), CACHE_MEDIA));
 app.get(['/quiz-mode/preview', '/quiz-mode/host/preview'], (req, res, next) => {
   if (config.isProd || !config.isExplicitDevelopment) return next();
-  res.set('Cache-Control', 'no-store').sendFile(path.join('quiz-app', 'public', 'index.html'), { root: __dirname });
+  sendQuiz(req, res);
 });
 app.get('/quiz-mode/host', requireSession, (req, res) => {
   if (req.session.role !== 'teacher') return res.redirect('/quiz-mode');
-  res.set('Cache-Control', 'no-store').sendFile(path.join('quiz-app', 'public', 'index.html'), { root: __dirname });
+  sendQuiz(req, res);
 });
 app.get('/quiz-mode', requireSession, (req, res) => {
   if (req.session.role === 'teacher') return res.redirect('/quiz-mode/host');
-  res.set('Cache-Control', 'no-store').sendFile(path.join('quiz-app', 'public', 'index.html'), { root: __dirname });
+  sendQuiz(req, res);
 });
 
 // Tower defense module
@@ -714,7 +719,10 @@ app.use('/whiteboard', (req, res, next) => {
 });
 
 // Portal entry
-app.get('/', (req, res) => res.sendFile(path.join('index.html'), { root: __dirname }));
+const portalDocument = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+app.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-store').type('html').send(recoveryDocument(portalDocument, req.query._reload));
+});
 
 // ----------------------------------------------------------------
 // 404 + global error handler

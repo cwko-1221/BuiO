@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { chromium, devices, webkit } from 'playwright';
+import recovery from '../shared/boot-recovery.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const useWebkit = process.env.BUIO_LOADING_ENGINE === 'webkit';
@@ -20,19 +21,20 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/') { res.setHeader('Content-Type', 'text/html'); res.end(html); return; }
   if (url.pathname === hubPath) {
     res.setHeader('Content-Type', 'text/html');
-    res.end(await fs.readFile(path.join(root, 'index.html')));
+    res.end(recovery.recoveryDocument(await fs.readFile(path.join(root, 'index.html'), 'utf8'), url.searchParams.get('_reload')));
     return;
   }
   const referrer = new URL(req.headers.referer || 'http://localhost');
-  if (url.pathname === '/src/main.js' && referrer.searchParams.has('stall-module') && !referrer.searchParams.has('_reload')) {
+  if (url.pathname === '/src/views/Admin.js' && referrer.searchParams.has('stall-module')) {
     res.setHeader('Content-Type', 'text/javascript');
     res.flushHeaders();
     return;
   }
-  if (url.pathname.startsWith('/shared/') || url.pathname.startsWith('/src/') || url.pathname === '/math-app/images/logo.png') {
+  const assetPath = url.pathname.replace(/^\/boot-recovery\/[0-9]{13}(?=\/src\/)/, '');
+  if (assetPath.startsWith('/shared/') || assetPath.startsWith('/src/') || assetPath === '/math-app/images/logo.png') {
     const mimeTypes = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
-    res.setHeader('Content-Type', mimeTypes[path.extname(url.pathname)]);
-    const file = url.pathname === '/math-app/images/logo.png' ? 'math-app/public/images/logo.png' : url.pathname;
+    res.setHeader('Content-Type', mimeTypes[path.extname(assetPath)]);
+    const file = assetPath === '/math-app/images/logo.png' ? 'math-app/public/images/logo.png' : assetPath;
     res.end(await fs.readFile(path.join(root, file)));
     return;
   }
@@ -294,13 +296,14 @@ try {
   const reloadHub = recoveringHub.locator('#hub-boot-retry');
   await reloadHub.waitFor({ state: 'attached' });
   assert.equal(await reloadHub.isVisible(), false);
-  await recoveringHub.clock.runFor(10100);
+  await recoveringHub.clock.runFor(7100);
   await reloadHub.click();
   await recoveringHub.locator('.app-shell').waitFor();
   assert.equal(recoveringHub.url(), stalledHubUrl);
   assert.equal(hubSessionChecks, 3);
+  assert.ok([...counts.keys()].some(path => /^\/boot-recovery\/\d{13}\/src\/views\/Admin.js$/.test(path)));
   await recoveringContext.close();
-  pass('hub offers a fresh navigation while its startup module is still downloading');
+  pass('hub recovers with fresh URLs for the entire module graph when a dependency stalls');
 
   console.log(JSON.stringify({ passed, artifacts: output }));
 } finally {

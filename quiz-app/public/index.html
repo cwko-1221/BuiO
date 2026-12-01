@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#152b28">
   <title data-i18n="qm.title">問答模式 | BuiO</title>
-  <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/quiz-mode.js?v=20261129-start-from-1"></script>
+  <script defer src="/shared/i18n.js?v=20260910-1"></script>
+  <script defer src="/shared/i18n/quiz-mode.js?v=20261201-recovery-1"></script>
   <link rel="stylesheet" href="/quiz-mode/css/quiz.css?v=20261028-1">
   <link rel="stylesheet" href="/quiz-mode/css/showtime.css?v=20261127-student-question-1">
 </head>
@@ -16,7 +16,7 @@
     <div id="roomPin" class="room-pin" hidden><span data-i18n="qm.code">房間號碼</span><strong id="pinValue"></strong></div>
     <div class="header-actions"><span id="identity"></span><details id="audioSettings" class="audio-settings"><summary class="secondary" data-i18n="qm.audio">音訊</summary><div class="audio-options"><label><span data-i18n="qm.music">背景音樂</span><input id="musicToggle" type="checkbox"></label><label><span data-i18n="qm.effects">音效</span><input id="effectsToggle" type="checkbox"></label><label class="volume-setting"><span data-i18n="qm.volume">音量</span><input id="volumeSlider" type="range" min="0" max="100" step="5" value="45" data-i18n-attr="aria-label:qm.volume"></label></div></details><button id="fullscreenBtn" class="secondary" type="button" data-i18n="qm.fullscreen">全螢幕</button></div>
   </header>
-  <div id="connectionStatus" class="connection-status" role="status" hidden></div>
+  <div id="connectionStatus" class="connection-status" role="status" hidden><span id="connectionMessage"></span> <button id="reconnectQuiz" class="secondary" type="button" data-i18n="qm.retry">重新連接</button></div>
   <main id="main" class="main"><div class="waiting-state" data-i18n="qm.loading">正在連接課堂…</div></main>
   <footer id="controls" class="controls" hidden></footer>
   <div id="error" class="error" role="alert" hidden></div>
@@ -33,7 +33,18 @@
       <p class="intro-ready" data-i18n="qm.getReady">準備作答</p>
     </div>
   </section>
-  <script src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/quiz-mode/js/main.js?v=20261201-compact-quiz-1"></script>
+  <button id="quizBootRetry" class="secondary" type="button" data-i18n="qm.retry" hidden>重新連接</button>
+  <script>
+    const quizBootRetry = document.getElementById('quizBootRetry');
+    setTimeout(() => { if (!quizBootRetry.dataset.started) quizBootRetry.hidden = false; }, 7000);
+    quizBootRetry.onclick = () => {
+      window.stop();
+      const url = new URL(location.href);
+      url.searchParams.set('_reload', Date.now());
+      location.replace(url);
+    };
+  </script>
+  <script defer src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/quiz-mode/js/main.js?v=20261201-recovery-1"></script>
 </body>
 </html>
