@@ -309,7 +309,7 @@ export class Coast3dView {
       };
       this.setProgress(5,loadingModelsText);
       progress.addTotal(1);
-      const load=createModelFetch(this.modelAbort,coarsePointer?4:6);
+      const load=createModelFetch(this.modelAbort,coarsePointer?4:6,{compact:coarsePointer});
       const walkerTask=loadWalker(this.options.definition.id,1,load).finally(()=>progress.step());
       const trials=sources?.then(module=>module.loadTrialModels(progress,load,
         placement=>eagerResidents||!placement.wander||placement.area==='square'))??Promise.resolve([]);
@@ -369,7 +369,7 @@ export class Coast3dView {
       this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius});
       if(sources&&!eagerResidents){
         const island=this.island, walk=this.walk;
-        const fetchResidents=createModelFetch(this.residentAbort,coarsePointer?1:2,{failFast:false});
+        const fetchResidents=createModelFetch(this.residentAbort,coarsePointer?1:2,{failFast:false,compact:coarsePointer});
         this.residentLoader=async area=>{
           const module=await sources;
           const models=await module.loadTrialModels(undefined,fetchResidents,

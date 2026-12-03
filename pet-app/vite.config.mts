@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { ASSETS } from './src/coast3d/assets';
+import { compactCoastModels } from './lib/compact-coast-models.mjs';
 
 function requireMoonbayModels(): Plugin {
   return {
@@ -40,7 +41,7 @@ function precompressRapierWasm(): Plugin {
 
 export default defineConfig({
   base: '/pet/',
-  plugins: [requireMoonbayModels(), precompressRapierWasm()],
+  plugins: [requireMoonbayModels(), precompressRapierWasm(), compactCoastModels()],
   // Rapier's standard ESM build imports a WASM module. Keep it out of dependency
   // prebundling so dev mode uses one shared WebAssembly instance for its glue code.
   optimizeDeps: {

@@ -237,7 +237,17 @@ test('precompressed assets preserve bytes, cache policy, HEAD and range behavior
   fs.writeFileSync(path.join(folder, 'app.js.br'), zlib.brotliCompressSync(bytes));
   fs.writeFileSync(path.join(folder, 'app.js.gz'), zlib.gzipSync(bytes));
   fs.mkdirSync(path.join(folder, '.private')); fs.writeFileSync(path.join(folder, '.private/data.json'), 'private');
-  const app = require('express')(); app.use(assetStatic(folder, { setHeaders: res => res.set('Cache-Control', 'private, no-store') }));
+  const { countResponseBody } = require('../shared/http-duration-metrics');
+  const counted = [];
+  const app = require('express')();
+  app.use((req, res, next) => {
+    const size = countResponseBody(req, res);
+    res.on('finish', () => counted.push(size()));
+    next();
+  });
+  app.use(require('compression')());
+  app.get('/dynamic', (_req, res) => res.type('text/plain').send(bytes));
+  app.use(assetStatic(folder, { setHeaders: res => res.set('Cache-Control', 'private, no-store') }));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const get = (url, headers = {}, method = 'GET') => new Promise((resolve, reject) => {
@@ -252,9 +262,14 @@ test('precompressed assets preserve bytes, cache policy, HEAD and range behavior
     assert.match(response.headers['content-type'], /javascript/);
     const decoded = encoding === 'br' ? zlib.brotliDecompressSync(response.body) : encoding === 'gzip' ? zlib.gunzipSync(response.body) : response.body;
     assert.deepEqual(decoded, bytes);
+    assert.equal(counted.at(-1), response.body.length);
     const head = await get('/app.js', { 'Accept-Encoding': encoding }, 'HEAD');
     assert.equal(head.status, 200); assert.equal(head.body.length, 0); assert.equal(head.headers['content-length'], response.headers['content-length']);
+    assert.equal(counted.at(-1), 0);
   }
+  const dynamic = await get('/dynamic', { 'Accept-Encoding': 'gzip' });
+  assert.deepEqual(zlib.gunzipSync(dynamic.body), bytes);
+  assert.equal(counted.at(-1), dynamic.body.length);
   const range = await get('/app.js', { 'Accept-Encoding': 'br', Range: 'bytes=0-10' });
   assert.equal(range.status, 206); assert.equal(range.headers['content-encoding'], undefined); assert.deepEqual(range.body, bytes.subarray(0, 11));
   assert.equal((await get('/.private/data.json', { 'Accept-Encoding': 'br' })).status, 404);
@@ -367,19 +382,21 @@ test('HTTP duration metrics aggregate complete requests without dynamic paths', 
   assert.equal(group, 'api:buzzer');
   assert.equal(httpMetricGroup('/quiz-mode/'), 'page:quiz-mode');
   assert.equal(httpMetricGroup('/api/quiz-mode/sessions'), 'api:quiz-mode');
-  assert.equal(httpMetricGroup('/src/main.js'), null);
+  assert.equal(httpMetricGroup('/src/main.js'), 'asset:shared');
+  assert.equal(httpMetricGroup('/quiz-mode/media/dynamic-room/dynamic-round'), 'asset:quiz-images');
+  assert.equal(httpMetricGroup('/pet/assets/model-dynamicHash.glb', 'compact-v1'), 'asset:pet-glb-compact');
   assert.equal(httpMetricGroup('/api/unknown/dynamic-id'), null);
-  metrics.record(group, 5, 200);
+  metrics.record(group, 5, 200, 25);
   metrics.record(group, 5.01, 304);
   metrics.record(group, 10200, 503);
-  metrics.record(group, 0, null);
+  metrics.record(group, 0, null, 6);
   const summary = metrics.drain();
   assert.equal(summary.boundariesMs.length, 14);
   const [first, second, ...rest] = summary.groups[group].buckets;
   assert.deepEqual([first, second, rest.at(-1)], [1, 1, 1]);
   assert.deepEqual(
     { ...summary.groups[group], buckets: undefined },
-    { count: 3, serverErrors: 1, aborted: 1, buckets: undefined }
+    { count: 3, serverErrors: 1, aborted: 1, bodyBytes: 31, buckets: undefined }
   );
   assert.equal(metrics.drain(), null);
 });

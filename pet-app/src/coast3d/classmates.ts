@@ -75,7 +75,7 @@ export class CoastClassmates {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
-    this.models = new ClassmateModels(local, mobile ? 1 : 2);
+    this.models = new ClassmateModels(local, mobile ? 1 : 2, mobile);
     scene.add(this.group);
     const { signal } = this.abort;
     document.addEventListener('visibilitychange', () => this.syncConnection(), { signal });

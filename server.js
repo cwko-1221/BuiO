@@ -19,7 +19,7 @@ const serverI18n = require('./shared/server-i18n');
 const db = require('./db');                  // JSON seed-on-boot side effect (json mode only)
 const { queryWithDeadline } = require('./math-app/db/database');
 const { requests } = require('./shared/request-metrics');
-const { createHttpDurationMetrics, httpMetricGroup } = require('./shared/http-duration-metrics');
+const { createHttpDurationMetrics, httpMetricGroup, countResponseBody } = require('./shared/http-duration-metrics');
 const { createNetworkIncidents, uuid: traceIdPattern } = require('./shared/network-incidents.cjs');
 
 const app = express();
@@ -60,7 +60,8 @@ app.use((req, res, next) => {
     return writeHead.apply(this, args);
   };
 
-  const metricGroup = httpMetricGroup(req.path);
+  const metricGroup = httpMetricGroup(req.path, req.path.startsWith('/pet/assets/') ? req.query.quality : undefined);
+  const body = metricGroup && countResponseBody(req, res);
   const isNavigation = metricGroup?.startsWith('page:') || req.get('Sec-Fetch-Dest') === 'document' || req.get('Accept')?.includes('text/html');
   const isLoginRequest = req.path === '/api/auth/login';
   const safePath = req.path.startsWith('/api/room-type/') ? '/api/room-type/:roomId' : isLoginRequest
@@ -82,7 +83,7 @@ app.use((req, res, next) => {
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
     if (record) Object.assign(record, { state: 'finished', route: typeof req.route?.path === 'string' ? req.route.path : undefined,
       status: res.statusCode, durationMs: Math.round(elapsedMs), ...timings() });
-    if (metricGroup) httpMetrics.record(metricGroup, elapsedMs, res.statusCode);
+    if (metricGroup) httpMetrics.record(metricGroup, elapsedMs, res.statusCode, body());
     if (!isApiRequest && !isNavigation) return;
     const durationMs = Math.round(elapsedMs);
     const rate = Number(process.env.REQUEST_METRICS_SAMPLE_RATE ?? '0.02');
@@ -103,7 +104,7 @@ app.use((req, res, next) => {
 
   res.on('close', () => {
     if (res.writableFinished) return;
-    if (metricGroup) httpMetrics.record(metricGroup, 0, null);
+    if (metricGroup) httpMetrics.record(metricGroup, 0, null, body());
     if (!isApiRequest && !isNavigation) return;
     const durationMs = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
     if (record) Object.assign(record, { state: 'aborted', route: typeof req.route?.path === 'string' ? req.route.path : undefined, durationMs, ...timings() });
@@ -533,9 +534,17 @@ const setPetHeaders = (res, { document = false, microphone = false } = {}) => {
     res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
   }
 };
+const petAssets = path.join(petDist, 'assets');
+const petAssetOptions = {
+  maxAge: config.isProd ? '1y' : 0,
+  immutable: config.isProd,
+  setHeaders: (res) => setPetHeaders(res),
+};
+const compactPetAssets = express.Router().use(assetStatic(path.join(petAssets, 'compact-v1'), petAssetOptions));
 app.use('/pet/assets', (req, res, next) => {
   const isHashedBuildFile = /-[A-Za-z0-9_-]{8,}\.(?:js|css|webp|wasm|glb)$/i.test(req.path);
   if (!isHashedBuildFile) return res.status(404).end();
+  if (req.query.quality === 'compact-v1' && /^\/[^/]+\.glb$/i.test(req.path)) return compactPetAssets(req, res, next);
   next();
 }, (req, res, next) => {
   const fileName = path.basename(req.path);
@@ -564,11 +573,7 @@ app.use('/pet/assets', (req, res, next) => {
     else res.destroy(error);
   });
   stream.pipe(res);
-}, assetStatic(path.join(petDist, 'assets'), {
-  maxAge: config.isProd ? '1y' : 0,
-  immutable: config.isProd,
-  setHeaders: (res) => setPetHeaders(res),
-}));
+}, assetStatic(petAssets, petAssetOptions));
 app.get('/pet/preview', async (req, res, next) => {
   if (config.isProd) return next();
   if (!req.session?.studentId) {

@@ -17,10 +17,10 @@ export class ClassmateModels {
   private readonly retryAfter = new Map<string, number>();
   private readonly localId: string;
 
-  constructor(local: Source, private readonly concurrency: number) {
+  constructor(local: Source, private readonly concurrency: number, compact: boolean) {
     this.localId = local.id;
     this.templates.set(local.id, { ...local, owned: false, materials: new Map() });
-    this.load = createModelFetch(this.controller, concurrency, { failFast: false });
+    this.load = createModelFetch(this.controller, concurrency, { failFast: false, compact });
   }
 
   get(id: string) {
