@@ -256,9 +256,14 @@ app.get('/api/classroom/sessions', requireAuth, async (req, res, next) => {
     res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, partial: results.some(result => result.status === 'rejected') });
   } catch (error) { next(error); }
 });
-require('./game-app/server/socket')(io, app);   // namespace /game
-require('./tower-defense-app/server/socket')(io, app); // namespace /tower-defense
-require('./quiz-app/server/socket')(io, app, incidents); // namespace /quiz, big-screen live quiz
+const climb = require('./game-app/server/socket')(io, app); // namespace /game
+const towerDefense = require('./tower-defense-app/server/socket')(io, app); // namespace /tower-defense
+const liveQuiz = require('./quiz-app/server/socket')(io, app, incidents); // namespace /quiz
+require('./game-hub-app/routes/hub').registerRooms(app, {
+  climb: climb.listSessions,
+  'tower-defense': towerDefense.listSessions,
+  quiz: liveQuiz.listSessions,
+});
 require('./pet-app/server/duel')(io); // student presence, invitations and authoritative duels
 require('./pet-app/server/park')(io); // shared outdoor park and verified NPC interactions
 require('./pet-app/server/coast')(io); // same-class presence for the 3D coast
@@ -450,13 +455,20 @@ app.get('/game/host/preview', (req, res, next) => {
 
 // Unified quiz-game lobby
 app.use('/games/css', assetStatic(path.join(__dirname, 'game-hub-app', 'public', 'css'), CACHE_APP));
-app.use('/games/js', assetStatic(path.join(__dirname, 'game-hub-app', 'public', 'js'), CACHE_APP));
+app.use(['/games/js', /^\/boot-recovery\/[0-9]{13}\/games\/js(?=\/)/], assetStatic(path.join(__dirname, 'game-hub-app', 'public', 'js'), CACHE_APP));
+const gamesDocument = fs.readFileSync(path.join(__dirname, 'game-hub-app', 'public', 'index.html'), 'utf8');
+function sendGames(req, res, role) {
+  const html = role
+    ? gamesDocument.replace('<main class="hub-app"', '<main class="hub-app" data-auth-role="' + role + '"')
+    : gamesDocument;
+  res.set('Cache-Control', 'private, no-store').type('html').send(recoveryDocument(html, req.query._reload));
+}
 app.get('/games/preview', (req, res, next) => {
   if (config.isProd) return next();
-  res.sendFile(path.join('game-hub-app', 'public', 'index.html'), { root: __dirname });
+  sendGames(req, res);
 });
-app.get('/games', requireSession, (_req, res) => {
-  res.sendFile(path.join('game-hub-app', 'public', 'index.html'), { root: __dirname });
+app.get('/games', requireSession, (req, res) => {
+  sendGames(req, res, req.session.role === 'teacher' ? 'teacher' : 'student');
 });
 
 // Projector-led live quiz and student controllers

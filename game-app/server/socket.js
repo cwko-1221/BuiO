@@ -169,8 +169,7 @@ module.exports = function (io, app) {
     return res.json({ success: true, pet });
   });
 
-  // Active game sessions (for portal / debugging)
-  app.get('/api/game/sessions', (req, res) => {
+  function listSessions() {
     const sessions = [];
     for (const room of rooms.values()) {
       sessions.push({
@@ -182,7 +181,12 @@ module.exports = function (io, app) {
         settings: room.settings,
       });
     }
-    res.json({ success: true, sessions });
+    return sessions;
+  }
+
+  // Active game sessions (for portal / debugging)
+  app.get('/api/game/sessions', (_req, res) => {
+    res.json({ success: true, sessions: listSessions() });
   });
 
   nsp.on('connection', (socket) => {
@@ -532,4 +536,6 @@ module.exports = function (io, app) {
       }
     });
   });
+
+  return { listSessions };
 };

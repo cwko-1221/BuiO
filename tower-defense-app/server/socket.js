@@ -303,6 +303,8 @@ module.exports = function registerTowerDefenseClassrooms(io, app) {
       emitRoster(room);
     });
   });
+
+  return { listSessions: publicSessions };
 };
 
 module.exports.loadQuestionSet = loadQuestionSet;

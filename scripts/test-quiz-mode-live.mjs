@@ -29,8 +29,10 @@ const app = express();
 const reported = [], handled = new Map();
 app.post('/api/diagnostics/network', express.json(), (req, res) => { reported.push(...req.body.events); res.sendStatus(204); });
 function fixtureSession(req, _res, next) {
-  const role = req.headers['x-quiz-test-role'];
-  const studentId = req.headers['x-quiz-test-user'] || role;
+  const cookie = /(?:^|;\s*)buio-quiz-fixture=([^;]+)/.exec(req.headers.cookie || '');
+  const [cookieRole, cookieUser] = (cookie?.[1] || '').split(':');
+  const role = req.headers['x-quiz-test-role'] || cookieRole;
+  const studentId = req.headers['x-quiz-test-user'] || cookieUser || role;
   req.session = role ? { studentId, studentName: names[studentId] || studentId, role } : {};
   next();
 }
@@ -39,7 +41,8 @@ const names = { s1: '心怡', s2: '梓朗', s3: '芷晴' };
 app.get('/api/auth/me', (req, res) => req.session.studentId
   ? res.json({ student: { studentId: req.session.studentId, name: names[req.session.studentId] || req.session.studentId, role: req.session.role } })
   : res.status(401).json({ success: false }));
-app.use('/api/games', require('../game-hub-app/routes/hub'));
+const hub = require('../game-hub-app/routes/hub');
+app.use('/api/games', hub);
 app.get(['/api/game/sessions', '/api/tower-defense/sessions'], (_req, res) => res.json({ sessions: [] }));
 app.use('/shared', express.static(resolve('shared')));
 app.use('/games/js', express.static(resolve('game-hub-app/public/js')));
@@ -63,10 +66,20 @@ require.cache[petPath] = { id: petPath, filename: petPath, loaded: true, exports
   return { count: 1, amount: 8 };
 } } };
 io.engine.use(fixtureSession);
-require('../quiz-app/server/socket')(io, app, { remember: (id, record) => handled.set(id, record) });
+const { listSessions } = require('../quiz-app/server/socket')(io, app, { remember: (id, record) => handled.set(id, record) });
+hub.registerRooms(app, { climb: () => [], 'tower-defense': () => [], quiz: listSessions });
 const quiz = io.of('/quiz');
+const namespaceAttempts = [];
+quiz.use((socket, next) => {
+  if (socket.request.session.studentId !== 'namespace-stall') return next();
+  const transport = socket.conn.transport.name;
+  namespaceAttempts.push(transport);
+  if (transport === 'polling') next();
+});
 const suppressConfirm = new Set();
 const suppressAck = new Set();
+const suppressJoinAck = new Map();
+const joinAttempts = [];
 const dropped = { confirmations: 0, acknowledgements: 0 };
 const broadcast = quiz.adapter.broadcast.bind(quiz.adapter);
 quiz.adapter.broadcast = (packet, options) => {
@@ -78,7 +91,17 @@ quiz.adapter.broadcast = (packet, options) => {
   return broadcast(packet, options);
 };
 quiz.on('connection', socket => socket.use((packet, next) => {
-  if (packet[0] === 'player:answer' && suppressAck.delete(socket.request.session.studentId)) {
+  const user = socket.request.session.studentId;
+  if (packet[0] === 'player:join') {
+    joinAttempts.push({ user, socketId: socket.id, transport: socket.conn.transport.name });
+    const excluded = suppressJoinAck.get(user);
+    if (excluded) {
+      suppressJoinAck.delete(user);
+      packet[2] = () => {};
+      excluded();
+    }
+  }
+  if (packet[0] === 'player:answer' && suppressAck.delete(user)) {
     packet[2] = () => {};
     dropped.acknowledgements++;
   }
@@ -94,6 +117,7 @@ const contexts = [];
 const pageFor = async (role, user, viewport = { width: 1440, height: 900 }, mobile = false) => {
   const context = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile,
     extraHTTPHeaders: role ? { 'x-quiz-test-role': role, 'x-quiz-test-user': user } : {} });
+  if (role) await context.addCookies([{ name: 'buio-quiz-fixture', value: role + ':' + user, url: base, httpOnly: true }]);
   contexts.push(context);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(user + ': ' + e.message));
@@ -127,6 +151,13 @@ for (const page of students) page.on('websocket', ws => ws.on('framereceived', (
 const numberIn = value => Number(value.replace(/[^0-9]/g, ''));
 const settledScores = () => teacher.waitForFunction(() => [...document.querySelectorAll('.score-value')]
   .every(cell => Number(cell.textContent.replace(/,/g, '')) === Number(cell.dataset.score)));
+const foreground = page => page.evaluate(() => {
+  dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+});
+function loseNextJoinReply(user) {
+  return new Promise(resolve => suppressJoinAck.set(user, resolve));
+}
 const audioLevel = () => teacher.evaluate(async () => {
   const context = window.__quizTestContexts[0];
   if (!context || context.state !== 'running') return { state: context?.state || 'missing', rms: 0 };
@@ -170,11 +201,41 @@ try {
     await student.waitForSelector('.waiting-state h1');
   }
   await students[2].route('**/api/auth/me', () => {});
+  const directJoin = loseNextJoinReply('s3');
   await students[2].goto(base + '/quiz-mode/preview?room=' + code + '&autojoin=1');
-  await students[2].waitForSelector('.waiting-state h1', { timeout: 4000 });
+  await directJoin;
+  await students[2].waitForSelector('.waiting-state h1', { timeout: 8000 });
   assert.match(await students[2].locator('#identity').textContent(), /芷晴/);
+  assert.deepEqual(joinAttempts.filter(attempt => attempt.user === 's3').map(attempt => attempt.transport),
+    ['websocket', 'polling'], 'the direct room retries a lost join reply on a fresh transport');
   await students[2].unroute('**/api/auth/me');
   await teacher.waitForFunction(() => document.querySelectorAll('#roster li').length === 3);
+
+  const lobbyIdentity = student => student.evaluate(() => sessionStorage.getItem('buio:quiz:player'));
+  const originalIdentity = await lobbyIdentity(students[0]);
+  const automaticJoin = loseNextJoinReply('s1');
+  await foreground(students[0]);
+  await automaticJoin;
+  await students[0].waitForSelector('#connectionStatus:not([hidden])');
+  await students[0].waitForSelector('#connectionStatus', { state: 'hidden', timeout: 8000 });
+  const automaticAttempts = joinAttempts.filter(attempt => attempt.user === 's1');
+  assert.equal(new Set(automaticAttempts.map(attempt => attempt.socketId)).size, 3);
+  assert.equal(await lobbyIdentity(students[0]), originalIdentity, 'automatic reconnect preserves the same student and room');
+
+  const manualJoin = loseNextJoinReply('s2');
+  await foreground(students[1]);
+  await manualJoin;
+  await students[1].locator('#reconnectQuiz').click();
+  await students[1].waitForSelector('#connectionStatus', { state: 'hidden', timeout: 3000 });
+  const manualAttempts = joinAttempts.filter(attempt => attempt.user === 's2');
+  assert.equal(new Set(manualAttempts.map(attempt => attempt.socketId)).size, 3, 'manual retry replaces the stalled connection immediately');
+  assert.equal(await students[1].locator('#pinValue').textContent(), code);
+  assert.equal(await teacher.locator('#roster li').count(), 3, 'room recovery does not create duplicate participants');
+  // The transport resumes with its preferred WebSocket on the next foreground cycle.
+  await foreground(students[0]);
+  await students[0].waitForSelector('#connectionStatus', { state: 'hidden', timeout: 3000 });
+  assert.equal(joinAttempts.filter(attempt => attempt.user === 's1').at(-1).transport, 'websocket');
+
   assert.match(await teacher.locator('.lobby-facts').textContent(), /17/);
   await teacher.waitForFunction(() => document.querySelector('.lobby-trophy')?.naturalWidth > 100);
   await teacher.waitForTimeout(750);
@@ -267,10 +328,7 @@ try {
   await students[0].waitForSelector('[data-answer="1"][aria-pressed="true"]:disabled', { timeout: 1500 });
   assert.equal(dropped.confirmations, 1, 'the reply alone confirms an accepted answer');
   await teacher.waitForFunction(() => document.getElementById('answerCount')?.textContent.includes('1 / 3'));
-  await students[0].evaluate(() => {
-    dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-  });
+  await foreground(students[0]);
   await students[0].waitForSelector('#connectionStatus', { state: 'hidden' });
   await students[0].waitForSelector('[data-answer="1"][aria-pressed="true"]:disabled');
   assert.equal(await students[0].locator('#questionIntro').isVisible(), false, 'reconnecting during answers does not replay the intro');
@@ -404,6 +462,12 @@ try {
   await recovering.locator('#joinForm').waitFor({ timeout: 6000 });
   assert.match(recovering.url(), /_reload=\d{13}/);
 
+  const namespaceStall = await pageFor('student', 'namespace-stall');
+  await namespaceStall.goto(base + '/quiz-mode/preview');
+  await namespaceStall.locator('#joinForm').waitFor({ timeout: 10000 });
+  assert.deepEqual(namespaceAttempts, ['websocket', 'polling'],
+    'a live transport without a namespace reply is abandoned before retrying');
+
   const attacker = await pageFor('student', 'attacker');
   await attacker.goto(`${base}/fixture`);
   const denied = await attacker.evaluate(() => new Promise(resolve => {
@@ -536,7 +600,9 @@ try {
   await teacher.waitForSelector('#closeBtn'); await teacher.locator('#closeBtn').click();
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ code, checks: ['hub integration', 'projected image and choices', 'three student screens', 'touch answers',
-    'real-time counts', 'teacher and student reconnects', 'all-answered reveal', 'bar voter details', 'speed points', 'timeout and non-answers',
+    'real-time counts', 'teacher and student reconnects', 'direct entry and automatic/manual recovery after a lost join acknowledgement',
+    'namespace handshake timeout and polling fallback',
+    'all-answered reveal', 'bar voter details', 'speed points', 'timeout and non-answers',
     'all-player scoreboards', 'final rankings', 'CSV export', 'student/anonymous authorization',
     'real audio output', 'volume and music controls', 'audio preference persistence', 'question/image review',
     'preserved voter selection', 'bar and podium transitions', 'animated scores', 'reduced motion',

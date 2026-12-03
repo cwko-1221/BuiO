@@ -1,6 +1,4 @@
 import { normalizeQuestionImage as compressQuestionImage, readQuestionWorkbook } from './question-import.js?v=20261028-1';
-// The shared language runtime loads blocking in <head>, so it is already
-// resolved by the time this module runs.
 const { t, lang: uiLang } = window.BuiI18n;
 
 // ExcelJS is ~926KB and only teachers importing or exporting a spreadsheet ever need it, yet
@@ -33,9 +31,11 @@ function loadExcelJs() {
 }
 const $=id=>document.getElementById(id);
 const preview=location.pathname.endsWith('/preview');
-const previewRole=new URLSearchParams(location.search).get('role');
+const initialRole=preview
+  ? (new URLSearchParams(location.search).get('role')==='teacher'?'teacher':'student')
+  : document.querySelector('.hub-app').dataset.authRole;
 const previewHeaders=preview?{'x-buio-preview':'1'}:{};
-let role=previewRole==='teacher'?'teacher':previewRole==='student'?'student':null;
+let role=initialRole==='teacher'?'teacher':initialRole==='student'?'student':null;
 let selectedSet=null,selectedGame=null,rooms=[],filter='all';
 let questionSets=[],editingSetId=null,questionSequence=0;
 let importSequence=0;
@@ -52,8 +52,11 @@ function teacherLabel(name){
 
 async function resolveRole(){
   if(role)return role;
-  try{const response=await fetch('/api/auth/me',{credentials:'include'});if(!response.ok)throw new Error();role=(await response.json())?.student?.role||'student';}
-  catch{role='student';}
+  const response=await window.BuiLoading.fetch('/api/auth/me',{credentials:'include'},{timeoutMs:8000,retries:0});
+  if(!response.ok)throw Object.assign(new Error('Could not verify sign-in'),{status:response.status});
+  const student=(await response.json()).student;
+  if(!student)throw new Error('Missing signed-in account');
+  role=student.role==='teacher'?'teacher':'student';
   return role;
 }
 
@@ -386,71 +389,109 @@ $('createGameBtn').addEventListener('click',()=>{
   }else location.href=preview?`/tower-defense/teacher/preview?${params}`:`/tower-defense/teacher?${params}`;
 });
 
-const roomEndpoints = [
-  ['climb', '/api/game/sessions'],
-  ['tower-defense', '/api/tower-defense/sessions'],
-  ['quiz', '/api/quiz-mode/sessions'],
-];
+const roomGames = ['climb', 'tower-defense', 'quiz'];
 const roomsByGame = new Map();
-let roomSignature, roomsTimer, roomsRequest, roomFailures = 0;
+const checkedGames = new Set();
+const roomMessages = {
+  checking: 'gh.roomsRetrying',
+  failed: 'gh.roomsFailed',
+  offline: 'gh.roomsOffline',
+  signIn: 'gh.roomsSignIn',
+};
+let roomSignature, roomsTimer, roomsRequest, roomFailures = 0, roomStatus = 'initial';
 
 function stopRoomPolling() {
   clearTimeout(roomsTimer);
-  roomsRequest?.abort();
+  roomsRequest?.controller.abort();
   roomsRequest = null;
 }
 
-async function loadRooms() {
-  if (document.hidden || !navigator.onLine || roomsRequest) return;
-  clearTimeout(roomsTimer);
-  const request = new AbortController();
-  roomsRequest = request;
-  const results = await Promise.allSettled(roomEndpoints.map(async ([game, url]) => {
-    const response = await window.BuiLoading.fetch(url, {
-      credentials: 'include', cache: 'no-store', headers: previewHeaders, signal: request.signal,
-    }, { retries: 0, timeoutMs: 8000, showStatus: false });
-    if (!response.ok) throw Object.assign(new Error(`Room discovery returned HTTP ${response.status}`), { status: response.status });
-    const data = await response.json();
-    if (!Array.isArray(data.sessions)) throw new Error('Room discovery did not return a room list');
-    return data.sessions.map(({ code, hostName, setTitle, players, phase }) => ({ game, code, hostName, setTitle, players, phase }));
-  }));
-  if (roomsRequest !== request) return;
+function showRoomStatus(status) {
+  roomStatus = status;
+  const message = roomMessages[status];
+  $('roomRefreshStatus').hidden = !message;
+  $('roomRefreshMessage').textContent = message ? t(message) : '';
+  const retry = $('retryRoomsBtn');
+  retry.disabled = status === 'checking';
+  retry.textContent = t(status === 'signIn' ? 'gh.roomsReturnToSignIn' : 'gh.retryRooms');
+  renderRooms();
+}
 
-  roomsRequest = null;
-  results.forEach((result, index) => {
-    const [game] = roomEndpoints[index];
-    if (result.status === 'fulfilled') roomsByGame.set(game, result.value);
-    else if (result.reason?.status === 401 || result.reason?.status === 403) roomsByGame.delete(game);
-  });
-  const nextRooms = roomEndpoints.flatMap(([game]) => roomsByGame.get(game) || []);
-  const nextSignature = JSON.stringify(nextRooms);
-  if (nextSignature !== roomSignature) {
-    rooms = nextRooms;
-    roomSignature = nextSignature;
-    renderRooms();
+async function loadRooms({ manual = false } = {}) {
+  if (document.hidden || roomStatus === 'signIn' || (roomsRequest && (!manual || roomsRequest.manual))) return;
+  if (!navigator.onLine && !manual) {
+    checkedGames.clear();
+    showRoomStatus('offline');
+    return;
   }
-  const failed = results.some(result => result.status === 'rejected');
-  $('roomRefreshStatus').hidden = !failed;
+
+  // Give an explicit retry a fresh request even if an automatic poll is stuck.
+  // Only the current request may update the rooms, status or polling timer.
+  stopRoomPolling();
+  const request = { controller: new AbortController(), manual };
+  roomsRequest = request;
+  if (manual) showRoomStatus('checking');
+
+  let status;
+  try {
+    const response = await window.BuiLoading.fetch('/api/games/rooms', {
+      credentials: 'include', cache: 'no-store', headers: previewHeaders, signal: request.controller.signal,
+    }, { retries: 0, timeoutMs: 8000, showStatus: false });
+    if (!response.ok) throw Object.assign(new Error('Room discovery failed'), { status: response.status });
+    if (!response.headers.get('Content-Type')?.includes('json')) throw new Error('Expected JSON room data');
+    const data = await response.json();
+    if (!data.success || !data.sessions) throw new Error('No room data received');
+    if (roomsRequest !== request) return;
+
+    checkedGames.clear();
+    for (const game of roomGames) {
+      const sessions = data.sessions[game];
+      if (!Array.isArray(sessions)) continue;
+      checkedGames.add(game);
+      roomsByGame.set(game, sessions.map(room => ({ ...room, game })));
+    }
+    status = checkedGames.size === roomGames.length ? 'ready' : 'failed';
+  } catch (error) {
+    if (roomsRequest !== request) return;
+    checkedGames.clear();
+    if (error.status === 401 || error.status === 403) {
+      roomsByGame.clear();
+      status = 'signIn';
+    } else {
+      status = navigator.onLine ? 'failed' : 'offline';
+    }
+  }
+  roomsRequest = null;
+  rooms = roomGames.flatMap(game => roomsByGame.get(game) || []);
+  showRoomStatus(status);
+  if (status === 'signIn' || !navigator.onLine) return;
+
+  const failed = status !== 'ready';
   roomFailures = failed ? Math.min(roomFailures + 1, 2) : 0;
-  const delay = 3000 * 2 ** roomFailures;
-  roomsTimer = setTimeout(loadRooms, delay + (failed ? Math.random() * 400 : 0));
+  const delay = 3000 * 2 ** roomFailures + Math.random() * 400;
+  roomsTimer = setTimeout(loadRooms, delay);
 }
 
 function startRoomPolling() {
   const refresh = () => { roomFailures = 0; void loadRooms(); };
-  $('retryRoomsBtn').addEventListener('click', refresh);
+  $('retryRoomsBtn').addEventListener('click', () => {
+    if (roomStatus === 'signIn') { location.assign('/'); return; }
+    roomFailures = 0;
+    void loadRooms({ manual: true });
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopRoomPolling();
     else refresh();
   });
   window.addEventListener('offline', () => {
     stopRoomPolling();
-    $('roomRefreshStatus').hidden = false;
+    if (roomStatus === 'signIn') return;
+    checkedGames.clear();
+    showRoomStatus('offline');
   });
   window.addEventListener('online', refresh);
   window.addEventListener('pagehide', stopRoomPolling);
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
-  if (!navigator.onLine) $('roomRefreshStatus').hidden = false;
   refresh();
 }
 
@@ -460,7 +501,17 @@ function bindFilters(){
 
 function renderRooms(){
   const visible=filter==='all'?rooms:rooms.filter(room=>room.game===filter),list=$('unifiedRoomList');
-  if(!visible.length){list.innerHTML=`<div class="empty-state"><i></i>${escapeHtml(t('gh.noRooms'))}</div>`;return;}
+  let emptyMessage = '';
+  if (!visible.length) {
+    if (roomStatus === 'initial' || roomStatus === 'checking') emptyMessage = 'gh.searchingRooms';
+    else if (filter === 'all' && checkedGames.size === roomGames.length) emptyMessage = 'gh.noRooms';
+    else if (checkedGames.has(filter)) emptyMessage = 'gh.noRoomsForGame';
+    else emptyMessage = 'gh.roomsUnverified';
+  }
+  const signature = JSON.stringify([visible, emptyMessage]);
+  if (signature === roomSignature) return;
+  roomSignature = signature;
+  if(emptyMessage){list.innerHTML=`<div class="empty-state"><i></i>${escapeHtml(t(emptyMessage))}</div>`;return;}
   list.innerHTML=visible.map(room=>{
     const climb=room.game==='climb',quiz=room.game==='quiz';
     return `<button class="unified-room ${quiz?'quiz-mode':climb?'climb':'defence'}" data-room-code="${escapeHtml(room.code)}" data-room-game="${room.game}"><span class="room-game-mark">${quiz?'?':climb?'↑':'◇'}</span><span class="room-details"><small>${escapeHtml(t(quiz?'gh.quizName':climb?'gh.climbName':'gh.towerName'))}</small><b>${escapeHtml(teacherLabel(room.hostName))}</b><em>${escapeHtml(room.setTitle||t('gh.classBank'))} · ${escapeHtml(t('gh.playerCount',{count:room.players}))}</em></span><span class="room-state"><i></i>${escapeHtml(t(room.phase==='lobby'?'gh.phaseLobby':'gh.phaseLive'))}</span><strong>${escapeHtml(t('gh.join'))}</strong></button>`;
@@ -475,5 +526,6 @@ function joinRoom(game,code){
   else location.href=preview?`/tower-defense/preview?classroom=1&${params}`:`/tower-defense?${params}`;
 }
 
-init().catch(error=>window.BuiLoading.recover(error));
+window.BuiBoot?.ready();
+init().catch(error=>window.BuiLoading.recover(error,init,$('loadingView'),{automatic:true}));
 window.__gameHub={get role(){return role;},get rooms(){return rooms;},get selectedSet(){return selectedSet;},get selectedGame(){return selectedGame;}};

@@ -48,7 +48,6 @@
   font-size: 0.9rem;
   letter-spacing: 0.05em;
 }
-#hub-boot-retry[hidden] { display: none; }
 @keyframes boot-splash-spin {
   to { transform: rotate(360deg); }
 }

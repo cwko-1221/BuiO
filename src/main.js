@@ -1061,6 +1061,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.activeView === 'dashboard' && state.currentUser?.role === 'student'
     && Date.now() - homeworkRefreshedAt > 30000) refreshHomework();
 });
+window.BuiBoot?.ready();
 checkSession().finally(() => {
   render();
   window.BuiLoading?.ready();

@@ -7,13 +7,19 @@ const params = new URLSearchParams(location.search);
 const host = location.pathname.includes('/host');
 const preview = location.pathname.endsWith('/preview');
 const storageKey = host ? 'buio:quiz:host' : 'buio:quiz:player';
+const directRoom = !host && (params.get('room') || '').trim();
+const roomTimeout = 4500;
+const transports = ['websocket', 'polling'];
 const letters = ['A', 'B', 'C', 'D'];
 const TROPHY_ART = '/quiz-mode/assets/quiz-cup.webp?v=20261029-1';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const text = (key, values) => escapeHtml(t(key, values));
 let state = null, identityName = '', busy = false, connected = false, pending = false, selectedBar = null, renderKey = '';
 let clockOffset = 0, errorTimer = null;
-let syncing = null, recoveryMessage = '', stopped = false, checkedRound = null;
+let socket = null, syncing = null, connectTimer = null, retryTimer = null, failedAttempts = 0, transportIndex = 0;
+let setupRequest = null;
+let pendingJoin = null, autojoin = directRoom && params.get('autojoin') === '1', autocreate = params.get('autocreate') === '1';
+let recoveryMessage = '', stopped = false, checkedRound = null;
 let reviewQuestion = false, lastCountdown = null;
 const audio = new QuizAudio({ host });
 const presentation = new QuizPresentation($('main'));
@@ -21,7 +27,6 @@ let saved;
 try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
 const playerToken = saved?.playerToken || crypto.randomUUID?.()
   || Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-const socket = window.io('/quiz', { autoConnect: false, timeout: 6000, auth: { preview, compactQuiz: true } });
 
 function save(value) {
   saved = value;
@@ -36,15 +41,17 @@ function error(message) {
 }
 
 function emit(event, data = {}, timeoutMs = 8000) {
+  const connection = socket;
   const interrupted = () => Object.assign(new Error(t('qm.failed')), { retryable: true });
-  if (!socket.connected) return Promise.reject(interrupted());
+  if (!connection?.connected) return Promise.reject(interrupted());
   const started = performance.now(), id = window.BuiNetwork?.makeId();
-  return new Promise((resolve, reject) => socket.timeout(timeoutMs).emit(event, { ...data, traceId: id }, (failure, response) => {
+  return new Promise((resolve, reject) => connection.timeout(timeoutMs).emit(event, { ...data, traceId: id }, (failure, response) => {
     if (failure) {
       const operation = event === 'player:answer' ? 'answer' : event === 'quiz:sync' ? 'sync' : 'socket';
-      window.BuiNetwork?.report(operation, 'ack', socket.connected ? 'timeout' : 'network', performance.now() - started, { id });
+      window.BuiNetwork?.report(operation, 'ack', connection.connected ? 'timeout' : 'network', performance.now() - started, { id });
       return reject(interrupted());
     }
+    if (connection !== socket || stopped) return reject(interrupted());
     if (!response?.ok) return reject(new Error(response?.message || t('qm.failed')));
     resolve(response);
   }));
@@ -101,6 +108,7 @@ async function action(event) {
   $('controls').querySelectorAll('button').forEach(b => { b.disabled = true; });
   let failed = false;
   try { await emit(event); } catch (e) {
+    if (stopped) return;
     failed = true;
     if (e.retryable) await syncRoom();
     error(e.message);
@@ -145,33 +153,82 @@ function applyState(next) {
 }
 
 function updateConnection() {
-  const message = recoveryMessage || (!connected ? t(state || saved?.code ? 'qm.disconnected' : 'qm.loading') : state && !state.hostConnected ? t('qm.hostOffline') : '');
+  const message = recoveryMessage || (!connected ? t(state || saved?.code || pendingJoin ? 'qm.disconnected' : 'qm.loading') : state && !state.hostConnected ? t('qm.hostOffline') : '');
   $('connectionStatus').hidden = stopped || !message;
   $('connectionMessage').textContent = message;
-  audio.pause(!connected || (state && !state.hostConnected));
+  audio.pause(document.hidden || !connected || (state && !state.hostConnected));
   updateClock();
+}
+
+function closeConnection() {
+  clearTimeout(connectTimer);
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  setupRequest?.abort();
+  setupRequest = null;
+  const previous = socket;
+  socket = null;
+  syncing = null;
+  connected = false;
+  renderKey = '';
+  previous?.disconnect();
+}
+
+function markConnected() {
+  connected = true;
+  failedAttempts = 0;
+  transportIndex = 0;
+  recoveryMessage = '';
+}
+
+function scheduleReconnect(message) {
+  closeConnection();
+  failedAttempts++;
+  recoveryMessage = message || (failedAttempts >= 2 || !navigator.onLine ? t('qm.failed') : '');
+  updateConnection();
+  if (message || document.hidden || !navigator.onLine) return;
+  const backoff = Math.min(9000, 350 * 2 ** Math.min(failedAttempts - 1, 5));
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (!document.hidden) reconnectRoom();
+  }, backoff + Math.random() * 350);
 }
 
 function reconnectRoom() {
   if (stopped) return;
-  connected = false;
-  recoveryMessage = '';
+  closeConnection();
+  recoveryMessage = navigator.onLine ? '' : t('qm.failed');
+  if (navigator.onLine) {
+    const transport = transports[transportIndex++ % transports.length];
+    // A new Manager abandons the old Engine.IO requests, including a stuck Safari poll.
+    const connection = window.io('/quiz', { autoConnect: false, forceNew: true, reconnection: false,
+      transports: [transport], timeout: 5500, auth: { preview, compactQuiz: true } });
+    socket = connection;
+    bindRoomSocket(connection);
+    // Engine.IO opening and the quiz namespace acknowledgement have different deadlines.
+    connectTimer = setTimeout(() => {
+      if (socket !== connection) return;
+      window.BuiNetwork?.report('connect', 'connection', 'timeout', 6500);
+      scheduleReconnect();
+    }, 6500);
+    connection.connect();
+  }
   updateConnection();
-  socket.disconnect().connect();
 }
 
 function syncRoom() {
-  if (stopped || document.hidden || (!state && !saved?.code)) return;
-  if (!socket.connected) { if (connected || !socket.active) reconnectRoom(); return; }
-  if (!connected || !state) return;
+  if (stopped || document.hidden || !navigator.onLine) return;
+  if (!socket) { reconnectRoom(); return; }
+  if (!socket.connected || !connected || !state) return;
   if (syncing) return syncing;
-  const connection = socket.id;
-  syncing = emit('quiz:sync', {}, 2400).then(result => {
-    if (socket.id === connection && !stopped) applyState(result.state);
+  const connection = socket;
+  const request = emit('quiz:sync', {}, 2400).then(result => {
+    if (socket === connection && !stopped) applyState(result.state);
   }).catch(() => {
-    if (socket.id === connection) reconnectRoom();
-  }).finally(() => { syncing = null; });
-  return syncing;
+    if (socket === connection) scheduleReconnect();
+  }).finally(() => { if (syncing === request) syncing = null; });
+  syncing = request;
+  return request;
 }
 
 function roundMeta() {
@@ -366,9 +423,27 @@ function exportScores() {
 
 async function setupHost() {
   controls();
-  const response = await fetch('/api/games/sets', { credentials: 'include', headers: preview ? { 'x-buio-preview': '1' } : {} });
-  const data = await response.json();
-  if (!response.ok || !data.success) throw new Error(data.message || t('qm.failed'));
+  const controller = new AbortController();
+  setupRequest = controller;
+  let timer;
+  let data;
+  try {
+    const load = async () => {
+      const response = await fetch('/api/games/sets', { credentials: 'include', cache: 'no-store',
+        headers: preview ? { 'x-buio-preview': '1' } : {}, signal: controller.signal });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || t('qm.failed'));
+      return result;
+    };
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(new Error(t('qm.failed'))); }, 8000);
+    });
+    data = await Promise.race([load(), deadline]);
+    if (controller.signal.aborted) return;
+  } finally {
+    clearTimeout(timer);
+    if (setupRequest === controller) setupRequest = null;
+  }
   const sets = data.sets.filter(set => set.games.includes('quiz'));
   $('main').innerHTML = `<section class="setup"><h1>${text('qm.title')}</h1><form id="setupForm"><label class="field">${text('qm.bank')}<select id="bankSelect">${sets.map(set => `<option value="${escapeHtml(set.id)}">${escapeHtml(set.title)} (${set.questionCount})</option>`).join('')}</select></label><div class="setup-row"><label class="field">${text('qm.seconds')}<select id="secondsSelect">${[5, 10, 15, 20, 30, 45, 60, 90, 120].map(n => `<option value="${n}" ${n === 20 ? 'selected' : ''}>${text('qm.secondsValue', { n })}</option>`).join('')}</select></label><label class="field">${text('qm.limit')}<select id="limitSelect"><option value="0">${text('qm.all')}</option>${[5, 10, 20].map(n => `<option value="${n}">${text('qm.questionCount', { n })}</option>`).join('')}</select></label></div><label class="field">${text('qm.startFrom')}<select id="startSelect"></select></label><button id="createBtn" class="primary" type="submit">${text('qm.create')}</button></form></section>`;
   const updateStartOptions = () => {
@@ -395,31 +470,55 @@ async function create(settings) {
 }
 
 function setupStudent() {
+  if ($('joinForm')) {
+    $('joinBtn').disabled = false;
+    return;
+  }
   controls();
   $('main').innerHTML = `<section class="setup"><h1>${text('qm.join')}</h1><form id="joinForm"><label class="field">${text('qm.code')}<input id="codeInput" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" value="${escapeHtml(params.get('room') || saved?.code || '')}" required></label><label class="field">${text('qm.name')}<input id="nameInput" maxlength="30" autocomplete="name" value="${escapeHtml(saved?.name || identityName || (preview ? params.get('name') : '') || t('qm.previewStudent', { n: Math.floor(1000 + Math.random() * 9000) }))}" required></label><button id="joinBtn" class="primary" type="submit">${text('qm.join')}</button></form></section>`;
   const nameInput = $('nameInput');
   nameInput.dataset.initial = nameInput.value;
   $('joinForm').onsubmit = async event => {
-    event.preventDefault(); $('joinBtn').disabled = true;
-    try { await join($('codeInput').value, $('nameInput').value); }
-    catch (e) { error(e.message); if ($('joinBtn')) $('joinBtn').disabled = false; }
-  };
-  if (params.get('room') && params.get('autojoin') === '1') {
+    event.preventDefault();
+    if (pendingJoin) return;
+    pendingJoin = { code: $('codeInput').value.trim(), name: $('nameInput').value.trim(), playerToken };
     $('joinBtn').disabled = true;
-    void join(params.get('room'), (preview && params.get('name')) || identityName).catch(e => {
-      error(e.message);
-      if ($('joinBtn')) $('joinBtn').disabled = false;
-    });
-  }
+    if (socket?.connected) await restoreRoom(socket, pendingJoin);
+    else reconnectRoom();
+  };
 }
 
-async function join(code, name) {
-  const connection = socket.id;
-  const result = await emit('player:join', { code: code.trim(), name: name.trim(), playerToken });
-  if (socket.id !== connection || stopped) return;
-  connected = true;
-  save({ code: code.trim(), name: result.state.me.name, playerToken });
-  applyState(result.state);
+async function restoreRoom(connection, target) {
+  connected = false;
+  updateConnection();
+  try {
+    const result = await emit(host ? 'host:resume' : 'player:join', target, roomTimeout);
+    if (socket !== connection || stopped) return;
+    if (host) autocreate = false;
+    else {
+      pendingJoin = null;
+      save({ code: target.code, name: result.state.me.name, playerToken });
+    }
+    markConnected();
+    applyState(result.state);
+  } catch (e) {
+    if (socket !== connection || stopped) return;
+    if (e.retryable) {
+      scheduleReconnect();
+      return;
+    }
+    if (target === saved) save(null);
+    pendingJoin = null;
+    state = null;
+    renderKey = '';
+    $('roomPin').hidden = true;
+    $('identity').textContent = '';
+    audio.setPhase(null);
+    markConnected();
+    updateConnection();
+    error(e.message);
+    await openSetup(connection);
+  }
 }
 
 function applyAnswerConfirmation(confirmation) {
@@ -430,76 +529,77 @@ function applyAnswerConfirmation(confirmation) {
   }
 }
 
-socket.on('quiz:identity', ({ name }) => {
-  identityName = name || '';
-  const input = $('nameInput');
-  if (input && identityName && !saved?.name && input.value === input.dataset.initial) input.value = identityName;
-});
-socket.on('quiz:state', applyState);
-socket.on('quiz:answer-confirmed', applyAnswerConfirmation);
-socket.on('quiz:host-status', ({ code, roundId, hostConnected, serverNow }) => {
-  if (state?.code === code && state.roundId === roundId) {
-    applyState({ ...state, hostConnected, serverNow });
-  }
-});
-socket.on('quiz:progress', update => {
-  if (state?.phase === 'question' && update.roundId === state.roundId) {
-    if (host && update.answered > state.answered) audio.play('answer');
-    Object.assign(state, update); updateClock();
-  }
-});
-socket.on('disconnect', () => { connected = false; renderKey = ''; updateConnection(); });
-socket.on('connect_error', e => {
-  if (e.message === 'timeout') window.BuiNetwork?.report('connect', 'connection', 'timeout', socket.io.timeout());
-  connected = false; updateConnection(); error(e.message || t('qm.failed'));
-  if (!state) {
-    $('main').innerHTML = `<div class="waiting-state"><h1>${text('qm.failed')}</h1>${button('retryBtn', 'qm.retry', 'secondary')}</div>`;
-    $('retryBtn').onclick = () => socket.connect();
-  }
-});
-socket.on('quiz:replaced', () => {
+function stopRoom(key) {
   stopped = true;
-  audio.setPhase(null); presentation.destroy();
-  save(null); state = null; socket.disconnect();
-  $('roomPin').hidden = true; controls();
-  $('main').innerHTML = `<div class="waiting-state"><h1>${text('qm.replaced')}</h1><a href="${preview ? '/games/preview?role=student' : '/games'}">${text('qm.back')}</a></div>`;
-});
-socket.on('quiz:closed', () => {
-  stopped = true;
+  closeConnection();
   audio.pause(true); audio.setPhase(null); presentation.destroy();
-  save(null); state = null; renderKey = ''; $('roomPin').hidden = true; controls();
-  $('main').innerHTML = `<div class="waiting-state"><h1>${text('qm.closed')}</h1><a href="${preview ? `/games/preview?role=${host ? 'teacher' : 'student'}` : '/games'}">${text('qm.back')}</a></div>`;
-});
-socket.on('connect', async () => {
-  const connection = socket.id;
-  const resuming = saved?.code && (host || !params.get('room') || params.get('room') === saved.code);
-  connected = !resuming;
+  pendingJoin = null; save(null); state = null;
   updateConnection();
+  $('roomPin').hidden = true; controls();
+  $('main').innerHTML = `<div class="waiting-state"><h1>${text(key)}</h1><a href="${$('backLink').href}">${text('qm.back')}</a></div>`;
+}
+
+async function openRoom(connection) {
+  const resuming = saved?.code && (!directRoom || directRoom === saved.code) ? saved : null;
+  if (autojoin && !resuming) {
+    pendingJoin = { code: directRoom, name: (preview && params.get('name')) || identityName, playerToken };
+  }
+  autojoin = false;
+  const target = pendingJoin || resuming;
+  if (target) return restoreRoom(connection, target);
+  markConnected();
+  updateConnection();
+  await openSetup(connection);
+}
+
+async function openSetup(connection) {
   try {
-    if (resuming) {
-      try {
-        if (host) {
-          const result = await emit('host:resume', saved);
-          if (socket.id !== connection || stopped) return;
-          connected = true;
-          applyState(result.state);
-        } else await join(saved.code, saved.name);
-        return;
-      } catch (e) {
-        if (socket.id !== connection || stopped) return;
-        if (e.retryable) { recoveryMessage = t('qm.failed'); updateConnection(); return; }
-        save(null); state = null; renderKey = ''; audio.setPhase(null);
-        connected = true;
-        updateConnection();
-      }
-    }
-    if (host) {
-      if (params.get('autocreate') === '1') await create({ setId: params.get('setId') || 'demo', seconds: params.get('seconds'), limit: params.get('limit'),
+    if (!host) setupStudent();
+    else if (autocreate) {
+      autocreate = false;
+      await create({ setId: params.get('setId') || 'demo', seconds: params.get('seconds'), limit: params.get('limit'),
         startFrom: params.get('startFrom'), coinRewardEnabled: params.get('coinReward') === '1', coinsPerCorrect: Number(params.get('coinsPerCorrect') || 10) });
-      else await setupHost();
-    } else setupStudent();
-  } catch (e) { error(e.message); if (host) await setupHost().catch(failure => error(failure.message)); }
-});
+    } else if (!$('setupForm')) await setupHost();
+  } catch (e) {
+    if (socket !== connection || stopped) return;
+    error(e.message);
+    recoveryMessage = t('qm.failed');
+    updateConnection();
+  }
+}
+
+function bindRoomSocket(connection) {
+  const on = (event, handler) => connection.on(event, (...args) => {
+    if (socket === connection && !stopped) handler(...args);
+  });
+  on('quiz:identity', ({ name }) => {
+    identityName = name || '';
+    const input = $('nameInput');
+    if (input && identityName && !saved?.name && input.value === input.dataset.initial) input.value = identityName;
+  });
+  on('quiz:state', next => { if (connected) applyState(next); });
+  on('quiz:answer-confirmed', confirmation => { if (connected) applyAnswerConfirmation(confirmation); });
+  on('quiz:host-status', ({ code, roundId, hostConnected, serverNow }) => {
+    if (connected && state?.code === code && state.roundId === roundId) applyState({ ...state, hostConnected, serverNow });
+  });
+  on('quiz:progress', update => {
+    if (connected && state?.phase === 'question' && update.roundId === state.roundId) {
+      if (host && update.answered > state.answered) audio.play('answer');
+      Object.assign(state, update); updateClock();
+    }
+  });
+  on('disconnect', () => scheduleReconnect());
+  on('connect_error', e => {
+    if (e.message === 'timeout') window.BuiNetwork?.report('connect', 'connection', 'timeout', connection.io.timeout());
+    scheduleReconnect(e.data?.code === 'AUTH_REQUIRED' ? e.message : '');
+  });
+  on('quiz:replaced', () => stopRoom('qm.replaced'));
+  on('quiz:closed', () => stopRoom('qm.closed'));
+  on('connect', () => {
+    clearTimeout(connectTimer);
+    void openRoom(connection);
+  });
+}
 
 $('backLink').href = preview ? `/games/preview?role=${host ? 'teacher' : 'student'}` : '/games';
 $('fullscreenBtn').onclick = async () => {
@@ -522,20 +622,20 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void syncRoom();
 });
 window.addEventListener('online', () => { void syncRoom(); });
+window.addEventListener('offline', () => { if (!stopped) scheduleReconnect(); });
 window.addEventListener('pageshow', event => { if (event.persisted) void syncRoom(); });
+window.addEventListener('focus', () => { void syncRoom(); });
 document.addEventListener('click', event => { if (!$('audioSettings').contains(event.target)) $('audioSettings').open = false; });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') $('audioSettings').open = false; });
 window.addEventListener('pagehide', event => {
   if (event.persisted) {
     audio.pause(true);
-    socket.disconnect();
+    closeConnection();
   } else {
     audio.destroy();
     presentation.destroy();
   }
 });
 setInterval(updateClock, 100);
-$('quizBootRetry').dataset.started = 'true';
-$('quizBootRetry').hidden = true;
-updateConnection();
-socket.connect();
+reconnectRoom();
+window.BuiBoot?.ready();

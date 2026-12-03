@@ -24,17 +24,21 @@ module.exports = function registerQuiz(io, app, incidents) {
 
   nsp.use((socket, next) => {
     if (session(socket)?.studentId || isPreview(socket)) return next();
-    next(new Error('請先登入平台。'));
+    next(Object.assign(new Error('請先登入平台。'), { data: { code: 'AUTH_REQUIRED' } }));
   });
+
+  function listSessions() {
+    return [...rooms.values()]
+      .filter(room => room.phase !== 'ended' && room.hostConnected)
+      .map(room => ({ code: room.code, hostName: room.hostName, phase: room.phase, setTitle: room.setTitle,
+        players: [...room.players.values()].filter(p => p.connected).length }));
+  }
 
   app.get('/api/quiz-mode/sessions', (req, res) => {
     if (!req.session?.studentId && !(!config.isProd && config.isExplicitDevelopment && req.get('x-buio-preview') === '1')) {
       return res.status(401).json({ success: false, message: '請先登入平台。' });
     }
-    res.set('Cache-Control', 'no-store').json({ success: true, sessions: [...rooms.values()]
-      .filter(room => room.phase !== 'ended' && room.hostConnected)
-      .map(room => ({ code: room.code, hostName: room.hostName, phase: room.phase, setTitle: room.setTitle,
-        players: [...room.players.values()].filter(p => p.connected).length })) });
+    res.set('Cache-Control', 'no-store').json({ success: true, sessions: listSessions() });
   });
 
   app.get('/quiz-mode/media/:code/:roundId', (req, res) => {
@@ -325,4 +329,5 @@ module.exports = function registerQuiz(io, app, incidents) {
   });
 
   io.httpServer?.once('close', () => { for (const room of rooms.values()) close(room); });
+  return { listSessions };
 };

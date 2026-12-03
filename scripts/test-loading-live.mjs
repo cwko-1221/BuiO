@@ -6,11 +6,14 @@ import { chromium, devices, webkit } from 'playwright';
 import recovery from '../shared/boot-recovery.js';
 
 const root = path.resolve(import.meta.dirname, '..');
+// The startup screenshots deliberately keep render assets in flight.
+process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY = '1';
 const useWebkit = process.env.BUIO_LOADING_ENGINE === 'webkit';
 const output = path.join(root, 'tmp', useWebkit ? 'loading-qa-webkit' : 'loading-qa');
 await fs.mkdir(output, { recursive: true });
 const counts = new Map();
 const hubPath = '/hub-login-fixture';
+const lobbyPath = '/games/preview';
 const hubStudent = { id: 'FIXTURE', name: 'Fixture Student', role: 'student', language: 'en-US' };
 const hubSubmissions = [];
 const incidents = [], attempts = new Map();
@@ -29,9 +32,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.headers['x-buio-request-id']) attempts.set(req.headers['x-buio-request-id'], url.pathname);
   if (url.pathname === '/') { res.setHeader('Content-Type', 'text/html'); res.end(html); return; }
-  if (url.pathname === hubPath) {
+  if (url.pathname === hubPath || url.pathname === lobbyPath) {
     res.setHeader('Content-Type', 'text/html');
-    res.end(recovery.recoveryDocument(await fs.readFile(path.join(root, 'index.html'), 'utf8'), url.searchParams.get('_reload')));
+    const file = url.pathname === lobbyPath ? 'game-hub-app/public/index.html' : 'index.html';
+    res.end(recovery.recoveryDocument(await fs.readFile(path.join(root, file), 'utf8'), url.searchParams.get('_reload')));
     return;
   }
   const referrer = new URL(req.headers.referer || 'http://localhost');
@@ -56,11 +60,12 @@ const server = http.createServer(async (req, res) => {
     res.flushHeaders();
     return;
   }
-  const assetPath = url.pathname.replace(/^\/boot-recovery\/[0-9]{13}(?=\/src\/)/, '');
-  if (assetPath.startsWith('/shared/') || assetPath.startsWith('/src/') || assetPath === '/math-app/images/logo.png') {
+  const assetPath = url.pathname.replace(/^\/boot-recovery\/[0-9]{13}(?=\/(?:src|games)\/)/, '');
+  if (assetPath.startsWith('/shared/') || assetPath.startsWith('/src/') || assetPath.startsWith('/games/') || assetPath === '/math-app/images/logo.png') {
     const mimeTypes = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
     res.setHeader('Content-Type', mimeTypes[path.extname(assetPath)]);
-    const file = assetPath === '/math-app/images/logo.png' ? 'math-app/public/images/logo.png' : assetPath;
+    const file = assetPath === '/math-app/images/logo.png' ? 'math-app/public/images/logo.png'
+      : assetPath.replace(/^\/games\//, '/game-hub-app/public/');
     res.end(await fs.readFile(path.join(root, file)));
     return;
   }
@@ -404,6 +409,32 @@ try {
   assert.ok([...counts.keys()].some(path => /^\/boot-recovery\/\d{13}\/src\/views\/Admin.js$/.test(path)));
   await recoveringContext.close();
   pass('hub recovers with fresh URLs for the entire module graph when a dependency stalls');
+
+  for (const [route, style, dependency, retry, ready] of [
+    [hubPath, '/src/styles.css', '/shared/i18n/hub-shell.js', '#hub-boot-retry', '.app-shell'],
+    [lobbyPath, '/games/css/game-hub.css', '/shared/i18n/game-hub.js', '#gameHubBootRetry', '#studentView.active'],
+  ]) {
+    const loading = await browser.newContext(devices['iPad (gen 7) landscape']);
+    const stalledPage = await loading.newPage();
+    await stalledPage.clock.install();
+    const criticalRequests = [style, dependency].map(pathname =>
+      stalledPage.waitForRequest(request => new URL(request.url()).pathname === pathname));
+    await stalledPage.route(url => [style, dependency].includes(url.pathname) && !url.searchParams.has('retry'), () => {});
+    await stalledPage.goto(base + route + '?role=student&lang=en', { waitUntil: 'commit' });
+    await Promise.all(criticalRequests);
+    await stalledPage.locator('#buio-boot-message').filter({ hasText: 'Loading BuiO…' }).waitFor();
+    assert.equal(await stalledPage.locator(retry).isVisible(), false);
+    await stalledPage.clock.runFor(7100);
+    await stalledPage.locator('#buio-boot').screenshot({ path: path.join(output, route === hubPath ? 'portal-stalled-styles.png' : 'lobby-stalled-styles.png') });
+    await stalledPage.locator(retry).click();
+    await stalledPage.locator(ready).waitFor();
+    await stalledPage.locator('#buio-boot').waitFor({ state: 'hidden' });
+    const restored = new URL(stalledPage.url());
+    assert.equal(restored.searchParams.get('role'), 'student');
+    assert.equal(restored.searchParams.get('lang'), 'en');
+    await loading.close();
+    pass(route + ' paints usable recovery before a held stylesheet and translation script and keeps the launch parameters on retry');
+  }
 
   console.log(JSON.stringify({ passed, artifacts: output }));
 } finally {

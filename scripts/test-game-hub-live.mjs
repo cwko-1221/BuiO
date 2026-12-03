@@ -121,6 +121,13 @@ async function joinFromHub(game,code){
 }
 
 try{
+  const unsigned=await fetch(`${base}/api/games/rooms`);
+  assert(unsigned.status===401,'room discovery should require a signed account outside explicit preview');
+  const preview=await fetch(`${base}/api/games/rooms`,{headers:{'X-BuiO-Preview':'1'}});
+  assert(preview.ok&&preview.headers.get('Cache-Control')?.includes('no-store'),'preview rooms should load without being cached');
+  const discovered=(await preview.json()).sessions;
+  assert(['climb','tower-defense','quiz'].every(game=>Array.isArray(discovered[game])),'one discovery response should contain all three games');
+
   const climb=await createRoom('climb');
   const climbStudent=await joinFromHub('climb',climb.code);
   await climbStudent.student.close();

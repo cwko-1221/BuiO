@@ -45,4 +45,27 @@ router.get('/sets', requireTeacherOrPreview, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// Each game owns its in-memory rooms. Read the same snapshots in one request
+// so a classroom polling together does not open three connections per pupil.
+router.registerRooms = (app, roomSources) => {
+  app.get('/api/games/rooms', (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!req.session?.studentId && !(config.isExplicitDevelopment && isPreview(req))) {
+      return res.status(401).json({ success: false, message: '請先登入平台。' });
+    }
+    const sessions = {};
+    for (const [game, listSessions] of Object.entries(roomSources)) {
+      try {
+        sessions[game] = listSessions().map(({ code, hostName, phase, players, setTitle }) => ({
+          code, hostName, phase, players, setTitle,
+        }));
+      } catch (error) {
+        sessions[game] = null;
+        console.error('[game-hub] Room snapshot failed', game, error);
+      }
+    }
+    return res.json({ success: true, sessions });
+  });
+};
+
 module.exports = router;
