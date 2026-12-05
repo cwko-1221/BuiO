@@ -454,13 +454,23 @@ try {
 
   const recovering = await pageFor('student', 'recovering');
   await recovering.clock.install();
-  await recovering.route(url => url.pathname === '/quiz-mode/js/QuizAudio.js', () => {});
+  await recovering.route(url => url.pathname === '/quiz-mode/js/QuizPresentation.js', () => {});
   await recovering.goto(base + '/quiz-mode/preview', { waitUntil: 'commit' });
   await recovering.locator('#quizBootRetry').waitFor({ state: 'attached' });
   await recovering.clock.runFor(7200);
   await recovering.locator('#quizBootRetry').click();
   await recovering.locator('#joinForm').waitFor({ timeout: 6000 });
   assert.match(recovering.url(), /_reload=\d{13}/);
+
+  const silent = await pageFor('student', 'silent-audio');
+  const missedAudio = silent.waitForResponse(response => response.url().includes('/GameAudio.js') && response.status() === 503);
+  await silent.route(url => url.pathname.endsWith('/GameAudio.js'), route => route.fulfill({ status: 503, body: '' }));
+  await silent.goto(base + '/quiz-mode/preview');
+  await missedAudio;
+  await silent.locator('#joinForm').waitFor({ timeout: 6000 });
+  assert.equal(await silent.locator('#buio-boot').isVisible(), false);
+  assert.equal(new URL(silent.url()).searchParams.has('_reload'), false, 'an unavailable sound engine does not interrupt first entry');
+  await silent.close();
 
   const namespaceStall = await pageFor('student', 'namespace-stall');
   await namespaceStall.goto(base + '/quiz-mode/preview');

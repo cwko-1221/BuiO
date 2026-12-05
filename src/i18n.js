@@ -539,10 +539,17 @@ export const I18N = {
   }
 };
 
+export function readSettings() {
+  try {
+    const settings = JSON.parse(localStorage.getItem('buiSettings') || '{}');
+    if (settings && typeof settings === 'object' && !Array.isArray(settings)) return settings;
+  } catch { /* A blocked or invalid local preference cannot block sign-in. */ }
+  return {};
+}
+
 export function currentLanguage() {
-  return state.currentUser?.language
-    || JSON.parse(localStorage.getItem('buiSettings') || '{}').language
-    || 'zh-HK';
+  const preferred = state.currentUser?.language || readSettings().language;
+  return typeof preferred === 'string' && Object.prototype.hasOwnProperty.call(I18N, preferred) ? preferred : (window.BuiI18n?.lang || 'zh-HK');
 }
 
 // vars fill {name} placeholders, so a sentence can keep its own word order in

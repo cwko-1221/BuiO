@@ -1,4 +1,3 @@
-import { QuizAudio } from './QuizAudio.js?v=20261028-1';
 import { QuizPresentation } from './QuizPresentation.js?v=20261115-intro-1';
 
 const { t } = window.BuiI18n;
@@ -21,12 +20,51 @@ let setupRequest = null;
 let pendingJoin = null, autojoin = directRoom && params.get('autojoin') === '1', autocreate = params.get('autocreate') === '1';
 let recoveryMessage = '', stopped = false, checkedRound = null;
 let reviewQuestion = false, lastCountdown = null;
-const audio = new QuizAudio({ host });
+const audio = createAudioControls();
 const presentation = new QuizPresentation($('main'));
 let saved;
 try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
 const playerToken = saved?.playerToken || crypto.randomUUID?.()
   || Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+
+function createAudioControls() {
+  // Joining and answering are independent of the optional music dependency.
+  const key = 'buio:quiz:audio:' + (host ? 'host' : 'student');
+  let preferences = { music: host, effects: true, volume: .45 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    if (saved) preferences = { music: saved.music === true, effects: saved.effects !== false, volume: Math.max(0, Math.min(1, Number(saved.volume) || 0)) };
+  } catch {}
+  let engine, phase = null, urgent = false, paused = false, closed = false, unlocked = false;
+  return {
+    get musicEnabled() { return preferences.music; },
+    get effectsEnabled() { return preferences.effects; },
+    get volume() { return preferences.volume; },
+    set urgent(value) { urgent = value; if (engine) engine.urgent = value; },
+    setPhase(value) { phase = value; engine?.setPhase(value); },
+    play(name) { engine?.play(name); },
+    pause(value) { paused = Boolean(value); engine?.pause(value); },
+    unlock() { unlocked = true; return engine?.unlock(); },
+    destroy() { closed = true; engine?.destroy(); },
+    setSettings(value) {
+      preferences = value;
+      if (engine) engine.setSettings(value);
+      else { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+    },
+    async load() {
+      try {
+        const { QuizAudio } = await import('./QuizAudio.js?v=20261028-1');
+        if (closed) return;
+        engine = new QuizAudio({ host });
+        Object.assign(engine, { musicEnabled: preferences.music, effectsEnabled: preferences.effects, volume: preferences.volume });
+        engine.setPhase(phase);
+        engine.urgent = urgent;
+        engine.pause(paused);
+        if (unlocked) void engine.unlock();
+      } catch { /* The classroom stays available when audio is unavailable. */ }
+    },
+  };
+}
 
 function save(value) {
   saved = value;
@@ -639,3 +677,4 @@ window.addEventListener('pagehide', event => {
 setInterval(updateClock, 100);
 reconnectRoom();
 window.BuiBoot?.ready();
+void audio.load();

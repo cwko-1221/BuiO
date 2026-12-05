@@ -18,6 +18,7 @@
   const screens = ['teacher','student','class-teacher','class-student','practice','host','preview','material-changes'];
   const mathScreens = { 'dashboard.html': 'dashboard', 'login.html': 'login', 'quiz.html': 'quiz', 'teacher-topics.html': 'topics', 'tag-picker.html': 'tags' };
   const screen = screens.includes(pagePart) ? pagePart : mathScreens[pagePart] || 'entry';
+  const browser = /Safari\//.test(navigator.userAgent) && !/(?:Chrom(?:e|ium)|Edg|CriOS|FxiOS|OPR)\//.test(navigator.userAgent) ? 'safari' : 'other';
   function makeId() {
     if (crypto.randomUUID) return crypto.randomUUID();
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -68,7 +69,7 @@
   function report(operation, phase, outcome, elapsedMs, fields = {}) {
     const id = fields.id || makeId();
     const key = [id, phase, outcome].join('.');
-    const event = { id, at: Date.now(), online: navigator.onLine, page, screen, module: page, operation,
+    const event = { id, at: Date.now(), online: navigator.onLine, browser, visibility: document.visibilityState, page, screen, module: page, operation,
       phase, outcome, elapsedMs: Math.min(86400000, Math.max(0, Math.round(elapsedMs))), ...fields };
     pending.set(key, event);
     try { localStorage.setItem(prefix + key, JSON.stringify(event)); } catch {}
@@ -79,7 +80,7 @@
   addEventListener('online', wake);
   addEventListener('pageshow', wake);
   schedule();
-  window.BuiNetwork = { report, makeId };
+  window.BuiNetwork = { report, makeId, pageReady };
 
   // Use only coarse, known operation names. Never send URLs, query strings,
   // payloads, error messages, student identifiers, credentials or answers.
@@ -139,14 +140,34 @@
     pageFields.connectMs = Math.round(navigation.connectEnd - navigation.connectStart);
     pageFields.firstByteMs = Math.round(navigation.responseStart - navigation.requestStart);
   }
-  const reportPage = () => report('document', 'page', 'slow', performance.now(), pageFields);
-  if (document.readyState !== 'complete') {
-    const deadline = setTimeout(() => { if (document.readyState !== 'complete') reportPage(); }, Math.max(0, 12000 - performance.now()));
+  let usable = false;
+  function navigationFields() {
+    return { ...pageFields, responseEndMs: navigation?.responseEnd || undefined,
+      interactiveMs: navigation?.domInteractive || undefined, loadEndMs: navigation?.loadEventEnd || undefined };
+  }
+  function pageReady() {
+    if (usable) return;
+    usable = true;
+    const now = performance.now();
+    if (now >= 4000) report('document', 'page', 'completed', now, navigationFields());
+  }
+  const reportPage = () => report('document', 'page', 'slow', performance.now(), navigationFields());
+  if (page === 'portal' && document.getElementById('buio-boot')) {
+    setTimeout(() => { if (!usable) reportPage(); }, Math.max(0, 12000 - performance.now()));
+  } else if (document.readyState !== 'complete') {
+    const deadline = setTimeout(() => { if (!usable && document.readyState !== 'complete') reportPage(); }, Math.max(0, 12000 - performance.now()));
     addEventListener('load', () => clearTimeout(deadline), { once: true });
   } else if (navigation?.loadEventEnd >= 12000) reportPage();
   addEventListener('error', event => {
     const tag = event.target;
-    if (tag?.matches?.('script[src],link[rel="stylesheet"]')) report(tag.tagName === 'SCRIPT' ? 'script' : 'style', 'asset', 'resource-error', performance.now());
+    if (!tag?.matches?.('script[src],link[rel="stylesheet"],link[rel="modulepreload"]')) return;
+    const path = new URL(tag.src || tag.href, location.href).pathname;
+    const asset = path.includes('/portal-assets/') ? 'portal'
+      : path.startsWith('/shared/') ? 'shared'
+      : path.startsWith('/socket.io/') ? 'socket-sdk'
+      : path.startsWith('/pet/assets/') ? 'pet'
+      : path.includes('/GameAudio.js') ? 'game-audio' : 'other';
+    report(tag.tagName === 'SCRIPT' || tag.rel === 'modulepreload' ? 'script' : 'style', 'asset', 'resource-error', performance.now(), { asset });
   }, true);
 })();
 
@@ -263,10 +284,11 @@
     if (url.origin !== location.origin) return nativeFetch(input, options);
     const method = String(options.method || input?.method || 'GET').toUpperCase();
     const read = method === 'GET' || method === 'HEAD';
-    const background = /^\/api\/(?:classroom\/sessions|active-(?:whiteboard|buzzer)-sessions|games\/rooms|tower-defense\/classrooms|pet\/(?:access|pvp\/status|brawl\/pvp\/status)|buzzer\/sessions)$/.test(url.pathname);
+    const background = /^\/api\/(?:classroom\/sessions|active-(?:whiteboard|buzzer)-sessions|games\/rooms|(?:game|tower-defense)\/sessions|pet\/(?:access|pvp\/status|brawl\/pvp\/status)|buzzer\/sessions)$/.test(url.pathname);
     const safeRetry = read && /^\/api\//.test(url.pathname) && !options.keepalive && !background;
     const api = /^\/api\//.test(url.pathname) && !options.keepalive;
-    const timeoutMs = policy.timeoutMs || (background ? 8000 : read ? 15000 : 60000);
+    const watchesAccess = url.pathname === '/api/pet/access' && url.searchParams.has('watch');
+    const timeoutMs = policy.timeoutMs || (background && !watchesAccess ? 8000 : read ? 15000 : 60000);
     const retries = policy.retries ?? 3;
     const signal = options.signal || input?.signal;
     // Streaming consumers must be able to own their connection lifetime.

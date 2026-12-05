@@ -95,7 +95,8 @@ export async function fetchActiveSessions(onUpdate) {
   const accountId = state.currentUser?.id;
   sessionRequest = (async () => {
     try {
-      const res = await fetch('/api/classroom/sessions', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(12000) });
+      const request = window.BuiLoading?.fetch || window.fetch.bind(window);
+      const res = await request('/api/classroom/sessions', { credentials: 'include', cache: 'no-store' }, { timeoutMs: 12000 });
       if (!res.ok) throw new Error('Session lookup failed');
       const data = await res.json();
       if (!data.success) throw new Error('Session lookup failed');

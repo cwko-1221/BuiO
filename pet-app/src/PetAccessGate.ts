@@ -10,7 +10,8 @@ export class PetAccessGate {
   private blocked = true;
   private started = false;
   private starting = false;
-  private checking = false;
+  private request?: { controller: AbortController; watching: boolean };
+  private accessVersion?: string;
   private revision = 0;
   private timer?: number;
   private abort = new AbortController();
@@ -58,7 +59,7 @@ export class PetAccessGate {
     window.addEventListener('online', () => void this.check(), { signal });
     window.addEventListener('pageshow', () => void this.check(), { signal });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearTimeout(this.timer);
+      if (document.hidden) { clearTimeout(this.timer); this.cancelRequest(); }
       else { if(!this.started||!this.verifiedOpen())this.setBlocked(true); void this.check(); }
     }, { signal });
     this.root.addEventListener('click', event => { if ((event.target as HTMLElement).closest('[data-access-check]')) void this.check(); }, { signal });
@@ -102,7 +103,7 @@ export class PetAccessGate {
     this.verifiedUntil=checkedAt+Math.max(0,Math.min(30000,Number.isFinite(boundary)?boundary:Infinity));
     this.validityTimer=window.setTimeout(()=>{
       if(this.abort.signal.aborted||this.access?.locked||this.authenticationRequired)return;
-      this.setBlocked(true);this.render('checking');void this.check();
+      this.setBlocked(true);this.render('checking');void this.check(false);
     },Math.max(0,this.verifiedUntil-performance.now()));
   }
   private async apply(access: PetAccessStatus, checkedAt=performance.now()) {
@@ -124,21 +125,36 @@ export class PetAccessGate {
       } finally { this.starting = false; }
     } else this.setBlocked(false);
   }
-  private async check() {
-    if (this.checking || this.abort.signal.aborted || document.hidden) return;
-    this.checking = true; clearTimeout(this.timer);
+  private cancelRequest() {
+    const request = this.request;
+    this.request = undefined;
+    request?.controller.abort();
+  }
+  private async check(immediate = true) {
+    if (this.abort.signal.aborted || document.hidden) return;
+    if (this.request) {
+      if (!immediate || !this.request.watching) return;
+      this.cancelRequest();
+    }
+    clearTimeout(this.timer);
+    const version = !immediate && !this.failures ? this.accessVersion : undefined;
+    const request = { controller: new AbortController(), watching: Boolean(version) };
+    this.request = request;
+    const deadline = window.setTimeout(() => request.controller.abort(new DOMException('Request timed out', 'TimeoutError')), version ? 15000 : 5000);
     const revision = this.revision,checkedAt=performance.now();
     try {
-      const { access } = await api.petAccess();
-      if(revision!==this.revision||this.abort.signal.aborted)return;
+      const { access, accessVersion, watchedMs } = await api.petAccess(request.controller.signal, version);
+      if(revision!==this.revision||this.request!==request||this.abort.signal.aborted)return;
       if(!this.validStatus(access))throw new Error('Invalid access status');
+      this.accessVersion = accessVersion;
       this.authenticationRequired=false;
-      await this.apply(access,checkedAt);
+      const waited = typeof watchedMs === 'number' && Number.isFinite(watchedMs) ? Math.max(0, watchedMs) : 0;
+      await this.apply(access, Math.min(performance.now(), checkedAt + waited));
       const status = this.root.querySelector('.pet-access-lock-status');
       if (status) status.textContent = access.locked ? this.t('已檢查：仍在鎖定中。', 'Checked: still locked.') : '';
     } catch (error) {
       // A late HTTP failure must not replace a newer socket/API decision.
-      if(revision!==this.revision||this.abort.signal.aborted)return;
+      if(revision!==this.revision||this.request!==request||this.abort.signal.aborted)return;
       this.failures++;
       if(error instanceof ApiError&&[401,403].includes(error.status)){
         this.authenticationRequired=true;this.verifiedUntil=0;clearTimeout(this.validityTimer);
@@ -148,10 +164,15 @@ export class PetAccessGate {
         if (status) status.textContent = this.t('正在重新連線，請稍候。', 'Reconnecting. Please wait.');
       } else if(!this.started||!this.verifiedOpen()){this.setBlocked(true);this.render('error');}
     } finally {
-      this.checking = false;
-      if (!this.abort.signal.aborted && !document.hidden) this.timer = window.setTimeout(() => void this.check(),
-        Math.min(30000, 2000 * 2 ** Math.min(this.failures, 4)) + Math.random() * 500);
+      clearTimeout(deadline);
+      if (this.request === request) {
+        this.request = undefined;
+        const delay = this.accessVersion && !this.failures ? 250 : Math.min(30000, 2000 * 2 ** Math.min(this.failures, 4));
+        if (!this.abort.signal.aborted && !document.hidden) {
+          this.timer = window.setTimeout(() => void this.check(false), delay + Math.random() * 500);
+        }
+      }
     }
   }
-  private dispose() { this.syncBlockingListeners(false); this.abort.abort(); clearTimeout(this.timer); clearTimeout(this.validityTimer); }
+  private dispose() { this.syncBlockingListeners(false); this.abort.abort(); this.cancelRequest(); clearTimeout(this.timer); clearTimeout(this.validityTimer); }
 }

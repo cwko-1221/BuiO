@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 const port = await new Promise(resolve => { const socket = net.createServer(); socket.listen(0, '127.0.0.1', () => { const port = socket.address().port; socket.close(() => resolve(port)); }); });
 const baseURL = `http://127.0.0.1:${port}`;
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'buio-real-shop-live-'));
-const databaseFile = path.join(directory, 'db.json'), artifacts = path.resolve('artifacts/pet-real-shop');
+const databaseFile = path.join(directory, 'db.json'), artifacts = path.resolve(process.env.PET_REAL_SHOP_OUT || 'artifacts/pet-real-shop');
 await fs.mkdir(artifacts, { recursive: true });
 await fs.writeFile(databaseFile, JSON.stringify({ users: [
   { studentid: 'S001', name: '陳小星', role: 'student', classname: '5A', classno: 1, language: 'zh-HK', passwordhash: bcrypt.hashSync('student123', 4) },
@@ -102,6 +102,17 @@ try {
   await view.locator('.real-product-card').waitFor();
   assert.match(await view.locator('.real-product-card').innerText(), /領取老師: 黃老師/);
   assert.equal(await view.locator('.real-product-image').evaluate(image => image.complete && image.naturalWidth > 0), true);
+  const imageUrl = await view.locator('.real-product-image').getAttribute('src');
+  const originalImage = await student.request.get(imageUrl);
+  assert.match(originalImage.headers()['cache-control'], /private, no-cache/);
+  const imageTag = originalImage.headers()['etag'];
+  const conditional = { headers: { 'If-None-Match': imageTag } };
+  const cachedImage = await student.request.get(imageUrl, conditional);
+  assert.equal(cachedImage.status(), 304);
+  assert.equal((await cachedImage.body()).length, 0);
+  const signedOut = await browser.newContext({ baseURL: new URL(view.url()).origin });
+  assert.equal((await signedOut.request.get(imageUrl, conditional)).status(), 401);
+  await signedOut.close();
   await view.screenshot({ path: path.join(artifacts, 'student-shop-ipad.png') });
   const walletBefore = (await (await student.request.get('/api/pet/bootstrap')).json()).wallet.balance;
   await view.locator('[data-product]').click(); await view.locator('dialog [data-confirm]').click();

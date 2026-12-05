@@ -1,5 +1,6 @@
 'use strict';
 const {randomUUID,randomBytes}=require('node:crypto');
+const {setTimeout: pause}=require('node:timers/promises');
 const repo=require('../repositories/brawl-duel.repo');
 const ranking=require('../repositories/brawl-ranking.repo');
 const accessLocks=require('../repositories/access-lock.repo');
@@ -13,8 +14,36 @@ const displayPeriod=1000/30;
 module.exports=function register(io,options={}){
   const ns=io.of('/pet-brawl'),members=new Map(),invites=new Map(),reserved=new Map(),rooms=new Map(),inviteKeys=new Map(),lastInvite=new Map();
   const now=options.now||Date.now,inviteMs=options.inviteMs||60000,prepareMs=options.prepareMs||30000,reconnectMs=options.reconnectMs||20000,countdownMs=options.countdownMs??3000;
-  const startup=Promise.all([rules,repo.recover(),ranking.distribute()]);let catalog,sim;
-  startup.then(([r])=>{[catalog,sim]=r;}).catch(e=>console.error('[pet-duel] startup failed:',e.message));
+  let catalog, sim, recovery, recoveryTimer, nextRecoveryAt = 0, recoveryDelay = 1000;
+  const lifecycle = new AbortController();
+  function ready() {
+    if (sim) return Promise.resolve();
+    if (!recovery) {
+      recovery = (async () => {
+        const wait = nextRecoveryAt - Date.now();
+        if (wait > 0) await pause(wait, undefined, { ref: false, signal: lifecycle.signal });
+        const [modules] = await Promise.all([rules, repo.recover()]);
+        [catalog, sim] = modules;
+      })().catch(error => {
+        nextRecoveryAt = Date.now() + recoveryDelay;
+        recoveryDelay = Math.min(recoveryDelay * 2, 30000);
+        recovery = undefined;
+        throw error;
+      });
+    }
+    return recovery;
+  }
+  function warmup() {
+    const attempt = ready();
+    void attempt.catch(error => {
+      if (lifecycle.signal.aborted) return;
+      console.error('[pet-duel] interrupted-match recovery failed:', error.code || error.name);
+      recoveryTimer = setTimeout(warmup, Math.max(0, nextRecoveryAt - Date.now()));
+      recoveryTimer.unref();
+    });
+    return attempt;
+  }
+  const startup = warmup();
   const all=id=>[...members.values()].filter(m=>m.profile.id===id);
   const online=id=>all(id).some(m=>m.active&&!m.locked&&now()-m.seenAt<25000);
   const available=id=>online(id)&&!all(id).some(m=>m.busy)&&![...rooms.values()].some(r=>!terminal(r.meta)&&r.meta.players.some(p=>p.id===id));
@@ -53,15 +82,46 @@ module.exports=function register(io,options={}){
   accessLocks.events.on('changed',refreshAccess);
   const accessTimer=setInterval(()=>void refreshAccess(),1000);accessTimer.unref();
   let distributing=false;
-  const rankTimer=setInterval(async()=>{if(distributing)return;distributing=true;try{if(await ranking.distribute())ns.emit('duel:ranking-changed');}catch(e){console.error('[pet-rank] daily rewards failed:',e.message);}finally{distributing=false;}},60000);rankTimer.unref();
-  ns.use(async(socket,next)=>{try{await startup;const origin=socket.request.headers.origin;if(origin&&new URL(origin).host!==socket.request.headers.host&&!config.cors.origins.includes(origin))fail('請在寵物樂園開啟對戰。',403);const session=socket.request.session;if(!session?.studentId||session.role!=='student')fail('請先以學生帳戶登入。',401);await accessLocks.assertAllowed(session.studentId);const profile=await repo.player(session.studentId);socket.data.profile=profile;socket.data.expiresAt=now()+config.session.maxAge;next();}catch(e){const error=new Error(e.message);error.data={code:e.code,access:e.access};next(error);}});
+  async function distributeRanking() {
+    if (distributing) return;
+    distributing = true;
+    try {
+      if (await ranking.distribute()) ns.emit('duel:ranking-changed');
+    } catch (error) {
+      console.error('[pet-rank] daily rewards failed:', error.code || error.name);
+    } finally {
+      distributing = false;
+    }
+  }
+  const rankTimer = setInterval(distributeRanking, 60000); rankTimer.unref();
+  void distributeRanking();
+  ns.use(async (socket, next) => {
+    try {
+      const origin = socket.request.headers.origin;
+      if (origin && new URL(origin).host !== socket.request.headers.host && !config.cors.origins.includes(origin)) {
+        fail('請在寵物樂園開啟對戰。', 403);
+      }
+      const session = socket.request.session;
+      if (!session?.studentId || session.role !== 'student') fail('請先以學生帳戶登入。', 401);
+      await accessLocks.assertAllowed(session.studentId);
+      await ready();
+      socket.data.profile = await repo.player(session.studentId, { awardRankRewards: false });
+      socket.data.expiresAt = now() + config.session.maxAge;
+      next();
+    } catch (error) {
+      const temporary = !error.status || error.status >= 500;
+      const reason = new Error(temporary ? '暫未能接駁同學對戰。' : error.message);
+      reason.data = { code: temporary ? 'DUEL_TEMPORARILY_UNAVAILABLE' : error.code, access: error.access };
+      next(reason);
+    }
+  });
   ns.on('connection',socket=>{
     const id=socket.data.profile.id;socket.join(studentRoom(id));
     const m={socket,profile:socket.data.profile,active:false,busy:false,locked:false,seenAt:now(),inputCount:0,windowAt:now()};members.set(socket.id,m);
     const handle=(event,fn)=>socket.on(event,async(body={},ack)=>{try{if(now()>socket.data.expiresAt)fail('登入已到期，請重新登入。',401);if(['duel:invite','duel:reply','duel:ready'].includes(event))await accessLocks.assertAllowed(id);const value=await fn(body);if(typeof ack==='function')ack({success:true,...value});}catch(e){if(typeof ack==='function')ack({success:false,status:e.status||500,code:e.code,access:e.access,message:e.status?e.message:'對戰暫時未能完成操作，請重試。'});}});
     handle('duel:presence',async body=>{if(typeof body.active!=='boolean'||typeof body.busy!=='boolean')fail('無效的在線狀態。',400);m.active=body.active;m.busy=body.busy;m.seenAt=now();
       if(m.active)await refreshAccess();
-      if(body.refresh===true)m.profile=await repo.player(id);
+      if(body.refresh===true)m.profile=await repo.player(id, { awardRankRewards: false });
       const pending=invites.get(reserved.get(id));if(pending?.status==='pending'&&(!online(id)||m.busy))closeInvite(pending,'cancelled','同學已離線或正在遊戲，邀請已取消。雙方均未扣款。');
       const match=[...rooms.values()].find(r=>!terminal(r.meta)&&r.meta.players.some(p=>p.id===id));let result=null;if(!match&&typeof body.matchId==='string'){const previous=await repo.read(body.matchId);if(previous&&terminal(previous)&&previous.players.some(p=>p.id===id))result={match:previous,winnerIndex:previous.winnerIndex??null,refunded:!!previous.refunded};}presence();return {peers:publicPeers(id),self:{...m.profile,fee:repo.FEE},invitation:pending?.status==='pending'?pending:null,session:match?info(match,id):null,result};});
     handle('duel:invite',async body=>{
@@ -144,6 +204,6 @@ module.exports=function register(io,options={}){
     for(const inv of invites.values()){if(inv.status==='pending'&&time>=inv.expiresAt)closeInvite(inv,'expired','邀請已逾時，雙方均未扣款。');if(inv.closedAt&&time-inv.closedAt>300000)invites.delete(inv.id);}
     for(const [key,id] of inviteKeys)if(!invites.has(id))inviteKeys.delete(key);for(const [id,at] of lastInvite)if(time-at>300000&&!all(id).length)lastInvite.delete(id);if(time-lastPresence>=1000){lastPresence=time;presence();}sweeping=false;
   },1000/60);tick.unref();
-  const close=()=>{clearInterval(tick);clearInterval(accessTimer);clearInterval(rankTimer);accessLocks.events.off('changed',refreshAccess);repo.events.off('accountRemoved',accountRemoved);};io.httpServer?.once('close',close);
+  const close=()=>{lifecycle.abort();clearTimeout(recoveryTimer);clearInterval(tick);clearInterval(accessTimer);clearInterval(rankTimer);accessLocks.events.off('changed',refreshAccess);repo.events.off('accountRemoved',accountRemoved);};io.httpServer?.once('close',close);
   return {startup,ns,rooms,invites,close};
 };

@@ -8,7 +8,7 @@ const folders = ['src', 'shared/i18n', 'report-app/js', 'report-app/css', 'buzze
   'phonics-app/public/js', 'phonics-app/public/css', 'homework-app/public/js', 'homework-app/public/css',
   'game-app/public/js', 'game-app/public/css', 'game-hub-app/public/js', 'game-hub-app/public/css',
   'quiz-app/public/js', 'quiz-app/public/css', 'tower-defense-app/public/js', 'tower-defense-app/public/css',
-  'whiteboard-app/client/dist/assets', 'science-lab-app/dist/assets', 'pet-app/dist/assets', 'pokemon-rpg-app/dist/assets'];
+  'whiteboard-app/client/dist/assets', 'science-lab-app/dist/assets', 'pet-app/dist/assets', 'pokemon-rpg-app/dist/assets', 'tmp/portal-dist/assets'];
 const petAssets = path.join(root, 'pet-app', 'dist', 'assets') + path.sep;
 let files = 0, before = 0, after = 0;
 async function writeSidecar(file, bytes, sourceMtime) {

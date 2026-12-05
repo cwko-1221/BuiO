@@ -7,7 +7,7 @@ import type { PetAccessStatus, PetAccessSettings, PetAccessUpdate } from './acce
 import { retrySettlement } from '../lib/brawl/settlement-retry.mjs';
 import type { RealProduct, RealVoucher, VoucherPage, VoucherStatusFilter } from './real-shop-types';
 
-// The shared runtime is loaded blocking in <head>, before this bundle runs.
+// The Pet entry registers its translations before the first request.
 const t = (key: string) => (window as any).BuiI18n.t(key) as string;
 
 export class ApiError extends Error {
@@ -60,7 +60,9 @@ export const api = {
   parkSettings: () => request<{ dailyCap: number }>('/api/pet/teacher/park/settings'),
   saveParkSettings: (dailyCap: number) => request<{ dailyCap: number }>('/api/pet/teacher/park/settings', { method: 'PUT', body: JSON.stringify({ dailyCap }) }),
   brawlRanking: () => request<import('./brawl/ranking-types').RankedOverview>('/api/pet/brawl/ranking'),
-  petAccess: () => quietRequest<{ access: PetAccessStatus }>('/api/pet/access'),
+  petAccess: (signal: AbortSignal, version?: string) => request<{ access: PetAccessStatus; accessVersion?: string; watchedMs?: number }>(
+    version ? '/api/pet/access?watch=' + encodeURIComponent(version) : '/api/pet/access', { signal },
+  ),
   teacherAccess: () => request<PetAccessSettings>('/api/pet/teacher/access'),
   updatePetAccess: (body: PetAccessUpdate) => request<PetAccessSettings>('/api/pet/teacher/access', { method: 'POST', body: JSON.stringify(body) }),
   cancelPetAccess: (id: string) => request<PetAccessSettings>(`/api/pet/teacher/access/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),

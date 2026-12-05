@@ -59,7 +59,7 @@ try {
   const [tc, ac, bc] = contexts, [teacher, a, b] = pages;
   let accessFault='',accessFailures=0;
   const heldAccess=[];
-  await a.route('**/api/pet/access',route=>{
+  await a.route(url=>url.pathname==='/api/pet/access',route=>{
     if(accessFault==='hold'){heldAccess.push(route);return;}
     if(accessFault){accessFailures++;return route.fulfill({status:accessFault==='auth'?401:503,json:{success:false,message:'Access fixture failure'}});}
     return route.continue();
@@ -93,7 +93,9 @@ try {
   await a.locator('[data-tab="brawl"]').click(); await a.locator('[data-brawl="mode"][data-id="practice"]').click();
   await a.locator('[data-brawl="start"]').first().click(); await a.waitForFunction(() => window.__petGame?.scene.keys.Brawl?.runtime?.state.tick > 5);
   await refreshAccess();
-  const beforeFault=await tick(a);accessFault='503';await pause(7000);
+  const beforeFault=await tick(a);accessFault='503';
+  await a.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await pause(7000);
   assert.ok(accessFailures>=2,'multiple access polls actually failed');
   assert.equal(await a.locator('.pet-access-overlay:not([hidden])').count(),0);
   assert.ok(await tick(a)>beforeFault+100,'temporary status failures do not pause a running battle');
@@ -172,6 +174,7 @@ try {
   lockedPage.on('request', r => opened.push(new URL(r.url()).pathname));
   await lockedPage.goto('/pet'); await lockScreen(lockedPage).waitFor();
   assert.ok(!opened.includes('/api/pet/bootstrap')); assert.equal(await lockedPage.locator('[data-tab="home"]').count(), 0);
+  assert.ok(opened.every(url => !/\/(?:phaser|main)-[^/]+\.js$/.test(url)), 'locked students skip the game engine and runtime downloads');
   await shot(lockedPage, '03-locked-on-entry-mobile');
   accessFault='hold';await a.evaluate(()=>window.dispatchEvent(new Event('online')));
   const heldDeadline=Date.now()+4000;while(!heldAccess.length&&Date.now()<heldDeadline)await pause(50);assert.ok(heldAccess.length);

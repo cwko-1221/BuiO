@@ -89,11 +89,14 @@ function normaliseGameSettings(raw = {}) {
   return {maxEnergy,energyPerCorrect,infiniteEnergy:raw.infiniteEnergy===true};
 }
 
+let loadingRooms = false;
 async function loadRooms() {
-  if(joining||preview)return;
+  if (joining || preview || document.hidden || loadingRooms) return;
+  loadingRooms = true;
   try {
     const res=await fetch('/api/game/sessions',{credentials:'include'});
     const rooms=(await res.json()).sessions.filter(r=>r.phase!=='ended');
+    if (joining || startMeta || document.hidden) return;
     const el=$('roomList'); el.innerHTML='';
     if(!rooms.length){el.innerHTML=`<p class="muted"><span class="pulse-dot"></span>${escapeHtml(t('g.noRooms'))}</p>`;return;}
     for(const r of rooms){
@@ -102,9 +105,13 @@ async function loadRooms() {
       row.addEventListener('click',()=>joinRoom(r.code)); el.appendChild(row);
     }
   } catch {}
+  finally { loadingRooms = false; }
 }
 
 function startRoomPolling(){loadRooms();clearInterval(roomsTimer);roomsTimer=setInterval(loadRooms,3000);}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && roomsTimer && !startMeta) void loadRooms();
+});
 
 async function joinRoom(code){
   if(joining)return; joining=true; $('joinError').textContent=''; await meReady;

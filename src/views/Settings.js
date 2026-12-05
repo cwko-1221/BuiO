@@ -1,9 +1,9 @@
-import { t } from '../i18n.js';
+import { t, readSettings } from '../i18n.js';
 import { state } from '../store.js';
 import { renderIcon } from './Login.js';
 
 export function renderSettingsPage() {
-  const settings = JSON.parse(localStorage.getItem('buiSettings') || '{}');
+  const settings = readSettings();
   return `
     <section class="section-head">
       <div>

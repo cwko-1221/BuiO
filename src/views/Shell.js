@@ -3,8 +3,6 @@ import { state } from '../store.js';
 import { renderIcon } from './Login.js';
 import { renderDashboard } from './Dashboard.js';
 import { renderModulesPage } from './Modules.js';
-import { renderSettingsPage } from './Settings.js';
-import { renderStudentManagement, renderAdminPage } from './Admin.js';
 
 export function renderTopbar() {
   const user = state.currentUser;
@@ -22,7 +20,7 @@ export function renderTopbar() {
   `;
 }
 
-export function renderShell() {
+export function renderShell(optionalView) {
   const user = state.currentUser;
   return `
     <div class="app-shell">
@@ -49,10 +47,8 @@ export function renderShell() {
       <main class="main-panel">
         ${renderTopbar()}
         ${state.activeView === 'dashboard' ? renderDashboard() : ''}
-        ${state.activeView === 'students' && state.currentUser.role === 'teacher' ? renderStudentManagement() : ''}
         ${state.activeView === 'modules' ? renderModulesPage() : ''}
-        ${state.activeView === 'settings' ? renderSettingsPage() : ''}
-        ${state.activeView === 'admin' ? renderAdminPage() : ''}
+        ${optionalView}
       </main>
     </div>
   `;

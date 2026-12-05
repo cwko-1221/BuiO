@@ -17,8 +17,9 @@ async function ensure(){await pets.ensureSchema();await ranking.ensure();if(conf
   schema??=getPool().query(`CREATE TABLE IF NOT EXISTS PetBrawlDuels (MatchID UUID PRIMARY KEY,State JSONB NOT NULL,CreatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW());
     CREATE TABLE IF NOT EXISTS PetBrawlDuelSeats (StudentID VARCHAR(20) PRIMARY KEY REFERENCES Users(StudentID) ON DELETE CASCADE,MatchID UUID NOT NULL REFERENCES PetBrawlDuels(MatchID) ON DELETE CASCADE);`).catch(e=>{schema=null;throw e;});await schema;
 }
-async function player(studentId){const user=await users.findById(studentId);if(!user||(user.role||'student')!=='student')fail('學生帳戶已無法參與對戰。',403);await pets.ensureStudent(studentId);await ensure();const c=await catalog;
-  await ranking.distribute(Date.now(),studentId);const [rank]=await ranking.profiles([studentId]);
+async function player(studentId, { awardRankRewards = true } = {}){const user=await users.findById(studentId);if(!user||(user.role||'student')!=='student')fail('學生帳戶已無法參與對戰。',403);await pets.ensureStudent(studentId);await ensure();const c=await catalog;
+  if (awardRankRewards) await ranking.distribute(Date.now(),studentId);
+  const [rank]=await ranking.profiles([studentId]);
   let balance,owned;if(config.db.mode==='postgres'){const [w,p]=await Promise.all([getPool().query('SELECT Balance AS balance FROM PetWallets WHERE StudentID=$1',[studentId]),getPool().query('SELECT PetID AS "petId",SpeciesID AS "speciesId" FROM PetInstances WHERE StudentID=$1',[studentId])]);balance=Number(w.rows[0]?.balance||0);owned=p.rows;}
   else{const d=store.load();balance=d.petWallets.find(w=>w.studentId===studentId)?.balance||0;owned=d.petInstances.filter(p=>p.studentId===studentId);}
   return {id:studentId,name:user.name||studentId,className:user.classname||'',balance,rank:ranking.publicRank(rank),pets:owned.filter(p=>c.fighterById(p.speciesId)).map(p=>({petId:p.petId,fighterId:p.speciesId}))};

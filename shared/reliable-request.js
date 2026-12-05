@@ -6,6 +6,12 @@
   const allowed = url => /^\/api\/(chinese|english)\/student\/attempts\/[\da-f-]{36}\/items\/[\da-f-]{36}$/.test(url)
     || url === '/api/chinese/upload' || url === '/api/quiz/submit' || url === '/api/homework/records';
   const nativeFetch = window.fetch.bind(window);
+  async function beforeDeadline(ms, work) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), ms);
+    try { return await work(controller.signal); }
+    finally { clearTimeout(timeout); }
+  }
   const isHomework = job => job.url === '/api/homework/records';
   const expired = job => Date.now() - job.createdAt > 86400000;
   const permanent = response => !response.ok && response.status < 500 && ![408, 429].includes(response.status);
@@ -33,9 +39,11 @@
   async function account(allowCached = false) {
     const revision = generation;
     try {
-    const response = await nativeFetch('/api/auth/me', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw Object.assign(Error('Please sign in to synchronize.'), { status: response.status });
-    const data = await response.json();
+    const data = await beforeDeadline(8000, async signal => {
+      const response = await nativeFetch('/api/auth/me', { credentials: 'include', cache: 'no-store', signal });
+      if (!response.ok) throw Object.assign(Error('Please sign in to synchronize.'), { status: response.status });
+      return response.json();
+    });
     if (!data.student?.id) throw Error('Session unavailable');
     if (revision !== generation) throw Object.assign(Error('The signed-in account changed.'), { status: 401 });
     remember(data.student.id);
@@ -133,7 +141,7 @@
   }
   async function deliver(job, revision) {
     if (revision !== generation) throw Object.assign(Error('The signed-in account changed.'), { status: 401 });
-    const send = part => nativeFetch(part.url, { method: part.method, headers: { ...part.headers, 'X-BuiO-Account': job.accountId }, body: unpack(part.body), credentials: 'include', signal: AbortSignal.timeout(20000) });
+    const send = part => beforeDeadline(20000, signal => nativeFetch(part.url, { method: part.method, headers: { ...part.headers, 'X-BuiO-Account': job.accountId }, body: unpack(part.body), credentials: 'include', signal }));
     let response = await send(job);
     if (revision !== generation) return response;
     if (response.ok && job.followUp) response = await send(job.followUp);

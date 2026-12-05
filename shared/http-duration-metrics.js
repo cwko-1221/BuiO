@@ -38,7 +38,7 @@ function httpMetricGroup(path, quality) {
 
 const assetExtension = /\.(?:js|mjs|css|json|wasm|glb|png|jpe?g|webp|avif|svg|ico|mp[34]|og[ag]|woff2?|webm|wav)$/i;
 function assetGroup(segment) {
-  if (segment === 'shared' || segment === 'src') return 'shared';
+  if (segment === 'shared' || segment === 'src' || segment === 'portal-assets') return 'shared';
   if (segment === 'vendor') return 'vendor';
   if (segment === 'math-app') return 'math';
   return apiModules.has(segment) || ['science-lab', 'pokemon-rpg', 'report-app'].includes(segment) ? segment : 'other';

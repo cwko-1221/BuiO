@@ -44,6 +44,7 @@ export type QuestMarkerKind = 'available' | 'target' | 'turnin';
 export interface NpcWanderSystem {
   agents: readonly WanderAgent[];
   addResidents(trials:readonly TrialModel[]):void;
+  refreshStaticObstacles(): void;
   findNearest(x: number, z: number, maxRange: number): { id: string; x: number; y: number; z: number; distance: number } | null;
   setTalking(id: string | null): void;
   setQuestMarkers(markers: ReadonlyMap<string, QuestMarkerKind>): void;
@@ -236,7 +237,8 @@ export function createNpcWanderSystem(
   trials: readonly TrialModel[],
   allBoxes: readonly IslandCollider[],
 ): NpcWanderSystem {
-  const staticObstacles = allBoxes.filter((b) => !b.walkable && !b.dynamic);
+  const readStaticObstacles = () => allBoxes.filter(b => !b.walkable && !b.dynamic);
+  let staticObstacles = readStaticObstacles();
   const agents: WanderAgent[] = [];
   const markerMaterials = new Map<QuestMarkerKind, T.SpriteMaterial>();
 
@@ -356,6 +358,7 @@ export function createNpcWanderSystem(
   return {
     agents,
     addResidents(models) { models.forEach(addResident); },
+    refreshStaticObstacles() { staticObstacles = readStaticObstacles(); },
     findNearest(x, z, maxRange) {
       let best: { id: string; x: number; y: number; z: number; distance: number } | null = null;
       for (let i = 0; i < agents.length; i++) {

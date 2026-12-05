@@ -55,7 +55,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(matched ? 200 : 401, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(matched ? { success: true, loginConfirmed: true, student: hubStudent } : { success: false })); return;
   }
-  if (url.pathname === '/src/views/Admin.js' && referrer.searchParams.has('stall-module')) {
+  if (url.pathname === '/src/views/Login.js' && referrer.searchParams.has('stall-module')) {
     res.setHeader('Content-Type', 'text/javascript');
     res.flushHeaders();
     return;
@@ -333,7 +333,7 @@ try {
   const sessionResponse = hub.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/me');
   await hub.goto(base + hubPath);
   await sessionResponse;
-  assert.equal(await hub.locator('.boot-splash').isVisible(), true);
+  assert.equal(await hub.locator('#buio-boot').isVisible(), true);
   await hub.clock.runFor(5200);
   const form = hub.locator('#loginForm');
   await form.waitFor();
@@ -406,7 +406,7 @@ try {
   await recoveringHub.locator('.app-shell').waitFor();
   assert.equal(recoveringHub.url(), stalledHubUrl);
   assert.equal(hubSessionChecks, 3);
-  assert.ok([...counts.keys()].some(path => /^\/boot-recovery\/\d{13}\/src\/views\/Admin.js$/.test(path)));
+  assert.ok([...counts.keys()].some(path => /^\/boot-recovery\/\d{13}\/src\/views\/Login.js$/.test(path)));
   await recoveringContext.close();
   pass('hub recovers with fresh URLs for the entire module graph when a dependency stalls');
 

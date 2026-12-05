@@ -51,11 +51,27 @@ try{
   pass('independent human controls, symmetric three-hit cat skill, invalid inputs and exact v3 save compatibility');
 
   let time=Date.now();server=http.createServer();io=new Server(server);io.engine.use((req,res,next)=>{req.session={studentId:req.headers['x-test-student'],role:req.headers['x-test-student']==='T001'?'teacher':'student'};next();});
-  duels=require('../pet-app/server/duel')(io,{now:()=>time,countdownMs:0,inviteMs:60000,prepareMs:10000,reconnectMs:2000});await duels.startup;
+  const ranking = require('../pet-app/repositories/brawl-ranking.repo');
+  const recover = repo.recover, distribute = ranking.distribute;
+  let recoveryAttempts = 0, rankingAttempts = 0;
+  repo.recover = async () => {
+    if (++recoveryAttempts === 1) throw new Error('transient restart lookup failure');
+    return recover();
+  };
+  ranking.distribute = async () => {
+    rankingAttempts++;
+    throw new Error('independent ranking failure');
+  };
+  duels=require('../pet-app/server/duel')(io,{now:()=>time,countdownMs:0,inviteMs:60000,prepareMs:10000,reconnectMs:2000});
+  await assert.rejects(duels.startup, /transient restart lookup failure/);
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;
   const connect=async id=>{const sock=client(url+'/pet-brawl',{extraHeaders:{'x-test-student':id},transports:['websocket'],reconnection:false});sockets.push(sock);sock.received={};sock.onAny((event,data)=>sock.received[event]=data);await new Promise((resolve,reject)=>{sock.once('connect',resolve);sock.once('connect_error',reject);});return sock;};
   const rejected=client(url+'/pet-brawl',{extraHeaders:{'x-test-student':'T001'},transports:['websocket'],reconnection:false});await new Promise(r=>rejected.once('connect_error',r));rejected.close();
   const [a,b,c]=await Promise.all(ids.map(connect));
+  assert.equal(recoveryAttempts, 2, 'a new ready barrier is shared by concurrent handshakes');
+  assert.equal(rankingAttempts, 1, 'rank maintenance never gates a handshake');
+  repo.recover = recover; ranking.distribute = distribute;
+  pass('transient startup database failure and rank maintenance failure do not poison future handshakes');
   const request=(sock,event,data)=>new Promise((resolve,reject)=>sock.timeout(3000).emit(event,data,(error,response)=>error?reject(error):resolve(response)));
   const ping=sock=>request(sock,'duel:presence',{active:true,busy:false,refresh:true});
   const background=sock=>request(sock,'duel:presence',{active:false,busy:false});

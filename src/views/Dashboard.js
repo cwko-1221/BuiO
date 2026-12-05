@@ -1,4 +1,4 @@
-import { t, currentLanguage } from '../i18n.js';
+import { t, currentLanguage, readSettings } from '../i18n.js';
 import { state, updateState } from '../store.js';
 import { MODULES } from '../config.js';
 import { renderIcon } from './Login.js';
@@ -40,7 +40,7 @@ function renderStudentDashboard() {
     <section class="section-head" style="margin-top:2rem">
       <div>
         <h2>${t('my_modules')}</h2>
-        <p>${t('my_modules_desc')}${JSON.parse(localStorage.getItem('buiSettings') || '{}').roomCode || state.currentUser?.name || t('no_room')}</p>
+        <p>${t('my_modules_desc')}${readSettings().roomCode || state.currentUser?.name || t('no_room')}</p>
       </div>
     </section>
     <div class="module-grid">
@@ -162,10 +162,6 @@ function formatTime(ts) {
 }
 
 function renderTeacherDashboard() {
-  if (!state.studentsLoaded) {
-    import('./Admin.js').then(module => module.fetchStudentsListWrapper());
-  }
-
   const user = state.currentUser;
   const sessions = getActiveSessions();
   const mySession = sessions.find(s => s.type !== 'buzzer' && s.teacherName === user.name);

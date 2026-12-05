@@ -21,6 +21,7 @@ const { queryWithDeadline } = require('./math-app/db/database');
 const { requests } = require('./shared/request-metrics');
 const { createHttpDurationMetrics, httpMetricGroup, countResponseBody } = require('./shared/http-duration-metrics');
 const { createNetworkIncidents, uuid: traceIdPattern } = require('./shared/network-incidents.cjs');
+const { observeSocketHealth } = require('./shared/socket-health');
 
 const app = express();
 const PORT = config.port;
@@ -83,12 +84,13 @@ app.use((req, res, next) => {
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
     if (record) Object.assign(record, { state: 'finished', route: typeof req.route?.path === 'string' ? req.route.path : undefined,
       status: res.statusCode, durationMs: Math.round(elapsedMs), ...timings() });
-    if (metricGroup) httpMetrics.record(metricGroup, elapsedMs, res.statusCode, body());
+    const workMs = Math.max(0, elapsedMs - (res.locals.expectedWaitMs || 0));
+    if (metricGroup) httpMetrics.record(metricGroup, workMs, res.statusCode, body());
     if (!isApiRequest && !isNavigation) return;
     const durationMs = Math.round(elapsedMs);
     const rate = Number(process.env.REQUEST_METRICS_SAMPLE_RATE ?? '0.02');
     const homeworkRejected = safePath === '/api/homework/records' && ['POST', 'PUT'].includes(req.method) && res.statusCode >= 400;
-    if (isLoginRequest || homeworkRejected || res.statusCode >= 500 || durationMs >= 1000 || Math.random() < Math.max(0, Math.min(1, rate || 0))) {
+    if (isLoginRequest || homeworkRejected || res.statusCode >= 500 || workMs >= 1000 || Math.random() < Math.max(0, Math.min(1, rate || 0))) {
       console.log('[request]', JSON.stringify({
         requestId,
         method: req.method,
@@ -233,17 +235,7 @@ const io = new Server(httpServer, {
 // Share the signed login session with Socket.IO so whiteboard classroom events
 // can be tied to the same student account used by Pet Park rewards.
 io.engine.use(sessionMiddleware);
-function observeClassroomDisconnects(namespace) {
-  namespace.on('connection', socket => {
-    socket.on('disconnect', reason => {
-      if (reason === 'ping timeout' || reason === 'transport error') {
-        console.warn('[socket-transport]', JSON.stringify({ namespace: namespace.name, reason }));
-      }
-    });
-  });
-}
-observeClassroomDisconnects(io.of('/'));
-io.on('new_namespace', observeClassroomDisconnects);
+observeSocketHealth(io);
 require('./math-app/server/quiz-socket')(io);
 const whiteboard = require('./whiteboard-app/server/socket')(io, app);
 const { requireAuth } = require('./math-app/middleware/auth');
@@ -370,6 +362,9 @@ const CACHE_APP    = { maxAge: 0, setHeaders: res => res.setHeader('Cache-Contro
 // platform so the hub's language switch reaches all of them.
 app.use('/shared', assetStatic(path.join(__dirname, 'shared'), CACHE_APP));
 app.use(['/src', /^\/boot-recovery\/[0-9]{13}\/src(?=\/)/], assetStatic(path.join(__dirname, 'src'), CACHE_APP));
+const portalDist = path.join(__dirname, 'tmp', 'portal-dist');
+app.use(['/portal-assets/assets', /^\/boot-recovery\/[0-9]{13}\/portal-assets\/assets(?=\/)/],
+  assetStatic(path.join(portalDist, 'assets'), { maxAge: '1y', immutable: true }));
 app.use('/vendor', assetStatic(path.join(__dirname, 'node_modules', 'exceljs', 'dist'), CACHE_VENDOR));
 app.use('/vendor/jszip/3.10.1', assetStatic(path.join(__dirname, 'node_modules', 'jszip', 'dist'), CACHE_VENDOR));
 app.use('/vendor/chart.js/4.4.7', assetStatic(path.join(__dirname, 'node_modules', 'chart.js', 'dist'), CACHE_VENDOR));
@@ -768,9 +763,12 @@ app.use('/whiteboard', (req, res, next) => {
 });
 
 // Portal entry
-const portalDocument = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const builtPortal = path.join(portalDist, 'index.html');
+const portalDocument = fs.readFileSync(config.isProd || fs.existsSync(builtPortal) ? builtPortal : path.join(__dirname, 'index.html'), 'utf8');
 app.get('/', (req, res) => {
-  res.set('Cache-Control', 'no-store').type('html').send(recoveryDocument(portalDocument, req.query._reload));
+  const html = req.session?.studentId || config.mockAuth ? portalDocument
+    : portalDocument.replace('<html ', '<html data-session-state="anonymous" ');
+  res.set('Cache-Control', 'no-store').type('html').send(recoveryDocument(html, req.query._reload));
 });
 
 // ----------------------------------------------------------------

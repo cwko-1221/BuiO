@@ -3,7 +3,7 @@ import type { Locale, PetDefinition } from '../types';
 import { loadWalker } from '../coast/pet-model';
 import { contactShadow, disposeGroup } from '../coast/scenery';
 import { lockGameBrowserInteractions } from '../game/GameBrowserInteractions';
-import { ASSETS } from './assets';
+import { ASSETS, type AssetId } from './assets';
 import { CoastClassmates } from './classmates';
 import { CLASSMATE_LAYER } from './classmate-models';
 import { detectDeviceTier, type DeviceTier } from './device';
@@ -15,7 +15,8 @@ import { TRIAL_MODELS, type TrialModelId } from './trial-placements';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
 import { CoastQuestController } from './quest-ui';
 import type { ArtMaterials } from './terrain';
-import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type LoadProgress } from './world';
+import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, DEFERRED_ISLAND_ASSETS, islandAssetDistance,
+  lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
 import '../coast/coast.css';
 import './view.css';
 
@@ -44,6 +45,7 @@ export class Coast3dView {
   private readonly abort=new AbortController();
   private readonly modelAbort=new AbortController();
   private readonly residentAbort=new AbortController();
+  private loadNearbyArt?: (time: number, x: number, z: number) => void;
   private residentLoader?:(area:string)=>Promise<void>;
   private readonly residentAreas=new Set<string>(['square']);
   private readonly residentRetryAt=new Map<string,number>();
@@ -293,6 +295,8 @@ export class Coast3dView {
       const preview=import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1';
       const sources=preview&&!this.options.requireFinal?import('./trial-models'):undefined;
       const eagerResidents=new URLSearchParams(location.search).get('coast3d')==='1';
+      const allArt = preview && eagerResidents;
+      const deferredArt = new Set(allArt ? [] : DEFERRED_ISLAND_ASSETS);
       let loadedAssets=0,totalAssets=0,registrations=0;
       const expectedRegistrations=sources?5:2;
       const loadingModelsText=this.t('正在載入島嶼模型…','Loading island models…');
@@ -315,7 +319,8 @@ export class Coast3dView {
         placement=>eagerResidents||!placement.wander||placement.area==='square'))??Promise.resolve([]);
       const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
       const materials:Promise<ArtMaterials>=sources?.then(module=>module.loadArtMaterials(progress))??Promise.resolve({});
-      const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,officialModels(progress,load),trials,drafts,materials] as const);
+      const initialArt = officialModels(progress, load, id => !deferredArt.has(id));
+      const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,initialArt,trials,drafts,materials] as const);
       window.clearTimeout(downloadDeadline);
       if(walker.status==='fulfilled')this.walker=walker.value;
       if(signal.aborted||this.failed||walker.status==='rejected'||assets.status==='rejected'||additions.status==='rejected'||sculpted.status==='rejected'||surfaces.status==='rejected'){
@@ -334,7 +339,7 @@ export class Coast3dView {
       if(additions.status==='rejected')throw additions.reason;
       if(sculpted.status==='rejected')throw sculpted.reason;
       if(surfaces.status==='rejected')throw surfaces.reason;
-      if(this.options.requireFinal && assets.value.size!==Object.keys(ASSETS).length)throw Error('Incomplete final Moonbay GLB collection');
+      if(this.options.requireFinal && assets.value.size+deferredArt.size!==Object.keys(ASSETS).length)throw Error('Incomplete final Moonbay GLB collection');
       this.root.dataset.world='full-3d';
       this.root.dataset.models=String(assets.value.size);
       this.root.dataset.trialModels=String(additions.value.length);
@@ -359,7 +364,7 @@ export class Coast3dView {
       this.setProgress(75,this.t('正在建立島嶼地形與場景…','Building island & terrain…'));
       await nextFrame(signal);
       if(signal.aborted)return;
-      this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value);
+      this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value,deferredArt);
       this.quests.syncMarkers();
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures];
       const radius=walker.value.radius;
@@ -367,9 +372,67 @@ export class Coast3dView {
       await nextFrame(signal);
       if(signal.aborted)return;
       this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius});
+      const island = this.island, walk = this.walk;
+      const loadBackground = createModelFetch(this.residentAbort,1,{failFast:false,compact:coarsePointer});
+      let loadingArt = false, nextArtScan = 0;
+      const retryAt = new Map<AssetId, number>();
+      const downloadedArt = new Map<AssetId, Appearance>();
+      this.residentAbort.signal.addEventListener('abort', () => {
+        for (const {model} of downloadedArt.values()) disposeGroup(model);
+        downloadedArt.clear();
+      }, {once:true});
+      const prefetchDistance = coarsePointer ? 48 : 68;
+      this.loadNearbyArt = (time,x,z) => {
+        if (time < nextArtScan || this.locked || document.hidden || (!deferredArt.size && !downloadedArt.size)) return;
+        nextArtScan = time + 750;
+        const actors = [{x,z,radius}, ...island.npcs.agents];
+        for (const [id,appearance] of downloadedArt) {
+          if (!island.canDressAsset(id,actors)) continue;
+          downloadedArt.delete(id);
+          try {
+            capModelTextures(appearance.model,maxTextureDim,stripSecondary);
+            island.dressAsset(id,appearance,walk);
+            this.root.dataset.models = String(Number(this.root.dataset.models) + 1);
+            this.root.dataset.blenderModels = String(Number(this.root.dataset.blenderModels) + 1);
+            island.showChunks(x,z,this.overview);
+            renderer.shadowMap.needsUpdate = true;
+            this.mapNeedsRender = true;
+          } catch (error) {
+            disposeGroup(appearance.model);
+            console.warn('[moonbay art]',error);
+          } finally { releaseTextureScratch(); }
+          break;
+        }
+        if (loadingArt) return;
+        let target: AssetId | undefined;
+        let nearest = this.overview ? Infinity : prefetchDistance;
+        for (const id of deferredArt) {
+          if (time < (retryAt.get(id) ?? 0)) continue;
+          const distance = islandAssetDistance(id,x,z);
+          if (distance < nearest) {
+            target = id;
+            nearest = distance;
+          }
+        }
+        if (!target) return;
+        const id = target;
+        loadingArt = true;
+        void officialModels(undefined,loadBackground,key => key === id).then(models => {
+          const appearance = models.get(id)!;
+          if (this.residentAbort.signal.aborted) {
+            disposeGroup(appearance.model);
+            return;
+          }
+          deferredArt.delete(id);
+          retryAt.delete(id);
+          downloadedArt.set(id,appearance);
+        }).catch(() => {
+          if (!this.residentAbort.signal.aborted) retryAt.set(id,performance.now() + 60000);
+        }).finally(() => { loadingArt = false; });
+      };
       if(sources&&!eagerResidents){
-        const island=this.island, walk=this.walk;
-        const fetchResidents=createModelFetch(this.residentAbort,coarsePointer?1:2,{failFast:false,compact:coarsePointer});
+        const fetchResidents=allArt
+          ? createModelFetch(this.residentAbort,coarsePointer?1:2,{failFast:false,compact:coarsePointer}) : loadBackground;
         this.residentLoader=async area=>{
           const module=await sources;
           const models=await module.loadTrialModels(undefined,fetchResidents,
@@ -551,7 +614,7 @@ export class Coast3dView {
       this.setProgress(88,this.t('正在準備光影與水面著色…','Preparing lighting & water shaders…'));
       await nextFrame(signal);
       if(signal.aborted)return;
-      this.island.showChunks(sx,sz,!coarsePointer);
+      this.island.showChunks(sx,sz,allArt&&!coarsePointer);
       await renderer.compileAsync(this.scene,this.camera.camera);
       if(signal.aborted||this.failed)return;
       if(!coarsePointer){
@@ -1024,6 +1087,7 @@ export class Coast3dView {
     {
       const travel=this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
       this.scanResidents(time,start.x,start.z);
+      this.loadNearbyArt?.(time,start.x,start.z);
       const input=canMove?this.manualDirection():STILL;
       const manual=!!(input[0]||input[1]);
       const here:Point=[start.x,start.z];

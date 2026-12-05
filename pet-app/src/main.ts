@@ -1,6 +1,4 @@
 import Phaser from 'phaser';
-import './styles/main.css';
-import './styles/access.css';
 import { api } from './api';
 import { RealShop } from './real-shop';
 import { CoinPusherSettlementRetries, coinPusherPayoutEventId, rejectCoinPusherPayout, settledCoinPusherRemaining, type SettlementError } from './game/CoinPusherSettlement';
@@ -8,7 +6,6 @@ import { lockCoinPusherBrowserInteractions } from './game/CoinPusherBrowserInter
 import { CoinPusherTeacherSettings } from './teacher/CoinPusherSettings';
 import { PetAccessTeacherSettings } from './teacher/PetAccessSettings';
 import type { Coast3dView } from './coast3d/view';
-import { PetAccessGate } from './PetAccessGate';
 import { QuietRoom } from './quiet-room';
 import { prizeIcon, prizeLabel, type ArcadePrize } from './game/ArcadePrizes';
 import { audio } from './audio';
@@ -141,7 +138,7 @@ const REFUSALS: Record<string, string> = {
   'Invalid reaction': '呢個反應唔啱。',
 };
 
-class StudentApp {
+export class StudentApp {
   private moonbay?: Coast3dView;
   private parkGeneration = 0;
   private parkRecovery?: () => void;
@@ -2323,7 +2320,7 @@ class StudentApp {
 
 type RosterFilterField = 'className' | 'chineseGroup' | 'englishGroup' | 'mathGroup';
 
-class TeacherApp {
+export class TeacherApp {
   private realShop?: RealShop;
   quietRoom?:QuietRoom;
   private coinPusherSettings?:CoinPusherTeacherSettings;
@@ -2529,18 +2526,3 @@ class TeacherApp {
     }catch(error){button.disabled=false;button.textContent=(error as Error).message;}
   }
 }
-
-async function boot() {
-  try {
-    const identity = await api.identity();
-    if (identity.role === 'teacher') await new TeacherApp(identity).start();
-    else {
-      const student=new StudentApp(identity);
-      const gate=new PetAccessGate(app,identity.language||'zh-HK',()=>student.start(),locked=>student.setAccessLocked(locked));
-      await gate.init();
-    }
-  } catch (error) {
-    (window as any).BuiLoading.recover(error, undefined, app);
-  }
-}
-boot();

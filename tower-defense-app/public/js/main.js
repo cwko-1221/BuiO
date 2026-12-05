@@ -142,16 +142,21 @@ function teacherLabel(name){
   return value.endsWith('老師')?value:`${value}老師`;
 }
 
+let loadingRooms = false;
 async function loadRooms(){
-  if(preview||joining)return;
+  if (preview || joining || classroom || document.hidden || loadingRooms) return;
+  loadingRooms = true;
   try{
     const response=await fetch('/api/tower-defense/sessions',{credentials:'include',headers:requestHeaders()});
     const data=await response.json();
+    if (!response.ok) throw new Error('Could not read classrooms');
+    if (joining || classroom || document.hidden) return;
     const list=$('roomList');
     if(!data.sessions?.length){list.innerHTML=`<div class="room-empty"><i></i>${escapeHtml(t('td.roomsEmpty'))}</div>`;return;}
     list.innerHTML=data.sessions.map(room=>`<button class="classroom-room" data-room="${room.code}"><span class="room-sigil">◇</span><span><b>${escapeHtml(teacherLabel(room.hostName))}</b><small>${escapeHtml(t('td.roomMeta',{title:room.setTitle,players:room.players}))}</small></span><em>${escapeHtml(t(room.phase==='lobby'?'td.phaseLobby':'td.phaseLive'))}</em></button>`).join('');
     document.querySelectorAll('[data-room]').forEach(button=>button.addEventListener('click',()=>joinRoom(button.dataset.room)));
-  }catch{$('roomList').innerHTML=`<div class="room-empty error">${escapeHtml(t('td.roomsFailed'))}</div>`;}
+  }catch{if (!joining && !classroom && !document.hidden) $('roomList').innerHTML=`<div class="room-empty error">${escapeHtml(t('td.roomsFailed'))}</div>`;}
+  finally { loadingRooms = false; }
 }
 
 async function joinRoom(code,attempt=0){
@@ -637,6 +642,7 @@ function bindUi(){
     else if(event.key==='Escape'){scene?.setPlacement(null);scene?.setAbilityTarget(null);scene?.selectTower(null);document.querySelectorAll('[data-tower],[data-ability]').forEach(button=>button.classList.remove('selected','targeting'));}
   });
   document.addEventListener('visibilitychange',()=>{
+    if (!document.hidden) { if (roomsTimer) void loadRooms(); return; }
     if(!document.hidden||!simulation||!$('gameScreen').classList.contains('active')||['won','lost'].includes(simulation.state.phase))return;
     if(!simulation.state.paused){simulation.togglePause(true);updateHud(simulation.state,true);showToast(t('td.autoPaused'));}
   });

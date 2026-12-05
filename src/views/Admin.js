@@ -2,7 +2,6 @@ import { t } from '../i18n.js';
 import { state, updateState } from '../store.js';
 import { renderIcon } from './Login.js';
 import { fetchStudentsList, fetchSubjectTeacherSettings } from '../services.js';
-import { triggerRender } from '../main.js';
 
 const escapeHtml = value => String(value ?? '')
   .replaceAll('&', '&amp;')
@@ -39,18 +38,18 @@ function renderHomeworkTermSettings() {
   </section>`;
 }
 
-export async function fetchStudentsListWrapper() {
+async function fetchStudentsListWrapper(redraw) {
   updateState({ studentsLoaded: true });
   const success = await fetchStudentsList();
   if (success) {
-    triggerRender();
+    redraw();
   }
 }
 
-function fetchSubjectTeacherSettingsWrapper() {
+function fetchSubjectTeacherSettingsWrapper(redraw) {
   if (state.subjectTeachersLoading) return;
   updateState({ subjectTeachersLoading: true, subjectTeacherError: '' });
-  fetchSubjectTeacherSettings().finally(() => triggerRender());
+  fetchSubjectTeacherSettings().finally(redraw);
 }
 
 // The A/B group codes are database values, so the option keeps the stored
@@ -60,9 +59,9 @@ function groupLabel(code) {
   return code === 'A組' ? t('group_a') : code === 'B組' ? t('group_b') : code;
 }
 
-export function renderStudentManagement() {
+export function renderStudentManagement(redraw) {
   if (!state.studentsLoaded) {
-    fetchStudentsListWrapper();
+    fetchStudentsListWrapper(redraw);
   }
   
   const selectedYear = state.studentManagementYear || state.currentAcademicYear;
@@ -203,7 +202,7 @@ export function renderStudentManagement() {
   `;
 }
 
-export function renderAdminPage() {
+export function renderAdminPage(redraw) {
   if (!state.adminUnlocked) {
     return `
       <section class="section-head" style="margin-top:2rem;">
@@ -219,10 +218,10 @@ export function renderAdminPage() {
   }
 
   if (!state.studentsLoaded) {
-    fetchStudentsListWrapper();
+    fetchStudentsListWrapper(redraw);
   }
   if (!state.subjectTeachersLoaded && !state.subjectTeachersLoading) {
-    fetchSubjectTeacherSettingsWrapper();
+    fetchSubjectTeacherSettingsWrapper(redraw);
   }
 
   const selectedSubjectTeacherYear = state.subjectTeacherYear || state.currentAcademicYear;

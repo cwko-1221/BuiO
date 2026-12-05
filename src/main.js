@@ -19,10 +19,7 @@ import { MATH_QUIZ_URL, MATH_DASHBOARD_URL, WHITEBOARD_BASE, MODULES, iconSvg } 
 import { state, updateState } from './store.js';
 import { t, I18N, currentLanguage } from './i18n.js';
 import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, loginApi, resetLoginRecovery, fetchHomeworkInfo, requestHomeworkTermSettings } from './services.js';
-import { renderTopbar, renderShell } from './views/Shell.js';
-import { renderDashboard } from './views/Dashboard.js';
-import { renderModulesPage } from './views/Modules.js';
-import { renderStudentManagement, renderAdminPage } from './views/Admin.js';
+import { renderShell } from './views/Shell.js';
 import { renderLogin, renderIcon } from './views/Login.js';
 
 let pendingBatchStudents = [];
@@ -396,6 +393,7 @@ function bindEvents() {
   document.querySelectorAll('[data-view]').forEach(btn => {
     btn.addEventListener('click', () => {
       const returningHome = state.activeView !== 'dashboard' && btn.dataset.view === 'dashboard';
+      if (optionalViewState.get(btn.dataset.view)?.failed) optionalViewState.delete(btn.dataset.view);
       updateState({ activeView: btn.dataset.view });
       if (state.activeView === 'students') updateState({ studentsLoaded: false }); // 強制重新讀取
       render();
@@ -417,6 +415,7 @@ function bindEvents() {
 
   document.getElementById('adminBtn')?.addEventListener('click', async () => {
     const account = state.currentUser;
+    if (optionalViewState.get('admin')?.failed) optionalViewState.delete('admin');
     state.activeView = 'admin';
     state.studentsLoaded = false;
     state.subjectTeachersLoaded = false;
@@ -936,7 +935,7 @@ function bindEvents() {
     };
     
     // 儲存到本地
-    localStorage.setItem('buiSettings', JSON.stringify(settings));
+    try { localStorage.setItem('buiSettings', JSON.stringify(settings)); } catch { /* Account preferences still save. */ }
 
     // 同步語言設定到資料庫
     if (state.loggedIn) {
@@ -1017,16 +1016,43 @@ function bindEvents() {
   });
 }
 
-// 供其他模組呼叫用以觸發重新渲染
-export function triggerRender() {
-  render();
-}
-
 // =============================================
 // 主渲染函數
 // =============================================
+const optionalViews = {
+  settings: () => import('./views/Settings.js').then(module => module.renderSettingsPage),
+  students: () => import('./views/Admin.js').then(module => module.renderStudentManagement),
+  admin: () => import('./views/Admin.js').then(module => module.renderAdminPage),
+};
+const optionalViewState = new Map();
+function renderOptionalView() {
+  const key = state.activeView;
+  const load = optionalViews[key];
+  if (!load || (key !== 'settings' && state.currentUser.role !== 'teacher')) return '';
+  let view = optionalViewState.get(key);
+  if (!view) {
+    view = {};
+    optionalViewState.set(key, view);
+    const refresh = () => { if (state.loggedIn && state.activeView === key) render(); };
+    void load().then(renderer => { view.render = renderer; refresh(); }, () => { view.failed = true; refresh(); });
+  }
+  if (view.render) return view.render(() => { if (state.loggedIn && state.activeView === key) render(); });
+  const english = currentLanguage() === 'en-US';
+  const message = view.failed
+    ? (english ? 'This section could not load.' : '這個功能暫時未能載入。')
+    : (english ? 'Loading…' : '載入中…');
+  return '<p role="status">' + message + '</p>';
+}
+
 function render() {
-  document.getElementById('app').innerHTML = state.loggedIn ? renderShell() : renderLogin();
+  if (state.loggedIn && state.currentUser.role === 'teacher' && state.activeView === 'dashboard' && !state.studentsLoaded) {
+    const account = state.currentUser;
+    updateState({ studentsLoaded: true });
+    void fetchStudentsList().then(loaded => {
+      if (loaded && state.currentUser === account && state.activeView === 'dashboard') render();
+    });
+  }
+  document.getElementById('app').innerHTML = state.loggedIn ? renderShell(renderOptionalView()) : renderLogin();
   bindEvents();
 }
 
@@ -1061,9 +1087,11 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.activeView === 'dashboard' && state.currentUser?.role === 'student'
     && Date.now() - homeworkRefreshedAt > 30000) refreshHomework();
 });
-window.BuiBoot?.ready();
-checkSession().finally(() => {
+const identityReady = document.documentElement.dataset.sessionState === 'anonymous' ? Promise.resolve() : checkSession();
+identityReady.finally(() => {
   render();
+  window.BuiBoot?.ready();
+  window.BuiNetwork?.pageReady?.();
   window.BuiLoading?.ready();
   const url = new URL(location.href);
   if (url.searchParams.has('_reload')) {

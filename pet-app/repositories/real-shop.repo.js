@@ -70,6 +70,15 @@ async function readImage(id) {
   return Buffer.isBuffer(content) ? content : Buffer.from(content, 'base64');
 }
 
+async function assertImageExists(id) {
+  if (!uuid(id)) fail('找不到商品圖片。', 404);
+  await ensure();
+  const exists = config.db.mode === 'postgres'
+    ? (await getPool().query('SELECT 1 FROM PetRealImages WHERE ImageID=$1', [id])).rowCount > 0
+    : store.load().petRealImages.some(row => row.imageId === id);
+  if (!exists) fail('找不到商品圖片。', 404);
+}
+
 async function listProducts(teacher = false) {
   await ensure();
   const rows = config.db.mode === 'postgres'
@@ -255,4 +264,4 @@ async function redeemRecord(actorId, selector) {
   });
 }
 
-module.exports = { ensure, saveImage, readImage, listProducts, saveProduct, deleteProduct, purchase, vouchers, redeem, redeemVoucher };
+module.exports = { ensure, saveImage, readImage, assertImageExists, listProducts, saveProduct, deleteProduct, purchase, vouchers, redeem, redeemVoucher };

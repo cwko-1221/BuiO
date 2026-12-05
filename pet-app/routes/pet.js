@@ -7,6 +7,7 @@ const coastQuests = require('../repositories/coast-quest.repo');
 const prizes = require('../repositories/arcade-prizes.repo');
 const quietRooms = require('../repositories/quiet-room.repo');
 const accessLocks = require('../repositories/access-lock.repo');
+const { createAccessWatch } = require('../lib/access-watch.cjs');
 const park = require('../repositories/park.repo');
 const { catalog } = require('../lib/catalog');
 const academicYears = require('../../math-app/repositories/academic-years.repo');
@@ -29,9 +30,13 @@ function requireStudent(req, res, next) {
 
 function sendResult(res, result, status = 200) { res.status(status).json({ success: true, ...result }); }
 
+const readAccess = createAccessWatch(accessLocks);
 router.get('/access', requireStudent, asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  sendResult(res, { access: await accessLocks.studentStatus(req.session.studentId) });
+  const version = typeof req.query.watch === 'string' && /^[a-f0-9]{24}$/.test(req.query.watch) ? req.query.watch : undefined;
+  const result = await readAccess(req.session.studentId, version, res);
+  res.locals.expectedWaitMs = result.watchedMs;
+  if (!res.destroyed) sendResult(res, result);
 }));
 router.get('/teacher/access', requireTeacher, asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');

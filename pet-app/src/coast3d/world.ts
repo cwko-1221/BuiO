@@ -9,7 +9,7 @@ import { createFountainWater } from './fountain-water';
 import { createNpcWanderSystem } from './npc-wander';
 import { createSkyDome } from './sky';
 import { createWaterfallWater } from './waterfall-water';
-import { WIDTH, DEPTH, CHUNK, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
+import { WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
 import { makeModel } from './models';
 import { createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials } from './terrain';
 import type { TrialModel } from './trial-models';
@@ -22,6 +22,24 @@ const officialGlbUrls=import.meta.glob<string>('./models/*.glb',{eager:true,quer
 export const OFFICIAL_ASSET_IDS: ReadonlySet<AssetId> = new Set(
   Object.keys(officialGlbUrls).map(file=>file.slice('./models/'.length,-4) as AssetId)
 );
+// Generated deck modules and surface-derived collision must be present when building terrain.
+const structuralAssets = new Set<AssetId>(['gazebo', 'plaza-steps', 'waterfall']);
+const spawnPreloadRadius = 42;
+const byAsset = new Map<AssetId, Placement[]>();
+for (const placement of objects) {
+  const group = byAsset.get(placement.id) ?? [];
+  group.push(placement);
+  byAsset.set(placement.id, group);
+}
+export const DEFERRED_ISLAND_ASSETS = new Set([...byAsset].filter(([id, placements]) =>
+  OFFICIAL_ASSET_IDS.has(id) && !structuralAssets.has(id)
+    && placements.every(({x,z}) => Math.hypot(x-SPAWN[0], z-SPAWN[1]) > spawnPreloadRadius),
+).map(([id]) => id));
+export function islandAssetDistance(id: AssetId, x: number, z: number) {
+  let distance = Infinity;
+  for (const placement of byAsset.get(id) ?? []) distance = Math.min(distance, Math.hypot(placement.x-x, placement.z-z));
+  return distance;
+}
 type Vegetation = { near:T.Vector3; radiusSq:number; chunk:T.InstancedMesh; home:T.Matrix4; instance:number; fadeMaterial:T.Material|T.Material[] };
 type OfficialPart = { geometry:T.BufferGeometry; material:T.Material|T.Material[]; canopy:boolean; fadeMaterial?:T.Material|T.Material[]; localCenter:T.Vector3; radius:number };
 const yaxis=new T.Vector3(0,1,0), dynamicMatrix=new T.Matrix4();
@@ -816,13 +834,18 @@ export function createIslandModelLoader() {
   loader.register(parser=>{parser.textureLoader=new T.TextureLoader(loader.manager);return {name:'Moonbay3dEmbeddedTextures'};});
   return loader;
 }
-export async function officialModels(progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url)) {
+export async function officialModels(
+  progress?: LoadProgress,
+  load: ModelFetch = (loader,url) => loader.loadAsync(url),
+  include: (id: AssetId) => boolean = () => true,
+) {
   const loader=createIslandModelLoader();
-  const entries=Object.entries(officialGlbUrls);
+  const entries = Object.entries(officialGlbUrls).map(([file, url]) =>
+    [file.slice('./models/'.length, -4) as AssetId, url] as const,
+  ).filter(([id]) => include(id));
   progress?.addTotal(entries.length);
   const models = new Map<AssetId,Appearance>();
-  const results=await Promise.allSettled(entries.map(async ([file,url])=>{
-    const id=file.slice('./models/'.length,-4) as AssetId;
+  const results=await Promise.allSettled(entries.map(async ([id,url])=>{
     if(!Object.hasOwn(ASSETS,id))throw Error('Unknown Moonbay model '+id);
     const {scene}=await load(loader,url);
     progress?.step();
@@ -999,7 +1022,8 @@ function buildFoundationGeometry(fp:PlinthFootprint, dropLocal:number, worldScal
   return geo;
 }
 
-export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, trials:TrialModel[]=[], sculpted=new Map<AssetId,Appearance>(), art:ArtMaterials={}) {
+export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, trials:TrialModel[]=[], sculpted=new Map<AssetId,Appearance>(),
+  art:ArtMaterials={}, deferred:ReadonlySet<AssetId>=new Set()) {
   const tier=detectDeviceTier();
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
@@ -1068,18 +1092,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const flagStone=new T.MeshStandardMaterial({map:textures.stone,color:0xffe1b6,roughness:.83});
   const foundationMaterial=new T.MeshStandardMaterial({map:createLimestoneMasonryTexture(),vertexColors:true,roughness:.90});
   const batch=new Map<AssetId,Placement[]>();
+  const usesOfficialMarketSign = approved.has('market-sign') || deferred.has('market-sign');
   const add=(p:Placement)=>{
     const list=batch.get(p.id)??[];list.push(p);batch.set(p.id,list);
   };
   for(const [index,p] of objects.entries()) {
-    if(p.id==='market-sign' && !approved.has('market-sign') && trials.some(trial=>trial.id==='wooden-signpost'))continue;
+    if(p.id==='market-sign' && !usesOfficialMarketSign && trials.some(trial=>trial.id==='wooden-signpost'))continue;
     if(index>=authoredObjectCount && trials.some(({placement,size})=>
       Math.hypot(p.x-placement.x,p.z-placement.z)<Math.max(size.x,size.z)*.5+ASSETS[p.id].size[0]*(p.scale??1)*.42))continue;
     add(p);
   }
   planterPlants.forEach(add);
   function registerTrial({id:trialId,placement,object,size}:TrialModel){
-    if(trialId==='wooden-signpost' && approved.has('market-sign'))return;
+    if(trialId==='wooden-signpost' && usesOfficialMarketSign)return;
     object.traverse(child=>{if(child instanceof T.Mesh){child.layers.set(CLUTTER_LAYER);if(coarseDevice && size.y<=1.45)child.castShadow=false;}});
     group.add(object);
     const {x,z,yaw,collider}=placement;
@@ -1260,14 +1285,24 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const mergedLandings=mergeGeometries(landingGeos,false);landingGeos.forEach(g=>g.dispose());
     if(mergedLandings){const m=new T.Mesh(mergedLandings,landingStone);m.name='stair-landings';m.receiveShadow=true;m.castShadow=!coarseDevice;group.add(m);}
   }
+  // Record only the procedural scenery that will be upgraded after entry.
+  type RenderedAsset = { visuals: T.Object3D[]; colliders: IslandCollider[]; vegetation: Vegetation[] };
+  const provisional = new Map<AssetId, RenderedAsset>();
   const foundationGeos:T.BufferGeometry[]=[];
-  for(const [id,anchors] of batch) {
-    const asset:Asset=ASSETS[id], replace=approved.get(id)??sculpted.get(id);
-    const fits=replace?.official?placementFits[id]:undefined;
-    const fitted=fits?anchors.map(p=>{
-      const fit=fits.find(({from})=>Math.abs(p.x-from[0])<.02&&Math.abs(p.z-from[1])<.02);
-      return fit?{...p,x:fit.to[0],z:fit.to[1],scale:fit.scale??p.scale}:p;
-    }):anchors;
+  function fitOfficialPlacements(id: AssetId, anchors: Placement[]) {
+    const fits = placementFits[id];
+    return fits ? anchors.map(p => {
+      const fit = fits.find(({from}) => Math.abs(p.x-from[0])<.02 && Math.abs(p.z-from[1])<.02);
+      return fit ? {...p,x:fit.to[0],z:fit.to[1],scale:fit.scale??p.scale} : p;
+    }) : anchors;
+  }
+  function placeAsset(id: AssetId, anchors: Placement[], replace?: Appearance, capture?: T.Object3D[]) {
+    const asset:Asset=ASSETS[id];
+    const put = (parent: T.Group, object: T.Object3D) => {
+      parent.add(object);
+      capture?.push(object);
+    };
+    const fitted=replace?.official ? fitOfficialPlacements(id,anchors) : anchors;
     const previewGazebo=id==='gazebo'&&replace?.preview;
     const placements=previewGazebo?fitted.map(p=>({...p,y:(p.y??terrain(p.x,p.z).y)-.34,yaw:p.yaw+.38})):fitted;
     const model=replace?.model ?? makeModel(id);
@@ -1359,7 +1394,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           structures.push(solidModelPart(bed,new T.Matrix4()));
         }
       }
-      if(landmarkAssets.has(id)) group.add(pose); else tileFor(p,id).add(pose);
+      put(landmarkAssets.has(id) ? group : tileFor(p,id), pose);
       if(id==='crescent')moonBounds.setFromObject(pose);
       const canopy=pose.getObjectByName('canopy');
       if(canopy) {
@@ -1385,7 +1420,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
             vegetation.push({near,radiusSq:(part.radius*Math.min(1.15,scaleMax))**2,chunk:mesh,instance:i,home:transform.matrix.clone(),fadeMaterial:part.fadeMaterial});
           }
         }
-        mesh.computeBoundingSphere();tile.add(mesh);
+        mesh.computeBoundingSphere();put(tile, mesh);
       }
     }
     else if(stoneBatches) {
@@ -1407,7 +1442,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           instances.setMatrixAt(i,transform.matrix);
         }
         instances.computeBoundingSphere();
-        tile.add(instances);
+        put(tile, instances);
       }
     }
     else for(const canopy of [false,true]) {
@@ -1425,7 +1460,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           mesh.setMatrixAt(i,transform.matrix);
           if(canopy) vegetation.push({near:transform.position.clone().add(new T.Vector3(0,asset.size[2]*(p.scale??1)*.73,0)),radiusSq:2.35,chunk:mesh,instance:i,home:transform.matrix.clone(),fadeMaterial});
         }
-        mesh.computeBoundingSphere();tile.add(mesh);
+        mesh.computeBoundingSphere();put(tile, mesh);
       }
     }
     if(!direct) model.traverse(o=>{
@@ -1469,7 +1504,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         boxes.push({x,y:base+solidHeight/2,z,w:solidWidth,h:solidHeight,d:solidDepth,yaw,shape:'round',noCamera:id==='shore-rock'});
       }
     }
-    if(id==='market-canopy'&&replace?.official){
+    if(id==='market-canopy'&&(replace?.official||capture)){
       for(const p of placements){
         const scale=p.scale??1,[ax,,az]=p.stretch??[1,1,1];
         const w=asset.size[0]*ax*scale,d=asset.size[1]*az*scale,base=p.y??terrain(p.x,p.z).y;
@@ -1497,7 +1532,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         boxes.push({x:p.x,y:base+.95*sc,z:p.z,w:diam,h:1.90*sc,d:diam,yaw:p.yaw,shape:'round',noCamera:true});
       }
     }
-    if(!asset.collision || id==='west-rail' || id==='east-rail')continue;
+    if(!asset.collision || id==='west-rail' || id==='east-rail')return;
     const isRail=id==='plaza-railing'||id==='summit-rail'||id==='village-fence';
     const blocksCamera=asset.shape==='cottage'||asset.shape==='observatory';
     const lowBox=asset.collision==='box'&&!isRail&&id!=='fountain'&&id!=='lamp'&&id!=='flower-bed'
@@ -1534,16 +1569,32 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
     }
   }
-  if(foundationGeos.length){
-    const mergedFoundations=mergeGeometries(foundationGeos,false);
-    foundationGeos.forEach(g=>g.dispose());
-    if(mergedFoundations){
-      const foundationsMesh=new T.Mesh(mergedFoundations,foundationMaterial);
-      foundationsMesh.name='island-foundations';
-      foundationsMesh.receiveShadow=true;
-      group.add(foundationsMesh);
+  function flushFoundations(capture?: T.Object3D[]) {
+    if (!foundationGeos.length) return;
+    const merged = mergeGeometries(foundationGeos, false);
+    for (const geometry of foundationGeos.splice(0)) geometry.dispose();
+    if (merged) {
+      const mesh = new T.Mesh(merged, foundationMaterial);
+      mesh.name = 'island-foundations';
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      capture?.push(mesh);
     }
   }
+  for (const [id, anchors] of batch) {
+    const model = approved.get(id) ?? sculpted.get(id);
+    if (!deferred.has(id)) {
+      placeAsset(id, anchors, model);
+      continue;
+    }
+    flushFoundations();
+    const boxStart = boxes.length, vegetationStart = vegetation.length;
+    const visuals: T.Object3D[] = [];
+    placeAsset(id, anchors, undefined, visuals);
+    flushFoundations(visuals);
+    provisional.set(id, { visuals, colliders: boxes.slice(boxStart), vegetation: vegetation.slice(vegetationStart) });
+  }
+  flushFoundations();
   // Cape, beach and plains use the same chunk meshes for visible ground and collision.
   const npcs=createNpcWanderSystem(trials,boxes);
   scene.add(group);
@@ -1596,7 +1647,62 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
     return y;
   }
-  return {group,pieces,structures,boxes,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,
+  function canDressAsset(id: AssetId, actors: readonly { x: number; z: number; radius: number }[]) {
+    const anchors = batch.get(id);
+    const prior = provisional.get(id);
+    if (!anchors || !prior || (!prior.colliders.length && id!=='cliff-rock')) return true;
+    // Keep the current collider while an actor overlaps the authored footprint.
+    // Approved GLBs may measure up to 12% more than the declared footprint.
+    const [width, depth] = ASSETS[id].size;
+    return !fitOfficialPlacements(id,anchors).some(anchor => {
+      const rock = id==='cliff-rock' ? rockPlacement(id,anchor) : undefined;
+      const p = rock ?? anchor;
+      const [sx,,sz] = p.stretch ?? [1,1,1], scale = anchor.scale ?? 1;
+      const angle = p.yaw, cos = Math.cos(angle), sin = Math.sin(angle);
+      const halfWidth = Math.max(width*sx*scale*.56, id==='flower-arch' ? 4 : 0);
+      const halfDepth = depth*sz*scale*.56;
+      return actors.some(actor => {
+        const dx = actor.x-p.x, dz = actor.z-p.z;
+        return Math.abs(dx*cos-dz*sin) < halfWidth+actor.radius && Math.abs(dx*sin+dz*cos) < halfDepth+actor.radius;
+      });
+    });
+  }
+  function dressAsset(id: AssetId, appearance: Appearance, physics: {
+    addObstacle(box: IslandCollider): void; removeObstacle(box: IslandCollider): void;
+  }) {
+    const prior = provisional.get(id);
+    const anchors = batch.get(id);
+    if (!prior || !anchors) {
+      disposeGroup(appearance.model);
+      return;
+    }
+    const boxStart = boxes.length;
+    placeAsset(id, anchors, appearance);
+    flushFoundations();
+    for (const box of boxes.slice(boxStart)) physics.addObstacle(box);
+    for (const box of prior.colliders) {
+      physics.removeObstacle(box);
+      boxes.splice(boxes.indexOf(box), 1);
+    }
+    for (const tree of prior.vegetation) {
+      faded.get(tree)?.removeFromParent();
+      faded.delete(tree);
+      vegetation.splice(vegetation.indexOf(tree), 1);
+    }
+    // Procedural meshes only borrow the island's shared materials.
+    const geometry = new Set<T.BufferGeometry>();
+    for (const root of prior.visuals) {
+      root.removeFromParent();
+      root.traverse(object => {
+        if (object instanceof T.InstancedMesh) object.dispose();
+        if (object instanceof T.Mesh) geometry.add(object.geometry);
+      });
+    }
+    geometry.forEach(mesh => mesh.dispose());
+    npcs.refreshStaticObstacles();
+    provisional.delete(id);
+  }
+  return {group,pieces,structures,boxes,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
       for(const model of models) {
         const box=registerTrial(model);

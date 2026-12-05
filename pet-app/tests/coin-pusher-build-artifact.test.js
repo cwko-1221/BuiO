@@ -57,14 +57,17 @@ test('production Rapier WASM has a valid compact Brotli sidecar for mobile deliv
     `maximum-quality Brotli should keep the mobile physics download under 28.5% of its raw size (${compressed.length}/${wasm.length})`);
 });
 
-test('the HTML entrypoint loads the teacher reward settings and scoped gesture lock', () => {
+test('the entry links the lazy runtime with teacher reward settings and scoped gesture lock', () => {
   const html = fs.readFileSync(path.join(distRoot, 'index.html'), 'utf8');
   const entry = html.match(/<script[^>]*type="module"[^>]*src="\/pet\/([^"<>]+)"/);
   assert.ok(entry, 'production HTML must link a module entrypoint');
-  // Lazy battle code shares the API/audio module with the entrypoint. Inspect
-  // exactly the entry and modules linked by this HTML, excluding stale bundles.
   const linked = [entry[1], ...Array.from(html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="\/pet\/([^"<>]+)"/g), match => match[1])];
-  const client = linked.map(file => fs.readFileSync(path.join(distRoot, file), 'utf8')).join('\n');
+  assert.ok(linked.every(file => !/(?:main|phaser)-[^/]+\.js$/.test(file)), 'the access page has no game engine or runtime preload');
+  const entryCode = fs.readFileSync(path.join(distRoot, entry[1]), 'utf8');
+  const runtime = entryCode.match(/import\(["'\x60]\.\/(main-[\w-]+\.js)["'\x60]\)/);
+  assert.ok(runtime, 'the entry must link the runtime after the access check');
+  const client = [...linked, path.join(path.dirname(entry[1]), runtime[1])]
+    .map(file => fs.readFileSync(path.join(distRoot, file), 'utf8')).join('\n');
   for (const marker of ['/api/pet/teacher/coin-pusher/settings', 'coinPusherRewardPerCoin', 'coin-pusher-input-locked', 'Coin-pusher payout limit reached', 'rejection']) {
     assert.ok(client.includes(marker), `${marker} must be in the currently linked client, not just an old asset`);
   }

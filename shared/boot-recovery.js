@@ -35,11 +35,14 @@ function bootPanel(id) {
     const message = document.getElementById('buio-boot-message');
     const retry = panel.querySelector('button');
     const url = new URL(location.href);
-    let language = url.searchParams.get('lang') || /(?:^|;\\s*)buiLang=([^;]+)/.exec(document.cookie)?.[1];
+    let language = url.searchParams.get('lang');
+    if (!language) {
+      try { language = /(?:^|;\\s*)buiLang=([^;]+)/.exec(document.cookie)?.[1]; } catch {}
+    }
     if (!language) {
       try { language = JSON.parse(localStorage.getItem('buiSettings'))?.language; } catch {}
     }
-    const english = /^en/i.test(language || '');
+    const english = typeof language === 'string' && /^en/i.test(language);
     const waiting = english ? 'Loading BuiO…' : '正在載入 BuiO…';
     const stalled = english ? 'This page is taking longer to load.' : '這個頁面暫時未能載入。';
     let appReady = false;
@@ -77,7 +80,7 @@ function recoveryDocument(html, attempt) {
   // A distinct path also changes the URLs of relative ES module imports.
   return document.replace(/\b(?:src|href)="([^"]+)"/g, (attribute, url) => {
     const [path, query] = url.split('?');
-    if (/^\/(?:src\/|quiz-mode\/js\/|games\/js\/)/.test(path)) {
+    if (/^\/(?:src\/|portal-assets\/|quiz-mode\/js\/|games\/js\/)/.test(path)) {
       return attribute.replace(url, '/boot-recovery/' + attempt + url);
     }
     if (/^\/(?:shared\/|socket\.io\/socket\.io\.js$|(?:quiz-mode|games)\/css\/)/.test(path)) {

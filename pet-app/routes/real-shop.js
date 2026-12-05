@@ -15,8 +15,16 @@ router.get('/products', student, route(async (_req, res) => ok(res, { products: 
 router.get('/vouchers', student, route(async (req, res) => ok(res, await shop.vouchers({ studentId: req.session.studentId, before: req.query.before }))));
 router.post('/purchase', student, route(async (req, res) => ok(res, await shop.purchase(req.session.studentId, req.body?.productId, req.body?.expectedPrice, req.get('Idempotency-Key')))));
 router.get('/images/:id', requireAuth, route(async (req, res) => {
-  const content = await shop.readImage(req.params.id);
-  res.type('webp').set('X-Content-Type-Options', 'nosniff').send(content);
+  const id = req.params.id;
+  // An upload always creates a new ID. Keep a private browser copy while
+  // rechecking the session and the asset before returning 304.
+  if (/^[a-f0-9-]{36}$/i.test(id)) res.set('ETag', '"pet-reward-' + id.toLowerCase() + '"');
+  if (req.fresh) {
+    await shop.assertImageExists(id);
+    return res.set('Cache-Control', 'private, no-cache').status(304).end();
+  }
+  const content = await shop.readImage(id);
+  res.type('webp').set({ 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff' }).send(content);
 }));
 router.get('/teacher/products', requireTeacher, route(async (_req, res) => ok(res, { products: await shop.listProducts(true) })));
 router.put('/teacher/products/:id', requireTeacher, route(async (req, res) => {

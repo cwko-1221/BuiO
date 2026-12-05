@@ -15,6 +15,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   const supports=new Set<number>();
   const noCamera=new Set<number>();
+  const staticObstacles=new Map<IslandCollider, RAPIER.Collider>();
   const dynamicBodies=new Map<string,{body:RAPIER.RigidBody;halfH:number}>();
   world.timestep=STEP;
   for(const surface of surfaces) {
@@ -43,6 +44,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       collider=world.createCollider(shape.setTranslation(b.x,b.y,b.z)
         .setRotation({x:0,y:axis,z:0,w:Math.cos(b.yaw*.5)}));
     }
+    if(!b.dynamic)staticObstacles.set(b, collider);
     if(b.walkable)supports.add(collider.handle);
     if(b.noCamera)noCamera.add(collider.handle);
   }
@@ -185,6 +187,14 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       return hit ? Math.max(.28,(hit.time_of_impact-.08)/length) : 1;
     },
     addObstacle,
+    removeObstacle(box: IslandCollider) {
+      const collider=staticObstacles.get(box);
+      if(!collider)return;
+      supports.delete(collider.handle);
+      noCamera.delete(collider.handle);
+      staticObstacles.delete(box);
+      world.removeCollider(collider, false);
+    },
     moveDynamic(id:string,x:number,y:number,z:number) {
       const entry=dynamicBodies.get(id);
       if(entry)entry.body.setNextKinematicTranslation({x,y:y+entry.halfH,z});

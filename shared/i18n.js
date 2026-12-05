@@ -5,7 +5,7 @@
 // so any module page can read it synchronously — no fetch, no flash of the
 // wrong language before the first paint.
 //
-// Load order in <head>, both blocking:
+// Register the page's strings after the language runtime:
 //   <script src="/shared/i18n.js"></script>
 //   <script src="/shared/i18n/<module>.js"></script>
 // then call BuiI18n.t(key) for dynamic strings; static markup is handled by
@@ -17,8 +17,10 @@
   var SUPPORTED = ['zh-HK', 'en-US'];
 
   function fromCookie() {
-    var m = /(?:^|;\s*)buiLang=([^;]+)/.exec(document.cookie || '');
-    return m ? decodeURIComponent(m[1]) : null;
+    try {
+      var m = /(?:^|;\s*)buiLang=([^;]+)/.exec(document.cookie || '');
+      return m ? decodeURIComponent(m[1]) : null;
+    } catch (e) { return null; }
   }
 
   function fromStorage() {
@@ -30,15 +32,14 @@
   }
 
   function fromQuery() {
-    var m = /[?&]lang=([^&]+)/.exec(location.search);
-    return m ? decodeURIComponent(m[1]) : null;
+    return new URLSearchParams(location.search).get('lang');
   }
 
   function normalize(value) {
-    if (!value) return null;
+    if (typeof value !== 'string' || !value) return null;
     if (SUPPORTED.indexOf(value) >= 0) return value;
     // Tolerate bare tags so a link can say ?lang=en without knowing the region.
-    var lower = String(value).toLowerCase();
+    var lower = value.toLowerCase();
     if (lower.indexOf('en') === 0) return 'en-US';
     if (lower.indexOf('zh') === 0) return 'zh-HK';
     return null;
@@ -47,29 +48,12 @@
   var lang = normalize(fromQuery()) || normalize(fromCookie()) || normalize(fromStorage()) || DEFAULT;
   var dict = {};
 
-  // The markup ships in Chinese, so a Chinese reader needs no rewrite at all and
-  // never sees the veil. Only the translated path pays for it, and only until
-  // the DOM is ready.
-  var veiled = false;
-  function veil() {
-    if (veiled || lang === DEFAULT || !document.documentElement) return;
-    veiled = true;
-    document.documentElement.style.visibility = 'hidden';
-  }
-  function unveil() {
-    if (!veiled) return;
-    veiled = false;
-    document.documentElement.style.visibility = '';
-  }
-  veil();
-  // Never let a scripting error leave the page invisible.
-  setTimeout(unveil, 2000);
-
   function register(entries) {
     if (!entries) return;
     for (var key in entries) {
       if (Object.prototype.hasOwnProperty.call(entries, key)) dict[key] = entries[key];
     }
+    if (document.readyState !== 'loading') queueMicrotask(ready);
   }
 
   function lookup(key) {
@@ -172,7 +156,6 @@
 
   function ready() {
     apply(document);
-    unveil();
   }
 
   if (document.readyState === 'loading') {

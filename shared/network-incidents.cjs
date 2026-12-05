@@ -8,6 +8,7 @@ const outcomes = new Set(['timeout', 'slow', 'network', 'offline', 'http-timeout
 const phases = new Set(['connection', 'headers', 'body', 'page', 'asset', 'ack', 'upload', 'heartbeat']);
 const methods = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE']);
 const screens = new Set(['entry','teacher','student','class-teacher','class-student','practice','host','preview','material-changes','dashboard','login','quiz','topics','tags']);
+const assets = new Set(['portal', 'shared', 'socket-sdk', 'pet', 'game-audio', 'other']);
 const retention = 30 * 60_000;
 const ms = n => Number.isFinite(n) && n >= 0 && n <= 86400000 ? Math.round(n) : null;
 
@@ -18,7 +19,11 @@ function clean(event) {
   return { id: event.id, page: event.page, module: event.module, operation: event.operation,
     outcome: event.outcome, phase: event.phase, at: event.at, online: event.online, elapsedMs: ms(event.elapsedMs),
     screen: screens.has(event.screen) ? event.screen : undefined,
+    browser: ['safari', 'other'].includes(event.browser) ? event.browser : undefined,
+    visibility: ['visible', 'hidden'].includes(event.visibility) ? event.visibility : undefined,
+    asset: assets.has(event.asset) ? event.asset : undefined,
     dnsMs: ms(event.dnsMs), connectMs: ms(event.connectMs), firstByteMs: ms(event.firstByteMs),
+    responseEndMs: ms(event.responseEndMs), interactiveMs: ms(event.interactiveMs), loadEndMs: ms(event.loadEndMs),
     method: methods.has(event.method) ? event.method : undefined, headersMs: ms(event.headersMs),
     status: Number.isInteger(event.status) && event.status >= 100 && event.status <= 599 ? event.status : undefined };
 }
