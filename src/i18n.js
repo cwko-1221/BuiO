@@ -542,7 +542,12 @@ export const I18N = {
 export function readSettings() {
   try {
     const settings = JSON.parse(localStorage.getItem('buiSettings') || '{}');
-    if (settings && typeof settings === 'object' && !Array.isArray(settings)) return settings;
+    if (settings && typeof settings === 'object' && !Array.isArray(settings)) {
+      return {
+        language: typeof settings.language === 'string' ? settings.language : undefined,
+        roomCode: typeof settings.roomCode === 'string' ? settings.roomCode : undefined,
+      };
+    }
   } catch { /* A blocked or invalid local preference cannot block sign-in. */ }
   return {};
 }

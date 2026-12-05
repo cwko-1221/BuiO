@@ -83,8 +83,19 @@ try {
   await teacher.locator('#adminBtn').click();
   await teacherModule;
   await teacher.locator('#adminUnlockForm').waitFor();
+  const student = await browser.newContext({ baseURL });
+  assert.equal((await student.request.post('/api/auth/login', { data: { studentId: 'S001', password } })).status(), 200);
+  const dashboard = await student.newPage();
+  await dashboard.addInitScript(() => {
+    localStorage.setItem('buiSettings', '{"roomCode":{"toString":null,"valueOf":null}}');
+  });
+  await dashboard.goto('/');
+  await dashboard.locator('.app-shell').waitFor();
+  assert.equal(await dashboard.locator('#adminBtn').count(), 0);
+  assert.equal(new URL(dashboard.url()).searchParams.has('_reload'), false);
   console.log(JSON.stringify({ engine, entryJavaScriptRequests: 1, warmTransferBytes: warmTransfer,
-    anonymousIdentityRequests: 0, teacherImportOnDemand: true, firstOpenWithFailedCssAndInvalidSettings: true }));
+    anonymousIdentityRequests: 0, teacherImportOnDemand: true, firstOpenWithFailedCssAndInvalidSettings: true,
+    studentDashboardWithInvalidRoomPreference: true }));
 } catch (error) {
   console.error(logs);
   throw error;
