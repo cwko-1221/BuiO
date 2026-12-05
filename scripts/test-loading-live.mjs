@@ -436,6 +436,15 @@ try {
     pass(route + ' paints usable recovery before a held stylesheet and translation script and keeps the launch parameters on retry');
   }
 
+  const withoutStyle = await browser.newPage();
+  await withoutStyle.route(url => url.pathname === '/games/css/game-hub.css', route => route.fulfill({ status: 503, body: '' }));
+  await withoutStyle.goto(base + lobbyPath + '?role=student');
+  await withoutStyle.locator('#studentView.active').waitFor();
+  await withoutStyle.locator('#buio-boot').waitFor({ state: 'hidden' });
+  assert.equal(new URL(withoutStyle.url()).searchParams.has('_reload'), false);
+  await withoutStyle.close();
+  pass('the student Game Hub becomes usable on first open with its stylesheet unavailable');
+
   console.log(JSON.stringify({ passed, artifacts: output }));
 } finally {
   await browser.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve));

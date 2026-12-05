@@ -53,11 +53,11 @@ function bootPanel(id) {
       retry.hidden = false;
     }, 7000);
     function finish() {
-      if (!appReady || document.querySelector('link[data-boot-style][media="print"]')) return;
+      if (!appReady) return;
       clearTimeout(deadline);
       panel.hidden = true;
     }
-    window.BuiBoot = { stylesheet: finish, ready() { appReady = true; finish(); } };
+    window.BuiBoot = { ready() { appReady = true; finish(); } };
     retry.addEventListener('click', () => {
       retry.disabled = true;
       message.textContent = waiting;

@@ -464,7 +464,8 @@ try {
 
   const silent = await pageFor('student', 'silent-audio');
   const missedAudio = silent.waitForResponse(response => response.url().includes('/GameAudio.js') && response.status() === 503);
-  await silent.route(url => url.pathname.endsWith('/GameAudio.js'), route => route.fulfill({ status: 503, body: '' }));
+  await silent.route(url => url.pathname.endsWith('/GameAudio.js') || url.pathname === '/quiz-mode/css/quiz.css',
+    route => route.fulfill({ status: 503, body: '' }));
   await silent.goto(base + '/quiz-mode/preview');
   await missedAudio;
   await silent.locator('#joinForm').waitFor({ timeout: 6000 });
