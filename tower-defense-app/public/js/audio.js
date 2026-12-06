@@ -4,7 +4,9 @@ export class CrystalAudio {
     this.master=null;
     this.musicGain=null;
     this.sfxGain=null;
-    this.muted=localStorage.getItem('buio-td-muted')==='1';
+    this.muted=false;
+    try { this.muted=localStorage.getItem('buio-td-muted')==='1'; }
+    catch { /* Audio preference is optional. */ }
     this.musicTimer=null;
     this.musicStep=0;
     this.musicTheme=null;
@@ -37,7 +39,8 @@ export class CrystalAudio {
 
   toggle() {
     this.muted=!this.muted;
-    localStorage.setItem('buio-td-muted',this.muted?'1':'0');
+    try { localStorage.setItem('buio-td-muted',this.muted?'1':'0'); }
+    catch { /* Use the in-memory setting. */ }
     this.refreshMute();
     return this.muted;
   }
