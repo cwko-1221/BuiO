@@ -1,5 +1,3 @@
-import { buildCourse, validateCourse } from './course.js?v=20260907-ipad-perf-3';
-import { GameScene } from './GameScene.js?v=20261018-latency-1';
 import { PlayerStateThrottle } from './PlayerStateThrottle.js?v=20261005-no-ghosts-1';
 import { GameAudio } from './GameAudio.js?v=20260717-louder-2';
 import { normaliseAvatar } from './avatar.js?v=20260907-side-climber-1';
@@ -42,6 +40,8 @@ let answerCooldownTimer = null;
 let questionCloseTimer = null;
 let questionRequest = 0;
 let startMeta = null;
+let runtimePromise = null;
+let startVersion = 0;
 let selectedAvatar = normaliseAvatar();
 let gameSettings = { maxEnergy:100, energyPerCorrect:25, infiniteEnergy:false };
 const previewParams = new URLSearchParams(location.search);
@@ -54,7 +54,7 @@ const previewAutoplay = preview && previewParams.get('autoplay') === '1';
 
 function requestSocket(event, payload) {
   return new Promise((resolve, reject) => {
-    if (!socket.connected && event!=='player:join') return reject(new Error('Connection unavailable'));
+    if (!socket.connected) return reject(new Error('Connection unavailable'));
     socket.timeout(6000).emit(event, payload, (error, result) => error ? reject(error) : resolve(result));
   });
 }
@@ -64,7 +64,7 @@ function show(screenId) {
   $(screenId).classList.add('active');
 }
 
-const meReady = fetch('/api/auth/me',{credentials:'include'}).then(r=>r.ok?r.json():null).then(data=>{
+void fetch('/api/auth/me',{credentials:'include'}).then(r=>r.ok?r.json():null).then(data=>{
   const u=data?.student; if(u?.name){me={name:u.name,studentId:u.id||null};}
 }).catch(()=>{});
 
@@ -113,19 +113,29 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && roomsTimer && !startMeta) void loadRooms();
 });
 
-async function joinRoom(code){
-  if(joining)return; joining=true; $('joinError').textContent=''; await meReady;
+async function joinRoom(code, attempt=0){
+  if(joining)return;
   requestedRoom=code;
+  if(!socket.connected){
+    $('joinError').textContent=t('g.connectionWait');
+    return;
+  }
+  joining=true; $('joinError').textContent='';
+  let discoverRooms=false;
   clearTimeout(joinRetryTimer);
   try {
     const res=await requestSocket('player:join',{code,name:me.name||t('g.playerFallback'),studentId:me.studentId,avatar:selectedAvatar});
     if(!res?.ok){
       if(networkPaused){
+        startVersion++;
         phaserGame?.destroy(true);phaserGame=null;scene=null;closeQuestion();
-        networkPaused=false;startMeta=null;requestedRoom=null;show('joinScreen');startRoomPolling();
+        networkPaused=false;startMeta=null;show('joinScreen');
       }
-      $('joinError').textContent=serverText(res?.message)||t('g.joinFailed');loadRooms();return;
+      requestedRoom=null;
+      discoverRooms=true;
+      $('joinError').textContent=serverText(res?.message)||t('g.joinFailed');return;
     }
+    if(res.playerName)me.name=res.playerName;
     clearInterval(roomsTimer); startMeta={...(startMeta||{}),code,playerKey:res.playerKey||`s:${me.studentId}`,seed:res.seed,durationSec:res.durationSec,startedAt:res.startedAt};
     selectedAvatar=normaliseAvatar(res.avatar||selectedAvatar);
     $('lobbySetTitle').textContent=res.setTitle||t('g.preparing'); $('lobbyHostName').textContent=t('g.hostRoom',{teacher:teacherLabel(res.hostName)});
@@ -138,9 +148,16 @@ async function joinRoom(code){
     }else if(res.phase==='playing')startGame(res.seed,res.durationSec,res.startedAt,res.resume,res.settings); else show('lobbyScreen');
   } catch {
     $('joinError').textContent=t('g.connectionWait');
-    if(startMeta&&socket.connected)joinRetryTimer=setTimeout(()=>joinRoom(code),3000);
-    else loadRooms();
-  } finally { joining=false; }
+    if(startMeta||attempt<2){
+      joinRetryTimer=setTimeout(()=>joinRoom(code,attempt+1),startMeta?3000:1000*(attempt+1));
+    }else{
+      requestedRoom=null;
+      discoverRooms=true;
+    }
+  } finally {
+    joining=false;
+    if(discoverRooms)startRoomPolling();
+  }
 }
 
 socket.on('disconnect',()=>{
@@ -150,16 +167,71 @@ socket.on('disconnect',()=>{
 });
 socket.on('connect',()=>{if(requestedRoom&&!preview)void joinRoom(requestedRoom);});
 
+socket.on('player:appearance',avatar=>{if(!scene) selectedAvatar=normaliseAvatar(avatar);});
 socket.on('game:start',({seed,durationSec,startedAt,settings})=>startGame(seed,durationSec,startedAt,null,settings));
 socket.on('game:crumble',({id})=>scene?.triggerCrumble(id,false));
 socket.on('game:summit',({name,place})=>toast(t('g.summitOther',{name,place:ordinal(place)}),true));
 socket.on('game:over',({leaderboard})=>showResults(leaderboard));
-socket.on('room:closed',({message})=>{if(phaserGame)phaserGame.destroy(true);alert(serverText(message)||t('g.roomClosed'));location.href='/';});
+socket.on('room:closed',({message})=>{startVersion++;if(phaserGame)phaserGame.destroy(true);alert(serverText(message)||t('g.roomClosed'));location.href='/';});
+
+function loadPhaser() {
+  if (window.Phaser) return Promise.resolve(window.Phaser);
+  return new Promise((resolve,reject) => {
+    const script = document.createElement('script');
+    script.src = '/vendor/phaser/4.2.1/phaser.min.js';
+    const failed = () => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error('Game library loading failed'));
+    };
+    const timer = setTimeout(failed,20000);
+    script.onerror = failed;
+    script.onload = () => {
+      clearTimeout(timer);
+      if (window.Phaser) resolve(window.Phaser);
+      else failed();
+    };
+    document.head.append(script);
+  });
+}
+
+function loadGameRuntime() {
+  if (!runtimePromise) {
+    const loading = loadPhaser().then(async Phaser => {
+      const [{ buildCourse, validateCourse }, { GameScene }] = await Promise.all([
+        import('./course.js?v=20260907-ipad-perf-3'),
+        import('./GameScene.js?v=20261018-latency-1'),
+      ]);
+      return { Phaser, buildCourse, validateCourse, GameScene };
+    });
+    runtimePromise = (window.BuiLoading?.run(loading) ?? loading).catch(error => {
+      runtimePromise = null;
+      throw error;
+    });
+  }
+  return runtimePromise;
+}
 
 // One stable, hand-tuned map for every room (a "season" course, like the
 // real DLD). Bump the constant to ship a new map for all rooms at once.
-function startGame(seed,durationSec,startedAt,resume,settings){
+async function startGame(seed,durationSec,startedAt,resume,settings){
+  const version = ++startVersion;
+  startMeta={...(startMeta||{}),seed,durationSec,startedAt:startedAt||Date.now()};
   clearInterval(roomsTimer); show('gameScreen');
+  try {
+    const runtime = await loadGameRuntime();
+    if (version !== startVersion) return;
+    launchGame(runtime,seed,durationSec,startedAt,resume,settings);
+  } catch (error) {
+    if (version !== startVersion) return;
+    window.BuiLoading?.recover(error,() => {
+      if (version === startVersion) void startGame(seed,durationSec,startedAt,resume,settings);
+    });
+  }
+}
+
+function launchGame({ Phaser, buildCourse, validateCourse, GameScene },seed,durationSec,startedAt,resume,settings){
+  const version = startVersion;
   gameSettings=normaliseGameSettings(settings||gameSettings);
   const infiniteEnergy=previewInfiniteEnergy||gameSettings.infiniteEnergy;
   const startingEnergy=infiniteEnergy
@@ -198,6 +270,7 @@ function startGame(seed,durationSec,startedAt,resume,settings){
       else toast(t('g.recoverOther'));
     },
     onReady:s=>{
+      if(version!==startVersion)return;
       scene=s;
       if(resume?.stateSeq!==0&&Number.isFinite(resume?.x)&&Number.isFinite(resume?.y))s.setPlayerPosition(resume.x,resume.y);
       else if(preview&&Number.isFinite(previewAltitude)) {
@@ -462,6 +535,7 @@ function toast(message,gold=false){const el=document.createElement('div');el.cla
 // the fallback look for a child who has not hatched a pet yet, at their default values.
 
 function showResults(leaderboard,{personal=false,place=null}={}){
+  startVersion++;
   closeQuestion();setAnswerCooldown(0);
   phaserGame?.destroy(true);phaserGame=null;scene=null;const list=$('resultsList');list.innerHTML='';
   leaderboard.forEach(row=>{const d=document.createElement('div');d.className=`result-row${row.rank<=3?` top${row.rank}`:''}`;d.innerHTML=`<div class="rank">${['🥇','🥈','🥉'][row.rank-1]||row.rank}</div><div class="name">${escapeHtml(row.name)}${row.finished?' 🏁':''}</div><div class="stat">✓${row.correct} ✗${row.wrong}</div><div class="height">${Math.round((row.bestProgress??row.bestHeight??0)*100)}%</div>`;list.appendChild(d);});
@@ -476,5 +550,5 @@ if(preview){
   // Wait for the pet before starting, or the preview would always show the plain climber and could
   // never be used to check the thing it is most often opened to check.
   petReady.then(()=>startGame(20260711,480,Date.now(),null,gameSettings));
-}else if(autoJoinRoom)meReady.then(()=>joinRoom(autoJoinRoom));
+}else if(autoJoinRoom)void joinRoom(autoJoinRoom);
 else startRoomPolling();
