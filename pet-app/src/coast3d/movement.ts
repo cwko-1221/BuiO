@@ -11,7 +11,7 @@ const SNAP_TO_GROUND=.24;
 export const WALK_SPEED=1.9;
 export const RUN_SPEED=3.55;
 type FootPosition={x:number;y:number;z:number};
-export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number}={}) {
+export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number}={}) {
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   const supports=new Set<number>();
   const noCamera=new Set<number>();
@@ -50,6 +50,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   }
   for(const box of boxes)addObstacle(box);
   const start=options.start??SPAWN, radius=Math.max(.29,Math.min(.44,options.radius??.29));
+  const walkSpeed=options.walkSpeed??WALK_SPEED;
+  const runSpeed=options.runSpeed??RUN_SPEED;
   const startY=ground(...start), body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
     .setTranslation(start[0],startY+CENTER+.05,start[1]));
   const avatar=world.createCollider(RAPIER.ColliderDesc.capsule(CENTER-radius,radius),body);
@@ -132,7 +134,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       const sprinting=!!options?.run;
       running=sprinting;
       const magnitude=Math.hypot(...direction);
-      const topSpeed=sprinting?RUN_SPEED:WALK_SPEED;
+      const topSpeed=sprinting?runSpeed:walkSpeed;
       const target=Math.min(1,magnitude)*topSpeed;
       while(backlog>=STEP) {
         backlog-=STEP;

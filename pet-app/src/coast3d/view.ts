@@ -9,7 +9,7 @@ import { CLASSMATE_LAYER } from './classmate-models';
 import { detectDeviceTier, type DeviceTier } from './device';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
-import { createMovement, WALK_SPEED } from './movement';
+import { createMovement, RUN_SPEED, WALK_SPEED } from './movement';
 import { createModelFetch } from './model-fetch';
 import { TRIAL_MODELS, type TrialModelId } from './trial-placements';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
@@ -314,7 +314,7 @@ export class Coast3dView {
       this.setProgress(5,loadingModelsText);
       progress.addTotal(1);
       const load=createModelFetch(this.modelAbort,coarsePointer?4:6,{compact:coarsePointer});
-      const walkerTask=loadWalker(this.options.definition.id,1,load).finally(()=>progress.step());
+      const walkerTask=loadWalker(this.options.definition.id,1,load,'CoastWalk').finally(()=>progress.step());
       const trials=sources?.then(module=>module.loadTrialModels(progress,load,
         placement=>eagerResidents||!placement.wander||placement.area==='square'))??Promise.resolve([]);
       const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
@@ -371,7 +371,11 @@ export class Coast3dView {
       this.setProgress(82,this.t('正在建立移動與物理碰撞…','Building terrain physics…'));
       await nextFrame(signal);
       if(signal.aborted)return;
-      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius});
+      // Match travel to the slower cadence so the planted paws still hold their position.
+      const pace=walker.value.coastPace;
+      const walkSpeed=pace ? Math.min(WALK_SPEED,walker.value.strideSpeed*pace.walkRate) : WALK_SPEED;
+      const runSpeed=pace?.run ? Math.min(RUN_SPEED,pace.run.strideSpeed*pace.run.rate) : RUN_SPEED;
+      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed});
       const island = this.island, walk = this.walk;
       const loadBackground = createModelFetch(this.residentAbort,1,{failFast:false,compact:coarsePointer});
       let loadingArt = false, nextArtScan = 0;
@@ -1146,8 +1150,14 @@ export class Coast3dView {
       this.petShadow!.scale.setScalar(.24*Math.max(.38,1-airHeight*.48));
       (this.petShadow!.material as T.MeshBasicMaterial).opacity=Math.max(.22,1-airHeight*.65);
       const gait=!grounded?'jump':moved?(running?'run':'walk'):'idle';
-      this.walker!.update(dt,moved,heading,Math.max(.45,Math.min(2.0,this.visualSpeed/this.walker!.strideSpeed)),this.visualNormal,
-        {gait,verticalSpeed,airHeight,landSquash:this.landSquash});
+      const walker=this.walker!;
+      const pace=walker.coastPace;
+      const walkRate=gait==='walk'&&pace
+        ? Math.min(pace.walkRate,speed/walker.strideSpeed)
+        : Math.max(.45,Math.min(2.0,this.visualSpeed/walker.strideSpeed));
+      const runRate=gait==='run'&&pace?.run ? Math.min(pace.run.rate,speed/pace.run.strideSpeed) : undefined;
+      walker.update(dt,moved,heading,walkRate,this.visualNormal,
+        {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash});
       this.camera.follow(dt,{x:p.x,y:this.footY-.006,z:p.z},travel.visibility,this.prefersReduced,this.island!.moonBounds);
       const tPhys=perf?performance.now():0;
       const region=district(here);
@@ -1160,6 +1170,7 @@ export class Coast3dView {
         this.setData('yaw',this.camera.yaw.toFixed(4));
         this.setData('pitch',this.camera.pitch.toFixed(4));
         this.setData('gait',!grounded?'Jump':moved?(running?'Run':'Walk'):'Idle');
+        this.setData('walkRate',(runRate??walkRate).toFixed(2));
         const feet=(1-this.framing.set(p.x,p.y,p.z).project(this.camera.camera).y)/2;
         const top=(1-this.framing.set(p.x,p.y+1,p.z).project(this.camera.camera).y)/2;
         this.setData('projectedFeet',feet.toFixed(3));

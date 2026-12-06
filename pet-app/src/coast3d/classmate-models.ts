@@ -68,7 +68,7 @@ export class ClassmateModels {
       const clip = template.animations.find(clip => clip.name === name);
       return clip && mixer.clipAction(clip);
     };
-    const idle = action('Idle'), walk = action('Walk'), run = action('Run'), jump = action('JumpAir');
+    const idle = action('Idle'), walk = action('CoastWalk') ?? action('Walk'), run = action('Run'), jump = action('JumpAir');
     let current: T.AnimationAction | undefined;
     model.name = 'classmate-' + template.id;
     mixer.time = Math.random();

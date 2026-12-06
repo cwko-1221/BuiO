@@ -3,10 +3,10 @@ Rig and animate the Golden Retriever GLB for Moonbay Coast 3D & Pet Paradise.
 
 Input:  Unrigged Tripo Golden Retriever GLB
 Output: Rigged & animated GLB at pet-app/src/coast/assets/sunny-golden.glb
-        with 14-bone quadruped armature (matching golden-pup.glb / pet-model.ts),
+        with a 14-bone quadruped armature and four articulated paw pads,
         watertight UV-preserving vertex welding, smooth cleaned skin weights,
         optimized textures (1024 basecolor, 512 rm/normal),
-        and 6 animation clips: Idle, Walk, Run, JumpStart, JumpAir, JumpLand.
+        and seven animation clips: Idle, Walk, CoastWalk, Run, JumpStart, JumpAir, JumpLand.
 """
 import bpy
 import bmesh
@@ -15,6 +15,9 @@ import mathutils
 import os
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sunny_golden_walk import bake_walk
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 in_glb = argv[0]
@@ -508,37 +511,6 @@ def create_animations(arm_obj):
             (ax["pitch_tail"], 4.0 * s2),
         ])
 
-    # 2. WALK (25 frames = 1.0s @ 24fps): diagonal trot
-    def pose_walk(arm, t):
-        fl_d, flp_d = leg_cycle(t, 15.5, 14.0, f_sign, is_hind=False)
-        fr_d, frp_d = leg_cycle((t + 0.5) % 1.0, 15.5, 14.0, f_sign, is_hind=False)
-        hr_d, hrp_d = leg_cycle((t + 0.06) % 1.0, 15.5, 15.0, h_sign, is_hind=True)
-        hl_d, hlp_d = leg_cycle((t + 0.56) % 1.0, 15.5, 15.0, h_sign, is_hind=True)
-
-        bob_h = 0.024 * (0.5 - 0.5 * math.cos(t * 4.0 * math.pi))
-        body_pitch = 2.0 * math.sin(t * 4.0 * math.pi)
-        set_axis_rot(arm, "Body", [(ax["pitch_body"], body_pitch)], loc=ax["up_body"] * bob_h)
-        set_axis_rot(arm, "Head", [
-            (ax["pitch_head"], -2.5 * math.sin(t * 4.0 * math.pi + 0.4)),
-            (ax["yaw_head"], 2.2 * math.sin(t * 2.0 * math.pi)),
-        ])
-        ear_bounce = 4.5 * math.sin(t * 4.0 * math.pi - 0.5)
-        set_axis_rot(arm, "Ear.L", [(ear_flap["Ear.L"], ear_bounce), (leg_pitch["Ear.L"], 2.5 * math.sin(t * 2.0 * math.pi))])
-        set_axis_rot(arm, "Ear.R", [(ear_flap["Ear.R"], -ear_bounce), (leg_pitch["Ear.R"], -2.5 * math.sin(t * 2.0 * math.pi))])
-        set_axis_rot(arm, "Tail", [
-            (ax["wag_tail"], 18.0 * math.sin(t * 2.0 * math.pi)),
-            (ax["pitch_tail"], 5.0 * math.sin(t * 4.0 * math.pi)),
-        ])
-
-        set_axis_rot(arm, "Fore.L", [(leg_pitch["Fore.L"], fl_d)])
-        set_axis_rot(arm, "ForePaw.L", [(leg_pitch["ForePaw.L"], flp_d)])
-        set_axis_rot(arm, "Fore.R", [(leg_pitch["Fore.R"], fr_d)])
-        set_axis_rot(arm, "ForePaw.R", [(leg_pitch["ForePaw.R"], frp_d)])
-        set_axis_rot(arm, "Hind.L", [(leg_pitch["Hind.L"], hl_d)])
-        set_axis_rot(arm, "HindPaw.L", [(leg_pitch["HindPaw.L"], hlp_d)])
-        set_axis_rot(arm, "Hind.R", [(leg_pitch["Hind.R"], hr_d)])
-        set_axis_rot(arm, "HindPaw.R", [(leg_pitch["HindPaw.R"], hrp_d)])
-
     # 3. RUN (17 frames = 0.67s @ 24fps): lively gallop
     def pose_run(arm, t):
         ang = t * 2.0 * math.pi
@@ -633,7 +605,6 @@ def create_animations(arm_obj):
 
     bpy.context.scene.render.fps = FPS
     build_action(arm_obj, "Idle", 49, pose_idle)
-    build_action(arm_obj, "Walk", 25, pose_walk)
     build_action(arm_obj, "Run", 17, pose_run)
     build_action(arm_obj, "JumpStart", 9, pose_jump_start)
     build_action(arm_obj, "JumpAir", 17, pose_jump_air)
@@ -671,12 +642,11 @@ def render_pose_verification(arm_obj, out_dir):
     scene.camera = cam
 
     center = mathutils.Vector((0.0, 0.0, 0.72))
-    for tr in arm_obj.animation_data.nla_tracks:
-        tr.mute = True
+    tracks = arm_obj.animation_data.nla_tracks
 
     shots = [
-        ("walk_f07_side", "Walk", 7,  (2.7, -0.1, 0.85)),
-        ("walk_f19_side", "Walk", 19, (2.7, -0.1, 0.85)),
+        ("walk_f07_side", "Walk", 7,  (3.15, -0.1, 0.85)),
+        ("walk_f13_side", "Walk", 13, (3.15, -0.1, 0.85)),
         ("run_f04_side",  "Run",  4,  (2.7, -0.1, 0.85)),
         ("run_f12_side",  "Run",  12, (2.7, -0.1, 0.85)),
         ("jump_air_3q",   "JumpAir", 5, (2.0, -2.0, 1.05)),
@@ -684,24 +654,16 @@ def render_pose_verification(arm_obj, out_dir):
     ]
 
     for label, act_name, frame, cam_loc in shots:
-        act = bpy.data.actions[act_name]
-        arm_obj.animation_data.action = act
-        if hasattr(act, "slots") and len(act.slots) > 0:
-            arm_obj.animation_data.action_slot = act.slots[0]
-        scene.frame_set(frame)
+        active = tracks[act_name]
+        for track in tracks:
+            track.mute = track != active
+        scene.frame_set(round(active.strips[0].frame_start) + frame - 1)
         bpy.context.view_layer.update()
 
         cam.location = mathutils.Vector(cam_loc)
         cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
         scene.render.filepath = os.path.join(out_dir, f"{label}.png")
         bpy.ops.render.render(write_still=True)
-
-    arm_obj.animation_data.action = None
-    reset_pose(arm_obj)
-    for tr in arm_obj.animation_data.nla_tracks:
-        tr.mute = False
-    bpy.data.objects.remove(cam, do_unlink=True)
-    bpy.data.objects.remove(sun, do_unlink=True)
 
 
 def main():
@@ -724,9 +686,6 @@ def main():
     bind_and_clean_weights(mesh_obj, arm_obj, lm)
     create_animations(arm_obj)
 
-    if preview_dir:
-        render_pose_verification(arm_obj, preview_dir)
-
     os.makedirs(os.path.dirname(os.path.abspath(out_glb)), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     arm_obj.select_set(True)
@@ -747,7 +706,14 @@ def main():
         export_image_format='AUTO',
         export_jpeg_quality=85,
     )
+    bake_walk(out_glb, out_glb)
     print(f"Exported rigged GLB -> {out_glb} ({os.path.getsize(out_glb)//1024} KB)")
+    if preview_dir:
+        clear_scene()
+        bpy.context.scene.render.fps = FPS
+        bpy.ops.import_scene.gltf(filepath=out_glb)
+        arm_obj = next(obj for obj in bpy.context.scene.objects if obj.type == 'ARMATURE')
+        render_pose_verification(arm_obj, preview_dir)
 
 
 if __name__ == "__main__":

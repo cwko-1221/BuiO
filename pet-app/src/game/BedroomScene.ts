@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { PetAvatar } from './PetAvatar';
 import type { RoomPet3d } from './RoomPet3d';
+import { hasWalker } from '../coast/pet-model-ids';
 import { DISPLAY_PET_STAGE, petForDisplay } from './petDisplay';
 import { sizedFootprint, SIZE_STEPS } from '../furniture-size';
 import type { Bootstrap, FurnitureDefinition, PetDefinition, PetFacing, PetInstance, RoomPlacement } from '../types';
@@ -425,7 +426,6 @@ export class BedroomScene extends Phaser.Scene {
   private loadRoomPet(avatar: PetAvatar) {
     const species = this.model.petDefinition.id;
     const canvas = this.game.canvas;
-    canvas.dataset.roomPetRenderer = 'sprite';
     const lifecycle = new AbortController();
     const dispose = () => {
       lifecycle.abort();
@@ -438,17 +438,27 @@ export class BedroomScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, dispose);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, dispose);
     // Fitted outfits are authored against the directional atlas.
-    if (this.model.activePet.equippedWearables?.length) return;
+    if (this.model.activePet.equippedWearables?.length || !hasWalker(species) || !window.WebGL2RenderingContext) {
+      canvas.dataset.roomPetRenderer = 'sprite';
+      return;
+    }
+
+    // The room can render immediately while the 3D pet prepares its first frame.
+    avatar.setVisible(false);
+    canvas.dataset.roomPetRenderer = 'loading';
+    const showSprite = () => {
+      if (lifecycle.signal.aborted) return;
+      this.roomPet?.destroy();
+      this.roomPet = undefined;
+      avatar.setRoomModelActive(false);
+      avatar.setVisible(true);
+      canvas.dataset.roomPetRenderer = 'sprite';
+    };
 
     void import('./RoomPet3d').then(async ({ RoomPet3d }) => {
       if (lifecycle.signal.aborted) return;
-      const roomPet = await RoomPet3d.create(this, species, this.ambientLight(), lifecycle.signal, () => {
-        this.roomPet?.destroy();
-        this.roomPet = undefined;
-        avatar.setRoomModelActive(false);
-        canvas.dataset.roomPetRenderer = 'sprite';
-      });
-      if (!roomPet) return;
+      const roomPet = await RoomPet3d.create(this, species, this.ambientLight(), lifecycle.signal, showSprite);
+      if (!roomPet) { showSprite(); return; }
       if (lifecycle.signal.aborted) {
         roomPet.destroy();
         return;
@@ -456,9 +466,12 @@ export class BedroomScene extends Phaser.Scene {
       this.roomPet = roomPet;
       avatar.add(roomPet.image);
       avatar.setRoomModelActive(true);
+      avatar.setVisible(true);
       canvas.dataset.roomPetRenderer = '3d';
     }).catch(error => {
-      if (!lifecycle.signal.aborted) console.warn('Room pet model unavailable', error);
+      if (lifecycle.signal.aborted) return;
+      console.warn('Room pet model unavailable', error);
+      showSprite();
     });
   }
 

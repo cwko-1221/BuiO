@@ -1,16 +1,11 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { hasWalker, walkerModelId } from './pet-model-ids';
 import { disposeGroup } from './scenery';
 import type { ModelFetch } from '../coast3d/model-fetch';
 
-const pets: Record<string, string> = {
-  'starpatch-cat': 'star-cat', 'cloud-ear-dog': 'blue-puppy', 'golden-retriever-dog': 'golden-pup',
-  'sunny-golden-retriever': 'sunny-golden',
-  'pudding-pig': 'pig', 'crescent-rabbit': 'rabbit', 'spark-hamster': 'hamster',
-  'thunderhorn-goat': 'goat', 'coral-seal': 'seal', 'snowfeather-penguin': 'penguin', 'mossback-turtle': 'turtle',
-  'bubble-otter': 'blue', 'leaftail-fox': 'kitten', 'bamboo-panda': 'panda',
-};
+export { hasWalker, walkerModelId };
 const models = import.meta.glob<string>('./assets/*.glb', { eager: true, query: '?url', import: 'default' });
 
 const strideScale = (span: number, target: number, min: number, max: number) =>
@@ -124,18 +119,11 @@ function measureStrideSpeed(pivot: T.Group, scene: T.Object3D, walkClip: T.Anima
 
 export type WalkerPoseOptions = {
   gait?: 'idle' | 'walk' | 'run' | 'jump';
+  runRate?: number;
   verticalSpeed?: number;
   airHeight?: number;
   landSquash?: number;
 };
-
-export function hasWalker(petId: string) {
-  return Object.hasOwn(pets, petId);
-}
-
-export function walkerModelId(petId: string) {
-  return hasWalker(petId) ? pets[petId] : 'golden-pup';
-}
 
 export function fetchWalkerAsset(id: string, load: ModelFetch) {
   const loader = new GLTFLoader();
@@ -156,12 +144,15 @@ export function fitWalkerModel(scene: T.Group, height: number) {
   return { size, scale };
 }
 
-export async function loadWalker(petId: string, height = 5.0, load: ModelFetch = (loader, url) => loader.loadAsync(url)) {
+export async function loadWalker(
+  petId: string, height = 5.0, load: ModelFetch = (loader, url) => loader.loadAsync(url),
+  preferredWalk: 'Walk' | 'CoastWalk' = 'Walk',
+) {
   const id = walkerModelId(petId), companion = !hasWalker(petId);
-  const { scene, animations } = await fetchWalkerAsset(id, load);
+  const { scene, animations, parser } = await fetchWalkerAsset(id, load);
   const clipByName = (name: string) => animations.find(clip => clip.name === name);
   const idleClip = clipByName('Idle');
-  const walkClip = clipByName('Walk');
+  const walkClip = clipByName(preferredWalk) ?? clipByName('Walk');
   const runClip = clipByName('Run');
   const jumpStartClip = clipByName('JumpStart');
   const jumpAirClip = clipByName('JumpAir');
@@ -178,8 +169,23 @@ export async function loadWalker(petId: string, height = 5.0, load: ModelFetch =
   const pivot = new T.Group();
   const stance = new T.Group();
   stance.add(scene);pivot.add(stance);
-  boostWalkClip(walkClip);
-  const strideSpeed = measureStrideSpeed(pivot, scene, walkClip, height);
+  const clipDefinitions: { name: string; extras?: { contactStrideLength?: number } }[] = parser.json.animations ?? [];
+  const authoredSpeed = (clip: T.AnimationClip | undefined) => {
+    const stride = clip && clipDefinitions.find(definition => definition.name === clip.name)?.extras?.contactStrideLength;
+    return typeof stride === 'number' && Number.isFinite(stride) && stride > 0 && clip && clip.duration > 0
+      ? stride * scale / clip.duration : undefined;
+  };
+  const authoredWalkSpeed = authoredSpeed(walkClip);
+  // The authored contact path already matches the stride. Amplifying it would break paw planting.
+  if (!authoredWalkSpeed) boostWalkClip(walkClip);
+  const strideSpeed = authoredWalkSpeed ?? measureStrideSpeed(pivot, scene, walkClip, height);
+  const rig: { coastWalkRate?: number; coastRunRate?: number } | undefined = parser.json.extras?.quadrupedRig;
+  const runStrideSpeed = authoredSpeed(runClip);
+  const coastPace = walkClip.name === 'CoastWalk' && typeof rig?.coastWalkRate === 'number' && rig.coastWalkRate > 0
+    ? { walkRate: rig.coastWalkRate,
+        run: runStrideSpeed && typeof rig.coastRunRate === 'number' && rig.coastRunRate > 0
+          ? { strideSpeed: runStrideSpeed, rate: rig.coastRunRate } : undefined }
+    : undefined;
   const up=new T.Vector3(0,1,0), slope=new T.Vector3(), lean=new T.Quaternion();
   const mixer = new T.AnimationMixer(scene);
   type AnimKey = 'idle' | 'walk' | 'run' | 'jumpStart' | 'jumpAir' | 'jumpLand';
@@ -220,7 +226,7 @@ export async function loadWalker(petId: string, height = 5.0, load: ModelFetch =
   };
 
   return {
-    pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed,
+    pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace,
     peerSource: { id, scene, animations },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
       const gait = pose?.gait ?? (isMoving ? 'walk' : 'idle');
@@ -251,7 +257,7 @@ export async function loadWalker(petId: string, height = 5.0, load: ModelFetch =
         if (landTimer <= 0) {
           if (isRun && actions.run) {
             transitionTo('run', .10);
-            actions.run.setEffectiveTimeScale(Math.max(.90, Math.min(1.30, walkRate * .62)));
+            actions.run.setEffectiveTimeScale(pose?.runRate ?? Math.max(.90, Math.min(1.30, walkRate * .62)));
           } else if (isMoving) {
             transitionTo('walk', .13);
             actions.walk!.setEffectiveTimeScale(walkRate);
