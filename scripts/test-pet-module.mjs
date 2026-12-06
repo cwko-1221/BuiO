@@ -39,6 +39,7 @@ const EXPECTED_PET_IDS = [
   'starpatch-cat', 'cloud-ear-dog', 'golden-retriever-dog', 'pudding-pig',
   'crescent-rabbit', 'bubble-otter', 'mossback-turtle', 'spark-hamster',
   'leaftail-fox', 'snowfeather-penguin', 'thunderhorn-goat', 'coral-seal',
+  'sunny-golden-retriever',
   ...PREMIUM_PET_IDS,
 ];
 
