@@ -5,6 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { decodeDuelFrame } from '../pet-app/lib/brawl/duel-frame-wire.mjs';
 
 // Real Socket.IO and authoritative simulation, isolated from school data.
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'buio-classroom-network-'));
@@ -29,10 +30,11 @@ ids.forEach((id, i) => {
     xp: 0, stage: 1, equippedSkills: [], equippedWearables: [] });
 });
 store.save();
-// Match the production transport: per-connection frame compression competes
-// for CPU too, and must not be omitted from the classroom workload.
+// The public path currently does not negotiate compression. Exercise the
+// compressed path too with BUIO_TEST_WEBSOCKET_COMPRESSION=1.
+const compressed = process.env.BUIO_TEST_WEBSOCKET_COMPRESSION === '1';
 const server = http.createServer(), io = new Server(server, {
-  perMessageDeflate: { threshold: 512 }, pingInterval: 4000, pingTimeout: 20000,
+  perMessageDeflate: compressed ? { threshold: 512 } : false, pingInterval: 4000, pingTimeout: 20000,
 }), sockets = [], events = [];
 io.engine.use((req, _res, next) => { req.session = { studentId: req.headers['x-qa-student'], role: 'student' }; next(); });
 const duels = require('../pet-app/server/duel')(io, { countdownMs: 0 });
@@ -44,9 +46,14 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/pet-brawl`;
   await Promise.all(ids.map(async (id, index) => {
-    const socket = connect(url, { extraHeaders: { 'x-qa-student': id }, transports: ['websocket'], reconnection: false });
+    const compact = index % 2 === 0;
+    const socket = connect(url, { extraHeaders: { 'x-qa-student': id }, transports: ['websocket'], reconnection: false,
+      auth: compact ? { duelFrameVersion: 1 } : {} });
     sockets[index] = socket; events[index] = [];
-    socket.onAny((event, data) => events[index].push({ event, data }));
+    socket.onAny((event, data) => {
+      if (event === 'duel:frame:v1') events[index].push({ event: 'duel:frame', data: decodeDuelFrame(data), compact: true });
+      else events[index].push({ event, data });
+    });
     await new Promise((resolve, reject) => { socket.once('connect', resolve); socket.once('connect_error', reject); });
     assert.equal((await emit(socket, 'duel:presence', { active: true, busy: false })).success, true);
   }));
@@ -76,14 +83,29 @@ try {
   await wait(100); assert.ok(rooms.every(r => r.phase === 'playing'));
   events.forEach(list => list.length = 0);
   const before = rooms.map(r => r.state.tick);
+  const transportFor = index => [...io.of('/pet-brawl').sockets.values()].find(s => s.data.profile.id === ids[index]).conn.transport;
+  const sentBytes = () => ids.slice(0, matchCount * 2).map((_, index) => transportFor(index).socket._socket.bytesWritten);
+  const bytesBefore = sentBytes();
   await wait(1200);
+  const windowBytes = sentBytes().map((bytes, index) => bytes - bytesBefore[index]);
+  const compactBytes = windowBytes.filter((_, index) => index % 2 === 0).reduce((a, b) => a + b, 0);
+  const legacyBytes = windowBytes.filter((_, index) => index % 2 === 1).reduce((a, b) => a + b, 0);
   const counts = events.slice(0, matchCount * 2).map(list => list.filter(e => e.event === 'duel:frame').length);
   assert.ok(counts.every(n => n >= 32 && n <= 40), JSON.stringify(counts));
   assert.ok(rooms.every((r, i) => r.state.tick - before[i] >= 55), `all ${matchCount} authoritative simulations progress`);
+  for (let i = 0; i < matchCount * 2; i += 2) {
+    const native = new Map(events[i + 1].filter(record => record.event === 'duel:frame').map(record => [record.data.frameSeq, record.data]));
+    const compact = events[i].filter(record => record.event === 'duel:frame');
+    assert.ok(compact.every(record => record.compact), 'negotiated clients get exactly one encoding');
+    const common = compact.filter(record => native.has(record.data.frameSeq));
+    assert.ok(common.length >= 30, 'both wire formats carry active frames');
+    for (const record of common) assert.deepEqual(record.data, native.get(record.data.frameSeq));
+  }
+  if (!compressed) assert.ok(compactBytes < legacyBytes * 0.8, 'compact frames reduce uncompressed wire bytes by at least 20%');
 
   // Inject actual server transport backpressure: frames drop instead of queuing.
   const serverSocket = [...io.of('/pet-brawl').sockets.values()].find(s => s.data.profile.id === ids[0]);
-  assert.match(serverSocket.conn.transport.socket.extensions, /permessage-deflate/);
+  assert.equal(serverSocket.conn.transport.socket.extensions.includes('permessage-deflate'), compressed);
   const transport = serverSocket.conn.transport;
   // Let an already-compressing write drain before blocking the transport. A
   // reliable Engine.IO ping may queue during this interval; only display frames
@@ -103,7 +125,7 @@ try {
   await wait(60);
   assert.equal(events[1].filter(e => e.event === 'duel:result').at(-1).data.match.status, 'finished');
   console.log(JSON.stringify({ passed: true, students: studentCount, simultaneousMatches: matchCount,
-    productionWebSocketCompression: true,
+    compressionNegotiated: compressed, compactBytes, legacyBytes,
     unchangedRosterPacketsOver2200Ms: unchangedPackets, framesPer1200Ms: counts,
     congestedTransportQueuedFrames: 0, reliableResultVerified: true }));
 } finally {

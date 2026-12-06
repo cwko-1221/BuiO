@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { setTimeout as wait } from 'node:timers/promises';
 import { chromium, webkit } from 'playwright';
 import { Server } from 'socket.io';
+import { encodeDuelFrame } from '../pet-app/lib/brawl/duel-frame-wire.mjs';
 
 const require = createRequire(new URL('../pet-app/package.json', import.meta.url));
 const ts = require('typescript');
@@ -19,6 +20,7 @@ const modules = new Map([
   ['/src/brawl/pvp-client.js', browserModule('pvp-client.ts')],
   ['/src/brawl/rank-display', browserModule('rank-display.ts')],
   ['/lib/brawl/catalog.mjs', 'export const FIGHTERS = [], STAGES = [];'],
+  ['/lib/brawl/duel-frame-wire.mjs', readFileSync(new URL('../pet-app/lib/brawl/duel-frame-wire.mjs', import.meta.url), 'utf8')],
 ]);
 const fixture = `<!doctype html><script type="module">
   import { PvPClient } from '/src/brawl/pvp-client.js';
@@ -111,6 +113,8 @@ try {
   assert.deepEqual(presences.map(({ active, refresh, matchId }) => ({ active, refresh, matchId })), [
     { active: true, refresh: false, matchId: null },
   ], 'presence succeeds when Safari denies sessionStorage and does not reread the profile');
+  await until(() => [...namespace.sockets.values()][0]?.conn.transport.name === 'websocket',
+    'the healthy initial connection upgrades from HTTP polling');
 
   holdPresence = true;
   await page.evaluate(() => { void pvp.ping().catch(() => {}); });
@@ -130,6 +134,7 @@ try {
   assert.deepEqual(await page.evaluate(() => pvp.peers), [], 'a stale ACK cannot modify the next connection');
 
   const currentSocket = [...namespace.sockets.values()][0];
+  assert.equal(currentSocket.handshake.auth.duelFrameVersion, 1);
   invitation = {
     id: 'invite-fixture', status: 'pending', to: { id: 'fixture-1', name: 'Fixture' },
     from: { id: 'other-fixture', name: 'Other', className: 'A', fighterId: 'fixture' },
@@ -151,11 +156,17 @@ try {
   await until(() => presences.at(-1).matchId === match.id && !presences.at(-1).active, 'the accepted invitation supplies the match id before the match event arrives');
   await page.waitForFunction(() => delivered.includes('match-fixture:match'));
   assert.equal(namespace.sockets.size, 1, 'preparation keeps the same transport even in the background');
-  currentSocket.emit('duel:frame', {
+  const firstFrame = {
     matchId: match.id, frameSeq: 0, phase: 'playing', startAt: 0,
-    reconnectUntil: 0, state: { tick: 1 }, events: [],
-  });
+    reconnectUntil: 0, state: { tick: 1, actors: [{ kind: 'player', maxHp: 100 }] },
+    events: [{ type: 'hit', damage: 21, '~1': 'future-field' }],
+  };
+  await page.evaluate(() => pvp.addEventListener('frame', event => { window.testFrame = event.detail; }, { once: true }));
+  currentSocket.emit('duel:frame:v1', encodeDuelFrame(firstFrame));
   await page.waitForFunction(() => pvp.session?.state.tick === 1);
+  assert.deepEqual(await page.evaluate(() => window.testFrame), firstFrame);
+  currentSocket.emit('duel:frame', { ...firstFrame, frameSeq: 1, state: { tick: 2 } });
+  await page.waitForFunction(() => pvp.session?.state.tick === 2);
   await page.evaluate(() => markHidden(false));
   await until(() => presences.at(-1).active, 'resumed battle signals active presence');
   assert.equal(connections, 2, 'foreground keeps the same live match connection');
@@ -198,8 +209,24 @@ try {
   assert.equal(connections, 2);
   await delayed.evaluate(() => markHidden(false));
   await until(() => connections === 3 && namespace.sockets.size === 1, 'foreground starts once after a deferred SDK load');
+  await until(() => [...namespace.sockets.values()][0]?.conn.transport.name === 'websocket',
+    'healthy polling handshake upgrades to WebSocket');
+  await delayed.close();
+  await until(() => namespace.sockets.size === 0, 'closing the page releases its socket');
 
-  console.log(`${useChromium ? 'Chromium' : 'WebKit'}: idle hidden and BFCache close before heartbeat timeout, foreground starts once, active duel and invitation survive, storage denial cannot block presence, and temporary startup errors reconnect only while needed.`);
+  const stalled = await browser.newPage();
+  let pendingWebSocket = false;
+  await stalled.routeWebSocket('**/socket.io/**', () => { pendingWebSocket = true; });
+  await stalled.goto(base);
+  await until(() => pendingWebSocket && namespace.sockets.size === 1 && presences.at(-1)?.id === [...namespace.sockets.keys()][0],
+    'Brawl is online even when the WebSocket opens without an Engine.IO reply');
+  assert.equal([...namespace.sockets.values()][0].conn.transport.name, 'polling');
+  await stalled.evaluate(() => cachePage('pagehide'));
+  await until(() => namespace.sockets.size === 0, 'hiding during a stalled upgrade releases the idle Brawl namespace');
+  assert.equal(disconnects.at(-1), 'client namespace disconnect');
+  await stalled.close();
+
+  console.log(`${useChromium ? 'Chromium' : 'WebKit'}: idle hidden and BFCache close before heartbeat timeout, the active duel and compact frames survive, and first presence succeeds even when the WebSocket upgrade stalls.`);
 } finally {
   await browser?.close();
   await io.close();

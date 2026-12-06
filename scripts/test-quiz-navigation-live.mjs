@@ -6,18 +6,20 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import bcrypt from 'bcryptjs';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const { io } = createRequire(path.join(root, 'whiteboard-app/client/package.json'))('socket.io-client');
 const { gradeQuizAnswer } = require('../math-app/engine/quiz-grading');
+const useWebKit = process.env.BUIO_QUIZ_NAV_ENGINE === 'webkit';
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'buio-quiz-nav-'));
-const file = path.join(temp, 'db.json'), out = path.join(root, 'tmp/quiz-navigation-qa');
+const file = path.join(temp, 'db.json');
+const out = path.join(root, useWebKit ? 'tmp/quiz-navigation-qa-webkit' : 'tmp/quiz-navigation-qa');
 await fs.mkdir(out, { recursive: true });
 const passwordhash = bcrypt.hashSync('test', 4);
 await fs.writeFile(file, JSON.stringify({ users: ['S001', 'S002', 'T001'].map(studentid => ({ studentid, name: studentid, role: studentid === 'T001' ? 'teacher' : 'student', classname: 'P1', language: 'zh-HK', passwordhash })), studentStats: [], questionLogs: [], _logId: 0 }));
-const port = 3191, baseURL = `http://127.0.0.1:${port}`;
+const port = useWebKit ? 3192 : 3191, baseURL = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ['server.js'], { cwd: root, env: { ...process.env, PORT: String(port), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'quiz-fixture-only', GOOGLE_API_KEY: '', GOOGLE_CREDENTIALS_JSON: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '', browser;
 child.stdout.on('data', chunk => serverLog += chunk); child.stderr.on('data', chunk => serverLog += chunk);
@@ -31,7 +33,7 @@ const answer = text => { assert.match(text, /^[\d\s()+\-×÷]+$/); return String
 try {
   for (let n = 0; n < 80; n++) { try { if ((await fetch(baseURL + '/health/live')).ok) break; } catch {} if (child.exitCode !== null) throw Error(serverLog); await pause(100); }
   assert.match((await fetch(baseURL + '/health/live')).headers.get('server-timing'), /app;dur=/);
-  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  browser = useWebKit ? await webkit.launch() : await chromium.launch({ channel: 'chrome', headless: true });
   const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   const externalFonts = [];
@@ -97,9 +99,12 @@ try {
   });
   await page.routeWebSocket('**/socket.io/**', route => {
     const server = route.connectToServer();
+    route.onMessage(message => {
+      server.send(message);
+      if (String(message) === '5') socketReady = true;
+    });
     server.onMessage(message => {
       const text = String(message);
-      if (text.startsWith('40/math-quiz,')) socketReady = true;
       if (dropAcknowledgements && text.startsWith('43/math-quiz,')) return;
       if (delayAcknowledgements && text.startsWith('43/math-quiz,')) { setTimeout(() => { try { route.send(message); } catch {} }, 2500); return; }
       route.send(message);
@@ -232,6 +237,32 @@ try {
   assert.equal(await noSocketPage.locator('.buio-loading-floating').count(), 0, 'optional transport failure never adds a whole-page recovery prompt');
   await noSocketPage.close();
   pass('a missing Socket.IO library still permits normal HTTP grading and never prevents entry');
+
+  const stalledUpgrade = await context.newPage();
+  stalledUpgrade.on('pageerror', e => errors.push(e.message));
+  let attemptedUpgrade = false, pollingReady = false, stalledUpgradeHttp = 0;
+  await stalledUpgrade.routeWebSocket('**/socket.io/**', () => { attemptedUpgrade = true; });
+  await stalledUpgrade.route('**/api/quiz/grade', route => {
+    stalledUpgradeHttp++;
+    return route.abort();
+  });
+  stalledUpgrade.on('response', async response => {
+    if (response.url().includes('/socket.io/?EIO=4&transport=polling')
+      && (await response.text().catch(() => '')).includes('40/math-quiz,')) pollingReady = true;
+  });
+  const pendingUpgradeQuestions = stalledUpgrade.waitForResponse(r => new URL(r.url()).pathname === '/api/quiz/questions' && r.ok());
+  await stalledUpgrade.goto('/quiz.html');
+  const pendingUpgradeQuiz = await (await pendingUpgradeQuestions).json();
+  await until(() => attemptedUpgrade && pollingReady);
+  for (const digit of answer(pendingUpgradeQuiz.questions[0].questionText)) {
+    await stalledUpgrade.locator(`[data-key="${digit}"]`).click();
+  }
+  await stalledUpgrade.locator('#submit-answer-btn').click();
+  await stalledUpgrade.waitForFunction(() => document.querySelector('#question-number').textContent.includes('2'));
+  assert.equal(stalledUpgradeHttp, 0);
+  await stalledUpgrade.close();
+  pass('server grading succeeds over the first polling connection even when WebSocket never replies');
+
   const slowPage = await context.newPage(); slowPage.on('pageerror', e => errors.push(e.message)); slowPage.on('dialog', recordDialog);
   await slowPage.route('**/socket.io/socket.io.min.js', route => route.abort());
   let slowRequests = 0, slowPrimary; const slowBackups = [];
@@ -258,9 +289,12 @@ try {
   await latePage.route('**/api/quiz/grade', route => lateHttp.push(route));
   await latePage.routeWebSocket('**/socket.io/**', route => {
     const server = route.connectToServer();
+    route.onMessage(message => {
+      server.send(message);
+      if (String(message) === '5') lateReady = true;
+    });
     server.onMessage(message => {
       const text = String(message);
-      if (text.startsWith('40/math-quiz,')) lateReady = true;
       if (text.startsWith('43/math-quiz,')) { setTimeout(() => { try { route.send(message); } catch {} }, 3500); return; }
       route.send(message);
     });

@@ -30,6 +30,7 @@ import type {
 import { placeWearable } from './game/wearableLayout';
 import type { Bootstrap, Identity, InventoryStack, Locale, PetDefinition, PetInstance, RoomPlacement, TeacherGrantNotification } from './types';
 import { idempotencyKey } from './types';
+import { readPreference, writePreference } from './preferences';
 import rapierWasmUrl from '@dimforge/rapier3d/rapier_wasm3d_bg.wasm?url';
 
 
@@ -68,7 +69,7 @@ const COIN_PUSHER_CABINET_FINISH_NAMES = [
 
 // The reduced-motion preference is stored per device; apply it before first paint so no
 // entrance animation ever runs for a child who has asked for stillness.
-if (localStorage.getItem('pet-reduced-motion') === '1') document.documentElement.classList.add('reduced-motion');
+if (readPreference('pet-reduced-motion') === '1') document.documentElement.classList.add('reduced-motion');
 
 const UI = {
   'zh-HK': {
@@ -267,15 +268,15 @@ export class StudentApp {
     });
     this.roomPlacements = this.state.room.placements.map((item) => ({...item})); this.renderShell();
     if (!this.state.profile.starterEggClaimed) this.renderHatch(); else {
-      const restorePark = sessionStorage.getItem('pet-park-open:' + this.identity.id) === '1';
+      const restorePark = readPreference('pet-park-open:' + this.identity.id, 'sessionStorage') === '1';
       if (restorePark && this.accessLocked) this.restoreParkWhenAllowed = true;
       else if (restorePark) this.openTab('park');
       else this.openHome();
       // A failed WASM/module evaluation is cached by the browser. An explicit retry therefore
       // reloads the app once, preserving the student's session and returning directly to the
       // arcade instead of repeating the same failed module evaluation in-place.
-      if (sessionStorage.getItem('pet-coin-pusher-retry') === '1') {
-        sessionStorage.removeItem('pet-coin-pusher-retry');
+      if (readPreference('pet-coin-pusher-retry', 'sessionStorage') === '1') {
+        writePreference('pet-coin-pusher-retry', null, 'sessionStorage');
         this.openTab('coinPusher');
       }
     }
@@ -559,7 +560,7 @@ export class StudentApp {
     this.moonbay?.destroy(); this.moonbay = undefined;
     const root = document.querySelector<HTMLElement>('#park-root'); if (root) { root.hidden = true; root.innerHTML = ''; }
     if (leavingPark && !this.accessLocked && this.game?.isBooted) this.game.loop.wake();
-    if (clearRestore) sessionStorage.removeItem('pet-park-open:' + this.identity.id);
+    if (clearRestore) writePreference('pet-park-open:' + this.identity.id, null, 'sessionStorage');
   }
   private async openPark() {
     if (this.accessLocked) return;
@@ -575,7 +576,7 @@ export class StudentApp {
     const previousPreloads = new Set(preloads());
     const done = (window as any).BuiLoading?.begin(this.locale==='zh-HK'?'正在載入海岸小鎮…':'Loading Moonbay Coast…');
     try {
-      sessionStorage.setItem('pet-park-open:' + this.identity.id, '1');
+      writePreference('pet-park-open:' + this.identity.id, '1', 'sessionStorage');
       const { Coast3dView } = await import('./coast3d/view');
       if (generation !== this.parkGeneration || this.tab !== 'park') return;
       this.destroyCoinPusher(true); this.game?.scene.stop('Bedroom'); this.game?.loop.sleep(); this.setLayout('room');
@@ -1492,7 +1493,7 @@ export class StudentApp {
   }
   private retryCoinPusherInitialization() {
     if(this.tab!=='coinPusher'||!this.coinPusherInitFailed)return;
-    sessionStorage.setItem('pet-coin-pusher-retry','1');
+    writePreference('pet-coin-pusher-retry', '1', 'sessionStorage');
     window.location.reload();
   }
   private setCoinPusherStatus(message:string,loading=false) {
@@ -2162,7 +2163,7 @@ export class StudentApp {
     await api.setOutfit(petId,outfit); audio.sfx('happy');
     await this.reload(); this.startBedroom(); this.renderHomePanel(); this.renderOutfitPicker();
   }
-  private renderSettings(){this.setLayout('full');const seg=(value:'private'|'class',label:string)=>`<button data-action="set-visibility" data-id="${value}" class="seg ${this.state.room.visibility===value?'on':''}">${escapeHtml(label)}</button>`;document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll settings-panel"><p class="eyebrow">COMFORT & ACCESS</p><h1>${this.t('settings')}</h1><div class="setting-row"><div><b>${this.locale==='zh-HK'?'房間參觀權限':'Room visits'}</b><small>${this.locale==='zh-HK'?'開放後，只有同班同學可以參觀你的房間。':'When opened, only classmates can visit your room.'}</small></div><div class="segmented-toggle">${seg('private',this.t('private'))}${seg('class',this.t('class'))}</div></div><label class="field"><span>${this.locale==='zh-HK'?'音樂音量':'Music volume'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.musicLevel}" data-setting="music"></label><label class="field"><span>${this.locale==='zh-HK'?'音效音量':'Sound effects'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.sfxLevel}" data-setting="sfx"></label><label class="toggle"><input type="checkbox" id="motionToggle" ${localStorage.getItem('pet-reduced-motion')==='1'?'checked':''}><span>${this.locale==='zh-HK'?'減少動畫':'Reduce motion'}</span></label><p class="privacy-note">${this.locale==='zh-HK'?'私隱：房間預設私人；公開後只有同班學生可參觀。系統沒有聊天、留言、交易或排行榜。':'Privacy: rooms are private by default. Only classmates can visit when opened. There is no chat, messaging, trading or leaderboard.'}</p></div>`;document.querySelector('#motionToggle')?.addEventListener('change',(event)=>{const on=(event.target as HTMLInputElement).checked;localStorage.setItem('pet-reduced-motion',on?'1':'0');document.documentElement.classList.toggle('reduced-motion',on);});}
+  private renderSettings(){this.setLayout('full');const seg=(value:'private'|'class',label:string)=>`<button data-action="set-visibility" data-id="${value}" class="seg ${this.state.room.visibility===value?'on':''}">${escapeHtml(label)}</button>`;document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll settings-panel"><p class="eyebrow">COMFORT & ACCESS</p><h1>${this.t('settings')}</h1><div class="setting-row"><div><b>${this.locale==='zh-HK'?'房間參觀權限':'Room visits'}</b><small>${this.locale==='zh-HK'?'開放後，只有同班同學可以參觀你的房間。':'When opened, only classmates can visit your room.'}</small></div><div class="segmented-toggle">${seg('private',this.t('private'))}${seg('class',this.t('class'))}</div></div><label class="field"><span>${this.locale==='zh-HK'?'音樂音量':'Music volume'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.musicLevel}" data-setting="music"></label><label class="field"><span>${this.locale==='zh-HK'?'音效音量':'Sound effects'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.sfxLevel}" data-setting="sfx"></label><label class="toggle"><input type="checkbox" id="motionToggle" ${document.documentElement.classList.contains('reduced-motion')?'checked':''}><span>${this.locale==='zh-HK'?'減少動畫':'Reduce motion'}</span></label><p class="privacy-note">${this.locale==='zh-HK'?'私隱：房間預設私人；公開後只有同班學生可參觀。系統沒有聊天、留言、交易或排行榜。':'Privacy: rooms are private by default. Only classmates can visit when opened. There is no chat, messaging, trading or leaderboard.'}</p></div>`;document.querySelector('#motionToggle')?.addEventListener('change',(event)=>{const on=(event.target as HTMLInputElement).checked;writePreference('pet-reduced-motion',on?'1':'0');document.documentElement.classList.toggle('reduced-motion',on);});}
   private renderPicker(title: string, body: string, variant: string) {
     this.modal(`<section class="picker ${variant}" role="dialog" aria-modal="true" aria-labelledby="arcadePickerTitle"><header class="picker-head"><h2 id="arcadePickerTitle">${escapeHtml(title)}</h2><button class="round-button" data-action="close-modal" aria-label="${this.locale === 'zh-HK' ? '關閉' : 'Close'}">✕</button></header><div class="picker-body">${body}</div></section>`, `framed ${variant}`);
     document.querySelector<HTMLButtonElement>('#modalRoot button')?.focus({ preventScroll: true });

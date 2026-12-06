@@ -129,7 +129,7 @@ export class CoastClassmates {
 
   private connect() {
     const socket = this.socket = browser.io!('/pet-coast', {
-      withCredentials: true, transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 6000,
+      withCredentials: true, transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
     });
     socket.on('connect', () => { this.last = undefined; this.nextSend = 0; this.moving = false; });
     socket.on('disconnect', () => { this.clearPeers(); this.showUnavailable(); });

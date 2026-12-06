@@ -1,4 +1,5 @@
 import './pvp.css';
+import { decodeDuelFrame } from '../../lib/brawl/duel-frame-wire.mjs';
 import type {BattleState} from '../../lib/brawl/simulation.mjs';
 import type {Identity} from '../types';
 import type {RankProfile,RankResult,RankedTerms} from './ranking-types';
@@ -133,7 +134,9 @@ export class PvPClient extends EventTarget {
       if (this.closed || !this.needsSocket()) return;
       const socket: Socket = (window as any).io('/pet-brawl', {
         autoConnect: false, withCredentials: true,
-        transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 6000,
+        auth: { duelFrameVersion: 1 },
+        // Socket.IO cannot switch transports when WebSocket opens without an Engine.IO handshake.
+        transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
       });
       this.socket = socket;
       socket.on('connect', () => {
@@ -178,6 +181,7 @@ export class PvPClient extends EventTarget {
       socket.on('duel:invitation', invitation => this.receiveInvitation(invitation));
       socket.on('duel:match', session => this.receiveMatch(session));
       socket.on('duel:frame', frame => this.receiveFrame(frame));
+      socket.on('duel:frame:v1', frame => this.receiveFrame(decodeDuelFrame<DuelFrame>(frame)));
       socket.on('duel:result', result => this.receiveResult(result));
       socket.on('duel:ranking-changed', () => {
         void this.ping(true).then(() => this.dispatchEvent(new Event('wallet'))).catch(() => {});
