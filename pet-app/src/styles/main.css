@@ -2203,7 +2203,8 @@ html.coast-input-locked img { -webkit-user-drag: none; }
 }
 .coin-pusher-fallback b { font-size: clamp(1.2rem, 2.8vw, 1.8rem); }
 .coin-pusher-fallback span { max-width: 42ch; color: rgba(255,249,231,.82); line-height: 1.5; }
-.coin-pusher-fallback .coin-pusher-retry { min-height: 46px; padding: 9px 15px; border: 1px solid #fff0ba; border-radius: 13px; color: #563508; background: linear-gradient(180deg, #fff1a9, #f5b432); font: inherit; font-weight: 900; cursor: pointer; }
+.coin-pusher-retry { min-height: 46px; padding: 9px 15px; border: 1px solid #fff0ba; border-radius: 13px; color: #563508; background: linear-gradient(180deg, #fff1a9, #f5b432); font: inherit; font-weight: 900; cursor: pointer; }
+.coin-pusher-retry:disabled { opacity: .6; cursor: wait; }
 .coin-pusher-hud :focus-visible {
   outline: 3px solid #fff3b5; outline-offset: 3px; box-shadow: 0 0 0 5px rgba(60,40,14,.7);
 }

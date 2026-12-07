@@ -3,6 +3,7 @@ import { api } from './api';
 import { RealShop } from './real-shop';
 import { CoinPusherSettlementRetries, coinPusherPayoutEventId, rejectCoinPusherPayout, settledCoinPusherRemaining, type SettlementError } from './game/CoinPusherSettlement';
 import { lockCoinPusherBrowserInteractions } from './game/CoinPusherBrowserInteractions';
+import { PetWebGLUnavailableError } from './game/pet-webgl';
 import { CoinPusherTeacherSettings } from './teacher/CoinPusherSettings';
 import { PetAccessTeacherSettings } from './teacher/PetAccessSettings';
 import type { Coast3dView } from './coast3d/view';
@@ -143,7 +144,7 @@ export class StudentApp {
   private moonbay?: Coast3dView;
   private parkGeneration = 0;
   private parkRecovery?: () => void;
-  private restoreParkWhenAllowed = false;
+  private restoreTabWhenAllowed?: 'park' | 'coinPusher';
   private accessLocked = false;
   private accessOpened = false;
   private pvp?:PvPClient;
@@ -160,6 +161,7 @@ export class StudentApp {
   private coinPusherReady = false;
   private coinPusherWebglLost = false;
   private coinPusherInitFailed = false;
+  private coinPusherGraphicsUnavailable = false;
   private coinPusherPaymentInFlight = false;
   private coinPusherStatusRevision = 0;
   private coinPusherKeyboardLaneX = 0;
@@ -209,7 +211,11 @@ export class StudentApp {
   setAccessLocked(locked: boolean) {
     this.accessLocked = locked;
     this.moonbay?.setLocked(locked);
-    if (!locked && this.restoreParkWhenAllowed && this.state) { this.restoreParkWhenAllowed = false; queueMicrotask(() => { if (!this.accessLocked) this.openTab('park'); }); }
+    const restoreTab = this.restoreTabWhenAllowed;
+    if (!locked && restoreTab && this.state) {
+      this.restoreTabWhenAllowed = undefined;
+      queueMicrotask(() => { if (!this.accessLocked) this.openTab(restoreTab); });
+    }
     this.pvp?.setAccessLocked(locked);
     this.brawlController?.setAccessLocked(locked);
     this.coinPusherView?.setAccessLocked(locked);
@@ -268,17 +274,16 @@ export class StudentApp {
     });
     this.roomPlacements = this.state.room.placements.map((item) => ({...item})); this.renderShell();
     if (!this.state.profile.starterEggClaimed) this.renderHatch(); else {
-      const restorePark = readPreference('pet-park-open:' + this.identity.id, 'sessionStorage') === '1';
-      if (restorePark && this.accessLocked) this.restoreParkWhenAllowed = true;
-      else if (restorePark) this.openTab('park');
-      else this.openHome();
       // A failed WASM/module evaluation is cached by the browser. An explicit retry therefore
       // reloads the app once, preserving the student's session and returning directly to the
       // arcade instead of repeating the same failed module evaluation in-place.
-      if (readPreference('pet-coin-pusher-retry', 'sessionStorage') === '1') {
-        writePreference('pet-coin-pusher-retry', null, 'sessionStorage');
-        this.openTab('coinPusher');
-      }
+      const retryPusher = readPreference('pet-coin-pusher-retry', 'sessionStorage') === '1';
+      if (retryPusher) writePreference('pet-coin-pusher-retry', null, 'sessionStorage');
+      const restoreTab = retryPusher ? 'coinPusher'
+        : readPreference('pet-park-open:' + this.identity.id, 'sessionStorage') === '1' ? 'park' : undefined;
+      if (!restoreTab) this.openHome();
+      else if (this.accessLocked) this.restoreTabWhenAllowed = restoreTab;
+      else this.openTab(restoreTab);
     }
     void grantNotifications.then(({ grants }) => { if (grants.length) this.renderGrantNotifications(grants); });
   }
@@ -653,13 +658,20 @@ export class StudentApp {
     //
     // The bars come back, so the surface behind the canvas is painted with the room's own colour
     // and they read as the room continuing rather than as black edges.
-    this.game = new Phaser.Game({
-      type: Phaser.AUTO, parent:'game-root', transparent:true,
+    const config: Phaser.Types.Core.GameConfig = {
+      parent:'game-root', transparent:true,
       render:{antialias:true,pixelArt:false},
       loader:{maxParallelDownloads:4,timeout:20000,maxRetries:1},
       scale:{ mode:Phaser.Scale.FIT, autoCenter:Phaser.Scale.CENTER_BOTH, parent:'game-root', width:1280, height:720, expandParent:false },
       physics:{default:'arcade',arcade:{debug:false,gravity:{x:0,y:0}}}, audio:{noAudio:true},
-    });
+    };
+    try {
+      this.game = new Phaser.Game({ ...config, type: Phaser.AUTO });
+    } catch (error) {
+      // Phaser's startup probe can pass even when its game canvas cannot acquire a context.
+      if (!(error instanceof Error) || error.message !== 'WebGL unsupported') throw error;
+      this.game = new Phaser.Game({ ...config, type: Phaser.CANVAS });
+    }
     // The play surface also changes size without a window resize (panel slides in,
     // class toggles, iPad rotation), so observe it directly and re-envelop.
     const surface = document.querySelector('#playSurface');
@@ -1136,7 +1148,7 @@ export class StudentApp {
     const zh=this.locale==='zh-HK';
     this.coinPusherKeyboardLaneX=0;
     const activeElement=document.activeElement;
-    if(activeElement instanceof HTMLElement && activeElement !== document.body && !activeElement.closest('.coin-pusher-hud')) {
+    if(activeElement instanceof HTMLElement && activeElement !== document.body && !activeElement.closest('.coin-pusher-hud, #coin-pusher-root')) {
       this.coinPusherReturnFocus=activeElement;
     }
     this.destroyCoinPusher(true);
@@ -1169,6 +1181,7 @@ export class StudentApp {
     document.querySelector('#petMain')?.setAttribute('data-mode','coin-pusher');
     document.querySelector<HTMLElement>('.pet-shell')?.setAttribute('data-screen','coin-pusher');
     const coinRoot=document.querySelector<HTMLElement>('#coin-pusher-root')!;
+    delete coinRoot.dataset.webgl;
     coinRoot.style.display='block';
     coinRoot.innerHTML=`<div class="coin-pusher-loading" data-stage="assets" role="status" aria-live="polite"><div><span class="coin-pusher-spinner" aria-hidden="true"></span><b class="coin-pusher-loading-title">${zh?'正在載入 3D 推銀機…':'Loading the 3D coin pusher…'}</b><small class="coin-pusher-loading-detail">${zh?'準備機台和金幣物理效果':'Preparing the cabinet and coin physics'}</small></div></div>`;
     coinRoot.setAttribute('aria-busy','true');
@@ -1331,7 +1344,7 @@ export class StudentApp {
         this.coinPusherDropBeat=beat;
         this.syncCoinPusherControls();
       });
-      coinRoot.insertAdjacentHTML('beforeend',`<div class="coin-pusher-webgl-overlay" role="status" aria-live="polite" hidden><div><b>${zh?'3D 畫面暫停':'3D rendering paused'}</b><span>${zh?'圖像恢復後才可以落幣。':'Dropping is disabled until graphics return.'}</span></div></div>`);
+      coinRoot.insertAdjacentHTML('beforeend',`<div class="coin-pusher-webgl-overlay" role="status" aria-live="polite" hidden><div><b>${zh?'3D 畫面暫停':'3D rendering paused'}</b><span>${zh?'圖像恢復後才可以落幣。':'Dropping is disabled until graphics return.'}</span><button type="button" class="coin-pusher-retry" data-action="coin-pusher-init-retry">${zh?'重試載入':'Retry loading'}</button></div></div>`);
       if(!this.coinPusherWebglLost)this.setCoinPusherStatus(this.coinPusherReadyMessage());
       this.syncCoinPusherControls();
       this.startCoinPusherAutosave(generation);
@@ -1352,9 +1365,13 @@ export class StudentApp {
       if(this.tab!=='coinPusher')return;
       console.warn('[pet] 3D coin pusher could not start',error);
       this.coinPusherReady=false;this.coinPusherWebglLost=false;this.coinPusherInitFailed=true;
-      this.setCoinPusherStatus(zh?'正在準備 3D 推銀機…':'Preparing the 3D coin pusher…',true);
+      this.coinPusherGraphicsUnavailable=error instanceof PetWebGLUnavailableError;
+      const message=this.coinPusherGraphicsUnavailable
+        ? (zh?'這部裝置暫時無法開啟 3D 畫面。未開局，今次沒有扣幣。':'3D graphics are unavailable on this device. This attempt did not charge a coin.')
+        : (zh?'機台未能載入，請重試。':'The machine could not load. Please try again.');
+      this.setCoinPusherStatus(zh?'推銀機未能開啟':'Coin pusher unavailable');
       coinRoot.setAttribute('aria-busy','false');
-      coinRoot.innerHTML=`<div class="coin-pusher-fallback" role="status"><span class="buio-spinner" aria-hidden="true"></span><b>${zh?'正在準備 3D 推幣機…':'Preparing the 3D coin pusher…'}</b><span>${zh?'請檢查瀏覽器的 WebGL 支援，或重試。':'Check browser WebGL support, or retry.'}</span><button type="button" class="coin-pusher-retry" data-action="coin-pusher-init-retry">${zh?'重試載入':'Retry loading'}</button></div>`;
+      coinRoot.innerHTML=`<div class="coin-pusher-fallback" role="status"><b>${zh?'推銀機未能開啟':'Coin pusher unavailable'}</b><span>${message}</span><button type="button" class="coin-pusher-retry" data-action="coin-pusher-init-retry">${zh?'重試載入':'Retry loading'}</button></div>`;
       this.syncCoinPusherControls();
     });
     audio.setTheme('arcade');
@@ -1492,7 +1509,9 @@ export class StudentApp {
     },220);
   }
   private retryCoinPusherInitialization() {
-    if(this.tab!=='coinPusher'||!this.coinPusherInitFailed)return;
+    if(this.tab!=='coinPusher'||this.coinPusherBusy||this.coinPusherPaymentInFlight)return;
+    if(this.coinPusherGraphicsUnavailable||this.coinPusherWebglLost){this.renderCoinPusher();return;}
+    if(!this.coinPusherInitFailed)return;
     writePreference('pet-coin-pusher-retry', '1', 'sessionStorage');
     window.location.reload();
   }
@@ -2004,7 +2023,11 @@ export class StudentApp {
     const root=document.querySelector<HTMLElement>('#coin-pusher-root');
     if(root)root.setAttribute('aria-busy',String(!ready&&!this.coinPusherInitFailed));
     const overlay=root?.querySelector<HTMLElement>('.coin-pusher-webgl-overlay');
-    if(overlay)overlay.hidden=!this.coinPusherWebglLost;
+    if(overlay){
+      overlay.hidden=!this.coinPusherWebglLost;
+      const retry=overlay.querySelector('button')!;
+      retry.disabled=this.coinPusherBusy||this.coinPusherPaymentInFlight;
+    }
     const dropButton=document.querySelector<HTMLButtonElement>('.coin-pusher-drop');
     if(dropButton){
       const pending=!!this.coinPusherPendingDrop&&!this.coinPusherPendingDrop.applied;
@@ -2306,6 +2329,7 @@ export class StudentApp {
     this.coinPusherReady=false;
     this.coinPusherWebglLost=false;
     this.coinPusherInitFailed=false;
+    this.coinPusherGraphicsUnavailable=false;
     document.querySelector('#coin-pusher-room-backdrop')?.remove();
     const root=document.querySelector<HTMLElement>('#coin-pusher-root');
     if(root)root.style.display='none';

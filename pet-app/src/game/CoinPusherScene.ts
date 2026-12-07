@@ -14,6 +14,7 @@ import {
 } from './CoinPusherFeedback';
 import { createCoinPusherStarterLayout, FIXED_DECK_TOP_Y } from './CoinPusherLayout';
 import type { CoinPusherDropBeat, CoinPusherModel, CoinPusherModelSnapshot } from './CoinPusherModel';
+import { createPetWebGLRenderer } from './pet-webgl';
 import {
   MAIN_DECK_BACK_Z,
   MAIN_DECK_FRONT_Z,
@@ -142,7 +143,9 @@ export class CoinPusherScene {
       const reducedArtwork = usesReducedArtwork(root);
       // Establish that WebGL is usable before initializing Rapier or allocating a physics
       // world. On browsers without a context, no native physics resources should be created.
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
+      renderer = createPetWebGLRenderer(THREE.WebGLRenderer, {
+        alpha: true, antialias: !compactViewport, powerPreference: compactViewport ? 'default' : 'high-performance',
+      });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(1, 1, false);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -268,7 +271,7 @@ export class CoinPusherScene {
         brushedMetalTexture?.dispose();
         backboardTexture?.dispose();
         mintedCoinFaceTexture?.dispose();
-        try { renderer?.dispose(); }
+        try { renderer?.dispose(); renderer?.forceContextLoss(); }
         catch (cleanupError) { console.warn('[coin-pusher] renderer cleanup failed', cleanupError); }
         if (renderer && root.contains(renderer.domElement)) root.replaceChildren();
       }
@@ -369,9 +372,8 @@ export class CoinPusherScene {
     void this.prepareRenderer('restored').catch((error) => {
       console.warn('[coin-pusher] shader warmup failed after context restoration', error);
       if (this.destroyed || this.root.dataset.webgl === 'lost') return;
-      this.rendererPrepared = true;
-      if (!document.hidden) { this.lastFrame = 0; this.renderer.setAnimationLoop(this.animate); }
-      this.onAvailability(true, 'restored');
+      this.root.dataset.webgl = 'lost';
+      this.onAvailability(false, 'context-lost');
     });
   };
   private readonly onPointerDown = (event: PointerEvent) => {
@@ -1952,5 +1954,6 @@ export class CoinPusherScene {
     this.environmentTexture?.dispose();
     this.environmentTexture = undefined;
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }

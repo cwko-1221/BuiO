@@ -1,0 +1,34 @@
+import type { WebGLRenderer, WebGLRendererParameters } from 'three';
+
+export class PetWebGLUnavailableError extends Error {
+  constructor() { super('Could not initialize WebGL 2'); }
+}
+
+export function createPetWebGLRenderer(
+  Renderer: typeof WebGLRenderer,
+  settings: Pick<WebGLRendererParameters, 'alpha' | 'antialias' | 'powerPreference'>,
+) {
+  const fallback: typeof settings = {
+    ...settings,
+    antialias: false,
+    powerPreference: settings.powerPreference === 'default' && !settings.antialias ? 'low-power' : 'default',
+  };
+  const attempts = [settings, fallback];
+  for (const options of attempts) {
+    const canvas = document.createElement('canvas');
+    let context: WebGL2RenderingContext | null;
+    try {
+      context = canvas.getContext('webgl2', { ...options, stencil: false });
+    } catch {
+      continue;
+    }
+    if (!context || context.isContextLost() || !context.getContextAttributes()) continue;
+    try {
+      return new Renderer({ canvas, context });
+    } catch (error) {
+      context.getExtension('WEBGL_lose_context')?.loseContext();
+      console.warn('[pet] WebGL 2 renderer initialization failed', error);
+    }
+  }
+  throw new PetWebGLUnavailableError();
+}
