@@ -8,7 +8,7 @@
     <title data-i18n="r.pageTitle">考評報告分析系統</title>
     <meta name="description" content="學生考評數據可視化分析系統" data-i18n-attr="content:r.pageDesc">
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/report.js?v=20260910-1"></script>
+    <script src="/shared/i18n/report.js?v=20261208-1"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/report-app/css/style.css">
@@ -133,6 +133,10 @@
             <li class="nav-item" data-view="subject">
                 <span class="nav-icon">📚</span>
                 <span class="nav-label" data-i18n="r.navSubject">按科目</span>
+            </li>
+            <li class="nav-item" data-view="bell">
+                <span class="nav-icon">🔔</span>
+                <span class="nav-label" data-i18n="r.navBell">常態分佈</span>
             </li>
             <li class="nav-item" data-view="compare">
                 <span class="nav-icon">📈</span>
@@ -286,10 +290,88 @@
             <div id="subject-content" class="hidden">
                 <div class="stats-row" id="subject-stats"></div>
                 <div class="charts-grid">
+                    <div class="card chart-card large bell-card bell-card-light" id="subject-bell-card">
+                        <div class="card-header bell-card-header">
+                            <div class="bell-card-title-group">
+                                <h3 data-i18n="r.bellCardTitle">常態分佈鐘形曲線（Bell Curve）</h3>
+                                <span id="subject-bell-meta" class="bell-card-meta"></span>
+                            </div>
+                            <div class="bell-inline-actions">
+                                <select id="subject-bell-cohort-select" class="select select-compact"></select>
+                                <select id="subject-bell-scale-select" class="select select-compact">
+                                    <option value="standard" data-i18n="r.bellScaleStandard">標準對齊 (μ ± 3σ)</option>
+                                    <option value="fixed" data-i18n="r.bellScaleFixed">固定軸 0–100%（比較 σ 寬窄）</option>
+                                </select>
+                                <label class="bell-toggle-label compact">
+                                    <input type="checkbox" id="subject-bell-hist-toggle">
+                                    <span data-i18n="r.bellShowHistShort">實際分佈</span>
+                                </label>
+                                <button type="button" id="btn-subject-bell-download" class="btn-bell-download" title="下載 PNG" data-i18n-attr="title:r.bellDownloadPng">
+                                    ⬇️ <span>PNG</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="bell-canvas-wrap single">
+                            <canvas id="chart-subject-bell" class="bell-canvas"></canvas>
+                        </div>
+                        <div id="subject-bell-metrics" class="bell-metrics-row"></div>
+                    </div>
                     <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.bandSpread">分數段分佈</h3></div><div class="chart-container"><canvas id="chart-subject-dist"></canvas></div></div>
                     <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.avgTrend">平均分趨勢</h3></div><div class="chart-container"><canvas id="chart-subject-avg"></canvas></div></div>
                 </div>
             </div>
+        </section>
+
+        <!-- ===== BELL CURVE VIEW ===== -->
+        <section id="view-bell" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.bellTitle">常態分佈分析（Bell Curve）</h2>
+                <p class="view-subtitle" data-i18n="r.bellLead">按科目、年級及學段生成常態分佈鐘形曲線，檢視平均分（μ）與標準差（σ）分佈形態</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.colYear">學年</label>
+                    <select id="bell-year-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colGrade">年級</label>
+                    <select id="bell-grade-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colTerm">考績期</label>
+                    <select id="bell-term-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.pickSubject">選擇科目</label>
+                    <select id="bell-subject-select" class="select"></select>
+                </div>
+            </div>
+            <div class="bell-controls-bar">
+                <div class="filter-group">
+                    <label data-i18n="r.bellScaleLabel">橫軸比例</label>
+                    <select id="bell-scale-select" class="select select-compact">
+                        <option value="standard" data-i18n="r.bellScaleStandard">標準對齊 (μ ± 3σ)</option>
+                        <option value="fixed" data-i18n="r.bellScaleFixed">固定軸 0–100%（比較 σ 寬窄）</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.bellThemeLabel">圖表風格</label>
+                    <select id="bell-theme-select" class="select select-compact">
+                        <option value="light" data-i18n="r.bellThemeLight">白底報告風格</option>
+                        <option value="dark" data-i18n="r.bellThemeDark">深色介面風格</option>
+                    </select>
+                </div>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-hist-toggle">
+                    <span data-i18n="r.bellShowHist">疊加實際學生分數分佈（直方圖）</span>
+                </label>
+            </div>
+            <div id="bell-summary-bar" class="bell-summary-bar hidden"></div>
+            <div id="bell-empty" class="card bell-empty hidden">
+                <div class="bell-empty-icon">🔔</div>
+                <p data-i18n="r.bellEmpty">請先匯入考評數據，或調整篩選條件以生成常態分佈鐘形曲線。</p>
+            </div>
+            <div id="bell-cards-grid" class="bell-grid"></div>
         </section>
 
         <!-- ===== COMPARE VIEW ===== -->
@@ -337,6 +419,7 @@
     
     <script src="/report-app/js/api.js"></script>
     <script src="/report-app/js/dataManager.js"></script>
+    <script src="/report-app/js/bellCurve.js"></script>
     <script src="/report-app/js/studentView.js"></script>
     <script src="/report-app/js/classView.js"></script>
     <script src="/report-app/js/subjectView.js"></script>

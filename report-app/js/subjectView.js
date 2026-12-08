@@ -4,11 +4,23 @@
 
 const SubjectView = {
     charts: {},
+    bellSeries: [],
+    _resizeTimer: null,
 
     init() {
         document.getElementById('subject-select').addEventListener('change', () => this.render());
         document.getElementById('subject-grade-select').addEventListener('change', () => { this._updateYears(); this.render(); });
         document.getElementById('subject-year-select').addEventListener('change', () => this.render());
+        document.getElementById('subject-bell-cohort-select')?.addEventListener('change', () => this._drawSelectedBellCurve());
+        document.getElementById('subject-bell-scale-select')?.addEventListener('change', () => this._drawSelectedBellCurve());
+        document.getElementById('subject-bell-hist-toggle')?.addEventListener('change', () => this._drawSelectedBellCurve());
+        document.getElementById('btn-subject-bell-download')?.addEventListener('click', () => this._downloadSelectedBellCurve());
+
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('view-subject')?.classList.contains('active')) return;
+            clearTimeout(this._resizeTimer);
+            this._resizeTimer = setTimeout(() => this._drawSelectedBellCurve(), 120);
+        });
     },
 
     refreshSelectors() {
@@ -71,8 +83,112 @@ const SubjectView = {
         });
 
         this._renderStats(records, subjectName);
+        this._renderBellCurveSection(records, subjectName);
         this._renderDistChart(records, subjectName);
         this._renderAvgTrendChart(records, subjectName);
+    },
+
+    _renderBellCurveSection(records, subjectName) {
+        const card = document.getElementById('subject-bell-card');
+        const cohortSel = document.getElementById('subject-bell-cohort-select');
+        if (!card || !cohortSel || !window.BellCurveMath || !window.BellCurveRenderer) return;
+
+        const seriesList = BellCurveMath.buildSeries(records, { subject: subjectName });
+        this.bellSeries = seriesList;
+
+        if (!seriesList.length) {
+            card.classList.add('hidden');
+            return;
+        }
+        card.classList.remove('hidden');
+
+        const prevKey = cohortSel.value;
+        cohortSel.innerHTML = seriesList.map(item => {
+            const label = `${item.grade} · ${item.schoolYear} · ${item.termLabel}`;
+            return `<option value="${item.key.replace(/"/g, '&quot;')}">${label}</option>`;
+        }).join('');
+
+        if (prevKey && seriesList.some(item => item.key === prevKey)) {
+            cohortSel.value = prevKey;
+        } else {
+            // Default to the latest grade/term record
+            cohortSel.value = seriesList[seriesList.length - 1].key;
+        }
+
+        this._drawSelectedBellCurve();
+    },
+
+    _getSelectedBellSeries() {
+        const cohortSel = document.getElementById('subject-bell-cohort-select');
+        if (!cohortSel || !this.bellSeries.length) return null;
+        return this.bellSeries.find(item => item.key === cohortSel.value) || this.bellSeries[this.bellSeries.length - 1];
+    },
+
+    _drawSelectedBellCurve() {
+        const item = this._getSelectedBellSeries();
+        const canvas = document.getElementById('chart-subject-bell');
+        const metaEl = document.getElementById('subject-bell-meta');
+        const metricsEl = document.getElementById('subject-bell-metrics');
+        if (!item || !canvas || !window.BellCurveRenderer) return;
+
+        const scaleMode = document.getElementById('subject-bell-scale-select')?.value || 'standard';
+        const showHistogram = Boolean(document.getElementById('subject-bell-hist-toggle')?.checked);
+        const classNote = item.classes.length ? ` · ${item.classes.join(', ')}` : '';
+
+        if (metaEl) {
+            metaEl.textContent = `${subjectLabel(item.subject)} · ${item.grade}${classNote} · ${item.schoolYear} · ${item.termLabel} · ${t('r.bellStudentN', { count: item.stats.n })}`;
+        }
+
+        const wrap = canvas.parentElement;
+        const width = wrap ? Math.max(320, wrap.clientWidth) : 820;
+        const height = 360;
+
+        BellCurveRenderer.draw(canvas, item, {
+            scaleMode,
+            theme: 'light',
+            showHistogram,
+            width,
+            height
+        });
+
+        if (metricsEl) {
+            const meanText = BellCurveRenderer.formatScoreValue(item.stats.mean, item);
+            const sdText = item.stats.stdDev.toFixed(1) + '%' +
+                (item.rawStats && item.consistentMaxScore !== 100 && !item.isGrade
+                    ? ` (${item.rawStats.stdDev.toFixed(1)})` : '');
+            const rangeText = `${item.stats.min.toFixed(1)}% – ${item.stats.max.toFixed(1)}%`;
+
+            metricsEl.innerHTML = `
+                <div class="bell-metric">
+                    <span class="bell-metric-label">${t('r.bellMeanLabel')}</span>
+                    <span class="bell-metric-val">${meanText}</span>
+                </div>
+                <div class="bell-metric">
+                    <span class="bell-metric-label">${t('r.bellStdLabel')}</span>
+                    <span class="bell-metric-val">${sdText}</span>
+                </div>
+                <div class="bell-metric">
+                    <span class="bell-metric-label">${t('r.bellWithin1Sigma')}</span>
+                    <span class="bell-metric-val">${item.stats.within1SigmaPct.toFixed(1)}% (${item.stats.within1Sigma})</span>
+                </div>
+                <div class="bell-metric">
+                    <span class="bell-metric-label">${t('r.bellRangeLabel')}</span>
+                    <span class="bell-metric-val">${rangeText}</span>
+                </div>
+            `;
+        }
+    },
+
+    _downloadSelectedBellCurve() {
+        const item = this._getSelectedBellSeries();
+        if (!item || !window.BellCurveRenderer) return;
+        const scaleMode = document.getElementById('subject-bell-scale-select')?.value || 'standard';
+        const showHistogram = Boolean(document.getElementById('subject-bell-hist-toggle')?.checked);
+        BellCurveRenderer.downloadPng(item, {
+            scaleMode,
+            theme: 'light',
+            showHistogram
+        });
     },
 
     _renderStats(records, subjectName) {
