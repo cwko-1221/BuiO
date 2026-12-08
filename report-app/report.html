@@ -8,7 +8,7 @@
     <title data-i18n="r.pageTitle">考評報告分析系統</title>
     <meta name="description" content="學生考評數據可視化分析系統" data-i18n-attr="content:r.pageDesc">
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/report.js?v=20261208-2"></script>
+    <script src="/shared/i18n/report.js?v=20261208-3"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/report-app/css/style.css">
@@ -261,7 +261,13 @@
                     <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.passRate">及格率</h3></div><div class="chart-container"><canvas id="chart-class-pass"></canvas></div></div>
                 </div>
                 <div class="card">
-                    <div class="card-header"><h3 data-i18n="r.classRanking">全班排名</h3></div>
+                    <div class="card-header">
+                        <h3 data-i18n="r.classRanking">全班排名</h3>
+                        <label class="bell-toggle-label compact" id="class-subpapers-wrap">
+                            <input type="checkbox" id="class-subpapers-toggle" checked>
+                            <span data-i18n="r.showSubPapers">顯示中英文分卷</span>
+                        </label>
+                    </div>
                     <div class="table-wrap"><table id="class-ranking-table" class="data-table"></table></div>
                 </div>
             </div>
@@ -277,6 +283,10 @@
                 <div class="filter-group">
                     <label data-i18n="r.pickSubject">選擇科目</label>
                     <select id="subject-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group hidden" id="subject-subitem-group">
+                    <label data-i18n="r.pickSubItem">分卷</label>
+                    <select id="subject-subitem-select" class="select"></select>
                 </div>
                 <div class="filter-group">
                     <label data-i18n="r.colGrade">年級</label>
@@ -374,6 +384,10 @@
                         <option value="dark" data-i18n="r.bellThemeDark">深色介面風格</option>
                     </select>
                 </div>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-subpapers-toggle" checked>
+                    <span data-i18n="r.showSubPapers">顯示中英文分卷</span>
+                </label>
                 <label class="bell-toggle-label">
                     <input type="checkbox" id="bell-labels-toggle" checked>
                     <span data-i18n="r.bellShowLabels">顯示人數標籤</span>

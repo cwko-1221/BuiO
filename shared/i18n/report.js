@@ -129,6 +129,12 @@ BuiI18n.register({
   'r.scoreAxisLabel':     { 'zh-HK': '分數', 'en-US': 'Score' },
   'r.scorePoints':        { 'zh-HK': '{score} 分', 'en-US': '{score}' },
   'r.bellTooltipCount':   { 'zh-HK': '人數：{count} 人（{pct}%）', 'en-US': 'Students: {count} ({pct}%)' },
+  'r.showSubPapers':      { 'zh-HK': '顯示中英文分卷', 'en-US': 'Show Chi/Eng sub-papers' },
+  'r.pickSubItem':        { 'zh-HK': '分卷', 'en-US': 'Sub-paper' },
+  'r.totalScoreOpt':      { 'zh-HK': '總分', 'en-US': 'Total score' },
+  'r.subPaperMain':       { 'zh-HK': '分卷', 'en-US': 'Paper' },
+  'r.subPaperBadge':      { 'zh-HK': '分卷', 'en-US': 'Sub-paper' },
+  'r.totalBadge':         { 'zh-HK': '總分', 'en-US': 'Total' },
 
   'r.compareTitle':  { 'zh-HK': '趨勢對比', 'en-US': 'Comparisons' },
   'r.compareLead':   { 'zh-HK': '跨學生、跨科目的對比分析', 'en-US': 'Compare students against each other, or subjects against each other' },

@@ -138,6 +138,77 @@ const DataManager = {
         return [...s];
     },
 
+    /** Subjects whose sub-paper (分卷) scores should be exposed in reports */
+    SUBPAPER_SUBJECTS: ['中文', '英文'],
+
+    isSubPaperSubject(subjectName) {
+        return this.SUBPAPER_SUBJECTS.includes(subjectName);
+    },
+
+    makeSubjectKey(subjectName, subItemName = '') {
+        return subItemName ? `${subjectName}::${subItemName}` : subjectName;
+    },
+
+    parseSubjectKey(key) {
+        const raw = String(key || '');
+        const sep = raw.indexOf('::');
+        if (sep < 0) return { subject: raw, subItem: '' };
+        return { subject: raw.slice(0, sep), subItem: raw.slice(sep + 2) };
+    },
+
+    /** Get unique sub-papers (分卷) for a subject across records (in column order) */
+    getSubItems(subjectName, records) {
+        const list = Array.isArray(records) ? records : this.records;
+        const map = new Map();
+        for (const rec of list) {
+            const subj = rec?.subjects?.find(s => s.name === subjectName);
+            if (!subj || !Array.isArray(subj.subItems)) continue;
+            for (const item of subj.subItems) {
+                if (!item || !item.name) continue;
+                if (!map.has(item.name)) {
+                    map.set(item.name, { name: item.name, maxScore: item.maxScore ?? null });
+                } else if (map.get(item.name).maxScore == null && item.maxScore != null) {
+                    map.get(item.name).maxScore = item.maxScore;
+                }
+            }
+        }
+        return [...map.values()];
+    },
+
+    /** Get a student's raw score object/number for either a main subject or one of its sub-papers */
+    getEntryScore(student, subjectName, subItemName = '') {
+        const entry = student?.scores?.[subjectName];
+        if (!entry) return null;
+        if (subItemName) {
+            return entry.items ? entry.items[subItemName] : null;
+        }
+        return entry.total;
+    },
+
+    /** Get maxScore for either a main subject or one of its sub-papers on a record */
+    getEntryMaxScore(rec, subjectName, subItemName = '') {
+        const subj = rec?.subjects?.find(s => s.name === subjectName);
+        if (!subj) return null;
+        if (subItemName) {
+            const item = Array.isArray(subj.subItems)
+                ? subj.subItems.find(it => it.name === subItemName)
+                : null;
+            return item?.maxScore ?? null;
+        }
+        return subj.maxScore ?? null;
+    },
+
+    /** Format a clean display label for a sub-paper */
+    formatSubItemLabel(subjectName, subItemName) {
+        const base = typeof subjectLabel === 'function' ? subjectLabel(subjectName) : subjectName;
+        if (!subItemName) return base;
+        if (subItemName === subjectName) {
+            const tag = typeof t === 'function' ? t('r.subPaperMain') : '分卷';
+            return `${base}（${tag}）`;
+        }
+        return `${base} · ${subItemName}`;
+    },
+
     /** Get summary stats for data overview */
     getOverviewStats() {
         const files = new Set(this.records.map(r => r.filename));

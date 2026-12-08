@@ -288,34 +288,60 @@ const StudentView = {
 
         if (!records || records.length === 0) return;
 
-        // Get all available subjects for these records
+        // Get all available subjects + Chinese/English sub-papers for these records
         const allSubjects = [...new Set(records.flatMap(r => r.subjects.map(s => s.name)))];
+        const optionList = [];
+        for (const s of allSubjects) {
+            optionList.push({ key: s, label: subjectLabel(s) });
+            if (DataManager.isSubPaperSubject(s)) {
+                const subItems = DataManager.getSubItems(s, records);
+                for (const item of subItems) {
+                    optionList.push({
+                        key: DataManager.makeSubjectKey(s, item.name),
+                        label: `　└ ${DataManager.formatSubItemLabel(s, item.name)}`
+                    });
+                }
+            }
+        }
         const select = document.getElementById('student-vs-subject-select');
 
-        // Pick a main subject to compare
-        let sn = select.value;
-        if (!sn || !allSubjects.includes(sn)) {
-            sn = allSubjects.includes('中文') ? '中文' : allSubjects[0];
+        // Pick a main subject or sub-paper to compare
+        let selectedKey = select.value;
+        if (!selectedKey || !optionList.some(o => o.key === selectedKey)) {
+            selectedKey = allSubjects.includes('中文') ? '中文' : allSubjects[0];
         }
 
         // Update dropdown options
         if (select) {
-            select.innerHTML = allSubjects.map(s => `<option value="${s}" ${s === sn ? 'selected' : ''}>${s}</option>`).join('');
+            select.innerHTML = optionList.map(o => `<option value="${o.key.replace(/"/g, '&quot;')}" ${o.key === selectedKey ? 'selected' : ''}>${o.label}</option>`).join('');
         }
 
-        if (!sn) return;
+        if (!selectedKey) return;
+        const { subject: sn, subItem } = DataManager.parseSubjectKey(selectedKey);
+        const dispLabel = subItem ? DataManager.formatSubItemLabel(sn, subItem) : subjectLabel(sn);
 
         const labels = records.map(r => `${r.grade} ${r.termLabel}`);
         const studentData = records.map(r => {
-            const score = r.student.scores[sn];
-            const num = DataManager.getNumericScore(score?.total);
-            const subj = r.subjects.find(s => s.name === sn);
-            return num !== null && subj?.maxScore ? (num / subj.maxScore * 100) : null;
+            const raw = DataManager.getEntryScore(r.student, sn, subItem);
+            const num = DataManager.getNumericScore(raw);
+            const max = DataManager.getEntryMaxScore(r, sn, subItem) || (subItem ? 100 : null);
+            return num !== null && max ? (num / max * 100) : null;
         });
         const classAvgData = records.map(r => {
-            const avg = DataManager.getNumericScore(r.classAverage[sn]);
-            const subj = r.subjects.find(s => s.name === sn);
-            return avg !== null && subj?.maxScore ? (avg / subj.maxScore * 100) : null;
+            const max = DataManager.getEntryMaxScore(r, sn, subItem) || (subItem ? 100 : null);
+            if (!max) return null;
+            if (!subItem) {
+                const avg = DataManager.getNumericScore(r.classAverage[sn]);
+                return avg !== null ? (avg / max * 100) : null;
+            }
+            const fullRec = DataManager.getRecord(r.grade, r.schoolYear, r.termLabel);
+            if (!fullRec) return null;
+            const vals = fullRec.students
+                .map(st => DataManager.getNumericScore(DataManager.getEntryScore(st, sn, subItem)))
+                .filter(v => v !== null);
+            if (!vals.length) return null;
+            const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+            return (avg / max) * 100;
         });
 
         this.charts.vsClass = new Chart(ctx, {
@@ -324,7 +350,7 @@ const StudentView = {
                 labels,
                 datasets: [
                     {
-                        label: `${name} (${sn})`,
+                        label: `${name} (${dispLabel})`,
                         data: studentData,
                         borderColor: CHART_COLORS[0],
                         backgroundColor: CHART_COLORS[0] + '20',
@@ -335,7 +361,7 @@ const StudentView = {
                         spanGaps: true,
                     },
                     {
-                        label: t('r.classAvgOf', { subject: subjectLabel(sn) }),
+                        label: t('r.classAvgOf', { subject: dispLabel }),
                         data: classAvgData,
                         borderColor: '#64748B',
                         backgroundColor: 'rgba(100,116,139,0.1)',
@@ -384,6 +410,23 @@ const StudentView = {
                 html += `<td class="num">${display}</td>`;
             }
             html += '</tr>';
+
+            // Display sub-paper (分卷) rows right under Chinese & English
+            if (DataManager.isSubPaperSubject(sn)) {
+                const subItems = DataManager.getSubItems(sn, records);
+                for (const item of subItems) {
+                    const label = item.name === sn ? `${subjectLabel(sn)}（${t('r.subPaperMain')}）` : item.name;
+                    html += `<tr class="subitem-row"><td>└ ${label}</td>`;
+                    for (const rec of records) {
+                        const rawVal = DataManager.getEntryScore(rec.student, sn, item.name);
+                        const val = rawVal !== null && rawVal !== undefined ? DataManager.formatScore(rawVal) : '---';
+                        const max = DataManager.getEntryMaxScore(rec, sn, item.name);
+                        const display = (val !== '---' && max) ? `${val} / ${max}` : val;
+                        html += `<td class="num subitem-cell">${display}</td>`;
+                    }
+                    html += '</tr>';
+                }
+            }
         }
 
         html += '</tbody>';

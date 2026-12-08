@@ -27,6 +27,17 @@
         return name;
     }
 
+    const SUBPAPER_SUBJECTS = ['中文', '英文'];
+
+    function formatSeriesSubjectTitle(series) {
+        const base = formatSubject(series.subject);
+        if (!series.subItem) return base;
+        if (series.subItem === series.subject) {
+            return `${base}（${translate('r.subPaperMain')}）`;
+        }
+        return `${base} · ${series.subItem}`;
+    }
+
     /**
      * Pure math, binning, and monotone cubic spline helpers.
      * Works identically in browser and Node.js unit tests.
@@ -85,17 +96,60 @@
         },
 
         /**
-         * Group records into (schoolYear, grade, termLabel/termCode, subject) cohorts
+         * Group records into (schoolYear, grade, termLabel/termCode, subject[, subItem]) cohorts
          * so multiple classes in the same grade combine into one grade-level curve.
+         * When includeSubPapers is true (default false unless requested), Chinese & English
+         * sub-papers (分卷) are also emitted right after their parent subject total.
          */
         buildSeries(records, filters = {}) {
             const list = Array.isArray(records) ? records : [];
-            const subjectFilter = filters.subject || '';
+            let subjectFilter = filters.subject || '';
+            let subItemFilter = filters.subItem || '';
+            if (!subItemFilter && subjectFilter.includes('::')) {
+                const idx = subjectFilter.indexOf('::');
+                subItemFilter = subjectFilter.slice(idx + 2);
+                subjectFilter = subjectFilter.slice(0, idx);
+            }
             const gradeFilter = filters.grade || '';
             const yearFilter = filters.schoolYear || '';
             const termFilter = filters.termLabel || '';
+            const includeSubPapers = Boolean(filters.includeSubPapers);
 
             const groups = new Map();
+            const subItemOrder = new Map(); // subject -> [subItemName, ...]
+
+            const ensureGroup = (rec, subj, subItem) => {
+                const subName = subItem ? subItem.name : '';
+                const key = [
+                    rec.schoolYear || '',
+                    rec.grade || '',
+                    rec.termCode || rec.termLabel || '',
+                    subj.name || '',
+                    subName
+                ].join('\u001f');
+
+                if (!groups.has(key)) {
+                    groups.set(key, {
+                        key,
+                        subject: subj.name,
+                        subItem: subName,
+                        isSubPaper: Boolean(subName),
+                        schoolYear: rec.schoolYear || '',
+                        grade: rec.grade || '',
+                        gradeNum: Number.isFinite(rec.gradeNum)
+                            ? rec.gradeNum
+                            : parseInt(String(rec.grade || '').replace(/\D/g, ''), 10) || 0,
+                        termCode: rec.termCode || '',
+                        termLabel: rec.termLabel || rec.termCode || '',
+                        classes: new Set(),
+                        maxScores: new Set(),
+                        isGrade: subItem ? (!subItem.maxScore && Boolean(subj.isGrade)) : Boolean(subj.isGrade),
+                        pctScores: [],
+                        rawScores: []
+                    });
+                }
+                return groups.get(key);
+            };
 
             for (const rec of list) {
                 if (!rec || !Array.isArray(rec.subjects) || !Array.isArray(rec.students)) continue;
@@ -106,43 +160,53 @@
                 for (const subj of rec.subjects) {
                     if (subjectFilter && subj.name !== subjectFilter) continue;
 
-                    const key = [
-                        rec.schoolYear || '',
-                        rec.grade || '',
-                        rec.termCode || rec.termLabel || '',
-                        subj.name || ''
-                    ].join('\u001f');
-
-                    if (!groups.has(key)) {
-                        groups.set(key, {
-                            key,
-                            subject: subj.name,
-                            schoolYear: rec.schoolYear || '',
-                            grade: rec.grade || '',
-                            gradeNum: Number.isFinite(rec.gradeNum)
-                                ? rec.gradeNum
-                                : parseInt(String(rec.grade || '').replace(/\D/g, ''), 10) || 0,
-                            termCode: rec.termCode || '',
-                            termLabel: rec.termLabel || rec.termCode || '',
-                            classes: new Set(),
-                            maxScores: new Set(),
-                            isGrade: Boolean(subj.isGrade),
-                            pctScores: [],
-                            rawScores: []
-                        });
+                    if (Array.isArray(subj.subItems)) {
+                        if (!subItemOrder.has(subj.name)) subItemOrder.set(subj.name, []);
+                        const orderArr = subItemOrder.get(subj.name);
+                        for (const item of subj.subItems) {
+                            if (item?.name && !orderArr.includes(item.name)) orderArr.push(item.name);
+                        }
                     }
 
-                    const group = groups.get(key);
-                    if (rec.className) group.classes.add(rec.className);
-                    if (subj.maxScore) group.maxScores.add(subj.maxScore);
+                    // Main subject total (skip if filtering for a specific sub-paper only)
+                    if (!subItemFilter) {
+                        const group = ensureGroup(rec, subj, null);
+                        if (rec.className) group.classes.add(rec.className);
+                        if (subj.maxScore) group.maxScores.add(subj.maxScore);
 
-                    for (const student of rec.students) {
-                        const raw = this.getNumericScore(student.scores?.[subj.name]?.total);
-                        if (raw === null) continue;
-                        const effectiveMax = subj.maxScore || 100;
-                        const pct = (raw / effectiveMax) * 100;
-                        group.pctScores.push(pct);
-                        group.rawScores.push(raw);
+                        for (const student of rec.students) {
+                            const raw = this.getNumericScore(student.scores?.[subj.name]?.total);
+                            if (raw === null) continue;
+                            const effectiveMax = subj.maxScore || 100;
+                            group.pctScores.push((raw / effectiveMax) * 100);
+                            group.rawScores.push(raw);
+                        }
+                    }
+
+                    // Sub-papers (分卷) for Chinese & English (or explicitly requested subItem)
+                    const wantSubs = Boolean(subItemFilter) ||
+                        (includeSubPapers && SUBPAPER_SUBJECTS.includes(subj.name));
+                    if (wantSubs && Array.isArray(subj.subItems) && subj.subItems.length > 0) {
+                        for (const item of subj.subItems) {
+                            if (!item?.name) continue;
+                            if (subItemFilter && item.name !== subItemFilter) continue;
+
+                            const subGroup = ensureGroup(rec, subj, item);
+                            if (rec.className) subGroup.classes.add(rec.className);
+                            if (item.maxScore) subGroup.maxScores.add(item.maxScore);
+
+                            for (const student of rec.students) {
+                                const rawVal = student.scores?.[subj.name]?.items?.[item.name];
+                                if (rawVal && typeof rawVal === 'object' && rawVal.grade) {
+                                    subGroup.isGrade = true;
+                                }
+                                const raw = this.getNumericScore(rawVal);
+                                if (raw === null) continue;
+                                const effectiveMax = item.maxScore || 100;
+                                subGroup.pctScores.push((raw / effectiveMax) * 100);
+                                subGroup.rawScores.push(raw);
+                            }
+                        }
                     }
                 }
             }
@@ -170,6 +234,8 @@
                 result.push({
                     key: g.key,
                     subject: g.subject,
+                    subItem: g.subItem,
+                    isSubPaper: g.isSubPaper,
                     schoolYear: g.schoolYear,
                     grade: g.grade,
                     gradeNum: g.gradeNum,
@@ -193,7 +259,14 @@
                 const ai = subjectOrder.indexOf(a.subject);
                 const bi = subjectOrder.indexOf(b.subject);
                 if (ai !== bi) return ai - bi;
-                return a.subject.localeCompare(b.subject, 'zh-Hant');
+                const subjCmp = a.subject.localeCompare(b.subject, 'zh-Hant');
+                if (subjCmp !== 0) return subjCmp;
+                if (a.isSubPaper !== b.isSubPaper) return a.isSubPaper ? 1 : -1;
+                const order = subItemOrder.get(a.subject) || [];
+                const asi = order.indexOf(a.subItem);
+                const bsi = order.indexOf(b.subItem);
+                if (asi !== bsi) return asi - bsi;
+                return a.subItem.localeCompare(b.subItem, 'zh-Hant');
             });
 
             return result;
@@ -480,7 +553,7 @@
 
             const headerHeight = includeHeader ? 64 : 0;
             if (includeHeader) {
-                const subjLabel = formatSubject(series.subject);
+                const subjLabel = formatSeriesSubjectTitle(series);
                 const classNote = series.classes.length ? ` (${series.classes.join(', ')})` : '';
                 const title = `${subjLabel} · ${series.grade}${classNote} · ${series.schoolYear} · ${series.termLabel}`;
                 ctx.fillStyle = palette.titleText;
@@ -903,7 +976,8 @@
             });
 
             const safe = s => String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_');
-            const filename = `ScoreCurve_${safe(series.subject)}_${safe(series.grade)}_${safe(series.schoolYear)}_${safe(series.termLabel)}.png`;
+            const subSuffix = series.subItem ? `_${safe(series.subItem)}` : '';
+            const filename = `ScoreCurve_${safe(series.subject)}${subSuffix}_${safe(series.grade)}_${safe(series.schoolYear)}_${safe(series.termLabel)}.png`;
 
             const link = document.createElement('a');
             link.download = filename;
@@ -930,6 +1004,7 @@
                 'bell-bin-select',
                 'bell-range-select',
                 'bell-theme-select',
+                'bell-subpapers-toggle',
                 'bell-hist-toggle',
                 'bell-labels-toggle'
             ];
@@ -972,11 +1047,24 @@
             const subjSel = document.getElementById('bell-subject-select');
             const subjects = DataManager.getAllSubjects();
             const curSubj = subjSel.value;
-            subjSel.innerHTML = `<option value="">${translate('r.allSubjects')}</option>`;
+            const validValues = new Set(['']);
+            let subjHtml = `<option value="">${translate('r.allSubjects')}</option>`;
             for (const s of subjects) {
-                subjSel.innerHTML += `<option value="${escapeHtml(s)}">${escapeHtml(formatSubject(s))}</option>`;
+                validValues.add(s);
+                subjHtml += `<option value="${escapeHtml(s)}">${escapeHtml(formatSubject(s))}</option>`;
+                if (DataManager.isSubPaperSubject(s)) {
+                    const subItems = DataManager.getSubItems(s);
+                    for (const item of subItems) {
+                        const key = DataManager.makeSubjectKey(s, item.name);
+                        validValues.add(key);
+                        const subLabel = DataManager.formatSubItemLabel(s, item.name);
+                        const maxNote = item.maxScore ? ` (${item.maxScore})` : '';
+                        subjHtml += `<option value="${escapeHtml(key)}">　└ ${escapeHtml(subLabel)}${escapeHtml(maxNote)}</option>`;
+                    }
+                }
             }
-            if (curSubj && subjects.includes(curSubj)) {
+            subjSel.innerHTML = subjHtml;
+            if (curSubj && validValues.has(curSubj)) {
                 subjSel.value = curSubj;
             } else if (subjects.length > 0) {
                 subjSel.value = subjects.includes('中文') ? '中文' : subjects[0];
@@ -1046,7 +1134,8 @@
                 schoolYear: document.getElementById('bell-year-select')?.value || '',
                 grade: document.getElementById('bell-grade-select')?.value || '',
                 termLabel: document.getElementById('bell-term-select')?.value || '',
-                subject: document.getElementById('bell-subject-select')?.value || ''
+                subject: document.getElementById('bell-subject-select')?.value || '',
+                includeSubPapers: document.getElementById('bell-subpapers-toggle')?.checked !== false
             };
 
             const seriesList = BellCurveMath.buildSeries(DataManager.records, filters);
@@ -1073,17 +1162,22 @@
             container.classList.toggle('single', singleMode);
 
             container.innerHTML = seriesList.map((item, idx) => {
-                const subjLabel = formatSubject(item.subject);
+                const subjLabel = formatSeriesSubjectTitle(item);
+                const subBadge = item.isSubPaper
+                    ? `<span class="bell-subpaper-badge">${escapeHtml(translate('r.subPaperBadge'))}</span>`
+                    : (SUBPAPER_SUBJECTS.includes(item.subject)
+                        ? `<span class="bell-total-badge">${escapeHtml(translate('r.totalBadge'))}</span>`
+                        : '');
                 const classNote = item.classes.length ? ` · ${item.classes.join(', ')}` : '';
                 const meanText = BellCurveRenderer.formatScoreWithUnit(item.stats.mean, item);
                 const medianText = BellCurveRenderer.formatScoreWithUnit(item.stats.median, item);
                 const rangeText = `${BellCurveRenderer.formatScore(item.stats.min, item)} – ${BellCurveRenderer.formatScore(item.stats.max, item)}`;
 
                 return `
-                    <div class="card bell-card ${opts.theme === 'light' ? 'bell-card-light' : ''}" data-bell-index="${idx}">
+                    <div class="card bell-card ${opts.theme === 'light' ? 'bell-card-light' : ''} ${item.isSubPaper ? 'bell-card-subpaper' : ''}" data-bell-index="${idx}">
                         <div class="card-header bell-card-header">
                             <div class="bell-card-title-group">
-                                <h3>${escapeHtml(subjLabel)} · ${escapeHtml(item.grade)} · ${escapeHtml(item.termLabel)}</h3>
+                                <h3>${escapeHtml(subjLabel)} ${subBadge} · ${escapeHtml(item.grade)} · ${escapeHtml(item.termLabel)}</h3>
                                 <span class="bell-card-meta">${escapeHtml(item.schoolYear)}${escapeHtml(classNote)} · ${translate('r.bellStudentN', { count: item.stats.n })}</span>
                             </div>
                             <button type="button" class="btn-bell-download" data-bell-download="${idx}" title="${escapeHtml(translate('r.bellDownloadPng'))}">

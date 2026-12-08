@@ -20,15 +20,27 @@ const CompareView = {
             studentSel.innerHTML += `<option value="${name}">${name}</option>`;
         }
 
-        // Subject select
-        const subjSel = document.getElementById('compare-subject-select');
-        const subjects = DataManager.getAllSubjects();
-        subjSel.innerHTML = '';
-        for (const s of subjects) {
-            subjSel.innerHTML += `<option value="${s}">${subjectLabel(s)}</option>`;
-        }
+        // Subject select (including Chinese & English sub-papers)
+        this._populateSubjectOptions();
 
         this._onModeChange();
+    },
+
+    _populateSubjectOptions() {
+        const subjSel = document.getElementById('compare-subject-select');
+        const subjects = DataManager.getAllSubjects();
+        let html = '';
+        for (const s of subjects) {
+            html += `<option value="${s}">${subjectLabel(s)}</option>`;
+            if (DataManager.isSubPaperSubject(s)) {
+                for (const item of DataManager.getSubItems(s)) {
+                    const key = DataManager.makeSubjectKey(s, item.name);
+                    const label = DataManager.formatSubItemLabel(s, item.name);
+                    html += `<option value="${key.replace(/"/g, '&quot;')}">　└ ${label}</option>`;
+                }
+            }
+        }
+        subjSel.innerHTML = html;
     },
 
     _onModeChange() {
@@ -77,22 +89,22 @@ const CompareView = {
 
         // For student comparison, ensure subject select shows subjects
         const subjects = DataManager.getAllSubjects();
-        if (subjSel.options.length > 0 && !subjects.includes(subjSel.options[0]?.value)) {
-            subjSel.innerHTML = '';
-            for (const s of subjects) {
-                subjSel.innerHTML += `<option value="${s}">${subjectLabel(s)}</option>`;
-            }
+        const firstParsed = DataManager.parseSubjectKey(subjSel.options[0]?.value || '');
+        if (subjSel.options.length === 0 || !subjects.includes(firstParsed.subject)) {
+            this._populateSubjectOptions();
         }
 
-        const subjectName = subjSel.value;
-        if (selectedStudents.length === 0 || !subjectName) return;
+        const rawKey = subjSel.value;
+        if (selectedStudents.length === 0 || !rawKey) return;
+        const { subject: subjectName, subItem } = DataManager.parseSubjectKey(rawKey);
+        const dispLabel = subItem ? DataManager.formatSubItemLabel(subjectName, subItem) : subjectLabel(subjectName);
 
         document.getElementById('compare-chart-title').textContent =
-            t('r.studentCompare', { subject: subjectLabel(subjectName) });
+            t('r.studentCompare', { subject: dispLabel });
 
         // Collect all time points
         const allRecords = DataManager.records
-            .filter(r => r.subjects.some(s => s.name === subjectName))
+            .filter(r => r.subjects.some(s => s.name === subjectName && (!subItem || (s.subItems || []).some(it => it.name === subItem))))
             .sort((a, b) => a.gradeNum !== b.gradeNum ? a.gradeNum - b.gradeNum : a.termCode.localeCompare(b.termCode));
 
         const labels = allRecords.map(r => `${r.grade} ${r.termLabel}`);
@@ -107,9 +119,9 @@ const CompareView = {
             const data = uniqueLabels.map(label => {
                 const rec = studentRecords.find(r => `${r.grade} ${r.termLabel}` === label);
                 if (!rec) return null;
-                const subj = rec.subjects.find(s => s.name === subjectName);
-                const num = DataManager.getNumericScore(rec.student.scores[subjectName]?.total);
-                return num !== null && subj?.maxScore ? (num / subj.maxScore * 100) : null;
+                const max = DataManager.getEntryMaxScore(rec, subjectName, subItem) || (subItem ? 100 : null);
+                const num = DataManager.getNumericScore(DataManager.getEntryScore(rec.student, subjectName, subItem));
+                return num !== null && max ? (num / max * 100) : null;
             });
 
             return {

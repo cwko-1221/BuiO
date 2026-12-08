@@ -101,3 +101,85 @@ test('buildSeries aggregates classes per grade/year/term/subject and preserves r
     assert.equal(pe[0].maxScore, 100);
     assert.equal(pe[0].stats.mean, 86.5);
 });
+
+test('buildSeries emits Chinese & English sub-paper curves when includeSubPapers is enabled or filtered', () => {
+    const records = [
+        {
+            schoolYear: '2025/2026',
+            grade: 'P5',
+            gradeNum: 5,
+            className: '5A',
+            termCode: 'T1A1',
+            termLabel: 'Term 1',
+            subjects: [
+                {
+                    name: '中文',
+                    maxScore: 300,
+                    isGrade: false,
+                    subItems: [
+                        { name: '閱讀', col: 3, maxScore: 100 },
+                        { name: '寫作', col: 4, maxScore: 100 },
+                        { name: '聆聽', col: 5, maxScore: 100 }
+                    ]
+                },
+                {
+                    name: '英文',
+                    maxScore: 300,
+                    isGrade: false,
+                    subItems: [
+                        { name: 'Reading', col: 7, maxScore: 100 },
+                        { name: 'Writing', col: 8, maxScore: 100 }
+                    ]
+                },
+                {
+                    name: '數學',
+                    maxScore: 100,
+                    isGrade: false,
+                    subItems: [{ name: '筆試', col: 10, maxScore: 100 }]
+                }
+            ],
+            students: [
+                {
+                    classNo: 1,
+                    name: 'A',
+                    hasScores: true,
+                    scores: {
+                        中文: { total: 240, items: { 閱讀: 84, 寫作: 76, 聆聽: 80 } },
+                        英文: { total: 220, items: { Reading: 75, Writing: 70 } },
+                        數學: { total: 90, items: { 筆試: 90 } }
+                    }
+                },
+                {
+                    classNo: 2,
+                    name: 'B',
+                    hasScores: true,
+                    scores: {
+                        中文: { total: 270, items: { 閱讀: 92, 寫作: 88, 聆聽: 90 } },
+                        英文: { total: 250, items: { Reading: 85, Writing: 80 } },
+                        數學: { total: 80, items: { 筆試: 80 } }
+                    }
+                }
+            ]
+        }
+    ];
+
+    const chiWithSubs = BellCurveMath.buildSeries(records, { subject: '中文', includeSubPapers: true });
+    assert.equal(chiWithSubs.length, 4);
+    assert.equal(chiWithSubs[0].isSubPaper, false);
+    assert.equal(chiWithSubs[0].maxScore, 300);
+    assert.deepEqual(chiWithSubs.slice(1).map(s => s.subItem), ['閱讀', '寫作', '聆聽']);
+    assert.equal(chiWithSubs[1].maxScore, 100);
+    assert.equal(chiWithSubs[1].stats.mean, 88);
+
+    // Direct composite key filter ("英文::Writing") returns only that sub-paper
+    const engWriting = BellCurveMath.buildSeries(records, { subject: '英文::Writing', includeSubPapers: true });
+    assert.equal(engWriting.length, 1);
+    assert.equal(engWriting[0].subject, '英文');
+    assert.equal(engWriting[0].subItem, 'Writing');
+    assert.equal(engWriting[0].stats.mean, 75);
+
+    // Non-Chi/Eng subject (數學) does not auto-expand sub-papers
+    const mathSeries = BellCurveMath.buildSeries(records, { subject: '數學', includeSubPapers: true });
+    assert.equal(mathSeries.length, 1);
+    assert.equal(mathSeries[0].isSubPaper, false);
+});
