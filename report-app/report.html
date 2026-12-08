@@ -8,7 +8,7 @@
     <title data-i18n="r.pageTitle">考評報告分析系統</title>
     <meta name="description" content="學生考評數據可視化分析系統" data-i18n-attr="content:r.pageDesc">
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/report.js?v=20261208-1"></script>
+    <script src="/shared/i18n/report.js?v=20261208-2"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/report-app/css/style.css">
@@ -136,7 +136,7 @@
             </li>
             <li class="nav-item" data-view="bell">
                 <span class="nav-icon">🔔</span>
-                <span class="nav-label" data-i18n="r.navBell">常態分佈</span>
+                <span class="nav-label" data-i18n="r.navBell">分佈曲線</span>
             </li>
             <li class="nav-item" data-view="compare">
                 <span class="nav-icon">📈</span>
@@ -293,18 +293,23 @@
                     <div class="card chart-card large bell-card bell-card-light" id="subject-bell-card">
                         <div class="card-header bell-card-header">
                             <div class="bell-card-title-group">
-                                <h3 data-i18n="r.bellCardTitle">常態分佈鐘形曲線（Bell Curve）</h3>
+                                <h3 data-i18n="r.bellCardTitle">分數分佈曲線（分數 × 人數）</h3>
                                 <span id="subject-bell-meta" class="bell-card-meta"></span>
                             </div>
                             <div class="bell-inline-actions">
                                 <select id="subject-bell-cohort-select" class="select select-compact"></select>
-                                <select id="subject-bell-scale-select" class="select select-compact">
-                                    <option value="standard" data-i18n="r.bellScaleStandard">標準對齊 (μ ± 3σ)</option>
-                                    <option value="fixed" data-i18n="r.bellScaleFixed">固定軸 0–100%（比較 σ 寬窄）</option>
+                                <select id="subject-bell-bin-select" class="select select-compact">
+                                    <option value="auto" data-i18n="r.bellBinAuto">區間：自動</option>
+                                    <option value="5" data-i18n="r.bellBin5">每 5% 分數段</option>
+                                    <option value="10" data-i18n="r.bellBin10">每 10% 分數段</option>
                                 </select>
                                 <label class="bell-toggle-label compact">
+                                    <input type="checkbox" id="subject-bell-labels-toggle" checked>
+                                    <span data-i18n="r.bellShowLabelsShort">人數標籤</span>
+                                </label>
+                                <label class="bell-toggle-label compact">
                                     <input type="checkbox" id="subject-bell-hist-toggle">
-                                    <span data-i18n="r.bellShowHistShort">實際分佈</span>
+                                    <span data-i18n="r.bellShowHistShort">柱狀圖</span>
                                 </label>
                                 <button type="button" id="btn-subject-bell-download" class="btn-bell-download" title="下載 PNG" data-i18n-attr="title:r.bellDownloadPng">
                                     ⬇️ <span>PNG</span>
@@ -325,8 +330,8 @@
         <!-- ===== BELL CURVE VIEW ===== -->
         <section id="view-bell" class="view">
             <div class="view-header">
-                <h2 data-i18n="r.bellTitle">常態分佈分析（Bell Curve）</h2>
-                <p class="view-subtitle" data-i18n="r.bellLead">按科目、年級及學段生成常態分佈鐘形曲線，檢視平均分（μ）與標準差（σ）分佈形態</p>
+                <h2 data-i18n="r.bellTitle">分數分佈曲線</h2>
+                <p class="view-subtitle" data-i18n="r.bellLead">按科目、年級及學段生成「分數（X軸）× 人數（Y軸）」平滑分佈曲線</p>
             </div>
             <div class="filters-row">
                 <div class="filter-group">
@@ -348,10 +353,18 @@
             </div>
             <div class="bell-controls-bar">
                 <div class="filter-group">
-                    <label data-i18n="r.bellScaleLabel">橫軸比例</label>
-                    <select id="bell-scale-select" class="select select-compact">
-                        <option value="standard" data-i18n="r.bellScaleStandard">標準對齊 (μ ± 3σ)</option>
-                        <option value="fixed" data-i18n="r.bellScaleFixed">固定軸 0–100%（比較 σ 寬窄）</option>
+                    <label data-i18n="r.bellBinLabel">分數區間</label>
+                    <select id="bell-bin-select" class="select select-compact">
+                        <option value="auto" data-i18n="r.bellBinAuto">自動（依分佈）</option>
+                        <option value="5" data-i18n="r.bellBin5">每 5% 分數段</option>
+                        <option value="10" data-i18n="r.bellBin10">每 10% 分數段</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.bellRangeAxisLabel">分數軸範圍</label>
+                    <select id="bell-range-select" class="select select-compact">
+                        <option value="full" data-i18n="r.bellRangeFull">全距（0 – 滿分）</option>
+                        <option value="focused" data-i18n="r.bellRangeFocused">聚焦實際分數區間</option>
                     </select>
                 </div>
                 <div class="filter-group">
@@ -362,14 +375,18 @@
                     </select>
                 </div>
                 <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-labels-toggle" checked>
+                    <span data-i18n="r.bellShowLabels">顯示人數標籤</span>
+                </label>
+                <label class="bell-toggle-label">
                     <input type="checkbox" id="bell-hist-toggle">
-                    <span data-i18n="r.bellShowHist">疊加實際學生分數分佈（直方圖）</span>
+                    <span data-i18n="r.bellShowHist">疊加人數柱狀圖</span>
                 </label>
             </div>
             <div id="bell-summary-bar" class="bell-summary-bar hidden"></div>
             <div id="bell-empty" class="card bell-empty hidden">
                 <div class="bell-empty-icon">🔔</div>
-                <p data-i18n="r.bellEmpty">請先匯入考評數據，或調整篩選條件以生成常態分佈鐘形曲線。</p>
+                <p data-i18n="r.bellEmpty">請先匯入考評數據，或調整篩選條件以生成分數分佈曲線。</p>
             </div>
             <div id="bell-cards-grid" class="bell-grid"></div>
         </section>

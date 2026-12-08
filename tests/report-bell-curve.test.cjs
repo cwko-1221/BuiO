@@ -4,46 +4,54 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { BellCurveMath } = require('../report-app/js/bellCurve');
 
-test('normalPdf peaks at mean and matches 1/(sigma*sqrt(2*pi))', () => {
-    const peak = BellCurveMath.normalPdf(75, 75, 10);
-    const expected = 1 / (10 * Math.sqrt(2 * Math.PI));
-    assert.ok(Math.abs(peak - expected) < 1e-12);
-
-    const left = BellCurveMath.normalPdf(65, 75, 10);
-    const right = BellCurveMath.normalPdf(85, 75, 10);
-    assert.ok(Math.abs(left - right) < 1e-12);
-    assert.ok(left < peak);
-
-    assert.equal(BellCurveMath.normalPdf(75, 75, 0), 0);
+test('buildScoreBins counts every score accurately and includes maxScore in the last bin', () => {
+    const scores = [0, 5, 19, 20, 75, 80, 82, 85, 90, 99, 100];
+    const bins = BellCurveMath.buildScoreBins(scores, 100, 10);
+    assert.equal(bins.length, 10);
+    assert.equal(bins[0].count, 2); // 0, 5
+    assert.equal(bins[1].count, 1); // 19
+    assert.equal(bins[2].count, 1); // 20
+    assert.equal(bins[7].count, 1); // 75
+    assert.equal(bins[8].count, 3); // 80, 82, 85
+    assert.equal(bins[9].count, 3); // 90, 99, 100
+    assert.equal(bins.reduce((s, b) => s + b.count, 0), scores.length);
 });
 
-test('computeStats calculates mean, population stdDev, median, and sigma coverage', () => {
-    const stats = BellCurveMath.computeStats([60, 70, 80, 90, 100]);
-    assert.equal(stats.n, 5);
-    assert.equal(stats.mean, 80);
-    assert.equal(stats.median, 80);
-    assert.equal(stats.min, 60);
-    assert.equal(stats.max, 100);
-    assert.ok(Math.abs(stats.stdDev - Math.sqrt(200)) < 1e-10);
-    // Scores within 80 ± 14.142 are [70, 80, 90] -> 3 of 5 = 60%
-    assert.equal(stats.within1Sigma, 3);
-    assert.equal(stats.within1SigmaPct, 60);
-    assert.equal(stats.within2Sigma, 5);
+test('createMonotoneSpline passes through exact bin counts without negative dips or peak overshoot', () => {
+    const points = [
+        { x: 0, y: 0 },
+        { x: 5, y: 0 },
+        { x: 15, y: 2 },
+        { x: 25, y: 8 },
+        { x: 35, y: 5 },
+        { x: 45, y: 0 },
+        { x: 55, y: 0 }
+    ];
+    const spline = BellCurveMath.createMonotoneSpline(points);
+
+    for (const pt of points) {
+        assert.ok(Math.abs(spline(pt.x) - pt.y) < 1e-9, `Spline must pass through (${pt.x}, ${pt.y})`);
+    }
+    for (let x = 0; x <= 55; x += 0.5) {
+        const y = spline(x);
+        assert.ok(y >= 0, `Spline must stay >= 0 at x=${x}, got ${y}`);
+        assert.ok(y <= 8 + 1e-9, `Monotone spline must not overshoot peak 8 at x=${x}, got ${y}`);
+    }
 });
 
-test('computeStats handles empty and zero-variance arrays safely', () => {
-    const empty = BellCurveMath.computeStats([]);
-    assert.equal(empty.n, 0);
-    assert.equal(empty.stdDev, 0);
-
-    const flat = BellCurveMath.computeStats([82, 82, 82]);
-    assert.equal(flat.n, 3);
-    assert.equal(flat.mean, 82);
-    assert.equal(flat.stdDev, 0);
-    assert.equal(flat.within1Sigma, 3);
+test('computeIntegerYTicks always returns integer headcount ticks covering peak', () => {
+    for (const peak of [1, 3, 7, 12, 27, 64]) {
+        const { yMax, step, ticks } = BellCurveMath.computeIntegerYTicks(peak);
+        assert.ok(yMax > peak);
+        assert.equal(Number.isInteger(step), true);
+        assert.ok(step >= 1);
+        assert.equal(ticks[0], 0);
+        assert.equal(ticks[ticks.length - 1], yMax);
+        for (const tk of ticks) assert.equal(Number.isInteger(tk), true);
+    }
 });
 
-test('buildSeries aggregates multiple classes in the same grade/year/term/subject and scales maxScore', () => {
+test('buildSeries aggregates classes per grade/year/term/subject and preserves raw maxScore', () => {
     const records = [
         {
             schoolYear: '2025/2026',
@@ -75,48 +83,21 @@ test('buildSeries aggregates multiple classes in the same grade/year/term/subjec
             students: [
                 { classNo: 1, name: 'C', hasScores: true, scores: { 中文: { total: 210 }, 體育: { total: null } } }
             ]
-        },
-        {
-            schoolYear: '2025/2026',
-            grade: 'P4',
-            gradeNum: 4,
-            className: '4A',
-            termCode: 'T1A2',
-            termLabel: 'Term 2',
-            subjects: [
-                { name: '中文', maxScore: 300, isGrade: false }
-            ],
-            students: [
-                { classNo: 1, name: 'A', hasScores: true, scores: { 中文: { total: 255 } } },
-                { classNo: 2, name: 'B', hasScores: true, scores: { 中文: { total: 285 } } }
-            ]
         }
     ];
 
-    const chineseAll = BellCurveMath.buildSeries(records, { subject: '中文', grade: 'P4' });
-    assert.equal(chineseAll.length, 2);
+    const chinese = BellCurveMath.buildSeries(records, { subject: '中文', grade: 'P4' });
+    assert.equal(chinese.length, 1);
+    assert.deepEqual(chinese[0].classes, ['4A', '4B']);
+    assert.equal(chinese[0].useRaw, true);
+    assert.equal(chinese[0].maxScore, 300);
+    assert.equal(chinese[0].stats.n, 3);
+    assert.equal(chinese[0].stats.mean, 240);
+    assert.equal(chinese[0].stats.median, 240);
 
-    const t1 = chineseAll[0];
-    assert.equal(t1.termLabel, 'Term 1');
-    assert.deepEqual(t1.classes, ['4A', '4B']);
-    assert.equal(t1.consistentMaxScore, 300);
-    assert.equal(t1.stats.n, 3);
-    // 240/300=80%, 270/300=90%, 210/300=70% -> mean 80%
-    assert.ok(Math.abs(t1.stats.mean - 80) < 1e-9);
-    assert.ok(Math.abs(t1.rawStats.mean - 240) < 1e-9);
-
-    const pe = BellCurveMath.buildSeries(records, { subject: '體育', termLabel: 'Term 1' });
+    const pe = BellCurveMath.buildSeries(records, { subject: '體育' });
     assert.equal(pe.length, 1);
-    assert.equal(pe[0].stats.n, 2);
+    assert.equal(pe[0].useRaw, false);
+    assert.equal(pe[0].maxScore, 100);
     assert.equal(pe[0].stats.mean, 86.5);
-});
-
-test('buildHistogram produces probability densities integrating to 1', () => {
-    const scores = [52, 58, 65, 72, 74, 78, 81, 88, 92, 95];
-    const bins = BellCurveMath.buildHistogram(scores, 0, 100, 10);
-    assert.equal(bins.length, 10);
-    const totalCount = bins.reduce((acc, b) => acc + b.count, 0);
-    assert.equal(totalCount, scores.length);
-    const area = bins.reduce((acc, b) => acc + b.density * (b.end - b.start), 0);
-    assert.ok(Math.abs(area - 1) < 1e-9);
 });

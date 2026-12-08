@@ -12,7 +12,8 @@ const SubjectView = {
         document.getElementById('subject-grade-select').addEventListener('change', () => { this._updateYears(); this.render(); });
         document.getElementById('subject-year-select').addEventListener('change', () => this.render());
         document.getElementById('subject-bell-cohort-select')?.addEventListener('change', () => this._drawSelectedBellCurve());
-        document.getElementById('subject-bell-scale-select')?.addEventListener('change', () => this._drawSelectedBellCurve());
+        document.getElementById('subject-bell-bin-select')?.addEventListener('change', () => this._drawSelectedBellCurve());
+        document.getElementById('subject-bell-labels-toggle')?.addEventListener('change', () => this._drawSelectedBellCurve());
         document.getElementById('subject-bell-hist-toggle')?.addEventListener('change', () => this._drawSelectedBellCurve());
         document.getElementById('btn-subject-bell-download')?.addEventListener('click', () => this._downloadSelectedBellCurve());
 
@@ -131,8 +132,9 @@ const SubjectView = {
         const metricsEl = document.getElementById('subject-bell-metrics');
         if (!item || !canvas || !window.BellCurveRenderer) return;
 
-        const scaleMode = document.getElementById('subject-bell-scale-select')?.value || 'standard';
+        const binMode = document.getElementById('subject-bell-bin-select')?.value || 'auto';
         const showHistogram = Boolean(document.getElementById('subject-bell-hist-toggle')?.checked);
+        const showLabels = document.getElementById('subject-bell-labels-toggle')?.checked !== false;
         const classNote = item.classes.length ? ` · ${item.classes.join(', ')}` : '';
 
         if (metaEl) {
@@ -143,33 +145,33 @@ const SubjectView = {
         const width = wrap ? Math.max(320, wrap.clientWidth) : 820;
         const height = 360;
 
-        BellCurveRenderer.draw(canvas, item, {
-            scaleMode,
+        BellCurveRenderer.bindInteractive(canvas, item, () => ({
+            binMode,
+            rangeMode: 'full',
             theme: 'light',
             showHistogram,
+            showLabels,
             width,
             height
-        });
+        }));
 
         if (metricsEl) {
-            const meanText = BellCurveRenderer.formatScoreValue(item.stats.mean, item);
-            const sdText = item.stats.stdDev.toFixed(1) + '%' +
-                (item.rawStats && item.consistentMaxScore !== 100 && !item.isGrade
-                    ? ` (${item.rawStats.stdDev.toFixed(1)})` : '');
-            const rangeText = `${item.stats.min.toFixed(1)}% – ${item.stats.max.toFixed(1)}%`;
+            const meanText = BellCurveRenderer.formatScoreWithUnit(item.stats.mean, item);
+            const medianText = BellCurveRenderer.formatScoreWithUnit(item.stats.median, item);
+            const rangeText = `${BellCurveRenderer.formatScore(item.stats.min, item)} – ${BellCurveRenderer.formatScore(item.stats.max, item)}`;
 
             metricsEl.innerHTML = `
                 <div class="bell-metric">
-                    <span class="bell-metric-label">${t('r.bellMeanLabel')}</span>
+                    <span class="bell-metric-label">${t('r.studentCount')}</span>
+                    <span class="bell-metric-val">${item.stats.n}</span>
+                </div>
+                <div class="bell-metric">
+                    <span class="bell-metric-label">${t('r.average')}</span>
                     <span class="bell-metric-val">${meanText}</span>
                 </div>
                 <div class="bell-metric">
-                    <span class="bell-metric-label">${t('r.bellStdLabel')}</span>
-                    <span class="bell-metric-val">${sdText}</span>
-                </div>
-                <div class="bell-metric">
-                    <span class="bell-metric-label">${t('r.bellWithin1Sigma')}</span>
-                    <span class="bell-metric-val">${item.stats.within1SigmaPct.toFixed(1)}% (${item.stats.within1Sigma})</span>
+                    <span class="bell-metric-label">${t('r.bellMedianLabel')}</span>
+                    <span class="bell-metric-val">${medianText}</span>
                 </div>
                 <div class="bell-metric">
                     <span class="bell-metric-label">${t('r.bellRangeLabel')}</span>
@@ -182,12 +184,15 @@ const SubjectView = {
     _downloadSelectedBellCurve() {
         const item = this._getSelectedBellSeries();
         if (!item || !window.BellCurveRenderer) return;
-        const scaleMode = document.getElementById('subject-bell-scale-select')?.value || 'standard';
+        const binMode = document.getElementById('subject-bell-bin-select')?.value || 'auto';
         const showHistogram = Boolean(document.getElementById('subject-bell-hist-toggle')?.checked);
+        const showLabels = document.getElementById('subject-bell-labels-toggle')?.checked !== false;
         BellCurveRenderer.downloadPng(item, {
-            scaleMode,
+            binMode,
+            rangeMode: 'full',
             theme: 'light',
-            showHistogram
+            showHistogram,
+            showLabels
         });
     },
 

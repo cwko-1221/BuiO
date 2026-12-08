@@ -1,11 +1,10 @@
 /* ========================================
-   bellCurve.js — 常態分佈鐘形曲線分析模組
+   bellCurve.js — 分數人數平滑分佈曲線模組
+   (X軸：分數，Y軸：人數，平滑曲線)
    ======================================== */
 
 (function (global) {
     'use strict';
-
-    const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
     function escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -29,16 +28,10 @@
     }
 
     /**
-     * Pure math & aggregation helpers for Bell Curve generation.
-     * Works identically in browser and Node.js tests.
+     * Pure math, binning, and monotone cubic spline helpers.
+     * Works identically in browser and Node.js unit tests.
      */
     const BellCurveMath = {
-        normalPdf(x, mean, stdDev) {
-            if (!Number.isFinite(stdDev) || stdDev <= 0) return 0;
-            const z = (x - mean) / stdDev;
-            return Math.exp(-0.5 * z * z) / (stdDev * SQRT_2PI);
-        },
-
         computeStats(values, options = {}) {
             const clean = (Array.isArray(values) ? values : [])
                 .map(Number)
@@ -54,12 +47,8 @@
                     min: 0,
                     max: 0,
                     median: 0,
-                    within1Sigma: 0,
-                    within1SigmaPct: 0,
-                    within2Sigma: 0,
-                    within2SigmaPct: 0,
                     scores: [],
-                    unit: options.unit || '%',
+                    unit: options.unit || '',
                     maxScore: options.maxScore || 100
                 };
             }
@@ -71,36 +60,17 @@
             const stdDev = Math.sqrt(variance);
             const mid = Math.floor(n / 2);
             const median = n % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-            const min = sorted[0];
-            const max = sorted[n - 1];
-
-            let within1Sigma = 0;
-            let within2Sigma = 0;
-            if (stdDev > 0) {
-                for (const v of sorted) {
-                    const dist = Math.abs(v - mean);
-                    if (dist <= stdDev) within1Sigma++;
-                    if (dist <= 2 * stdDev) within2Sigma++;
-                }
-            } else {
-                within1Sigma = n;
-                within2Sigma = n;
-            }
 
             return {
                 n,
                 mean,
                 stdDev,
                 variance,
-                min,
-                max,
+                min: sorted[0],
+                max: sorted[n - 1],
                 median,
-                within1Sigma,
-                within1SigmaPct: (within1Sigma / n) * 100,
-                within2Sigma,
-                within2SigmaPct: (within2Sigma / n) * 100,
                 scores: sorted,
-                unit: options.unit || '%',
+                unit: options.unit || '',
                 maxScore: options.maxScore || 100
             };
         },
@@ -116,7 +86,7 @@
 
         /**
          * Group records into (schoolYear, grade, termLabel/termCode, subject) cohorts
-         * so multiple classes in the same grade combine into one grade-level bell curve.
+         * so multiple classes in the same grade combine into one grade-level curve.
          */
         buildSeries(records, filters = {}) {
             const list = Array.isArray(records) ? records : [];
@@ -189,13 +159,13 @@
                 if (g.pctScores.length === 0) continue;
                 const uniqueMax = [...g.maxScores];
                 const consistentMaxScore = uniqueMax.length === 1 ? uniqueMax[0] : null;
-                const stats = this.computeStats(g.pctScores, {
-                    unit: '%',
-                    maxScore: consistentMaxScore || 100
-                });
-                const rawStats = consistentMaxScore
-                    ? this.computeStats(g.rawScores, { unit: '', maxScore: consistentMaxScore })
-                    : null;
+                const useRaw = Boolean(consistentMaxScore && !g.isGrade);
+                const plotMax = useRaw ? consistentMaxScore : 100;
+                const plotScores = useRaw ? g.rawScores : g.pctScores;
+                const unit = useRaw ? '' : '%';
+
+                const stats = this.computeStats(plotScores, { unit, maxScore: plotMax });
+                const pctStats = this.computeStats(g.pctScores, { unit: '%', maxScore: 100 });
 
                 result.push({
                     key: g.key,
@@ -207,9 +177,11 @@
                     termLabel: g.termLabel,
                     classes: [...g.classes].sort(),
                     isGrade: g.isGrade,
+                    useRaw,
+                    maxScore: plotMax,
                     consistentMaxScore,
                     stats,
-                    rawStats
+                    pctStats
                 });
             }
 
@@ -227,35 +199,173 @@
             return result;
         },
 
-        buildHistogram(scores, xMin, xMax, binCount) {
-            const n = scores.length;
-            if (n === 0 || xMax <= xMin) return [];
-            const count = Math.max(5, Math.min(20, binCount || 10));
-            const binWidth = (xMax - xMin) / count;
-            const bins = Array.from({ length: count }, (_, i) => ({
-                start: xMin + i * binWidth,
-                end: xMin + (i + 1) * binWidth,
-                count: 0,
-                density: 0
-            }));
+        /**
+         * Resolve score interval (bin size) in plot-axis units.
+         * mode: 'auto' | '5' (5% of maxScore) | '10' (10% of maxScore)
+         */
+        resolveBinSize(series, binMode = 'auto') {
+            const maxScore = series?.maxScore || 100;
+            let pctStep;
+            if (binMode === '5') {
+                pctStep = 5;
+            } else if (binMode === '10') {
+                pctStep = 10;
+            } else {
+                const sdPct = series?.pctStats?.stdDev ?? 12;
+                pctStep = sdPct <= 11 ? 5 : 10;
+            }
+            return (maxScore * pctStep) / 100;
+        },
 
-            for (const v of scores) {
-                if (v < xMin || v > xMax) continue;
-                let idx = Math.floor((v - xMin) / binWidth);
+        /**
+         * Bin student scores into exact headcounts per score interval.
+         * The last bin includes maxScore cleanly (e.g. 90-100).
+         */
+        buildScoreBins(scores, maxScore = 100, binSize = 10) {
+            const safeMax = maxScore > 0 ? maxScore : 100;
+            const safeStep = binSize > 0 ? binSize : 10;
+            const count = Math.max(2, Math.round(safeMax / safeStep));
+            const step = safeMax / count;
+
+            const bins = Array.from({ length: count }, (_, i) => {
+                const start = i * step;
+                const end = i === count - 1 ? safeMax : (i + 1) * step;
+                return {
+                    index: i,
+                    start,
+                    end,
+                    mid: (start + end) / 2,
+                    count: 0,
+                    isLast: i === count - 1
+                };
+            });
+
+            for (const raw of (scores || [])) {
+                const v = Number(raw);
+                if (!Number.isFinite(v)) continue;
+                const clamped = Math.max(0, Math.min(safeMax, v));
+                let idx = Math.floor(clamped / step);
                 if (idx >= count) idx = count - 1;
                 if (idx < 0) idx = 0;
                 bins[idx].count++;
             }
 
-            for (const b of bins) {
-                b.density = b.count / (n * binWidth);
-            }
             return bins;
+        },
+
+        /**
+         * Fritsch-Carlson monotone cubic Hermite spline evaluator.
+         * Smooth (C1), passes through every exact (x, y) bin count,
+         * never dips below 0, and never overshoots peaks.
+         */
+        createMonotoneSpline(points) {
+            const pts = (Array.isArray(points) ? points : [])
+                .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
+                .sort((a, b) => a.x - b.x);
+            const n = pts.length;
+            if (n === 0) return () => 0;
+            if (n === 1) return () => Math.max(0, pts[0].y);
+
+            const xs = pts.map(p => p.x);
+            const ys = pts.map(p => p.y);
+            const dx = new Array(n - 1);
+            const dy = new Array(n - 1);
+            const slopes = new Array(n - 1);
+
+            for (let i = 0; i < n - 1; i++) {
+                dx[i] = xs[i + 1] - xs[i];
+                dy[i] = ys[i + 1] - ys[i];
+                slopes[i] = dx[i] > 0 ? dy[i] / dx[i] : 0;
+            }
+
+            const tangents = new Array(n);
+            tangents[0] = slopes[0];
+            tangents[n - 1] = slopes[n - 2];
+
+            for (let i = 1; i < n - 1; i++) {
+                if (slopes[i - 1] * slopes[i] <= 0) {
+                    tangents[i] = 0;
+                } else {
+                    const w1 = 2 * dx[i] + dx[i - 1];
+                    const w2 = dx[i] + 2 * dx[i - 1];
+                    tangents[i] = (w1 + w2) / (w1 / slopes[i - 1] + w2 / slopes[i]);
+                }
+            }
+
+            // Fritsch-Carlson monotonicity limiter
+            for (let i = 0; i < n - 1; i++) {
+                if (Math.abs(slopes[i]) < 1e-12) {
+                    tangents[i] = 0;
+                    tangents[i + 1] = 0;
+                } else {
+                    const a = tangents[i] / slopes[i];
+                    const b = tangents[i + 1] / slopes[i];
+                    const sumSq = a * a + b * b;
+                    if (sumSq > 9) {
+                        const tau = 3 / Math.sqrt(sumSq);
+                        tangents[i] = tau * a * slopes[i];
+                        tangents[i + 1] = tau * b * slopes[i];
+                    }
+                }
+            }
+
+            return function evaluate(x) {
+                if (x <= xs[0]) return Math.max(0, ys[0]);
+                if (x >= xs[n - 1]) return Math.max(0, ys[n - 1]);
+
+                // Binary search segment
+                let lo = 0;
+                let hi = n - 2;
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1;
+                    if (x < xs[mid]) hi = mid - 1;
+                    else if (x > xs[mid + 1]) lo = mid + 1;
+                    else { lo = mid; break; }
+                }
+                const i = Math.max(0, Math.min(n - 2, lo));
+                const h = dx[i];
+                if (h <= 0) return Math.max(0, ys[i]);
+
+                const t = (x - xs[i]) / h;
+                const t2 = t * t;
+                const t3 = t2 * t;
+                const h00 = 2 * t3 - 3 * t2 + 1;
+                const h10 = t3 - 2 * t2 + t;
+                const h01 = -2 * t3 + 3 * t2;
+                const h11 = t3 - t2;
+
+                const val = h00 * ys[i] + h10 * h * tangents[i] + h01 * ys[i + 1] + h11 * h * tangents[i + 1];
+                return Math.max(0, val);
+            };
+        },
+
+        /**
+         * Compute nice integer Y-axis ticks (always whole student counts).
+         */
+        computeIntegerYTicks(maxCount) {
+            const peak = Math.max(1, Math.ceil(Number(maxCount) || 1));
+            const padded = Math.max(2, Math.ceil(peak * 1.18));
+            const rawStep = padded / 5;
+            const magnitude = Math.pow(10, Math.floor(Math.log10(Math.max(1, rawStep))));
+            const normalized = rawStep / magnitude;
+            let step;
+            if (normalized <= 1) step = 1 * magnitude;
+            else if (normalized <= 2) step = 2 * magnitude;
+            else if (normalized <= 5) step = 5 * magnitude;
+            else step = 10 * magnitude;
+            step = Math.max(1, Math.round(step));
+
+            const yMax = Math.ceil(padded / step) * step;
+            const ticks = [];
+            for (let v = 0; v <= yMax; v += step) {
+                ticks.push(v);
+            }
+            return { yMax, step, ticks };
         }
     };
 
     /**
-     * High-DPI Canvas renderer for classic Bell Curve charts.
+     * High-DPI Canvas renderer for smooth Score (X) vs Headcount (Y) curves.
      */
     const BellCurveRenderer = {
         getPalette(theme) {
@@ -264,77 +374,86 @@
                     bg: '#131D31',
                     curveStroke: '#60A5FA',
                     curveFillTop: 'rgba(96, 165, 250, 0.36)',
-                    curveFillBottom: 'rgba(56, 189, 248, 0.08)',
-                    meanLine: '#93C5FD',
-                    sigmaLine: 'rgba(148, 163, 184, 0.25)',
+                    curveFillBottom: 'rgba(56, 189, 248, 0.06)',
+                    meanLine: '#F59E0B',
+                    meanLabel: '#FDE68A',
+                    dotFill: '#1D4ED8',
+                    dotStroke: '#E0F2FE',
                     axis: '#CBD5E1',
-                    tickText: '#F8FAFC',
+                    tickText: '#E2E8F0',
                     subText: '#94A3B8',
-                    mutedText: '#64748B',
                     titleText: '#F8FAFC',
-                    histFill: 'rgba(99, 102, 241, 0.28)',
-                    histStroke: 'rgba(129, 140, 248, 0.7)',
-                    badgeBg: 'rgba(56, 189, 248, 0.14)',
-                    badgeText: '#BAE6FD',
-                    grid: 'rgba(255, 255, 255, 0.06)'
+                    histFill: 'rgba(99, 102, 241, 0.24)',
+                    histStroke: 'rgba(129, 140, 248, 0.55)',
+                    grid: 'rgba(255, 255, 255, 0.08)',
+                    hoverLine: 'rgba(148, 163, 184, 0.45)',
+                    tooltipBg: 'rgba(15, 23, 42, 0.94)',
+                    tooltipBorder: 'rgba(96, 165, 250, 0.45)',
+                    tooltipText: '#F8FAFC'
                 };
             }
-            // Light / report paper style — matches the classic blue bell-curve reference image
+            // Light report style — crisp blue smooth curve on white paper
             return {
                 bg: '#FFFFFF',
                 curveStroke: '#1E40AF',
                 curveFillTop: 'rgba(147, 197, 253, 0.62)',
-                curveFillBottom: 'rgba(191, 219, 254, 0.32)',
-                meanLine: '#1E40AF',
-                sigmaLine: 'rgba(30, 64, 175, 0.16)',
+                curveFillBottom: 'rgba(191, 219, 254, 0.24)',
+                meanLine: '#1D4ED8',
+                meanLabel: '#0F172A',
+                dotFill: '#1E40AF',
+                dotStroke: '#FFFFFF',
                 axis: '#0F172A',
-                tickText: '#0F172A',
+                tickText: '#1E293B',
                 subText: '#475569',
-                mutedText: '#94A3B8',
                 titleText: '#0F172A',
-                histFill: 'rgba(37, 99, 235, 0.16)',
-                histStroke: 'rgba(30, 64, 175, 0.45)',
-                badgeBg: '#EFF6FF',
-                badgeText: '#1E40AF',
-                grid: 'rgba(15, 23, 42, 0.06)'
+                histFill: 'rgba(59, 130, 246, 0.14)',
+                histStroke: 'rgba(37, 99, 235, 0.35)',
+                grid: 'rgba(15, 23, 42, 0.08)',
+                hoverLine: 'rgba(30, 64, 175, 0.32)',
+                tooltipBg: 'rgba(15, 23, 42, 0.92)',
+                tooltipBorder: 'rgba(148, 163, 184, 0.35)',
+                tooltipText: '#F8FAFC'
             };
         },
 
-        formatScoreValue(pct, series) {
-            const pctStr = pct.toFixed(1) + '%';
-            if (series.consistentMaxScore && series.consistentMaxScore !== 100 && !series.isGrade) {
-                const raw = (pct / 100) * series.consistentMaxScore;
-                return `${pctStr} (${raw.toFixed(1)})`;
-            }
-            return pctStr;
+        formatScore(val, series) {
+            const num = Number(val);
+            if (!Number.isFinite(num)) return '---';
+            const rounded = Math.abs(num % 1) < 0.05 ? num.toFixed(0) : num.toFixed(1);
+            if (!series.useRaw) return `${rounded}%`;
+            return `${rounded}`;
         },
 
-        formatCompactScore(pct, series) {
-            if (series.consistentMaxScore && series.consistentMaxScore !== 100 && !series.isGrade) {
-                return ((pct / 100) * series.consistentMaxScore).toFixed(0);
+        formatScoreWithUnit(val, series) {
+            const num = Number(val);
+            if (!Number.isFinite(num)) return '---';
+            if (!series.useRaw) return `${num.toFixed(1)}%`;
+            if (series.maxScore !== 100) {
+                return `${num.toFixed(1)} / ${series.maxScore}`;
             }
-            return pct.toFixed(1) + '%';
+            return translate('r.scorePoints', { score: num.toFixed(1) });
+        },
+
+        formatBinRange(bin, series) {
+            const fmt = v => (Math.abs(v % 1) < 0.05 ? Math.round(v) : v.toFixed(1));
+            const hi = bin.isLast ? bin.end : Math.max(bin.start, bin.end - (series.maxScore > 100 ? 1 : 1));
+            const suffix = series.useRaw ? '' : '%';
+            return `${fmt(bin.start)}–${fmt(hi)}${suffix}`;
         },
 
         /**
-         * Draw a bell curve onto a canvas element.
-         * @param {HTMLCanvasElement} canvas
-         * @param {object} series - Item from BellCurveMath.buildSeries
-         * @param {object} options
-         *   - scaleMode: 'standard' (μ ± 3.5σ) | 'fixed' (0–100%)
-         *   - theme: 'light' | 'dark'
-         *   - showHistogram: boolean
-         *   - sharedMaxDensity: number | null (for fixed-scale cross-card comparison)
-         *   - includeHeader: boolean (true when exporting standalone PNG)
-         *   - width: number (CSS px, optional)
-         *   - height: number (CSS px, optional)
+         * Draw smooth Score (X) vs Headcount (Y) curve onto canvas.
+         * Returns layout metadata used for interactive hover tooltips.
          */
         draw(canvas, series, options = {}) {
-            if (!canvas || !series) return;
-            const scaleMode = options.scaleMode || 'standard';
+            if (!canvas || !series) return null;
+            const binMode = options.binMode || 'auto';
+            const rangeMode = options.rangeMode || 'full'; // 'full' | 'focused'
             const theme = options.theme || 'light';
             const showHistogram = Boolean(options.showHistogram);
+            const showLabels = options.showLabels !== false;
             const includeHeader = Boolean(options.includeHeader);
+            const hoverBinIndex = Number.isInteger(options.hoverBinIndex) ? options.hoverBinIndex : -1;
             const palette = this.getPalette(theme);
 
             const dpr = options.dpr || Math.max(window.devicePixelRatio || 1, 2);
@@ -349,12 +468,15 @@
             ctx.scale(dpr, dpr);
 
             const fontSans = "'Inter', 'Noto Sans TC', -apple-system, sans-serif";
-            const { stats } = series;
-            const { mean, stdDev, n } = stats;
+            const { stats, maxScore } = series;
 
             // Background
             ctx.fillStyle = palette.bg;
             ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+            const binSize = BellCurveMath.resolveBinSize(series, binMode);
+            const bins = BellCurveMath.buildScoreBins(stats.scores, maxScore, binSize);
+            const maxBinCount = bins.reduce((m, b) => Math.max(m, b.count), 0);
 
             const headerHeight = includeHeader ? 64 : 0;
             if (includeHeader) {
@@ -367,19 +489,19 @@
                 ctx.textBaseline = 'top';
                 ctx.fillText(title, 28, 18);
 
-                const sub = `n = ${n}   |   μ = ${this.formatScoreValue(mean, series)}   |   σ = ${stdDev.toFixed(1)}%` +
-                    (series.rawStats && series.consistentMaxScore !== 100 && !series.isGrade
-                        ? ` (${series.rawStats.stdDev.toFixed(1)})` : '') +
-                    `   |   ±1σ: ${stats.within1SigmaPct.toFixed(1)}% (${stats.within1Sigma})`;
+                const sub = `${translate('r.bellStudentN', { count: stats.n })}   |   ` +
+                    `${translate('r.average')} ${this.formatScoreWithUnit(stats.mean, series)}   |   ` +
+                    `${translate('r.bellMedianLabel')} ${this.formatScoreWithUnit(stats.median, series)}   |   ` +
+                    `${translate('r.bellRangeLabel')} ${this.formatScore(stats.min, series)}–${this.formatScore(stats.max, series)}`;
                 ctx.fillStyle = palette.subText;
                 ctx.font = `500 12px ${fontSans}`;
                 ctx.fillText(sub, 28, 43);
             }
 
-            const padLeft = Math.max(24, Math.round(cssWidth * 0.055));
-            const padRight = Math.max(24, Math.round(cssWidth * 0.055));
-            const padTop = headerHeight + (cssHeight < 300 ? 52 : 62);
-            const padBottom = scaleMode === 'fixed' ? 58 : 64;
+            const padLeft = 56;
+            const padRight = 26;
+            const padTop = headerHeight + 52;
+            const padBottom = 50;
 
             const plotX = padLeft;
             const plotY = padTop;
@@ -387,338 +509,369 @@
             const plotH = Math.max(100, cssHeight - padTop - padBottom);
             const baseY = plotY + plotH;
 
-            // Zero-variance edge case (all students have the same score or n < 2)
-            if (n === 0 || stdDev <= 1e-6) {
-                this._drawZeroVariance(ctx, {
-                    plotX, plotY, plotW, plotH, baseY, palette, fontSans, series
-                });
+            if (stats.n === 0) {
+                ctx.fillStyle = palette.subText;
+                ctx.font = `500 14px ${fontSans}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(translate('r.bellNoData'), plotX + plotW / 2, plotY + plotH / 2);
                 ctx.restore();
-                return;
+                return null;
             }
 
-            // Domain along X
-            let xMin, xMax;
-            if (scaleMode === 'fixed') {
-                xMin = 0;
-                xMax = 100;
-            } else {
-                const span = 3.55 * stdDev;
-                xMin = mean - span;
-                xMax = mean + span;
-            }
-
-            const toX = x => plotX + ((x - xMin) / (xMax - xMin)) * plotW;
-
-            // Compute density max
-            const curvePeak = BellCurveMath.normalPdf(mean, mean, stdDev);
-            let maxDensity = (scaleMode === 'fixed' && options.sharedMaxDensity)
-                ? Math.max(options.sharedMaxDensity, curvePeak)
-                : curvePeak;
-
-            let histBins = [];
-            if (showHistogram) {
-                const histMin = scaleMode === 'fixed' ? 0 : Math.max(0, Math.floor((mean - 3.5 * stdDev) / 5) * 5);
-                const histMax = scaleMode === 'fixed' ? 100 : Math.min(100, Math.ceil((mean + 3.5 * stdDev) / 5) * 5);
-                const desiredBins = scaleMode === 'fixed' ? 20 : Math.max(8, Math.min(14, Math.round(Math.sqrt(n) * 1.8)));
-                histBins = BellCurveMath.buildHistogram(stats.scores, histMin, Math.max(histMin + 5, histMax), desiredBins);
-                for (const b of histBins) {
-                    if (b.density > maxDensity) maxDensity = b.density;
+            // Determine X domain
+            let xMin = 0;
+            let xMax = maxScore;
+            if (rangeMode === 'focused') {
+                const pad = Math.max(binSize * 2, maxScore * 0.1);
+                xMin = Math.max(0, Math.floor((stats.min - pad) / binSize) * binSize);
+                xMax = Math.min(maxScore, Math.ceil((stats.max + pad) / binSize) * binSize);
+                if (xMax - xMin < binSize * 4) {
+                    xMin = Math.max(0, xMin - binSize * 2);
+                    xMax = Math.min(maxScore, xMax + binSize * 2);
                 }
             }
 
-            const yScale = (plotH * 0.94) / maxDensity;
-            const toY = density => baseY - density * yScale;
+            const { yMax, ticks: yTicks } = BellCurveMath.computeIntegerYTicks(maxBinCount);
 
-            // Subtle horizontal guide lines
-            ctx.strokeStyle = palette.grid;
-            ctx.lineWidth = 1;
-            for (let g = 1; g <= 3; g++) {
-                const gy = baseY - (plotH * g) / 3.5;
+            const toX = score => plotX + ((score - xMin) / (xMax - xMin)) * plotW;
+            const toY = count => baseY - (count / yMax) * plotH;
+
+            // Y-axis title ("人數")
+            ctx.fillStyle = palette.subText;
+            ctx.font = `600 11.5px ${fontSans}`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(translate('r.headcount'), 14, plotY - 12);
+
+            // Horizontal gridlines & Y-axis integer ticks (人數)
+            for (const yVal of yTicks) {
+                const gy = toY(yVal);
+                if (yVal > 0) {
+                    ctx.strokeStyle = palette.grid;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(plotX, gy);
+                    ctx.lineTo(plotX + plotW, gy);
+                    ctx.stroke();
+                }
+
+                // Y tick mark
+                ctx.strokeStyle = palette.axis;
+                ctx.lineWidth = 1.2;
                 ctx.beginPath();
-                ctx.moveTo(plotX, gy);
-                ctx.lineTo(plotX + plotW, gy);
+                ctx.moveTo(plotX - 5, gy);
+                ctx.lineTo(plotX, gy);
                 ctx.stroke();
+
+                ctx.fillStyle = palette.subText;
+                ctx.font = `500 11px ${fontSans}`;
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(String(yVal), plotX - 9, gy);
             }
 
-            // Optional actual-score histogram behind the curve
-            if (showHistogram && histBins.length > 0) {
+            // Build spline control points anchored smoothly at both ends
+            const controlPoints = [];
+            const firstBin = bins[0];
+            const lastBin = bins[bins.length - 1];
+            controlPoints.push({ x: firstBin.start - binSize * 0.5, y: 0 });
+            for (const b of bins) {
+                controlPoints.push({ x: b.mid, y: b.count });
+            }
+            controlPoints.push({ x: lastBin.end + binSize * 0.5, y: 0 });
+
+            const spline = BellCurveMath.createMonotoneSpline(controlPoints);
+
+            // Optional translucent bar histogram behind the smooth curve
+            if (showHistogram) {
                 ctx.save();
                 ctx.beginPath();
-                ctx.rect(plotX, plotY - 4, plotW, plotH + 4);
+                ctx.rect(plotX, plotY, plotW, plotH);
                 ctx.clip();
-                for (const bin of histBins) {
-                    if (bin.count <= 0) continue;
-                    const bx1 = toX(bin.start);
-                    const bx2 = toX(bin.end);
-                    const bw = Math.max(2, bx2 - bx1 - 1.5);
-                    const by = toY(bin.density);
+                for (const b of bins) {
+                    if (b.count <= 0) continue;
+                    const bx1 = toX(b.start);
+                    const bx2 = toX(b.end);
+                    const bw = Math.max(2, bx2 - bx1 - 2);
+                    const by = toY(b.count);
                     const bh = Math.max(0, baseY - by);
-                    ctx.fillStyle = palette.histFill;
+                    ctx.fillStyle = b.index === hoverBinIndex ? palette.curveFillTop : palette.histFill;
                     ctx.strokeStyle = palette.histStroke;
                     ctx.lineWidth = 1;
-                    ctx.fillRect(bx1 + 0.75, by, bw, bh);
-                    ctx.strokeRect(bx1 + 0.75, by, bw, bh);
+                    ctx.fillRect(bx1 + 1, by, bw, bh);
+                    ctx.strokeRect(bx1 + 1, by, bw, bh);
                 }
                 ctx.restore();
             }
 
-            // Sample dense points for smooth bell curve (extra dense near mean for small sigma)
-            const samples = 280;
-            const points = [];
+            // Sample smooth curve across [xMin, xMax]
+            const samples = 260;
+            const curvePts = [];
             for (let i = 0; i <= samples; i++) {
-                const x = xMin + (i / samples) * (xMax - xMin);
-                const y = toY(BellCurveMath.normalPdf(x, mean, stdDev));
-                points.push({ x: toX(x), y });
+                const sx = xMin + (i / samples) * (xMax - xMin);
+                const sy = spline(sx);
+                curvePts.push({ x: toX(sx), y: toY(sy) });
             }
-
-            // Shaded fill under curve
-            const grad = ctx.createLinearGradient(0, toY(curvePeak), 0, baseY);
-            grad.addColorStop(0, palette.curveFillTop);
-            grad.addColorStop(1, palette.curveFillBottom);
 
             ctx.save();
             ctx.beginPath();
-            ctx.rect(plotX, plotY - 6, plotW, plotH + 6);
+            ctx.rect(plotX, plotY - 4, plotW, plotH + 4);
             ctx.clip();
 
+            // Shaded fill under the smooth curve
+            const grad = ctx.createLinearGradient(0, toY(maxBinCount), 0, baseY);
+            grad.addColorStop(0, palette.curveFillTop);
+            grad.addColorStop(1, palette.curveFillBottom);
+
             ctx.beginPath();
-            ctx.moveTo(points[0].x, baseY);
-            for (const pt of points) {
+            ctx.moveTo(curvePts[0].x, baseY);
+            for (const pt of curvePts) {
                 ctx.lineTo(pt.x, pt.y);
             }
-            ctx.lineTo(points[points.length - 1].x, baseY);
+            ctx.lineTo(curvePts[curvePts.length - 1].x, baseY);
             ctx.closePath();
             ctx.fillStyle = grad;
             ctx.fill();
 
-            // Subtle vertical guides at ±1σ, ±2σ, ±3σ inside shaded region
-            const sigmaOffsets = [-3, -2, -1, 1, 2, 3];
-            ctx.strokeStyle = palette.sigmaLine;
-            ctx.lineWidth = 1;
-            ctx.setLineDash([3, 4]);
-            for (const k of sigmaOffsets) {
-                const sxVal = mean + k * stdDev;
-                if (sxVal < xMin || sxVal > xMax) continue;
-                const sx = toX(sxVal);
-                const sy = toY(BellCurveMath.normalPdf(sxVal, mean, stdDev));
-                ctx.beginPath();
-                ctx.moveTo(sx, baseY);
-                ctx.lineTo(sx, sy);
-                ctx.stroke();
-            }
-            ctx.setLineDash([]);
-
-            // Dashed vertical mean line from baseline up to the peak
-            const meanX = toX(mean);
-            const peakY = toY(curvePeak);
+            // Dashed vertical mean line from X-axis up to the curve
+            const meanX = toX(stats.mean);
+            const meanCurveY = toY(spline(stats.mean));
             if (meanX >= plotX && meanX <= plotX + plotW) {
-                ctx.beginPath();
                 ctx.strokeStyle = palette.meanLine;
-                ctx.lineWidth = 2;
-                ctx.setLineDash([6, 6]);
+                ctx.lineWidth = 1.8;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
                 ctx.moveTo(meanX, baseY);
-                ctx.lineTo(meanX, peakY);
+                ctx.lineTo(meanX, meanCurveY);
                 ctx.stroke();
                 ctx.setLineDash([]);
             }
 
-            // Bell curve outline stroke
+            // Smooth curve outline stroke
             ctx.beginPath();
-            for (let i = 0; i < points.length; i++) {
-                if (i === 0) ctx.moveTo(points[i].x, points[i].y);
-                else ctx.lineTo(points[i].x, points[i].y);
+            for (let i = 0; i < curvePts.length; i++) {
+                if (i === 0) ctx.moveTo(curvePts[i].x, curvePts[i].y);
+                else ctx.lineTo(curvePts[i].x, curvePts[i].y);
             }
             ctx.strokeStyle = palette.curveStroke;
-            ctx.lineWidth = 2.6;
+            ctx.lineWidth = 2.8;
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
             ctx.stroke();
 
             ctx.restore();
 
-            // Peak callout arrow & label ("Mean - peak of the curve")
+            // Mean callout with arrow pointing to the mean position on the curve
             if (meanX >= plotX && meanX <= plotX + plotW) {
-                const arrowTipY = Math.max(headerHeight + 34, peakY - 4);
+                const arrowTipY = Math.max(plotY + 8, Math.min(baseY - 18, meanCurveY - (showLabels ? 20 : 8)));
                 const arrowTopY = Math.max(headerHeight + 20, arrowTipY - 16);
-
-                ctx.strokeStyle = palette.axis;
-                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = palette.meanLine;
+                ctx.lineWidth = 1.5;
                 ctx.beginPath();
                 ctx.moveTo(meanX, arrowTopY);
                 ctx.lineTo(meanX, arrowTipY);
-                // Arrowhead
-                ctx.moveTo(meanX - 4.5, arrowTipY - 6);
+                ctx.moveTo(meanX - 4, arrowTipY - 5);
                 ctx.lineTo(meanX, arrowTipY);
-                ctx.lineTo(meanX + 4.5, arrowTipY - 6);
+                ctx.lineTo(meanX + 4, arrowTipY - 5);
                 ctx.stroke();
 
-                const meanLabel = translate('r.bellMeanPeak', {
-                    mean: this.formatScoreValue(mean, series)
+                const meanText = translate('r.bellMeanCallout', {
+                    mean: this.formatScoreWithUnit(stats.mean, series)
                 });
-                ctx.font = `600 ${cssWidth < 460 ? 11.5 : 13}px ${fontSans}`;
-                const textW = ctx.measureText(meanLabel).width;
-                const clampedLabelX = Math.max(
-                    plotX + textW / 2,
-                    Math.min(plotX + plotW - textW / 2, meanX)
-                );
-                ctx.fillStyle = palette.tickText;
+                ctx.font = `600 ${cssWidth < 460 ? 11 : 12.5}px ${fontSans}`;
+                const tw = ctx.measureText(meanText).width;
+                const labelX = Math.max(plotX + tw / 2, Math.min(plotX + plotW - tw / 2, meanX));
+                ctx.fillStyle = palette.meanLabel;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillText(meanLabel, clampedLabelX, arrowTopY - 4);
+                ctx.fillText(meanText, labelX, arrowTopY - 3);
             }
 
-            // Horizontal baseline axis
-            ctx.strokeStyle = palette.axis;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(plotX, baseY);
-            ctx.lineTo(plotX + plotW, baseY);
-            ctx.stroke();
+            // Data dots & optional exact headcount labels at non-zero bins
+            const placedLabels = [];
+            for (const b of bins) {
+                if (b.count <= 0) continue;
+                if (b.mid < xMin || b.mid > xMax) continue;
+                const px = toX(b.mid);
+                const py = toY(b.count);
+                const isHover = b.index === hoverBinIndex;
 
-            // X-axis ticks & labels
-            if (scaleMode === 'standard') {
-                const ticks = [
-                    { k: -3, label: '−3σ' },
-                    { k: -2, label: '−2σ' },
-                    { k: -1, label: '−1σ' },
-                    { k: 0,  label: 'μ'   },
-                    { k: 1,  label: '+1σ' },
-                    { k: 2,  label: '+2σ' },
-                    { k: 3,  label: '+3σ' }
-                ];
-                const compact = cssWidth < 460;
-                for (const tk of ticks) {
-                    const val = mean + tk.k * stdDev;
-                    const tx = toX(val);
-                    // Tick mark crossing baseline (matches reference image)
-                    ctx.strokeStyle = palette.axis;
-                    ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    ctx.moveTo(tx, baseY - 5);
-                    ctx.lineTo(tx, baseY + 5);
-                    ctx.stroke();
-
-                    // Sigma label
-                    ctx.fillStyle = tk.k === 0 ? palette.curveStroke : palette.tickText;
-                    ctx.font = `${tk.k === 0 ? '700' : '600'} ${compact ? 11.5 : 13}px ${fontSans}`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'top';
-                    ctx.fillText(tk.label, tx, baseY + 10);
-
-                    // Corresponding actual score underneath
-                    const outOfBounds = val < 0 || val > 100;
-                    ctx.fillStyle = outOfBounds ? palette.mutedText : palette.subText;
-                    ctx.font = `500 ${compact ? 9.5 : 11}px ${fontSans}`;
-                    ctx.fillText(this.formatCompactScore(val, series), tx, baseY + (compact ? 26 : 29));
-                }
-            } else {
-                // Fixed 0–100% scale: draw percentage ticks along the bottom,
-                // plus highlight μ and non-overlapping ±σ markers
-                const step = cssWidth < 420 ? 20 : 10;
-                for (let pct = 0; pct <= 100; pct += step) {
-                    const tx = toX(pct);
-                    ctx.strokeStyle = palette.axis;
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    ctx.moveTo(tx, baseY - 4);
-                    ctx.lineTo(tx, baseY + 4);
-                    ctx.stroke();
-
-                    ctx.fillStyle = palette.subText;
-                    ctx.font = `500 11px ${fontSans}`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'top';
-                    ctx.fillText(`${pct}%`, tx, baseY + 9);
-                }
-
-                // Place μ and ±1σ/±2σ markers below percentage labels when spacing permits
-                const sigmaMarks = [
-                    { k: 0, label: 'μ' },
-                    { k: -1, label: '−1σ' },
-                    { k: 1, label: '+1σ' },
-                    { k: -2, label: '−2σ' },
-                    { k: 2, label: '+2σ' },
-                    { k: -3, label: '−3σ' },
-                    { k: 3, label: '+3σ' }
-                ];
-                const placedXs = [];
-                for (const mk of sigmaMarks) {
-                    const val = mean + mk.k * stdDev;
-                    if (val < 0 || val > 100) continue;
-                    const tx = toX(val);
-                    if (placedXs.some(px => Math.abs(px - tx) < 34)) continue;
-                    placedXs.push(tx);
-
-                    ctx.strokeStyle = mk.k === 0 ? palette.curveStroke : palette.subText;
-                    ctx.lineWidth = mk.k === 0 ? 2 : 1.2;
-                    ctx.beginPath();
-                    ctx.moveTo(tx, baseY - 6);
-                    ctx.lineTo(tx, baseY + 6);
-                    ctx.stroke();
-
-                    ctx.fillStyle = mk.k === 0 ? palette.curveStroke : palette.tickText;
-                    ctx.font = `${mk.k === 0 ? '700' : '600'} 11px ${fontSans}`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'top';
-                    ctx.fillText(mk.label, tx, baseY + 26);
-                }
-            }
-
-            // Corner SD badge in fixed mode so teachers immediately see σ
-            if (scaleMode === 'fixed') {
-                const badgeText = `σ = ${stdDev.toFixed(1)}%`;
-                ctx.font = `600 11px ${fontSans}`;
-                const bw = ctx.measureText(badgeText).width + 16;
-                const bx = plotX + plotW - bw;
-                const by = headerHeight + 12;
-                ctx.fillStyle = palette.badgeBg;
-                this._roundRect(ctx, bx, by, bw, 24, 6);
-                ctx.fill();
-                ctx.fillStyle = palette.badgeText;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(badgeText, bx + bw / 2, by + 12);
-            }
-
-            ctx.restore();
-        },
-
-        _drawZeroVariance(ctx, { plotX, plotY, plotW, plotH, baseY, palette, fontSans, series }) {
-            const centerX = plotX + plotW / 2;
-
-            ctx.strokeStyle = palette.axis;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(plotX, baseY);
-            ctx.lineTo(plotX + plotW, baseY);
-            ctx.stroke();
-
-            if (series.stats.n > 0) {
-                ctx.strokeStyle = palette.curveStroke;
-                ctx.lineWidth = 3;
-                ctx.setLineDash([6, 5]);
+                // Subtle point dot on the curve
                 ctx.beginPath();
-                ctx.moveTo(centerX, baseY);
-                ctx.lineTo(centerX, plotY + 20);
+                ctx.arc(px, py, isHover ? 5.5 : 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = palette.dotFill;
+                ctx.fill();
+                ctx.strokeStyle = palette.dotStroke;
+                ctx.lineWidth = isHover ? 2 : 1.5;
+                ctx.stroke();
+
+                if (showLabels) {
+                    const tooClose = placedLabels.some(pl => Math.abs(pl.x - px) < 22 && Math.abs(pl.y - py) < 16);
+                    if (!tooClose || isHover) {
+                        placedLabels.push({ x: px, y: py });
+                        ctx.font = `700 ${isHover ? 12 : 11}px ${fontSans}`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'bottom';
+                        ctx.lineJoin = 'round';
+                        ctx.strokeStyle = palette.bg;
+                        ctx.lineWidth = 3.5;
+                        ctx.strokeText(String(b.count), px, py - 7);
+                        ctx.fillStyle = palette.tickText;
+                        ctx.fillText(String(b.count), px, py - 7);
+                    }
+                }
+            }
+
+            // Axes lines (L-shape: Y-axis + X-axis)
+            ctx.strokeStyle = palette.axis;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(plotX, plotY);
+            ctx.lineTo(plotX, baseY);
+            ctx.lineTo(plotX + plotW, baseY);
+            ctx.stroke();
+
+            // X-axis score ticks
+            const span = xMax - xMin;
+            const desiredTicks = cssWidth < 440 ? 5 : 10;
+            const rawXStep = span / desiredTicks;
+            const xCandidates = maxScore === 100
+                ? [5, 10, 20, 25]
+                : [5, 10, 15, 20, 25, 30, 50, 60, 100];
+            const xStep = xCandidates.find(c => c >= rawXStep) || Math.ceil(rawXStep / 10) * 10;
+            const firstTick = Math.ceil(xMin / xStep) * xStep;
+
+            for (let xVal = firstTick; xVal <= xMax + 1e-6; xVal += xStep) {
+                const tx = toX(xVal);
+                ctx.strokeStyle = palette.axis;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(tx, baseY);
+                ctx.lineTo(tx, baseY + 5);
+                ctx.stroke();
+
+                ctx.fillStyle = palette.tickText;
+                ctx.font = `500 11px ${fontSans}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(this.formatScore(xVal, series), tx, baseY + 9);
+            }
+
+            // X-axis title ("分數")
+            ctx.fillStyle = palette.subText;
+            ctx.font = `600 11.5px ${fontSans}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(
+                series.useRaw ? translate('r.scoreAxisLabel') : `${translate('r.scoreAxisLabel')} (%)`,
+                plotX + plotW / 2,
+                cssHeight - 4
+            );
+
+            // Interactive hover guide & tooltip
+            if (hoverBinIndex >= 0 && hoverBinIndex < bins.length) {
+                const hb = bins[hoverBinIndex];
+                const hx = toX(hb.mid);
+                const hy = toY(hb.count);
+
+                ctx.strokeStyle = palette.hoverLine;
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(hx, plotY);
+                ctx.lineTo(hx, baseY);
                 ctx.stroke();
                 ctx.setLineDash([]);
 
-                ctx.fillStyle = palette.tickText;
-                ctx.font = `700 13px ${fontSans}`;
-                ctx.textAlign = 'center';
+                const pctOfClass = stats.n > 0 ? ((hb.count / stats.n) * 100).toFixed(1) : '0.0';
+                const line1 = `${translate('r.scoreAxisLabel')} ${this.formatBinRange(hb, series)}`;
+                const line2 = `${translate('r.bellTooltipCount', { count: hb.count, pct: pctOfClass })}`;
+
+                ctx.font = `600 11.5px ${fontSans}`;
+                const w1 = ctx.measureText(line1).width;
+                ctx.font = `500 11px ${fontSans}`;
+                const w2 = ctx.measureText(line2).width;
+                const boxW = Math.max(w1, w2) + 20;
+                const boxH = 44;
+
+                let bx = hx + 12;
+                if (bx + boxW > plotX + plotW) bx = hx - boxW - 12;
+                bx = Math.max(plotX + 4, bx);
+                const by = Math.max(plotY + 4, Math.min(baseY - boxH - 4, hy - boxH / 2));
+
+                ctx.fillStyle = palette.tooltipBg;
+                this._roundRect(ctx, bx, by, boxW, boxH, 7);
+                ctx.fill();
+                ctx.strokeStyle = palette.tooltipBorder;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = palette.tooltipText;
+                ctx.textAlign = 'left';
                 ctx.textBaseline = 'top';
-                ctx.fillText(`μ = ${this.formatScoreValue(series.stats.mean, series)}`, centerX, baseY + 10);
+                ctx.font = `600 11.5px ${fontSans}`;
+                ctx.fillText(line1, bx + 10, by + 7);
+                ctx.font = `500 11px ${fontSans}`;
+                ctx.fillText(line2, bx + 10, by + 24);
             }
 
-            ctx.fillStyle = palette.subText;
-            ctx.font = `500 13px ${fontSans}`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(
-                series.stats.n === 0 ? translate('r.bellNoData') : translate('r.bellZeroStd'),
-                centerX,
-                plotY + plotH / 2
-            );
+            ctx.restore();
+
+            return { plotX, plotY, plotW, plotH, xMin, xMax, bins };
+        },
+
+        /**
+         * Attach interactive hover tooltip handlers to a rendered bell curve canvas.
+         */
+        bindInteractive(canvas, series, getOptions) {
+            if (!canvas || !series) return;
+            let layout = this.draw(canvas, series, getOptions());
+            let activeHover = -1;
+
+            const onMove = event => {
+                if (!layout) return;
+                const rect = canvas.getBoundingClientRect();
+                const mx = event.clientX - rect.left;
+                const my = event.clientY - rect.top;
+
+                if (mx < layout.plotX || mx > layout.plotX + layout.plotW || my < layout.plotY || my > layout.plotY + layout.plotH) {
+                    if (activeHover !== -1) {
+                        activeHover = -1;
+                        layout = this.draw(canvas, series, { ...getOptions(), hoverBinIndex: -1 });
+                    }
+                    return;
+                }
+
+                const scoreAtCursor = layout.xMin + ((mx - layout.plotX) / layout.plotW) * (layout.xMax - layout.xMin);
+                let bestIdx = -1;
+                let bestDist = Infinity;
+                for (const b of layout.bins) {
+                    const d = Math.abs(b.mid - scoreAtCursor);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestIdx = b.index;
+                    }
+                }
+                if (bestIdx !== activeHover) {
+                    activeHover = bestIdx;
+                    layout = this.draw(canvas, series, { ...getOptions(), hoverBinIndex: activeHover });
+                }
+            };
+
+            const onLeave = () => {
+                if (activeHover !== -1) {
+                    activeHover = -1;
+                    layout = this.draw(canvas, series, { ...getOptions(), hoverBinIndex: -1 });
+                }
+            };
+
+            if (canvas._bellMoveHandler) canvas.removeEventListener('mousemove', canvas._bellMoveHandler);
+            if (canvas._bellLeaveHandler) canvas.removeEventListener('mouseleave', canvas._bellLeaveHandler);
+            canvas._bellMoveHandler = onMove;
+            canvas._bellLeaveHandler = onLeave;
+            canvas.addEventListener('mousemove', onMove);
+            canvas.addEventListener('mouseleave', onLeave);
         },
 
         _roundRect(ctx, x, y, w, h, r) {
@@ -737,12 +890,12 @@
 
         downloadPng(series, options = {}) {
             const exportCanvas = document.createElement('canvas');
-            const theme = options.theme || 'light';
             this.draw(exportCanvas, series, {
-                scaleMode: options.scaleMode || 'standard',
-                theme,
+                binMode: options.binMode || 'auto',
+                rangeMode: options.rangeMode || 'full',
+                theme: options.theme || 'light',
                 showHistogram: Boolean(options.showHistogram),
-                sharedMaxDensity: options.sharedMaxDensity || null,
+                showLabels: options.showLabels !== false,
                 includeHeader: true,
                 width: 1100,
                 height: 620,
@@ -750,7 +903,7 @@
             });
 
             const safe = s => String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_');
-            const filename = `BellCurve_${safe(series.subject)}_${safe(series.grade)}_${safe(series.schoolYear)}_${safe(series.termLabel)}.png`;
+            const filename = `ScoreCurve_${safe(series.subject)}_${safe(series.grade)}_${safe(series.schoolYear)}_${safe(series.termLabel)}.png`;
 
             const link = document.createElement('a');
             link.download = filename;
@@ -762,8 +915,7 @@
     };
 
     /**
-     * Dedicated sidebar view: 「常態分佈」Bell Curve gallery & generator.
-     * Supports filtering by any combination of 學年, 年級, 學段, 科目.
+     * Dedicated sidebar view: 「分佈曲線」Score (X) vs Headcount (Y) smooth curve gallery.
      */
     const BellCurveView = {
         _lastSeries: [],
@@ -775,9 +927,11 @@
                 'bell-grade-select',
                 'bell-term-select',
                 'bell-subject-select',
-                'bell-scale-select',
+                'bell-bin-select',
+                'bell-range-select',
                 'bell-theme-select',
-                'bell-hist-toggle'
+                'bell-hist-toggle',
+                'bell-labels-toggle'
             ];
 
             document.getElementById('bell-year-select')?.addEventListener('change', () => {
@@ -874,9 +1028,11 @@
 
         _getDisplayOptions() {
             return {
-                scaleMode: document.getElementById('bell-scale-select')?.value || 'standard',
+                binMode: document.getElementById('bell-bin-select')?.value || 'auto',
+                rangeMode: document.getElementById('bell-range-select')?.value || 'full',
                 theme: document.getElementById('bell-theme-select')?.value || 'light',
-                showHistogram: Boolean(document.getElementById('bell-hist-toggle')?.checked)
+                showHistogram: Boolean(document.getElementById('bell-hist-toggle')?.checked),
+                showLabels: document.getElementById('bell-labels-toggle')?.checked !== false
             };
         },
 
@@ -919,11 +1075,9 @@
             container.innerHTML = seriesList.map((item, idx) => {
                 const subjLabel = formatSubject(item.subject);
                 const classNote = item.classes.length ? ` · ${item.classes.join(', ')}` : '';
-                const meanText = BellCurveRenderer.formatScoreValue(item.stats.mean, item);
-                const sdText = item.stats.stdDev.toFixed(1) + '%' +
-                    (item.rawStats && item.consistentMaxScore !== 100 && !item.isGrade
-                        ? ` (${item.rawStats.stdDev.toFixed(1)})` : '');
-                const rangeText = `${item.stats.min.toFixed(1)}% – ${item.stats.max.toFixed(1)}%`;
+                const meanText = BellCurveRenderer.formatScoreWithUnit(item.stats.mean, item);
+                const medianText = BellCurveRenderer.formatScoreWithUnit(item.stats.median, item);
+                const rangeText = `${BellCurveRenderer.formatScore(item.stats.min, item)} – ${BellCurveRenderer.formatScore(item.stats.max, item)}`;
 
                 return `
                     <div class="card bell-card ${opts.theme === 'light' ? 'bell-card-light' : ''}" data-bell-index="${idx}">
@@ -941,16 +1095,16 @@
                         </div>
                         <div class="bell-metrics-row">
                             <div class="bell-metric">
-                                <span class="bell-metric-label">${translate('r.bellMeanLabel')}</span>
+                                <span class="bell-metric-label">${translate('r.studentCount')}</span>
+                                <span class="bell-metric-val">${item.stats.n}</span>
+                            </div>
+                            <div class="bell-metric">
+                                <span class="bell-metric-label">${translate('r.average')}</span>
                                 <span class="bell-metric-val">${escapeHtml(meanText)}</span>
                             </div>
                             <div class="bell-metric">
-                                <span class="bell-metric-label">${translate('r.bellStdLabel')}</span>
-                                <span class="bell-metric-val">${escapeHtml(sdText)}</span>
-                            </div>
-                            <div class="bell-metric">
-                                <span class="bell-metric-label">${translate('r.bellWithin1Sigma')}</span>
-                                <span class="bell-metric-val">${item.stats.within1SigmaPct.toFixed(1)}% (${item.stats.within1Sigma})</span>
+                                <span class="bell-metric-label">${translate('r.bellMedianLabel')}</span>
+                                <span class="bell-metric-val">${escapeHtml(medianText)}</span>
                             </div>
                             <div class="bell-metric">
                                 <span class="bell-metric-label">${translate('r.bellRangeLabel')}</span>
@@ -967,36 +1121,17 @@
                     const idx = Number(btn.dataset.bellDownload);
                     const item = this._lastSeries[idx];
                     if (!item) return;
-                    const sharedMaxDensity = this._computeSharedMaxDensity(this._lastSeries);
-                    BellCurveRenderer.downloadPng(item, {
-                        ...this._getDisplayOptions(),
-                        sharedMaxDensity: this._getDisplayOptions().scaleMode === 'fixed' ? sharedMaxDensity : null
-                    });
+                    BellCurveRenderer.downloadPng(item, this._getDisplayOptions());
                 });
             });
 
             this._redrawCanvases();
         },
 
-        _computeSharedMaxDensity(seriesList) {
-            let maxD = 0;
-            for (const item of seriesList) {
-                if (item.stats.stdDev > 0) {
-                    const d = BellCurveMath.normalPdf(item.stats.mean, item.stats.mean, Math.max(item.stats.stdDev, 3));
-                    if (d > maxD) maxD = d;
-                }
-            }
-            return maxD || null;
-        },
-
         _redrawCanvases() {
             const container = document.getElementById('bell-cards-grid');
             if (!container || !this._lastSeries.length) return;
 
-            const opts = this._getDisplayOptions();
-            const sharedMaxDensity = opts.scaleMode === 'fixed'
-                ? this._computeSharedMaxDensity(this._lastSeries)
-                : null;
             const singleMode = this._lastSeries.length === 1;
 
             container.querySelectorAll('canvas[data-bell-canvas]').forEach(canvas => {
@@ -1005,13 +1140,12 @@
                 if (!item) return;
                 const wrap = canvas.parentElement;
                 const width = wrap ? Math.max(300, wrap.clientWidth) : (singleMode ? 880 : 480);
-                const height = singleMode ? 390 : 300;
-                BellCurveRenderer.draw(canvas, item, {
-                    ...opts,
-                    sharedMaxDensity,
+                const height = singleMode ? 390 : 310;
+                BellCurveRenderer.bindInteractive(canvas, item, () => ({
+                    ...this._getDisplayOptions(),
                     width,
                     height
-                });
+                }));
             });
         }
     };
