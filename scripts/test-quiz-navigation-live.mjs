@@ -311,6 +311,112 @@ try {
   for (const route of lateHttp) await route.abort().catch(() => {});
   await latePage.close();
   pass('a late valid socket reply wins while HTTP is stalled and cancels only the redundant request');
+
+  const continuity = await browser.newContext({ baseURL });
+  await login(continuity);
+  const resumedQuiz = await continuity.newPage();
+  resumedQuiz.on('pageerror', e => errors.push(e.message));
+  resumedQuiz.on('dialog', recordDialog);
+  await resumedQuiz.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    window.quizFixtureVisibility = value => {
+      hidden = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let upgrades = 0, departures = 0, repliesHeld = 0, handshakeCount = 0;
+  let loseConnection = false, holdReply = false;
+  const httpGrades = [], socketGrades = [];
+  resumedQuiz.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname !== '/socket.io/' || url.searchParams.get('transport') !== 'polling') return;
+    if (request.method() === 'GET' && !url.searchParams.has('sid')) handshakeCount++;
+    if (request.method() === 'POST' && request.postData()?.includes('["quiz:grade",')) {
+      socketGrades.push(request.postData());
+    }
+  });
+  await resumedQuiz.route('**/api/quiz/grade', route => httpGrades.push(route));
+  await resumedQuiz.routeWebSocket('**/socket.io/**', route => {
+    const server = route.connectToServer();
+    route.onMessage(message => {
+      const packet = String(message);
+      if (packet === '5') upgrades++;
+      if (packet.startsWith('41/math-quiz,')) departures++;
+      if (packet.includes('["quiz:grade",')) socketGrades.push(packet);
+      server.send(message);
+    });
+    server.onMessage(message => {
+      if (String(message).startsWith('43/math-quiz,')) {
+        if (loseConnection) {
+          loseConnection = false;
+          route.close({ code: 1011, reason: 'Fixture lost grading transport' });
+          server.close({ code: 1011, reason: 'Fixture lost grading transport' });
+          return;
+        }
+        if (holdReply) { repliesHeld++; return; }
+      }
+      route.send(message);
+    });
+  });
+  const resumedQuestions = resumedQuiz.waitForResponse(r => new URL(r.url()).pathname === '/api/quiz/questions' && r.ok());
+  await resumedQuiz.goto('/quiz.html?count=2');
+  const questionsForRecovery = (await (await resumedQuestions).json()).questions;
+  await resumedQuiz.locator('#quiz-state').waitFor({ state: 'visible' });
+  await until(() => upgrades === 1);
+  const submitRecoveryAnswer = async index => {
+    for (const digit of answer(questionsForRecovery[index].questionText)) {
+      await resumedQuiz.locator(`[data-key="${digit}"]`).click();
+    }
+    await resumedQuiz.locator('#submit-answer-btn').click();
+  };
+
+  const beforeReconnect = await saved();
+  loseConnection = true;
+  await submitRecoveryAnswer(0);
+  await resumedQuiz.waitForFunction(() => document.querySelector('#question-number').textContent.includes('2'));
+  assert.equal(socketGrades.length, 2, 'the in-flight feedback is replayed once on the replacement socket');
+  assert.ok(httpGrades.length >= 1, 'HTTP was held during socket recovery');
+  assert.equal((await saved()).questionLogs.length, beforeReconnect.questionLogs.length);
+  pass('an established socket can disappear after grading; its replacement advances the same answer without a second click');
+
+  await until(() => upgrades === 2);
+  holdReply = true;
+  await submitRecoveryAnswer(1);
+  await until(() => repliesHeld === 1);
+  await resumedQuiz.evaluate(() => {
+    window.quizFixtureVisibility(true);
+    dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  });
+  await until(() => departures === 1);
+  const hiddenHandshakes = handshakeCount;
+  const hiddenHttpGrades = httpGrades.length;
+  await pause(1150);
+  assert.equal(handshakeCount, hiddenHandshakes, 'a hidden cached quiz has no transport heartbeat or reconnect loop');
+  assert.equal(httpGrades.length, hiddenHttpGrades, 'a hidden cached quiz starts no grading requests');
+  assert.equal(await resumedQuiz.locator('#submit-answer-btn').getAttribute('aria-busy'), 'true');
+  holdReply = false;
+  await resumedQuiz.evaluate(() => {
+    // Safari can report foreground visibility before the persisted pageshow.
+    window.quizFixtureVisibility(false);
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await resumedQuiz.locator('#results-state').waitFor({ state: 'visible' });
+  assert.equal(socketGrades.length, 4, 'the final answer is restored without requiring the student to resubmit');
+  const completedRecovery = await saved();
+  assert.equal(completedRecovery.questionLogs.length, beforeReconnect.questionLogs.length + 2);
+  assert.equal(completedRecovery.operationReceipts.length, beforeReconnect.operationReceipts.length + 1);
+  const resultsHandshakes = handshakeCount;
+  await resumedQuiz.evaluate(() => {
+    window.quizFixtureVisibility(true);
+    window.quizFixtureVisibility(false);
+  });
+  await pause(300);
+  assert.equal(handshakeCount, resultsHandshakes, 'completed results do not open a grading connection again');
+  for (const route of httpGrades) await route.abort().catch(() => {});
+  await continuity.close();
+  pass('hidden and BFCache pages release the socket, resume the pending answer, and save the quiz exactly once');
+
   assert.deepEqual(dialogs, []);
   assert.deepEqual(errors, []);
   await fs.writeFile(path.join(out, 'results.json'), JSON.stringify({ pass: true, checks, timings, errors, dialogs, fixture: 'isolated local JSON; not production classroom timings' }, null, 2));

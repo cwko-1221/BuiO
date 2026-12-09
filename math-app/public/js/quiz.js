@@ -30,11 +30,17 @@
     let gradeSocket = null;
     let socketLibrary = null;
     let pageLeaving = false;
-    let cancelFeedback = null;
-    const waitingForSocket = new Set();
+    let feedbackOpen = false;
+    let pendingFeedback = null;
+
+    function stopFeedbackSocket() {
+        const socket = gradeSocket;
+        gradeSocket = null;
+        socket?.disconnect();
+    }
 
     function connectFeedback() {
-        gradeSocket?.disconnect(); gradeSocket = null;
+        if (!feedbackOpen || pageLeaving || document.hidden || gradeSocket) return;
         const expectedQuiz = quizId;
         // Progressive enhancement: questions and HTTP feedback do not wait for
         // this library or handshake. Every answer is still graded by the server.
@@ -48,13 +54,25 @@
             document.head.append(script);
         });
         socketLibrary.then(() => {
-            if (pageLeaving || quizId !== expectedQuiz) return;
-            gradeSocket = window.io('/math-quiz', {
-                auth: { quizId: expectedQuiz }, withCredentials: true, forceNew: true,
+            if (!feedbackOpen || pageLeaving || document.hidden || quizId !== expectedQuiz || gradeSocket) return;
+            const socket = window.io('/math-quiz', {
+                auth: { quizId: expectedQuiz, transportRevision: 1 }, withCredentials: true, forceNew: true,
                 transports: ['polling', 'websocket'], tryAllTransports: true,
-                timeout: 4000, reconnectionAttempts: 2,
+                autoConnect: false, timeout: 4000, reconnectionAttempts: 2,
             });
-            gradeSocket.on('connect', () => { for (const send of waitingForSocket) send(gradeSocket); });
+            gradeSocket = socket;
+            socket.on('connect', () => {
+                if (gradeSocket !== socket) return;
+                socket.emit('transport:visibility', 'visible');
+                pendingFeedback?.sendSocket(socket);
+            });
+            socket.on('disconnect', () => {
+                if (gradeSocket === socket) pendingFeedback?.startHttp();
+            });
+            socket.io.on('reconnect_failed', () => {
+                if (gradeSocket === socket) stopFeedbackSocket();
+            });
+            socket.connect();
         }).catch(() => {});
     }
 
@@ -62,16 +80,24 @@
         const request = () => new Promise((resolve, reject) => {
             const payload = { ...attempt, quizId };
             const controllers = new Set(), timers = new Set();
-            let settled = false, socketSent = false, httpCount = 0;
-            const later = (fn, ms) => { const timer = setTimeout(fn, ms); timers.add(timer); };
-            const cancel = () => finish(null, new DOMException('Navigation cancelled feedback', 'AbortError'));
+            let settled = false, paused = true, generation = 0, httpCount = 0, socketCount = 0, lastSocketId;
+            const active = () => !settled && !paused && !pageLeaving && !document.hidden;
+            const later = (fn, ms) => {
+                const timer = setTimeout(() => { timers.delete(timer); if (active()) fn(); }, ms);
+                timers.add(timer);
+            };
+            const clearPendingRequests = () => {
+                generation++;
+                for (const timer of timers) clearTimeout(timer);
+                timers.clear();
+                for (const controller of controllers) controller.abort();
+                controllers.clear();
+            };
             const finish = (data, error) => {
                 if (settled) return;
                 settled = true;
-                for (const timer of timers) clearTimeout(timer);
-                waitingForSocket.delete(sendSocket);
-                for (const controller of controllers) controller.abort(new DOMException('Feedback finished', 'AbortError'));
-                if (cancelFeedback === cancel) cancelFeedback = null;
+                clearPendingRequests();
+                if (pendingFeedback === operation) pendingFeedback = null;
                 error ? reject(error) : resolve(data);
             };
             const accept = (data, status) => {
@@ -85,7 +111,8 @@
                 return false;
             };
             const sendHttp = async () => {
-                if (settled || pageLeaving || httpCount >= 2) return;
+                if (!active() || httpCount >= 2) return;
+                const requestGeneration = generation;
                 httpCount++;
                 const controller = new AbortController(); controllers.add(controller);
                 // This is pure feedback, never the final marks submission. A
@@ -96,30 +123,78 @@
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
                         credentials: 'include', signal: controller.signal, body: JSON.stringify(payload),
                     });
-                    if (!accept(await response.json(), response.status)) void sendHttp();
-                } catch { if (!settled) void sendHttp(); }
+                    const data = await response.json();
+                    if (requestGeneration === generation && active() && !accept(data, response.status)) void sendHttp();
+                } catch { if (requestGeneration === generation && active()) void sendHttp(); }
                 finally { controllers.delete(controller); }
             };
+            const startHttp = () => { if (httpCount === 0) void sendHttp(); };
             const sendSocket = socket => {
-                if (settled || socketSent || !socket.connected || socket.auth?.quizId !== payload.quizId) return;
-                socketSent = true;
+                if (!active() || !socket?.connected || !socket.id || socket.id === lastSocketId
+                    || socketCount >= 2 || socket.auth?.quizId !== payload.quizId) return;
+                const requestGeneration = generation;
+                lastSocketId = socket.id;
+                socketCount++;
                 // Keep late acknowledgements eligible until the shared budget
                 // ends. HTTP fallback must not discard a valid server answer.
                 socket.timeout(15000).emit('quiz:grade', payload, (error, data) => {
+                    if (requestGeneration !== generation || !active()) return;
                     if (!error && !accept(data, data?.status)) void sendHttp();
                 });
             };
-            cancelFeedback = cancel;
-            waitingForSocket.add(sendSocket);
-            later(() => finish(null, Object.assign(Error('Feedback unavailable'), { code: 'FEEDBACK_UNAVAILABLE' })), 15000);
-            later(() => showGradeNotice(t('m.feedbackWaiting')), 2000);
-            if (gradeSocket?.connected) { sendSocket(gradeSocket); later(sendHttp, 900); }
-            else void sendHttp();
+            const operation = {
+                sendSocket,
+                startHttp,
+                pause() {
+                    if (paused || settled) return;
+                    paused = true;
+                    clearPendingRequests();
+                },
+                resume() {
+                    if (!paused || settled || pageLeaving || document.hidden) return;
+                    paused = false;
+                    httpCount = 0;
+                    socketCount = 0;
+                    lastSocketId = null;
+                    later(() => finish(null, Object.assign(Error('Feedback unavailable'), { code: 'FEEDBACK_UNAVAILABLE' })), 15000);
+                    later(() => showGradeNotice(t('m.feedbackWaiting')), 2000);
+                    if (gradeSocket?.connected) sendSocket(gradeSocket);
+                    // Polling starts the first namespace connection while HTTP
+                    // keeps feedback independent of that handshake.
+                    later(startHttp, gradeSocket?.connected ? 900 : 0);
+                    connectFeedback();
+                },
+                cancel() { finish(null, new DOMException('Navigation cancelled feedback', 'AbortError')); }
+            };
+            pendingFeedback = operation;
+            operation.resume();
         });
         return window.BuiLoading ? window.BuiLoading.run(request) : request();
     }
-    window.addEventListener('pagehide', () => { pageLeaving = true; cancelFeedback?.(); gradeSocket?.disconnect(); });
-    window.addEventListener('pageshow', event => { if (event.persisted) { pageLeaving = false; if (quizId) connectFeedback(); } });
+
+    function syncFeedbackVisibility() {
+        if (pageLeaving || document.hidden) {
+            pendingFeedback?.pause();
+            stopFeedbackSocket();
+        } else {
+            connectFeedback();
+            pendingFeedback?.resume();
+        }
+    }
+
+    document.addEventListener('visibilitychange', syncFeedbackVisibility);
+    window.addEventListener('online', syncFeedbackVisibility);
+    window.addEventListener('pagehide', event => {
+        pageLeaving = true;
+        if (event.persisted) pendingFeedback?.pause();
+        else pendingFeedback?.cancel();
+        stopFeedbackSocket();
+    });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        pageLeaving = false;
+        syncFeedbackVisibility();
+    });
 
     // ========================================
     // DOM Elements  
@@ -647,8 +722,10 @@
             }
 
             questions = data.questions;
+            stopFeedbackSocket();
             quizId = data.quizId || null;
-            if (quizId) connectFeedback();
+            feedbackOpen = !!quizId;
+            connectFeedback();
             answers = new Array(questions.length).fill(null);
             currentIndex = 0;
             totalQuizTime = 0;
@@ -987,6 +1064,8 @@
 
     async function submitQuizAnswers() {
         if (isSubmittingQuiz) return;
+        feedbackOpen = false;
+        stopFeedbackSocket();
         isSubmittingQuiz = true;
         submitBtn.disabled = true;
         setKeypadDisabled(true);
