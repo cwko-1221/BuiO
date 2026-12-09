@@ -1,9 +1,17 @@
 const pets: Record<string, string> = {
   'starpatch-cat': 'star-cat', 'cloud-ear-dog': 'blue-puppy', 'golden-retriever-dog': 'golden-pup',
-  'sunny-golden-retriever': 'sunny-golden',
+  'sunny-golden-retriever': 'sunny-golden', 'butterfly-fairy': 'butterfly-fairy',
+  'demon-warrior': 'demon-warrior', 'fantasy-dragon': 'fantasy-dragon', 'ice-dragon': 'ice-dragon',
   'pudding-pig': 'pig', 'crescent-rabbit': 'rabbit', 'spark-hamster': 'hamster',
   'thunderhorn-goat': 'goat', 'coral-seal': 'seal', 'snowfeather-penguin': 'penguin', 'mossback-turtle': 'turtle',
   'bubble-otter': 'blue', 'leaftail-fox': 'kitten', 'bamboo-panda': 'panda',
+};
+
+const COAST_HEIGHTS: Record<string, number> = {
+  'butterfly-fairy': 1.65,
+  'demon-warrior': 1.70,
+  'fantasy-dragon': 1.85,
+  'ice-dragon': 2.00,
 };
 
 export function hasWalker(petId: string) {
@@ -12,4 +20,9 @@ export function hasWalker(petId: string) {
 
 export function walkerModelId(petId: string) {
   return hasWalker(petId) ? pets[petId] : 'golden-pup';
+}
+
+export function coastWalkerHeight(petId: string) {
+  const id = hasWalker(petId) ? pets[petId] : petId;
+  return COAST_HEIGHTS[id] ?? 1;
 }

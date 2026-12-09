@@ -1,8 +1,9 @@
 import * as T from 'three';
 import type { Locale, PetDefinition } from '../types';
-import { loadWalker } from '../coast/pet-model';
+import { coastWalkerHeight, loadWalker } from '../coast/pet-model';
 import { contactShadow, disposeGroup } from '../coast/scenery';
 import { lockGameBrowserInteractions } from '../game/GameBrowserInteractions';
+import { createPetWebGLRenderer, PetWebGLUnavailableError } from '../game/pet-webgl';
 import { ASSETS, type AssetId } from './assets';
 import { CoastClassmates } from './classmates';
 import { CLASSMATE_LAYER } from './classmate-models';
@@ -268,10 +269,9 @@ export class Coast3dView {
       const coarsePointer=this.tier!=='desktop';
       this.phoneViewport=this.tier==='phone';
       this.minFrameMs=this.phoneViewport?11:0;
-      const renderer=new T.WebGLRenderer({
+      const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
         antialias:!this.phoneViewport && !(coarsePointer && (devicePixelRatio||1)>=2),
         alpha:false,
-        stencil:false,
         powerPreference:coarsePointer?'default':'high-performance',
       });
       this.renderer=renderer;
@@ -314,7 +314,7 @@ export class Coast3dView {
       this.setProgress(5,loadingModelsText);
       progress.addTotal(1);
       const load=createModelFetch(this.modelAbort,coarsePointer?4:6,{compact:coarsePointer});
-      const walkerTask=loadWalker(this.options.definition.id,1,load,'CoastWalk').finally(()=>progress.step());
+      const walkerTask=loadWalker(this.options.definition.id,coastWalkerHeight(this.options.definition.id),load,'CoastWalk').finally(()=>progress.step());
       const trials=sources?.then(module=>module.loadTrialModels(progress,load,
         placement=>eagerResidents||!placement.wander||placement.area==='square'))??Promise.resolve([]);
       const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
@@ -640,7 +640,11 @@ export class Coast3dView {
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){
-      if(!signal.aborted&&!this.failed){console.error('[moonbay 3d]',error);this.fail();}
+      if(!signal.aborted&&!this.failed){
+        if(error instanceof PetWebGLUnavailableError){
+          this.fail(this.t('這部裝置暫時無法開啟海岸小鎮的 3D 畫面。','3D graphics for Moonbay Coast are unavailable on this device.'));
+        }else{console.error('[moonbay 3d]',error);this.fail();}
+      }
     }finally{window.clearTimeout(downloadDeadline);}
   }
   private fail(message=this.t('海岸小鎮未能載入。','The coast could not load.')) {

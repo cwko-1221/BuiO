@@ -5,7 +5,7 @@ const access = require('../repositories/access-lock.repo');
 const pets = require('../repositories/pet.repo');
 
 const MAX_CLASS_SIZE = 150;
-const FRAME_MS = 250;
+const FRAME_MS = 100;
 const RESYNC_MS = 2000;
 const IDLE_TIMEOUT_MS = 20000;
 
@@ -20,7 +20,7 @@ function readPosition(value) {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) return null;
   const [x, y, z] = value;
   if (x < 0 || x > 240 || y < -8 || y > 32 || z < 0 || z > 192) return null;
-  return value.map(n => Math.round(n * 10) / 10);
+  return value.map(n => Math.round(n * 100) / 100);
 }
 
 module.exports = function registerCoast(io) {
@@ -150,7 +150,7 @@ module.exports = function registerCoast(io) {
     socket.on('disconnect', () => remove(player));
     socket.on('coast:position', value => {
       const now = Date.now();
-      if (checking || permissionsDirty || now - player.sampledAt < 125) return;
+      if (checking || permissionsDirty || now - player.sampledAt < 65) return;
       player.sampledAt = now;
       const position = readPosition(value);
       if (!position) return;

@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { hasWalker, walkerModelId } from './pet-model-ids';
+import { coastWalkerHeight, hasWalker, walkerModelId } from './pet-model-ids';
 import { disposeGroup } from './scenery';
 import type { ModelFetch } from '../coast3d/model-fetch';
 
-export { hasWalker, walkerModelId };
+export { coastWalkerHeight, hasWalker, walkerModelId };
 const models = import.meta.glob<string>('./assets/*.glb', { eager: true, query: '?url', import: 'default' });
 
 const strideScale = (span: number, target: number, min: number, max: number) =>

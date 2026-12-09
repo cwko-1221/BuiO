@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { fetchWalkerAsset, fitWalkerModel } from '../coast/pet-model';
+import { coastWalkerHeight, fetchWalkerAsset, fitWalkerModel } from '../coast/pet-model';
 import { disposeGroup } from '../coast/scenery';
 import { createModelFetch } from './model-fetch';
 
@@ -37,7 +37,7 @@ export class ClassmateModels {
         disposeGroup(asset.scene);
         return;
       }
-      fitWalkerModel(asset.scene, 1);
+      fitWalkerModel(asset.scene, coastWalkerHeight(id));
       this.templates.set(id, { id, scene: asset.scene, animations: asset.animations, owned: true, materials: new Map() });
       this.retryAfter.delete(id);
     }).catch(() => {
@@ -51,6 +51,7 @@ export class ClassmateModels {
       if (!(node instanceof T.Mesh)) return;
       node.layers.set(CLASSMATE_LAYER);
       node.castShadow = node.receiveShadow = false;
+      if (node instanceof T.SkinnedMesh) node.frustumCulled = false;
       // The base map and geometry are shared. A diffuse material keeps each
       // remote skin to one pass without uploading its local-only texture maps.
       const diffuse = (source: T.MeshStandardMaterial) => {
@@ -74,12 +75,27 @@ export class ClassmateModels {
     mixer.time = Math.random();
     return {
       model,
-      update(dt: number, gait: 'idle' | 'walk' | 'run' | 'jump') {
+      update(dt: number, gait: 'idle' | 'walk' | 'run' | 'jump', speed = 0) {
         const next = (gait === 'jump' ? jump : gait === 'run' ? run || walk : gait === 'walk' ? walk : idle) || idle;
-        if (next !== current) {
-          current?.stop();
-          next?.reset().play();
+        if (next && next !== current) {
+          if (next.getEffectiveWeight() < 0.08) next.reset();
+          next.enabled = true;
+          next.setEffectiveWeight(1);
+          next.play();
+          if (current) {
+            const fade = gait === 'jump' ? 0.1 : 0.16;
+            next.crossFadeFrom(current, fade, false);
+          }
           current = next;
+        }
+        if (current) {
+          if (gait === 'walk' && speed > 0.05) {
+            current.timeScale = Math.max(0.65, Math.min(1.55, speed / 1.85));
+          } else if (gait === 'run' && speed > 0.05) {
+            current.timeScale = Math.max(0.85, Math.min(1.5, speed / 3.4));
+          } else {
+            current.timeScale = 1;
+          }
         }
         mixer.update(dt);
       },

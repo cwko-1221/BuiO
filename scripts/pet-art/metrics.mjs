@@ -360,6 +360,6 @@ function landmarks(data, info, rect, hint = {}) {
     // pointed mantle is narrower there than the eyes it has to sit above, and glasses fitted to
     // that would come out wider than the hat.
     head: headPeak,
-    face: eyeMax - eyeMin + 1,
+    face: Math.min(headPeak, eyeMax - eyeMin + 1),
   };
 }

@@ -1,7 +1,9 @@
 import * as T from 'three';
 import type { Locale } from '../types';
-import { walkerModelId, type loadWalker } from '../coast/pet-model';
-import { ClassmateModels, type ClassmateModel } from './classmate-models';
+import { coastWalkerHeight, walkerModelId, type loadWalker } from '../coast/pet-model';
+import { contactShadow } from '../coast/scenery';
+import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel } from './classmate-models';
+import { ground } from './island';
 
 type Position = [number, number, number];
 type Presence = { id: number; name: string; speciesId: string; position: Position };
@@ -41,13 +43,40 @@ function loadSocket() {
 }
 
 type Gait = 'idle' | 'walk' | 'run' | 'jump';
-type Peer = { presence: Presence; position: T.Vector3; target: T.Vector3; heading: number; gait: Gait; motionUntil: number; dot?: HTMLSpanElement };
-type Avatar = { rig: ClassmateModel; pivot: T.Group; label: HTMLSpanElement };
+type Snapshot = { t: number; x: number; y: number; z: number };
+type Peer = {
+  presence: Presence;
+  position: T.Vector3;
+  snapshots: Snapshot[];
+  vx: number;
+  vy: number;
+  vz: number;
+  speed: number;
+  heading: number;
+  gait: Gait;
+  crowdX: number;
+  crowdZ: number;
+  animAcc: number;
+  dot?: HTMLSpanElement;
+};
+type Avatar = {
+  rig: ClassmateModel;
+  pivot: T.Group;
+  shadow: T.Mesh;
+  shadowMat: T.MeshBasicMaterial;
+  shadowBaseScale: number;
+  labelHeight: number;
+  label: HTMLSpanElement;
+};
+
+const SEND_INTERVAL_MS = 100;
+const INTERP_DELAY_MS = 125;
 
 export class CoastClassmates {
   private readonly peers = new Map<number, Peer>();
   private readonly avatars = new Map<number, Avatar>();
   private readonly models: ClassmateModels;
+  private readonly shadowTemplate: ReturnType<typeof contactShadow>;
   private readonly layer: HTMLElement;
   private readonly map: HTMLElement;
   private readonly count: HTMLElement;
@@ -65,17 +94,17 @@ export class CoastClassmates {
   private nextSend = 0;
   private nextChoice = 0;
   private nextMap = 0;
-  private animationElapsed = 0;
   private previousOverview = false;
   private limit = 0;
   private unavailable = false;
 
   constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale,
-    local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], mobile: boolean) {
+    local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], private readonly mobile: boolean) {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
     this.models = new ClassmateModels(local, mobile ? 1 : 2, mobile);
+    this.shadowTemplate = contactShadow();
     scene.add(this.group);
     const { signal } = this.abort;
     document.addEventListener('visibilitychange', () => this.syncConnection(), { signal });
@@ -154,13 +183,27 @@ export class CoastClassmates {
       for (const [id, x, y, z] of frame) {
         const peer = this.peers.get(id);
         if (!peer) continue;
-        const dx = x - peer.target.x, dy = y - peer.target.y, dz = z - peer.target.z;
-        const steps = Math.hypot(dx, dz);
-        if (steps > .07) peer.heading = Math.atan2(dx, dz);
-        if (Math.abs(dy) > .32 && steps < .65) peer.gait = 'jump';
-        else if (steps > .07) peer.gait = steps > 1.45 ? 'run' : 'walk';
-        if (steps > .07 || Math.abs(dy) > .32) peer.motionUntil = now + 550;
-        peer.target.set(x, y, z);
+        const snaps = peer.snapshots;
+        const prev = snaps[snaps.length - 1];
+        // Ignore duplicate timestamp bursts; keep snapshots strictly increasing in time.
+        const t = prev && now <= prev.t ? prev.t + 1 : now;
+        if (prev) {
+          const dtSec = Math.max(0.03, (t - prev.t) / 1000);
+          const dx = x - prev.x, dy = y - prev.y, dz = z - prev.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 10) {
+            // Teleport / large resync: flush buffer so peer does not streak across the island.
+            snaps.length = 0;
+            peer.position.set(x, y, z);
+            peer.vx = peer.vy = peer.vz = peer.speed = 0;
+          } else {
+            peer.vx = dx / dtSec;
+            peer.vy = dy / dtSec;
+            peer.vz = dz / dtSec;
+          }
+        }
+        snaps.push({ t, x, y, z });
+        if (snaps.length > 8) snaps.splice(0, snaps.length - 8);
       }
     });
   }
@@ -182,8 +225,19 @@ export class CoastClassmates {
   }
 
   private add(presence: Presence) {
-    const position = new T.Vector3(...presence.position);
-    this.peers.set(presence.id, { presence, position, target: position.clone(), heading: 0, gait: 'idle', motionUntil: 0 });
+    const [x, y, z] = presence.position;
+    const position = new T.Vector3(x, y, z);
+    const now = performance.now();
+    this.peers.set(presence.id, {
+      presence,
+      position,
+      snapshots: [{ t: now - INTERP_DELAY_MS, x, y, z }, { t: now, x, y, z }],
+      vx: 0, vy: 0, vz: 0, speed: 0,
+      heading: 0,
+      gait: 'idle',
+      crowdX: 0, crowdZ: 0,
+      animAcc: 0,
+    });
     this.nextChoice = this.nextMap = 0;
   }
 
@@ -191,6 +245,8 @@ export class CoastClassmates {
     const avatar = this.avatars.get(id);
     if (!avatar) return;
     avatar.rig.release();
+    avatar.shadow.removeFromParent();
+    avatar.shadowMat.dispose();
     avatar.pivot.removeFromParent();
     avatar.label.remove();
     this.avatars.delete(id);
@@ -241,13 +297,30 @@ export class CoastClassmates {
       pivot.rotation.y = peer.heading;
       pivot.add(rig.model);
       this.group.add(pivot);
+      // Shared radial contact shadow texture + geometry so every classmate is visibly grounded.
+      const shadowMat = (this.shadowTemplate.material as T.MeshBasicMaterial).clone();
+      const shadow = new T.Mesh(this.shadowTemplate.geometry, shadowMat);
+      shadow.layers.set(CLASSMATE_LAYER);
+      shadow.renderOrder = 1;
+      const walkerH = coastWalkerHeight(modelId);
+      const shadowBaseScale = modelId.includes('dragon') ? 0.32 : walkerH > 1.3 ? 0.27 : 0.24;
+      shadow.scale.setScalar(shadowBaseScale);
+      this.group.add(shadow);
       const label = document.createElement('span');
       label.className = 'coast3d-classmate-label';
       label.dataset.model = modelId;
       label.textContent = name || (this.locale === 'zh-HK' ? '同班同學' : 'Classmate');
       label.hidden = true;
       this.layer.append(label);
-      this.avatars.set(id, { rig, pivot, label });
+      this.avatars.set(id, {
+        rig,
+        pivot,
+        shadow,
+        shadowMat,
+        shadowBaseScale,
+        labelHeight: Math.max(1.15, walkerH + 0.25),
+        label,
+      });
     }
     this.models.trim(inUse, max + 1);
   }
@@ -264,8 +337,8 @@ export class CoastClassmates {
 
   tick(time: number, dt: number, local: { x: number; y: number; z: number }, camera: T.Camera, overview: boolean, max: number) {
     if (this.socket?.connected && time >= this.nextSend) {
-      this.nextSend = time + 250;
-      const position = [local.x, local.y, local.z].map(n => Math.round(n * 10) / 10) as Position;
+      this.nextSend = time + SEND_INTERVAL_MS;
+      const position = [local.x, local.y, local.z].map(n => Math.round(n * 100) / 100) as Position;
       if (!this.last) {
         this.socket.emit('coast:position', position);
         this.last = position;
@@ -287,11 +360,67 @@ export class CoastClassmates {
       this.map.hidden = !overview;
     }
     if (!this.peers.size) return;
-    const weight = 1 - Math.exp(-dt * 13);
+
+    const now = performance.now();
+    const renderTime = now - INTERP_DELAY_MS;
+    const smooth = 1 - Math.exp(-dt * 16);
+    const turnWeight = 1 - Math.exp(-dt * 12);
+    const speedBlend = 1 - Math.exp(-dt * 10);
+    const crowdBlend = 1 - Math.exp(-dt * 8);
+
     for (const peer of this.peers.values()) {
-      if (peer.position.distanceToSquared(peer.target) > 100) peer.position.copy(peer.target);
-      else peer.position.lerp(peer.target, weight);
+      const snaps = peer.snapshots;
+      let tx = peer.position.x, ty = peer.position.y, tz = peer.position.z;
+      if (snaps.length >= 2) {
+        // Drop snapshots older than the segment immediately preceding renderTime.
+        while (snaps.length > 2 && snaps[1].t <= renderTime) snaps.shift();
+        const a = snaps[0], b = snaps[1];
+        if (renderTime <= b.t) {
+          const span = Math.max(1, b.t - a.t);
+          const u = Math.max(0, Math.min(1, (renderTime - a.t) / span));
+          tx = a.x + (b.x - a.x) * u;
+          ty = a.y + (b.y - a.y) * u;
+          tz = a.z + (b.z - a.z) * u;
+        } else {
+          // Stop cleanly at the exact latest coordinate (zero overshoot or backward snap on stop).
+          const latest = snaps[snaps.length - 1];
+          tx = latest.x;
+          ty = latest.y;
+          tz = latest.z;
+        }
+      } else if (snaps.length === 1) {
+        tx = snaps[0].x; ty = snaps[0].y; tz = snaps[0].z;
+      }
+
+      const prevX = peer.position.x, prevZ = peer.position.z;
+      if ((tx - prevX) ** 2 + (tz - prevZ) ** 2 > 100) {
+        peer.position.set(tx, ty, tz);
+        peer.speed = 0;
+      } else {
+        peer.position.x += (tx - peer.position.x) * smooth;
+        peer.position.y += (ty - peer.position.y) * smooth;
+        peer.position.z += (tz - peer.position.z) * smooth;
+      }
+
+      const stepX = peer.position.x - prevX;
+      const stepZ = peer.position.z - prevZ;
+      const instSpeed = dt > 0.0005 ? Math.hypot(stepX, stepZ) / dt : 0;
+      peer.speed += (instSpeed - peer.speed) * speedBlend;
+      if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
+
+      const groundY = ground(peer.position.x, peer.position.z);
+      const airHeight = peer.position.y - groundY;
+      if (airHeight > 0.28) {
+        peer.gait = 'jump';
+      } else if (peer.speed > 2.55) {
+        peer.gait = 'run';
+      } else if (peer.speed > 0.18 || (peer.gait !== 'idle' && peer.speed > 0.10)) {
+        peer.gait = 'walk';
+      } else {
+        peer.gait = 'idle';
+      }
     }
+
     if (overview) {
       if (time < this.nextMap) return;
       this.nextMap = time + 100;
@@ -311,29 +440,61 @@ export class CoastClassmates {
       this.limit = max;
       this.choose(local, camera, max);
     }
-    this.animationElapsed += dt;
-    const animate = this.animationElapsed >= 1 / 20;
-    for (const [id, { rig, pivot, label }] of this.avatars) {
-      const { position, heading, gait, motionUntil } = this.peers.get(id)!;
-      pivot.position.copy(position);
-      // Players enter at the same point; leave enough room to distinguish each pet.
-      const crowd = Math.max(0, 1 - Math.hypot(position.x - local.x, position.z - local.z));
-      pivot.position.x += crowd * (id % 2 ? 1 : -1) * (1.4 + (id % 3) * .38);
-      pivot.position.z += crowd * (id % 4) * .45;
-      const turn = heading - pivot.rotation.y;
-      pivot.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;
-      if (animate) rig.update(this.animationElapsed, time < motionUntil ? gait : 'idle');
-      this.marker.copy(pivot.position);
-      this.marker.y += 1.15;
+
+    for (const [id, avatar] of this.avatars) {
+      const peer = this.peers.get(id)!;
+      const { rig, pivot, shadow, shadowMat, shadowBaseScale, labelHeight, label } = avatar;
+      // Players enter at the same point; smoothly spread overlapping pets without abrupt sideways jumps.
+      const distToLocal = Math.hypot(peer.position.x - local.x, peer.position.z - local.z);
+      const crowd = Math.max(0, 1 - distToLocal);
+      const targetCrowdX = crowd * (id % 2 ? 1 : -1) * (1.4 + (id % 3) * .38);
+      const targetCrowdZ = crowd * (id % 4) * .45;
+      peer.crowdX += (targetCrowdX - peer.crowdX) * crowdBlend;
+      peer.crowdZ += (targetCrowdZ - peer.crowdZ) * crowdBlend;
+
+      const px = peer.position.x + peer.crowdX;
+      const pz = peer.position.z + peer.crowdZ;
+      const groundY = ground(px, pz);
+      const airHeight = Math.max(0, peer.position.y - groundY);
+      // Keep grounded classmates gliding smoothly along the true terrain surface instead of quantized Y steps.
+      const py = airHeight < 0.14 ? groundY : peer.position.y;
+      pivot.position.set(px, py, pz);
+
+      const turn = peer.heading - pivot.rotation.y;
+      pivot.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * turnWeight;
+
+      // Grounded soft contact shadow under each classmate, shrinking/fading smoothly on jump.
+      shadow.position.set(px, groundY + 0.015, pz);
+      shadow.scale.setScalar(shadowBaseScale * Math.max(0.42, 1 - airHeight * 0.45));
+      shadowMat.opacity = Math.max(0.22, 1 - airHeight * 0.62);
+
+      // Full-rate 60fps animation for all classmates on desktop and nearby classmates on mobile;
+      // only far distant classmates (>14m) on mobile step at 30fps to save battery.
+      const farMobile = this.mobile && distToLocal > 14;
+      if (farMobile) {
+        peer.animAcc += dt;
+        if (peer.animAcc >= 1 / 30) {
+          rig.update(peer.animAcc, peer.gait, peer.speed);
+          peer.animAcc = 0;
+        }
+      } else {
+        rig.update(dt + peer.animAcc, peer.gait, peer.speed);
+        peer.animAcc = 0;
+      }
+
+      this.marker.set(px, py + labelHeight, pz);
       this.project(label, camera);
     }
-    if (animate) this.animationElapsed = 0;
   }
 
   destroy() {
     this.abort.abort();
     this.suspend();
     this.group.removeFromParent();
+    this.shadowTemplate.geometry.dispose();
+    const mat = this.shadowTemplate.material as T.MeshBasicMaterial;
+    mat.map?.dispose();
+    mat.dispose();
     this.models.destroy();
   }
 }
