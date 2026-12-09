@@ -231,6 +231,7 @@ const PET_LIBRARY = [
   ['thunderhorn-goat','rare','electric',['雷角小羊','電蹄山羊','風暴岩羊','天雷戰羊'],['Thunderhorn Kid','Sparkhoof Goat','Storm Ibex','Sky-thunder Ram'],'連鎖雷蹄','Chain Hoof','#e1bd43','goat'],
   ['coral-seal','rare','water',['珊瑚幼豹','礁光海豹','深藍海豹','珊瑚海王豹'],['Coral Pup','Reefglow Seal','Deepblue Seal','Coral Sea King'],'潮汐拍擊','Tidal Clap','#58b9cf','seal'],
   ['sunny-golden-retriever','rare','light',['陽光金毛犬','暖陽金毛犬','金毛旅伴','金光守護犬'],['Sunny Retriever','Golden Companion','Sunbeam Hound','Radiant Retriever'],'忠誠守護','Loyal Guard','#e8b86d','dog'],
+  ['rosy-pig','rare','earth',['粉鼻小豬','粉鼻小豬','粉鼻小豬','粉鼻小豬'],['Rosy Pig','Rosy Pig','Rosy Pig','Rosy Pig'],'踏地','Hoof Stomp','#da9a9c','pig'],
   ['butterfly-fairy','rare','light',['紫蝶仙子','星夢蝶仙','幻翼花仙','天穹蝶后'],['Butterfly Fairy','Starlight Sprite','Prism Wing Fairy','Celestial Monarch'],'星光蝶舞','Starlight Flutter','#b89cf2','fairy'],
   ['demon-warrior','rare','fire',['魔焰戰士','熾角魔將','煉獄戰尊','炎獄魔皇'],['Demon Warrior','Emberhorn Fighter','Inferno Warlord','Abyssal Flame Lord'],'煉獄烈斬','Inferno Slash','#c9503b','warrior'],
   ['fantasy-dragon','rare','light',['霜銀幻龍','銀角天龍','星羽古龍','聖光幻龍皇'],['Silver Fantasy Dragon','Antler Sky Dragon','Starplume Wyrm','Radiant Sovereign Dragon'],'星銀龍息','Starlight Breath','#b8c7e8','dragon'],
@@ -287,7 +288,7 @@ const PET_LIBRARY = [
 const RELEASED_PET_IDS = new Set([
   'starpatch-cat', 'cloud-ear-dog', 'pudding-pig', 'crescent-rabbit', 'spark-hamster',
   'mossback-turtle', 'leaftail-fox', 'thunderhorn-goat', 'bubble-otter', 'snowfeather-penguin', 'coral-seal',
-  'sunny-golden-retriever', 'butterfly-fairy', 'demon-warrior', 'fantasy-dragon', 'ice-dragon',
+  'sunny-golden-retriever', 'rosy-pig', 'butterfly-fairy', 'demon-warrior', 'fantasy-dragon', 'ice-dragon',
   'golden-retriever-dog', 'nezuko-kamado', 'dragon-ball-goku', 'crayon-shin-chan',
   'doraemon', 'hello-kitty', 'argentina-number-10', 'portugal-number-7', 'pikachu',
   'dragon-ball-frieza', 'one-piece-luffy', 'spy-family-anya', 'one-punch-saitama', 'naruto-uzumaki',

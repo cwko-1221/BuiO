@@ -80,6 +80,7 @@ function switchView(viewId) {
             case 'student': StudentView.refreshSelectors(); break;
             case 'class': ClassView.refreshSelectors(); break;
             case 'subject': SubjectView.refreshSelectors(); break;
+            case 'bell': BellCurveView.refreshSelectors(); break;
             case 'compare': CompareView.refreshSelectors(); break;
         }
     }
@@ -391,6 +392,7 @@ async function loadInitialData() {
         StudentView.init();
         ClassView.init();
         SubjectView.init();
+        BellCurveView.init();
         CompareView.init();
     }
 

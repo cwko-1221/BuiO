@@ -61,6 +61,14 @@ try {
   const context = await browser.newContext({
     baseURL, viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true,
   });
+  if (process.env.MOONBAY_STORAGE_UNAVAILABLE === '1') {
+    await context.addInitScript(() => {
+      for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, {
+        configurable: true,
+        get() { throw new DOMException('Storage unavailable in this context', 'SecurityError'); },
+      });
+    });
+  }
   const login = await context.request.post('/api/auth/login', { data: {
     studentId: 'STREAM', password: 'moonbay-stream-fixture',
   } });

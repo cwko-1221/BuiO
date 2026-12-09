@@ -330,7 +330,7 @@ export class PetAvatar extends Phaser.GameObjects.Container {
     this.ambient = ambient;
     this.layout = layout;
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
-      || localStorage.getItem('pet-reduced-motion') === '1';
+      || document.documentElement.classList.contains('reduced-motion');
 
     this.shadow = scene.add.ellipse(0, options.feetOnOrigin ? 0 : 30, 112, 30, 0x263547, 0.18);
     this.add(this.shadow);

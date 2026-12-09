@@ -6,7 +6,7 @@ const ranking=require('../repositories/brawl-ranking.repo');
 const accessLocks=require('../repositories/access-lock.repo');
 const config=require('../../config');
 const {presenceView}=require('./duel-presence.cjs');
-const rules=Promise.all([import('../lib/brawl/catalog.mjs'),import('../lib/brawl/simulation.mjs')]);
+const rules=Promise.all([import('../lib/brawl/catalog.mjs'),import('../lib/brawl/simulation.mjs'),import('../lib/brawl/duel-frame-wire.mjs')]);
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status});};
 const terminal=s=>['finished','cancelled'].includes(s.status);
 const actionBits=16|32|128|256;
@@ -14,7 +14,7 @@ const displayPeriod=1000/30;
 module.exports=function register(io,options={}){
   const ns=io.of('/pet-brawl'),members=new Map(),invites=new Map(),reserved=new Map(),rooms=new Map(),inviteKeys=new Map(),lastInvite=new Map();
   const now=options.now||Date.now,inviteMs=options.inviteMs||60000,prepareMs=options.prepareMs||30000,reconnectMs=options.reconnectMs||20000,countdownMs=options.countdownMs??3000;
-  let catalog, sim, recovery, recoveryTimer, nextRecoveryAt = 0, recoveryDelay = 1000;
+  let catalog, sim, wire, recovery, recoveryTimer, nextRecoveryAt = 0, recoveryDelay = 1000;
   const lifecycle = new AbortController();
   function ready() {
     if (sim) return Promise.resolve();
@@ -23,7 +23,7 @@ module.exports=function register(io,options={}){
         const wait = nextRecoveryAt - Date.now();
         if (wait > 0) await pause(wait, undefined, { ref: false, signal: lifecycle.signal });
         const [modules] = await Promise.all([rules, repo.recover()]);
-        [catalog, sim] = modules;
+        [catalog, sim, wire] = modules;
       })().catch(error => {
         nextRecoveryAt = Date.now() + recoveryDelay;
         recoveryDelay = Math.min(recoveryDelay * 2, 30000);
@@ -48,6 +48,7 @@ module.exports=function register(io,options={}){
   const online=id=>all(id).some(m=>m.active&&!m.locked&&now()-m.seenAt<25000);
   const available=id=>online(id)&&!all(id).some(m=>m.busy)&&![...rooms.values()].some(r=>!terminal(r.meta)&&r.meta.players.some(p=>p.id===id));
   const studentRoom=id=>'student:'+id;
+  const compactFrameRoom = id => 'duel-frames-v1:' + id;
   const send=(id,event,payload)=>ns.to(studentRoom(id)).emit(event,payload);
   const currentPresence=()=>presenceView(members,rooms,reserved,now(),ranking.quote);
   function publicPeers(id){return currentPresence().peersFor(id);}
@@ -60,7 +61,23 @@ module.exports=function register(io,options={}){
   function announceMatch(r){for(const p of r.meta.players)send(p.id,'duel:match',info(r,p.id));}
   const accountRemoved=({id,match})=>{const r=match&&rooms.get(match.id);if(r){r.meta=match;r.phase='cancelled';for(const p of match.players)send(p.id,'duel:result',{match,winnerIndex:null,refunded:true});}for(const m of all(id))m.socket.disconnect(true);presence();};repo.events.on('accountRemoved',accountRemoved);
   const frame=r=>({matchId:r.meta.id,frameSeq:r.frameSeq,phase:r.phase,startAt:r.startAt||0,reconnectUntil:r.reconnectUntil||0,state:r.state});
-  function broadcast(r,volatile=false){r.frameSeq++;const data={...frame(r),events:r.events.splice(0)};r.broadcastAt=now();const target=ns.to(r.meta.players.map(p=>studentRoom(p.id)));(volatile?target.volatile:target).emit('duel:frame',data);}
+  function broadcast(r, volatile = false) {
+    r.frameSeq++;
+    const data = { ...frame(r), events: r.events.splice(0) };
+    r.broadcastAt = now();
+    const ids = r.meta.players.map(player => player.id);
+    const compact = ids.map(compactFrameRoom);
+    const audience = ids.map(studentRoom);
+    const count = room => ns.adapter.rooms.get(room)?.size || 0;
+    if (audience.some((room, index) => count(room) > count(compact[index]))) {
+      const legacy = ns.to(audience).except(compact);
+      (volatile ? legacy.volatile : legacy).emit('duel:frame', data);
+    }
+    if (compact.some(count)) {
+      const target = ns.to(compact);
+      (volatile ? target.volatile : target).emit('duel:frame:v1', wire.encodeDuelFrame(data));
+    }
+  }
   async function finish(r,reason,winnerIndex=null,refund=false){if(r.finishing||terminal(r.meta))return;r.finishing=true;r.phase='settling';broadcast(r);
     try{r.meta=await repo.finalize(r.meta.id,{status:refund?'cancelled':'finished',reason,winnerIndex,finishedAt:new Date(now()).toISOString(),ticks:r.state.tick},refund);r.phase=r.meta.status;for(const rank of r.meta.rankResults||[])for(const m of all(rank.studentId))m.profile.rank=rank;for(const p of r.meta.players)send(p.id,'duel:result',{match:r.meta,winnerIndex,refunded:!!r.meta.refunded});presence();}
     catch(e){r.finishing=false;r.finishRetry={reason,winnerIndex,refund};r.retryAt=now()+1000;console.error('[pet-duel] could not settle match:',e.message);}
@@ -117,6 +134,7 @@ module.exports=function register(io,options={}){
   });
   ns.on('connection',socket=>{
     const id=socket.data.profile.id;socket.join(studentRoom(id));
+    if (socket.handshake.auth?.duelFrameVersion === 1) socket.join(compactFrameRoom(id));
     const m={socket,profile:socket.data.profile,active:false,busy:false,locked:false,seenAt:now(),inputCount:0,windowAt:now()};members.set(socket.id,m);
     const handle=(event,fn)=>socket.on(event,async(body={},ack)=>{try{if(now()>socket.data.expiresAt)fail('登入已到期，請重新登入。',401);if(['duel:invite','duel:reply','duel:ready'].includes(event))await accessLocks.assertAllowed(id);const value=await fn(body);if(typeof ack==='function')ack({success:true,...value});}catch(e){if(typeof ack==='function')ack({success:false,status:e.status||500,code:e.code,access:e.access,message:e.status?e.message:'對戰暫時未能完成操作，請重試。'});}});
     handle('duel:presence',async body=>{if(typeof body.active!=='boolean'||typeof body.busy!=='boolean')fail('無效的在線狀態。',400);m.active=body.active;m.busy=body.busy;m.seenAt=now();

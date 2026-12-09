@@ -12,11 +12,8 @@ document.addEventListener('touchmove', event => {
 }, { passive: false });
 
 import { ABILITIES, DIFFICULTIES, MAPS, TOWERS, WORLD, towerStats } from './content.js?v=20260809-path-grid-1';
-import { TowerDefenseSimulation } from './simulation.js?v=20260809-path-grid-1';
-import { BattleScene } from './BattleScene.js?v=20261120-battle-1';
-import { CrystalAudio } from './audio.js?v=20261013-start-recovery-1';
+import { CrystalAudio } from './audio.js?v=20261205-optional-storage-1';
 import { requestJson, startQuestionSession, socketRequest } from './session-start.js?v=20261120-battle-1';
-import { mountBattle } from './battle-runtime.js?v=20261120-battle-1';
 import { MAP_ART, MAP_THUMB, TOWER_ART, atlasPosition } from './assets.js?v=20260817-thumbs';
 
 const $=id=>document.getElementById(id);
@@ -34,13 +31,13 @@ const targetNames={first:t('td.targetFirst'),last:t('td.targetLast'),strongest:t
 const profileKey='buio-crystal-bastion-profile-v1';
 let profile=loadProfile();
 let selectedMap=null;
-let me={name:t('td.studentFallback'),studentId:null};
 let classroom=preview?{code:null,hostName:t('td.previewMode'),setTitle:t('td.defaultBank'),phase:'preview'}:null;
 let roomsTimer=null,joining=false,classroomStarted=false,lastClassroomStateAt=0;
 let joinRetryTimer=null;
+let pendingRoom=null,joinAttempt=0,joinGeneration=0;
 let simulation=null,scene=null,phaserGame=null,questionSessionId=null;
 let selectedTowerId=null,panelSignature='',questionTimer=null,questionDeadline=0,activeQuestion=null,answering=false;
-let questionRequest=null, questionCloseTimer=null, pendingAnswer=null, identityRequest=null;
+let questionRequest=null, questionCloseTimer=null, pendingAnswer=null;
 let lastHudSignature='',lastSoundAt=new Map(),modalWasPaused=false;
 let nextHudUpdate=0;
 let deploymentAbort=null,sessionStartKey=null,audioFailureReported=false;
@@ -94,6 +91,37 @@ function unlockAudio(){
 }
 function cancelDeployment(){deploymentAbort?.abort();deploymentAbort=null;sessionStartKey=null;}
 
+let phaserScript,battlefieldModules;
+function loadPhaser(){
+  if(window.Phaser?.Scene)return Promise.resolve();
+  phaserScript??=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const timer=setTimeout(()=>finish(new Error(t('td.retryDeployHint'))),25000);
+    function finish(error){
+      clearTimeout(timer);
+      script.onload=script.onerror=null;
+      if(error){script.remove();reject(error);}
+      else resolve();
+    }
+    script.src='/vendor/phaser/4.2.1/phaser.min.js';
+    script.async=true;
+    script.setAttribute('data-bui-optional','');
+    script.onload=()=>finish(window.Phaser?.Scene?null:new Error(t('td.retryDeployHint')));
+    script.onerror=()=>finish(new Error(t('td.retryDeployHint')));
+    document.head.append(script);
+  }).catch(error=>{phaserScript=null;throw error;});
+  return phaserScript;
+}
+
+function loadBattlefield(){
+  battlefieldModules??=Promise.all([
+    loadPhaser().then(()=>import('./BattleScene.js?v=20261120-battle-1')),
+    import('./battle-runtime.js?v=20261120-battle-1'),
+    import('./simulation.js?v=20260809-path-grid-1'),
+  ]).catch(error=>{battlefieldModules=null;throw error;});
+  return battlefieldModules;
+}
+
 function loadProfile(){
   try{
     const parsed=JSON.parse(localStorage.getItem(profileKey)||'{}');
@@ -125,14 +153,6 @@ function renderMenu(){
   document.querySelectorAll('[data-map]').forEach(button=>button.addEventListener('click',()=>selectBattlefield(button.dataset.map)));
 }
 
-async function loadIdentity(){
-  identityRequest ??= (async()=>{try{
-    const {student:user}=await requestJson('/api/auth/me',{credentials:'include'},{timeoutMs:3000});
-    if(user?.name)me={name:user.name,studentId:user.id||null};
-  }catch{}})();
-  return identityRequest;
-}
-
 function escapeHtml(value){return String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');}
 
 // The Chinese honorific trails the name; English has no equivalent to append.
@@ -159,26 +179,52 @@ async function loadRooms(){
   finally { loadingRooms = false; }
 }
 
-async function joinRoom(code,attempt=0){
-  if(joining||!socket)return;
+function beginRoomDiscovery(){
+  if(roomsTimer)return;
+  void loadRooms();
+  roomsTimer=setInterval(loadRooms,3000);
+}
+
+function joinRoom(code){
+  if(joining||!socket||!code)return;
+  if(pendingRoom!==code)joinAttempt=0;
+  pendingRoom=code;
   clearTimeout(joinRetryTimer);
-  joining=true;$('joinError').textContent='';await loadIdentity();
+  if(!socket.connected){socket.connect();return;}
+  joining=true;$('joinError').textContent='';
+  const attempt=++joinAttempt;
+  const generation=++joinGeneration;
   const previousMap=classroom?.code===code?(selectedMap||lastSelectedMap):null;
   const joinSentAt=Date.now();
-  socket.timeout(4000).emit('player:join',{code,name:me.name,studentId:me.studentId},(error,response)=>{
+  socket.timeout(4000).emit('player:join',{code,name:t('td.studentFallback')},(error,response)=>{
+    if(generation!==joinGeneration||pendingRoom!==code)return;
     joining=false;
-    if(error&&simulation&&classroom?.code===code){
-      if(socket.connected&&attempt<2){joinRetryTimer=setTimeout(()=>joinRoom(code,attempt+1),500);return;}
-      showBattleGate(t('td.reconnectingBattle'));
-      $('battleReconnect').hidden=false;
+    if(error){
+      if(!socket.connected)return; // Reconnect will join the pending code.
+      if(attempt<3){
+        if(attempt===1){joinRetryTimer=setTimeout(()=>joinRoom(code),500);return;}
+        socket.disconnect();socket.connect();
+        return;
+      }
+      pendingRoom=null;joinAttempt=0;
+      if(simulation&&classroom?.code===code){
+        showBattleGate(t('td.reconnectingBattle'));
+        $('battleReconnect').hidden=false;
+      }else if(classroom?.code===code){
+        $('deploymentStatus').textContent=t('td.joinFailed');
+      }else{
+        $('joinError').textContent=t('td.joinFailed');
+        beginRoomDiscovery();
+      }
       return;
     }
-    if(!error&&!response?.ok&&simulation&&classroom?.code===code){
+    pendingRoom=null;joinAttempt=0;
+    if(!response?.ok&&classroom?.code===code){
       leaveClassroom(serverText(response?.message)||t('td.roomClosed'));
       return;
     }
-    if(error||!response?.ok){$('joinError').textContent=serverText(response?.message)||t('td.joinFailed');loadRooms();return;}
-    clearInterval(roomsTimer);
+    if(!response?.ok){$('joinError').textContent=serverText(response?.message)||t('td.joinFailed');beginRoomDiscovery();void loadRooms();return;}
+    clearInterval(roomsTimer);roomsTimer=null;
     $('battleReconnect').hidden=true;
     if(classroom?.code!==response.code){cancelDeployment();lastSelectedMap=null;}
     mapSelectionRequest++;
@@ -208,9 +254,27 @@ function selectBattlefield(mapId){
     return;
   }
   $('deploymentStatus').textContent=t('td.syncingMap');
-  socket.timeout(10000).emit('player:select-map',{mapId},(error,response)=>{
+  sendMapChoice(mapId,request);
+}
+
+function sendMapChoice(mapId,request,attempt=0){
+  if(request!==mapSelectionRequest||!socket?.connected)return;
+  socket.timeout(5000).emit('player:select-map',{mapId},(error,response)=>{
     if(request!==mapSelectionRequest)return;
-    if(error||!response?.ok){selectedMap=null;renderMenu();$('deploymentStatus').textContent=serverText(response?.message)||t('td.mapPickFailed');return;}
+    if(error){
+      if(socket.connected&&attempt===0){setTimeout(()=>sendMapChoice(mapId,request,attempt+1),500);return;}
+      if(socket.connected&&classroom){
+        selectedMap=null;lastSelectedMap=null;
+        joinRoom(classroom.code);
+      }
+      return;
+    }
+    if(!response?.ok){
+      selectedMap=null;lastSelectedMap=null;
+      $('deploymentStatus').textContent=serverText(response?.message)||t('td.mapPickFailed');
+      if(classroom)joinRoom(classroom.code);
+      return;
+    }
     $('deploymentStatus').textContent=t(response.shouldStart?'td.deploying':'td.readyWaiting');
     startCampaign();
   });
@@ -275,7 +339,10 @@ async function startCampaign(){
   $('deploymentStatus').textContent='';
   try{
     unlockAudio();
-    const response=await startQuestionSession(api,{roomCode:classroom?.code||undefined,startRequestId:sessionStartKey},controller.signal,{diagnostic,preferSocket:true,fallback:socket?(body,signal)=>socketRequest(socket,'question:session',body,signal):undefined});
+    const [response,[{BattleScene},{mountBattle},{TowerDefenseSimulation}]]=await Promise.all([
+      startQuestionSession(api,{roomCode:classroom?.code||undefined,startRequestId:sessionStartKey},controller.signal,{diagnostic,preferSocket:true,fallback:socket?(body,signal)=>socketRequest(socket,'question:session',body,signal):undefined}),
+      loadBattlefield(),
+    ]);
     if(controller.signal.aborted)return;
     questionSessionId=response.sessionId;
     sessionStartKey=null;
@@ -602,10 +669,12 @@ function returnToCampaign(){
 }
 
 function leaveClassroom(message){
+  pendingRoom=null;joining=false;joinAttempt=0;
+  ++joinGeneration;++mapSelectionRequest;clearTimeout(joinRetryTimer);
   classroomStarted=false;classroom=null;selectedMap=null;lastSelectedMap=null;
   cancelDeployment();teardownGame();showScreen('joinScreen');
   $('joinError').textContent=message;
-  clearInterval(roomsTimer);void loadRooms();roomsTimer=setInterval(loadRooms,3000);
+  beginRoomDiscovery();
 }
 
 function bindUi(){
@@ -649,8 +718,9 @@ function bindUi(){
 }
 
 if(socket){
-  socket.on('connect',()=>{flushDiagnostics();if(classroom?.code)joinRoom(classroom.code);});
+  socket.on('connect',()=>{flushDiagnostics();const code=pendingRoom||classroom?.code;if(code)joinRoom(code);});
   socket.on('disconnect',()=>{
+    joining=false;++joinGeneration;++mapSelectionRequest;clearTimeout(joinRetryTimer);
     if(!simulation||classroom?.phase==='ended')return;
     networkWasPaused??=simulation.state.paused;
     clearTimeout(startTimer);simulation.togglePause(true);showBattleGate(t('td.reconnectingBattle'));
@@ -678,10 +748,8 @@ if(preview){
   showScreen('menuScreen');$('retryBtn').hidden=false;
 }else{
   $('retryBtn').hidden=true;
-  loadIdentity().then(()=>{
-    if(autoJoinRoom)joinRoom(autoJoinRoom);
-    else{loadRooms();roomsTimer=setInterval(loadRooms,3000);}
-  });
+  if(autoJoinRoom)joinRoom(autoJoinRoom);
+  else beginRoomDiscovery();
 }
 window.__towerDefense={
   get simulation(){return simulation;},

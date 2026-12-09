@@ -18,7 +18,7 @@ export class RoomPet3d {
   private readonly camera = new T.OrthographicCamera(-FRAME_HEIGHT / 2, FRAME_HEIGHT / 2, FRAME_HEIGHT / 2, -FRAME_HEIGHT / 2, .1, 12);
   private readonly pose = new T.Group();
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
-    || localStorage.getItem('pet-reduced-motion') === '1';
+    || document.documentElement.classList.contains('reduced-motion');
   private action: PetAction = 'idle';
   private actionTime = 0;
   private elapsed = 0;

@@ -3,6 +3,13 @@ type SoundName = 'brawlBlock' | 'brawlHeavy' | 'brawlWarning' | 'tap' | 'buy' | 
 import {brawlSound} from '../lib/brawl/sound.mjs';
 import {skySound,SKY_CUES} from '../lib/sky-sound.mjs';
 import {fishingSound,FISHING_CUES} from '../lib/fishing-sound.mjs';
+import { readPreference, writePreference } from './preferences';
+
+function savedVolume(key: string, fallback: number) {
+  const saved = readPreference(key);
+  const level = saved?.trim() ? Number(saved) : fallback;
+  return Number.isFinite(level) && level >= 0 && level <= 1 ? level : fallback;
+}
 const THEMES: Record<string, { tempo: number; root: number; scale: number[]; pattern: number[] }> = {
   brawl: { tempo: 118, root: 55, scale: [0,2,3,7,9], pattern: [0,0,3,2,4,3,2,1] },
   bedroom: { tempo: 92, root: 60, scale: [0,2,4,7,9], pattern: [0,2,4,2,1,3,4,3] },
@@ -60,9 +67,9 @@ export class AudioEngine {
   private brawlBuffers=new Map<string,AudioBuffer>();
   private brawlVoices=0;
   brawlSoundsPlayed=0;
-  enabled = localStorage.getItem('pet-audio-muted') !== '1';
-  musicLevel = Number(localStorage.getItem('pet-music-level') ?? .36);
-  sfxLevel = Number(localStorage.getItem('pet-sfx-level') ?? .58);
+  enabled = readPreference('pet-audio-muted') !== '1';
+  musicLevel = savedVolume('pet-music-level', .36);
+  sfxLevel = savedVolume('pet-sfx-level', .58);
 
   constructor() {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibilityChange);
@@ -114,15 +121,15 @@ export class AudioEngine {
 
   setEnabled(value: boolean) {
     this.enabled = value;
-    localStorage.setItem('pet-audio-muted', value ? '0' : '1');
+    writePreference('pet-audio-muted', value ? '0' : '1');
     this.updateLevels();
     this.syncMusicLoop();
   }
   setLevels(music: number, sfx: number) {
     this.musicLevel = music;
     this.sfxLevel = sfx;
-    localStorage.setItem('pet-music-level', String(music));
-    localStorage.setItem('pet-sfx-level', String(sfx));
+    writePreference('pet-music-level', String(music));
+    writePreference('pet-sfx-level', String(sfx));
     this.updateLevels();
     this.syncMusicLoop();
   }

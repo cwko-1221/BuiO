@@ -51,7 +51,7 @@
             if (pageLeaving || quizId !== expectedQuiz) return;
             gradeSocket = window.io('/math-quiz', {
                 auth: { quizId: expectedQuiz }, withCredentials: true, forceNew: true,
-                transports: ['websocket', 'polling'], tryAllTransports: true,
+                transports: ['polling', 'websocket'], tryAllTransports: true,
                 timeout: 4000, reconnectionAttempts: 2,
             });
             gradeSocket.on('connect', () => { for (const send of waitingForSocket) send(gradeSocket); });

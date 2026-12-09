@@ -8,7 +8,7 @@
     <title data-i18n="r.pageTitle">考評報告分析系統</title>
     <meta name="description" content="學生考評數據可視化分析系統" data-i18n-attr="content:r.pageDesc">
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/report.js?v=20260910-1"></script>
+    <script src="/shared/i18n/report.js?v=20261208-3"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/report-app/css/style.css">
@@ -134,6 +134,10 @@
                 <span class="nav-icon">📚</span>
                 <span class="nav-label" data-i18n="r.navSubject">按科目</span>
             </li>
+            <li class="nav-item" data-view="bell">
+                <span class="nav-icon">🔔</span>
+                <span class="nav-label" data-i18n="r.navBell">分佈曲線</span>
+            </li>
             <li class="nav-item" data-view="compare">
                 <span class="nav-icon">📈</span>
                 <span class="nav-label" data-i18n="r.navCompare">趨勢對比</span>
@@ -257,7 +261,13 @@
                     <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.passRate">及格率</h3></div><div class="chart-container"><canvas id="chart-class-pass"></canvas></div></div>
                 </div>
                 <div class="card">
-                    <div class="card-header"><h3 data-i18n="r.classRanking">全班排名</h3></div>
+                    <div class="card-header">
+                        <h3 data-i18n="r.classRanking">全班排名</h3>
+                        <label class="bell-toggle-label compact" id="class-subpapers-wrap">
+                            <input type="checkbox" id="class-subpapers-toggle" checked>
+                            <span data-i18n="r.showSubPapers">顯示中英文分卷</span>
+                        </label>
+                    </div>
                     <div class="table-wrap"><table id="class-ranking-table" class="data-table"></table></div>
                 </div>
             </div>
@@ -274,6 +284,10 @@
                     <label data-i18n="r.pickSubject">選擇科目</label>
                     <select id="subject-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
                 </div>
+                <div class="filter-group hidden" id="subject-subitem-group">
+                    <label data-i18n="r.pickSubItem">分卷</label>
+                    <select id="subject-subitem-select" class="select"></select>
+                </div>
                 <div class="filter-group">
                     <label data-i18n="r.colGrade">年級</label>
                     <select id="subject-grade-select" class="select"></select>
@@ -286,10 +300,109 @@
             <div id="subject-content" class="hidden">
                 <div class="stats-row" id="subject-stats"></div>
                 <div class="charts-grid">
+                    <div class="card chart-card large bell-card bell-card-light" id="subject-bell-card">
+                        <div class="card-header bell-card-header">
+                            <div class="bell-card-title-group">
+                                <h3 data-i18n="r.bellCardTitle">分數分佈曲線（分數 × 人數）</h3>
+                                <span id="subject-bell-meta" class="bell-card-meta"></span>
+                            </div>
+                            <div class="bell-inline-actions">
+                                <select id="subject-bell-cohort-select" class="select select-compact"></select>
+                                <select id="subject-bell-bin-select" class="select select-compact">
+                                    <option value="auto" data-i18n="r.bellBinAuto">區間：自動</option>
+                                    <option value="5" data-i18n="r.bellBin5">每 5% 分數段</option>
+                                    <option value="10" data-i18n="r.bellBin10">每 10% 分數段</option>
+                                </select>
+                                <label class="bell-toggle-label compact">
+                                    <input type="checkbox" id="subject-bell-labels-toggle" checked>
+                                    <span data-i18n="r.bellShowLabelsShort">人數標籤</span>
+                                </label>
+                                <label class="bell-toggle-label compact">
+                                    <input type="checkbox" id="subject-bell-hist-toggle">
+                                    <span data-i18n="r.bellShowHistShort">柱狀圖</span>
+                                </label>
+                                <button type="button" id="btn-subject-bell-download" class="btn-bell-download" title="下載 PNG" data-i18n-attr="title:r.bellDownloadPng">
+                                    ⬇️ <span>PNG</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="bell-canvas-wrap single">
+                            <canvas id="chart-subject-bell" class="bell-canvas"></canvas>
+                        </div>
+                        <div id="subject-bell-metrics" class="bell-metrics-row"></div>
+                    </div>
                     <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.bandSpread">分數段分佈</h3></div><div class="chart-container"><canvas id="chart-subject-dist"></canvas></div></div>
                     <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.avgTrend">平均分趨勢</h3></div><div class="chart-container"><canvas id="chart-subject-avg"></canvas></div></div>
                 </div>
             </div>
+        </section>
+
+        <!-- ===== BELL CURVE VIEW ===== -->
+        <section id="view-bell" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.bellTitle">分數分佈曲線</h2>
+                <p class="view-subtitle" data-i18n="r.bellLead">按科目、年級及學段生成「分數（X軸）× 人數（Y軸）」平滑分佈曲線</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.colYear">學年</label>
+                    <select id="bell-year-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colGrade">年級</label>
+                    <select id="bell-grade-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colTerm">考績期</label>
+                    <select id="bell-term-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.pickSubject">選擇科目</label>
+                    <select id="bell-subject-select" class="select"></select>
+                </div>
+            </div>
+            <div class="bell-controls-bar">
+                <div class="filter-group">
+                    <label data-i18n="r.bellBinLabel">分數區間</label>
+                    <select id="bell-bin-select" class="select select-compact">
+                        <option value="auto" data-i18n="r.bellBinAuto">自動（依分佈）</option>
+                        <option value="5" data-i18n="r.bellBin5">每 5% 分數段</option>
+                        <option value="10" data-i18n="r.bellBin10">每 10% 分數段</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.bellRangeAxisLabel">分數軸範圍</label>
+                    <select id="bell-range-select" class="select select-compact">
+                        <option value="full" data-i18n="r.bellRangeFull">全距（0 – 滿分）</option>
+                        <option value="focused" data-i18n="r.bellRangeFocused">聚焦實際分數區間</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.bellThemeLabel">圖表風格</label>
+                    <select id="bell-theme-select" class="select select-compact">
+                        <option value="light" data-i18n="r.bellThemeLight">白底報告風格</option>
+                        <option value="dark" data-i18n="r.bellThemeDark">深色介面風格</option>
+                    </select>
+                </div>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-subpapers-toggle" checked>
+                    <span data-i18n="r.showSubPapers">顯示中英文分卷</span>
+                </label>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-labels-toggle" checked>
+                    <span data-i18n="r.bellShowLabels">顯示人數標籤</span>
+                </label>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-hist-toggle">
+                    <span data-i18n="r.bellShowHist">疊加人數柱狀圖</span>
+                </label>
+            </div>
+            <div id="bell-summary-bar" class="bell-summary-bar hidden"></div>
+            <div id="bell-empty" class="card bell-empty hidden">
+                <div class="bell-empty-icon">🔔</div>
+                <p data-i18n="r.bellEmpty">請先匯入考評數據，或調整篩選條件以生成分數分佈曲線。</p>
+            </div>
+            <div id="bell-cards-grid" class="bell-grid"></div>
         </section>
 
         <!-- ===== COMPARE VIEW ===== -->
@@ -337,6 +450,7 @@
     
     <script src="/report-app/js/api.js"></script>
     <script src="/report-app/js/dataManager.js"></script>
+    <script src="/report-app/js/bellCurve.js"></script>
     <script src="/report-app/js/studentView.js"></script>
     <script src="/report-app/js/classView.js"></script>
     <script src="/report-app/js/subjectView.js"></script>

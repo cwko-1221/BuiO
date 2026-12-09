@@ -30,10 +30,20 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
   const fromHub = launchParams.get('hub') === '1';
   const hubUrl = location.pathname.endsWith('/preview') ? '/games/preview?role=teacher' : '/games';
 
-  let teacherName = t('g.teacherFallback');
+  const teacherName = t('g.teacherFallback');
   let selectedSetId = null;
   let editingSetId = null;      // null = creating new
+  const roomKey = 'buio:climb-host-room';
+  const recoveringText = uiLang === 'en-US' ? 'Reconnecting to your classroom…' : '正在恢復課堂連線…';
   let roomCode = null;
+  try { roomCode = sessionStorage.getItem(roomKey); } catch {}
+  let roomReady = false;
+  let rosterSize = 0;
+  let resumeTimer = null;
+  let resumeUntil = 0;
+  let resuming = false;
+  let closingRoom = false;
+  let pendingCreate = null;
   let liveTimerHandle = null;
   let gameEndsAt = null;
   let latestPositions = [];
@@ -45,18 +55,76 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     $(screenId).classList.add('active');
   }
 
+  function rememberRoom(code) {
+    roomCode = code;
+    try {
+      if (code) sessionStorage.setItem(roomKey,code);
+      else sessionStorage.removeItem(roomKey);
+    } catch {}
+  }
+
+  function hostStatus(message = '') {
+    $('hostConnection').textContent = message;
+    $('hostConnection').hidden = !message;
+  }
+
+  function setRoomReady(ready) {
+    roomReady = ready;
+    for (const id of ['cancelRoomBtn','endGameBtn','playAgainBtn']) $(id).disabled = !ready;
+    $('startGameBtn').disabled = !ready || !rosterSize;
+  }
+  setRoomReady(false);
+
+  function requestHost(event, args, callback) {
+    socket.timeout(6000).emit(event, ...args, callback);
+  }
+
+  function recoverRoom() {
+    clearTimeout(resumeTimer);
+    if (!roomCode || !socket.connected || resuming || roomReady) return;
+    const code = roomCode;
+    resumeUntil ||= Date.now() + 45_000;
+    resuming = true;
+    hostStatus(recoveringText);
+    requestHost('host:resume', [{code}], (error, room) => {
+      resuming = false;
+      if (roomCode !== code || !socket.connected) return;
+      if (room?.ok) return applyRoom(room);
+      // A silent transport can still be registered on the server until its heartbeat expires.
+      // Keep the active owner protected and retry automatically after the old socket is gone.
+      if ((error || room?.reason === 'host-active') && Date.now() < resumeUntil) {
+        resumeTimer = setTimeout(recoverRoom, 1500);
+        return;
+      }
+      rememberRoom(null);
+      document.documentElement.classList.remove('hub-launch');
+      show('setupScreen');
+      hostStatus(room?.reason === 'host-active'
+        ? (uiLang === 'en-US' ? 'This room is active in another tab.' : '這個房間正在另一個分頁使用。')
+        : t('g.roomClosed'));
+    });
+  }
+
+  socket.on('connect',() => {
+    recoverRoom();
+    sendPendingRoom();
+  });
+  socket.on('disconnect',() => {
+    clearTimeout(resumeTimer);
+    resumeUntil = 0;
+    setRoomReady(false);
+    if (roomCode || pendingCreate) hostStatus(recoveringText);
+  });
+  window.addEventListener('pageshow',event => {
+    if (event.persisted && roomCode) {
+      setRoomReady(false);
+      recoverRoom();
+    }
+  });
+
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-
-  // ---------------- session ----------------
-  const teacherReady = fetch('/api/auth/me', { credentials: 'include' })
-    .then(r => r.ok ? r.json() : null)
-    .then(data => {
-      const u = data?.student;
-      if (u?.name) teacherName = u.name;
-    })
-    .catch(() => {});
 
   // ---------------- question sets ----------------
   async function loadSets() {
@@ -500,6 +568,8 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
   syncEnergyControls();
 
   function createRoom() {
+    if (roomCode) return recoverRoom();
+    if (pendingCreate) return;
     $('setupError').textContent = '';
     let settings;
     try {
@@ -509,78 +579,126 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
       return;
     }
     $('createRoomBtn').disabled = true;
-    socket.emit('host:create', {
-      setId: selectedSetId,
-      durationSec: Number($('durationSelect').value),
-      hostName: teacherName,
-      settings,
-    }, (res) => {
-      $('createRoomBtn').disabled = false;
-      if (!res?.ok) {
-        const message = serverText(res?.message) || t('g.createFailed');
-        $('setupError').textContent = message;
-        if (fromHub) {
-          document.documentElement.classList.remove('hub-launch');
-          $('lobbyTitle').textContent = t('g.createFailedTitle');
-          $('lobbyInfo').textContent = message;
-          $('lobbyError').textContent = t('g.createFailedHint');
-          show('lobbyScreen');
-        }
+    const createId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2,'0')).join('');
+    const attempt = pendingCreate = { payload: { createId, setId:selectedSetId,
+      durationSec:Number($('durationSelect').value), hostName:teacherName, settings },
+      sending:false, retry:null,
+    };
+    attempt.deadline = setTimeout(() => finishRoomCreate(attempt),45_000);
+    if (!socket.connected) hostStatus(recoveringText);
+    sendPendingRoom();
+  }
+
+  function sendPendingRoom() {
+    const attempt = pendingCreate;
+    if (!attempt || attempt.sending || !socket.connected) return;
+    clearTimeout(attempt.retry);
+    attempt.sending = true;
+    // Engine.IO gets its own handshake time. Start the event ACK clock when the
+    // namespace is connected and the request can actually leave the browser.
+    requestHost('host:create',[attempt.payload], (error, room) => {
+      if (pendingCreate !== attempt) return;
+      attempt.sending = false;
+      if (error || room?.reason === 'create-pending' || room?.reason === 'host-active') {
+        if (socket.connected) attempt.retry = setTimeout(sendPendingRoom,1000);
         return;
       }
-      roomCode = res.code;
-      const energyLabel = res.settings.infiniteEnergy
-        ? t('g.energyInfinite',{max:res.settings.maxEnergy})
-        : t('g.energyLimited',{max:res.settings.maxEnergy,gain:res.settings.energyPerCorrect});
-      $('lobbyInfo').textContent = t('g.lobbyInfo',{title:res.setTitle,count:res.questionCount,minutes:Math.round(res.durationSec / 60),energy:energyLabel});
-      $('lobbyRoster').innerHTML = `<span class="muted">${escapeHtml(t('g.waitingStudents'))}</span>`;
-      $('startGameBtn').disabled = true;
-      document.documentElement.classList.remove('hub-launch');
-      $('lobbyTitle').textContent = t('g.roomReady');
-      show('lobbyScreen');
+      finishRoomCreate(attempt,room);
     });
+  }
+
+  function finishRoomCreate(attempt, room) {
+    if (pendingCreate !== attempt) return;
+    clearTimeout(attempt.deadline);
+    clearTimeout(attempt.retry);
+    pendingCreate = null;
+    $('createRoomBtn').disabled = false;
+    if (room?.ok) return applyRoom(room);
+    hostStatus();
+    const message = serverText(room?.message) || t('g.createFailed');
+    $('setupError').textContent = message;
+    if (fromHub) {
+      document.documentElement.classList.remove('hub-launch');
+      $('lobbyTitle').textContent = t('g.createFailedTitle');
+      $('lobbyInfo').textContent = message;
+      $('lobbyError').textContent = t('g.createFailedHint');
+      show('lobbyScreen');
+    }
   }
   $('createRoomBtn').addEventListener('click', createRoom);
 
-  socket.on('lobby:roster', (players) => {
+  function applyRoom(room) {
+    rememberRoom(room.code);
+    resumeUntil = 0;
+    setRoomReady(true);
+    hostStatus();
+    const energyLabel = room.settings.infiniteEnergy
+      ? t('g.energyInfinite',{max:room.settings.maxEnergy})
+      : t('g.energyLimited',{max:room.settings.maxEnergy,gain:room.settings.energyPerCorrect});
+    $('lobbyInfo').textContent = t('g.lobbyInfo',{title:room.setTitle,count:room.questionCount,minutes:Math.round(room.durationSec / 60),energy:energyLabel});
+    document.documentElement.classList.remove('hub-launch');
+    $('lobbyTitle').textContent = t('g.roomReady');
+    renderRoster(room.roster || []);
+    if (room.phase === 'playing') startBoard(room);
+    else if (room.result) renderResult(room.result);
+    else show('lobbyScreen');
+  }
+
+  function renderRoster(players) {
+    rosterSize = players.length;
+    $('startGameBtn').disabled = !roomReady || !rosterSize;
     const el = $('lobbyRoster');
     if (!players.length) {
       el.innerHTML = `<span class="muted">${escapeHtml(t('g.waitingStudents'))}</span>`;
-      $('startGameBtn').disabled = true;
       return;
     }
     el.innerHTML = players.map(p => {
       const accessory = accessoryGlyphs[p.avatar?.accessory] || '';
       return `<span class="chip">${accessory}<span class="roster-dot character-${escapeHtml(p.avatar?.character || 'blue')}"></span>${escapeHtml(p.name)}</span>`;
     }).join('');
-    $('startGameBtn').disabled = false;
     // keep the live list in sync with joins during the game too
     renderLiveList();
-  });
+  }
+  socket.on('lobby:roster',renderRoster);
 
-  $('cancelRoomBtn').addEventListener('click', () => {
-    socket.emit('host:close');
-    roomCode = null;
-    if (fromHub) location.href = hubUrl;
-    else show('setupScreen');
-  });
+  function leaveRoom(reloadSets) {
+    if (!roomReady || closingRoom) return;
+    closingRoom = true;
+    requestHost('host:close', [], (error, result) => {
+      closingRoom = false;
+      if (error || !result?.ok) return hostStatus(t('g.connectionWait'));
+      rememberRoom(null);
+      setRoomReady(false);
+      hostStatus();
+      latestPositions = [];
+      if (fromHub) location.href = hubUrl;
+      else {
+        if (reloadSets) loadSets();
+        show('setupScreen');
+      }
+    });
+  }
+  $('cancelRoomBtn').addEventListener('click', () => leaveRoom(false));
 
   $('startGameBtn').addEventListener('click', () => {
-    socket.emit('host:start', (res) => {
-      if (!res?.ok) { $('lobbyError').textContent = serverText(res?.message) || t('g.startFailed'); return; }
-      show('liveScreen');
+    requestHost('host:start', [], (error,res) => {
+      if (error || !res?.ok) $('lobbyError').textContent = serverText(res?.message) || t('g.startFailed');
     });
   });
 
   // ---------------- live board ----------------
-  socket.on('game:start', ({ durationSec, startedAt }) => {
+  function startBoard({ durationSec, startedAt }) {
     gameEndsAt = startedAt + durationSec * 1000;
     clearInterval(liveTimerHandle);
-    liveTimerHandle = setInterval(() => {
+    const update = () => {
       const left = Math.max(0, (gameEndsAt - Date.now()) / 1000);
       $('liveTimer').textContent = `⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
-    }, 500);
-  });
+    };
+    update();
+    liveTimerHandle = setInterval(update,500);
+    show('liveScreen');
+  }
+  socket.on('game:start',startBoard);
 
   socket.on('game:positions', (list) => {
     latestPositions = list;
@@ -644,7 +762,7 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
   }
 
   // ---------------- game over ----------------
-  socket.on('game:over', ({ reason, leaderboard }) => {
+  function renderResult({ reason, leaderboard }) {
     clearInterval(liveTimerHandle);
     const reasons = { time: t('g.reasonTime'), host: t('g.reasonHost'), 'all-finished': t('g.reasonAllDone') };
     $('resultReason').textContent = reasons[reason] || '';
@@ -657,25 +775,19 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
         <div class="height">${Math.round((row.bestProgress ?? row.bestHeight) * 100)}%</div>
       </div>`).join('');
     show('resultScreen');
-  });
+  }
+  socket.on('game:over',renderResult);
 
   $('endGameBtn').addEventListener('click', () => {
     if (confirm(t('g.confirmEnd'))) socket.emit('host:end');
   });
 
-  $('playAgainBtn').addEventListener('click', () => {
-    socket.emit('host:close');
-    roomCode = null;
-    latestPositions = [];
-    if (fromHub) location.href = hubUrl;
-    else { loadSets(); show('setupScreen'); }
-  });
+  $('playAgainBtn').addEventListener('click', () => leaveRoom(true));
 
   socket.on('room:closed', () => { /* host initiated; nothing to do */ });
 
-  async function autoCreateFromHub() {
-    if (launchParams.get('autocreate') !== '1' || !launchParams.get('setId')) return;
-    await teacherReady;
+  function autoCreateFromHub() {
+    if (roomCode || launchParams.get('autocreate') !== '1' || !launchParams.get('setId')) return;
     selectedSetId = launchParams.get('setId');
     $('durationSelect').value = launchParams.get('durationSec') || '480';
     $('maxEnergyInput').value = launchParams.get('maxEnergy') || '100';

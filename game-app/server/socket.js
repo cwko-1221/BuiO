@@ -18,6 +18,7 @@ const petRepo = require('../../pet-app/repositories/pet.repo');
 const demoSet = require('../lib/demoSet');
 const crystalSet = require('../../tower-defense-app/lib/defaultQuestions');
 const GameQuestionPenalty = require('../../shared/game-question-penalty');
+const config = require('../../config');
 
 const DEFAULT_GAME_SETTINGS = Object.freeze({
   maxEnergy: 100,
@@ -27,6 +28,9 @@ const DEFAULT_GAME_SETTINGS = Object.freeze({
 const CHARACTER_IDS = new Set(['blue', 'mint', 'coral', 'violet']);
 const ACCESSORY_IDS = new Set(['none', 'cap', 'crown', 'star']);
 const POSITION_BROADCAST_MS = 100;
+const HOST_REJOIN_MS = 60_000;
+const AVATAR_LOOKUP_BUDGET_MS = 650;
+const AVATAR_PENDING = Symbol('avatar pending');
 const ANIMATIONS = ['idle', 'run', 'jump', 'fall', 'land', 'celebrate'];
 function realtimePosition(p) {
   return {
@@ -110,9 +114,29 @@ function shuffled(arr) {
   return a;
 }
 
-module.exports = function (io, app) {
+module.exports = function (io, app, { hostRejoinMs = HOST_REJOIN_MS, allowPreview = config.isExplicitDevelopment } = {}) {
   const nsp = io.of('/game');
   const rooms = new Map(); // code -> room
+  const hostCreations = new Map();
+  const petLookups = new Map();
+
+  function petLookup(studentId) {
+    if (!studentId) return Promise.resolve(null);
+    const pending = petLookups.get(studentId);
+    if (pending) return pending;
+    const read = petLookFor(studentId).finally(() => petLookups.delete(studentId));
+    petLookups.set(studentId,read);
+    return read;
+  }
+
+  async function petLookWithBudget(read, onDeadline = null) {
+    let timer;
+    try {
+      return await Promise.race([read,new Promise(resolve => {
+        timer = setTimeout(() => resolve(onDeadline),AVATAR_LOOKUP_BUDGET_MS);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
 
   function buildLeaderboard(room) {
     const players = [...room.players.values()];
@@ -148,15 +172,88 @@ module.exports = function (io, app) {
     room.phase = 'ended';
     clearInterval(room.posTimer);
     clearTimeout(room.endTimer);
-    const leaderboard = buildLeaderboard(room);
-    nsp.to(room.code).emit('game:over', { reason, leaderboard });
+    room.result = { reason, leaderboard: buildLeaderboard(room) };
+    nsp.to(room.code).emit('game:over', room.result);
   }
 
   function destroyRoom(room, message) {
+    if (rooms.get(room.code) !== room) return;
     clearInterval(room.posTimer);
     clearTimeout(room.endTimer);
+    clearTimeout(room.hostTimer);
     rooms.delete(room.code);
+    if (room.creationKey) hostCreations.delete(room.creationKey);
     nsp.to(room.code).emit('room:closed', { message });
+    nsp.in(room.code).socketsLeave(room.code);
+  }
+
+  function hostSnapshot(room) {
+    return { ok: true, code: room.code, phase: room.phase, setTitle: room.setTitle,
+      questionCount: room.questions.length, durationSec: room.durationSec,
+      startedAt: room.startedAt, settings: room.settings, roster: roster(room), result: room.result };
+  }
+
+  function bindHost(room, socket) {
+    clearTimeout(room.hostTimer);
+    room.hostTimer = null;
+    room.hostUntil = null;
+    room.hostSocket = socket.id;
+    socket.data.role = 'host';
+    socket.data.code = room.code;
+    socket.join(room.code);
+  }
+
+  function resumeHostRoom(room, socket) {
+    const current = rooms.get(socket.data.code);
+    if (socket.data.creating || (room.hostSocket && room.hostSocket !== socket.id)
+      || (current !== room && current?.hostSocket === socket.id)) {
+      return { ok: false, reason: 'host-active' };
+    }
+    if (room.hostUntil && Date.now() >= room.hostUntil) {
+      destroyRoom(room, '老師未能恢復連線，課堂已關閉。');
+      return { ok: false, reason: 'room-unavailable' };
+    }
+    if (room.hostSocket !== socket.id) {
+      bindHost(room, socket);
+      startHostPositions(room);
+    }
+    return hostSnapshot(room);
+  }
+
+  function emitRoster(room) {
+    if (room.hostSocket) nsp.to(room.hostSocket).emit('lobby:roster', roster(room));
+  }
+
+  function ownedPlayer(room, socket) {
+    const player = room?.players.get(socket.data.playerKey);
+    return player?.socketId === socket.id ? player : null;
+  }
+
+  function detachPlayer(room, socket) {
+    const player = ownedPlayer(room,socket);
+    if (!player) return;
+    player.connected = false;
+    if (room.phase === 'lobby') room.players.delete(player.key);
+    socket.leave(room.code);
+    emitRoster(room);
+  }
+
+  function startHostPositions(room) {
+    clearInterval(room.posTimer);
+    if (room.phase !== 'playing' || !room.hostSocket) return;
+    // The teacher's board alone reads world positions. Pause this work while the
+    // teacher is away, keeping student progress and the round deadline intact.
+    room.posTimer = setInterval(() => {
+      const hostPositions=[];
+      for (const p of room.players.values()) {
+        if (!p.connected || !p.stateSeq) continue;
+        const h = Math.round((p.bestProgress ?? p.bestHeight) * 1000) / 1000;
+        hostPositions.push({ ...realtimePosition(p), name: p.name,
+          progress: h, h, altitude: Math.round((p.altitude || 0) * 10) / 10 });
+      }
+      nsp.to(room.hostSocket).volatile.emit('game:positions',hostPositions);
+    }, POSITION_BROADCAST_MS);
+    room.posTimer.unref();
   }
 
   // The signed-in child's own pet, for the lobby to show them who they will be climbing as before
@@ -165,7 +262,7 @@ module.exports = function (io, app) {
   app.get('/api/game/my-pet', async (req, res) => {
     const studentId = req.session?.studentId;
     if (!studentId) return res.status(401).json({ success: false });
-    const pet = await petLookFor(studentId);
+    const pet = await petLookWithBudget(petLookup(studentId));
     return res.json({ success: true, pet });
   });
 
@@ -190,10 +287,29 @@ module.exports = function (io, app) {
   });
 
   nsp.on('connection', (socket) => {
+    const session = socket.request.session;
+    const account = session?.studentId;
+    const teacher = session?.role === 'teacher' && account ? account : null;
+    const preview = allowPreview && !account;
 
     // ---------------- Teacher: host a game ----------------
-    socket.on('host:create', async ({ setId, durationSec, hostName, settings }, ack) => {
+    socket.on('host:create', async (payload, ack) => {
+      if (!teacher && !preview || socket.data.role === 'player') {
+        return ack?.({ ok: false, message: '只有老師可以建立課堂。' });
+      }
+      const current = rooms.get(socket.data.code);
+      if (current?.hostSocket === socket.id) return ack?.(hostSnapshot(current));
+      const createId = payload?.createId;
+      const creationKey = teacher && typeof createId === 'string' && /^[a-f0-9]{32}$/i.test(createId)
+        ? teacher + ':' + createId : null;
+      const existing = creationKey && hostCreations.get(creationKey);
+      if (existing?.room) return ack?.(resumeHostRoom(existing.room,socket));
+      if (existing || socket.data.creating) return ack?.({ ok: false, reason: 'create-pending' });
+      const creation = { room: null };
+      if (creationKey) hostCreations.set(creationKey,creation);
+      socket.data.creating = true;
       try {
+        const { setId, durationSec, hostName, settings } = payload || {};
         let set;
         if (!setId || setId === demoSet.id) {
           set = demoSet;
@@ -201,17 +317,21 @@ module.exports = function (io, app) {
           set = crystalSet;
         } else {
           set = await setsRepo.getSetWithQuestions(setId);
-          if (!set || !set.questions.length) {
+          if (!set || !set.questions.length || teacher && set.createdBy !== teacher) {
             return ack?.({ ok: false, message: '題庫不存在或沒有題目。' });
           }
         }
+        if (!socket.connected || socket.data.role === 'player') return;
+        const bound = rooms.get(socket.data.code);
+        if (bound?.hostSocket === socket.id) return ack?.(hostSnapshot(bound));
         const code = makeCode(rooms);
         const duration = Math.min(Math.max(Number(durationSec) || 480, 120), 1800);
         const gameSettings = normaliseSettings(settings);
         const room = {
           code,
-          hostSocket: socket.id,
-          hostName: String(hostName || '老師').slice(0, 30),
+          creationKey,
+          hostAccount: teacher,
+          hostName: String(session?.studentName || hostName || '老師').slice(0, 30),
           phase: 'lobby',                       // lobby -> playing -> ended
           seed: Math.floor(Math.random() * 2 ** 31),
           durationSec: duration,
@@ -225,26 +345,29 @@ module.exports = function (io, app) {
           crumbles: new Map(),                  // object id -> next allowed trigger time
         };
         rooms.set(code, room);
-        socket.data.role = 'host';
-        socket.data.code = code;
-        socket.join(code);
-        ack?.({
-          ok: true,
-          code,
-          setTitle: set.title,
-          questionCount: set.questions.length,
-          durationSec: duration,
-          settings: gameSettings,
-        });
+        bindHost(room, socket);
+        creation.room = room;
+        ack?.(hostSnapshot(room));
       } catch (e) {
         console.error('[game] host:create', e);
         ack?.({ ok: false, message: e.message || '建立房間失敗' });
+      } finally {
+        socket.data.creating = false;
+        if (creationKey && !creation.room) hostCreations.delete(creationKey);
       }
+    });
+
+    socket.on('host:resume', (payload, ack) => {
+      const room = rooms.get(String(payload?.code || '').trim());
+      if (!teacher || room?.hostAccount !== teacher || socket.data.role === 'player') {
+        return ack?.({ ok: false, reason: 'room-unavailable' });
+      }
+      ack?.(resumeHostRoom(room,socket));
     });
 
     socket.on('host:start', (ack) => {
       const room = rooms.get(socket.data.code);
-      if (!room || room.hostSocket !== socket.id || room.phase !== 'lobby') return;
+      if (!room || room.hostSocket !== socket.id || room.phase !== 'lobby') return ack?.({ ok: false });
       if (room.players.size === 0) return ack?.({ ok: false, message: '未有學生加入。' });
       room.phase = 'playing';
       room.startedAt = Date.now();
@@ -254,52 +377,55 @@ module.exports = function (io, app) {
         startedAt: room.startedAt,
         settings: room.settings,
       });
-      // Only the teacher needs room positions. Students simulate their own climb locally.
-      room.posTimer = setInterval(() => {
-        const hostPositions=[];
-        for (const p of room.players.values()) {
-          // A player who joins after the round starts has not sent a world
-          // position yet. Do not briefly render the placeholder (0, 0),
-          // which is beside the summit on this fixed map.
-          if (!p.connected || !p.stateSeq) continue;
-          hostPositions.push({ ...realtimePosition(p),
-            name: p.name,
-            progress: Math.round((p.bestProgress ?? p.bestHeight) * 1000) / 1000,
-            h: Math.round((p.bestProgress ?? p.bestHeight) * 1000) / 1000,
-            altitude: Math.round((p.altitude || 0) * 10) / 10 });
-        }
-        nsp.to(room.hostSocket).volatile.emit('game:positions',hostPositions);
-      }, POSITION_BROADCAST_MS);
+      startHostPositions(room);
       room.endTimer = setTimeout(() => endGame(room, 'time'), room.durationSec * 1000);
+      room.endTimer.unref();
       ack?.({ ok: true });
     });
 
-    socket.on('host:end', () => {
+    socket.on('host:end', (ack) => {
       const room = rooms.get(socket.data.code);
-      if (!room || room.hostSocket !== socket.id) return;
+      if (!room || room.hostSocket !== socket.id) return ack?.({ ok: false });
       endGame(room, 'host');
+      ack?.({ ok: true, result: room.result });
     });
 
-    socket.on('host:close', () => {
+    socket.on('host:close', (ack) => {
       const room = rooms.get(socket.data.code);
-      if (!room || room.hostSocket !== socket.id) return;
+      if (!room || room.hostSocket !== socket.id) return ack?.({ ok: false });
       destroyRoom(room, '老師已關閉房間');
+      ack?.({ ok: true });
     });
 
     // ---------------- Student: join & play ----------------
-    socket.on('player:join', async ({ code, name, studentId, avatar }, ack) => {
+    socket.on('player:join', async (payload, ack) => {
+      const { code, name, studentId: previewId, avatar } = payload || {};
+      if (socket.data.role === 'host' || !preview && (session?.role !== 'student' || !account)) {
+        return ack?.({ ok: false, message: '請先以學生身份登入。' });
+      }
+      const studentId = account || (typeof previewId === 'string' ? previewId.slice(0,80) : null);
       const room = rooms.get(String(code || '').trim());
       if (!room) return ack?.({ ok: false, message: '搵唔到呢個房間，請檢查代碼。' });
       if (room.phase === 'ended') return ack?.({ ok: false, message: '遊戲已經結束。' });
 
-      const cleanName = String(name || '').trim().slice(0, 20) || '玩家';
-      // Read before the player record is touched, so a reconnecting climber picks up a pet that was
-      // hatched, evolved or dressed differently since they last played.
-      const pet = await petLookFor(studentId);
+      const cleanName = String(session?.studentName || name || '').trim().slice(0, 20) || '玩家';
       // Key players by studentId when available so a page refresh reconnects
       // to the same in-game progress instead of duplicating the player.
       const key = studentId ? `s:${studentId}` : `a:${socket.id}`;
       let player = room.players.get(key);
+      const attempt = Symbol();
+      socket.data.joinAttempt = attempt;
+      const petRead = player?.socketId === socket.id ? null : petLookup(studentId);
+      const lookedUpPet = petRead ? await petLookWithBudget(petRead,AVATAR_PENDING) : player?.avatar?.pet;
+      if (!socket.connected || socket.data.role === 'host' || rooms.get(room.code) !== room || room.phase === 'ended') {
+        return ack?.({ ok: false, message: '房間已關閉。' });
+      }
+      if (socket.data.joinAttempt !== attempt) return ack?.({ ok: false });
+      // A concurrent retry may have completed while looking up the pet.
+      player = room.players.get(key);
+      const pet = lookedUpPet === AVATAR_PENDING ? player?.avatar?.pet : lookedUpPet;
+      const previousRoom = rooms.get(socket.data.code);
+      if (previousRoom && previousRoom !== room) detachPlayer(previousRoom,socket);
       const isNewPlayer = !player;
       if (!player) {
         player = {
@@ -330,6 +456,7 @@ module.exports = function (io, app) {
         };
         room.players.set(key, player);
       } else {
+        if (player.socketId !== socket.id) nsp.sockets.get(player.socketId)?.leave(room.code);
         player.connected = true;
         player.socketId = socket.id;
         player.name = cleanName;
@@ -341,10 +468,11 @@ module.exports = function (io, app) {
       socket.data.playerKey = key;
       socket.join(room.code);
 
-      nsp.to(room.hostSocket).emit('lobby:roster', roster(room));
+      emitRoster(room);
       ack?.({
         ok: true,
         playerKey: key,
+        playerName: player.name,
         phase: room.phase,
         hostName: room.hostName,
         setTitle: room.setTitle,
@@ -368,16 +496,24 @@ module.exports = function (io, app) {
             }
           : null,
       });
+      if (lookedUpPet === AVATAR_PENDING && petRead) {
+        void petRead.then(look => {
+          if (rooms.get(room.code) !== room || room.phase !== 'lobby' || ownedPlayer(room,socket) !== player) return;
+          player.avatar = normaliseAvatar(player.avatar,look);
+          socket.emit('player:appearance',player.avatar);
+          emitRoster(room);
+        });
+      }
     });
 
     socket.on('player:avatar', (avatar, ack) => {
       const room = rooms.get(socket.data.code);
-      const player = room?.players.get(socket.data.playerKey);
+      const player = ownedPlayer(room,socket);
       if (!room || !player || room.phase === 'ended') return ack?.({ ok: false });
       // The picker only offers the climber and the trinket. Whatever pet was found at join is kept,
       // since it is not the client's to change.
       player.avatar = normaliseAvatar(avatar, player.avatar?.pet || null);
-      nsp.to(room.hostSocket).emit('lobby:roster', roster(room));
+      emitRoster(room);
       ack?.({ ok: true, avatar: player.avatar });
     });
 
@@ -386,7 +522,7 @@ module.exports = function (io, app) {
     socket.on('player:question', (body, ack) => {
       if (typeof body === 'function') { ack = body; body = {}; }
       const room = rooms.get(socket.data.code);
-      const player = room?.players.get(socket.data.playerKey);
+      const player = ownedPlayer(room,socket);
       if (!room || !player || room.phase !== 'playing') return ack?.({ ok: false });
       const penalty = player.questionPenalty.snapshot();
       if (penalty.cooldownMs) return ack?.({ ok: false, reason: 'answer-cooldown', ...penalty });
@@ -407,7 +543,7 @@ module.exports = function (io, app) {
 
     socket.on('player:answer', ({ choice, questionId } = {}, ack) => {
       const room = rooms.get(socket.data.code);
-      const player = room?.players.get(socket.data.playerKey);
+      const player = ownedPlayer(room,socket);
       if (!room || !player || room.phase !== 'playing') return ack?.({ ok: false });
       const previous = questionId && player.answerReceipts?.get(questionId);
       if (previous) return ack?.(previous.choice === Number(choice)
@@ -458,7 +594,7 @@ module.exports = function (io, app) {
     // best height for the leaderboard.
     socket.on('player:state', ({ x, y, velocityX, velocityY, energy, progress, altitude, animation, facing, height, checkpoint }) => {
       const room = rooms.get(socket.data.code);
-      const player = room?.players.get(socket.data.playerKey);
+      const player = ownedPlayer(room,socket);
       if (!room || !player || room.phase !== 'playing') return;
       player.x = Number(x) || 0;
       player.y = Number(y) || 0;
@@ -487,7 +623,7 @@ module.exports = function (io, app) {
     // events from the same landing.
     socket.on('game:crumble', ({ id } = {}) => {
       const room = rooms.get(socket.data.code);
-      if (!room || room.phase !== 'playing' || socket.data.role !== 'player') return;
+      if (!room || room.phase !== 'playing' || !ownedPlayer(room,socket)) return;
       const objectId = String(id || '');
       if (!/^fixed-\d{3}$/.test(objectId)) return;
       const now = Date.now();
@@ -501,7 +637,7 @@ module.exports = function (io, app) {
 
     socket.on('player:summit', (ack) => {
       const room = rooms.get(socket.data.code);
-      const player = room?.players.get(socket.data.playerKey);
+      const player = ownedPlayer(room,socket);
       if (!room || !player || room.phase !== 'playing') return ack?.({ ok: false });
       if (player.finishedAt) {
         const finished=[...room.players.values()].filter(p=>p.finishedAt).sort((a,b)=>a.finishedAt-b.finishedAt);
@@ -523,17 +659,21 @@ module.exports = function (io, app) {
       if (!room) return;
 
       if (socket.data.role === 'host' && room.hostSocket === socket.id) {
-        // Teacher tab closed = session over, same policy as the whiteboard.
-        destroyRoom(room, '老師已離開，遊戲結束');
+        if (!room.hostAccount) {
+          destroyRoom(room, '老師已離開，遊戲結束');
+          return;
+        }
+        clearInterval(room.posTimer);
+        room.hostSocket = null;
+        room.hostUntil = Date.now() + hostRejoinMs;
+        room.hostTimer = setTimeout(() => {
+          if (!room.hostSocket) destroyRoom(room, '老師未能恢復連線，課堂已關閉。');
+        }, hostRejoinMs);
+        room.hostTimer.unref();
         return;
       }
 
-      const player = room.players.get(socket.data.playerKey);
-      if (player && player.socketId === socket.id) {
-        player.connected = false;
-        if (room.phase === 'lobby') room.players.delete(socket.data.playerKey);
-        nsp.to(room.hostSocket).emit('lobby:roster', roster(room));
-      }
+      detachPlayer(room,socket);
     });
   });
 
