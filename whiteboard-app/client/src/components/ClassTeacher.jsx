@@ -3,11 +3,10 @@ import { paintStrokes, paintStrokeSegment } from '../utils/paintBoard';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { io } from 'socket.io-client';
 import styles from './ClassTeacher.module.css';
 import { renderShapeLayer } from '../utils/drawing';
 import { pngFromWire } from '../utils/pngWire';
-import { watchRoomConnection } from '../utils/roomConnection';
+import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
 import ConnectionNotice from './ConnectionNotice';
 import AudienceButton from './AudienceButton';
 import { initialRoomAudience, saveRoomAudience } from '../utils/roomAudience';
@@ -22,6 +21,7 @@ export default function ClassTeacher() {
     const roomId = searchParams.get('room');
 
     const socketRef = useRef(null);
+    const pendingBuzzerGrades = useRef(new Map());
     const fileInputRef = useRef(null);
 
     // students: [{ socketId, name }]
@@ -131,14 +131,28 @@ export default function ClassTeacher() {
     useEffect(() => {
         if (!roomId) return;
 
-        socketRef.current = io(SERVER_URL);
-        const stopWatchingConnection = watchRoomConnection(socketRef.current, setConnectionStatus);
+        const socket = createRoomSocket(SERVER_URL);
+        socketRef.current = socket;
+        const stopWatchingConnection = watchRoomConnection(socket, {
+            onChange: setConnectionStatus,
+            join: () => socket.emit('join-room', { roomId, name: 'Teacher', isTeacher: true, roomType: 'class',
+                audienceRules: initialRoomAudience(roomId) }),
+        });
+        socket.on('disconnect', () => {
+            setUploading(false);
+            if (teacherGestureRef.current?.studentId !== 'teacher') {
+                isTeacherDrawing.current = false;
+                teacherGestureRef.current = null;
+            }
+        });
+        socket.on('teacher-connection', state => {
+            if (typeof state.locked === 'boolean') setLocked(state.locked);
+            for (const grade of pendingBuzzerGrades.current.values()) socket.emit('buzzer-judge', grade);
+            pendingBuzzerGrades.current.clear();
+        });
         socketRef.current.on('lock-board', () => setLocked(true));
         socketRef.current.on('unlock-board', () => setLocked(false));
 
-        socketRef.current.on('connect', () => {
-            socketRef.current.emit('join-room', { roomId, name: 'Teacher', isTeacher: true, roomType: 'class', audienceRules: initialRoomAudience(roomId) });
-        });
         socketRef.current.on('room-audience', data => saveRoomAudience(roomId, data.audienceRules));
 
         socketRef.current.on('student-list', (list) => {
@@ -312,7 +326,8 @@ export default function ClassTeacher() {
 
         return () => {
             stopWatchingConnection();
-            if (socketRef.current) socketRef.current.disconnect();
+            pendingBuzzerGrades.current.clear();
+            if (socketRef.current === socket) socketRef.current = null;
         };
     }, [roomId, getOrCreateOffscreen, markChanged]);
 
@@ -374,24 +389,23 @@ export default function ClassTeacher() {
     }, [page, totalPages]);
 
     const clearAllBoards = () => {
-        if (socketRef.current) {
+        if (isRoomReady(socketRef.current)) {
             socketRef.current.emit('clear-board');
         }
     };
 
     const toggleLock = () => {
-        if (socketRef.current) {
+        if (isRoomReady(socketRef.current)) {
             if (locked) {
                 socketRef.current.emit('unlock-board');
             } else {
                 socketRef.current.emit('lock-board');
             }
-            setLocked(!locked);
         }
     };
 
     const emitTeacherDraw = useCallback((studentId,state,normX,normY) => {
-        if(studentId==='teacher'||!socketRef.current)return;
+        if (studentId === 'teacher' || !isRoomReady(socketRef.current)) return;
         const offscreen=offscreenCanvasesRef.current.get(studentId),gesture=teacherGestureRef.current;
         const data={studentId,x:normX,y:normY,state,color:'#ef4444',size:gesture?.isEraser?10:3,isEraser:!!gesture?.isEraser,
             strokeId:gesture?.id,eventId:crypto.randomUUID(),origin:'teacher',surfaceWidth:800,surfaceHeight:600,boardGeneration:offscreen?.boardGeneration};
@@ -419,7 +433,7 @@ export default function ClassTeacher() {
     };
 
     const handleZoomPointerDown = (e) => {
-        if (!zoomedStudent) return;
+        if (!zoomedStudent || (zoomedStudent !== 'teacher' && !isRoomReady(socketRef.current))) return;
         if (e.cancelable) e.preventDefault();
         
         const coords = getZoomNormCoords(e);
@@ -506,6 +520,7 @@ export default function ClassTeacher() {
         : 0;
 
     const startBuzzer = () => {
+        if (!isRoomReady(socketRef.current)) return;
         const displayCount = Number(buzzerDisplayCount);
         const durationSeconds = Number(buzzerDurationSeconds);
         if (!Number.isInteger(displayCount) || displayCount < 1 || displayCount > 12) {
@@ -521,6 +536,7 @@ export default function ClassTeacher() {
     };
 
     const markBuzzerWrong = (response) => {
+        if (!isRoomReady(socketRef.current)) return;
         setBuzzerGrades((current) => ({ ...current, [response.socketId]: { verdict: 'wrong', coins: 0 } }));
         setRewardStudentId(null);
         socketRef.current?.emit('buzzer-judge', {
@@ -532,6 +548,8 @@ export default function ClassTeacher() {
     };
 
     const awardBuzzerCoins = async (response) => {
+        const socket = socketRef.current;
+        if (!isRoomReady(socket)) return;
         const amount = Number(rewardAmounts[response.socketId] ?? 200);
         if (!Number.isInteger(amount) || amount < 1 || amount > 10000) {
             setRewardErrors((current) => ({ ...current, [response.socketId]: '請輸入 1 至 10,000 的整數金幣。' }));
@@ -567,15 +585,18 @@ export default function ClassTeacher() {
             });
             const data = await result.json().catch(() => ({}));
             if (!result.ok) throw new Error(data.message || '金幣發放失敗，請重試。');
+            if (socketRef.current !== socket) return;
             const grade = { verdict: 'correct', coins: amount };
             setBuzzerGrades((current) => ({ ...current, [response.socketId]: grade }));
             setRewardStudentId(null);
-            socketRef.current?.emit('buzzer-judge', {
+            const update = {
                 roundId: buzzerState.roundId,
                 responseId: response.socketId,
                 verdict: 'correct',
                 coins: amount,
-            });
+            };
+            if (isRoomReady(socket)) socket.emit('buzzer-judge', update);
+            else pendingBuzzerGrades.current.set(idempotencyKey, update);
         } catch (error) {
             setRewardErrors((current) => ({ ...current, [response.socketId]: error.message || '金幣發放失敗，請重試。' }));
         } finally {
@@ -584,17 +605,19 @@ export default function ClassTeacher() {
     };
 
     const dismissBuzzerResults = () => {
+        if (!isRoomReady(socketRef.current)) return;
         setBuzzerResults(null);
         socketRef.current?.emit('buzzer-dismiss', { roundId: buzzerState?.roundId });
     };
 
     const handleUploadClick = () => {
-        fileInputRef.current?.click();
+        if (isRoomReady(socketRef.current)) fileInputRef.current?.click();
     };
 
     const handleFileChange = (e) => {
         const file = e.target.files?.[0];
-        if (!file) return;
+        const socket = socketRef.current;
+        if (!file || !isRoomReady(socket)) return;
 
         // Validate file type
         if (!file.type.startsWith('image/')) {
@@ -608,6 +631,10 @@ export default function ClassTeacher() {
         reader.onload = (event) => {
             const tempImg = new Image();
             tempImg.onload = () => {
+                if (socketRef.current !== socket || !isRoomReady(socket)) {
+                    setUploading(false);
+                    return;
+                }
                 // Compress image to JPG (70% quality)
                 const canvas = document.createElement('canvas');
                 canvas.width = tempImg.width;
@@ -633,9 +660,7 @@ export default function ClassTeacher() {
                 img.src = compressedBase64;
 
                 // Send to server
-                if (socketRef.current) {
-                    socketRef.current.emit('upload-image', compressedBase64);
-                }
+                socket.emit('upload-image', compressedBase64);
             };
             tempImg.src = event.target.result;
         };
@@ -672,7 +697,7 @@ export default function ClassTeacher() {
                     <button
                         className={`${styles.buzzerBtn} ${buzzerState?.active ? styles.buzzerBtnActive : ''}`}
                         onClick={() => !buzzerState?.active && setShowBuzzerSetup(true)}
-                        disabled={!!buzzerState?.active}
+                        disabled={connectionStatus !== 'connected' || !!buzzerState?.active}
                         title={buzzerState?.active ? '搶答進行中' : '設定限時搶答'}
                     >
                         {buzzerState?.active ? `⚡ 搶答中 ${buzzerSecondsLeft}s` : '⚡ 搶答'}
@@ -686,7 +711,7 @@ export default function ClassTeacher() {
                     <button
                         className={styles.uploadBtn}
                         onClick={handleUploadClick}
-                        disabled={uploading}
+                        disabled={connectionStatus !== 'connected' || uploading}
                     >
                         {uploading ? 'Uploading...' : uploadedImage ? '📄 Change Image' : '📤 Upload Image'}
                     </button>
@@ -701,11 +726,12 @@ export default function ClassTeacher() {
                     <button
                         className={locked ? styles.unlockBtn : styles.lockBtn}
                         onClick={toggleLock}
+                        disabled={connectionStatus !== 'connected'}
                     >
                         {locked ? '🔓 Unlock' : '🔒 Lock'}
                     </button>
 
-                    <button className={styles.clearBtn} onClick={clearAllBoards}>
+                    <button className={styles.clearBtn} onClick={clearAllBoards} disabled={connectionStatus !== 'connected'}>
                         Clear All
                     </button>
 

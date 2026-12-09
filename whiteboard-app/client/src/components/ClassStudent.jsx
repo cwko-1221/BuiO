@@ -2,11 +2,10 @@ import { paintStrokes, paintStrokeSegment, decodeStrokes } from '../utils/paintB
 import { createBoardDelta } from '../utils/boardDelta.mjs';
 import React, { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { io } from 'socket.io-client';
 import { Pen, Eraser, Trash2, Lock, Shapes, Triangle, Square, Circle, Diamond } from 'lucide-react';
 import styles from './ClassStudent.module.css';
 import { drawShape, shapeContainsPoint } from '../utils/drawing';
-import { watchRoomConnection } from '../utils/roomConnection';
+import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
 import ConnectionNotice from './ConnectionNotice';
 import { pngFromWire } from '../utils/pngWire';
 import { createBoardSnapshots } from '../utils/boardSnapshots.mjs';
@@ -243,7 +242,7 @@ export default function ClassStudent() {
     useEffect(() => {
         if (!joined || !roomId) return;
 
-        const socket = io(SERVER_URL);
+        const socket = createRoomSocket(SERVER_URL);
         socketRef.current = socket;
         let joinedGeneration = null;
         const snapshots = createBoardSnapshots({
@@ -255,11 +254,22 @@ export default function ClassStudent() {
                 (error, result) => ack(error ? null : result)),
         });
         snapshotsRef.current = snapshots;
-        const stopWatchingConnection = watchRoomConnection(socket, setConnectionStatus);
-        socket.on('disconnect', () => snapshots.disconnected());
+        const stopWatchingConnection = watchRoomConnection(socket, {
+            onChange: setConnectionStatus,
+            join: () => {
+                deltaRef.current.reset();
+                socket.emit('join-room', { roomId, name, isTeacher: false });
+            },
+            beforeSuspend: () => snapshots.flush(),
+        });
+        socket.on('disconnect', () => {
+            snapshots.disconnected();
+            setBuzzerPending(false);
+        });
         // The socket connects before room membership is restored. Send the
         // latest local board only after the server confirms the room join.
         socket.on('teacher-connection', state => {
+            if (typeof state.locked === 'boolean') setLocked(state.locked);
             if (typeof state.boardGeneration === 'string') {
                 if (joinedGeneration && joinedGeneration !== state.boardGeneration) clearFromTeacher(state);
                 joinedGeneration = state.boardGeneration;
@@ -269,13 +279,7 @@ export default function ClassStudent() {
         });
         const flush = () => snapshots.flush();
         const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
-        window.addEventListener('pagehide', flush);
         document.addEventListener('visibilitychange', onVisibility);
-
-        socket.on('connect', () => {
-            deltaRef.current.reset();
-            socket.emit('join-room', { roomId, name, isTeacher: false });
-        });
 
         socket.on('error', (msg) => {
             setError(msg);
@@ -491,7 +495,6 @@ export default function ClassStudent() {
 
         return () => {
             stopWatchingConnection();
-            window.removeEventListener('pagehide', flush);
             document.removeEventListener('visibilitychange', onVisibility);
             snapshots.close();
             if (snapshotsRef.current === snapshots) snapshotsRef.current = null;
@@ -499,7 +502,7 @@ export default function ClassStudent() {
             if (handleResize) {
                 window.removeEventListener('resize', handleResize);
             }
-            socket.disconnect();
+            if (socketRef.current === socket) socketRef.current = null;
         };
     }, [joined, roomId, name, drawBackground, loadAndDrawImage, restoreBoardSnapshot, buildBoardSnapshot]);
 
@@ -523,7 +526,7 @@ export default function ClassStudent() {
 
     const emitDrawEvent = useCallback((state, point) => {
         const stroke = activeStudentStrokeRef.current;
-        if (socketRef.current?.connected && joinedRef.current) {
+        if (isRoomReady(socketRef.current) && joinedRef.current) {
             socketRef.current.emit('draw', {
                 strokeId:stroke?.id,boardGeneration:deltaRef.current.generationId,
                 surfaceWidth:stroke?.surfaceWidth,surfaceHeight:stroke?.surfaceHeight,
@@ -650,7 +653,7 @@ export default function ClassStudent() {
     const emitShapeEvent = useCallback((shapeObject) => {
         if (!socketRef.current || !joinedRef.current) return;
 
-        if (socketRef.current.connected) socketRef.current.emit('draw', {
+        if (isRoomReady(socketRef.current)) socketRef.current.emit('draw', {
             boardGeneration:deltaRef.current.generationId,
             state: 'shape',
             ...shapeObject,
@@ -662,7 +665,7 @@ export default function ClassStudent() {
     const emitShapeMoveEvent = useCallback((shapeObject) => {
         if (!socketRef.current || !joinedRef.current) return;
 
-        if (socketRef.current.connected) socketRef.current.emit('draw', {
+        if (isRoomReady(socketRef.current)) socketRef.current.emit('draw', {
             boardGeneration:deltaRef.current.generationId,
             state: 'shape-move',
             ...shapeObject,
@@ -895,7 +898,7 @@ export default function ClassStudent() {
             shapeCtx.restore();
         }
         if (socketRef.current) {
-            if (socketRef.current.connected) socketRef.current.emit('student-clear');
+            if (isRoomReady(socketRef.current)) socketRef.current.emit('student-clear');
             publishBoardSnapshot();
         }
         setClearProgress(0); // Reset slider
@@ -920,7 +923,7 @@ export default function ClassStudent() {
         : 0;
 
     const pressBuzzer = () => {
-        if (!buzzerState?.active || buzzerPending || buzzerState.submitted || buzzerSecondsLeft <= 0) return;
+        if (!isRoomReady(socketRef.current) || !buzzerState?.active || buzzerPending || buzzerState.submitted || buzzerSecondsLeft <= 0) return;
         isDrawing.current = false;
         activePointerId.current = null;
         shapeStartRef.current = null;
