@@ -8,7 +8,8 @@ const out=path.resolve(process.argv.find(x=>x.startsWith('--output='))?.slice(9)
 const app=express();app.use(express.json());const identity=(req,res,next)=>{const id=/qa=([^;]+)/.exec(req.headers.cookie||'')?.[1];req.session=id?{studentId:id,studentName:id,role:id==='T1'?'teacher':'student'}:null;next();};app.use(identity);
 app.get('/api/pet/teacher/roster',(req,res)=>res.json({students:[]}));const http=createServer(app),io=new Server(http);io.engine.use(identity);
 const api=require('../whiteboard-app/server/socket')(io,app,{checkpointStore:null,repairIntervalMs:250});
-app.use('/shared',express.static(path.resolve('shared')));app.use('/whiteboard',express.static(path.resolve('whiteboard-app/client/dist')));app.use('/whiteboard',(req,res)=>res.sendFile(path.resolve('whiteboard-app/client/dist/index.html')));
+const dist=path.resolve('whiteboard-app/client/dist');
+app.use('/shared',express.static(path.resolve('shared')));app.use('/whiteboard',express.static(dist));app.use('/whiteboard',(_req,res)=>res.sendFile('index.html',{root:dist}));
 await new Promise(r=>http.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+http.address().port,sleep=ms=>new Promise(r=>setTimeout(r,ms)),results=[];
 async function until(fn,label){const end=Date.now()+10000;while(!await fn()){if(Date.now()>end)throw Error(label);await sleep(20);}}
 async function gesture(page,{x=.1,y=.4,to=.8,steps=8,tool='Pen'}={}){
@@ -22,7 +23,7 @@ try{for(const[name,engine]of[['chromium',chromium],['webkit',webkit]]){
  const tc=await browser.newContext({viewport:{width:1280,height:900}}),sc=await browser.newContext({viewport:{width:1024,height:768},hasTouch:true});await tc.addCookies([{name:'qa',value:'T1',url:base}]);await sc.addCookies([{name:'qa',value:'S1',url:base}]);
  await tc.addInitScript(()=>{window.__qaCanvases=[];const make=document.createElement.bind(document);document.createElement=(tag,...args)=>{const el=make(tag,...args);if(tag.toLowerCase()==='canvas')window.__qaCanvases.push(el);return el;};});
  const t=await tc.newPage(),s=await sc.newPage(),errors=[];for(const p of[t,s])p.on('pageerror',e=>errors.push(e.message));const room='fast-'+name;
- await t.goto(base+'/whiteboard/class-teacher?room='+room);await sleep(100);await s.goto(base+'/whiteboard/class-student?room='+room+'&name=S1');await s.locator('canvas[class*="_canvas_"]').waitFor();await until(()=>api.rooms.get(room)?.students.has('student:S1'),'membership');
+ await t.goto(base+'/whiteboard/class-teacher?room='+room);await until(()=>api.rooms.get(room)?.teacherSocket,'teacher membership');await s.goto(base+'/whiteboard/class-student?room='+room+'&name=S1');await s.locator('canvas[class*="_canvas_"]').waitFor();await until(()=>api.rooms.get(room)?.students.has('student:S1'),'membership');
  const cases=[];const check=async label=>{await sleep(120);const value=compare(await mask(s),await mask(t,true));cases.push({label,...value});};
  await gesture(s,{steps:0});await check('fast down/up without a delivered move');
  await t.getByRole('button',{name:'Clear All',exact:true}).click();await sleep(100);

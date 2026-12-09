@@ -9,8 +9,9 @@ const identify=(req,res,next)=>{const id=/qa=([^;]+)/.exec(req.headers.cookie||'
 app.use(identify);app.get('/api/pet/teacher/roster',(req,res)=>res.json({students:[]}));
 const server=createServer(app),io=new Server(server);io.engine.use(identify);
 const whiteboard=require('../whiteboard-app/server/socket')(io,app,{checkpointStore:null,repairIntervalMs:300});
-app.use('/shared',express.static(path.resolve('shared')));app.use('/whiteboard',express.static(path.resolve('whiteboard-app/client/dist')));
-app.use('/whiteboard',(req,res)=>res.sendFile(path.resolve('whiteboard-app/client/dist/index.html')));
+const dist=path.resolve('whiteboard-app/client/dist');
+app.use('/shared',express.static(path.resolve('shared')));app.use('/whiteboard',express.static(dist));
+app.use('/whiteboard',(_req,res)=>res.sendFile('index.html',{root:dist}));
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
 const out=path.resolve('tmp/whiteboard-upgrade/views-live');await fs.mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'}),results=[];
@@ -22,7 +23,7 @@ try{
   await tc.addCookies([{name:'qa',value:'T1',url:base}]);await sc.addCookies([{name:'qa',value:'S1',url:base}]);
   const t=await tc.newPage(),s=await sc.newPage(),errors=[];for(const p of[t,s])p.on('pageerror',e=>errors.push(e.message));
   await t.addInitScript(()=>{const f=CanvasRenderingContext2D.prototype.clearRect;window.__paints=0;CanvasRenderingContext2D.prototype.clearRect=function(...a){if(this.canvas.isConnected)window.__paints++;return f.apply(this,a);};});
-  const room='views-'+teacherPath;await t.goto(base+'/whiteboard/'+teacherPath+'?room='+room);await wait(100);
+  const room='views-'+teacherPath;await t.goto(base+'/whiteboard/'+teacherPath+'?room='+room);await until(()=>whiteboard.rooms.get(room)?.teacherSocket,'teacher membership');
   await s.goto(base+'/whiteboard/'+studentPath+'?room='+room+'&name=S1');const board=s.locator('canvas[class*="_canvas_"]');await board.waitFor();
   const r=await board.boundingBox();await s.mouse.move(r.x+r.width*.1,r.y+r.height*.3);await s.mouse.down();await s.mouse.move(r.x+r.width*.8,r.y+r.height*.3,{steps:20});await s.mouse.up();
   await until(()=>whiteboard.rooms.get(room)?.studentBoards.get('student:S1')?.protocol===2,'shared checkpoint pipeline');

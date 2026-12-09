@@ -4,10 +4,9 @@ import { pngFromWire } from '../utils/pngWire';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { io } from 'socket.io-client';
 import styles from './Teacher.module.css';
 import { renderShapeLayer } from '../utils/drawing';
-import { watchRoomConnection } from '../utils/roomConnection';
+import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
 import ConnectionNotice from './ConnectionNotice';
 import AudienceButton from './AudienceButton';
 import { initialRoomAudience, saveRoomAudience } from '../utils/roomAudience';
@@ -95,14 +94,25 @@ export default function Teacher() {
     useEffect(() => {
         if (!roomId) return;
 
-        socketRef.current = io(SERVER_URL);
-        const stopWatchingConnection = watchRoomConnection(socketRef.current, setConnectionStatus);
+        const socket = createRoomSocket(SERVER_URL);
+        socketRef.current = socket;
+        const stopWatchingConnection = watchRoomConnection(socket, {
+            onChange: setConnectionStatus,
+            join: () => socket.emit('join-room', { roomId, name: 'Teacher', isTeacher: true,
+                audienceRules: initialRoomAudience(roomId) }),
+        });
+        socket.on('disconnect', () => {
+            if (teacherGestureRef.current?.studentId !== 'teacher') {
+                isTeacherDrawing.current = false;
+                teacherGestureRef.current = null;
+            }
+        });
+        socket.on('teacher-connection', state => {
+            if (typeof state.locked === 'boolean') setLocked(state.locked);
+        });
         socketRef.current.on('lock-board', () => setLocked(true));
         socketRef.current.on('unlock-board', () => setLocked(false));
 
-        socketRef.current.on('connect', () => {
-            socketRef.current.emit('join-room', { roomId, name: 'Teacher', isTeacher: true, audienceRules: initialRoomAudience(roomId) });
-        });
         socketRef.current.on('room-audience', data => saveRoomAudience(roomId, data.audienceRules));
 
         socketRef.current.on('student-list', (list) => {
@@ -250,7 +260,7 @@ export default function Teacher() {
 
         return () => {
             stopWatchingConnection();
-            if (socketRef.current) socketRef.current.disconnect();
+            if (socketRef.current === socket) socketRef.current = null;
         };
     }, [roomId, getOrCreateOffscreen, markChanged]);
 
@@ -305,24 +315,23 @@ export default function Teacher() {
     const visibleStudents = students.slice(page * STUDENTS_PER_PAGE, (page + 1) * STUDENTS_PER_PAGE);
 
     const clearAllBoards = () => {
-        if (socketRef.current) {
+        if (isRoomReady(socketRef.current)) {
             socketRef.current.emit('clear-board');
         }
     };
 
     const toggleLock = () => {
-        if (socketRef.current) {
+        if (isRoomReady(socketRef.current)) {
             if (locked) {
                 socketRef.current.emit('unlock-board');
             } else {
                 socketRef.current.emit('lock-board');
             }
-            setLocked(!locked);
         }
     };
 
     const emitTeacherDraw = useCallback((studentId,state,normX,normY) => {
-        if(studentId==='teacher'||!socketRef.current)return;
+        if (studentId === 'teacher' || !isRoomReady(socketRef.current)) return;
         const offscreen=offscreenCanvasesRef.current.get(studentId),gesture=teacherGestureRef.current;
         const data={studentId,x:normX,y:normY,state,color:'#ef4444',size:gesture?.isEraser?10:3,isEraser:!!gesture?.isEraser,
             strokeId:gesture?.id,eventId:crypto.randomUUID(),origin:'teacher',surfaceWidth:800,surfaceHeight:600,boardGeneration:offscreen?.boardGeneration};
@@ -348,7 +357,7 @@ export default function Teacher() {
     };
 
     const handleZoomPointerDown = (e) => {
-        if (!zoomedStudent) return;
+        if (!zoomedStudent || (zoomedStudent !== 'teacher' && !isRoomReady(socketRef.current))) return;
         if (e.cancelable) e.preventDefault();
         
         const coords = getZoomNormCoords(e);
@@ -464,11 +473,12 @@ export default function Teacher() {
                     <button
                         className={locked ? styles.unlockBtn : styles.lockBtn}
                         onClick={toggleLock}
+                        disabled={connectionStatus !== 'connected'}
                     >
                         {locked ? '🔓 Unlock' : '🔒 Lock'}
                     </button>
 
-                    <button className={styles.clearBtn} onClick={clearAllBoards}>
+                    <button className={styles.clearBtn} onClick={clearAllBoards} disabled={connectionStatus !== 'connected'}>
                         Clear All Boards
                     </button>
 

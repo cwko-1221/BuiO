@@ -74,13 +74,13 @@ async function fixture(t, teacherReconnectGraceMs, serverOptions = {}) {
     await new Promise(resolve => io.close(resolve));
   });
 
-  async function client(role = 'student', studentId = 'S1') {
+  async function client(role = 'student', studentId = 'S1', transportRevision) {
     const socket = connectSocket(baseUrl, {
       autoConnect: false,
       forceNew: true,
       reconnection: false,
       transports: ['websocket'],
-      auth: { role, studentId },
+      auth: { role, studentId, transportRevision },
     });
     socket.received = [];
     socket.onAny((event, value) => socket.received.push({ event, value }));
@@ -305,15 +305,48 @@ test('grace expiry reports a network timeout, and a late student cannot recreate
   assert.equal((await f.api('/api/whiteboard/sessions')).sessions.length, 0);
 });
 
-test('a replaced teacher socket disconnecting does not interrupt the current teacher', async t => {
+test('a replaced teacher socket cannot change room controls or interrupt the current teacher', async t => {
   const f = await fixture(t, 100);
   const oldTeacher = await f.join('teacher', 'T1');
-  await f.join('teacher', 'T1');
+  const teacher = await f.join('teacher', 'T1');
   const student = await f.join();
+  assert.deepEqual(await teacher.timeout(1000).emitWithAck('room:probe'), { ok: true });
+  assert.equal(student.received.find(item => item.event === 'teacher-connection').value.transportProbe, true);
+  const locked = nextEvent(student, 'lock-board');
+  teacher.emit('lock-board');
+  await locked;
+  oldTeacher.emit('unlock-board');
+  oldTeacher.emit('upload-image', 'data:image/png;base64,b2xk');
+  // Realtime events on each Socket.IO connection are ordered.
+  await oldTeacher.timeout(1000).emitWithAck('room:probe');
+  const image = nextEvent(student, 'room-image');
+  teacher.emit('upload-image', 'data:image/png;base64,bmV3');
+  assert.equal(await image, 'data:image/png;base64,bmV3');
+  assert.equal(student.received.filter(item => item.event === 'room-image').length, 1);
+  assert.equal(student.received.filter(item => item.event === 'unlock-board').length, 1, 'initial room state only');
+  oldTeacher.emit('lock-board');
+  await oldTeacher.timeout(1000).emitWithAck('room:probe');
+  assert.equal(student.received.filter(item => item.event === 'lock-board').length, 1, 'current teacher only');
   oldTeacher.io.engine.close();
   await delay(150);
   assert.equal((await f.api('/api/whiteboard/sessions')).sessions[0].teacherConnected, true);
   assert.equal(student.received.some(item => item.event === 'error' || (item.event === 'teacher-connection' && !item.value.connected)), false);
+});
+
+test('negotiated room membership includes the lock before the background image', async t => {
+  const f = await fixture(t);
+  const teacher = await f.join('teacher', 'T1');
+  teacher.emit('lock-board');
+  teacher.emit('upload-image', 'data:image/png;base64,Ym9hcmQ=');
+  await teacher.timeout(1000).emitWithAck('room:probe');
+  const student = await f.client('student', 'S1', 1);
+  const joined = nextEvent(student, 'teacher-connection');
+  const image = nextEvent(student, 'room-image');
+  student.emit('join-room', { roomId: 'lesson', isTeacher: false });
+  assert.equal((await joined).locked, true);
+  assert.equal(await image, 'data:image/png;base64,Ym9hcmQ=');
+  assert.ok(student.received.findIndex(item => item.event === 'teacher-connection')
+    < student.received.findIndex(item => item.event === 'room-image'));
 });
 
 test('25 concurrent students remain in the same classroom while the teacher reconnects', async t => {
@@ -331,20 +364,35 @@ test('25 concurrent students remain in the same classroom while the teacher reco
   }
 });
 
-test('connection notices distinguish local reconnect from teacher reconnect and detach on cleanup', async () => {
-  const { watchRoomConnection } = await import('../client/src/utils/roomConnection.js');
+test('connection notices distinguish local reconnect from teacher reconnect and detach on cleanup', async t => {
+  const { watchRoomConnection, isRoomReady } = await import('../client/src/utils/roomConnection.js');
   const socket = new EventEmitter();
+  socket.io = Object.assign(new EventEmitter(), { opts: {} });
+  socket.connect = () => {};
+  socket.disconnect = () => { socket.connected = false; };
+  globalThis.window = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
   const statuses = [];
-  const stop = watchRoomConnection(socket, status => statuses.push(status));
-  socket.emit('connect');
-  socket.emit('teacher-connection', { connected: true, reconnecting: false });
-  socket.emit('teacher-connection', { connected: false, reconnecting: true });
-  socket.emit('disconnect');
-  socket.emit('connect');
-  socket.emit('teacher-connection', { connected: true, reconnecting: false });
-  assert.deepEqual(statuses, ['connecting', 'connecting', 'connected', 'teacher-reconnecting', 'reconnecting', 'connecting', 'connected']);
-  stop();
+  let joined = 0;
+  const stop = watchRoomConnection(socket, { onChange: status => statuses.push(status), join: () => joined++ });
+  try {
+    socket.connected = true;
+    socket.emit('connect');
+    assert.equal(isRoomReady(socket), false, 'transport connects before room membership');
+    socket.emit('teacher-connection', { connected: true, reconnecting: false });
+    assert.equal(isRoomReady(socket), true);
+    socket.emit('teacher-connection', { connected: false, reconnecting: true });
+    socket.emit('disconnect', 'transport close');
+    assert.equal(isRoomReady(socket), false);
+    socket.connected = true;
+    socket.emit('connect');
+    socket.emit('teacher-connection', { connected: true, reconnecting: false });
+    assert.equal(joined, 2);
+    assert.deepEqual(statuses, ['connecting', 'connected', 'teacher-reconnecting', 'reconnecting', 'connected']);
+  } finally { stop(); }
   assert.equal(socket.eventNames().length, 0);
+  assert.equal(socket.io.eventNames().length, 0);
 });
 
 test('whiteboard audience filters the portal and direct joins using the authenticated student account', async t => {

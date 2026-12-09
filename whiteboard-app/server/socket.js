@@ -108,11 +108,13 @@ module.exports = function(io, app, {
     return rooms.get(roomId);
   }
 
-  function emitTeacherConnection(roomId, target = roomId) {
+  function emitTeacherConnection(roomId, target = roomId, exclude = []) {
     const room = rooms.get(roomId);
     if (!room) return;
     const key = room.studentSocketKeys.get(target);
-    io.to(target).emit('teacher-connection', {
+    io.to(target).except(exclude).emit('teacher-connection', {
+      transportProbe: true,
+      locked: room.locked,
       ...(key ? { boardGeneration: generation(room, key) } : {}),
       connected: !!room.teacherSocket,
       reconnecting: !!room.teacherReconnectTimer,
@@ -390,6 +392,10 @@ module.exports = function(io, app, {
   io.on('connection', (socket) => {
     console.log(`[WB] User connected: ${socket.id}`);
 
+    socket.on('room:probe', ack => {
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
     socket.on('join-room', async ({ roomId, name, isTeacher, roomType, audienceRules } = {}) => {
       try {
         await ready();
@@ -428,6 +434,7 @@ module.exports = function(io, app, {
           : null;
         console.log('[WB] Participant joined', { role: isTeacher ? 'teacher' : 'student' });
         const room = getRoom(roomId);
+        const earlyRoomState = socket.handshake.auth?.transportRevision === 1;
         if (isTeacher) {
           if (!existingRoom) room.audienceRules = audience.normalizeRules(audienceRules);
           if (session.role === 'teacher') room.ownerId = String(session.studentId);
@@ -436,11 +443,12 @@ module.exports = function(io, app, {
           room.teacherDisconnectedAt = null;
           room.teacherSocket = socket.id;
           if (roomType) room.type = roomType;
+          if (earlyRoomState) emitTeacherConnection(roomId, socket.id);
           if (room.image) socket.emit('room-image', room.image);
           emitStudentList(roomId);
           emitBuzzerState(roomId);
           for (const participantKey of room.studentBoards.keys()) emitBoardSnapshotToSocket(roomId, participantKey, socket.id);
-          emitTeacherConnection(roomId);
+          emitTeacherConnection(roomId, roomId, earlyRoomState ? [socket.id] : []);
           socket.emit('room-audience', { audienceRules: room.audienceRules, audienceLabel: audience.describeRules(room.audienceRules) });
         } else {
           const participantKey = socket.data.studentId ? `student:${socket.data.studentId}` : `guest:${socket.id}`;
@@ -454,11 +462,12 @@ module.exports = function(io, app, {
           }
           participant.sockets.add(socket.id);
           room.studentSocketKeys.set(socket.id, participantKey);
+          if (earlyRoomState) emitTeacherConnection(roomId, socket.id);
           emitStudentList(roomId);
           if (room.image) socket.emit('room-image', room.image);
           emitBuzzerState(roomId);
           emitBoardSnapshot(roomId, participantKey, socket.id);
-          emitTeacherConnection(roomId, socket.id);
+          if (!earlyRoomState) emitTeacherConnection(roomId, socket.id);
         }
         save(roomId);
         if (isTeacher && !existingRoom) await checkpoints.flush();
@@ -693,34 +702,31 @@ module.exports = function(io, app, {
 
     socket.on('lock-board', () => {
       const roomId = socket.data.roomId;
-      if (roomId && socket.data.isTeacher) {
-        const room = rooms.get(roomId);
-        if (room) { room.locked = true; save(roomId); }
-        socket.to(roomId).emit('lock-board');
-      }
+      const room = rooms.get(roomId);
+      if (!socket.data.isTeacher || room?.teacherSocket !== socket.id) return;
+      room.locked = true;
+      save(roomId);
+      io.to(roomId).emit('lock-board');
     });
 
     socket.on('unlock-board', () => {
       const roomId = socket.data.roomId;
-      if (roomId && socket.data.isTeacher) {
-        const room = rooms.get(roomId);
-        if (room) { room.locked = false; save(roomId); }
-        socket.to(roomId).emit('unlock-board');
-      }
+      const room = rooms.get(roomId);
+      if (!socket.data.isTeacher || room?.teacherSocket !== socket.id) return;
+      room.locked = false;
+      save(roomId);
+      io.to(roomId).emit('unlock-board');
     });
 
     socket.on('upload-image', (imageData) => {
       const roomId = socket.data.roomId;
-      if (roomId && socket.data.isTeacher) {
-        const room = rooms.get(roomId);
-        if (room) {
-          if (typeof imageData !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(imageData) || imageData.length > 5000000) return;
-          room.image = imageData;
-          save(roomId);
-          socket.to(roomId).emit('room-image', imageData);
-          socket.emit('image-uploaded', true);
-        }
-      }
+      const room = rooms.get(roomId);
+      if (!socket.data.isTeacher || room?.teacherSocket !== socket.id) return;
+      if (typeof imageData !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(imageData) || imageData.length > 5000000) return;
+      room.image = imageData;
+      save(roomId);
+      socket.to(roomId).emit('room-image', imageData);
+      socket.emit('image-uploaded', true);
     });
 
     socket.on('disconnect', (reason) => {
