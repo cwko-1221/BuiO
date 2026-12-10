@@ -877,8 +877,9 @@ async function coastProfiles(studentIds) {
   }
   const profiles = new Map();
   for (const user of data.users) {
-    const pet = pets.get(user.studentid);
-    if (pet && (user.role || 'student') === 'student') profiles.set(user.studentid, { name: user.name, speciesId: pet.speciesId });
+    const uid = user.studentid || user.studentId;
+    const pet = pets.get(uid);
+    if (pet && (user.role || 'student') === 'student') profiles.set(uid, { name: user.name, speciesId: pet.speciesId });
   }
   return profiles;
 }

@@ -8,16 +8,16 @@ import { ground } from './island';
 type Position = [number, number, number];
 type Presence = { id: number; name: string; speciesId: string; position: Position };
 type Frame = [id: number, ...position: Position];
-type AccessError = { data?: { access?: unknown } };
+type AccessError = { data?: { access?: { locked?: boolean } } };
 type Events = {
   connect: undefined;
-  disconnect: undefined;
+  disconnect: string;
   connect_error: AccessError;
-  'coast:welcome': { peers: Presence[] };
+  'coast:welcome': { id?: number; positioned?: boolean; peers: Presence[] };
   'coast:join': Presence;
   'coast:leave': number;
   'coast:frame': Frame[];
-  'coast:unavailable': unknown;
+  'coast:unavailable': { locked?: boolean } | null | undefined;
 };
 interface Socket {
   connected: boolean;
@@ -25,6 +25,7 @@ interface Socket {
   disconnect(): void;
   on<Event extends keyof Events>(event: Event, listener: (value: Events[Event]) => void): void;
   emit(event: 'coast:position', value: Position): void;
+  emit(event: 'coast:resync'): void;
   volatile: { emit(event: 'coast:position', value: Position): void };
 }
 const browser = window as Window & { io?: (namespace: string, options: Record<string, unknown>) => Socket };
@@ -88,8 +89,13 @@ export class CoastClassmates {
   private locked = false;
   private starting = false;
   private retry?: number;
+  private retryDelay = 2000;
+  private selfId?: number;
+  private welcomed = false;
   private last?: Position;
   private sentAt = 0;
+  private reliableAt = 0;
+  private resyncAt = 0;
   private moving = false;
   private nextSend = 0;
   private nextChoice = 0;
@@ -103,13 +109,14 @@ export class CoastClassmates {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
-    this.models = new ClassmateModels(local, mobile ? 1 : 2, mobile);
+    this.models = new ClassmateModels(local, mobile ? 1 : 2, mobile, () => { this.nextChoice = 0; });
     this.shadowTemplate = contactShadow();
     scene.add(this.group);
     const { signal } = this.abort;
     document.addEventListener('visibilitychange', () => this.syncConnection(), { signal });
     window.addEventListener('pagehide', () => this.suspend(), { signal });
     window.addEventListener('pageshow', () => this.syncConnection(), { signal });
+    window.addEventListener('online', () => this.syncConnection(), { signal });
   }
 
   start() {
@@ -125,11 +132,27 @@ export class CoastClassmates {
 
   private suspend() {
     window.clearTimeout(this.retry);
+    this.retry = undefined;
     this.socket?.disconnect();
     this.last = undefined;
+    this.selfId = undefined;
+    this.welcomed = false;
     this.clearPeers();
     this.models.trim(new Set(), 1);
     this.count.hidden = true;
+  }
+
+  private scheduleReconnect() {
+    if (this.abort.signal.aborted || !this.active || this.locked || document.hidden) return;
+    if (this.retry !== undefined) return;
+    const delay = this.retryDelay;
+    this.retryDelay = Math.min(10000, Math.round(this.retryDelay * 1.6));
+    this.retry = window.setTimeout(() => {
+      this.retry = undefined;
+      if (this.abort.signal.aborted || !this.active || this.locked || document.hidden) return;
+      if (this.socket && !this.socket.connected) this.socket.connect();
+      else if (!this.socket) this.syncConnection();
+    }, delay);
   }
 
   private syncConnection() {
@@ -138,8 +161,10 @@ export class CoastClassmates {
       this.suspend();
       return;
     }
+    window.clearTimeout(this.retry);
+    this.retry = undefined;
     if (this.socket) {
-      this.socket.connect();
+      if (!this.socket.connected) this.socket.connect();
       return;
     }
     if (this.starting) return;
@@ -151,7 +176,7 @@ export class CoastClassmates {
     }).catch(() => {
       if (!this.abort.signal.aborted && this.active && !this.locked && !document.hidden) {
         this.showUnavailable();
-        this.retry = window.setTimeout(() => this.syncConnection(), 10000);
+        this.scheduleReconnect();
       }
     }).finally(() => { this.starting = false; });
   }
@@ -160,29 +185,70 @@ export class CoastClassmates {
     const socket = this.socket = browser.io!('/pet-coast', {
       withCredentials: true, transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
     });
-    socket.on('connect', () => { this.last = undefined; this.nextSend = 0; this.moving = false; });
-    socket.on('disconnect', () => { this.clearPeers(); this.showUnavailable(); });
+    socket.on('connect', () => {
+      window.clearTimeout(this.retry);
+      this.retry = undefined;
+      this.retryDelay = 2000;
+      this.last = undefined;
+      this.welcomed = false;
+      this.nextSend = 0;
+      this.moving = false;
+      this.reliableAt = 0;
+    });
+    socket.on('disconnect', () => {
+      this.welcomed = false;
+      this.clearPeers();
+      this.showUnavailable();
+      // Socket.IO never auto-reconnects after 'io server disconnect'; recover automatically unless locked/hidden.
+      this.scheduleReconnect();
+    });
     socket.on('connect_error', error => {
       this.showUnavailable();
-      if (error.data?.access) this.notifyAccess(error.data.access);
+      if (error.data?.access) {
+        this.notifyAccess(error.data.access);
+        if (error.data.access.locked) return;
+      }
+      this.scheduleReconnect();
     });
     socket.on('coast:unavailable', detail => {
       this.showUnavailable();
       if (detail) this.notifyAccess(detail);
+      if (!detail?.locked) this.scheduleReconnect();
     });
-    socket.on('coast:welcome', ({ peers }) => {
-      this.clearPeers();
-      for (const peer of peers) this.add(peer);
+    socket.on('coast:welcome', ({ id, positioned, peers }) => {
+      if (typeof id === 'number') this.selfId = id;
+      if (positioned) this.welcomed = true;
+      const incoming = new Set<number>();
+      for (const peer of peers) {
+        incoming.add(peer.id);
+        const existing = this.peers.get(peer.id);
+        if (existing) {
+          if (existing.presence.speciesId !== peer.speciesId) this.dropAvatar(peer.id);
+          existing.presence = peer;
+        } else {
+          this.add(peer);
+        }
+      }
+      for (const existingId of [...this.peers.keys()]) {
+        if (!incoming.has(existingId)) this.remove(existingId);
+      }
       this.unavailable = false;
       this.syncCount();
     });
-    socket.on('coast:join', peer => { this.add(peer); this.syncCount(); });
+    socket.on('coast:join', peer => {
+      if (peer.id === this.selfId) return;
+      if (!this.peers.has(peer.id)) this.add(peer);
+      this.unavailable = false;
+      this.syncCount();
+    });
     socket.on('coast:leave', id => { this.remove(id); this.syncCount(); });
     socket.on('coast:frame', frame => {
       const now = performance.now();
+      let unknownPeer = false;
       for (const [id, x, y, z] of frame) {
+        if (id === this.selfId) continue;
         const peer = this.peers.get(id);
-        if (!peer) continue;
+        if (!peer) { unknownPeer = true; continue; }
         const snaps = peer.snapshots;
         const prev = snaps[snaps.length - 1];
         // Ignore duplicate timestamp bursts; keep snapshots strictly increasing in time.
@@ -204,6 +270,11 @@ export class CoastClassmates {
         }
         snaps.push({ t, x, y, z });
         if (snaps.length > 8) snaps.splice(0, snaps.length - 8);
+      }
+      // Self-heal if a coast:join event was missed during transport upgrade or reconnect.
+      if (unknownPeer && now - this.resyncAt >= 2000) {
+        this.resyncAt = now;
+        socket.emit('coast:resync');
       }
     });
   }
@@ -269,8 +340,12 @@ export class CoastClassmates {
       const { x, y, z } = peer.position;
       const distance = (x - local.x) ** 2 + (z - local.z) ** 2;
       if (distance > 35 ** 2) continue;
-      const p = this.marker.set(x, y + .6, z).project(camera);
-      if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1.22 || Math.abs(p.y) > 1.22) continue;
+      // Keep classmates within 8 m always eligible (even just behind/beside camera at spawn)
+      // so their models preload and appear immediately when turning around.
+      if (distance > 8 ** 2) {
+        const p = this.marker.set(x, y + .6, z).project(camera);
+        if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1.22 || Math.abs(p.y) > 1.22) continue;
+      }
       candidates.push({ peer, distance });
     }
     // Most walkers are about 10,000 triangles. The shared golden rig is about 29,000.
@@ -278,7 +353,7 @@ export class CoastClassmates {
     const nearby: {peer: Peer; modelId: string}[] = [];
     for (const { peer } of candidates.sort((a, b) => a.distance - b.distance)) {
       const modelId = walkerModelId(peer.presence.speciesId);
-      const cost = modelId === 'golden-pup' ? 3 : 1;
+      const cost = modelId === 'golden-pup' ? 2 : 1;
       if (cost > capacity) continue;
       nearby.push({peer, modelId});
       capacity -= cost;
@@ -339,15 +414,24 @@ export class CoastClassmates {
     if (this.socket?.connected && time >= this.nextSend) {
       this.nextSend = time + SEND_INTERVAL_MS;
       const position = [local.x, local.y, local.z].map(n => Math.round(n * 100) / 100) as Position;
-      if (!this.last) {
+      if (!this.last || (!this.welcomed && time - this.sentAt >= 600)) {
         this.socket.emit('coast:position', position);
         this.last = position;
         this.sentAt = time;
+        this.reliableAt = time;
       } else {
         const changed = position.some((n, i) => n !== this.last![i]);
-        if (changed) this.socket.volatile.emit('coast:position', position);
-        else if (this.moving || time - this.sentAt >= 4000) this.socket.emit('coast:position', position);
-        if (changed || this.moving || time - this.sentAt >= 4000) this.sentAt = time;
+        const needReliable = !changed
+          ? (this.moving || time - this.sentAt >= 4000)
+          : (time - this.reliableAt >= 1500);
+        if (needReliable) {
+          this.socket.emit('coast:position', position);
+          this.sentAt = time;
+          this.reliableAt = time;
+        } else if (changed) {
+          this.socket.volatile.emit('coast:position', position);
+          this.sentAt = time;
+        }
         this.moving = changed;
         this.last = position;
       }

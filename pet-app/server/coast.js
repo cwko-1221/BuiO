@@ -7,7 +7,7 @@ const pets = require('../repositories/pet.repo');
 const MAX_CLASS_SIZE = 150;
 const FRAME_MS = 100;
 const RESYNC_MS = 2000;
-const IDLE_TIMEOUT_MS = 20000;
+const IDLE_TIMEOUT_MS = 45000;
 
 const roomFor = status => {
   const name = status?.className?.trim();
@@ -26,7 +26,7 @@ function readPosition(value) {
 module.exports = function registerCoast(io) {
   const ns = io.of('/pet-coast');
   const students = new Map(), rooms = new Map(), pendingProfiles = new Map();
-  let nextPeerId = 0, profileTimer, disposed = false, checking = false, permissionsDirty = false;
+  let nextPeerId = 0, profileTimer, disposed = false, checking = false, permissionsDirty = false, permissionFailures = 0;
 
   function scheduleProfiles() {
     if (profileTimer || disposed || !pendingProfiles.size) return;
@@ -61,6 +61,14 @@ module.exports = function registerCoast(io) {
     return { id: player.id, name: player.name, speciesId: player.speciesId, position: player.position };
   }
 
+  function welcomePayload(room, player) {
+    return {
+      id: player.id,
+      positioned: Boolean(player.position),
+      peers: [...room.players.values()].filter(peer => peer !== player && peer.position).map(appearance),
+    };
+  }
+
   function remove(player) {
     if (students.get(player.studentId) === player) students.delete(player.studentId);
     const { room, socket } = player;
@@ -87,13 +95,19 @@ module.exports = function registerCoast(io) {
             player.socket.disconnect();
           }
         }
+        permissionFailures = 0;
       } while (permissionsDirty && !disposed);
     } catch (error) {
-      for (const player of students.values()) {
-        player.socket.emit('coast:unavailable');
-        player.socket.disconnect();
-      }
+      permissionFailures += 1;
       console.warn('[pet-coast] access check failed:', error.message);
+      // Tolerate a single transient DB glitch instead of evicting the entire classroom;
+      // only disconnect if consecutive checks fail.
+      if (permissionFailures >= 2) {
+        for (const player of students.values()) {
+          player.socket.emit('coast:unavailable');
+          player.socket.disconnect();
+        }
+      }
     } finally {
       checking = false;
     }
@@ -146,19 +160,27 @@ module.exports = function registerCoast(io) {
     students.set(studentId, player);
     room.players.set(player.id, player);
     socket.join(key);
+    // Immediately send current room roster so the joining student sees classmates at once
+    // instead of waiting for their first coast:position to survive permission-check windows.
+    socket.emit('coast:welcome', welcomePayload(room, player));
     if (permissionsDirty) void checkPermissions();
     socket.on('disconnect', () => remove(player));
+    socket.on('coast:resync', () => {
+      player.seenAt = Date.now();
+      socket.emit('coast:welcome', welcomePayload(room, player));
+    });
     socket.on('coast:position', value => {
       const now = Date.now();
-      if (checking || permissionsDirty || now - player.sampledAt < 65) return;
+      // Never drop the initial position packet (or packets during a read-only permission check);
+      // otherwise the student stays invisible until the next heartbeat.
+      if (player.position && now - player.sampledAt < 65) return;
       player.sampledAt = now;
       const position = readPosition(value);
       if (!position) return;
       player.seenAt = now;
       if (!player.position) {
         player.position = position;
-        socket.emit('coast:welcome', { id: player.id, peers: [...room.players.values()]
-          .filter(peer => peer !== player && peer.position).map(appearance) });
+        socket.emit('coast:welcome', welcomePayload(room, player));
         socket.to(key).emit('coast:join', appearance(player));
       } else if (position.some((n, i) => n !== player.position[i])) {
         player.position = position;

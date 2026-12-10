@@ -17,7 +17,7 @@ export class ClassmateModels {
   private readonly retryAfter = new Map<string, number>();
   private readonly localId: string;
 
-  constructor(local: Source, private readonly concurrency: number, compact: boolean) {
+  constructor(local: Source, private readonly concurrency: number, compact: boolean, private readonly onReady?: () => void) {
     this.localId = local.id;
     this.templates.set(local.id, { ...local, owned: false, materials: new Map() });
     this.load = createModelFetch(this.controller, concurrency, { failFast: false, compact });
@@ -40,8 +40,9 @@ export class ClassmateModels {
       fitWalkerModel(asset.scene, coastWalkerHeight(id));
       this.templates.set(id, { id, scene: asset.scene, animations: asset.animations, owned: true, materials: new Map() });
       this.retryAfter.delete(id);
+      this.onReady?.();
     }).catch(() => {
-      if (!this.controller.signal.aborted) this.retryAfter.set(id, performance.now() + 12000);
+      if (!this.controller.signal.aborted) this.retryAfter.set(id, performance.now() + 4000);
     }).finally(() => this.loading.delete(id));
   }
 
