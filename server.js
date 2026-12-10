@@ -679,7 +679,7 @@ app.get(['/science-lab/material-changes','/science-lab/material-changes/','/scie
 });
 
 app.use('/science-inquiry', requireSession, assetStatic(path.join(__dirname, 'science-inquiry-app', 'public'), {
-  setHeaders: res => res.set('Cache-Control', 'private, no-store'),
+  setHeaders: (res, file) => res.set('Cache-Control', file.endsWith('.html') ? 'private, no-store' : 'private, no-cache'),
 }));
 app.get(['/science-inquiry', '/science-inquiry/'], requireSession, (_req, res) => {
   res.set('Cache-Control', 'private, no-store').sendFile('index.html', { root: path.join(__dirname, 'science-inquiry-app', 'public') });

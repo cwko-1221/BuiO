@@ -385,7 +385,7 @@ export class Coast3dView {
         for (const {model} of downloadedArt.values()) disposeGroup(model);
         downloadedArt.clear();
       }, {once:true});
-      const prefetchDistance = coarsePointer ? 48 : 68;
+      const prefetchDistance = coarsePointer ? 34 : 46;
       this.loadNearbyArt = (time,x,z) => {
         if (time < nextArtScan || this.locked || document.hidden || (!deferredArt.size && !downloadedArt.size)) return;
         nextArtScan = time + 750;

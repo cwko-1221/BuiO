@@ -29,21 +29,37 @@ export async function compactModel(source) {
   // Geometry, animation and references retain their original bytes and indices.
   const contents = views.map(view => binary.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength));
   let changed = false;
-  const images = new Map((document.images ?? []).filter(image => Number.isInteger(image.bufferView)).map(image => [image.bufferView, image.mimeType]));
-  for (const [index, format] of images) {
+  const images = (document.images ?? []).filter(image => Number.isInteger(image.bufferView));
+  for (const imageRef of images) {
+    const index = imageRef.bufferView;
+    const format = imageRef.mimeType;
     if (!['image/webp', 'image/jpeg', 'image/png'].includes(format)) continue;
     const input = contents[index];
     if (!input) continue;
     const image = sharp(input);
-    const { width, height } = await image.metadata();
-    if (Math.max(width ?? 0, height ?? 0) <= 384) continue;
+    const { width, height, hasAlpha } = await image.metadata();
+    const isPng = format === 'image/png';
+    if (!isPng && Math.max(width ?? 0, height ?? 0) <= 384) continue;
     const resized = image.resize({ width: 384, height: 384, fit: 'inside', withoutEnlargement: true });
-    if (format === 'image/webp') resized.webp({ quality: 82 });
-    else if (format === 'image/jpeg') resized.jpeg({ quality: 83, mozjpeg: true });
-    else resized.png();
+    let nextMime = format;
+    if (format === 'image/webp') {
+      resized.webp({ quality: 78 });
+    } else if (format === 'image/jpeg') {
+      resized.jpeg({ quality: 78, mozjpeg: true });
+    } else {
+      const stats = hasAlpha ? await sharp(input).stats() : null;
+      const transparent = Boolean(hasAlpha && stats?.channels[3] && stats.channels[3].min < 250);
+      if (transparent) {
+        resized.png({ compressionLevel: 9, palette: true });
+      } else {
+        resized.jpeg({ quality: 78, mozjpeg: true });
+        nextMime = 'image/jpeg';
+      }
+    }
     const output = await resized.toBuffer();
     if (output.length >= input.length) continue;
     contents[index] = output;
+    imageRef.mimeType = nextMime;
     changed = true;
   }
   if (!changed) return;

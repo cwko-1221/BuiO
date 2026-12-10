@@ -133,7 +133,7 @@ export class PvPClient extends EventTarget {
       await loadClient();
       if (this.closed || !this.needsSocket()) return;
       const socket: Socket = (window as any).io('/pet-brawl', {
-        autoConnect: false, withCredentials: true,
+        forceNew: true, autoConnect: false, withCredentials: true,
         auth: { duelFrameVersion: 1 },
         // Socket.IO cannot switch transports when WebSocket opens without an Engine.IO handshake.
         transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,

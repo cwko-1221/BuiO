@@ -23,6 +23,7 @@ interface Socket {
   connected: boolean;
   connect(): void;
   disconnect(): void;
+  removeAllListeners?(): void;
   on<Event extends keyof Events>(event: Event, listener: (value: Events[Event]) => void): void;
   emit(event: 'coast:position', value: Position): void;
   emit(event: 'coast:resync'): void;
@@ -109,7 +110,9 @@ export class CoastClassmates {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
-    this.models = new ClassmateModels(local, mobile ? 1 : 2, mobile, () => { this.nextChoice = 0; });
+    // Remote classmates render with single-pass diffuse materials (no normal/roughness maps),
+    // so always fetch compact-v1 GLBs on both desktop and mobile to cut classroom bandwidth ~40%.
+    this.models = new ClassmateModels(local, mobile ? 1 : 2, true, () => { this.nextChoice = 0; });
     this.shadowTemplate = contactShadow();
     scene.add(this.group);
     const { signal } = this.abort;
@@ -182,7 +185,10 @@ export class CoastClassmates {
   }
 
   private connect() {
+    // Isolate from the shared Manager cache (which /pet-brawl initializes with autoConnect: false)
+    // and attach all listeners before explicitly opening the connection.
     const socket = this.socket = browser.io!('/pet-coast', {
+      forceNew: true, autoConnect: false,
       withCredentials: true, transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
     });
     socket.on('connect', () => {
@@ -277,6 +283,7 @@ export class CoastClassmates {
         socket.emit('coast:resync');
       }
     });
+    socket.connect();
   }
 
   private notifyAccess(detail: unknown) {
@@ -573,7 +580,9 @@ export class CoastClassmates {
 
   destroy() {
     this.abort.abort();
+    this.socket?.removeAllListeners?.();
     this.suspend();
+    this.socket = undefined;
     this.group.removeFromParent();
     this.shadowTemplate.geometry.dispose();
     const mat = this.shadowTemplate.material as T.MeshBasicMaterial;

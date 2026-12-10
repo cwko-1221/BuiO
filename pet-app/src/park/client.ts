@@ -3,7 +3,8 @@ import type { GameInput } from '../../lib/park-games.mjs';
 interface Socket {
   connected: boolean; on(event: string, listener: (payload: any) => void): void;
   volatile: { emit(event: string, body: unknown): void };
-  emit(event: string, body: unknown, callback?: (result: any) => void): void; disconnect(): void;
+  emit(event: string, body: unknown, callback?: (result: any) => void): void;
+  connect(): void; disconnect(): void; removeAllListeners?(): void;
 }
 let loading: Promise<void> | undefined;
 async function loadSocket() {
@@ -31,7 +32,7 @@ export class ParkClient extends EventTarget {
   private event(type: string, detail?: unknown) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   async start() {
     await loadSocket(); if (this.closed) return;
-    this.socket = (window as any).io('/pet-park', { withCredentials: true, transports: ['websocket', 'polling'] });
+    this.socket = (window as any).io('/pet-park', { forceNew: true, autoConnect: false, withCredentials: true, transports: ['websocket', 'polling'] });
     this.socket!.on('connect', () => { this.connected = true; this.ready = false; this.event('connection'); void this.join(); });
     this.socket!.on('disconnect', () => { this.connected = false; this.ready = false; this.frames.clear(); this.event('connection'); });
     this.socket!.on('connect_error', error => {
@@ -48,6 +49,7 @@ export class ParkClient extends EventTarget {
     this.socket!.on('park:game:cancelled', detail => this.event('game:cancelled', detail));
     this.socket!.on('park:notice', ({ message }) => this.event('error', message));
     this.socket!.on('park:access', detail => window.dispatchEvent(new CustomEvent('pet:access', { detail })));
+    this.socket!.connect();
     const signal = this.abort.signal;
     document.addEventListener('visibilitychange', () => {
       this.input(0); if (this.ready) void this.presence().catch(() => {});
@@ -100,6 +102,6 @@ export class ParkClient extends EventTarget {
   }
   destroy() {
     if (this.closed) return; this.input(0); this.closed = true; this.ready = false;
-    clearInterval(this.heartbeat); this.abort.abort(); this.socket?.disconnect();
+    clearInterval(this.heartbeat); this.abort.abort(); this.socket?.removeAllListeners?.(); this.socket?.disconnect();
   }
 }

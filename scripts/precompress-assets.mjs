@@ -25,7 +25,7 @@ async function compress(file) {
   if (!petModel && !/\.(js|css|json|svg|wasm)$/.test(file)) return;
   const input = await fs.readFile(file);
   if (input.length < 1024) return;
-  let br = brotliCompressSync(input, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } });
+  let br = brotliCompressSync(input, { params: { [constants.BROTLI_PARAM_QUALITY]: 7 } });
   const sourceMtime = (await fs.stat(file)).mtimeMs;
   const previous = await fs.stat(file + '.br').catch(() => null);
   if (previous && previous.size < br.length && previous.mtimeMs >= sourceMtime) br = await fs.readFile(file + '.br');
