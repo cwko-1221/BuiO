@@ -236,6 +236,8 @@ const PET_LIBRARY = [
   ['demon-warrior','rare','fire',['魔焰戰士','熾角魔將','煉獄戰尊','炎獄魔皇'],['Demon Warrior','Emberhorn Fighter','Inferno Warlord','Abyssal Flame Lord'],'煉獄烈斬','Inferno Slash','#c9503b','warrior'],
   ['fantasy-dragon','rare','light',['霜銀幻龍','銀角天龍','星羽古龍','聖光幻龍皇'],['Silver Fantasy Dragon','Antler Sky Dragon','Starplume Wyrm','Radiant Sovereign Dragon'],'星銀龍息','Starlight Breath','#b8c7e8','dragon'],
   ['ice-dragon','rare','ice',['寒冰飛龍','霜翼冰龍','極寒巨龍','永凍冰龍皇'],['Frostwing Ice Dragon','Glacier Wyvern','Permafrost Drake','Eternal Frost Dragon'],'極寒冰息','Glacier Breath','#5ec4f2','dragon'],
+  ['executive-suit','rare','light',['職場精英','商務顧問','首席專員','傳奇總監'],['Executive Suit','Business Advisor','Chief Specialist','Executive Director'],'優雅氣場','Executive Poise','#3f4a5c','executive'],
+  ['circus-clown','rare','comedy',['馬戲小丑','歡樂小丑','奇幻丑角','星光大丑角'],['Circus Clown','Jolly Jester','Wonder Pierrot','Starlight Ringmaster'],'奇幻把戲','Circus Trick','#c94a3d','clown'],
   ['bamboo-panda','rare','nature',['竹糰熊貓','青竹武者','翠甲熊貓','千竹守護者'],['Bamboo Cub','Green Bamboo Adept','Jade-armour Panda','Guardian of a Thousand Bamboos'],'竹葉旋風','Bamboo Spin','#6aae65','panda'],
   ['nightwing-bat','rare','shadow',['夜翼小蝠','暮影蝠','月蝕蝠','永夜翼王'],['Nightwing Pup','Twilight Bat','Eclipse Bat','Evernight Wing King'],'夜影吸收','Night Siphon','#8067ad','bat'],
   ['crystal-deer','rare','ice-light',['晶芽小鹿','稜光鹿','冰晶角鹿','曙光晶鹿'],['Crystal Fawn','Prism Deer','Ice-crystal Stag','Dawn Crystal Hart'],'晶光治療','Crystal Heal','#a5d9df','deer'],
@@ -288,7 +290,7 @@ const PET_LIBRARY = [
 const RELEASED_PET_IDS = new Set([
   'starpatch-cat', 'cloud-ear-dog', 'pudding-pig', 'crescent-rabbit', 'spark-hamster',
   'mossback-turtle', 'leaftail-fox', 'thunderhorn-goat', 'bubble-otter', 'snowfeather-penguin', 'coral-seal',
-  'sunny-golden-retriever', 'rosy-pig', 'butterfly-fairy', 'demon-warrior', 'fantasy-dragon', 'ice-dragon',
+  'sunny-golden-retriever', 'rosy-pig', 'butterfly-fairy', 'demon-warrior', 'fantasy-dragon', 'ice-dragon', 'executive-suit', 'circus-clown',
   'golden-retriever-dog', 'nezuko-kamado', 'dragon-ball-goku', 'crayon-shin-chan',
   'doraemon', 'hello-kitty', 'argentina-number-10', 'portugal-number-7', 'pikachu',
   'dragon-ball-frieza', 'one-piece-luffy', 'spy-family-anya', 'one-punch-saitama', 'naruto-uzumaki',
