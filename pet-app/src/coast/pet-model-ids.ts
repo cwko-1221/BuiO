@@ -14,6 +14,12 @@ const COAST_HEIGHTS: Record<string, number> = {
   'ice-dragon': 2.00,
 };
 
+const FLYING_PETS = new Set<string>([
+  'butterfly-fairy',
+  'fantasy-dragon',
+  'ice-dragon',
+]);
+
 export function hasWalker(petId: string) {
   return Object.hasOwn(pets, petId);
 }
@@ -25,4 +31,9 @@ export function walkerModelId(petId: string) {
 export function coastWalkerHeight(petId: string) {
   const id = hasWalker(petId) ? pets[petId] : petId;
   return COAST_HEIGHTS[id] ?? 1;
+}
+
+export function canFlyPet(petId: string) {
+  const id = hasWalker(petId) ? pets[petId] : petId;
+  return FLYING_PETS.has(id) || FLYING_PETS.has(petId);
 }

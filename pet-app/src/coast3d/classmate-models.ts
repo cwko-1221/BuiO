@@ -72,25 +72,37 @@ export class ClassmateModels {
     };
     const idle = action('Idle'), walk = action('CoastWalk') ?? action('Walk'), run = action('Run'), jump = action('JumpAir');
     let current: T.AnimationAction | undefined;
+    const baseY = model.position.y;
+    let wingL: T.Object3D | undefined, wingR: T.Object3D | undefined;
+    model.traverse(node => {
+      if (node.name === 'Wing.L') wingL = node;
+      else if (node.name === 'Wing.R') wingR = node;
+    });
+    let flyPhase = Math.random() * Math.PI * 2;
+    let flyHover = 0;
+    let flyPitch = 0;
     model.name = 'classmate-' + template.id;
     mixer.time = Math.random();
     return {
       model,
-      update(dt: number, gait: 'idle' | 'walk' | 'run' | 'jump', speed = 0) {
-        const next = (gait === 'jump' ? jump : gait === 'run' ? run || walk : gait === 'walk' ? walk : idle) || idle;
+      update(dt: number, gait: 'idle' | 'walk' | 'run' | 'jump' | 'fly', speed = 0) {
+        const isFly = gait === 'fly';
+        const next = ((isFly || gait === 'jump') ? jump : gait === 'run' ? run || walk : gait === 'walk' ? walk : idle) || idle;
         if (next && next !== current) {
           if (next.getEffectiveWeight() < 0.08) next.reset();
           next.enabled = true;
           next.setEffectiveWeight(1);
           next.play();
           if (current) {
-            const fade = gait === 'jump' ? 0.1 : 0.16;
+            const fade = (isFly || gait === 'jump') ? 0.12 : 0.16;
             next.crossFadeFrom(current, fade, false);
           }
           current = next;
         }
         if (current) {
-          if (gait === 'walk' && speed > 0.05) {
+          if (isFly) {
+            current.timeScale = speed > 1.2 ? 1.18 : 0.92;
+          } else if (gait === 'walk' && speed > 0.05) {
             current.timeScale = Math.max(0.65, Math.min(1.55, speed / 1.85));
           } else if (gait === 'run' && speed > 0.05) {
             current.timeScale = Math.max(0.85, Math.min(1.5, speed / 3.4));
@@ -98,7 +110,23 @@ export class ClassmateModels {
             current.timeScale = 1;
           }
         }
+        const blend = 1 - Math.exp(-dt * 10);
+        if (isFly) {
+          flyPhase += dt * (speed > 1.2 ? 7.2 : 4.6);
+          flyHover += (Math.sin(flyPhase) * 0.06 - flyHover) * blend;
+          flyPitch += (Math.min(1, speed / 3.8) * 0.16 - flyPitch) * blend;
+        } else {
+          flyHover += (0 - flyHover) * blend;
+          flyPitch += (0 - flyPitch) * blend;
+        }
+        model.position.y = baseY + (Math.abs(flyHover) < 0.001 ? 0 : flyHover);
+        model.rotation.x = Math.abs(flyPitch) < 0.001 ? 0 : flyPitch;
         mixer.update(dt);
+        if (isFly && wingL && wingR) {
+          const flapSweep = Math.sin(flyPhase * 1.2) * 0.28;
+          wingL.rotation.y -= flapSweep;
+          wingR.rotation.y += flapSweep;
+        }
       },
       release() {
         mixer.stopAllAction();

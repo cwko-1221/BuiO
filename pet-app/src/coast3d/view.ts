@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Locale, PetDefinition } from '../types';
-import { coastWalkerHeight, loadWalker } from '../coast/pet-model';
+import { canFlyPet, coastWalkerHeight, loadWalker } from '../coast/pet-model';
 import { contactShadow, disposeGroup } from '../coast/scenery';
 import { lockGameBrowserInteractions } from '../game/GameBrowserInteractions';
 import { createPetWebGLRenderer, PetWebGLUnavailableError } from '../game/pet-webgl';
@@ -104,6 +104,10 @@ export class Coast3dView {
   private perfLastRaf=0;
   private runToggle=false;
   private sprintKey=false;
+  private spaceHeld=false;
+  private jumpButtonHeld=false;
+  private readonly canFly:boolean;
+  private wasFlying=false;
   private wasGrounded=true;
   private landSquash=0;
   private lastPointerJumpAt=-Infinity;
@@ -138,8 +142,10 @@ export class Coast3dView {
     },
   ) {
     const t=(zh:string,en:string)=>this.t(zh,en);
+    this.canFly=canFlyPet(options.definition.id);
     this.releaseBrowserLock=lockGameBrowserInteractions('coast-input-locked');
     root.className='moonbay moonbay-3d';
+    if(this.canFly)root.dataset.canFly='true';
     root.innerHTML=`
       <div class="moonbay-world"></div>
       <div class="coast3d-classmate-labels" aria-hidden="true"></div>
@@ -184,9 +190,9 @@ export class Coast3dView {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6L9 22l10.5-12h-6L13 2z"/></svg>
           <span>${t('跑步','Run')}</span>
         </button>
-        <button type="button" class="coast3d-btn-jump" data-coast="jump" aria-label="${t('跳躍','Jump')}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-6.5 6.5 1.8 1.8L10.7 8.9V20h2.6V8.9l3.4 3.4 1.8-1.8L12 4z"/></svg>
-          <span>${t('跳躍','Jump')}</span>
+        <button type="button" class="coast3d-btn-jump" data-coast="jump" ${this.canFly?'data-can-fly="true"':''} aria-label="${this.canFly?t('跳躍／拍翼飛翔','Jump / Flap to fly'):t('跳躍','Jump')}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">${this.canFly?'<path d="M12 4.5c-2.6 0-5.4 1.7-7.8 4.9-.5.6-.1 1.6.7 1.6h3.2c-1 1.4-2.1 2.7-3.4 3.7-.6.5-.3 1.5.5 1.5h4.2L12 20l2.6-3.8h4.2c.8 0 1.1-1 .5-1.5-1.3-1-2.4-2.3-3.4-3.7h3.2c.8 0 1.2-1 .7-1.6C17.4 6.2 14.6 4.5 12 4.5z"/>':'<path d="M12 4l-6.5 6.5 1.8 1.8L10.7 8.9V20h2.6V8.9l3.4 3.4 1.8-1.8L12 4z"/>'}</svg>
+          <span>${this.canFly?t('飛翔','Fly'):t('跳躍','Jump')}</span>
         </button>
       </div>
       <section class="coast3d-dialogue" role="dialog" aria-modal="false" aria-live="polite" hidden>
@@ -203,7 +209,7 @@ export class Coast3dView {
           <button type="button" class="coast3d-qbtn primary" data-coast="dialogue-deliver-postman">✉️ ${t('遞交神秘明信片','Deliver mystery postcard')}</button>
         </div>
       </section>
-      <p class="moonbay-hint"><span class="coast3d-hint-desktop">${t('方向鍵移動 · Shift 跑步 · 空白鍵跳躍 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift run · Space jump · F talk · Drag to look')}</span><span class="coast3d-hint-touch">${t('按住左邊滑動移動 · 右邊滑動控制視角 · 右下互動跑步跳躍','Hold left side to move · Drag right to look · Talk, Run & Jump on bottom right')}</span></p>
+      <p class="moonbay-hint"><span class="coast3d-hint-desktop">${this.canFly?t('方向鍵移動 · Shift 加速 · 空白鍵起飛／長按或連按拍翼滑翔 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift boost · Hold/tap Space to flap & glide · F talk · Drag to look'):t('方向鍵移動 · Shift 跑步 · 空白鍵跳躍 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift run · Space jump · F talk · Drag to look')}</span><span class="coast3d-hint-touch">${this.canFly?t('左邊滑動移動 · 右邊轉視角 · 長按或連按「飛翔」拍翼滑翔','Hold left to move · Drag right to look · Hold or tap Fly to flap & glide'):t('按住左邊滑動移動 · 右邊滑動控制視角 · 右下互動跑步跳躍','Hold left side to move · Drag right to look · Talk, Run & Jump on bottom right')}</span></p>
       <div class="moonbay-status" role="status">
         <div class="coast3d-status-head">
           <span class="coast3d-status-text">${t('正在載入海岸小鎮…','Loading Moonbay Coast…')}</span>
@@ -375,7 +381,7 @@ export class Coast3dView {
       const pace=walker.value.coastPace;
       const walkSpeed=pace ? Math.min(WALK_SPEED,walker.value.strideSpeed*pace.walkRate) : WALK_SPEED;
       const runSpeed=pace?.run ? Math.min(RUN_SPEED,pace.run.strideSpeed*pace.run.rate) : RUN_SPEED;
-      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed});
+      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly});
       const island = this.island, walk = this.walk;
       const loadBackground = createModelFetch(this.residentAbort,1,{failFast:false,compact:coarsePointer});
       let loadingArt = false, nextArtScan = 0;
@@ -666,11 +672,21 @@ export class Coast3dView {
     if(value)this.clearInput();
     if(value)this.cancelRoute();
   }
-  private clearInput(){this.held.clear();this.sprintKey=false;this.syncRunButton();this.analog=STILL;this.releasePointers?.();}
+  private clearInput(){this.held.clear();this.sprintKey=false;this.spaceHeld=false;this.jumpButtonHeld=false;this.syncRunButton();this.analog=STILL;this.releasePointers?.();}
   private isRunning(){return this.runToggle||this.sprintKey;}
+  private isFlyHeld(){return this.canFly&&(this.spaceHeld||this.jumpButtonHeld);}
   private syncRunButton(){
     const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="run"]');
     if(btn)btn.setAttribute('aria-pressed',String(this.isRunning()));
+  }
+  private syncFlyButton(flying:boolean){
+    if(!this.canFly||this.wasFlying===flying)return;
+    this.wasFlying=flying;
+    const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="jump"]');
+    if(!btn)return;
+    btn.dataset.flying=flying?'true':'false';
+    const label=btn.querySelector('span');
+    if(label)label.textContent=flying?this.t('拍翼','Flap'):this.t('飛翔','Fly');
   }
   private triggerJump(){
     if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk)return;
@@ -799,6 +815,7 @@ export class Coast3dView {
         const active=document.activeElement;
         if(active instanceof HTMLElement && active.matches('input,textarea,select,[data-coast="home"],[data-coast="map"],[data-coast-place]'))return;
         e.preventDefault();
+        this.spaceHeld=true;
         if(!e.repeat)this.triggerJump();
       } else if(!this.overview && !this.dialogueNpc && moves[e.code]) {
         e.preventDefault();
@@ -809,6 +826,7 @@ export class Coast3dView {
     },{signal});
     window.addEventListener('keyup',e=>{
       if(e.code==='ShiftLeft'||e.code==='ShiftRight'){this.sprintKey=false;this.syncRunButton();}
+      if(e.code==='Space')this.spaceHeld=false;
       this.held.delete(e.code);
     },{signal});
     const stop=()=>{this.clearInput();this.last=0;this.slowFrames=0;};
@@ -835,11 +853,18 @@ export class Coast3dView {
       }
     },{signal});
     const jumpButton=this.root.querySelector<HTMLButtonElement>('[data-coast="jump"]')!;
+    let jumpPointer=-1;
     jumpButton.addEventListener('pointerdown',e=>{
       if(this.locked||this.overview||(e.pointerType==='mouse'&&e.button!==0))return;
       e.preventDefault();
+      jumpPointer=e.pointerId;
+      this.jumpButtonHeld=true;
+      if(jumpButton.setPointerCapture){try{jumpButton.setPointerCapture(e.pointerId);}catch{}}
       this.lastPointerJumpAt=performance.now();
       this.triggerJump();
+    },{signal});
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])jumpButton.addEventListener(name,e=>{
+      if((e as PointerEvent).pointerId===jumpPointer){jumpPointer=-1;this.jumpButtonHeld=false;}
     },{signal});
     this.root.addEventListener('click',e=>{
       if(this.locked)return;
@@ -1117,8 +1142,9 @@ export class Coast3dView {
           this.root.querySelector('.coast3d-dialogue-text')!.textContent=this.dialogueFullText.slice(0,this.dialogueShownChars);
         }
       }
-      travel.step(dt,manual?this.camera.groundDirection(input):course,{run:wantRun});
-      const p=travel.sample(),{speed,heading,running,grounded,verticalSpeed}=travel.motion();
+      travel.step(dt,manual?this.camera.groundDirection(input):course,{run:wantRun,flyHold:canMove&&this.isFlyHeld()});
+      const p=travel.sample(),{speed,heading,running,grounded,verticalSpeed,flying,flapping}=travel.motion();
+      this.syncFlyButton(flying);
       const rawMoved=speed>.06;
       if(rawMoved)this.moveHold=.10;else this.moveHold=Math.max(0,this.moveHold-dt);
       const moved=rawMoved||(canMove&&(manual||!!this.target)&&this.moveHold>0);
@@ -1132,7 +1158,7 @@ export class Coast3dView {
         }
       }
       const support=travel.support(p);
-      const rawGround=grounded?support.y:travel.groundUnder(p);
+      const rawGround=grounded?support.y:travel.groundUnder(p,this.canFly?24:4.5);
       const groundFloor=this.island!.gazeboTread(p.x,visibleFoot(p.x,rawGround,p.z),p.z);
       const stepped=onStairTread(p.x,rawGround,p.z)||Math.abs(groundFloor-rawGround)>.001;
       const targetNormal=grounded?(stepped?this.up:support.normal):this.up;
@@ -1144,16 +1170,19 @@ export class Coast3dView {
       this.footY=this.footY===undefined||this.prefersReduced||Math.abs(targetY-this.footY)>1.2
         ? targetY
         : this.footY+(targetY-this.footY)*(1-Math.exp(-dt*(grounded?18:42)));
-      const airHeight=Math.max(0,(this.footY-.006)-groundY);
+      const shadowGroundY=Math.max(groundY,.02);
+      const airHeight=Math.max(0,(this.footY-.006)-shadowGroundY);
       this.floorNormal.set(targetNormal.x,targetNormal.y,targetNormal.z);
       if(this.prefersReduced)this.visualNormal.copy(this.floorNormal);
       else this.visualNormal.lerp(this.floorNormal,1-Math.exp(-dt*(grounded?9:14))).normalize();
       this.walker!.pivot.position.set(p.x,this.footY,p.z);
-      this.petShadow!.position.set(p.x,groundY+.012,p.z).addScaledVector(this.visualNormal,.006);
+      this.petShadow!.position.set(p.x,shadowGroundY+.012,p.z).addScaledVector(this.visualNormal,.006);
       this.petShadow!.quaternion.setFromUnitVectors(this.up,this.visualNormal);
-      this.petShadow!.scale.setScalar(.24*Math.max(.38,1-airHeight*.48));
-      (this.petShadow!.material as T.MeshBasicMaterial).opacity=Math.max(.22,1-airHeight*.65);
-      const gait=!grounded?'jump':moved?(running?'run':'walk'):'idle';
+      const shadowShrink=flying?Math.max(.34,1-airHeight*.055):Math.max(.38,1-airHeight*.48);
+      const shadowAlpha=flying?Math.max(.16,.85-airHeight*.055):Math.max(.22,1-airHeight*.65);
+      this.petShadow!.scale.setScalar(.24*shadowShrink);
+      (this.petShadow!.material as T.MeshBasicMaterial).opacity=shadowAlpha;
+      const gait=flying?'fly':!grounded?'jump':moved?(running?'run':'walk'):'idle';
       const walker=this.walker!;
       const pace=walker.coastPace;
       const walkRate=gait==='walk'&&pace
@@ -1161,7 +1190,7 @@ export class Coast3dView {
         : Math.max(.45,Math.min(2.0,this.visualSpeed/walker.strideSpeed));
       const runRate=gait==='run'&&pace?.run ? Math.min(pace.run.rate,speed/pace.run.strideSpeed) : undefined;
       walker.update(dt,moved,heading,walkRate,this.visualNormal,
-        {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash});
+        {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash,flapping,horizontalSpeed:speed});
       this.camera.follow(dt,{x:p.x,y:this.footY-.006,z:p.z},travel.visibility,this.prefersReduced,this.island!.moonBounds);
       const tPhys=perf?performance.now():0;
       const region=district(here);
@@ -1173,7 +1202,7 @@ export class Coast3dView {
         this.setData('groundY',groundY.toFixed(2));
         this.setData('yaw',this.camera.yaw.toFixed(4));
         this.setData('pitch',this.camera.pitch.toFixed(4));
-        this.setData('gait',!grounded?'Jump':moved?(running?'Run':'Walk'):'Idle');
+        this.setData('gait',flying?'Fly':!grounded?'Jump':moved?(running?'Run':'Walk'):'Idle');
         this.setData('walkRate',(runRate??walkRate).toFixed(2));
         const feet=(1-this.framing.set(p.x,p.y,p.z).project(this.camera.camera).y)/2;
         const top=(1-this.framing.set(p.x,p.y+1,p.z).project(this.camera.camera).y)/2;

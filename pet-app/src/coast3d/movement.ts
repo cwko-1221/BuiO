@@ -7,11 +7,21 @@ const CENTER=.51;
 const STEP=1/60;
 const GRAVITY=16.5;
 const JUMP_VELOCITY=5.6;
+const GLIDE_GRAVITY=3.2;
+const GLIDE_MAX_FALL=-1.75;
+const GLIDE_IDLE_FALL=-2.1;
+const FLAP_IMPULSE=4.4;
+const FLAP_MAX_RISE=5.4;
+const FLY_HOLD_CLIMB=3.85;
+const FLY_HOLD_ACCEL=14.5;
+const FLY_MAX_ABOVE_GROUND=16;
+const FLY_MAX_WORLD_Y=28;
+const FLY_SEA_BREEZE_Y=0.95;
 const SNAP_TO_GROUND=.24;
 export const WALK_SPEED=1.9;
 export const RUN_SPEED=3.55;
 type FootPosition={x:number;y:number;z:number};
-export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number}={}) {
+export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number;canFly?:boolean}={}) {
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   const supports=new Set<number>();
   const noCamera=new Set<number>();
@@ -52,6 +62,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const start=options.start??SPAWN, radius=Math.max(.29,Math.min(.44,options.radius??.29));
   const walkSpeed=options.walkSpeed??WALK_SPEED;
   const runSpeed=options.runSpeed??RUN_SPEED;
+  const canFly=!!options.canFly;
   const startY=ground(...start), body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
     .setTranslation(start[0],startY+CENTER+.05,start[1]));
   const avatar=world.createCollider(RAPIER.ColliderDesc.capsule(CENTER-radius,radius),body);
@@ -62,6 +73,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   controller.enableSnapToGround(SNAP_TO_GROUND);
   world.step();
   let backlog=0,fall=0,stride=0,speed=0,heading=0,running=false,grounded=true,airTime=0,coyote=0,jumpQueue=0;
+  let flying=false,flapTimer=0;
   let snapEnabled=true;
   const position=()=>{const p=body.translation();return {x:p.x,y:p.y-CENTER,z:p.z};};
   let previous=position();
@@ -69,7 +81,10 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const supportRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
   const footPatch:readonly [number,number,number][]=[[0,0,2],[.14,0,1],[-.14,0,1],[0,.14,1],[0,-.14,1]];
   const isFloor=(collider:RAPIER.Collider)=>supports.has(collider.handle);
-  const canStep=(px:number,pz:number)=>px>=.5&&pz>=.5&&px<=WIDTH-.5&&pz<=DEPTH-.5&&ground(px,pz)>=GATE;
+  const canStep=(px:number,pz:number)=>{
+    if(flying) return px>=6&&pz>=6&&px<=WIDTH-6&&pz<=DEPTH-6;
+    return px>=.5&&pz>=.5&&px<=WIDTH-.5&&pz<=DEPTH-.5&&ground(px,pz)>=GATE;
+  };
   const setSnap=(on:boolean)=>{
     if(on===snapEnabled)return;
     snapEnabled=on;
@@ -79,10 +94,28 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const launch=()=>{
     fall=JUMP_VELOCITY;
     grounded=false;
+    flying=false;
+    flapTimer=0;
     airTime=0;
     coyote=0;
     jumpQueue=0;
     setSnap(false);
+  };
+  const flap=()=>{
+    const footY=body.translation().y-CENTER;
+    const ceiling=Math.min(FLY_MAX_WORLD_Y,Math.max(ground(body.translation().x,body.translation().z),0)+FLY_MAX_ABOVE_GROUND);
+    flying=true;
+    grounded=false;
+    flapTimer=.26;
+    coyote=0;
+    jumpQueue=0;
+    setSnap(false);
+    if(footY<ceiling-.15){
+      const boost=Math.min(1,Math.max(.15,(ceiling-footY)/3.5));
+      fall=Math.min(FLAP_MAX_RISE,Math.max(fall+3.1*boost,FLAP_IMPULSE*boost));
+    } else {
+      fall=Math.max(fall,0);
+    }
   };
   return {
     position,
@@ -91,9 +124,10 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       return {x:previous.x+(current.x-previous.x)*blend,y:previous.y+(current.y-previous.y)*blend,
         z:previous.z+(current.z-previous.z)*blend};
     },
-    motion(){return {speed,heading,running,grounded,verticalSpeed:fall};},
+    motion(){return {speed,heading,running,grounded,verticalSpeed:fall,flying,flapping:flapTimer>0};},
     jump(){
       if(grounded||coyote>0){launch();return true;}
+      if(canFly){flap();return true;}
       jumpQueue=.14;
       return false;
     },
@@ -127,19 +161,23 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         normal:nLen>0?{x:nx/nLen,y:ny/nLen,z:nz/nLen}:{x:0,y:1,z:0},
       };
     },
-    step(dt:number, direction:Point, options?:{run?:boolean}) {
+    step(dt:number, direction:Point, options?:{run?:boolean;flyHold?:boolean}) {
       backlog=Math.min(backlog+dt,.12);
       jumpQueue=Math.max(0,jumpQueue-dt);
       let travelled=0, netX=0, netZ=0, steps=0;
       const sprinting=!!options?.run;
+      const flyHold=canFly && !!options?.flyHold;
       running=sprinting;
       const magnitude=Math.hypot(...direction);
-      const topSpeed=sprinting?runSpeed:walkSpeed;
-      const target=Math.min(1,magnitude)*topSpeed;
       while(backlog>=STEP) {
         backlog-=STEP;
+        flapTimer=Math.max(0,flapTimer-STEP);
         const p=body.translation();
-        previous={x:p.x,y:p.y-CENTER,z:p.z};
+        const footY=p.y-CENTER;
+        previous={x:p.x,y:footY,z:p.z};
+        const flyBoost=flying?(sprinting?1.26:1.38):1;
+        const topSpeed=(sprinting?runSpeed:walkSpeed)*flyBoost;
+        const target=Math.min(1,magnitude)*topSpeed;
         stride=target===0?0:stride+Math.max(-36*STEP,Math.min(30*STEP,target-stride));
         const scale=magnitude?stride*STEP/magnitude:0;
         let x=direction[0]*scale,z=direction[1]*scale;
@@ -149,22 +187,46 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           else if(z&&canStep(p.x,p.z+z))x=0;
           else {x=0;z=0;}
         }
-        fall=Math.max(-14,fall-GRAVITY*STEP);
+        if(!grounded && canFly && flyHold && (flying || airTime>=.15 || fall<=2.2)) {
+          flying=true;
+          flapTimer=Math.max(flapTimer,.12);
+        }
+        const terrainY=ground(p.x,p.z);
+        const overWater=terrainY<GATE;
+        if(flying){
+          const ceiling=Math.min(FLY_MAX_WORLD_Y,Math.max(terrainY,0)+FLY_MAX_ABOVE_GROUND);
+          if(flyHold){
+            const headroom=Math.max(0,ceiling-footY);
+            const targetClimb=headroom<.25?0:FLY_HOLD_CLIMB*Math.min(1,headroom/3.2);
+            fall+=Math.max(-10*STEP,Math.min(FLY_HOLD_ACCEL*STEP,targetClimb-fall));
+          } else {
+            const glideTerminal=magnitude>.1?GLIDE_MAX_FALL:GLIDE_IDLE_FALL;
+            fall=Math.max(glideTerminal,fall-GLIDE_GRAVITY*STEP);
+          }
+          // Gentle ocean-breeze updraft over water so gliding pets skim above the waves instead of sinking.
+          if(overWater && footY<FLY_SEA_BREEZE_Y){
+            fall=Math.max(fall,1.7+(FLY_SEA_BREEZE_Y-footY)*3.2);
+            flapTimer=Math.max(flapTimer,.12);
+          }
+          if(footY>=ceiling && fall>0)fall=0;
+        } else {
+          fall=Math.max(-14,fall-GRAVITY*STEP);
+        }
         const rising=fall>0;
-        setSnap(grounded&&!rising);
-        const dy=rising?fall*STEP:fall*STEP-.024;
+        setSnap(grounded&&!rising&&!flying);
+        const dy=rising?fall*STEP:fall*STEP-(flying?.004:.024);
         controller.computeColliderMovement(avatar,{x,y:dy,z});
         const m=controller.computedMovement();
         if(rising && m.y<fall*STEP*.25)fall=0;
-        const onFloor=fall<=0 && controller.computedGrounded();
+        const onFloor=fall<=0 && !overWater && controller.computedGrounded();
         if(onFloor){
-          fall=0;grounded=true;airTime=0;coyote=.11;
+          fall=0;grounded=true;flying=false;flapTimer=0;airTime=0;coyote=.11;
           setSnap(true);
           if(jumpQueue>0)launch();
         } else {
           airTime+=STEP;
           coyote=Math.max(0,coyote-STEP);
-          if(airTime>.08||rising)grounded=false;
+          if(airTime>.08||rising||flying)grounded=false;
         }
         body.setNextKinematicTranslation({x:p.x+m.x,y:p.y+m.y,z:p.z+m.z});
         world.step();
@@ -175,7 +237,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       }
       if(steps>0){
         const windowTime=steps*STEP;
-        speed=target>0?travelled/windowTime:0;
+        speed=magnitude>0?travelled/windowTime:0;
         if(Math.hypot(netX,netZ)>.22*windowTime)heading=Math.atan2(netX,netZ);
       }
       return travelled;

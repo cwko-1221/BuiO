@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Locale } from '../types';
-import { coastWalkerHeight, walkerModelId, type loadWalker } from '../coast/pet-model';
+import { canFlyPet, coastWalkerHeight, walkerModelId, type loadWalker } from '../coast/pet-model';
 import { contactShadow } from '../coast/scenery';
 import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel } from './classmate-models';
 import { ground } from './island';
@@ -44,7 +44,7 @@ function loadSocket() {
   });
 }
 
-type Gait = 'idle' | 'walk' | 'run' | 'jump';
+type Gait = 'idle' | 'walk' | 'run' | 'jump' | 'fly';
 type Snapshot = { t: number; x: number; y: number; z: number };
 type Peer = {
   presence: Presence;
@@ -499,10 +499,10 @@ export class CoastClassmates {
       peer.speed += (instSpeed - peer.speed) * speedBlend;
       if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
 
-      const groundY = ground(peer.position.x, peer.position.z);
+      const groundY = Math.max(ground(peer.position.x, peer.position.z), 0.02);
       const airHeight = peer.position.y - groundY;
       if (airHeight > 0.28) {
-        peer.gait = 'jump';
+        peer.gait = canFlyPet(peer.presence.speciesId) ? 'fly' : 'jump';
       } else if (peer.speed > 2.55) {
         peer.gait = 'run';
       } else if (peer.speed > 0.18 || (peer.gait !== 'idle' && peer.speed > 0.10)) {
@@ -545,7 +545,7 @@ export class CoastClassmates {
 
       const px = peer.position.x + peer.crowdX;
       const pz = peer.position.z + peer.crowdZ;
-      const groundY = ground(px, pz);
+      const groundY = Math.max(ground(px, pz), 0.02);
       const airHeight = Math.max(0, peer.position.y - groundY);
       // Keep grounded classmates gliding smoothly along the true terrain surface instead of quantized Y steps.
       const py = airHeight < 0.14 ? groundY : peer.position.y;
@@ -554,10 +554,12 @@ export class CoastClassmates {
       const turn = peer.heading - pivot.rotation.y;
       pivot.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * turnWeight;
 
-      // Grounded soft contact shadow under each classmate, shrinking/fading smoothly on jump.
+      // Grounded soft contact shadow under each classmate, shrinking/fading smoothly on jump or flight.
       shadow.position.set(px, groundY + 0.015, pz);
-      shadow.scale.setScalar(shadowBaseScale * Math.max(0.42, 1 - airHeight * 0.45));
-      shadowMat.opacity = Math.max(0.22, 1 - airHeight * 0.62);
+      const shadowShrink = peer.gait === 'fly' ? Math.max(0.34, 1 - airHeight * 0.055) : Math.max(0.42, 1 - airHeight * 0.45);
+      const shadowAlpha = peer.gait === 'fly' ? Math.max(0.16, 0.85 - airHeight * 0.055) : Math.max(0.22, 1 - airHeight * 0.62);
+      shadow.scale.setScalar(shadowBaseScale * shadowShrink);
+      shadowMat.opacity = shadowAlpha;
 
       // Full-rate 60fps animation for all classmates on desktop and nearby classmates on mobile;
       // only far distant classmates (>14m) on mobile step at 30fps to save battery.

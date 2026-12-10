@@ -108,6 +108,17 @@
   color: #4f2c05;
   box-shadow: 0 3px 0 #8d521059, 0 6px 18px #d9821f44;
 }
+.coast3d-controls .coast3d-btn-jump[data-can-fly="true"] {
+  background: linear-gradient(180deg, #effbff 0%, #ccefff 100%);
+  border-color: #4da0bf;
+  color: #16495c;
+}
+.coast3d-controls .coast3d-btn-jump[data-flying="true"] {
+  background: linear-gradient(180deg, #89e5ff 0%, #3fb5e6 100%);
+  border-color: #176c91;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #13587766, 0 0 0 3px #8ce4ff70, 0 8px 20px #2a9fd44a;
+}
 .coast3d-controls .coast3d-btn-interact[data-available="false"] {
   opacity: .72;
   background: #f5eed9de;

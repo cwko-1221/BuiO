@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { coastWalkerHeight, hasWalker, walkerModelId } from './pet-model-ids';
+import { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId } from './pet-model-ids';
 import { disposeGroup } from './scenery';
 import type { ModelFetch } from '../coast3d/model-fetch';
 
-export { coastWalkerHeight, hasWalker, walkerModelId };
+export { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId };
 const models = import.meta.glob<string>('./assets/*.glb', { eager: true, query: '?url', import: 'default' });
 
 const strideScale = (span: number, target: number, min: number, max: number) =>
@@ -118,11 +118,13 @@ function measureStrideSpeed(pivot: T.Group, scene: T.Object3D, walkClip: T.Anima
 }
 
 export type WalkerPoseOptions = {
-  gait?: 'idle' | 'walk' | 'run' | 'jump';
+  gait?: 'idle' | 'walk' | 'run' | 'jump' | 'fly';
   runRate?: number;
   verticalSpeed?: number;
   airHeight?: number;
   landSquash?: number;
+  flapping?: boolean;
+  horizontalSpeed?: number;
 };
 
 export function fetchWalkerAsset(id: string, load: ModelFetch) {
@@ -187,6 +189,12 @@ export async function loadWalker(
           ? { strideSpeed: runStrideSpeed, rate: rig.coastRunRate } : undefined }
     : undefined;
   const up=new T.Vector3(0,1,0), slope=new T.Vector3(), lean=new T.Quaternion();
+  const flyEuler=new T.Euler(0,0,0,'YXZ'), flyQuat=new T.Quaternion();
+  let wingL: T.Object3D | undefined, wingR: T.Object3D | undefined;
+  scene.traverse(node => {
+    if (node.name === 'Wing.L') wingL = node;
+    else if (node.name === 'Wing.R') wingR = node;
+  });
   const mixer = new T.AnimationMixer(scene);
   type AnimKey = 'idle' | 'walk' | 'run' | 'jumpStart' | 'jumpAir' | 'jumpLand';
   const makeAction = (clip: T.AnimationClip | undefined, once = false) => {
@@ -209,7 +217,8 @@ export async function loadWalker(
   let activeKey: AnimKey = 'idle';
   let activeAction = actions.idle!;
   activeAction.play();
-  let wasJump = false, jumpElapsed = 0, landTimer = 0;
+  let wasAirborne = false, jumpElapsed = 0, landTimer = 0;
+  let flyPhase = 0, flyHover = 0, flyPitch = 0, flyBank = 0;
 
   const transitionTo = (key: AnimKey, fade: number, forceReset = false) => {
     const next = actions[key] ?? actions.idle!;
@@ -230,13 +239,23 @@ export async function loadWalker(
     peerSource: { id, scene, animations },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
       const gait = pose?.gait ?? (isMoving ? 'walk' : 'idle');
+      const isFly = gait === 'fly';
       const isJump = gait === 'jump';
+      const isAirborne = isFly || isJump;
       const isRun = gait === 'run';
       const vy = pose?.verticalSpeed ?? 0;
+      const flapping = !!pose?.flapping;
+      const horizSpeed = pose?.horizontalSpeed ?? 0;
 
-      if (isJump) {
+      if (isFly) {
         landTimer = 0;
-        if (!wasJump) {
+        if (actions.jumpAir) {
+          transitionTo('jumpAir', .14);
+          actions.jumpAir.setEffectiveTimeScale(flapping ? 1.32 : .84);
+        }
+      } else if (isJump) {
+        landTimer = 0;
+        if (!wasAirborne) {
           jumpElapsed = 0;
           if (actions.jumpStart) transitionTo('jumpStart', .055, true);
           else if (actions.jumpAir) transitionTo('jumpAir', .08, true);
@@ -246,8 +265,9 @@ export async function loadWalker(
             transitionTo('jumpAir', .10);
           }
         }
+        if (actions.jumpAir) actions.jumpAir.setEffectiveTimeScale(1);
       } else {
-        if (wasJump && actions.jumpLand) {
+        if (wasAirborne && actions.jumpLand) {
           // Crisp skeletal landing cushion (shorter when continuing straight into run/walk).
           landTimer = isMoving ? .14 : .28;
           transitionTo('jumpLand', .055, true);
@@ -266,16 +286,46 @@ export async function loadWalker(
           }
         }
       }
-      wasJump = isJump;
+      wasAirborne = isAirborne;
 
-      const angle = heading - pivot.rotation.y;
-      pivot.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 15));
-      if(supportNormal){
-        slope.set(supportNormal.x*.55,supportNormal.y,supportNormal.z*.55).applyAxisAngle(up,-pivot.rotation.y).normalize();
-        lean.setFromUnitVectors(up,slope);
-        stance.quaternion.slerp(lean,1-Math.exp(-dt*10));
+      const angle = Math.atan2(Math.sin(heading - pivot.rotation.y), Math.cos(heading - pivot.rotation.y));
+      const yawStep = angle * (1 - Math.exp(-dt * (isFly ? 10 : 15)));
+      pivot.rotation.y += yawStep;
+
+      const blend = 1 - Math.exp(-dt * 10);
+      if (isFly) {
+        flyPhase += dt * (flapping ? 11.5 : 4.2);
+        const targetHover = Math.sin(flyPhase) * (flapping ? .085 : .045);
+        const speedRatio = Math.min(1, horizSpeed / 3.8);
+        const climbTilt = Math.max(-.16, Math.min(.14, -vy * .035));
+        const targetPitch = speedRatio * .18 + climbTilt;
+        const turnRate = dt > 0.0005 ? yawStep / dt : 0;
+        const targetBank = Math.max(-.26, Math.min(.26, -turnRate * .065 * (0.35 + speedRatio * 0.65)));
+        flyHover += (targetHover - flyHover) * blend;
+        flyPitch += (targetPitch - flyPitch) * blend;
+        flyBank += (targetBank - flyBank) * blend;
+        stance.position.y = flyHover;
+        flyEuler.set(flyPitch, 0, flyBank, 'YXZ');
+        flyQuat.setFromEuler(flyEuler);
+        stance.quaternion.slerp(flyQuat, blend);
+      } else {
+        flyHover += (0 - flyHover) * blend;
+        flyPitch += (0 - flyPitch) * blend;
+        flyBank += (0 - flyBank) * blend;
+        stance.position.y = Math.abs(flyHover) < 0.001 ? 0 : flyHover;
+        if (supportNormal) {
+          slope.set(supportNormal.x * .55, supportNormal.y, supportNormal.z * .55).applyAxisAngle(up, -pivot.rotation.y).normalize();
+          lean.setFromUnitVectors(up, slope);
+          stance.quaternion.slerp(lean, blend);
+        }
       }
       mixer.update(dt);
+      // Extra lively wingbeat overlay on explicit butterfly wings during flight.
+      if (isFly && wingL && wingR) {
+        const flapSweep = Math.sin(flyPhase * (flapping ? 1.35 : 1.0)) * (flapping ? .42 : .16);
+        wingL.rotation.y -= flapSweep;
+        wingR.rotation.y += flapSweep;
+      }
     },
     release() {
       mixer.stopAllAction();
