@@ -321,6 +321,11 @@ a { color: var(--accent-cyan); text-decoration: none; }
     background-color: #1E293B;
     color: #F8FAFC;
 }
+.select optgroup {
+    background-color: #0F172A;
+    color: #94A3B8;
+    font-weight: 700;
+}
 .select[multiple] {
     min-height: 120px;
     background-image: none;

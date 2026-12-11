@@ -126,15 +126,25 @@ const DataManager = {
 
         const entries = [...studentMap.values()].map(({ _latestRec, ...entry }) => entry);
         entries.sort((a, b) => {
+            const yearDiff = this._parseSchoolYearStart(b.schoolYear) - this._parseSchoolYearStart(a.schoolYear);
+            if (yearDiff !== 0) return yearDiff;
+            const yearStrDiff = b.schoolYear.localeCompare(a.schoolYear);
+            if (yearStrDiff !== 0) return yearStrDiff;
+
+            const gradeA = a.gradeNum > 0 ? a.gradeNum : Infinity;
+            const gradeB = b.gradeNum > 0 ? b.gradeNum : Infinity;
+            if (gradeA !== gradeB) return gradeA - gradeB;
+
+            const hasClassA = Boolean(a.className);
+            const hasClassB = Boolean(b.className);
+            if (hasClassA !== hasClassB) return hasClassA ? -1 : 1;
+            const classCmp = a.className.localeCompare(b.className, undefined, { numeric: true, sensitivity: 'base' });
+            if (classCmp !== 0) return classCmp;
+
             const noA = a.classNo ?? Infinity;
             const noB = b.classNo ?? Infinity;
             if (noA !== noB) return noA - noB;
 
-            const yearDiff = this._parseSchoolYearStart(b.schoolYear) - this._parseSchoolYearStart(a.schoolYear);
-            if (yearDiff !== 0) return yearDiff;
-            if (a.gradeNum !== b.gradeNum) return a.gradeNum - b.gradeNum;
-            const classCmp = a.className.localeCompare(b.className, undefined, { numeric: true, sensitivity: 'base' });
-            if (classCmp !== 0) return classCmp;
             return a.name.localeCompare(b.name, 'zh-Hant');
         });
 
@@ -142,14 +152,84 @@ const DataManager = {
         return this._studentEntriesCache;
     },
 
-    /** Format student display label for dropdowns (e.g. "01 王小明") */
+    /** Group sorted student entries by their latest class for dropdown rendering */
+    getGroupedStudentEntries() {
+        const entries = this.getAllStudentEntries();
+        const yearsByClassTag = new Map();
+        for (const entry of entries) {
+            const classTag = entry.className || entry.grade || '';
+            if (!yearsByClassTag.has(classTag)) yearsByClassTag.set(classTag, new Set());
+            yearsByClassTag.get(classTag).add(entry.schoolYear || '');
+        }
+
+        const groups = [];
+        let currentGroup = null;
+        for (const entry of entries) {
+            const classTag = entry.className || entry.grade || '';
+            const key = `${entry.schoolYear || ''}\u001f${classTag}`;
+            if (!currentGroup || currentGroup.key !== key) {
+                const multiYearSameClass = (yearsByClassTag.get(classTag)?.size || 0) > 1;
+                let label = classTag;
+                if (multiYearSameClass && entry.schoolYear) {
+                    label = classTag ? `${classTag} (${entry.schoolYear})` : entry.schoolYear;
+                } else if (!label && entry.schoolYear) {
+                    label = entry.schoolYear;
+                }
+                currentGroup = { key, label, students: [] };
+                groups.push(currentGroup);
+            }
+            currentGroup.students.push(entry);
+        }
+        return groups;
+    },
+
+    /** Populate a <select> with students grouped by class and ordered by class number */
+    populateStudentSelect(selectEl, { placeholder = '', selectedValues = null } = {}) {
+        if (!selectEl) return;
+        const groups = this.getGroupedStudentEntries();
+        const selectedSet = selectedValues instanceof Set
+            ? selectedValues
+            : new Set(Array.isArray(selectedValues) ? selectedValues : (selectedValues ? [selectedValues] : []));
+
+        selectEl.innerHTML = '';
+        if (placeholder) {
+            const placeholderOpt = document.createElement('option');
+            placeholderOpt.value = '';
+            placeholderOpt.textContent = placeholder;
+            selectEl.appendChild(placeholderOpt);
+        }
+
+        const useOptGroups = groups.length > 1;
+        for (const group of groups) {
+            const container = (useOptGroups && group.label) ? document.createElement('optgroup') : selectEl;
+            if (container !== selectEl) {
+                container.label = group.label;
+            }
+            for (const student of group.students) {
+                const opt = document.createElement('option');
+                opt.value = student.name;
+                opt.textContent = this.formatStudentLabel(student);
+                if (selectedSet.has(student.name)) opt.selected = true;
+                container.appendChild(opt);
+            }
+            if (container !== selectEl) {
+                selectEl.appendChild(container);
+            }
+        }
+    },
+
+    /** Format student display label for dropdowns (e.g. "6A 01 王小明") */
     formatStudentLabel(student) {
         if (!student) return '';
         if (typeof student === 'string') return student;
         const name = String(student.name || '');
+        const classTag = String(student.className || student.grade || '').trim();
         const classNo = this._normalizeClassNo(student.classNo);
-        if (classNo === null) return name;
-        return `${String(classNo).padStart(2, '0')} ${name}`;
+        const parts = [];
+        if (classTag) parts.push(classTag);
+        if (classNo !== null) parts.push(String(classNo).padStart(2, '0'));
+        if (name) parts.push(name);
+        return parts.join(' ');
     },
 
     /** Get all unique student names (sorted by latest class number) */

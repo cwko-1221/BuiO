@@ -22,16 +22,11 @@ const StudentView = {
 
     refreshSelectors() {
         const select = document.getElementById('student-select');
-        const students = DataManager.getAllStudentEntries();
         const current = select.value;
-        select.innerHTML = `<option value="">${t('r.pickStudentOpt')}</option>`;
-        for (const student of students) {
-            const opt = document.createElement('option');
-            opt.value = student.name;
-            opt.textContent = DataManager.formatStudentLabel(student);
-            select.appendChild(opt);
-        }
-        if (current && students.some(s => s.name === current)) select.value = current;
+        DataManager.populateStudentSelect(select, {
+            placeholder: t('r.pickStudentOpt'),
+            selectedValues: current ? [current] : [],
+        });
     },
 
     render() {

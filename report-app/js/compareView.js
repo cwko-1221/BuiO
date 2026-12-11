@@ -15,15 +15,7 @@ const CompareView = {
         // Student multi-select
         const studentSel = document.getElementById('compare-student-select');
         const selected = new Set([...studentSel.selectedOptions].map(o => o.value));
-        const students = DataManager.getAllStudentEntries();
-        studentSel.innerHTML = '';
-        for (const student of students) {
-            const opt = document.createElement('option');
-            opt.value = student.name;
-            opt.textContent = DataManager.formatStudentLabel(student);
-            if (selected.has(student.name)) opt.selected = true;
-            studentSel.appendChild(opt);
-        }
+        DataManager.populateStudentSelect(studentSel, { selectedValues: selected });
 
         // Subject select (including Chinese & English sub-papers)
         this._populateSubjectOptions();
@@ -62,15 +54,7 @@ const CompareView = {
             // Replace subject select with student select for subject-vs-subject mode
             const subjSel = document.getElementById('compare-subject-select');
             const current = subjSel.value;
-            const students = DataManager.getAllStudentEntries();
-            subjSel.innerHTML = '';
-            for (const student of students) {
-                const opt = document.createElement('option');
-                opt.value = student.name;
-                opt.textContent = DataManager.formatStudentLabel(student);
-                subjSel.appendChild(opt);
-            }
-            if (current && students.some(s => s.name === current)) subjSel.value = current;
+            DataManager.populateStudentSelect(subjSel, { selectedValues: current ? [current] : [] });
         }
 
         this.render();
