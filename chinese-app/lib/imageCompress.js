@@ -6,6 +6,11 @@
 
 let sharp;
 try { sharp = require('sharp'); } catch { sharp = null; }
+// libvips keeps a 50 MB operation cache and one decode thread per core by
+// default. On a 512 MB instance a few concurrent phone photos (~48 MB of
+// pixels each) were enough to approach the limit, so trade speed for a flat
+// memory profile. These settings are process-wide.
+if (sharp) { sharp.cache(false); sharp.concurrency(1); }
 
 const MAX_DIM = 800;
 const JPEG_QUALITY = 75;

@@ -13,6 +13,12 @@ const { tagsForClass } = require('../engine/classTags');
 const { scopeForStudent } = require('../engine/studentScope');
 const { requireAuth, requireTeacher } = require('../middleware/auth');
 
+// The live quiz, answers included, is kept in the signed cookie session.
+// Browsers silently drop cookies over ~4 KB, which looks to the student like a
+// sudden sign-out. At 10 questions the worst topic still leaves ~700 bytes of
+// headroom; tests/quiz-session-size.test.cjs guards this against longer text.
+const MAX_QUIZ_SIZE = 10;
+
 // A "random" (adaptive) practice session is 6 questions; if the student's
 // today log count is >= this, they've finished at least one random session
 // today and the tag-picker / dashboard are unlocked.
@@ -113,7 +119,7 @@ router.get('/questions', async (req, res, next) => {
   try {
     const rawCount = parseInt(req.query.count, 10);
     const count = Number.isFinite(rawCount) && rawCount > 0
-      ? Math.min(rawCount, 20) : DEFAULT_QUIZ_SIZE;
+      ? Math.min(rawCount, MAX_QUIZ_SIZE) : DEFAULT_QUIZ_SIZE;
     const studentId = req.session.studentId;
     const { classname, tags: allowedTags } = await studentGradeTags(studentId);
     const requestedTag = req.query.tag ? String(req.query.tag) : null;

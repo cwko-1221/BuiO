@@ -2,6 +2,8 @@
 const express = require('express');
 const multer = require('multer');
 const sharp = require('sharp');
+// Keep libvips memory flat on the 512 MB instance (see chinese-app/lib/imageCompress.js).
+sharp.cache(false); sharp.concurrency(1);
 const shop = require('../repositories/real-shop.repo');
 const { requireAuth, requireTeacher } = require('../../math-app/middleware/auth');
 const users = require('../../math-app/repositories/users.repo');

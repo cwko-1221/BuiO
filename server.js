@@ -44,6 +44,41 @@ let shuttingDown = false;
 // While a deploy drains this instance, finish the current response but stop
 // keep-alive reuse so the browser's next request reaches the new instance.
 app.use((_req, res, next) => { if (shuttingDown) res.setHeader('Connection', 'close'); next(); });
+
+// Memory watchdog. The instance was once killed at its 512 MB limit and the
+// logs had expired before anyone could see why. When resident memory crosses
+// the threshold, log which kinds of request were in flight (coarse route only:
+// identifiers are masked, no bodies or queries), at most once a minute.
+const inflight = new Map();
+let inflightSeq = 0;
+const memoryAlertBytes = (Number(process.env.MEMORY_ALERT_MB) || 400) * 1024 * 1024;
+let lastMemoryAlert = 0;
+app.use((req, res, next) => {
+  const id = ++inflightSeq;
+  const route = req.path.split('/').slice(0, 4).join('/').replace(/[0-9a-f]{8}-[0-9a-f-]{27,}|\d{3,}/gi, ':id') || '/';
+  inflight.set(id, { route: req.method + ' ' + route, started: Date.now() });
+  const done = () => inflight.delete(id);
+  res.once('finish', done); res.once('close', done);
+  next();
+});
+setInterval(() => {
+  const usage = process.memoryUsage();
+  if (usage.rss < memoryAlertBytes || Date.now() - lastMemoryAlert < 60_000) return;
+  lastMemoryAlert = Date.now();
+  const routes = {};
+  let oldestMs = 0;
+  for (const { route, started } of inflight.values()) {
+    routes[route] = (routes[route] || 0) + 1;
+    oldestMs = Math.max(oldestMs, Date.now() - started);
+  }
+  const mb = bytes => Math.round(bytes / 1048576);
+  console.warn('[memory]', JSON.stringify({
+    rssMb: mb(usage.rss), heapUsedMb: mb(usage.heapUsed), externalMb: mb(usage.external), arrayBuffersMb: mb(usage.arrayBuffers),
+    inflight: inflight.size, oldestMs, sockets: io.engine?.clientsCount ?? null,
+    routes: Object.fromEntries(Object.entries(routes).sort((a, b) => b[1] - a[1]).slice(0, 10)),
+  }));
+}, 5_000).unref();
+
 app.use((req, res, next) => {
   const isApiRequest = req.path.startsWith('/api/');
   const eventStream = req.path.startsWith('/api/buzzer/sessions/') && req.path.endsWith('/events');
@@ -158,6 +193,7 @@ const sessionMiddleware = session({
 });
 app.use(sessionMiddleware);
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+
 app.use('/api', (req, res, next) => {
   const expectedAccount = req.get('X-BuiO-Account');
   if (expectedAccount && !['GET','HEAD','OPTIONS'].includes(req.method) && req.session?.studentId !== expectedAccount) {
@@ -839,13 +875,13 @@ httpServer.listen(PORT, '0.0.0.0', () => {
 // Render sends SIGTERM once the new deploy is live. Exiting at once cut off
 // in-flight submissions and saves (seen as 502s at each deploy switch). Drain
 // instead: stop accepting, let current requests finish, then release the pool.
-function shutdown(signal) {
+function shutdown(signal, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('[shutdown]', JSON.stringify({ signal, uptimeSeconds: Math.floor(process.uptime()) }));
   const force = setTimeout(() => {
     console.warn('[shutdown]', JSON.stringify({ event: 'forced', signal }));
-    process.exit(0);
+    process.exit(exitCode);
   }, Number(process.env.SHUTDOWN_GRACE_MS) || 25_000);
   force.unref();
   // Closing the engine ends each socket with "transport close", so clients
@@ -855,11 +891,31 @@ function shutdown(signal) {
       console.warn('[shutdown]', JSON.stringify({ event: 'pool-close-failed', message: String(error?.message || error).slice(0, 200) }));
     }
     console.log('[shutdown]', JSON.stringify({ event: 'drained', signal }));
-    process.exit(0);
+    process.exit(exitCode);
   });
   httpServer.closeIdleConnections?.();
 }
 process.once('SIGTERM', () => shutdown('SIGTERM'));
 process.once('SIGINT', () => shutdown('SIGINT'));
+
+// Node 24 terminates the process on an unhandled rejection, instantly dropping
+// every student's request and socket with nothing in the logs but the trace.
+// A stray rejection (a background refresh, a late socket callback) does not
+// corrupt shared state, so record it and keep serving.
+const crashLine = (event, error) => console.error('[process]', JSON.stringify({
+  event,
+  name: error?.name || typeof error,
+  code: error?.code || null,
+  message: String(error?.message ?? error).split('\n')[0].slice(0, 240),
+  stack: String(error?.stack || '').split('\n').slice(1, 6).map(line => line.trim()),
+}));
+process.on('unhandledRejection', reason => crashLine('unhandledRejection', reason));
+// A synchronous throw that escaped every handler can leave state half-updated,
+// so stop taking traffic: drain what is in flight, then exit non-zero and let
+// Render start a clean instance.
+process.on('uncaughtException', error => {
+  crashLine('uncaughtException', error);
+  shutdown('uncaughtException', 1);
+});
 
 module.exports = app;

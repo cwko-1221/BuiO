@@ -3,6 +3,7 @@
 const { Pool } = require('pg');
 const config = require('../../config');
 const { instrumentPool, measurePhase } = require('../../shared/request-metrics');
+const { guardPool } = require('../../shared/schema-guard');
 
 let pool = null;
 
@@ -81,6 +82,9 @@ function getPool() {
       // instead of holding the request and a pool slot indefinitely.
       query_timeout: boundedInteger('DB_QUERY_TIMEOUT_MS', 25000, 1000, 300000),
     }));
+    // Runtime CREATE INDEX / ADD COLUMN IF NOT EXISTS lock their table even when
+    // the object exists; skip those once the catalog confirms it.
+    guardPool(pool);
     pool.on('error', err => {
       dbLog('error', 'pool_error', {
         code: err?.code || null,

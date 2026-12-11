@@ -11,7 +11,10 @@ const { analyzeWavQuality } = require('../lib/audioQuality');
 const storage = require('../lib/storage');
 const assignments = require('../repositories/assignments.repo');
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+// Recordings auto-stop after 5 s (well under 1 MB as 16-bit WAV). Each upload
+// is held in memory, so a class submitting at once must stay far below the
+// instance's 512 MB; 4 MB still leaves several times the real size as headroom.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
 
 router.use(requireAuth);
 router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
