@@ -194,6 +194,20 @@ const sessionMiddleware = session({
 app.use(sessionMiddleware);
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
+// Hidden modules (config.hiddenModules): close their pages and APIs so old
+// links, bookmarks and queued background writes cannot reach them. Code and
+// data stay in place; the portal leaves their cards out.
+if (config.hiddenModules.length) {
+  const hidden = new RegExp(`^/(?:api/)?(?:${config.hiddenModules.join('|')})(?:/|$)`);
+  app.use((req, res, next) => {
+    if (!hidden.test(req.path)) return next();
+    res.set('Cache-Control', 'no-store');
+    if (req.path.startsWith('/api/')) {
+      return res.status(410).json({ success: false, code: 'MODULE_HIDDEN', message: '此功能暫時停用。' });
+    }
+    res.redirect(302, '/');
+  });
+}
 app.use('/api', (req, res, next) => {
   const expectedAccount = req.get('X-BuiO-Account');
   if (expectedAccount && !['GET','HEAD','OPTIONS'].includes(req.method) && req.session?.studentId !== expectedAccount) {
@@ -814,9 +828,11 @@ app.use('/whiteboard', (req, res, next) => {
 // Portal entry
 const builtPortal = path.join(portalDist, 'index.html');
 const portalDocument = fs.readFileSync(config.isProd || fs.existsSync(builtPortal) ? builtPortal : path.join(__dirname, 'index.html'), 'utf8');
+const portalHiddenAttr = config.hiddenModules.length ? `data-hidden-modules="${config.hiddenModules.join(' ')}" ` : '';
 app.get('/', (req, res) => {
-  const html = req.session?.studentId || config.mockAuth ? portalDocument
-    : portalDocument.replace('<html ', '<html data-session-state="anonymous" ');
+  const base = portalDocument.replace('<html ', '<html ' + portalHiddenAttr);
+  const html = req.session?.studentId || config.mockAuth ? base
+    : base.replace('<html ', '<html data-session-state="anonymous" ');
   res.set('Cache-Control', 'no-store').type('html').send(recoveryDocument(html, req.query._reload));
 });
 

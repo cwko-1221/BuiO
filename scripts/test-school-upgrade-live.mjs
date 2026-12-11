@@ -11,7 +11,7 @@ const file=path.join(temp,'db.json'),base='http://127.0.0.1:3188';
 const hash=bcrypt.hashSync('fixture-password',4);
 const users=['Q1','Q2',...Array.from({length:60},(_,i)=>'S'+String(i+1).padStart(3,'0'))].map(studentid=>({studentid,name:'Fixture',role:'student',classname:'P1',classno:1,chinesegroup:'A',englishgroup:'A',mathgroup:'A',language:'zh-HK',passwordhash:hash}));
 await fs.writeFile(file,JSON.stringify({users,studentStats:[],questionLogs:[],_logId:0}));
-const child=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'3188',BUIO_JSON_DB_FILE:file,SUPABASE_DB_URL:'',NODE_ENV:'test',SESSION_SECRET:'fixture-session',ADMIN_PASSWORD:'fixture-admin-secret',GOOGLE_API_KEY:'',GOOGLE_CREDENTIALS_JSON:''},stdio:['ignore','pipe','pipe']});
+const child=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:'3188',BUIO_JSON_DB_FILE:file,SUPABASE_DB_URL:'',NODE_ENV:'test',SESSION_SECRET:'fixture-session',ADMIN_PASSWORD:'fixture-admin-secret',GOOGLE_API_KEY:'',GOOGLE_CREDENTIALS_JSON:'',HIDDEN_MODULES:''},stdio:['ignore','pipe','pipe']});
 let output='';child.stdout.on('data',data=>output+=data);child.stderr.on('data',data=>output+=data);
 const cookie=res=>res.headers.getSetCookie().map(row=>row.split(';')[0]).join('; ');
 async function login(id){const res=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({studentId:id,password:'fixture-password'})});assert.equal(res.status,200);return cookie(res);}

@@ -10,7 +10,14 @@ export const WHITEBOARD_BASE = '/whiteboard';
 // =============================================
 // 模組定義
 // =============================================
-export const MODULES = [
+// The server marks modules that are temporarily off the platform on <html>
+// (data-hidden-modules, from HIDDEN_MODULES). Their cards are left out.
+const HIDDEN_MODULES = new Set(
+  (typeof document !== 'undefined' ? document.documentElement.dataset.hiddenModules || '' : '')
+    .split(/\s+/).filter(Boolean),
+);
+
+const ALL_MODULES = [
   {
     id: 'buzzer',
     name: 'buzzer_class',
@@ -170,6 +177,8 @@ export const MODULES = [
     roleAccess: ['student', 'teacher']
   },
 ];
+
+export const MODULES = ALL_MODULES.filter(module => !HIDDEN_MODULES.has(module.id));
 
 // =============================================
 // SVG 圖示
