@@ -14,10 +14,15 @@ const CompareView = {
     refreshSelectors() {
         // Student multi-select
         const studentSel = document.getElementById('compare-student-select');
-        const students = DataManager.getAllStudents();
+        const selected = new Set([...studentSel.selectedOptions].map(o => o.value));
+        const students = DataManager.getAllStudentEntries();
         studentSel.innerHTML = '';
-        for (const name of students) {
-            studentSel.innerHTML += `<option value="${name}">${name}</option>`;
+        for (const student of students) {
+            const opt = document.createElement('option');
+            opt.value = student.name;
+            opt.textContent = DataManager.formatStudentLabel(student);
+            if (selected.has(student.name)) opt.selected = true;
+            studentSel.appendChild(opt);
         }
 
         // Subject select (including Chinese & English sub-papers)
@@ -56,11 +61,16 @@ const CompareView = {
             subjectFilter.querySelector('label').textContent = t('r.pickStudent');
             // Replace subject select with student select for subject-vs-subject mode
             const subjSel = document.getElementById('compare-subject-select');
-            const students = DataManager.getAllStudents();
+            const current = subjSel.value;
+            const students = DataManager.getAllStudentEntries();
             subjSel.innerHTML = '';
-            for (const name of students) {
-                subjSel.innerHTML += `<option value="${name}">${name}</option>`;
+            for (const student of students) {
+                const opt = document.createElement('option');
+                opt.value = student.name;
+                opt.textContent = DataManager.formatStudentLabel(student);
+                subjSel.appendChild(opt);
             }
+            if (current && students.some(s => s.name === current)) subjSel.value = current;
         }
 
         this.render();

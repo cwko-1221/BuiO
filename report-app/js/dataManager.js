@@ -7,8 +7,9 @@ const DataManager = {
     records: [],
     // Server-side import metadata (original file availability, upload time, etc.)
     imports: [],
-    // Unique student names across all data
+    // Unique student names / entries across all data
     _studentCache: null,
+    _studentEntriesCache: null,
 
     /* ---------- PUBLIC API ---------- */
 
@@ -37,19 +38,124 @@ const DataManager = {
         this.records = Array.isArray(payload.records) ? payload.records : [];
         this.imports = Array.isArray(payload.imports) ? payload.imports : [];
         this._studentCache = null;
-        localStorage.removeItem('assessmentData');
+        this._studentEntriesCache = null;
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem('assessmentData');
+        }
     },
 
-    /** Get all unique student names */
-    getAllStudents() {
-        if (this._studentCache) return this._studentCache;
-        const nameSet = new Set();
+    _normalizeClassNo(value) {
+        if (value === null || value === undefined || value === '') return null;
+        const n = Number(value);
+        return Number.isInteger(n) && n > 0 ? n : null;
+    },
+
+    _parseSchoolYearStart(schoolYear) {
+        const m = String(schoolYear || '').match(/(\d{4})/);
+        return m ? parseInt(m[1], 10) : 0;
+    },
+
+    _parseGradeNum(rec) {
+        if (Number.isFinite(rec?.gradeNum)) return rec.gradeNum;
+        const m = String(rec?.grade || '').match(/(\d+)/);
+        return m ? parseInt(m[1], 10) : 0;
+    },
+
+    _compareTermCode(a, b) {
+        const sa = String(a || '');
+        const sb = String(b || '');
+        const ma = sa.match(/^T(\d+)A(\d+)$/i);
+        const mb = sb.match(/^T(\d+)A(\d+)$/i);
+        if (ma && mb) {
+            const tDiff = parseInt(ma[1], 10) - parseInt(mb[1], 10);
+            if (tDiff !== 0) return tDiff;
+            return parseInt(ma[2], 10) - parseInt(mb[2], 10);
+        }
+        return sa.localeCompare(sb);
+    },
+
+    _compareRecordRecency(a, b) {
+        const yearDiff = this._parseSchoolYearStart(a?.schoolYear) - this._parseSchoolYearStart(b?.schoolYear);
+        if (yearDiff !== 0) return yearDiff;
+        const yearStrDiff = String(a?.schoolYear || '').localeCompare(String(b?.schoolYear || ''));
+        if (yearStrDiff !== 0) return yearStrDiff;
+        const gradeDiff = this._parseGradeNum(a) - this._parseGradeNum(b);
+        if (gradeDiff !== 0) return gradeDiff;
+        return this._compareTermCode(a?.termCode || a?.termLabel, b?.termCode || b?.termLabel);
+    },
+
+    /** Get all unique students sorted by their latest record's class number (班號) */
+    getAllStudentEntries() {
+        if (this._studentEntriesCache) return this._studentEntriesCache;
+        const studentMap = new Map();
+
         for (const rec of this.records) {
+            if (!rec || !Array.isArray(rec.students)) continue;
             for (const s of rec.students) {
-                nameSet.add(s.name);
+                const name = String(s?.name || '').trim();
+                if (!name) continue;
+                const classNo = this._normalizeClassNo(s.classNo);
+                const existing = studentMap.get(name);
+                if (!existing) {
+                    studentMap.set(name, {
+                        name,
+                        classNo,
+                        className: String(rec.className || ''),
+                        grade: String(rec.grade || ''),
+                        gradeNum: this._parseGradeNum(rec),
+                        schoolYear: String(rec.schoolYear || ''),
+                        termCode: String(rec.termCode || rec.termLabel || ''),
+                        _latestRec: rec,
+                    });
+                } else {
+                    const cmp = this._compareRecordRecency(rec, existing._latestRec);
+                    if (cmp > 0) {
+                        existing._latestRec = rec;
+                        existing.className = String(rec.className || '');
+                        existing.grade = String(rec.grade || '');
+                        existing.gradeNum = this._parseGradeNum(rec);
+                        existing.schoolYear = String(rec.schoolYear || '');
+                        existing.termCode = String(rec.termCode || rec.termLabel || '');
+                        if (classNo !== null) existing.classNo = classNo;
+                    } else if (existing.classNo === null && classNo !== null) {
+                        existing.classNo = classNo;
+                    }
+                }
             }
         }
-        this._studentCache = [...nameSet].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+
+        const entries = [...studentMap.values()].map(({ _latestRec, ...entry }) => entry);
+        entries.sort((a, b) => {
+            const noA = a.classNo ?? Infinity;
+            const noB = b.classNo ?? Infinity;
+            if (noA !== noB) return noA - noB;
+
+            const yearDiff = this._parseSchoolYearStart(b.schoolYear) - this._parseSchoolYearStart(a.schoolYear);
+            if (yearDiff !== 0) return yearDiff;
+            if (a.gradeNum !== b.gradeNum) return a.gradeNum - b.gradeNum;
+            const classCmp = a.className.localeCompare(b.className, undefined, { numeric: true, sensitivity: 'base' });
+            if (classCmp !== 0) return classCmp;
+            return a.name.localeCompare(b.name, 'zh-Hant');
+        });
+
+        this._studentEntriesCache = entries;
+        return this._studentEntriesCache;
+    },
+
+    /** Format student display label for dropdowns (e.g. "01 王小明") */
+    formatStudentLabel(student) {
+        if (!student) return '';
+        if (typeof student === 'string') return student;
+        const name = String(student.name || '');
+        const classNo = this._normalizeClassNo(student.classNo);
+        if (classNo === null) return name;
+        return `${String(classNo).padStart(2, '0')} ${name}`;
+    },
+
+    /** Get all unique student names (sorted by latest class number) */
+    getAllStudents() {
+        if (this._studentCache) return this._studentCache;
+        this._studentCache = this.getAllStudentEntries().map(s => s.name);
         return this._studentCache;
     },
 
@@ -252,7 +358,10 @@ const DataManager = {
         this.records = [];
         this.imports = [];
         this._studentCache = null;
-        localStorage.removeItem('assessmentData');
+        this._studentEntriesCache = null;
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem('assessmentData');
+        }
     },
 
     /** Save to localStorage */
@@ -271,6 +380,7 @@ const DataManager = {
             if (data) {
                 this.records = JSON.parse(data);
                 this._studentCache = null;
+                this._studentEntriesCache = null;
                 return true;
             }
         } catch (e) {
@@ -647,6 +757,11 @@ const DataManager = {
             }
         }
         this._studentCache = null;
+        this._studentEntriesCache = null;
         return count;
     }
 };
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { DataManager };
+}
