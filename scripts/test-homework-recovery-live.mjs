@@ -222,6 +222,65 @@ try {
   assert.equal((await rows()).length, 0);
   console.log('PASS: slow background synchronization does not block opening the homework editor');
 
+  // A gateway can return HTTP 503 while the browser stays online. No reload,
+  // visibility change or online event should be needed to restart the queue.
+  await page.clock.install();
+  const current = await read('music');
+  const retryBody = { ...scope('music'), baseVersion: current.version, homeworks: [{ ...current.homeworks[0], title: 'Automatic recovery' }] };
+  const retryKeys = [];
+  await context.route('**/api/homework/records', route => {
+    retryKeys.push(route.request().headers()['idempotency-key']);
+    return retryKeys.length === 1 ? route.fulfill({ status: 503, json: { success: false } }) : route.continue();
+  });
+  assert.equal((await send(retryBody, 'PUT')).status, 503);
+  assert.equal((await rows()).length, 1);
+  await page.clock.fastForward(62000);
+  await page.locator('#buio-pending-notice').waitFor({ state: 'hidden', timeout: 4000 });
+  assert.equal(retryKeys.length, 2);
+  assert.equal(retryKeys[1], retryKeys[0]);
+  assert.equal((await rows()).length, 0);
+  assert.equal((await read('music')).homeworks[0].title, 'Automatic recovery');
+  await context.unroute('**/api/homework/records');
+  console.log('PASS: a temporary HTTP error reschedules the original homework write while still online');
+
+  // Safari can leave indexedDB.open pending, with no success or error event,
+  // until the whole browser process restarts. Saves must still reach the
+  // server, and a stuck store must not serialize every later save behind it.
+  const hungContext = await browser.newContext({ viewport: { width: 1024, height: 1366 } });
+  await hungContext.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, ...rest) {
+      return name === 'buio-pending-writes' ? {} : open.call(this, name, ...rest);
+    };
+  });
+  assert.equal((await hungContext.request.post(base + '/api/auth/login', { data: { studentId: 'S1', password: 'fixture-password' } })).status(), 200);
+  const hungPage = await hungContext.newPage();
+  hungPage.on('pageerror', error => console.error('Browser error (stuck storage):', error.message));
+  await hungPage.goto(base + '/homework/'); await hungPage.waitForSelector('#submitRecord', { timeout: 15000 });
+  const science = await read('science');
+  const stuckBody = { ...scope('science'), baseVersion: science.version, homeworks: [{ ...science.homeworks[0], title: 'Saved despite stuck storage' }] };
+  const stuck = await hungPage.evaluate(body => {
+    const put = async next => {
+      const started = performance.now();
+      const response = await window.BuiReliable.request('/api/homework/records', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) });
+      return { status: response.status, queued: response.buioQueued, ms: performance.now() - started, data: await response.json() };
+    };
+    const run = (async () => {
+      const first = await put(body);
+      const second = await put({ ...body, baseVersion: first.data.record?.version, homeworks: [{ ...body.homeworks[0], title: 'Second save not blocked' }] });
+      return { first, second };
+    })();
+    return Promise.race([run, new Promise(resolve => setTimeout(() => resolve({ hung: true }), 15000))]);
+  }, stuckBody);
+  assert.ok(!stuck.hung, 'a stuck IndexedDB must not hang homework saves');
+  assert.equal(stuck.first.status, 200, JSON.stringify(stuck.first));
+  assert.equal(stuck.first.queued, false, 'nothing was stored, so the UI must not promise a background sync');
+  assert.equal(stuck.second.status, 200, JSON.stringify(stuck.second));
+  assert.ok(stuck.second.ms < 2000, `later saves must skip the stuck store immediately (took ${Math.round(stuck.second.ms)}ms)`);
+  assert.equal((await read('science')).homeworks[0].title, 'Second save not blocked');
+  await hungContext.close();
+  console.log('PASS: a hung Safari IndexedDB falls back to direct saves without blocking later saves');
+
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const oldBody = { ...payload('humanities', 'Old unsynced work'), date: yesterday };
   await seed([job('humanities', 'expired-homework-draft', oldBody, { resource: '/api/homework/records:' + [year, 'P5', 'humanities', yesterday].join(':'), createdAt: Date.now() - 172800000 })]);

@@ -943,6 +943,7 @@
         submitBtn.disabled = false;
         setKeypadDisabled(false);
         submitBtn.textContent = t('m.confirm');
+        submitBtn.setAttribute('aria-label', submitBtn.textContent);
         submitBtn.removeAttribute('aria-busy');
         showGradeNotice();
 
@@ -1057,19 +1058,41 @@
             setKeypadDisabled(false);
             submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = t('m.retryGrade');
+            submitBtn.setAttribute('aria-label', submitBtn.textContent);
             startTimer(timeTaken);
             if (!pageLeaving) showGradeNotice([401,403].includes(error.status) ? t('m.feedbackSignIn') : [400,409].includes(error.status) ? error.message : t('m.feedbackRetry'));
         }
     }
 
+    function finishSubmission(data) {
+        const resultsByIndex = new Map(data.results.map(result => [result.index, result]));
+        answers = answers.map(answer => {
+            if (!answer) return answer;
+            const result = resultsByIndex.get(answer.index);
+            return result ? { ...answer, ...result } : answer;
+        });
+        isSubmittingQuiz = false;
+        batchSubmissionPending = false;
+        showGradeNotice();
+        showResults();
+    }
+
+    window.addEventListener('buio:quiz-synced', ({ detail }) => {
+        if (!batchSubmissionPending || !quizId || detail?.quizId !== quizId) return;
+        finishSubmission(detail.result);
+    });
+
     async function submitQuizAnswers() {
         if (isSubmittingQuiz) return;
+        const submittingId = quizId;
         feedbackOpen = false;
         stopFeedbackSocket();
         isSubmittingQuiz = true;
         submitBtn.disabled = true;
         setKeypadDisabled(true);
         submitBtn.textContent = '⏳';
+        submitBtn.setAttribute('aria-busy', 'true');
+        showGradeNotice();
 
         try {
             const res = await (window.BuiReliable?.request || fetch)('/api/quiz/submit', {
@@ -1087,28 +1110,28 @@
                     }))
                 })
             });
-            const data = await res.json();
-            if (!res.ok || !data.success) {
+            // A proxy 502/503 during a deploy returns HTML, not JSON.
+            const data = await res.json().catch(() => ({}));
+            if (!isSubmittingQuiz || quizId !== submittingId) return;
+            if (!res.ok || !data.success || !Array.isArray(data.results)) {
                 const requestRef = data.requestId ? `（參考編號：${data.requestId}）` : '';
-                throw new Error(`${data.message || t('m.submitFailed')}${requestRef}`);
+                throw Object.assign(new Error(`${data.message || t('m.submitFailed')}${requestRef}`), { status: res.status, queued: res.buioQueued === true });
             }
-
-            const resultsByIndex = new Map((data.results || []).map(result => [result.index, result]));
-            answers = answers.map(answer => {
-                if (!answer) return answer;
-                const result = resultsByIndex.get(answer.index);
-                return result ? { ...answer, ...result } : answer;
-            });
-            isSubmittingQuiz = false;
-            batchSubmissionPending = false;
-            showResults();
+            finishSubmission(data);
         } catch (error) {
+            if (!isSubmittingQuiz || quizId !== submittingId) return;
             isSubmittingQuiz = false;
             batchSubmissionPending = true;
             setKeypadDisabled(true);
             submitBtn.disabled = false;
             submitBtn.textContent = t('m.retrySubmit');
-            alert(t('m.submitFailed') + error.message);
+            submitBtn.setAttribute('aria-label', submitBtn.textContent);
+            submitBtn.removeAttribute('aria-busy');
+            const rejected = error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
+            // Only promise automatic results when a replay is actually stored and
+            // its receipt can be matched back to this quiz.
+            const willSync = error.queued === true && Boolean(submittingId);
+            showGradeNotice(rejected ? error.message : willSync ? t('m.submitUnconfirmed') : t('m.submitRetryNeeded'));
         }
     }
 

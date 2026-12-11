@@ -164,12 +164,39 @@ try {
   pass('when both transports fail, the answer stays editable and the UI never invents a grade');
 
   gradeMode = 'healthy'; delayAcknowledgements = false; dropAcknowledgements = false;
+  // The server saves the marks, but Safari never receives the first receipt.
+  // Recovery must also update the open quiz without another tap or a reload.
+  const submissionKeys = [], submissionTraces = [];
+  await page.route('**/api/quiz/submit', async route => {
+    submissionKeys.push(route.request().headers()['idempotency-key']);
+    submissionTraces.push(route.request().headers()['x-buio-request-id']);
+    if (submissionKeys.length > 1) return route.continue();
+    assert.equal((await route.fetch()).status(), 200);
+    await route.abort('failed');
+  });
   for (let i = 3; i < 6; i++) {
     await enterAnswer(i === 5 ? '999' : answer(quizData.questions[i].questionText));
     await page.locator('#submit-answer-btn').click();
     if (i < 5) await page.waitForFunction(n => document.querySelector('#question-number').textContent.includes(String(n)), i + 2);
   }
-  await page.locator('#results-state').waitFor({ state: 'visible' });
+  await page.locator('#submit-answer-btn').filter({ hasText: '重試提交' }).waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('buio:quiz-synced', {
+    detail: { quizId: 'other-quiz', result: { success: true, results: [] } },
+  })));
+  assert.equal(await page.locator('#results-state').isVisible(), false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.locator('#results-state').waitFor({ state: 'visible', timeout: 5000 });
+  assert.deepEqual(submissionKeys, [quizData.quizId, quizData.quizId]);
+  assert.ok(submissionTraces[0] && submissionTraces[1] && submissionTraces[0] !== submissionTraces[1]);
+  const recovered = () => serverLog.split('\n').filter(line => line.startsWith('[network-incident] ') && line.includes(submissionTraces[0]));
+  await until(() => recovered().some(line => line.includes('"phase":"ack"')));
+  const events = recovered().map(line => JSON.parse(line.slice('[network-incident] '.length)).client);
+  assert.ok(events.some(event => event.action === 'quiz-submit' && event.outcome === 'network'));
+  assert.ok(events.some(event => event.action === 'quiz-submit' && event.operation === 'sync' && event.outcome === 'completed'));
+  assert.ok(!JSON.stringify(events).includes(quizData.quizId));
+  assert.deepEqual(dialogs, []);
+  await page.unroute('**/api/quiz/submit');
+  pass('the open quiz automatically shows the recovered receipt after losing the final reply');
   assert.equal((await saved()).questionLogs.length, 6);
   assert.equal((await saved()).questionLogs.filter(q => q.iscorrect).length, 5);
   assert.equal((await saved()).operationReceipts.length, 1);

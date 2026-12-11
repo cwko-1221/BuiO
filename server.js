@@ -17,7 +17,7 @@ const { version: APP_VERSION } = require('./package.json');
 const config = require('./config');
 const serverI18n = require('./shared/server-i18n');
 const db = require('./db');                  // JSON seed-on-boot side effect (json mode only)
-const { queryWithDeadline } = require('./math-app/db/database');
+const { queryWithDeadline, close: closePool } = require('./math-app/db/database');
 const { requests } = require('./shared/request-metrics');
 const { createHttpDurationMetrics, httpMetricGroup, countResponseBody } = require('./shared/http-duration-metrics');
 const { createNetworkIncidents, uuid: traceIdPattern } = require('./shared/network-incidents.cjs');
@@ -40,6 +40,10 @@ setInterval(() => {
 // query strings and cookies are intentionally excluded because they may contain
 // student identifiers or credentials. Login requests are always logged; APIs and
 // main documents are logged when slow, on server errors, or in the sample.
+let shuttingDown = false;
+// While a deploy drains this instance, finish the current response but stop
+// keep-alive reuse so the browser's next request reaches the new instance.
+app.use((_req, res, next) => { if (shuttingDown) res.setHeader('Connection', 'close'); next(); });
 app.use((req, res, next) => {
   const isApiRequest = req.path.startsWith('/api/');
   const eventStream = req.path.startsWith('/api/buzzer/sessions/') && req.path.endsWith('/events');
@@ -90,7 +94,11 @@ app.use((req, res, next) => {
     const durationMs = Math.round(elapsedMs);
     const rate = Number(process.env.REQUEST_METRICS_SAMPLE_RATE ?? '0.02');
     const homeworkRejected = safePath === '/api/homework/records' && ['POST', 'PUT'].includes(req.method) && res.statusCode >= 400;
-    if (isLoginRequest || homeworkRejected || res.statusCode >= 500 || workMs >= 1000 || Math.random() < Math.max(0, Math.min(1, rate || 0))) {
+    // Keep final submissions traceable even if the client reports the failure
+    // after a deployment has replaced the in-memory correlation map.
+    const submission = traced && ((safePath === '/api/homework/records' && ['POST', 'PUT'].includes(req.method))
+      || (safePath === '/api/quiz/submit' && req.method === 'POST'));
+    if (isLoginRequest || submission || homeworkRejected || res.statusCode >= 500 || workMs >= 1000 || Math.random() < Math.max(0, Math.min(1, rate || 0))) {
       console.log('[request]', JSON.stringify({
         requestId,
         method: req.method,
@@ -208,6 +216,11 @@ app.use('/api/pokemon-rpg', require('./pokemon-rpg-app/routes/rpg'));
 // module can register its /api/whiteboard/* routes BEFORE the catch-all
 // /api 404 handler at the bottom of this file matches them first.
 const httpServer = createServer(app);
+// Render's proxy reuses upstream connections for longer than Node's 5s default.
+// If Node closes an idle socket just as the proxy sends the next request on it,
+// the student receives a 502 although the service is healthy.
+httpServer.keepAliveTimeout = 65_000;
+httpServer.headersTimeout = 66_000;
 const io = new Server(httpServer, {
   cors: {
     origin: (origin, cb) => {
@@ -822,5 +835,31 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log('🚀 =========================================');
   console.log('');
 });
+
+// Render sends SIGTERM once the new deploy is live. Exiting at once cut off
+// in-flight submissions and saves (seen as 502s at each deploy switch). Drain
+// instead: stop accepting, let current requests finish, then release the pool.
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('[shutdown]', JSON.stringify({ signal, uptimeSeconds: Math.floor(process.uptime()) }));
+  const force = setTimeout(() => {
+    console.warn('[shutdown]', JSON.stringify({ event: 'forced', signal }));
+    process.exit(0);
+  }, Number(process.env.SHUTDOWN_GRACE_MS) || 25_000);
+  force.unref();
+  // Closing the engine ends each socket with "transport close", so clients
+  // reconnect on their own (to the new instance). io.close also closes httpServer.
+  io.close(async () => {
+    try { await closePool(); } catch (error) {
+      console.warn('[shutdown]', JSON.stringify({ event: 'pool-close-failed', message: String(error?.message || error).slice(0, 200) }));
+    }
+    console.log('[shutdown]', JSON.stringify({ event: 'drained', signal }));
+    process.exit(0);
+  });
+  httpServer.closeIdleConnections?.();
+}
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
 
 module.exports = app;

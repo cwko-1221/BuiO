@@ -6,6 +6,10 @@
   const send = window.fetch.bind(window);
   const endpoint = '/api/diagnostics/network', prefix = 'buio:network:v1:';
   const known = new Set('math auth buzzer chinese classroom classroom-audience english game games homework multiplication-checklist pet phonics pokemon-rpg quiz quiz-mode report room-type science-inquiry science-lab stats tower-defense whiteboard'.split(' '));
+  const actions = new Map([
+    ['/api/quiz/grade', 'quiz-grade'], ['/api/quiz/submit', 'quiz-submit'],
+    ['/api/homework/records', 'homework-records'], ['/api/pet/access', 'pet-access'],
+  ]);
   const moduleOf = path => {
     if (path === '/') return 'portal';
     const part = path.replace(/^\/(?:api\/)?/, '').split('/')[0];
@@ -93,7 +97,8 @@
     headers.set('X-BuiO-Request-ID', id);
     const signal = options.signal ?? input?.signal;
     const operation = path.pathname === '/api/auth/login' ? 'login' : path.pathname === '/api/auth/me' ? 'identity' : 'api';
-    const fields = { id, module: moduleOf(path.pathname), method: String(options.method || input?.method || 'GET').toUpperCase() };
+    const fields = { id, module: moduleOf(path.pathname), action: actions.get(path.pathname),
+      method: String(options.method || input?.method || 'GET').toUpperCase() };
     const start = performance.now();
     let phase = 'headers', alarm, reported = false;
     const mark = outcome => report(operation, phase, outcome, performance.now() - start, fields);

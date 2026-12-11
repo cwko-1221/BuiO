@@ -51,7 +51,7 @@ function isTransientDatabaseError(error) {
   const nodeCode = String(error?.code || '');
   const postgresCode = String(error?.code || '');
   if (TRANSIENT_NODE_CODES.has(nodeCode) || TRANSIENT_POSTGRES_CODES.has(postgresCode)) return true;
-  return /connection terminated unexpectedly|server closed the connection|socket hang up|connection timeout|timeout expired|timed out|could not connect/i.test(errorText(error));
+  return /connection terminated unexpectedly|server closed the connection|socket hang up|connection timeout|timeout expired|query read timeout|timed out|could not connect/i.test(errorText(error));
 }
 
 function dbLog(level, event, details) {
@@ -76,6 +76,10 @@ function getPool() {
       keepAlive: true,
       idleTimeoutMillis: 60000,
       connectionTimeoutMillis: 15000,
+      // Client-side deadline: works through Supavisor, which can reject server
+      // startup parameters such as statement_timeout. A timed-out query errors
+      // instead of holding the request and a pool slot indefinitely.
+      query_timeout: boundedInteger('DB_QUERY_TIMEOUT_MS', 25000, 1000, 300000),
     }));
     pool.on('error', err => {
       dbLog('error', 'pool_error', {
@@ -140,16 +144,20 @@ async function withTransaction(fn) {
   }
   return measurePhase('transaction', async () => {
     const client = await getPool().connect();
+    let broken = false;
     try {
       await client.query('BEGIN');
       const result = await fn(client);
       await client.query('COMMIT');
       return result;
     } catch (e) {
-      try { await client.query('ROLLBACK'); } catch {}
+      // A timed-out or dropped connection must not return to the pool, where
+      // the next request would inherit its stale state.
+      broken = isTransientDatabaseError(e);
+      try { await client.query('ROLLBACK'); } catch { broken = true; }
       throw e;
     } finally {
-      client.release();
+      client.release(broken);
     }
   });
 }

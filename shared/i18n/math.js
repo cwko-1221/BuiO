@@ -97,6 +97,8 @@ BuiI18n.register({
   'm.feedbackRetry': { 'zh-HK': '暫時未能確認答案，輸入已保留。請按「重試判分」。', 'en-US': 'Your answer could not be confirmed. Your input is kept. Select Retry.' },
   'm.feedbackSignIn': { 'zh-HK': '登入已到期，輸入仍保留在此頁。請返回主頁重新登入。', 'en-US': 'Your sign-in has expired. Your input is still on this page. Return Home to sign in.' },
   'm.retrySubmit':  { 'zh-HK': '重試提交', 'en-US': 'Retry submission' },
+  'm.submitRetryNeeded': { 'zh-HK': '未能提交，答案仍保留在此頁。請按「重試提交」。', 'en-US': 'Submission failed. Your answers are kept on this page. Select Retry submission.' },
+  'm.submitUnconfirmed': { 'zh-HK': '暫時未能確認提交。請保留此頁，收到確認後會自動顯示成績。', 'en-US': 'Submission not yet confirmed. Keep this page open. Your results will appear when confirmed.' },
   'm.fractionAria': { 'zh-HK': '{d}分之{n}', 'en-US': '{n} over {d}' },
 
   // --- teacher dashboard ------------------------------------------------

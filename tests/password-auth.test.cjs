@@ -36,7 +36,7 @@ test('real login, teacher registration and batch password changes keep existing 
         assert.equal((await confirm(crypto.randomUUID(), cookie)).success, false);
         assert.equal((await confirm(attempt, '')).success, false);
         const event = { id: trace, operation: 'login', page: 'portal', module: 'auth', phase: 'body',
-            outcome: 'timeout', method: 'POST', elapsedMs: 12000, at: Date.now(), online: true, privateField: 'must-never-appear' };
+            outcome: 'timeout', method: 'POST', elapsedMs: 12000, at: Date.now(), online: true, privateField: 'must-never-appear', action: 'must-never-appear' };
         const report = events => fetch(base + '/api/diagnostics/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }) });
         assert.equal((await report([event])).status, 204);
         assert.equal((await report([{ ...event, page: '/student/private' }])).status, 400);

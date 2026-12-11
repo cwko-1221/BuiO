@@ -13,6 +13,10 @@
     finally { clearTimeout(timeout); }
   }
   const isHomework = job => job.url === '/api/homework/records';
+  const isQuiz = job => job.url === '/api/quiz/submit';
+  // Tells callers whether a failed write is stored for automatic replay, so the
+  // UI never promises a background sync that will not happen.
+  const markQueued = (response, queued) => { try { response.buioQueued = queued; } catch {} return response; };
   const expired = job => Date.now() - job.createdAt > 86400000;
   const permanent = response => !response.ok && response.status < 500 && ![408, 429].includes(response.status);
   let dbPromise, running = Promise.resolve(), timer, generation = 0;
@@ -20,20 +24,60 @@
   let knownAccount = null;
   function remember(id) { knownAccount = { id, at: Date.now() }; }
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('buio-pending') : null;
+  // WebKit can leave indexedDB.open (or a transaction) pending forever until the
+  // whole browser process restarts. Every write is serialized through this
+  // store, so a hang must become a rejection: callers then fall back to a
+  // direct request instead of blocking every later save on the page.
+  let storageUnavailableUntil = 0;
+  function storageFailed(error) {
+    storageUnavailableUntil = Date.now() + 60000;
+    const db = dbPromise; dbPromise = null;
+    db?.then(connection => connection.close(), () => {});
+    return error;
+  }
   function database() {
+    if (Date.now() < storageUnavailableUntil) return Promise.reject(Error('Pending-write storage is unavailable'));
     return dbPromise ||= new Promise((resolve, reject) => {
-      const request = indexedDB.open('buio-pending-writes', 1);
+      let settled = false, request;
+      const fail = error => {
+        if (settled) return;
+        settled = true; clearTimeout(deadline); dbPromise = null;
+        storageUnavailableUntil = Date.now() + 60000;
+        reject(error);
+      };
+      const deadline = setTimeout(() => fail(Error('Pending-write storage did not open in time')), 3000);
+      try { request = indexedDB.open('buio-pending-writes', 1); } catch (error) { fail(error); return; }
       request.onupgradeneeded = () => request.result.createObjectStore('writes', { keyPath: 'id' });
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => { dbPromise = null; reject(request.error); };
+      request.onsuccess = () => {
+        const db = request.result;
+        if (settled) { db.close(); return; }
+        settled = true; clearTimeout(deadline);
+        // Another tab upgrading, or Safari evicting the connection, must not
+        // leave a closed handle cached for every later transaction.
+        db.onversionchange = () => { db.close(); dbPromise = null; };
+        db.onclose = () => { dbPromise = null; };
+        resolve(db);
+      };
+      request.onerror = () => fail(request.error || Error('Pending-write storage could not be opened'));
     });
   }
   async function transaction(mode, fn) {
     const db = await database();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('writes', mode), request = fn(tx.objectStore('writes'));
-      tx.oncomplete = () => resolve(request?.result);
-      tx.onabort = tx.onerror = () => reject(tx.error || Error('Pending write could not be saved'));
+      let tx, request;
+      const deadline = setTimeout(() => {
+        try { tx?.abort(); } catch {}
+        reject(storageFailed(Error('Pending-write storage did not respond in time')));
+      }, 5000);
+      try {
+        tx = db.transaction('writes', mode);
+        request = fn(tx.objectStore('writes'));
+      } catch (error) {
+        // InvalidStateError: the connection was closed underneath us.
+        clearTimeout(deadline); reject(storageFailed(error)); return;
+      }
+      tx.oncomplete = () => { clearTimeout(deadline); resolve(request?.result); };
+      tx.onabort = tx.onerror = () => { clearTimeout(deadline); reject(tx.error || Error('Pending write could not be saved')); };
     });
   }
   async function account(allowCached = false) {
@@ -139,9 +183,15 @@
       return request;
     });
   }
-  async function deliver(job, revision) {
+  async function deliver(job, revision, replay = false) {
     if (revision !== generation) throw Object.assign(Error('The signed-in account changed.'), { status: 401 });
-    const send = part => beforeDeadline(20000, signal => nativeFetch(part.url, { method: part.method, headers: { ...part.headers, 'X-BuiO-Account': job.accountId }, body: unpack(part.body), credentials: 'include', signal }));
+    const send = part => beforeDeadline(20000, signal => {
+      const headers = { ...part.headers, 'X-BuiO-Account': job.accountId };
+      // Each replay gets a fresh transport ID. Only the original anonymous
+      // request ID links the delayed acknowledgement to a failed attempt.
+      if (!replay && part === job && job.firstTrace) headers['x-buio-request-id'] = job.firstTrace;
+      return nativeFetch(part.url, { method: part.method, headers, body: unpack(part.body), credentials: 'include', signal });
+    });
     let response = await send(job);
     if (revision !== generation) return response;
     if (response.ok && job.followUp) response = await send(job.followUp);
@@ -151,9 +201,21 @@
       if (isHomework(job)) {
         result = await response.clone().json();
         if (!result.success || !result.record) throw Error('未能確認功課已儲存，草稿仍保留在此裝置，請再試一次。');
+      } else if (isQuiz(job)) {
+        result = await response.clone().json();
+        if (!result.success || !Array.isArray(result.results)) throw Error('Missing quiz receipt');
       }
       await transaction('readwrite', store => store.delete(job.id));
-      if (result && revision === generation) window.dispatchEvent(new CustomEvent('buio:homework-synced', { detail: { resource: job.resource, body: JSON.parse(job.body.value), result } }));
+      if (replay && job.firstTrace && result && revision === generation) {
+        window.BuiNetwork?.report('sync', 'ack', 'completed', Date.now() - job.createdAt, {
+          id: job.firstTrace, method: job.method, status: response.status,
+          module: isQuiz(job) ? 'quiz' : 'homework', action: isQuiz(job) ? 'quiz-submit' : 'homework-records',
+        });
+      }
+      if (isHomework(job) && revision === generation) window.dispatchEvent(new CustomEvent('buio:homework-synced', { detail: { resource: job.resource, body: JSON.parse(job.body.value), result } }));
+      if (replay && isQuiz(job) && revision === generation && knownAccount?.id === job.accountId) {
+        window.dispatchEvent(new CustomEvent('buio:quiz-synced', { detail: { quizId: job.headers['idempotency-key'], result } }));
+      }
     } else if (permanent(response)) {
       // Permanent authorization/validation failures require the current UI to
       // handle them; never replay them in another account or silently overwrite.
@@ -180,7 +242,7 @@
           continue;
         }
         if ((job.blocked && !force) || blockedResources.has(job.resource)) { blockedResources.add(job.resource); continue; }
-        const response = await deliver(job, revision);
+        const response = await deliver(job, revision, true);
         if (permanent(response)) blockedResources.add(job.resource);
         if (response.status >= 500 || [408, 429].includes(response.status)) break;
       }
@@ -196,20 +258,21 @@
     const headers = Object.fromEntries(new Headers(options.headers).entries());
     headers['idempotency-key'] ||= crypto.randomUUID();
     const job = { id: accountId + ':' + headers['idempotency-key'], accountId, url, method: options.method, headers, body: pack(options.body), createdAt: Date.now(), followUp: options.followUp ? { ...options.followUp, body: pack(options.followUp.body) } : null };
+    if (isHomework(job) || isQuiz(job)) job.firstTrace = window.BuiNetwork?.makeId();
     const fields = url === '/api/chinese/upload' ? Object.fromEntries(options.body.entries()) : url === '/api/homework/records' ? JSON.parse(options.body) : {};
     job.resource = url + (url === '/api/quiz/submit' ? ':' + headers['idempotency-key'] : url === '/api/chinese/upload' ? ':' + [fields.assignmentId,fields.itemId,fields.phase].join(':') : url === '/api/homework/records' ? ':' + [fields.academicYear,fields.className,fields.subject,fields.date].join(':') : '');
     if (job.followUp && !allowed(job.followUp.url)) throw Error('Unsupported follow-up operation');
     return serialize(async () => {
       const rows = await transaction('readonly', store => store.getAll()).catch(() => null);
       if (revision !== generation) throw Error('The signed-in account changed.');
-      if (rows === null) return nativeFetch(url, options); // private browsing/storage denial retains the existing online flow
+      if (rows === null) return markQueued(await nativeFetch(url, options), false); // private browsing/storage denial retains the existing online flow
       for (const row of rows) if (expired(row) && !isHomework(row)) await transaction('readwrite', store => store.delete(row.id));
       const retained = rows.filter(row => row.id !== job.id && (!expired(row) || isHomework(row)) && !(isHomework(job) && row.accountId === accountId && row.resource === job.resource));
       job.bytes = bodyBytes(job.body) + bodyBytes(job.followUp?.body);
       if (retained.length >= 40 || retained.reduce((sum, row) => sum + (row.bytes ?? bodyBytes(row.body) + bodyBytes(row.followUp?.body)), job.bytes) > 40 * 1024 * 1024) {
         throw Error('待同步資料過多，請恢復連線後再繼續。');
       }
-      await transaction('readwrite', store => {
+      const stored = await transaction('readwrite', store => {
         if (!isHomework(job)) return store.put(job);
         const request = store.getAll();
         request.onsuccess = () => {
@@ -226,20 +289,37 @@
           store.put(job);
         };
         return request;
-      });
+      }).then(() => true, () => false);
+      if (revision !== generation) throw Error('The signed-in account changed.');
+      // Storage failed after the read: nothing was queued, so send directly and
+      // let the caller know no background replay will follow.
+      if (!stored) return markQueued(await nativeFetch(url, options), false);
       try {
         // Preserve order when an earlier update has not been acknowledged.
         const pending = await transaction('readonly', store => store.getAll());
         for (const older of pending.filter(row => row.id !== job.id && row.accountId === accountId && row.resource === job.resource && row.createdAt <= job.createdAt).sort((a,b) => a.createdAt-b.createdAt)) {
           if (older.blocked) throw Error('較早的資料未能同步，請按下方「重試」處理。');
-          const prior = await deliver(older, revision);
+          // Flushing an earlier stored write is a replay: it must not reuse the
+          // earlier attempt's request ID as if it were the first send.
+          const prior = await deliver(older, revision, true);
           if (permanent(prior)) throw Error('較早的資料未能同步，請按下方「重試」處理。');
           if (prior.status >= 500 || [408,429].includes(prior.status)) throw Error('Earlier operation is waiting to sync');
         }
         const response = await deliver(job, revision);
-        if (revision === generation) await refreshNotice();
-        return response;
-      } catch (error) { if (revision === generation) { await refreshNotice().catch(() => notice(true)); failures++; schedule(); } throw error; }
+        if (revision === generation) {
+          // The server already answered; a storage hiccup here must not turn
+          // a confirmed save into a reported failure.
+          await refreshNotice().catch(() => {});
+          // fetch resolves on HTTP errors. A transient response still leaves
+          // a runnable write even if the browser never fires another online event.
+          if (!response.ok && !permanent(response)) schedule();
+        }
+        return markQueued(response, !response.ok && !permanent(response));
+      } catch (error) {
+        if (revision === generation) { await refreshNotice().catch(() => notice(true)); failures++; schedule(); }
+        if (error && typeof error === 'object' && !error.status) error.queued = true;
+        throw error;
+      }
     });
   }
   async function clear(broadcast = true) {

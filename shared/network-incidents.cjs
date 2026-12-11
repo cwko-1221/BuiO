@@ -7,6 +7,7 @@ const operations = new Set(['login', 'identity', 'api', 'document', 'script', 's
 const outcomes = new Set(['timeout', 'slow', 'network', 'offline', 'http-timeout', 'http-error', 'resource-error', 'completed']);
 const phases = new Set(['connection', 'headers', 'body', 'page', 'asset', 'ack', 'upload', 'heartbeat']);
 const methods = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE']);
+const actions = new Set(['quiz-grade', 'quiz-submit', 'homework-records', 'pet-access']);
 const screens = new Set(['entry','teacher','student','class-teacher','class-student','practice','host','preview','material-changes','dashboard','login','quiz','topics','tags']);
 const assets = new Set(['portal', 'shared', 'socket-sdk', 'pet', 'game-audio', 'other']);
 const retention = 30 * 60_000;
@@ -19,6 +20,7 @@ function clean(event) {
   return { id: event.id, page: event.page, module: event.module, operation: event.operation,
     outcome: event.outcome, phase: event.phase, at: event.at, online: event.online, elapsedMs: ms(event.elapsedMs),
     screen: screens.has(event.screen) ? event.screen : undefined,
+    action: actions.has(event.action) ? event.action : undefined,
     browser: ['safari', 'other'].includes(event.browser) ? event.browser : undefined,
     visibility: ['visible', 'hidden'].includes(event.visibility) ? event.visibility : undefined,
     asset: assets.has(event.asset) ? event.asset : undefined,
