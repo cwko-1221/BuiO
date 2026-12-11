@@ -98,7 +98,8 @@ export function createSkyDome() {
   const clock = { value: 0 };
   const uReflect = { value: 0 };
   const tier = detectDeviceTier();
-  const cloudSteps = tier === 'desktop' ? 8 : 4;
+  const compactSky = tier !== 'desktop';
+  const cloudSteps = compactSky ? 3 : 5;
   const noiseTex = createCloudNoiseTexture(256);
 
   const material = new T.ShaderMaterial({
@@ -138,8 +139,10 @@ export function createSkyDome() {
         float macroCoverage = (sBase.r * 0.66 + sBase.g * 0.34) * heightProfile;
         if (macroCoverage <= threshold) return 0.0;
         vec4 sBill = texture2D(tNoise, uv * 0.68 - wind * 1.15 + vec2(0.31, 0.17) + h * vec2(0.08, -0.05));
-        vec4 sFine = texture2D(tNoise, uv * 1.45 + wind * 1.65 + vec2(0.67, 0.43));
-        float billowErosion = (1.0 - (sBill.g * 0.65 + sFine.b * 0.35)) * (0.15 + 0.13 * h);
+        ${compactSky
+          ? 'float billowErosion = (1.0 - (sBill.g * 0.72 + sBill.b * 0.28)) * (0.15 + 0.13 * h);'
+          : `vec4 sFine = texture2D(tNoise, uv * 1.45 + wind * 1.65 + vec2(0.67, 0.43));
+        float billowErosion = (1.0 - (sBill.g * 0.65 + sFine.b * 0.35)) * (0.15 + 0.13 * h);`}
         float shape = macroCoverage - billowErosion;
         return smoothstep(threshold, threshold + 0.075, shape);
       }
@@ -177,7 +180,7 @@ export function createSkyDome() {
         sky += vec3(1.0, 0.92, 0.72) * sunHalo + vec3(1.45, 1.35, 1.10) * sunDisc;
 
         // 2. High-altitude cirrus wisps + adaptive 3D Volumetric Cumulus Cloud Deck
-        if (dir.y > 0.008) {
+        if (dir.y > 0.015) {
           bool reflectPass = uReflect > 0.5;
           if (!reflectPass) {
             vec2 cirrusP = shellProject(dir, 2.25) * 0.055 + vec2(clock * 0.0014, -clock * 0.0005);
@@ -235,7 +238,7 @@ export function createSkyDome() {
       }`,
   });
 
-  const geometry = new T.SphereGeometry(440, 28, 16);
+  const geometry = new T.SphereGeometry(440, 20, 12);
   const mesh = new T.Mesh(geometry, material);
   mesh.name = 'moonbay-sky-dome';
   mesh.renderOrder = -10;

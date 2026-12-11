@@ -52,6 +52,9 @@ export class Coast3dView {
   private readonly residentRetryAt=new Map<string,number>();
   private loadingResidents=false;
   private nextResidentScan=0;
+  private allArtLoaded=false;
+  private pendingShadowRefresh=false;
+  private lastStreamShadowAt=0;
   private failed=false;
   private readonly prefersReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly held=new Set<string>();
@@ -383,62 +386,105 @@ export class Coast3dView {
       const runSpeed=pace?.run ? Math.min(RUN_SPEED,pace.run.strideSpeed*pace.run.rate) : RUN_SPEED;
       this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly});
       const island = this.island, walk = this.walk;
-      const loadBackground = createModelFetch(this.residentAbort,1,{failFast:false,compact:coarsePointer});
-      let loadingArt = false, nextArtScan = 0;
+      const bgConcurrency = coarsePointer ? 1 : 2;
+      const loadBackground = createModelFetch(this.residentAbort,bgConcurrency,{failFast:false,compact:coarsePointer});
+      const inFlightArt = new Set<AssetId>();
+      let nextArtScan = 0;
       const retryAt = new Map<AssetId, number>();
       const downloadedArt = new Map<AssetId, Appearance>();
+      this.allArtLoaded = deferredArt.size === 0;
       this.residentAbort.signal.addEventListener('abort', () => {
         for (const {model} of downloadedArt.values()) disposeGroup(model);
         downloadedArt.clear();
       }, {once:true});
-      const prefetchDistance = coarsePointer ? 34 : 46;
+      const prefetchDistance = coarsePointer ? 52 : 76;
+      const fullStreamDelayMs = 1400;
       this.loadNearbyArt = (time,x,z) => {
-        if (time < nextArtScan || this.locked || document.hidden || (!deferredArt.size && !downloadedArt.size)) return;
-        nextArtScan = time + 750;
+        if (this.pendingShadowRefresh && (time - this.lastStreamShadowAt >= 700 || (!deferredArt.size && !downloadedArt.size && !inFlightArt.size))) {
+          this.pendingShadowRefresh = false;
+          this.lastStreamShadowAt = time;
+          renderer.shadowMap.needsUpdate = true;
+        }
+        if (time < nextArtScan || this.locked || document.hidden || (!deferredArt.size && !downloadedArt.size)) {
+          if (!deferredArt.size && !downloadedArt.size && !inFlightArt.size) this.allArtLoaded = true;
+          return;
+        }
+        nextArtScan = time + (downloadedArt.size ? 220 : 180);
         const actors = [{x,z,radius}, ...island.npcs.agents];
         for (const [id,appearance] of downloadedArt) {
           if (!island.canDressAsset(id,actors)) continue;
           downloadedArt.delete(id);
           try {
-            capModelTextures(appearance.model,maxTextureDim,stripSecondary);
             island.dressAsset(id,appearance,walk);
             this.root.dataset.models = String(Number(this.root.dataset.models) + 1);
             this.root.dataset.blenderModels = String(Number(this.root.dataset.blenderModels) + 1);
-            island.showChunks(x,z,this.overview);
-            renderer.shadowMap.needsUpdate = true;
+            island.showChunks(x,z,this.overview,true);
+            if (!this.pendingShadowRefresh) this.lastStreamShadowAt = time;
+            this.pendingShadowRefresh = true;
             this.mapNeedsRender = true;
           } catch (error) {
             disposeGroup(appearance.model);
             console.warn('[moonbay art]',error);
-          } finally { releaseTextureScratch(); }
+          }
           break;
         }
-        if (loadingArt) return;
-        let target: AssetId | undefined;
-        let nearest = this.overview ? Infinity : prefetchDistance;
-        for (const id of deferredArt) {
-          if (time < (retryAt.get(id) ?? 0)) continue;
-          const distance = islandAssetDistance(id,x,z);
-          if (distance < nearest) {
-            target = id;
-            nearest = distance;
+        if (!deferredArt.size && !downloadedArt.size && !inFlightArt.size) this.allArtLoaded = true;
+        const streamAll = this.overview || (this.openedAt > 0 && time - this.openedAt >= fullStreamDelayMs);
+        while (inFlightArt.size < bgConcurrency) {
+          let target: AssetId | undefined;
+          let nearest = streamAll ? Infinity : prefetchDistance;
+          for (const id of deferredArt) {
+            if (inFlightArt.has(id) || time < (retryAt.get(id) ?? 0)) continue;
+            const distance = islandAssetDistance(id,x,z);
+            if (distance < nearest) {
+              target = id;
+              nearest = distance;
+            }
           }
+          if (!target) break;
+          const id = target;
+          inFlightArt.add(id);
+          void officialModels(undefined,loadBackground,key => key === id).then(async models => {
+            const appearance = models.get(id)!;
+            if (this.residentAbort.signal.aborted) {
+              disposeGroup(appearance.model);
+              return;
+            }
+            // Yield a frame between GLTF decode and texture capping/dressing so streaming never causes a frame hitch.
+            await nextFrame(this.residentAbort.signal);
+            if (this.residentAbort.signal.aborted) {
+              disposeGroup(appearance.model);
+              return;
+            }
+            capModelTextures(appearance.model,maxTextureDim,stripSecondary);
+            releaseTextureScratch();
+            // Pre-upload textures in tiny 2-texture batches across frames so dressAsset never stalls WebGL.
+            const textures = new Set<T.Texture>();
+            appearance.model.traverse(node => {
+              if (!(node instanceof T.Mesh)) return;
+              for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+                if (!mat) continue;
+                for (const val of Object.values(mat)) if (val instanceof T.Texture) textures.add(val);
+              }
+            });
+            let uploaded = 0;
+            for (const tex of textures) {
+              if (this.residentAbort.signal.aborted) { disposeGroup(appearance.model); return; }
+              renderer.initTexture(tex);
+              if (++uploaded % 2 === 0) await nextFrame(this.residentAbort.signal);
+            }
+            await nextFrame(this.residentAbort.signal);
+            if (this.residentAbort.signal.aborted) {
+              disposeGroup(appearance.model);
+              return;
+            }
+            deferredArt.delete(id);
+            retryAt.delete(id);
+            downloadedArt.set(id,appearance);
+          }).catch(() => {
+            if (!this.residentAbort.signal.aborted) retryAt.set(id,performance.now() + 60000);
+          }).finally(() => { inFlightArt.delete(id); });
         }
-        if (!target) return;
-        const id = target;
-        loadingArt = true;
-        void officialModels(undefined,loadBackground,key => key === id).then(models => {
-          const appearance = models.get(id)!;
-          if (this.residentAbort.signal.aborted) {
-            disposeGroup(appearance.model);
-            return;
-          }
-          deferredArt.delete(id);
-          retryAt.delete(id);
-          downloadedArt.set(id,appearance);
-        }).catch(() => {
-          if (!this.residentAbort.signal.aborted) retryAt.set(id,performance.now() + 60000);
-        }).finally(() => { loadingArt = false; });
       };
       if(sources&&!eagerResidents){
         const fetchResidents=allArt
@@ -454,7 +500,7 @@ export class Coast3dView {
           this.root.dataset.trialModels=String(Number(this.root.dataset.trialModels)+models.length);
           this.quests.syncMarkers();
           this.mapNeedsRender=true;
-          renderer.shadowMap.needsUpdate=true;
+          this.pendingShadowRefresh=true;
         };
       }
       if (import.meta.env.DEV || import.meta.env.VITE_COAST3D_PREVIEW === '1') {
@@ -468,7 +514,7 @@ export class Coast3dView {
           const fog=this.scene.fog,sun=this.sun!,pose=sun.position.clone(),target=sun.target.position.clone();
           const shadow=sun.shadow.camera;
           const bounds={left:shadow.left,right:shadow.right,top:shadow.top,bottom:shadow.bottom,far:shadow.far};
-          this.scene.fog=null;island.showChunks(0,0,true);
+          this.scene.fog=null;island.showChunks(0,0,true,true);
           const point=focus??[121,4,95];
           sun.target.position.set(...point);
           sun.position.copy(sun.target.position).add(focus?new T.Vector3(-28,63,38.5):new T.Vector3(-77,172,105));
@@ -549,7 +595,7 @@ export class Coast3dView {
           const cam=eye&&focus?new T.PerspectiveCamera(48,1648/545,.15,650):this.camera.camera;
           if(eye&&focus){cam.layers.enable(CLUTTER_LAYER);cam.position.set(...eye);cam.lookAt(...focus);cam.updateMatrixWorld();}
           const px=eye?eye[0]:this.walk!.position().x, pz=eye?eye[2]:this.walk!.position().z;
-          island.showChunks(px,pz,false);
+          island.showChunks(px,pz,false,true);
           cam.updateMatrixWorld();
           const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
           const byName=new Map<string,{calls:number;tris:number}>();
@@ -624,7 +670,7 @@ export class Coast3dView {
       this.setProgress(88,this.t('正在準備光影與水面著色…','Preparing lighting & water shaders…'));
       await nextFrame(signal);
       if(signal.aborted)return;
-      this.island.showChunks(sx,sz,allArt&&!coarsePointer);
+      this.island.showChunks(sx,sz,allArt&&!coarsePointer,true);
       await renderer.compileAsync(this.scene,this.camera.camera);
       if(signal.aborted||this.failed)return;
       if(!coarsePointer){
@@ -633,12 +679,13 @@ export class Coast3dView {
         if(signal.aborted||this.failed)return;
         this.island.fountain.warm(renderer,this.scene);
       }
-      if(this.island.showChunks(sx,sz,false))renderer.shadowMap.needsUpdate=true;
+      if(this.island.showChunks(sx,sz,false,true))renderer.shadowMap.needsUpdate=true;
       if(signal.aborted)return;
       this.setProgress(100,this.t('載入完成！','Ready!'));
       this.status.hidden=true;
       this.root.dataset.ready='true';
       this.openedAt=performance.now();
+      this.lastStreamShadowAt=this.openedAt;
       this.perfEl=this.root.querySelector<HTMLElement>('.coast3d-perf')!;
       if(this.perfOn)this.perfEl.hidden=false;
       this.draw(performance.now());
@@ -1009,8 +1056,9 @@ export class Coast3dView {
   private scanResidents(time:number,x:number,z:number) {
     const load=this.residentLoader;
     if(!load||this.loadingResidents||this.locked||this.overview||time<this.nextResidentScan)return;
-    this.nextResidentScan=time+500;
-    let area='', nearest=27;
+    this.nextResidentScan=time+450;
+    const backgroundReady=this.allArtLoaded && this.openedAt>0 && time-this.openedAt>2800;
+    let area='', nearest=backgroundReady?Infinity:65;
     for(const placement of Object.values(TRIAL_MODELS)){
       if(!('wander' in placement)||this.residentAreas.has(placement.area)||time<(this.residentRetryAt.get(placement.area)??0))continue;
       const distance=this.target===placement.area?0:Math.hypot(x-placement.x,z-placement.z);
@@ -1018,7 +1066,10 @@ export class Coast3dView {
     }
     if(!area)return;
     this.loadingResidents=true;
-    void load(area).then(()=>this.residentAreas.add(area)).catch(()=>{
+    void load(area).then(()=>{
+      this.residentAreas.add(area);
+      this.nextResidentScan=0;
+    }).catch(()=>{
       if(!this.residentAbort.signal.aborted)this.residentRetryAt.set(area,performance.now()+6000);
     }).finally(()=>{this.loadingResidents=false;});
   }
@@ -1044,7 +1095,9 @@ export class Coast3dView {
     this.mapNeedsRender=true;
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5);
-      const maxPixels=this.reducedGraphics?370000:this.phoneViewport?510000:this.tier==='tablet'?650000:Infinity;
+      const maxPixels=this.reducedGraphics
+        ? (this.tier==='desktop'?1150000:370000)
+        : this.phoneViewport?510000:this.tier==='tablet'?650000:2073600;
       const area=w*h;
       const dpr=area*baseDpr*baseDpr>maxPixels?Math.max(.55,Math.sqrt(maxPixels/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
@@ -1083,7 +1136,7 @@ export class Coast3dView {
     const yaw=this.camera.yaw;
     const tx=this.shadowLead?x-Math.sin(yaw)*this.shadowLead:x;
     const tz=this.shadowLead?z-Math.cos(yaw)*this.shadowLead:z;
-    const threshold=this.shadowLead===0?14:this.shadowLead===14?12:8;
+    const threshold=this.shadowLead===0?18:14;
     if(!force && Math.hypot(tx-this.shadowX,tz-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<4)return;
     const sx=Math.round(tx), sy=Math.round(y), sz=Math.round(tz);
     this.shadowX=sx;this.shadowY=sy;this.shadowZ=sz;
@@ -1108,12 +1161,19 @@ export class Coast3dView {
       this.perfLastRaf=t0;
     }
     const dt=this.last?Math.max(0,Math.min(.10,(time-this.last)/1000)):0;this.last=time;
-    if(this.tier!=='desktop'&&!this.reducedGraphics&&time-this.openedAt>1200){
-      this.slowFrames=dt>.043?this.slowFrames+1:Math.max(0,this.slowFrames-2);
-      if(this.slowFrames>=12){
+    if(!this.reducedGraphics&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
+      const slowCutoff=this.tier==='desktop'?.036:.043;
+      const slowLimit=this.tier==='desktop'?24:12;
+      this.slowFrames=dt>slowCutoff?this.slowFrames+1:Math.max(0,this.slowFrames-2);
+      if(this.slowFrames>=slowLimit){
         this.reducedGraphics=true;
         this.root.dataset.graphics='reduced';
-        this.renderer!.shadowMap.enabled=false;
+        if(this.tier==='desktop'){
+          this.renderer!.shadowMap.type=T.PCFShadowMap;
+          this.renderer!.shadowMap.needsUpdate=true;
+        } else {
+          this.renderer!.shadowMap.enabled=false;
+        }
         this.fit();
       }
     }

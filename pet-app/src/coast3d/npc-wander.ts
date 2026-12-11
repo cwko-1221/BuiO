@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { contactShadow } from '../coast/scenery';
-import { GATE, ground, nearestTrail, shore, terrain } from './island';
+import { GATE, fastGround, fastShore, fastTerrainY, nearestTrail } from './island';
 import type { TrialModel } from './trial-models';
 import type { IslandCollider } from './world';
 
@@ -35,6 +35,8 @@ export interface WanderAgent {
   activeClip: 'idle' | 'walk';
   walkBaseSpeed: number;
   mixerAcc: number;
+  aiAcc: number;
+  localObstacles: IslandCollider[];
   marker?: T.Sprite;
   markerBaseY: number;
 }
@@ -109,7 +111,7 @@ function colliderHits(
 }
 
 function surfaceY(x: number, z: number, deckOnly: boolean) {
-  return deckOnly ? ground(x, z) : terrain(x, z).y;
+  return deckOnly ? fastGround(x, z) : fastTerrainY(x, z);
 }
 
 function isWalkablePoint(
@@ -128,14 +130,14 @@ function isWalkablePoint(
     if (!near.trail.deck || near.trail.surface !== 'wood') return false;
     if (near.distance > near.trail.width * 0.5 - 0.55) return false;
   } else {
-    if (shore(x, z) < 1.15) return false;
+    if (fastShore(x, z) < 1.15) return false;
     // Prevent wandering onto steep scarps or cliff ledges.
     const step = 0.7;
     if (
-      Math.abs(terrain(x + step, z).y - y) > 0.42 ||
-      Math.abs(terrain(x - step, z).y - y) > 0.42 ||
-      Math.abs(terrain(x, z + step).y - y) > 0.42 ||
-      Math.abs(terrain(x, z - step).y - y) > 0.42
+      Math.abs(fastTerrainY(x + step, z) - y) > 0.42 ||
+      Math.abs(fastTerrainY(x - step, z) - y) > 0.42 ||
+      Math.abs(fastTerrainY(x, z + step) - y) > 0.42 ||
+      Math.abs(fastTerrainY(x, z - step) - y) > 0.42
     ) {
       return false;
     }
@@ -239,6 +241,12 @@ export function createNpcWanderSystem(
 ): NpcWanderSystem {
   const readStaticObstacles = () => allBoxes.filter(b => !b.walkable && !b.dynamic);
   let staticObstacles = readStaticObstacles();
+  const filterLocalObstacles = (homeX: number, homeZ: number, wanderRadius: number, radius: number) =>
+    staticObstacles.filter(b => {
+      const reach = wanderRadius + radius + Math.max(b.w, b.d) * 0.5 + 1.5;
+      const dx = b.x - homeX, dz = b.z - homeZ;
+      return dx * dx + dz * dz <= reach * reach;
+    });
   const agents: WanderAgent[] = [];
   const markerMaterials = new Map<QuestMarkerKind, T.SpriteMaterial>();
 
@@ -311,13 +319,15 @@ export function createNpcWanderSystem(
       activeClip: 'idle',
       walkBaseSpeed: walkGroundSpeed ?? 0.34,
       mixerAcc: 0,
+      aiAcc: 0,
+      localObstacles: filterLocalObstacles(placement.x, placement.z, placement.wander.radius, radius),
       markerBaseY: (size.y + 0.44) * invScale,
     });
   }
   trials.forEach(addResident);
 
   function pickNextWaypoint(agent: WanderAgent, player: { x: number; z: number }) {
-    const attempts = agent.deckOnly ? 32 : 18;
+    const attempts = agent.deckOnly ? 16 : 10;
     const minStep = agent.deckOnly ? 0.85 : 1.15;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const angle = Math.random() * Math.PI * 2;
@@ -326,7 +336,7 @@ export function createNpcWanderSystem(
       const tz = agent.homeZ + Math.cos(angle) * dist;
       if (Math.hypot(tx - agent.x, tz - agent.z) < minStep) continue;
       if (Math.hypot(tx - player.x, tz - player.z) < agent.radius + 1.35) continue;
-      if (isSegmentClear(agent.x, agent.z, tx, tz, agent, staticObstacles, agents)) {
+      if (isSegmentClear(agent.x, agent.z, tx, tz, agent, agent.localObstacles, agents)) {
         agent.targetX = tx;
         agent.targetZ = tz;
         agent.state = 'walk';
@@ -358,7 +368,10 @@ export function createNpcWanderSystem(
   return {
     agents,
     addResidents(models) { models.forEach(addResident); },
-    refreshStaticObstacles() { staticObstacles = readStaticObstacles(); },
+    refreshStaticObstacles() {
+      staticObstacles = readStaticObstacles();
+      for (const a of agents) a.localObstacles = filterLocalObstacles(a.homeX, a.homeZ, a.wanderRadius, a.radius);
+    },
     findNearest(x, z, maxRange) {
       let best: { id: string; x: number; y: number; z: number; distance: number } | null = null;
       for (let i = 0; i < agents.length; i++) {
@@ -402,6 +415,7 @@ export function createNpcWanderSystem(
     update(dt, player, syncCollider, reducedMotion = false) {
       if (dt <= 0 || agents.length === 0) return;
 
+      let pickedWaypointThisFrame = false;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i];
         a.idlePhase += dt * 1.9;
@@ -413,9 +427,22 @@ export function createNpcWanderSystem(
 
         const dxPlayer = player.x - a.x;
         const dzPlayer = player.z - a.z;
-        const distPlayer = Math.hypot(dxPlayer, dzPlayer);
+        const distPlayerSq = dxPlayer * dxPlayer + dzPlayer * dzPlayer;
         const isTalking = talkingId === a.id;
-        const playerNear = isTalking || distPlayer < 2.35;
+        // Throttle distant NPCs (>55m) to ~5 Hz logic and ~10 Hz animation to save CPU.
+        if (!isTalking && distPlayerSq > 55 * 55) {
+          a.aiAcc += dt;
+          if (a.aiAcc < 0.2) {
+            if (a.mixer) {
+              a.mixerAcc += dt;
+              if (a.mixerAcc >= 0.1) { a.mixer.update(a.mixerAcc); a.mixerAcc = 0; }
+            }
+            continue;
+          }
+        }
+        const stepDt = a.aiAcc > 0 ? a.aiAcc : dt;
+        a.aiAcc = 0;
+        const playerNear = isTalking || distPlayerSq < 2.35 * 2.35;
 
         let moving = false;
         let actualSpeed = 0;
@@ -431,12 +458,17 @@ export function createNpcWanderSystem(
             a.greeted = false;
             a.timer = 0.7 + Math.random() * 1.1;
           }
-          a.timer -= dt;
+          a.timer -= stepDt;
           if (a.timer <= 0) {
-            if (!pickNextWaypoint(a, player)) {
-              const [minP, maxP] = a.pauseRange;
-              a.timer = minP + Math.random() * (maxP - minP);
-              a.curiousYaw = (Math.random() - 0.5) * 0.55;
+            if (pickedWaypointThisFrame) {
+              a.timer = 0.05;
+            } else {
+              pickedWaypointThisFrame = true;
+              if (!pickNextWaypoint(a, player)) {
+                const [minP, maxP] = a.pauseRange;
+                a.timer = minP + Math.random() * (maxP - minP);
+                a.curiousYaw = (Math.random() - 0.5) * 0.55;
+              }
             }
           } else {
             a.targetYaw = a.yaw + Math.sin(a.idlePhase * 0.35) * 0.002 + a.curiousYaw * 0.015;
@@ -445,7 +477,7 @@ export function createNpcWanderSystem(
           const dx = a.targetX - a.x;
           const dz = a.targetZ - a.z;
           const remain = Math.hypot(dx, dz);
-          a.timer -= dt;
+          a.timer -= stepDt;
           if (remain < 0.24 || a.timer <= 0) {
             a.state = 'idle';
             const [minP, maxP] = a.pauseRange;
@@ -457,20 +489,20 @@ export function createNpcWanderSystem(
             const yawDiff = Math.abs(wrapAngle(desiredYaw - a.yaw));
             // Turn cleanly in place before stepping forward so NPCs never slide sideways/backward on U-turns.
             const moveFactor = yawDiff > 0.75 ? 0 : yawDiff > 0.35 ? 0.5 : 1;
-            const stepDist = Math.min(remain, a.speed * moveFactor * dt);
+            const stepDist = Math.min(remain, a.speed * moveFactor * stepDt);
             const nx = a.x + (dx / remain) * stepDist;
             const nz = a.z + (dz / remain) * stepDist;
             const playerClear = Math.hypot(nx - player.x, nz - player.z) > a.radius + 0.72;
             if (moveFactor === 0) {
               moving = false;
               actualSpeed = 0;
-            } else if (playerClear && isWalkablePoint(nx, nz, a, staticObstacles, agents, 0.16)) {
+            } else if (playerClear && isWalkablePoint(nx, nz, a, a.localObstacles, agents, 0.16)) {
               a.x = nx;
               a.z = nz;
               const targetY = surfaceY(nx, nz, a.deckOnly);
-              a.y = a.y + (targetY - a.y) * (1 - Math.exp(-dt * 14));
+              a.y = a.y + (targetY - a.y) * (1 - Math.exp(-stepDt * 14));
               moving = stepDist > 0.001;
-              actualSpeed = dt > 0 ? stepDist / dt : a.speed;
+              actualSpeed = stepDt > 0 ? stepDist / stepDt : a.speed;
             } else {
               a.state = 'idle';
               a.timer = 0.8 + Math.random() * 1.4;
@@ -478,21 +510,21 @@ export function createNpcWanderSystem(
           }
         }
 
-        a.yaw = lerpAngle(a.yaw, a.targetYaw, 1 - Math.exp(-dt * (moving ? 6.5 : 5.5)));
+        a.yaw = lerpAngle(a.yaw, a.targetYaw, 1 - Math.exp(-stepDt * (moving ? 6.5 : 5.5)));
         a.object.position.set(a.x, a.y, a.z);
         a.object.rotation.set(0, a.yaw, 0);
         syncCollider?.(a.id, a.x, a.y, a.z);
 
         if (a.mixer) {
           switchClip(a, moving, actualSpeed);
-          if (distPlayer > 48) {
-            a.mixerAcc += dt;
-            if (a.mixerAcc >= 0.066) {
+          if (distPlayerSq > 48 * 48) {
+            a.mixerAcc += stepDt;
+            if (a.mixerAcc >= 0.08) {
               a.mixer.update(a.mixerAcc);
               a.mixerAcc = 0;
             }
           } else {
-            a.mixer.update(dt + a.mixerAcc);
+            a.mixer.update(stepDt + a.mixerAcc);
             a.mixerAcc = 0;
           }
         } else {

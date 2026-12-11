@@ -80,6 +80,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const cameraProbe=new RAPIER.Ball(.20), rotation={x:0,y:0,z:0,w:1};
   const supportRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
   const footPatch:readonly [number,number,number][]=[[0,0,2],[.14,0,1],[-.14,0,1],[0,.14,1],[0,-.14,1]];
+  let cachedSupportX=Infinity, cachedSupportY=Infinity, cachedSupportZ=Infinity;
+  let cachedSupport:{y:number;normal:{x:number;y:number;z:number}}={y:startY,normal:{x:0,y:1,z:0}};
   const isFloor=(collider:RAPIER.Collider)=>supports.has(collider.handle);
   const canStep=(px:number,pz:number)=>{
     if(flying) return px>=6&&pz>=6&&px<=WIDTH-6&&pz<=DEPTH-6;
@@ -137,6 +139,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       return hit&&hit.normal.y>=.55?supportRay.origin.y-hit.timeOfImpact:ground(p.x,p.z);
     },
     support(p:FootPosition) {
+      if(Math.abs(p.x-cachedSupportX)+Math.abs(p.y-cachedSupportY)+Math.abs(p.z-cachedSupportZ)<.0004)return cachedSupport;
       let centerY:number|undefined, sumY=0, weightY=0, nx=0, ny=0, nz=0;
       const samples:{y:number;normal:{x:number;y:number;z:number};w:number}[]=[];
       for(const [ox,oz,w] of footPatch) {
@@ -148,7 +151,11 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           samples.push({y,normal:hit.normal,w});
         }
       }
-      if(!samples.length)return {y:p.y,normal:{x:0,y:1,z:0}};
+      if(!samples.length){
+        cachedSupportX=p.x;cachedSupportY=p.y;cachedSupportZ=p.z;
+        cachedSupport={y:p.y,normal:{x:0,y:1,z:0}};
+        return cachedSupport;
+      }
       const refY=centerY??samples[0].y;
       for(const s of samples){
         if(Math.abs(s.y-refY)>.14)continue;
@@ -156,10 +163,12 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         nx+=s.normal.x*s.w;ny+=s.normal.y*s.w;nz+=s.normal.z*s.w;
       }
       const nLen=Math.hypot(nx,ny,nz);
-      return {
+      cachedSupportX=p.x;cachedSupportY=p.y;cachedSupportZ=p.z;
+      cachedSupport={
         y:weightY?sumY/weightY:refY,
         normal:nLen>0?{x:nx/nLen,y:ny/nLen,z:nz/nLen}:{x:0,y:1,z:0},
       };
+      return cachedSupport;
     },
     step(dt:number, direction:Point, options?:{run?:boolean;flyHold?:boolean}) {
       backlog=Math.min(backlog+dt,.12);
@@ -250,8 +259,12 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       const hit=world.castShape(subject,rotation,direction,cameraProbe,.06,length,false,undefined,undefined,avatar,body,isCameraBlocker);
       return hit ? Math.max(.28,(hit.time_of_impact-.08)/length) : 1;
     },
-    addObstacle,
+    addObstacle(box: IslandCollider) {
+      cachedSupportX=Infinity;
+      addObstacle(box);
+    },
     removeObstacle(box: IslandCollider) {
+      cachedSupportX=Infinity;
       const collider=staticObstacles.get(box);
       if(!collider)return;
       supports.delete(collider.handle);

@@ -248,6 +248,55 @@ export function ground(x:number,z:number) {
   if (hit.distance<=hit.trail.width/2+.03) return Math.max(h,trailHeight(hit.trail,hit.t));
   return h;
 }
+// Cached 1m bilinear height & shoreline lookup grid for high-frequency runtime queries (NPCs, classmates).
+let heightGrid: Float32Array | undefined;
+let shoreGrid: Float32Array | undefined;
+function ensureFastGrids() {
+  if (heightGrid && shoreGrid) return;
+  const stride = WIDTH + 1;
+  const total = stride * (DEPTH + 1);
+  heightGrid = new Float32Array(total);
+  shoreGrid = new Float32Array(total);
+  for (let z = 0; z <= DEPTH; z++) {
+    for (let x = 0; x <= WIDTH; x++) {
+      const idx = z * stride + x;
+      const sample = terrain(x, z, false);
+      heightGrid[idx] = sample.y;
+      shoreGrid[idx] = sample.edge;
+    }
+  }
+}
+export function seedFastGrids(heights: Float32Array, edges: Float32Array) {
+  heightGrid = heights;
+  shoreGrid = edges;
+}
+function sampleGrid(grid: Float32Array, x: number, z: number) {
+  const cx = clamp(x, 0, WIDTH), cz = clamp(z, 0, DEPTH);
+  const x0 = Math.floor(cx), z0 = Math.floor(cz);
+  const x1 = Math.min(WIDTH, x0 + 1), z1 = Math.min(DEPTH, z0 + 1);
+  const fx = cx - x0, fz = cz - z0;
+  const stride = WIDTH + 1;
+  const row0 = z0 * stride, row1 = z1 * stride;
+  const a = grid[row0 + x0], b = grid[row0 + x1];
+  const c = grid[row1 + x0], d = grid[row1 + x1];
+  return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+}
+export function fastTerrainY(x: number, z: number) {
+  if (x < 0 || x > WIDTH || z < 0 || z > DEPTH) return terrain(x, z).y;
+  ensureFastGrids();
+  return sampleGrid(heightGrid!, x, z);
+}
+export function fastShore(x: number, z: number) {
+  if (x < 0 || x > WIDTH || z < 0 || z > DEPTH) return shore(x, z);
+  ensureFastGrids();
+  return sampleGrid(shoreGrid!, x, z);
+}
+export function fastGround(x: number, z: number) {
+  const h = fastTerrainY(x, z);
+  const hit = nearestTrail(x, z, true);
+  if (hit.distance <= hit.trail.width / 2 + .03) return Math.max(h, trailHeight(hit.trail, hit.t));
+  return h;
+}
 // The collision ramp carries paws through each landing. The render foot is
 // registered to the corresponding visible tread during the animation.
 function stairHit(x:number,y:number,z:number) {

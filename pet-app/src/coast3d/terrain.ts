@@ -1,6 +1,7 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detectDeviceTier } from './device';
-import { WIDTH, DEPTH, CHUNK, terrain, trails, type Surface } from './island';
+import { WIDTH, DEPTH, CHUNK, seedFastGrids, terrain, trails, type Surface } from './island';
 
 const colors: Record<Surface,[number,number,number]> = {
   grass:[110,156,62], soil:[200,148,99], sand:[233,197,142], stone:[197,165,145], wood:[161,111,64], rock:[145,141,143],
@@ -136,14 +137,20 @@ export function groundMaterials(art:ArtMaterials={}) {
 export function createTerrain(material:T.Material, edgesOut?:Float32Array) {
   const pieces:T.Mesh<T.BufferGeometry,T.Material>[]=[];
   const vertices:(ReturnType<typeof terrain>)[]=[];
+  const total=(WIDTH+1)*(DEPTH+1);
+  const heights=new Float32Array(total);
+  const edges=edgesOut ?? new Float32Array(total);
   for(let z=0;z<=DEPTH;z++) for(let x=0;x<=WIDTH;x++) {
     const v=terrain(x,z,true);
+    const idx=z*(WIDTH+1)+x;
     vertices.push(v);
-    if(edgesOut)edgesOut[z*(WIDTH+1)+x]=v.edge;
+    heights[idx]=v.y;
+    edges[idx]=v.edge;
   }
+  seedFastGrids(heights,edges);
   // Normals use the same neighbours on both sides of every chunk boundary.
-  // Use 32x32m terrain tiles (48 chunks total vs 180) to slash draw calls while keeping crisp frustum culling.
-  const tileStep=CHUNK*2;
+  // Use 48x48m terrain tiles (20 chunks total vs 48) to halve terrain draw calls while preserving frustum culling.
+  const tileStep=CHUNK*3;
   const get=(x:number,z:number)=>vertices[Math.min(DEPTH,Math.max(0,z))*(WIDTH+1)+Math.min(WIDTH,Math.max(0,x))];
   for(let z0=0;z0<DEPTH;z0+=tileStep) for(let x0=0;x0<WIDTH;x0+=tileStep) {
     const nx=Math.min(tileStep,WIDTH-x0), nz=Math.min(tileStep,DEPTH-z0);
@@ -185,7 +192,7 @@ export function createScarps(grain:T.Texture) {
         float mineral=texture2D(scarpGrain,scarpUv).r;
         diffuseColor.rgb*=.91+.25*mineral;`);
   };
-  return escarpments.map(({ridge,depth,basin})=>{
+  const geos=escarpments.map(({ridge,depth,basin})=>{
     const points:number[]=[],uv:number[]=[],color:number[]=[],indices:number[]=[];
     const rows=[0,.16,.38,.70,.92,1];
     const horizontal=[0,.08,.17,.39,.80,1];
@@ -224,6 +231,17 @@ export function createScarps(grain:T.Texture) {
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
     geometry.setIndex(indices);geometry.computeVertexNormals();
+    return geometry;
+  });
+  const merged=mergeGeometries(geos,false);
+  if(merged){
+    geos.forEach(g=>g.dispose());
+    const scarp=new T.Mesh(merged,material);
+    scarp.name='island-scarps';
+    scarp.receiveShadow=true;scarp.castShadow=true;
+    return [scarp];
+  }
+  return geos.map(geometry=>{
     const scarp=new T.Mesh(geometry,material);
     scarp.receiveShadow=true;scarp.castShadow=true;
     return scarp;

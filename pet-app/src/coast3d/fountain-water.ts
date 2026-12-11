@@ -189,7 +189,7 @@ export function createFountainWater(
   group.position.set(x,y,z);
   const tier=detectDeviceTier();
   const compact=tier!=='desktop', phone=tier==='phone';
-  const resolution=phone?192:compact?256:384;
+  const resolution=phone?160:compact?224:256;
   const { normalMap, causticMap } = createWaterTextures(256);
 
   const basin=new Reflector(new T.CircleGeometry(basinRadius,48),{
@@ -350,16 +350,16 @@ export function createFountainWater(
   basin.onBeforeRender=()=>{};
   let previousCamera:T.Camera|undefined,lastReflection=-Infinity;
   const lastCamPos=new T.Vector3(Infinity,0,0), lastForward=new T.Vector3(), camForward=new T.Vector3();
-  const maxDistSq = phone ? 2500 : compact ? 4900 : 7744;
-  const moveIntervalMs = phone ? 85 : compact ? 64 : 48;
-  const idleIntervalMs = phone ? 300 : compact ? 200 : 140;
+  const maxDistSq = phone ? 1600 : 2500;
+  const moveIntervalMs = phone ? 110 : compact ? 90 : 80;
+  const idleIntervalMs = phone ? 350 : compact ? 260 : 240;
   const update=(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,force=false)=>{
     if(compact&&!force)return;
     if(!force){
       const dx=x-camera.position.x, dz=z-camera.position.z, distSq=dx*dx+dz*dz;
       if(distSq>maxDistSq && previousCamera!==undefined)return;
       camera.getWorldDirection(camForward);
-      if(distSq>25 && dx*camForward.x+dz*camForward.z<-Math.sqrt(distSq)*.25 && previousCamera!==undefined)return;
+      if(distSq>64 && dx*camForward.x+dz*camForward.z<Math.sqrt(distSq)*.05 && previousCamera!==undefined)return;
       const now=performance.now();
       const moved=camera!==previousCamera
         || camera.position.distanceToSquared(lastCamPos)>(compact?.006:.0025)

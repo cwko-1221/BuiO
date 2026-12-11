@@ -47,18 +47,28 @@ const landmarkAssets = new Set<AssetId>([
   'crescent','fountain','observatory','waterfall','west-bridge','east-bridge',
 ]);
 const skylineAssets = new Set<AssetId>([
-  'pine','green-tree','gold-tree','pink-tree','palm','cliff-rock','shore-rock','parasol',
-  'dock-deck','dock-post','west-post','east-post','west-rail','east-rail','market-stall',
-  'market-cart','village-cart','lamp','plaza-steps','summit-steps',
-  'market-coral','market-salmon','market-canopy','gazebo','flower-arch','orrery','boathouse','sailboat',
+  'pine','green-tree','gold-tree','pink-tree','palm','cliff-rock','parasol',
+  'market-stall','market-coral','market-salmon','market-canopy','gazebo','flower-arch','orrery','boathouse','sailboat',
   'cottage-moss','cottage-clay','cottage-clay-annex','cottage-teal',
+]);
+const midRangeAssets = new Set<AssetId>([
+  'shore-rock','lamp','bench','market-cart','village-cart','market-sign',
+  'plaza-railing','summit-rail','plaza-steps','summit-steps','village-fence',
+  'west-rail','east-rail','west-post','east-post','dock-deck','dock-post','dock-rope','flower-bed',
+]);
+// Localized multi-material clusters: keep all placements in one centroid tile so a 13-material building set isn't split across tile borders.
+const unifiedClusterAssets = new Set<AssetId>([
+  'market-salmon','market-stall','market-canopy','market-cart','flower-bed',
+  'plaza-railing','summit-rail','summit-steps','west-rail','east-rail','west-post','east-post',
+  'dock-post','dock-rope','sailboat','parasol',
 ]);
 const noShadowAssets = new Set<AssetId>([
   'daisy','lavender','hydrangea','shrub','flower-pot','flower-bed',
   'plaza-steps','summit-steps','dock-deck','dock-rope','west-rail','east-rail',
+  'shore-rock','plaza-railing','summit-rail','dock-post','market-sign','west-post','east-post','village-fence',
 ]);
 const coarseNoShadowAssets = new Set<AssetId>([
-  'shore-rock','plaza-railing','summit-rail','dock-post','market-sign','west-post','east-post',
+  'bench','lamp','cliff-rock','market-cart','village-cart',
 ]);
 const clutterAssets = new Set<AssetId>([
   'daisy','lavender','hydrangea','shrub','flower-pot','flower-bed','bench',
@@ -84,13 +94,12 @@ function resizeTextureToImageData(tex:T.Texture, maxDim:number) {
   const w=img?.width??0, h=img?.height??0;
   if(w<=maxDim && h<=maxDim)return;
   const scale=maxDim/Math.max(w,h), nw=Math.max(64,Math.round(w*scale)), nh=Math.max(64,Math.round(h*scale));
-  const canvas=scratchCanvas??=document.createElement('canvas');
+  const canvas=document.createElement('canvas');
   canvas.width=nw;canvas.height=nh;
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const ctx=canvas.getContext('2d');
   if(ctx){
-    ctx.clearRect(0,0,nw,nh);
     ctx.drawImage(img as CanvasImageSource,0,0,nw,nh);
-    tex.image=ctx.getImageData(0,0,nw,nh);
+    tex.image=canvas;
     tex.needsUpdate=true;
   }
 }
@@ -143,7 +152,7 @@ function plazaStonework(boxes:IslandCollider[], plants:Placement[], phoneDevice=
     if(count>=blocks.count)break;
     blocks.setMatrixAt(count++,transform.matrix);
   }
-  blocks.count=count;blocks.receiveShadow=true;blocks.castShadow=true;
+  blocks.count=count;blocks.receiveShadow=true;blocks.castShadow=false;
   stonework.add(blocks);
   // Low curved retaining beds flank the wide southern steps (merged by material to minimize draw calls).
   const top=new T.MeshStandardMaterial({color:0xffe4b9,roughness:.85});
@@ -260,34 +269,42 @@ function islandBanners() {
   const bronze=new T.MeshStandardMaterial({color:0x927547,metalness:.22,roughness:.55});
   const gilt=new T.MeshStandardMaterial({color:0xf5c871,metalness:.12,roughness:.52});
   const cloth=[0x4aacd1,0x65b2dc,0xeeb557].map(color=>new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.84}));
+  const byMat=new Map<T.Material,T.BufferGeometry[]>();
+  const push=(mat:T.Material,geo:T.BufferGeometry,parent:T.Matrix4,lx=0,ly=0,lz=0,rz=0)=>{
+    const g=normalizeForMerge(geo);
+    geo.dispose();
+    if(rz)g.rotateZ(rz);
+    if(lx||ly||lz)g.translate(lx,ly,lz);
+    g.applyMatrix4(parent);
+    const list=byMat.get(mat)??[];list.push(g);byMat.set(mat,list);
+  };
+  const root=new T.Object3D();
   for(const [x,z,bearing] of [[106.7,73.4,.24],[135.2,74.0,-.24],[221.8,85.3,.12]]) {
-    const harbor=x>200;
-    const flag=new T.Group(), h=harbor?5.8:4.75;
-    flag.position.set(x,harbor?1.59:terrain(x,z).y,z);flag.rotation.y=bearing;
-    const pole=new T.Mesh(new T.CylinderGeometry(.054,.086,h,12),bronze);pole.position.y=h*.5;
-    const foot=new T.Mesh(new T.CylinderGeometry(.19,.24,.2,12),bronze);foot.position.y=.1;
-    const knob=new T.Mesh(new T.SphereGeometry(.122,12,8),gilt);knob.position.y=h+.035;
-    flag.add(pole,foot,knob);
+    const harbor=x>200, h=harbor?5.8:4.75;
+    root.position.set(x,harbor?1.59:terrain(x,z).y,z);root.rotation.set(0,bearing,0);root.updateMatrix();
+    push(bronze,new T.CylinderGeometry(.054,.086,h,10),root.matrix,0,h*.5,0);
+    push(bronze,new T.CylinderGeometry(.19,.24,.2,10),root.matrix,0,.1,0);
+    push(gilt,new T.SphereGeometry(.122,10,7),root.matrix,0,h+.035,0);
     const banners=harbor?[{color:2,base:h-.26},{color:1,base:h-1.27}]:[{color:0,base:h-.35}];
     for(const {color,base} of banners){
       const width=harbor?2.05:1.46,length=harbor?.72:1.92;
-      const patch=new T.PlaneGeometry(width,length,24,8);
+      const patch=new T.PlaneGeometry(width,length,16,6);
       const points=patch.getAttribute('position');
       for(let i=0;i<points.count;i++){
         const px=points.getX(i),py=points.getY(i),u=px/width+.5,v=py/length+.5;
         points.setXYZ(i,px+width*.5+.11,py+(harbor?.30*u*Math.sin(u*6.3):.35*(1-v)*Math.abs(2*u-1)),.20*u*Math.sin(u*7.8-v*1.55));
       }
       patch.computeVertexNormals();
-      const banner=new T.Mesh(patch,cloth[color]);banner.position.y=base-length*.5;
-      flag.add(banner);
+      push(cloth[color],patch,root.matrix,0,base-length*.5,0);
       if(harbor)continue;
-      const beam=new T.Mesh(new T.CylinderGeometry(.034,.034,width+.20,8).rotateZ(Math.PI/2),gilt);
-      beam.position.set(width*.5+.11,base+.04,0);flag.add(beam);
-      const emblem=new T.Mesh(new T.TorusGeometry(.24,.027,7,29,Math.PI*1.40),gilt);
-      emblem.position.set(.78,base-.78,.127);emblem.rotation.z=Math.PI*.38;flag.add(emblem);
+      push(gilt,new T.CylinderGeometry(.034,.034,width+.20,8).rotateZ(Math.PI/2),root.matrix,width*.5+.11,base+.04,0);
+      push(gilt,new T.TorusGeometry(.24,.027,6,20,Math.PI*1.40),root.matrix,.78,base-.78,.127,Math.PI*.38);
     }
-    flag.traverse(node=>{if(node instanceof T.Mesh)node.castShadow=true;});
-    group.add(flag);
+  }
+  for(const [mat,geos] of byMat){
+    const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());
+    if(!merged)continue;
+    const m=new T.Mesh(merged,mat);m.name='island-banners';m.castShadow=true;group.add(m);
   }
   return group;
 }
@@ -363,7 +380,7 @@ function cottageWalkways() {
       pose.updateMatrix();stones.setMatrixAt(count++,pose.matrix);
     }
   }
-  stones.count=count;stones.receiveShadow=true;stones.castShadow=true;
+  stones.count=count;stones.receiveShadow=true;stones.castShadow=false;
   return stones;
 }
 
@@ -376,8 +393,8 @@ export function lighting(scene:T.Scene) {
   const sun=new T.DirectionalLight(0xffe3be,2.23);
   sun.layers.enable(REFLECT_LAYER);
   sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-62,right:62,top:62,bottom:-62,near:1,far:145});
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00035;sun.shadow.normalBias=.065;
+  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:1,far:152});
+  sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00035;sun.shadow.normalBias=.065;
   scene.add(sun,sun.target);
   return sun;
 }
@@ -730,7 +747,7 @@ function plankCenterUV(prim:DockPrimitive): readonly [number,number,number,numbe
   }
   return [.4,.4,.6,.6];
 }
-function appendMiterSleeper(trailIn:typeof trails[number], trailOut:typeof trails[number], nx:number, nz:number, w:number, edgeVec:readonly[number,number], prim:DockPrimitive, group:T.Group) {
+function appendMiterSleeper(trailIn:typeof trails[number], trailOut:typeof trails[number], nx:number, nz:number, w:number, edgeVec:readonly[number,number], prim:DockPrimitive, dockBatches:Map<T.Material,T.BufferGeometry[]>) {
   const node=trailIn.b, [ex,ez]=edgeVec, len=Math.hypot(ex,ez);
   const bx=ex/len, bz=ez/len, mx=-bz, mz=bx, hw=.052, bev=.008, top=node.y+.003, bot=node.y-.322;
   const pOut=(trailOut.a===node?trailOut.b:trailOut.a).at, od=Math.hypot(pOut[0]-node.at[0],pOut[1]-node.at[1]);
@@ -777,9 +794,9 @@ function appendMiterSleeper(trailIn:typeof trails[number], trailOut:typeof trail
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
-  const m=new T.Mesh(g,prim.material);m.castShadow=true;m.receiveShadow=true;group.add(m);
+  const list=dockBatches.get(prim.material)??[];list.push(g);dockBatches.set(prim.material,list);
 }
-function appendMiteredDockSpan(trail:typeof trails[number], primitives:DockPrimitive[], emittedJoints:Set<object>, group:T.Group) {
+function appendMiteredDockSpan(trail:typeof trails[number], primitives:DockPrimitive[], emittedJoints:Set<object>, dockBatches:Map<T.Material,T.BufferGeometry[]>) {
   const a=trail.a.at, b=trail.b.at, {d,w,tx,tz,nx,nz,aEdge,bEdge}=deckMiter(trail,.03);
   const rx=-nx, rz=-nz, leadA=-(aEdge[0]*tx+aEdge[1]*tz), leadB=-(bEdge[0]*tx+bEdge[1]*tz);
   const sMin=Math.min(0,-Math.abs(leadA)), sMax=Math.max(d,d+Math.abs(leadB));
@@ -818,14 +835,12 @@ function appendMiteredDockSpan(trail:typeof trails[number], primitives:DockPrimi
     geo.setAttribute('position',new T.Float32BufferAttribute(outPos,3));
     geo.setAttribute('normal',new T.Float32BufferAttribute(outNorm,3));
     geo.setAttribute('uv',new T.Float32BufferAttribute(outUv,2));
-    const mesh=new T.Mesh(geo,src.material);
-    mesh.castShadow=true;mesh.receiveShadow=true;
-    group.add(mesh);
+    const list=dockBatches.get(src.material)??[];list.push(geo);dockBatches.set(src.material,list);
   }
   const nextTrail=trails.find(t=>t.deck&&t!==trail&&t.surface==='wood'&&(t.a===trail.b||t.b===trail.b));
   if(nextTrail&&!emittedJoints.has(trail.b)&&primitives.length){
     emittedJoints.add(trail.b);
-    appendMiterSleeper(trail,nextTrail,nx,nz,w,bEdge,pickDockWoodPrimitive(primitives),group);
+    appendMiterSleeper(trail,nextTrail,nx,nz,w,bEdge,pickDockWoodPrimitive(primitives),dockBatches);
   }
 }
 export type LoadProgress = { addTotal(n:number):void; step():void };
@@ -1060,12 +1075,14 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     return cached;
   };
   type Tile = { group:T.Group; x:number; z:number };
-  const skylineTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
+  const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
   const tileFor=(p:Pick<Placement,'x'|'z'>, id:AssetId)=>{
-    const isSky=skylineAssets.has(id) && !(coarseDevice && id==='shore-rock');
-    const store=isSky?skylineTiles:detailTiles;
-    const step=isSky?CHUNK*2:CHUNK;
-    const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=(isSky?'s:':'d:')+x+':'+z;
+    const isSky=skylineAssets.has(id);
+    const isMid=!isSky && midRangeAssets.has(id);
+    const store=isSky?skylineTiles:isMid?midTiles:detailTiles;
+    const prefix=isSky?'s:':isMid?'m:':'d:';
+    const step=isSky?CHUNK*4:isMid?CHUNK*4:CHUNK*3;
+    const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=prefix+x+':'+z;
     if(!store.has(key)){const tile=new T.Group();tile.name='objects-'+key;store.set(key,{group:tile,x:x+step*.5,z:z+step*.5});group.add(tile);}
     return store.get(key)!.group;
   };
@@ -1137,6 +1154,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   const dockPrimitives=approved.has('dock-deck')?extractDockPrimitives(approved.get('dock-deck')!.model):null;
   const dockJoints=new Set<object>();
+  const dockBatches=new Map<T.Material,T.BufferGeometry[]>();
   for(const trail of trails.filter(t=>t.deck)) {
     const a=trail.a.at,b=trail.b.at,dx=b[0]-a[0],dz=b[1]-a[1],distance=Math.hypot(dx,dz);
     const yaw=Math.atan2(dx,dz), nx=-dz/distance,nz=dx/distance;
@@ -1144,7 +1162,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const assembly=wood?null:trail.a.at[0]<90?bySpan[0]:bySpan[1];
     const shape=deckGeometry(trail,.025);structures.push(shape);
     if(wood && dockPrimitives) {
-      appendMiteredDockSpan(trail,dockPrimitives,dockJoints,group);
+      appendMiteredDockSpan(trail,dockPrimitives,dockJoints,dockBatches);
     } else {
       const paved=new T.Mesh(shape,wood?board:flagStone);paved.receiveShadow=true;group.add(paved);
       if(wood){const edge=new T.Mesh(dockEdge(shape),board);edge.receiveShadow=true;group.add(edge);}
@@ -1205,11 +1223,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
     }
   }
+  for(const [mat,geos] of dockBatches){
+    const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());
+    if(!merged)continue;
+    const mesh=new T.Mesh(merged,mat);mesh.name='dock-spans';mesh.castShadow=!coarseDevice;mesh.receiveShadow=true;group.add(mesh);
+  }
   const landingStone=new T.MeshStandardMaterial({color:0xe8c4a4,roughness:.91,map:textures.stone});
   const railStone=new T.MeshStandardMaterial({color:0xf4d6b2,roughness:.83});
   const balusterGeometry=new T.LatheGeometry([
-    [.153,0],[.153,.09],[.111,.12],[.08,.23],[.122,.35],[.122,.4],[.083,.5],[.106,.62],[.168,.66],[.168,.72]
-  ].map(([r,y])=>new T.Vector2(r,y)),12);
+    [.153,0],[.153,.10],[.082,.23],[.122,.37],[.083,.50],[.168,.66],[.168,.72]
+  ].map(([r,y])=>new T.Vector2(r,y)),7);
   const landings=new Set<TerrainNode>();
   const balusterOffsets:[number,number,number][]=[];
   const curbMat=new T.MeshStandardMaterial({color:0xd7b69a,side:T.DoubleSide,roughness:.93});
@@ -1269,7 +1292,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     balusters.name='stair-balusters';
     const bp=new T.Object3D();
     balusterOffsets.forEach(([x,y,z],i)=>{bp.position.set(x,y,z);bp.updateMatrix();balusters.setMatrixAt(i,bp.matrix);});
-    balusters.receiveShadow=true;balusters.castShadow=!coarseDevice;balusters.computeBoundingSphere();
+    balusters.receiveShadow=true;balusters.castShadow=false;balusters.computeBoundingSphere();
     group.add(balusters);
   }
   const landingGeos:T.BufferGeometry[]=[];
@@ -1283,7 +1306,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   baseLanding.dispose();
   if(landingGeos.length){
     const mergedLandings=mergeGeometries(landingGeos,false);landingGeos.forEach(g=>g.dispose());
-    if(mergedLandings){const m=new T.Mesh(mergedLandings,landingStone);m.name='stair-landings';m.receiveShadow=true;m.castShadow=!coarseDevice;group.add(m);}
+    if(mergedLandings){const m=new T.Mesh(mergedLandings,landingStone);m.name='stair-landings';m.receiveShadow=true;m.castShadow=false;group.add(m);}
   }
   // Record only the procedural scenery that will be upgraded after entry.
   type RenderedAsset = { visuals: T.Object3D[]; colliders: IslandCollider[]; vegetation: Vegetation[] };
@@ -1349,7 +1372,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       if(reference!==model)reference.traverse(node=>{if(node instanceof T.Mesh)node.geometry.dispose();});
     }
     const buckets=new Map<T.Group,Placement[]>();
-    if(!direct) for(const p of placements){const tile=tileFor(p,id),own=buckets.get(tile)??[];own.push(p);buckets.set(tile,own);}
+    if(!direct) {
+      if(unifiedClusterAssets.has(id) && placements.length) {
+        let sx=0, sz=0;
+        for(const p of placements){sx+=p.x;sz+=p.z;}
+        buckets.set(tileFor({x:sx/placements.length,z:sz/placements.length},id),placements);
+      } else {
+        for(const p of placements){const tile=tileFor(p,id),own=buckets.get(tile)??[];own.push(p);buckets.set(tile,own);}
+      }
+    }
     const plinthFootprint=asset.shape==='cottage'?extractPlinthFootprint(model):null;
     const isReflectLandmark=reflectAssets.has(id)||(!phoneDevice && id==='market-coral');
     // Build merged world-space limestone foundations for any sloped cottage/market building (works for both direct & instanced!)
@@ -1598,43 +1629,64 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   // Cape, beach and plains use the same chunk meshes for visible ground and collision.
   const npcs=createNpcWanderSystem(trials,boxes);
   scene.add(group);
-  const skylineRange=coarseDevice?88:220, detailRange=phoneDevice?36:coarseDevice?44:145;
+  const skylineRange=phoneDevice?160:coarseDevice?200:280;
+  const midRange=phoneDevice?68:coarseDevice?86:112;
+  const detailRange=phoneDevice?46:coarseDevice?58:78;
   const faded = new Map<Vegetation,T.Mesh>();
   const ray=new T.Line3(), closest=new T.Vector3(), canopyRay=new T.Ray(), hit=new T.Vector3();
+  const fadedOfficial = new Set<(typeof officialCanopies)[number]>();
   function softenCanopies(eye:T.Vector3,subject:T.Vector3) {
     ray.set(eye,subject);
     const distance=eye.distanceToSquared(subject);
+    const midX=(eye.x+subject.x)*.5, midZ=(eye.z+subject.z)*.5;
+    const reach=Math.sqrt(distance)*.5+8;
     canopyRay.origin.copy(eye);
     canopyRay.direction.subVectors(subject,eye).normalize();
     for(const tree of officialCanopies) {
+      const wasFaded=fadedOfficial.has(tree);
+      if(!wasFaded && (tree.bounds.max.x<midX-reach||tree.bounds.min.x>midX+reach||tree.bounds.max.z<midZ-reach||tree.bounds.min.z>midZ+reach))continue;
       const hidden=tree.bounds.containsPoint(eye) ||
         (canopyRay.intersectBox(tree.bounds,hit)!==null && eye.distanceToSquared(hit)<distance);
-
-      for(const leaf of tree.meshes)leaf.mesh.material=hidden?leaf.fade:leaf.solid;
+      if(hidden!==wasFaded){
+        if(hidden)fadedOfficial.add(tree); else fadedOfficial.delete(tree);
+        for(const leaf of tree.meshes)leaf.mesh.material=hidden?leaf.fade:leaf.solid;
+      }
     }
     for(const tree of vegetation) {
-      if(!tree.chunk.parent!.visible && !faded.has(tree))continue;
+      const isFaded=faded.has(tree);
+      if(!isFaded && (Math.abs(tree.near.x-midX)>reach || Math.abs(tree.near.z-midZ)>reach || !tree.chunk.parent!.visible))continue;
       const inside=tree.chunk.parent!.visible && ray.closestPointToPoint(tree.near,true,closest).distanceToSquared(tree.near)<tree.radiusSq;
-      if(inside && !faded.has(tree)) {
+      if(inside && !isFaded) {
         const ghost=new T.Mesh(tree.chunk.geometry,tree.fadeMaterial);
         ghost.castShadow=false;ghost.layers.mask=tree.chunk.layers.mask;
         ghost.matrix.copy(tree.home);ghost.matrixAutoUpdate=false;
         group.add(ghost);faded.set(tree,ghost);
         tree.chunk.setMatrixAt(tree.instance,dynamicMatrix.makeScale(0,0,0));tree.chunk.instanceMatrix.needsUpdate=true;
-      } else if(!inside && faded.has(tree)) {
+      } else if(!inside && isFaded) {
         faded.get(tree)!.removeFromParent();faded.delete(tree);
         tree.chunk.setMatrixAt(tree.instance,tree.home);tree.chunk.instanceMatrix.needsUpdate=true;
       }
     }
   }
-  function showChunks(x:number,z:number,overview:boolean) {
+  let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkOverview=false;
+  const skylineRangeSq=skylineRange*skylineRange, midRangeSq=midRange*midRange, detailRangeSq=detailRange*detailRange;
+  function showChunks(x:number,z:number,overview:boolean,force=false) {
+    if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
+    lastChunkX=x; lastChunkZ=z; lastChunkOverview=overview;
     let changed=false;
     for(const tile of skylineTiles.values()){
-      const visible=overview||Math.hypot(tile.x-x,tile.z-z)<skylineRange;
+      const dx=tile.x-x, dz=tile.z-z;
+      const visible=overview||dx*dx+dz*dz<skylineRangeSq;
+      if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
+    }
+    for(const tile of midTiles.values()){
+      const dx=tile.x-x, dz=tile.z-z;
+      const visible=overview||dx*dx+dz*dz<midRangeSq;
       if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
     }
     for(const tile of detailTiles.values()){
-      const visible=overview||Math.hypot(tile.x-x,tile.z-z)<detailRange;
+      const dx=tile.x-x, dz=tile.z-z;
+      const visible=overview||dx*dx+dz*dz<detailRangeSq;
       if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
     }
     return changed;

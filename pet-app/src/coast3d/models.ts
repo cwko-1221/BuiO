@@ -1,5 +1,4 @@
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ASSETS, type AssetId } from './assets';
 
 const materials=new Map<number,T.MeshStandardMaterial>();
@@ -13,23 +12,23 @@ const shaped=(value:number,f:number)=>new T.Color(value).multiplyScalar(f).getHe
 function mesh(g:T.Group,geom:T.BufferGeometry,color:number,x=0,y=0,z=0) {
   const m=new T.Mesh(geom,paint(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
 }
-export function box(g:T.Group,w:number,d:number,h:number,color:number,x=0,y=h/2,z=0,r=.04) {
-  return mesh(g,new RoundedBoxGeometry(w,h,d,1,Math.min(r,w/4,d/4,h/4)),color,x,y,z);
+export function box(g:T.Group,w:number,d:number,h:number,color:number,x=0,y=h/2,z=0,_r=.04) {
+  return mesh(g,new T.BoxGeometry(w,h,d),color,x,y,z);
 }
-export function ball(g:T.Group,w:number,d:number,h:number,color:number,x:number,y:number,z:number,detail=1) {
-  const m=mesh(g,new T.IcosahedronGeometry(1,detail),color,x,y,z);m.scale.set(w/2,h/2,d/2);return m;
+export function ball(g:T.Group,w:number,d:number,h:number,color:number,x:number,y:number,z:number,detail=0) {
+  const m=mesh(g,new T.IcosahedronGeometry(1,Math.min(1,detail)),color,x,y,z);m.scale.set(w/2,h/2,d/2);return m;
 }
-export function column(g:T.Group,a:number,b:number,h:number,color:number,x=0,y=h/2,z=0,n=12) {
-  return mesh(g,new T.CylinderGeometry(a,b,h,n),color,x,y,z);
+export function column(g:T.Group,a:number,b:number,h:number,color:number,x=0,y=h/2,z=0,n=8) {
+  return mesh(g,new T.CylinderGeometry(a,b,h,Math.min(16,n)),color,x,y,z);
 }
-export function tube(g:T.Group,points:T.Vector3[],radius:number,color:number,count=18) {
-  return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),count,radius,6,false),color);
+export function tube(g:T.Group,points:T.Vector3[],radius:number,color:number,count=8) {
+  return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),Math.min(10,count),radius,5,false),color);
 }
 function torus(g:T.Group,r:number,t:number,color:number,x:number,y:number,z:number,horizontal=false) {
-  const m=mesh(g,new T.TorusGeometry(r,t,8,40),color,x,y,z);if(horizontal)m.rotation.x=Math.PI/2;return m;
+  const m=mesh(g,new T.TorusGeometry(r,t,6,18),color,x,y,z);if(horizontal)m.rotation.x=Math.PI/2;return m;
 }
 function extrude(g:T.Group,outline:T.Shape,d:number,color:number,x:number,y:number,z:number) {
-  return mesh(g,new T.ExtrudeGeometry(outline,{depth:d,bevelEnabled:true,bevelSize:.035,bevelThickness:.035,bevelSegments:2,steps:1,curveSegments:18}),color,x,y,z-d/2);
+  return mesh(g,new T.ExtrudeGeometry(outline,{depth:d,bevelEnabled:false,steps:1,curveSegments:8}),color,x,y,z-d/2);
 }
 function arch(w:number,h:number) {
   const s=new T.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w/2,h-w/2);
@@ -61,17 +60,7 @@ function gable(g:T.Group,w:number,d:number,h:number,color:number) {
   const s=new T.Shape();s.moveTo(-w/2,h*.59);s.quadraticCurveTo(-w*.28,h*.71,0,h);
   s.quadraticCurveTo(w*.27,h*.72,w/2,h*.59);s.lineTo(w/2,h*.54);s.lineTo(-w/2,h*.54);s.closePath();
   extrude(g,s,d,color,0,0,0);
-  for(const side of [-1,1]) {
-    for(let row=0;row<5;row++) {
-      const t=(row+.56)/5, x=side*t*w*.48, y=h*(1-.41*t**.76);
-      for(let j=0;j<Math.ceil(d/.64);j++) {
-        const z=((j+.5)/Math.ceil(d/.64)-.5)*d;
-        const tile=box(g,w*.108,.64,.11,shaped(color,.9+((j*5+row*3)%7)*.03),x,y+.035,z,.038);
-        tile.rotation.z=-side*Math.atan2(.41*h*.76*t**(-.24),w*.5);
-      }
-    }
-  }
-  tube(g,[new T.Vector3(0,h+.045,-d*.51),new T.Vector3(0,h+.045,0),new T.Vector3(0,h+.045,d*.51)],.079,shaped(color,1.11));
+  box(g,.14,d*1.02,.14,shaped(color,1.11),0,h+.04,0);
 }
 function cottage(g:T.Group,w:number,d:number,h:number,color:number,id:AssetId) {
   const f=d*.42, side=w*.40;
@@ -109,12 +98,8 @@ function cottage(g:T.Group,w:number,d:number,h:number,color:number,id:AssetId) {
   }
 }
 function dome(g:T.Group,r:number,h:number,y:number,color:number) {
-  const shell=mesh(g,new T.SphereGeometry(r,40,17,0,Math.PI*2,0,Math.PI/2),color,0,y,0);shell.scale.y=h/r;
+  const shell=mesh(g,new T.SphereGeometry(r,16,10,0,Math.PI*2,0,Math.PI/2),color,0,y,0);shell.scale.y=h/r;
   torus(g,r,.073,0xddab58,0,y,0,true);
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    tube(g,Array.from({length:8},(_,j)=>{const t=j*Math.PI/14;return new T.Vector3(r*Math.cos(t)*Math.cos(a),y+h*Math.sin(t),r*Math.cos(t)*Math.sin(a));}),.043,0xf2bf65);
-  }
   ball(g,.28,.28,.38,0xf5c868,0,y+h+.1,0);
 }
 function bridge(g:T.Group,w:number,d:number,h:number,color:number) {

@@ -3,7 +3,7 @@ import type { Locale } from '../types';
 import { canFlyPet, coastWalkerHeight, walkerModelId, type loadWalker } from '../coast/pet-model';
 import { contactShadow } from '../coast/scenery';
 import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel } from './classmate-models';
-import { ground } from './island';
+import { fastGround } from './island';
 
 type Position = [number, number, number];
 type Presence = { id: number; name: string; speciesId: string; position: Position };
@@ -499,7 +499,7 @@ export class CoastClassmates {
       peer.speed += (instSpeed - peer.speed) * speedBlend;
       if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
 
-      const groundY = Math.max(ground(peer.position.x, peer.position.z), 0.02);
+      const groundY = Math.max(fastGround(peer.position.x, peer.position.z), 0.02);
       const airHeight = peer.position.y - groundY;
       if (airHeight > 0.28) {
         peer.gait = canFlyPet(peer.presence.speciesId) ? 'fly' : 'jump';
@@ -545,7 +545,7 @@ export class CoastClassmates {
 
       const px = peer.position.x + peer.crowdX;
       const pz = peer.position.z + peer.crowdZ;
-      const groundY = Math.max(ground(px, pz), 0.02);
+      const groundY = Math.max(fastGround(px, pz), 0.02);
       const airHeight = Math.max(0, peer.position.y - groundY);
       // Keep grounded classmates gliding smoothly along the true terrain surface instead of quantized Y steps.
       const py = airHeight < 0.14 ? groundY : peer.position.y;
