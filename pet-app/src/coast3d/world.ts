@@ -1043,6 +1043,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
   const group=new T.Group(), {textures,terrainMaterial}=groundMaterials(art);
+  // Scenery never moves after it is placed. Composing ~1,200 static matrices every
+  // frame was pure overhead, so they are baked once and skipped by the renderer.
+  const dynamicRoots=new Set<T.Object3D>();
+  let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkOverview=false;
+  function freezeStatic() {
+    for(const child of group.children){
+      if(dynamicRoots.has(child))continue;
+      child.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false;o.matrixWorldNeedsUpdate=true;}});
+    }
+    group.updateMatrixWorld(true);
+    for(const store of [skylineTiles,midTiles,detailTiles])for(const tile of store.values())tile.box.setFromObject(tile.group);
+    lastChunkX=Infinity;
+  }
   const reefs=objects.filter(p=>p.id==='shore-rock' && (p.y??0)<=.13 && shore(p.x,p.z)<1.3)
     .map(p=>[p.x,p.z,1.17*(p.scale??1)*(p.stretch?.[0]??1)] as const);
   const edges=new Float32Array((WIDTH+1)*(DEPTH+1));
@@ -1074,16 +1087,56 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(!cached){cached=m.clone();cached.transparent=true;cached.opacity=.22;cached.depthWrite=false;sharedCanopyFade.set(m,cached);}
     return cached;
   };
-  type Tile = { group:T.Group; x:number; z:number };
+  type Tile = { group:T.Group; x:number; z:number; box:T.Box3 };
+  // Small props never pop in. Beyond the old visibility distance they shrink
+  // smoothly to nothing in the vertex shader (no discard, so Apple GPUs keep
+  // hidden-surface removal), and a tile is culled only once every prop in it is
+  // already fully faded. Houses, trees and other skyline shapes are always drawn.
+  const midFade=new T.Vector2(...(phoneDevice?[80,98]:coarseDevice?[100,125]:[130,160]) as [number,number]);
+  const detailFade=new T.Vector2(...(phoneDevice?[56,70]:coarseDevice?[72,90]:[92,112]) as [number,number]);
+  const fadeFocus={value:new T.Vector3(SPAWN[0],0,SPAWN[1])}, fadeReach={value:1};
+  const fadeVariants=new Map<T.Material,Map<T.Vector2,T.Material>>();
+  function fadeVariant(source:T.Material, range:T.Vector2) {
+    let byRange=fadeVariants.get(source);
+    if(!byRange){byRange=new Map();fadeVariants.set(source,byRange);}
+    let variant=byRange.get(range);
+    if(variant)return variant;
+    const material=source.clone(), base=source.onBeforeCompile, baseKey=source.customProgramCacheKey();
+    material.onBeforeCompile=(shader,renderer)=>{
+      base.call(material,shader,renderer);
+      shader.uniforms.fadeFocus=fadeFocus;shader.uniforms.fadeReach=fadeReach;shader.uniforms.fadeRange={value:range};
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;')
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vec3 fadeOrigin=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+          #else
+            vec3 fadeOrigin=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;
+          #endif
+          transformed*=1.-smoothstep(fadeRange.x*fadeReach,fadeRange.y*fadeReach,distance(fadeOrigin.xz,fadeFocus.xz));
+        }`);
+    };
+    material.customProgramCacheKey=()=>baseKey+'|distance-fade';
+    byRange.set(range,material);
+    return material;
+  }
+  function fadeWithDistance(object:T.Object3D, range:T.Vector2) {
+    object.traverse(node=>{
+      if(!(node instanceof T.Mesh))return;
+      node.material=Array.isArray(node.material)?node.material.map(m=>fadeVariant(m,range)):fadeVariant(node.material,range);
+    });
+  }
   const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
   const tileFor=(p:Pick<Placement,'x'|'z'>, id:AssetId)=>{
     const isSky=skylineAssets.has(id);
     const isMid=!isSky && midRangeAssets.has(id);
     const store=isSky?skylineTiles:isMid?midTiles:detailTiles;
     const prefix=isSky?'s:':isMid?'m:':'d:';
-    const step=isSky?CHUNK*4:isMid?CHUNK*4:CHUNK*3;
+    // Tiles only bound frustum and fade culling now. Larger tiles keep Safari's
+    // per-draw cost down: each repeated prop is a few instanced draws island-wide.
+    const step=isSky?CHUNK*5:CHUNK*16;
     const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=prefix+x+':'+z;
-    if(!store.has(key)){const tile=new T.Group();tile.name='objects-'+key;store.set(key,{group:tile,x:x+step*.5,z:z+step*.5});group.add(tile);}
+    if(!store.has(key)){const tile=new T.Group();tile.name='objects-'+key;store.set(key,{group:tile,x:x+step*.5,z:z+step*.5,box:new T.Box3()});group.add(tile);}
     return store.get(key)!.group;
   };
   const fadeMaterial=new T.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.22,depthWrite:false,roughness:.9});
@@ -1123,7 +1176,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   function registerTrial({id:trialId,placement,object,size}:TrialModel){
     if(trialId==='wooden-signpost' && usesOfficialMarketSign)return;
     object.traverse(child=>{if(child instanceof T.Mesh){child.layers.set(CLUTTER_LAYER);if(coarseDevice && size.y<=1.45)child.castShadow=false;}});
-    group.add(object);
+    group.add(object);dynamicRoots.add(object);
     const {x,z,yaw,collider}=placement;
     if(!collider)return;
     const actor=placement.source.startsWith('npc_done/');
@@ -1321,7 +1374,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   function placeAsset(id: AssetId, anchors: Placement[], replace?: Appearance, capture?: T.Object3D[]) {
     const asset:Asset=ASSETS[id];
+    const fadeRange = landmarkAssets.has(id)||skylineAssets.has(id) ? undefined : midRangeAssets.has(id) ? midFade : detailFade;
     const put = (parent: T.Group, object: T.Object3D) => {
+      if(fadeRange && parent!==group)fadeWithDistance(object,fadeRange);
       parent.add(object);
       capture?.push(object);
     };
@@ -1628,10 +1683,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   flushFoundations();
   // Cape, beach and plains use the same chunk meshes for visible ground and collision.
   const npcs=createNpcWanderSystem(trials,boxes);
+  dynamicRoots.add(sky.mesh);dynamicRoots.add(fountain.group);
   scene.add(group);
-  const skylineRange=phoneDevice?160:coarseDevice?200:280;
-  const midRange=phoneDevice?68:coarseDevice?86:112;
-  const detailRange=phoneDevice?46:coarseDevice?58:78;
   const faded = new Map<Vegetation,T.Mesh>();
   const ray=new T.Line3(), closest=new T.Vector3(), canopyRay=new T.Ray(), hit=new T.Vector3();
   const fadedOfficial = new Set<(typeof officialCanopies)[number]>();
@@ -1668,27 +1721,25 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
     }
   }
-  let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkOverview=false;
-  const skylineRangeSq=skylineRange*skylineRange, midRangeSq=midRange*midRange, detailRangeSq=detailRange*detailRange;
+  freezeStatic();
   function showChunks(x:number,z:number,overview:boolean,force=false) {
+    fadeFocus.value.set(x,0,z);
+    fadeReach.value=overview?1e4:1;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
     lastChunkX=x; lastChunkZ=z; lastChunkOverview=overview;
     let changed=false;
-    for(const tile of skylineTiles.values()){
-      const dx=tile.x-x, dz=tile.z-z;
-      const visible=overview||dx*dx+dz*dz<skylineRangeSq;
-      if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
-    }
-    for(const tile of midTiles.values()){
-      const dx=tile.x-x, dz=tile.z-z;
-      const visible=overview||dx*dx+dz*dz<midRangeSq;
-      if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
-    }
-    for(const tile of detailTiles.values()){
-      const dx=tile.x-x, dz=tile.z-z;
-      const visible=overview||dx*dx+dz*dz<detailRangeSq;
-      if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
-    }
+    const cull=(tiles:Map<string,Tile>,reach:number)=>{
+      for(const tile of tiles.values()){
+        const {min,max}=tile.box;
+        const dx=Math.max(min.x-x,0,x-max.x), dz=Math.max(min.z-z,0,z-max.z);
+        // Culled only past the fade end, where every prop in the tile has already shrunk away.
+        const visible=overview||dx*dx+dz*dz<reach*reach;
+        if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
+      }
+    };
+    for(const tile of skylineTiles.values())if(!tile.group.visible){tile.group.visible=true;changed=true;}
+    cull(midTiles,midFade.y+2);
+    cull(detailTiles,detailFade.y+2);
     return changed;
   }
   function gazeboTread(x:number,y:number,z:number) {
@@ -1753,6 +1804,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     geometry.forEach(mesh => mesh.dispose());
     npcs.refreshStaticObstacles();
     provisional.delete(id);
+    freezeStatic();
   }
   return {group,pieces,structures,boxes,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
@@ -1771,6 +1823,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tree of officialCanopies)for(const leaf of tree.meshes)
       for(const m of [...(Array.isArray(leaf.solid)?leaf.solid:[leaf.solid]),...(Array.isArray(leaf.fade)?leaf.fade:[leaf.fade])])materials.add(m);
     for(const tree of vegetation)for(const m of Array.isArray(tree.fadeMaterial)?tree.fadeMaterial:[tree.fadeMaterial])materials.add(m);
+    for(const byRange of fadeVariants.values())for(const m of byRange.values())materials.add(m);
     structures.forEach(g=>geometry.add(g));
     geometry.forEach(g=>g.dispose());
     for(const m of materials) {

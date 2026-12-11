@@ -7,7 +7,10 @@ import { createModelFetch } from './model-fetch';
 export const CLASSMATE_LAYER = 3;
 
 type Source = { id: string; scene: T.Group; animations: T.AnimationClip[] };
-type Template = Source & { owned: boolean; materials: Map<T.Material, T.MeshLambertMaterial> };
+type Template = Source & { owned: boolean; materials: Map<T.Material, T.MeshLambertMaterial>; ready: boolean };
+// Compiles a rig's shaders and uploads its textures before the first classmate
+// using it appears, so a classmate walking into view never stalls the frame.
+export type PrepareRig = (model: T.Object3D) => Promise<void>;
 
 export class ClassmateModels {
   private readonly controller = new AbortController();
@@ -17,14 +20,32 @@ export class ClassmateModels {
   private readonly retryAfter = new Map<string, number>();
   private readonly localId: string;
 
-  constructor(local: Source, private readonly concurrency: number, compact: boolean, private readonly onReady?: () => void) {
+  constructor(local: Source, private readonly concurrency: number, compact: boolean, private readonly onReady?: () => void,
+    private readonly prepare?: PrepareRig) {
     this.localId = local.id;
-    this.templates.set(local.id, { ...local, owned: false, materials: new Map() });
     this.load = createModelFetch(this.controller, concurrency, { failFast: false, compact });
+    this.admit({ ...local, owned: false, materials: new Map(), ready: false });
+  }
+
+  private admit(template: Template) {
+    this.templates.set(template.id, template);
+    if (!this.prepare) {
+      template.ready = true;
+      this.onReady?.();
+      return;
+    }
+    const probe = this.instantiate(template);
+    void this.prepare(probe.model).catch(() => {}).finally(() => {
+      probe.release();
+      if (this.controller.signal.aborted || this.templates.get(template.id) !== template) return;
+      template.ready = true;
+      this.onReady?.();
+    });
   }
 
   get(id: string) {
     const template = this.templates.get(id);
+    if (template && !template.ready) return;
     if (template) {
       this.templates.delete(id);
       this.templates.set(id, template);
@@ -38,9 +59,8 @@ export class ClassmateModels {
         return;
       }
       fitWalkerModel(asset.scene, coastWalkerHeight(id));
-      this.templates.set(id, { id, scene: asset.scene, animations: asset.animations, owned: true, materials: new Map() });
       this.retryAfter.delete(id);
-      this.onReady?.();
+      this.admit({ id, scene: asset.scene, animations: asset.animations, owned: true, materials: new Map(), ready: false });
     }).catch(() => {
       if (!this.controller.signal.aborted) this.retryAfter.set(id, performance.now() + 4000);
     }).finally(() => this.loading.delete(id));

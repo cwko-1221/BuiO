@@ -54,6 +54,11 @@ export class Coast3dView {
   private nextResidentScan=0;
   private allArtLoaded=false;
   private pendingShadowRefresh=false;
+  private readonly warmed=new WeakSet<T.Texture>();
+  private readonly forgetTexture=(event:{target:T.Texture})=>{this.warmed.add(event.target);};
+  private warmQueue:T.Texture[]=[];
+  private warmDirty=true;
+  private warmScanAt=0;
   private lastStreamShadowAt=0;
   private failed=false;
   private readonly prefersReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -419,6 +424,7 @@ export class Coast3dView {
             this.root.dataset.models = String(Number(this.root.dataset.models) + 1);
             this.root.dataset.blenderModels = String(Number(this.root.dataset.blenderModels) + 1);
             island.showChunks(x,z,this.overview,true);
+            this.warmDirty = true;
             if (!this.pendingShadowRefresh) this.lastStreamShadowAt = time;
             this.pendingShadowRefresh = true;
             this.mapNeedsRender = true;
@@ -497,6 +503,7 @@ export class Coast3dView {
           for(const model of models)capModelTextures(model.object,maxTextureDim,stripSecondary);
           releaseTextureScratch();
           island.addResidents(models,walk.addObstacle);
+          this.warmDirty=true;
           this.root.dataset.trialModels=String(Number(this.root.dataset.trialModels)+models.length);
           this.quests.syncMarkers();
           this.mapNeedsRender=true;
@@ -689,7 +696,17 @@ export class Coast3dView {
       this.perfEl=this.root.querySelector<HTMLElement>('.coast3d-perf')!;
       if(this.perfOn)this.perfEl.hidden=false;
       this.draw(performance.now());
-      this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,walker.value.peerSource,coarsePointer);
+      const prepareRig=async(model:T.Object3D)=>{
+        model.updateMatrixWorld(true);
+        await renderer.compileAsync(model,this.camera.camera,this.scene);
+        if(this.abort.signal.aborted)return;
+        model.traverse(node=>{
+          if(!(node instanceof T.Mesh))return;
+          for(const mat of Array.isArray(node.material)?node.material:[node.material])
+            for(const value of Object.values(mat))if(value instanceof T.Texture&&value.image)renderer.initTexture(value);
+        });
+      };
+      this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,walker.value.peerSource,coarsePointer,prepareRig);
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){
@@ -1148,6 +1165,39 @@ export class Coast3dView {
     this.renderer!.shadowMap.needsUpdate=true;
     if(this.perfOn)this.perfShd++;
   }
+  // Upload every texture that is in the scene but not yet on the GPU, a little per
+  // frame, so walking towards distant scenery never stalls on a first-sight upload.
+  private warmTextures(time:number,dt:number) {
+    // Wait until background streaming has finished, and never stack an upload on a frame that already ran long.
+    if(!this.allArtLoaded||time-this.openedAt<4000||dt>.025)return;
+    if(this.warmDirty && time>=this.warmScanAt){
+      this.warmDirty=false;
+      this.warmScanAt=time+1000;
+      const queued=new Set(this.warmQueue);
+      this.scene.traverse(node=>{
+        if(!(node instanceof T.Mesh))return;
+        for(const mat of Array.isArray(node.material)?node.material:[node.material]){
+          if(!mat)continue;
+          for(const value of Object.values(mat))
+            if(value instanceof T.Texture && !this.warmed.has(value) && !queued.has(value)){
+              queued.add(value);this.warmQueue.push(value);
+              // A texture disposed while it waits (a classmate rig trimmed from memory) must not be re-uploaded.
+              value.addEventListener('dispose',this.forgetTexture);
+            }
+        }
+      });
+    }
+    if(!this.warmQueue.length)return;
+    const coarse=this.tier!=='desktop';
+    const deadline=performance.now()+(coarse?2:4);
+    do {
+      const texture=this.warmQueue.shift()!;
+      texture.removeEventListener('dispose',this.forgetTexture);
+      if(this.warmed.has(texture))continue;
+      this.warmed.add(texture);
+      if(texture.image)this.renderer!.initTexture(texture);
+    } while(this.warmQueue.length && !coarse && performance.now()<deadline);
+  }
   private draw=(time:number)=>{
     if(document.hidden||this.failed){this.frame=0;return;}
     if(this.minFrameMs && this.last && time-this.last<this.minFrameMs){
@@ -1307,6 +1357,7 @@ export class Coast3dView {
         // The overview camera is fixed. Its live markers are separate DOM elements.
         this.mapNeedsRender=false;
       }
+      if(shouldRender&&!this.overview)this.warmTextures(time,dt);
       if(perf){
         const tEnd=performance.now();
         this.perfFrames++;

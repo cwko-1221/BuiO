@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { Locale } from '../types';
 import { canFlyPet, coastWalkerHeight, walkerModelId, type loadWalker } from '../coast/pet-model';
 import { contactShadow } from '../coast/scenery';
-import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel } from './classmate-models';
+import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel, type PrepareRig } from './classmate-models';
 import { fastGround } from './island';
 
 type Position = [number, number, number];
@@ -106,13 +106,13 @@ export class CoastClassmates {
   private unavailable = false;
 
   constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale,
-    local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], private readonly mobile: boolean) {
+    local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], private readonly mobile: boolean, prepare?: PrepareRig) {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
     // Remote classmates render with single-pass diffuse materials (no normal/roughness maps),
     // so always fetch compact-v1 GLBs on both desktop and mobile to cut classroom bandwidth ~40%.
-    this.models = new ClassmateModels(local, mobile ? 1 : 2, true, () => { this.nextChoice = 0; });
+    this.models = new ClassmateModels(local, mobile ? 1 : 2, true, () => { this.nextChoice = 0; }, prepare);
     this.shadowTemplate = contactShadow();
     scene.add(this.group);
     const { signal } = this.abort;
