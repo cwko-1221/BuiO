@@ -4,6 +4,7 @@ const express = require('express');
 const config = require('../../config');
 const repo = require('../repositories/pet.repo');
 const coastQuests = require('../repositories/coast-quest.repo');
+const { events: coastEvents } = require('../server/coast-events');
 const prizes = require('../repositories/arcade-prizes.repo');
 const quietRooms = require('../repositories/quiet-room.repo');
 const accessLocks = require('../repositories/access-lock.repo');
@@ -70,18 +71,23 @@ router.get('/bootstrap', requireStudent, asyncRoute(async (req, res) => {
 
 router.get('/coast/quests', requireStudent, asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  sendResult(res, { daily: await coastQuests.getDailyStatus(req.session.studentId) });
+  const daily = await coastQuests.getDailyStatus(req.session.studentId);
+  sendResult(res, { daily, lights: await coastQuests.classLights(req.session.studentId) });
 }));
 
 router.post('/coast/quests/complete', requireStudent, asyncRoute(async (req, res) => {
   const idempotencyKey = mutationKey(req);
   if (!idempotencyKey) return res.status(400).json({ success: false, message: '缺少防重複提交識別碼。' });
-  sendResult(res, await coastQuests.completeQuest(req.session.studentId, {
+  const result = await coastQuests.completeQuest(req.session.studentId, {
     questType: String(req.body?.questType || ''),
     difficulty: String(req.body?.difficulty || 'mid'),
     petId: String(req.body?.petId || ''),
     idempotencyKey,
-  }));
+  });
+  if (result.questType !== 'lantern') return sendResult(res, result);
+  const lights = await coastQuests.classLights(req.session.studentId);
+  coastEvents.emit('lights', { studentId: req.session.studentId, ...lights });
+  sendResult(res, { ...result, lights });
 }));
 
 router.get('/park/state', requireStudent, asyncRoute(async (req, res) => {

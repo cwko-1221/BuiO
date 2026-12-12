@@ -1,3 +1,5 @@
+import { pickLanternWord, type LanternWord } from './lantern-words';
+
 export type QuestDifficulty = 'low' | 'mid' | 'high';
 export type PostcardLangMode = 'zh' | 'bi' | 'en';
 
@@ -76,6 +78,19 @@ export interface CoastDailyStatus {
   remaining: number;
   bakery: number;
   postman: number;
+  lantern: number;
+}
+
+export interface LanternQuest {
+  id: string;
+  difficulty: QuestDifficulty;
+  clue: LanternWord;
+  found: number;
+  misses: number;
+}
+
+export function generateLanternQuest(difficulty: QuestDifficulty, previous?: string): LanternQuest {
+  return { id: `lantern-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, difficulty, clue: pickLanternWord(difficulty, previous), found: 0, misses: 0 };
 }
 
 const PASTRIES: readonly { zh: string; en: string }[] = [

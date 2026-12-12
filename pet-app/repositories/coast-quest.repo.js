@@ -5,6 +5,7 @@ const config = require('../../config');
 const store = require('../../db/jsonStore');
 const { getPool, withTransaction } = require('../../math-app/db/database');
 const petRepo = require('./pet.repo');
+const access = require('./access-lock.repo');
 
 const DAILY_REWARD_CAP = 6;
 const REWARD_TABLE = {
@@ -12,7 +13,9 @@ const REWARD_TABLE = {
   mid: { coins: 12, xp: 15 },
   high: { coins: 15, xp: 18 },
 };
-const VALID_TYPES = new Set(['bakery', 'postman']);
+const VALID_TYPES = new Set(['bakery', 'postman', 'lantern']);
+// Words a class must spell in one day to light the harbour lighthouse.
+const CLASS_LIGHT_GOAL = 20;
 
 let schemaReady;
 async function ensureSchema() {
@@ -28,6 +31,7 @@ async function ensureSchema() {
         UpdatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (StudentID, RewardDay)
       );
+      ALTER TABLE PetCoastDailyRewards ADD COLUMN IF NOT EXISTS LanternCount INTEGER NOT NULL DEFAULT 0 CHECK (LanternCount >= 0);
       CREATE TABLE IF NOT EXISTS PetCoastQuestReceipts (
         StudentID VARCHAR(20) NOT NULL REFERENCES Users(StudentID) ON DELETE CASCADE,
         IdempotencyKey VARCHAR(120) NOT NULL,
@@ -44,13 +48,28 @@ async function ensureSchema() {
   }
 }
 
+async function classLights(studentId) {
+  await ensureSchema();
+  const ids = await access.classmateIds(studentId), day = petRepo.hkDay();
+  let count;
+  if (config.db.mode === 'postgres') {
+    count = Number((await getPool().query(
+      'SELECT COALESCE(SUM(LanternCount), 0) AS lights FROM PetCoastDailyRewards WHERE RewardDay=$1 AND StudentID = ANY($2::varchar[])', [day, ids],
+    )).rows[0].lights);
+  } else {
+    const inClass = new Set(ids);
+    count = store.load().petCoastDailyRewards.filter(r => r.day === day && inClass.has(r.studentId)).reduce((sum, r) => sum + (r.lantern || 0), 0);
+  }
+  return { count, goal: CLASS_LIGHT_GOAL };
+}
+
 async function getDailyStatus(studentId) {
   await petRepo.ensureStudent(studentId);
   await ensureSchema();
   const day = petRepo.hkDay();
   if (config.db.mode === 'postgres') {
     const row = (await getPool().query(
-      'SELECT CompletedCount AS "completed", BakeryCount AS "bakery", PostmanCount AS "postman" FROM PetCoastDailyRewards WHERE StudentID=$1 AND RewardDay=$2',
+      'SELECT CompletedCount AS "completed", BakeryCount AS "bakery", PostmanCount AS "postman", LanternCount AS "lantern" FROM PetCoastDailyRewards WHERE StudentID=$1 AND RewardDay=$2',
       [studentId, day],
     )).rows[0];
     const completed = Number(row?.completed || 0);
@@ -61,6 +80,7 @@ async function getDailyStatus(studentId) {
       remaining: Math.max(0, DAILY_REWARD_CAP - completed),
       bakery: Number(row?.bakery || 0),
       postman: Number(row?.postman || 0),
+      lantern: Number(row?.lantern || 0),
     };
   }
   const data = store.load();
@@ -73,6 +93,7 @@ async function getDailyStatus(studentId) {
     remaining: Math.max(0, DAILY_REWARD_CAP - completed),
     bakery: Number(row?.bakery || 0),
     postman: Number(row?.postman || 0),
+    lantern: Number(row?.lantern || 0),
   };
 }
 
@@ -104,7 +125,7 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
         [studentId],
       )).rows[0];
       const dailyRow = (await client.query(
-        'SELECT CompletedCount AS completed, BakeryCount AS bakery, PostmanCount AS postman FROM PetCoastDailyRewards WHERE StudentID=$1 AND RewardDay=$2 FOR UPDATE',
+        'SELECT CompletedCount AS completed, BakeryCount AS bakery, PostmanCount AS postman, LanternCount AS lantern FROM PetCoastDailyRewards WHERE StudentID=$1 AND RewardDay=$2 FOR UPDATE',
         [studentId, day],
       )).rows[0];
       const completed = Number(dailyRow?.completed || 0);
@@ -151,12 +172,13 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
       const nextCompleted = completed + (rewarded ? 1 : 0);
       const nextBakery = bakery + (questType === 'bakery' ? 1 : 0);
       const nextPostman = postman + (questType === 'postman' ? 1 : 0);
+      const nextLantern = Number(dailyRow?.lantern || 0) + (questType === 'lantern' ? 1 : 0);
       await client.query(
-        `INSERT INTO PetCoastDailyRewards (StudentID, RewardDay, CompletedCount, BakeryCount, PostmanCount, UpdatedAt)
-         VALUES ($1, $2, $3, $4, $5, NOW())
+        `INSERT INTO PetCoastDailyRewards (StudentID, RewardDay, CompletedCount, BakeryCount, PostmanCount, LanternCount, UpdatedAt)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
          ON CONFLICT (StudentID, RewardDay) DO UPDATE
-         SET CompletedCount=EXCLUDED.CompletedCount, BakeryCount=EXCLUDED.BakeryCount, PostmanCount=EXCLUDED.PostmanCount, UpdatedAt=NOW()`,
-        [studentId, day, nextCompleted, nextBakery, nextPostman],
+         SET CompletedCount=EXCLUDED.CompletedCount, BakeryCount=EXCLUDED.BakeryCount, PostmanCount=EXCLUDED.PostmanCount, LanternCount=EXCLUDED.LanternCount, UpdatedAt=NOW()`,
+        [studentId, day, nextCompleted, nextBakery, nextPostman, nextLantern],
       );
 
       const response = {
@@ -174,6 +196,7 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
           remaining: Math.max(0, DAILY_REWARD_CAP - nextCompleted),
           bakery: nextBakery,
           postman: nextPostman,
+          lantern: nextLantern,
         },
       };
       await client.query(
@@ -191,7 +214,7 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
 
   let dailyRow = data.petCoastDailyRewards.find((r) => r.studentId === studentId && r.day === day);
   if (!dailyRow) {
-    dailyRow = { studentId, day, completed: 0, bakery: 0, postman: 0 };
+    dailyRow = { studentId, day, completed: 0, bakery: 0, postman: 0, lantern: 0 };
     data.petCoastDailyRewards.push(dailyRow);
   }
   const rewarded = dailyRow.completed < DAILY_REWARD_CAP;
@@ -236,6 +259,7 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
   }
   if (questType === 'bakery') dailyRow.bakery += 1;
   if (questType === 'postman') dailyRow.postman += 1;
+  if (questType === 'lantern') dailyRow.lantern = (dailyRow.lantern || 0) + 1;
 
   const response = {
     questType,
@@ -252,6 +276,7 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
       remaining: Math.max(0, DAILY_REWARD_CAP - dailyRow.completed),
       bakery: dailyRow.bakery,
       postman: dailyRow.postman,
+      lantern: dailyRow.lantern || 0,
     },
   };
   data.petCoastQuestReceipts.push({ studentId, key, response, createdAt: now });
@@ -260,4 +285,4 @@ async function completeQuest(studentId, { questType, difficulty = 'mid', petId =
   return JSON.parse(JSON.stringify(response));
 }
 
-module.exports = { getDailyStatus, completeQuest, DAILY_REWARD_CAP };
+module.exports = { getDailyStatus, classLights, completeQuest, DAILY_REWARD_CAP };

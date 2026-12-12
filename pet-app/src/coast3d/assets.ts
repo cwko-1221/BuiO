@@ -1,5 +1,7 @@
-import { COASTS, nearestTrail, shore, terrain } from './island';
+import { authoring, COASTS, nearestTrail, shore, terrain } from './island';
 import { TRIAL_MODELS } from './trial-placements';
+
+authoring.homeOnly=true;
 
 type Shape = 'cottage'|'stall'|'awning'|'cart'|'sign'|'pot'|'moon'|'basin'|'steps'|'rail'|'bench'|'lamp'|'bed'|'gazebo'|'arch'|'leaf'|'pine'|'palm'|'flowers'|'rock'|'bridge'|'post'|'observatory'|'orrery'|'jetty'|'rope'|'boat'|'parasol'|'shrub'|'cascade';
 export type Asset = { label:string; shape:Shape; size:readonly [number,number,number]; color:number; collision?:'box'|'trunk' };
@@ -55,6 +57,16 @@ export const ASSETS = {
   'east-bridge': {label:'東橋石拱橋身',shape:'bridge',size:[4.25,21.5,3.05],color:0xf0cba0},
   'east-rail': {label:'東橋藍釉欄杆',shape:'rail',size:[2.65,.37,.73],color:0x7eb3d1,collision:'box'},
   'east-post': {label:'東橋球頂柱',shape:'post',size:[.58,.58,1.1],color:0xffd4a7},
+  'harbour-house-a': {label:'珊瑚階梯山牆排屋',shape:'cottage',size:[6.09,7.12,9.85],color:0xf08c6c,collision:'box'},
+  'harbour-house-b': {label:'蜜黃鐘形山牆排屋',shape:'cottage',size:[6.09,7.12,9.47],color:0xf7d584,collision:'box'},
+  'harbour-house-c': {label:'湖綠木框老虎窗排屋',shape:'cottage',size:[6.07,7.55,9.31],color:0xa9d0c0,collision:'box'},
+  'harbour-hall': {label:'星帆港鐘樓會堂',shape:'cottage',size:[12.22,8.9,15.12],color:0xfbe6bd,collision:'box'},
+  'lighthouse': {label:'紅白條紋燈塔',shape:'observatory',size:[8.1,8.6,18.04],color:0xe8694c,collision:'box'},
+  'windmill': {label:'紅帽石腳風車',shape:'observatory',size:[6.9,7.27,9.75],color:0xfbf0d8,collision:'box'},
+  'windmill-sails': {label:'風車帆葉',shape:'rail',size:[7.52,.65,7.52],color:0xfdf3dc},
+  'harbour-gate': {label:'星帆港拱門',shape:'arch',size:[8.82,1.27,5.97],color:0x2c7f86},
+  'ship-wheel': {label:'船舵羅盤座',shape:'orrery',size:[4.2,4.2,4.84],color:0xa8693a,collision:'box'},
+  'wish-lantern': {label:'字母燈籠柱',shape:'lamp',size:[1.65,.68,2.98],color:0x34464a},
 } as const satisfies Record<string,Asset>;
 export type AssetId=keyof typeof ASSETS;
 export type Placement = { id:AssetId; x:number; z:number; yaw:number; roll?:number; y?:number; scale?:number; stretch?:readonly [number,number,number] };
@@ -128,6 +140,24 @@ set('sailboat',200,93,.44,.04,1.24);set('sailboat',215,97,-.4,.04,1.12);
 set('sailboat',205,101,1.9,.04,.77);set('parasol',224.1,97,.3,1.75);set('parasol',217.9,108.9,0,1.75);
 set('palm',196,77,-.2,undefined,1.2);set('palm',185,83,.85);set('palm',218,76,.42);
 set('village-cart',184.7,151.5,.18,undefined,1.38);
+export const harbourPlots=[
+  {id:'harbour-gate',x:146,z:213.2,yaw:0},
+  {id:'harbour-house-b',x:138.1,z:219.2,yaw:Math.PI/2},{id:'harbour-house-a',x:138.1,z:225.4,yaw:Math.PI/2},
+  {id:'harbour-house-c',x:153.9,z:219.2,yaw:-Math.PI/2},{id:'harbour-house-b',x:153.9,z:225.4,yaw:-Math.PI/2},
+  {id:'harbour-house-c',x:166.2,z:235.2,yaw:-.42},{id:'harbour-house-a',x:130.6,z:257.6,yaw:2.5},
+  {id:'harbour-hall',x:126.2,z:243.5,yaw:Math.PI/2},
+  {id:'lighthouse',x:184,z:238.4,yaw:-.28},{id:'windmill',x:104,z:226,yaw:.42},
+  {id:'ship-wheel',x:146,z:243,yaw:.3},
+] as const satisfies readonly Placement[];
+export const WINDMILL_SAILS=(()=>{
+  const mill=harbourPlots.find(p=>p.id==='windmill')!, reach=2.94;
+  return {id:'windmill-sails',x:mill.x+Math.sin(mill.yaw)*reach,z:mill.z+Math.cos(mill.yaw)*reach,yaw:mill.yaw,hub:7.75} as const;
+})();
+/** Crook posts whose hanging lanterns carry the letters of the lighthouse game. */
+export const LANTERN_SPOTS:readonly (readonly [x:number,z:number,yaw:number])[]=[
+  [142.1,230.4,0],[150.2,231.2,Math.PI],[135.2,235.4,.6],[157.4,236.2,2.4],[158.2,249.6,-2.6],[138.6,254.4,-.5],[149.6,260.4,Math.PI],
+  [170.4,245.4,2.2],[178.4,252.6,1.2],[187.6,248.6,2.6],[121.6,231.2,.2],[111.8,230.2,2.9],[104.6,236.6,-1.2],[144.2,277.6,0],
+];
 export const cottagePlots=[
   {id:'cottage-teal',x:103,z:147.7,yaw:.23,scale:1.9,stretch:[1.22,.96,.86]},
   {id:'cottage-moss',x:123,z:133.3,yaw:-.13,scale:1.86,stretch:[1.21,.99,.88]},
@@ -171,6 +201,10 @@ function inStructureKeepout(x:number,z:number,r:number,checkObjects=true) {
   if(Math.hypot(x-200,z-38.3)<3.25+r) return true; // orrery steps
   if(Math.hypot(x-145.9,z-52.8)<6.8+r) return true; // waterfall cascades
   if(Math.hypot(x-121,z-88)<11.0+r) return true; // plaza fountain rim
+  if(z>200) return harbourPlots.some(p=>{
+    const [w,d]=ASSETS[p.id].size;
+    return inRotatedBox(x,z,r+.5,p.x,p.z,w*.5,d*.5,p.yaw);
+  }) || Math.hypot(x-146,z-243)<13+r;
   for(const side of [-1,1]) if(Math.hypot(x-(31+side*3.41*Math.cos(.16)),z-(96-side*3.41*Math.sin(.16)))<1.15+r) return true;
   if(inCottageKeepout(x,z,.55,.55)) return true;
   for(const tm of Object.values(TRIAL_MODELS)){
@@ -381,7 +415,7 @@ const rockSiteClear=(rx:number,rz:number,pad:number)=>!inStructureKeepout(rx,rz,
     if(o.id==='shrub'||o.id==='lavender'||o.id==='hydrangea'||o.id==='daisy') return Math.hypot(o.x-rx,o.z-rz)<pad+.65;
     return false;
   });
-for(const coast of COASTS)for(const [i,a] of coast.entries()) {
+function dressCoast(coast:typeof COASTS[number]){for(const [i,a] of coast.entries()) {
   const b=coast[(i+1)%coast.length], dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
   const count=Math.max(1,Math.round(len/4.2));
   for(let j=0;j<count;j++){
@@ -411,7 +445,8 @@ for(const coast of COASTS)for(const [i,a] of coast.entries()) {
       }
     }
   }
-}
+}}
+dressCoast(COASTS[0]);
 // Prune any earlier-authored flora that landed on a rock, tree trunk, or blocked surface added later.
 for(let k=objects.length-1;k>=0;k--){
   const o=objects[k];
@@ -446,3 +481,42 @@ for(let i=0;i<1240;i++) {
   if (Math.hypot(x-121,z-88)<19 || Math.hypot(x-65,z-47)<18 || ((x-183)/21.1)**2+((z-36)/15.6)**2<1.05) continue;
   set(asset,x,z,random()*6.28,undefined,scale);
 }
+
+export const homeObjectCount=objects.length;
+authoring.homeOnly=false;
+
+// --- Starsail Harbour -------------------------------------------------------------------------
+// The new paths cross the first island's woodland and shore: clear only what stands on them.
+for(let k=objects.length-1;k>=0;k--){
+  const o=objects[k],asset:Asset=ASSETS[o.id];
+  if(o.z<133||Math.abs(o.x-144)>16)continue;
+  const reach=o.id.startsWith('cottage')?0:o.id==='shore-rock'||o.id==='cliff-rock'?2.2*(o.scale??1)*(o.stretch?.[0]??1):asset.collision?1.3:.35;
+  const road=nearestTrail(o.x,o.z);
+  if(road.trail.isle&&road.distance<road.trail.width*.5+reach)objects.splice(k,1);
+}
+objects.push(...harbourPlots);
+set('windmill-sails',WINDMILL_SAILS.x,WINDMILL_SAILS.z,WINDMILL_SAILS.yaw,terrain(104,226).y+WINDMILL_SAILS.hub-ASSETS['windmill-sails'].size[2]/2);
+for(const [x,z,yaw] of LANTERN_SPOTS)set('wish-lantern',x,z,yaw,z>270?1.75:undefined);
+for(const [x,z,yaw,scale] of [[160.2,240.6,.4,1.05],[161.6,246.4,1.2,1.05],[158.6,254.2,.2,1]] as const)set('parasol',x,z,yaw,undefined,scale);
+set('market-cart',157.2,232.6,-.7,undefined,1.18);set('village-cart',136.6,262.4,2.6,undefined,1.2);
+set('market-stall',163.8,242.2,-1.35,undefined,1.1);set('market-sign',142.3,211.6,.35);
+for(const [x,z,yaw] of [[141.2,235.1,.45],[151,235,-.45],[139.2,249.8,2.3],[152.8,249.9,-2.3],[178.8,245.2,-1.9],[109.4,237.3,2.7],[142.9,259.6,1.57],[190.6,246.8,-2.5]] as const)set('bench',x,z,yaw);
+for(const [x,z] of [[142.2,216],[149.8,216],[142.2,222.6],[149.8,222.6],[141.6,229],[150.4,229],[134.4,249.2],[157.6,246.2],[142.6,257],[149.4,257],[166.2,249.8],[174.6,247.6],[123.4,235.4],[113.4,234.6]] as const)set('lamp',x,z,0,undefined,.92);
+for(const [x,z,yaw] of [[140.2,257.6,.5],[151.8,257.6,-.5],[136.4,239.4,Math.PI/2],[155.8,239.2,Math.PI/2],[133.2,236.6,0],[133.2,250.6,0]] as const)set('flower-bed',x,z,yaw);
+for(const [x,z,scale] of [[141.9,219.2,1.1],[141.9,225.4,1.1],[150.1,219.2,1.1],[150.1,225.4,1.1],[159.4,243.6,1.1],[131.6,248.8,1.2],[131.6,238.2,1.2]] as const)set('flower-pot',x,z,x,undefined,scale);
+set('sailboat',157.5,277,.7,.04,1.15);set('sailboat',134.5,279,-.5,.04,1.0);set('sailboat',159.5,196,2.2,.04,.9);
+for(const [id,x,z,scale] of [
+  ['pink-tree',134.2,230.6,1.0],['pink-tree',158.6,230.4,1.0],['gold-tree',172.4,239.4,1.15],['green-tree',176,232.4,1.25],['green-tree',160.2,212.2,1.15],['gold-tree',131.4,211.8,1.1],
+  ['pink-tree',121.4,214.6,1.2],['green-tree',113.4,218.4,1.2],['pine',98.4,236.8,1.25],['pine',95.2,231.2,1.1],['pine',97.4,219.4,1.2],['pine',109.8,217.2,1.0],['gold-tree',117.6,249.8,1.2],
+  ['green-tree',110.4,245.6,1.3],['pink-tree',116.8,256.4,1.15],['palm',123.6,264.2,1.2],['palm',132.4,265.4,1.0],['palm',163.2,259.8,1.2],['palm',170.2,255.2,1.05],['palm',137.8,264.2,1.1],
+  ['green-tree',169.4,219.6,1.2],['pink-tree',180.4,224.2,1.15],['pine',192.6,230.2,1.15],['pine',194.4,241.4,1.1],['gold-tree',102.8,244.2,1.1],['gold-tree',174.6,256.2,.95],
+] as const)set(id,x,z,x*1.7,undefined,scale);
+dressCoast(COASTS[1]);
+for(const [cx,cz,count,reach] of [[121,222,26,11],[114,239,22,9],[104,250,20,8],[121,259,26,8],[168,226,30,11],[178,232,16,7],[190,252,16,7],[170,253,14,6],[98,226,16,7],[134,214,14,5],[159,215,14,5],[136,259,12,4],[152,259,12,4]] as const)
+  for(let i=0;i<count;i++){
+    const angle=i*2.399+cx,r=reach*Math.sqrt((i+.6)/count),x=cx+Math.cos(angle)*r,z=cz+Math.sin(angle)*r;
+    const id:AssetId=(['lavender','daisy','hydrangea','shrub','lavender','daisy'] as const)[(i*5+Math.round(cx))%6];
+    if(shore(x,z)<2.3||nearestTrail(x,z).distance<2.6||!plantClear(id,x,z)||
+      harbourPlots.some(p=>inRotatedBox(x,z,.9,p.x,p.z,ASSETS[p.id].size[0]*.5,ASSETS[p.id].size[1]*.5,p.yaw)))continue;
+    set(id,x,z,angle,undefined,.82+(i%5)*.1);
+  }

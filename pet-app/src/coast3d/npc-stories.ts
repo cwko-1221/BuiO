@@ -44,8 +44,8 @@ export const NPC_STORIES: Readonly<Record<string, NpcStoryProfile>> = {
           en: 'Good to see you again! I was just cloud-watching by the plaza—today the clouds look like fresh cotton candy.',
         },
         {
-          zh: '島上六個區域都有各自的故事：市集的鼓聲、花圃的風鈴、碼頭的潮聲……有空一定要和每位鄰居聊聊喔！',
-          en: 'All six districts have their own stories: market drums, garden windbells, harbor tides... be sure to chat with every neighbor!',
+          zh: '小鎮七個區域都有各自的故事：市集的鼓聲、花圃的風鈴、碼頭的潮聲……有空一定要和每位鄰居聊聊喔！',
+          en: 'All seven districts have their own stories: market drums, garden windbells, harbor tides... be sure to chat with every neighbor!',
         },
       ],
     ],
@@ -561,6 +561,39 @@ export const NPC_STORIES: Readonly<Record<string, NpcStoryProfile>> = {
         {
           zh: '不管你接下來要去哪一區冒險，偶爾也可以像我一樣，停下來深呼吸一口海風喔。',
           en: 'Wherever your next adventure takes you, remember you can always pause beside the sea and take a slow, happy breath.',
+        },
+      ],
+    ],
+  },
+  'penguin-keeper': {
+    id: 'penguin-keeper',
+    name: { zh: '企鵝守塔人波波', en: 'Poppy the Keeper' },
+    title: { zh: '星帆港燈塔守護者', en: 'Starsail Lighthouse Keeper' },
+    accent: '#d9684a',
+    badge: '🏮',
+    chapters: [
+      [
+        {
+          zh: '歡迎來到星帆港！這裡的棧道剛剛建好，你們是第一批踏上小島的客人呢！',
+          en: 'Welcome to Starsail Harbour! The pier has only just opened—you are among our very first visitors!',
+        },
+        {
+          zh: '那座紅白條紋的燈塔由我看守。可是要點亮它，靠我一雙小翅膀是不夠的。',
+          en: 'I look after the red-and-white lighthouse. But my two small flippers are not enough to light it.',
+        },
+        {
+          zh: '街上的燈籠藏著英文字母。每串出一個詞語，就會為燈塔儲起一盞燈。全班合力，光柱就會照遍整個海灣！',
+          en: 'The lanterns hide letters. Every word you spell saves one light for the tower. Together, your class can make it shine across the bay!',
+        },
+      ],
+      [
+        {
+          zh: '山坡上的風車整天轉呀轉，會堂的大鐘也從不遲到。你有沒有聽見海風在唱歌？',
+          en: 'The windmill turns all day, and the hall clock is never late. Can you hear the sea breeze singing?',
+        },
+        {
+          zh: '累了就到南邊的小碼頭坐坐，那裡看帆船最舒服了。',
+          en: 'If you are tired, rest on the little south pier. It is the best place to watch the sailboats.',
         },
       ],
     ],

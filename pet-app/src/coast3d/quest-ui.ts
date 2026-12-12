@@ -2,12 +2,15 @@ import type { Locale } from '../types';
 import { api } from '../api';
 import { getNpcStory } from './npc-stories';
 import type { QuestMarkerKind } from './npc-wander';
+import type { ClassLights, HarbourLanterns, LanternEvent } from './harbour-lanterns';
 import {
   generateBakeryQuest,
+  generateLanternQuest,
   generatePostmanQuest,
   inferGradeDifficulty,
   type BakeryQuest,
   type CoastDailyStatus,
+  type LanternQuest,
   type PostcardLangMode,
   type PostmanQuest,
   type QuestDifficulty,
@@ -34,6 +37,9 @@ export interface QuestHostCallbacks {
 
 type ModalState =
   | { kind: 'none' }
+  | { kind: 'lantern-intro'; draft: LanternQuest }
+  | { kind: 'lantern-card' }
+  | { kind: 'lantern-complete'; quest: LanternQuest; coins: number; xp: number; rewarded: boolean; remaining: number; evolved: boolean }
   | { kind: 'bakery-intro'; draft: BakeryQuest }
   | { kind: 'bakery-reminder' }
   | { kind: 'bakery-checkout'; phase: 'qty' | 'total' | 'change' | 'packed'; counts: Record<string, number>; feedback?: string; feedbackOk?: boolean }
@@ -60,6 +66,7 @@ const NPC_DISTRICT_MAP: Record<string, { zh: string; en: string }> = {
   'rabbit-mailman': { zh: '松影村', en: 'Pineshade Village' },
   'redpanda-teahouse': { zh: '松影村', en: 'Pineshade Village' },
   'capybara-traveler': { zh: '松影村', en: 'Pineshade Village' },
+  'penguin-keeper': { zh: '星帆港', en: 'Starsail Harbour' },
 };
 
 function esc(s: string) {
@@ -71,10 +78,14 @@ export class CoastQuestController {
   private langMode: PostcardLangMode;
   private bakery: BakeryQuest | null = null;
   private postman: PostmanQuest | null = null;
+  private lantern: LanternQuest | null = null;
+  private lastWord?: string;
+  private lanterns?: HarbourLanterns;
+  private lights: ClassLights = { count: 0, goal: 20 };
   private lastPostmanRecipient?: string;
   private modal: ModalState = { kind: 'none' };
   private modalNpcId: string | null = null;
-  private daily: CoastDailyStatus = { day: '', cap: 6, completed: 0, remaining: 6, bakery: 0, postman: 0 };
+  private daily: CoastDailyStatus = { day: '', cap: 6, completed: 0, remaining: 6, bakery: 0, postman: 0, lantern: 0 };
   private busy = false;
   private readonly hudEl: HTMLElement;
   private readonly modalEl: HTMLElement;
@@ -108,12 +119,37 @@ export class CoastQuestController {
       if (this.abort.signal.aborted) return;
       if (res?.daily) {
         this.daily = res.daily;
+        if (res.lights) this.setLights(res.lights);
         this.renderHud();
         if (this.modal.kind !== 'none') this.renderModal();
       }
     } catch {
       // Preview or unauthenticated mode gracefully keeps local daily defaults.
     }
+  }
+
+  public attachLanterns(lanterns: HarbourLanterns) {
+    this.lanterns = lanterns;
+    lanterns.setLights(this.lights);
+  }
+
+  private setLights(lights: ClassLights) {
+    // Broadcasts and replies can arrive out of order within a day.
+    this.lights = { goal: lights.goal, count: Math.max(lights.count, this.lights.count) };
+    this.lanterns?.setLights(this.lights);
+  }
+
+  /** A classmate (or this student in another tab) has just saved a light for the tower. */
+  public classLit(detail: ClassLights & { by?: string }) {
+    const before = this.lights.count;
+    this.setLights(detail);
+    if (this.lights.count <= before) return;
+    if (before < detail.goal && this.lights.count >= detail.goal) {
+      this.host.onNotice(this.t('🌟 全班合力點亮了星帆港燈塔！快去看看光柱吧！', '🌟 Your class has lit the Starsail lighthouse! Go and see the beam!'), 5200);
+    } else if (detail.by) {
+      this.host.onNotice(this.t(`🏮 ${detail.by} 為燈塔點亮了一盞燈（${this.lights.count}/${detail.goal}）`, `🏮 ${detail.by} saved a light for the tower (${this.lights.count}/${detail.goal})`), 2600);
+    }
+    if (this.modal.kind === 'lantern-intro' || this.modal.kind === 'lantern-complete') this.renderModal();
   }
 
   public isModalOpen() {
@@ -125,7 +161,7 @@ export class CoastQuestController {
   }
 
   public debugState() {
-    return { bakery: this.bakery, postman: this.postman, daily: this.daily };
+    return { bakery: this.bakery, postman: this.postman, lantern: this.lantern, lights: this.lights, daily: this.daily };
   }
 
   public getMarkers(): ReadonlyMap<string, QuestMarkerKind> {
@@ -140,6 +176,7 @@ export class CoastQuestController {
     if (!this.postman) {
       map.set('rabbit-mailman', 'available');
     }
+    if (!this.lantern) map.set('penguin-keeper', 'available');
     return map;
   }
 
@@ -177,6 +214,15 @@ export class CoastQuestController {
         kind: 'available',
         glyph: '!',
         label: { zh: '✉️ 郵差任務', en: '✉️ Postcard Quest' },
+      });
+    }
+    if (!this.lantern) {
+      pins.push({
+        npcId: 'penguin-keeper',
+        districtId: 'harbour',
+        kind: 'available',
+        glyph: '!',
+        label: { zh: '🏮 點亮燈塔', en: '🏮 Light the Tower' },
       });
     }
     return pins;
@@ -231,6 +277,11 @@ export class CoastQuestController {
       return true;
     }
 
+    if (npcId === 'penguin-keeper') {
+      this.openModal(this.lantern ? { kind: 'lantern-card' } : { kind: 'lantern-intro', draft: generateLanternQuest(this.difficulty, this.lastWord) }, npcId);
+      return true;
+    }
+
     if (npcId === 'rabbit-mailman') {
       if (this.postman) {
         this.openModal({ kind: 'postman-card', fromHud: false }, npcId);
@@ -257,7 +308,49 @@ export class CoastQuestController {
     }
   }
 
-  private async claimReward(questType: 'bakery' | 'postman', difficulty: QuestDifficulty, questId: string) {
+  private startLantern(quest: LanternQuest) {
+    this.lantern = quest;
+    this.lastWord = quest.clue.word;
+    this.lanterns?.begin(quest.clue.word, (event) => this.onLantern(event));
+    this.syncMarkers();
+    this.renderHud();
+    this.closeModal();
+    this.host.onNotice(this.t('🏮 燈籠亮起來了！跑到燈籠下面，按次序收集字母！', '🏮 The lanterns are lit! Run under them and collect the letters in order!'), 3800);
+  }
+
+  private onLantern(event: LanternEvent) {
+    const q = this.lantern;
+    if (!q) return;
+    if (event.kind === 'wrong') {
+      q.misses += 1;
+      const rescue = q.misses % 3 === 0;
+      if (rescue) this.lanterns?.showHint();
+      this.host.onNotice(
+        rescue
+          ? this.t('💡 給你一個提示：正確的燈籠正在跳動！', '💡 Here is a hint: the right lantern is bouncing!')
+          : event.later
+            ? this.t(`「${event.letter}」在這個詞語裡，但要遲一點才用！`, `"${event.letter}" is in the word, but not yet!`)
+            : this.t(`「${event.letter}」不在下一格，再想想看！`, `"${event.letter}" does not come next. Think again!`),
+        2200,
+      );
+      return;
+    }
+    q.found = event.found;
+    this.renderHud();
+    if (event.done) void this.completeLantern(q);
+  }
+
+  private async completeLantern(q: LanternQuest) {
+    const reward = await this.claimReward('lantern', q.difficulty, q.id);
+    if (this.abort.signal.aborted || this.lantern !== q) return;
+    this.lantern = null;
+    this.lanterns?.end();
+    this.syncMarkers();
+    this.renderHud();
+    this.openModal({ kind: 'lantern-complete', quest: q, ...reward }, null);
+  }
+
+  private async claimReward(questType: 'bakery' | 'postman' | 'lantern', difficulty: QuestDifficulty, questId: string) {
     this.busy = true;
     try {
       const res = await api.completeCoastQuest(
@@ -265,6 +358,7 @@ export class CoastQuestController {
         `${questType}:${questId}`,
       );
       if (res.daily) this.daily = res.daily;
+      if (res.lights) this.setLights(res.lights);
       if (res.rewarded) {
         this.host.onRewardClaimed?.({
           coins: res.coins,
@@ -371,6 +465,18 @@ export class CoastQuestController {
         </button>
       `);
     }
+    if (this.lantern) {
+      const { clue, found } = this.lantern;
+      pills.push(`
+        <button type="button" class="coast3d-quest-pill coast3d-quest-pill-lantern" data-qhud="lantern">
+          <span class="coast3d-quest-pill-icon" aria-hidden="true">🏮</span>
+          <span class="coast3d-quest-pill-body">
+            <span class="coast3d-spell" aria-label="${this.t(`已找到 ${found}/${clue.word.length} 個字母`, `${found} of ${clue.word.length} letters`)}">${this.renderSpelling(this.lantern)}</span>
+            <small>${esc(this.t(clue.zh, clue.en))}</small>
+          </span>
+        </button>
+      `);
+    }
     this.hudEl.innerHTML = pills.join('');
     this.hudEl.hidden = pills.length === 0;
   }
@@ -423,6 +529,86 @@ export class CoastQuestController {
     `;
   }
 
+  private renderSpelling(q: LanternQuest) {
+    return [...q.clue.word].map((letter, i) => (i < q.found ? `<i class="on">${letter}</i>` : `<i${i === q.found ? ' class="next"' : ''}></i>`)).join('');
+  }
+
+  private renderLights() {
+    const { count, goal } = this.lights;
+    const lit = count >= goal;
+    return `
+      <div class="coast3d-lights" ${lit ? 'data-lit="true"' : ''}>
+        <span>${lit ? this.t('🌟 今日燈塔已經亮起！', '🌟 The tower is shining today!') : this.t('全班今日的燈塔進度', "Today's class lights")}</span>
+        <b>${count}/${goal}</b>
+        <div class="coast3d-lights-bar"><i style="width:${Math.min(100, Math.round((count / goal) * 100))}%"></i></div>
+      </div>
+    `;
+  }
+
+  private renderLanternModal(m: Extract<ModalState, { kind: 'lantern-intro' | 'lantern-card' | 'lantern-complete' }>, dailyTag: string) {
+    const keeper = getNpcStory('penguin-keeper');
+    const head = (role: string) => `
+      <div class="coast3d-quest-head">
+        <div class="coast3d-dialogue-speaker">
+          <span class="coast3d-dialogue-badge">🏮</span>
+          <strong class="coast3d-dialogue-name">${esc(this.t(keeper.name.zh, keeper.name.en))}</strong>
+          <small class="coast3d-dialogue-role">${role}</small>
+        </div>
+        <button type="button" class="coast3d-dialogue-close" data-qact="close" aria-label="${this.t('關閉', 'Close')}">✕</button>
+      </div>`;
+    const card = (body: string, extra = '') => {
+      this.modalEl.innerHTML = `<section class="coast3d-quest-card ${extra}" style="--npc-accent:${keeper.accent}" role="dialog" aria-modal="true">${body}</section>`;
+    };
+    if (m.kind === 'lantern-intro') {
+      const { clue, difficulty } = m.draft;
+      const levels: [QuestDifficulty, string, string][] = [['low', '初級 · 3–4 字母', 'Easy · 3–4 letters'], ['mid', '中級 · 5–6 字母', 'Medium · 5–6 letters'], ['high', '高級 · 7–8 字母', 'Hard · 7–8 letters']];
+      const postcard = this.postman ? `<button type="button" class="coast3d-qbtn secondary" data-qact="deliver-postman-here">✉️ ${this.t('先交明信片給波波', 'Deliver postcard to Poppy')}</button>` : '';
+      card(`
+        ${head(this.t('點亮燈塔 · 串字任務', 'Light the Tower · Spelling Quest'))}
+        <p class="coast3d-quest-lead">${this.t('嘎！街上的燈籠藏著英文字母。讀懂提示，跑到燈籠下<b>按次序</b>收集字母，就能為燈塔儲起一盞燈！', 'Honk! The lanterns in town hide letters. Read the clue, then run under the lanterns <b>in order</b> to save a light for the tower!')}</p>
+        <div class="coast3d-chip-row" role="group" aria-label="${this.t('選擇串字難度', 'Choose a spelling level')}">
+          ${levels.map(([id, zh, en]) => `<button type="button" class="coast3d-chip ${difficulty === id ? 'active' : ''}" data-qdiff="${id}">${this.t(zh, en)}</button>`).join('')}
+        </div>
+        <div class="coast3d-postcard coast3d-clue"><h4>${this.t('今次的提示', 'Your clue')}</h4><p>${esc(this.t(clue.zh, clue.en))}</p><span class="coast3d-spell">${this.renderSpelling(m.draft)}</span></div>
+        ${this.renderLights()}
+        <div class="coast3d-quest-foot">${dailyTag}<div class="coast3d-quest-actions">
+          ${postcard}
+          <button type="button" class="coast3d-qbtn ghost" data-qact="story">💬 ${this.t('純聊天', 'Just chat')}</button>
+          <button type="button" class="coast3d-qbtn primary" data-qact="accept-lantern">🏮 ${this.t('開始收集！', 'Start!')}</button>
+        </div></div>`);
+    } else if (m.kind === 'lantern-card' && this.lantern) {
+      const q = this.lantern;
+      card(`
+        ${head(this.t('跑到燈籠下面收集字母', 'Run under the lanterns to collect letters'))}
+        <div class="coast3d-postcard coast3d-clue"><h4>${this.t('提示', 'Clue')}</h4><p>${esc(this.t(q.clue.zh, q.clue.en))}</p>${this.host.locale === 'zh-HK' ? `<small>${esc(q.clue.en)}</small>` : ''}<span class="coast3d-spell">${this.renderSpelling(q)}</span></div>
+        ${this.renderLights()}
+        <div class="coast3d-quest-foot">
+          <button type="button" class="coast3d-qbtn danger-link" data-qact="abandon-lantern">${this.t('換一個詞語', 'Try another word')}</button>
+          <div class="coast3d-quest-actions">
+            <button type="button" class="coast3d-qbtn secondary" data-qact="lantern-hint">💡 ${this.t('下一個字母在哪？', 'Where is the next letter?')}</button>
+            <button type="button" class="coast3d-qbtn primary" data-qact="close">${this.t('繼續收集！', 'Keep going!')}</button>
+          </div>
+        </div>`);
+    } else if (m.kind === 'lantern-complete') {
+      const { clue } = m.quest;
+      card(`
+        ${head(this.t('又亮一盞燈！', 'One more light!'))}
+        <div class="coast3d-quest-success-box">
+          <div class="coast3d-quest-trophy">🏮✨🌊</div>
+          <h3 class="coast3d-spell big">${this.renderSpelling(m.quest)}</h3>
+          <p>${esc(this.t(clue.zh, clue.en))}</p>
+          <div class="coast3d-reward-pills">${m.rewarded
+            ? `<span>🪙 +${m.coins} ${this.t('金幣', 'Coins')}</span><span>⭐ +${m.xp} ${this.t('寵物 XP', 'Pet XP')}</span>${m.evolved ? `<span>🌟 ${this.t('寵物進化啦！', 'Pet Evolved!')}</span>` : ''}`
+            : `<span>🏅 ${this.t(`今日 ${this.daily.cap} 次獎勵已領滿 · 但燈塔仍然多了一盞燈！`, `Daily ${this.daily.cap} rewards claimed · the tower still gained a light!`)}</span>`}</div>
+        </div>
+        ${this.renderLights()}
+        <div class="coast3d-quest-foot">${dailyTag}<div class="coast3d-quest-actions">
+          <button type="button" class="coast3d-qbtn ghost" data-qact="close">${this.t('先逛逛', 'Look around')}</button>
+          <button type="button" class="coast3d-qbtn primary" data-qact="new-lantern">🏮 ${this.t('再串一個！', 'Another word!')}</button>
+        </div></div>`, 'coast3d-quest-celebrate');
+    }
+  }
+
   private renderLangBar(active: PostcardLangMode) {
     const opts: [PostcardLangMode, string][] = [
       ['zh', '中文線索'],
@@ -449,6 +635,11 @@ export class CoastQuestController {
     }
 
     const dailyTag = `<span class="coast3d-daily-tag">${this.t(`今日任務獎勵剩餘 ${this.daily.remaining}/${this.daily.cap}`, `Daily rewards left ${this.daily.remaining}/${this.daily.cap}`)}</span>`;
+
+    if (m.kind === 'lantern-intro' || m.kind === 'lantern-card' || m.kind === 'lantern-complete') {
+      this.renderLanternModal(m, dailyTag);
+      return;
+    }
 
     if (m.kind === 'bakery-intro') {
       const q = m.draft;
@@ -842,6 +1033,8 @@ export class CoastQuestController {
         const kind = btn.dataset.qhud;
         if (kind === 'bakery' && this.bakery) {
           this.openModal({ kind: 'bakery-reminder' }, null);
+        } else if (kind === 'lantern' && this.lantern) {
+          this.openModal({ kind: 'lantern-card' }, null);
         } else if (kind === 'postman' && this.postman) {
           this.openModal({ kind: 'postman-card', fromHud: true }, null);
         }
@@ -859,6 +1052,12 @@ export class CoastQuestController {
         const target = e.target as HTMLElement;
 
         const diffBtn = target.closest<HTMLElement>('[data-qdiff]');
+        if (diffBtn && this.modal.kind === 'lantern-intro') {
+          this.difficulty = diffBtn.dataset.qdiff as QuestDifficulty;
+          this.modal = { kind: 'lantern-intro', draft: generateLanternQuest(this.difficulty, this.lastWord) };
+          this.renderModal();
+          return;
+        }
         if (diffBtn && this.modal.kind === 'bakery-intro') {
           this.difficulty = diffBtn.dataset.qdiff as QuestDifficulty;
           this.modal = { kind: 'bakery-intro', draft: generateBakeryQuest(this.difficulty) };
@@ -953,6 +1152,20 @@ export class CoastQuestController {
           this.renderHud();
           this.closeModal();
           this.host.onNotice(this.t('🥖 已接下採買任務！往西北邊去橘帆市集找阿橘吧！', '🥖 Order accepted! Head northwest to Tangerine Market!'), 3000);
+        } else if (act === 'accept-lantern' && this.modal.kind === 'lantern-intro') {
+          this.startLantern(this.modal.draft);
+        } else if (act === 'new-lantern') {
+          this.openModal({ kind: 'lantern-intro', draft: generateLanternQuest(this.difficulty, this.lastWord) }, 'penguin-keeper');
+        } else if (act === 'lantern-hint' && this.lantern) {
+          this.lanterns?.showHint();
+          this.closeModal();
+          this.host.onNotice(this.t('💡 正確的燈籠正在跳動，找找看！', '💡 The right lantern is bouncing. Look for it!'), 2800);
+        } else if (act === 'abandon-lantern') {
+          this.lantern = null;
+          this.lanterns?.end();
+          this.syncMarkers();
+          this.renderHud();
+          this.openModal({ kind: 'lantern-intro', draft: generateLanternQuest(this.difficulty, this.lastWord) }, 'penguin-keeper');
         } else if (act === 'new-bakery') {
           const draft = generateBakeryQuest(this.difficulty);
           this.openModal({ kind: 'bakery-intro', draft }, 'corgi-baker');

@@ -3,6 +3,7 @@
 const config = require('../../config');
 const access = require('../repositories/access-lock.repo');
 const pets = require('../repositories/pet.repo');
+const { events } = require('./coast-events');
 
 const MAX_CLASS_SIZE = 150;
 const FRAME_MS = 100;
@@ -19,7 +20,7 @@ const roomFor = status => {
 function readPosition(value) {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) return null;
   const [x, y, z] = value;
-  if (x < 0 || x > 240 || y < -8 || y > 32 || z < 0 || z > 192) return null;
+  if (x < 0 || x > 240 || y < -8 || y > 32 || z < 0 || z > 288) return null;
   return value.map(n => Math.round(n * 100) / 100);
 }
 
@@ -114,6 +115,11 @@ module.exports = function registerCoast(io) {
   }
   const accessChanged = () => { permissionsDirty = true; void checkPermissions(); };
   access.events.on('changed', accessChanged);
+  const classLit = ({ studentId, count, goal }) => {
+    const player = students.get(studentId);
+    if (player) player.socket.to(player.room.key).emit('coast:lights', { count, goal, by: player.name });
+  };
+  events.on('lights', classLit);
 
   ns.use(async (socket, next) => {
     try {
@@ -217,6 +223,7 @@ module.exports = function registerCoast(io) {
     clearInterval(frames);
     clearInterval(permissions);
     access.events.off('changed', accessChanged);
+    events.off('lights', classLit);
     for (const entry of pendingProfiles.values()) entry.resolve(undefined);
     pendingProfiles.clear();
   });

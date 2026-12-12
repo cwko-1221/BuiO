@@ -9,7 +9,8 @@ import { createFountainWater } from './fountain-water';
 import { createNpcWanderSystem } from './npc-wander';
 import { createSkyDome } from './sky';
 import { createWaterfallWater } from './waterfall-water';
-import { WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
+import { dressHarbourModel } from './harbour-material';
+import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
 import { makeModel } from './models';
 import { createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials } from './terrain';
 import type { TrialModel } from './trial-models';
@@ -50,11 +51,13 @@ const skylineAssets = new Set<AssetId>([
   'pine','green-tree','gold-tree','pink-tree','palm','cliff-rock','parasol',
   'market-stall','market-coral','market-salmon','market-canopy','gazebo','flower-arch','orrery','boathouse','sailboat',
   'cottage-moss','cottage-clay','cottage-clay-annex','cottage-teal',
+  'harbour-house-a','harbour-house-b','harbour-house-c','harbour-hall','lighthouse','windmill','windmill-sails','harbour-gate','ship-wheel',
 ]);
 const midRangeAssets = new Set<AssetId>([
+  'wish-lantern',
   'shore-rock','lamp','bench','market-cart','village-cart','market-sign',
   'plaza-railing','summit-rail','plaza-steps','summit-steps','village-fence',
-  'west-rail','east-rail','west-post','east-post','dock-deck','dock-post','dock-rope','flower-bed',
+  'west-rail','east-rail','west-post','east-post','dock-deck','flower-bed',
 ]);
 // Localized multi-material clusters: keep all placements in one centroid tile so a 13-material building set isn't split across tile borders.
 const unifiedClusterAssets = new Set<AssetId>([
@@ -85,11 +88,14 @@ const instancedOfficialAssets = new Set<AssetId>([
   'pine','green-tree','gold-tree','pink-tree','palm','lamp','parasol','market-stall',
   'market-salmon','market-canopy','market-cart','sailboat',
   'cottage-moss','cottage-clay','cottage-clay-annex','cottage-teal',
+  'harbour-house-a','harbour-house-b','harbour-house-c','wish-lantern',
 ]);
 const reflectAssets = new Set<AssetId>(['crescent','fountain','observatory','waterfall']);
 const secondaryPbrMaps = ['normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','displacementMap'] as const;
 let scratchCanvas:HTMLCanvasElement|undefined;
 function resizeTextureToImageData(tex:T.Texture, maxDim:number) {
+  // One atlas serves the whole harbour; at a single model's budget its cells would blur.
+  if(tex.userData.sharedAtlas)maxDim=maxDim<=256?1024:2048;
   const img=tex.image as { width?:number; height?:number }|undefined;
   const w=img?.width??0, h=img?.height??0;
   if(w<=maxDim && h<=maxDim)return;
@@ -863,6 +869,7 @@ export async function officialModels(
   const results=await Promise.allSettled(entries.map(async ([id,url])=>{
     if(!Object.hasOwn(ASSETS,id))throw Error('Unknown Moonbay model '+id);
     const {scene}=await load(loader,url);
+    await dressHarbourModel(scene);
     progress?.step();
     const bbox=new T.Box3().setFromObject(scene), measures=bbox.getSize(new T.Vector3());
     const [w,d,h]=ASSETS[id].size;
@@ -1045,7 +1052,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const group=new T.Group(), {textures,terrainMaterial}=groundMaterials(art);
   // Scenery never moves after it is placed. Composing ~1,200 static matrices every
   // frame was pure overhead, so they are baked once and skipped by the renderer.
-  const dynamicRoots=new Set<T.Object3D>();
+  const dynamicRoots=new Set<T.Object3D>(), spinners:T.Object3D[]=[];
   let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkOverview=false;
   function freezeStatic() {
     for(const child of group.children){
@@ -1125,6 +1132,36 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       if(!(node instanceof T.Mesh))return;
       node.material=Array.isArray(node.material)?node.material.map(m=>fadeVariant(m,range)):fadeVariant(node.material,range);
     });
+  }
+  // One batch spans the whole map, so its faraway props are left out of the draw: past the
+  // end of their fade they have already shrunk to nothing and would only cost vertices.
+  type FadeBatch = { mesh:T.InstancedMesh; range:T.Vector2; all:Float32Array; shown:number };
+  let fadeBatches:FadeBatch[]=[];
+  // Props well outside the view are skipped too, except around the player, where shadows and
+  // a quick turn need them. The cone is wide: a turn refreshes it long before its edge shows.
+  const surround=40, cone=.26;
+  let aimX=0, aimZ=0, nearX=SPAWN[0], nearZ=SPAWN[1];
+  function drawNearby(x:number,z:number,overview:boolean) {
+    nearX=x;nearZ=z;
+    fadeBatches=fadeBatches.filter(batch=>batch.mesh.parent);
+    for(const batch of fadeBatches){
+      const {mesh,all}=batch, total=all.length/16, reach=overview?Infinity:batch.range.y+3;
+      const target=mesh.instanceMatrix.array as Float32Array;
+      let count=0;
+      for(let i=0;i<total;i++){
+        const at=i*16;
+        const dx=all[at+12]-x,dz=all[at+14]-z,away=dx*dx+dz*dz;
+        if(away>reach*reach||!overview&&away>surround*surround&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
+        target.set(all.subarray(at,at+16),count++*16);
+      }
+      // A full set after a full set is already in place.
+      if(count!==total||batch.shown!==total){
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0,count*16);
+        mesh.instanceMatrix.needsUpdate=true;
+      }
+      mesh.count=batch.shown=count;
+    }
   }
   const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
   const tileFor=(p:Pick<Placement,'x'|'z'>, id:AssetId)=>{
@@ -1373,10 +1410,17 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }) : anchors;
   }
   function placeAsset(id: AssetId, anchors: Placement[], replace?: Appearance, capture?: T.Object3D[]) {
+    if(id==='windmill-sails'&&!replace)return; // no stand-in while it streams
     const asset:Asset=ASSETS[id];
     const fadeRange = landmarkAssets.has(id)||skylineAssets.has(id) ? undefined : midRangeAssets.has(id) ? midFade : detailFade;
     const put = (parent: T.Group, object: T.Object3D) => {
-      if(fadeRange && parent!==group)fadeWithDistance(object,fadeRange);
+      if(fadeRange && parent!==group){
+        fadeWithDistance(object,fadeRange);
+        if(object instanceof T.InstancedMesh){
+          object.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          fadeBatches.push({mesh:object,range:fadeRange,all:(object.instanceMatrix.array as Float32Array).slice(),shown:object.count});
+        }
+      }
       parent.add(object);
       capture?.push(object);
     };
@@ -1480,7 +1524,13 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           structures.push(solidModelPart(bed,new T.Matrix4()));
         }
       }
-      put(landmarkAssets.has(id) ? group : tileFor(p,id), pose);
+      if(id==='windmill-sails'){
+        // Turn about the hub, not the foot of the model.
+        const hub=asset.size[2]/2;
+        for(const part of pose.children)part.position.y-=hub;
+        pose.position.y+=hub;spinners.push(pose);dynamicRoots.add(pose);
+      }
+      put(landmarkAssets.has(id)||id==='windmill-sails' ? group : tileFor(p,id), pose);
       if(id==='crescent')moonBounds.setFromObject(pose);
       const canopy=pose.getObjectByName('canopy');
       if(canopy) {
@@ -1606,6 +1656,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           boxes.push({x:p.x+side*3.41*c,y:base+1.5,z:p.z-side*3.41*s,w:1.05,h:3.0,d:1.05,yaw:p.yaw,shape:'round',noCamera:true});
       }
     }
+    if(id==='harbour-gate'){
+      for(const p of placements){
+        const base=p.y??terrain(p.x,p.z).y, c=Math.cos(p.yaw), s=Math.sin(p.yaw);
+        for(const side of [-1,1])
+          boxes.push({x:p.x+side*3.3*c,y:base+1.8,z:p.z-side*3.3*s,w:1.5,h:3.6,d:1.25,yaw:p.yaw,noCamera:true});
+      }
+    }
+    if(id==='wish-lantern'){
+      for(const p of placements){
+        const base=p.y??terrain(p.x,p.z).y, c=Math.cos(p.yaw), s=Math.sin(p.yaw);
+        boxes.push({x:p.x-.48*c,y:base+1.2,z:p.z+.48*s,w:.5,h:2.4,d:.5,yaw:p.yaw,shape:'round',noCamera:true});
+      }
+    }
     if(id==='flower-pot'){
       for(const p of placements){
         const sc=p.scale??1, base=p.y??terrain(p.x,p.z).y, diam=.54*sc;
@@ -1650,7 +1713,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         const c=Math.cos(p.yaw), s=Math.sin(p.yaw);
         const lx=lowBox?lowBox.cx*ax*scale:0, lz=lowBox?lowBox.cz*az*scale:0;
         const bx=p.x+lx*c+lz*s, bz=p.z-lx*s+lz*c;
-        const shape=id==='orrery'?'round':undefined;
+        const shape=id==='orrery'||id==='ship-wheel'||id==='lighthouse'||id==='windmill'?'round':undefined;
         boxes.push({x:bx,y:(top+bottom)*.5,z:bz,w:bw,h:top-bottom,d:bd,yaw:p.yaw,shape,noCamera:!blocksCamera});
       }
     }
@@ -1740,7 +1803,14 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tile of skylineTiles.values())if(!tile.group.visible){tile.group.visible=true;changed=true;}
     cull(midTiles,midFade.y+2);
     cull(detailTiles,detailFade.y+2);
+    drawNearby(x,z,overview);
     return changed;
+  }
+  /** Follow the camera's heading; cheap to call every frame. */
+  function aim(yaw:number) {
+    const x=-Math.sin(yaw),z=-Math.cos(yaw);
+    if(lastChunkOverview||x*aimX+z*aimZ>.975)return;
+    aimX=x;aimZ=z;drawNearby(nearX,nearZ,false);
   }
   function gazeboTread(x:number,y:number,z:number) {
     for(const floor of gazeboFloors){
@@ -1806,7 +1876,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     provisional.delete(id);
     freezeStatic();
   }
-  return {group,pieces,structures,boxes,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,canDressAsset,dressAsset,
+  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,aim,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
       for(const model of models) {
         const box=registerTrial(model);
@@ -1837,10 +1907,24 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
 }
 
 export function overviewCamera(aspect:number) {
-  const pitch=.57,distance=345;
-  const w=Math.max(WIDTH+13,(DEPTH*Math.sin(pitch)+26)*aspect), h=w/aspect;
-  const camera=new T.PerspectiveCamera(T.MathUtils.radToDeg(2*Math.atan(h/(2*distance))),aspect,.2,650);
-  camera.position.set(WIDTH/2,Math.sin(pitch)*distance+3,DEPTH/2+Math.cos(pitch)*distance);
-  camera.lookAt(WIDTH/2,3,DEPTH/2);
-  camera.updateMatrixWorld();return camera;
+  // Steep enough that the harbour in front never hides the first island behind it.
+  const pitch=.72,distance=400;
+  const camera=new T.PerspectiveCamera(40,aspect,60,760), focus=new T.Vector3(WIDTH/2,3,DEPTH/2), point=new T.Vector3();
+  const outline=[...COASTS.flatMap(coast=>coast.map(([x,z])=>[x,0,z] as const)),[184,30,30],[65,14,34],[184,26,238]] as const;
+  // Frame both coastlines whatever the shape of the screen.
+  for(let pass=0;pass<7;pass++){
+    camera.position.set(focus.x,focus.y+Math.sin(pitch)*distance,focus.z+Math.cos(pitch)*distance);
+    camera.lookAt(focus);camera.updateMatrixWorld();camera.updateProjectionMatrix();
+    let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
+    for(const [x,y,z] of outline){
+      point.set(x,y,z).project(camera);
+      left=Math.min(left,point.x);right=Math.max(right,point.x);low=Math.min(low,point.y);high=Math.max(high,point.y);
+    }
+    const half=Math.tan(T.MathUtils.degToRad(camera.fov)/2);
+    focus.x+=(left+right)/2*half*aspect*distance;
+    // Sit a little high: the place buttons run along the bottom edge.
+    focus.z-=((low+high)/2-.07)*half*distance/Math.sin(pitch);
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(half*Math.max((right-left)/1.88,(high-low)/1.66)));
+  }
+  camera.updateProjectionMatrix();camera.updateMatrixWorld();return camera;
 }

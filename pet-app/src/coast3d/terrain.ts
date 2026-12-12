@@ -101,6 +101,25 @@ export function groundMaterials(art:ArtMaterials={}) {
             coral=mix(coral,vec3(.91,.72,.49),medallion);
             paving=mix(paving,coral,.86*marketTiles);
           }
+          vec2 rose=metres-vec2(146.0,243.0);
+          float roseRadius=length(rose);
+          if(roseRadius<13.6){
+            // Harbour square: concentric setts around an eight-pointed compass rose.
+            float bearing=atan(rose.x,-rose.y);
+            float course=floor(roseRadius/.62);
+            float joints=max(smoothstep(.44,.5,abs(fract(roseRadius/.62)-.5)),smoothstep(.45,.5,abs(fract(bearing*(3.+course)*.85+mod(course,2.)*.5)-.5)));
+            vec3 setts=vec3(.80,.66,.52)*(.95+.07*sin(bearing*(7.+course)+course*4.3));
+            setts*=1.-.16*joints;
+            float major=abs(mod(bearing+.7854,1.5708)-.7854),minor=abs(mod(bearing,1.5708)-.7854);
+            float longPoint=1.-smoothstep(-.06,.06,major*roseRadius-.26*(9.6-roseRadius));
+            float shortPoint=1.-smoothstep(-.06,.06,minor*roseRadius-.24*(6.6-roseRadius));
+            float half1=step(0.,sin(bearing*4.));
+            vec3 teal=mix(vec3(.16,.42,.43),vec3(.24,.55,.54),half1),coral=mix(vec3(.74,.33,.22),vec3(.86,.46,.31),half1);
+            setts=mix(setts,coral,shortPoint*.82);setts=mix(setts,teal,longPoint*.85);
+            float rings=max(1.-smoothstep(.10,.2,abs(roseRadius-10.4)),1.-smoothstep(.16,.28,abs(roseRadius-12.3)));
+            setts=mix(setts,vec3(.93,.80,.60),rings*.8);
+            paving=mix(paving,setts,1.-smoothstep(12.6,13.5,roseRadius));
+          }
           groundColor=mix(groundColor,paving,vBlend.y);
         }
         if(vBlend.z>.004){
@@ -170,6 +189,9 @@ export function createTerrain(material:T.Material, edgesOut?:Float32Array) {
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);
     const mesh=new T.Mesh(g,material);
     mesh.name='terrain-'+(x0/tileStep)+'-'+(z0/tileStep);mesh.receiveShadow=true;
+    // The sea is opaque, so seabed far from any shore is kept for collision but never drawn.
+    let deepest=-Infinity;for(const y of height)deepest=Math.max(deepest,y);
+    mesh.visible=deepest>-.2;
     pieces.push(mesh);
   }
   return pieces;

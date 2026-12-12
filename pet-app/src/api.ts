@@ -1,5 +1,7 @@
 import type { Bootstrap, Identity, RoomPlacement, TeacherGrantNotification } from './types';
 import type { BrawlCatalog, BrawlProgress, BrawlRun, BrawlReceipt } from './brawl/types';
+import type { CoastDailyStatus } from './coast3d/coast-quests';
+import type { ClassLights } from './coast3d/harbour-lanterns';
 import type { InputFrame } from '../lib/brawl/simulation.mjs';
 import type { ArcadePrize, ArcadePrizeKind } from './game/ArcadePrizes';
 import type { QuietSession, QuietSettings } from './quiet-room-types';
@@ -74,9 +76,9 @@ export const api = {
   brawlAbandon: (id: string) => request<{ run: BrawlRun }>(`/api/pet/brawl/runs/${encodeURIComponent(id)}/abandon`, {method:'POST',body:'{}'}),
   identity: async () => (await request<{ student: Identity }>('/api/auth/me')).student,
   bootstrap: () => request<Bootstrap & { success: true }>('/api/pet/bootstrap'),
-  coastQuests: () => request<{ daily: { day: string; cap: number; completed: number; remaining: number; bakery: number; postman: number } }>('/api/pet/coast/quests'),
-  completeCoastQuest: (body: { questType: 'bakery' | 'postman'; difficulty: 'low' | 'mid' | 'high'; petId?: string }, key: string) =>
-    request<{ questType: 'bakery' | 'postman'; difficulty: string; rewarded: boolean; coins: number; xp: number; evolved: boolean; balance: number; daily: { day: string; cap: number; completed: number; remaining: number; bakery: number; postman: number } }>(
+  coastQuests: () => request<{ daily: CoastDailyStatus; lights: ClassLights }>('/api/pet/coast/quests'),
+  completeCoastQuest: (body: { questType: 'bakery' | 'postman' | 'lantern'; difficulty: 'low' | 'mid' | 'high'; petId?: string }, key: string) =>
+    request<{ questType: string; difficulty: string; rewarded: boolean; coins: number; xp: number; evolved: boolean; balance: number; daily: CoastDailyStatus; lights?: ClassLights }>(
       '/api/pet/coast/quests/complete',
       { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) },
     ),

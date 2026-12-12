@@ -8,13 +8,14 @@ import { ASSETS, type AssetId } from './assets';
 import { CoastClassmates } from './classmates';
 import { CLASSMATE_LAYER } from './classmate-models';
 import { detectDeviceTier, type DeviceTier } from './device';
-import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, onStairTread, route, visibleFoot, type Point } from './island';
+import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, nodes, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
 import { createMovement, RUN_SPEED, WALK_SPEED } from './movement';
 import { createModelFetch } from './model-fetch';
 import { TRIAL_MODELS, type TrialModelId } from './trial-placements';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
 import { CoastQuestController } from './quest-ui';
+import { HarbourLanterns, LANTERN_PLACES, REACH } from './harbour-lanterns';
 import type { ArtMaterials } from './terrain';
 import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, DEFERRED_ISLAND_ASSETS, islandAssetDistance,
   lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
@@ -74,6 +75,7 @@ export class Coast3dView {
   private sun?:T.DirectionalLight;
   private petShadow?:ReturnType<typeof contactShadow>;
   private island?: ReturnType<typeof createIsland>;
+  private lanterns?: HarbourLanterns;
   private walker?: Awaited<ReturnType<typeof loadWalker>>;
   private walk?: ReturnType<typeof createMovement>;
   private classmates?:CoastClassmates;
@@ -379,6 +381,8 @@ export class Coast3dView {
       await nextFrame(signal);
       if(signal.aborted)return;
       this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value,deferredArt);
+      this.lanterns=new HarbourLanterns(this.scene,this.prefersReduced);
+      this.quests.attachLanterns(this.lanterns);
       this.quests.syncMarkers();
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures];
       const radius=walker.value.radius;
@@ -577,7 +581,7 @@ export class Coast3dView {
             return {finish,support:simulated.support(finish),contact};
           } finally {simulated.release();}
         };
-        const run=(ends=['garden','market','observatory','marina','village','square'])=> {
+        const run=(ends=['garden','market','observatory','marina','village','harbour','lighthouse-yard','windmill-yard','isle-quay-end','square'])=> {
           const walker=createMovement(collisionSurfaces,island.boxes,{radius});
           const report:Record<string,unknown>={};
           try {
@@ -602,7 +606,7 @@ export class Coast3dView {
           const cam=eye&&focus?new T.PerspectiveCamera(48,1648/545,.15,650):this.camera.camera;
           if(eye&&focus){cam.layers.enable(CLUTTER_LAYER);cam.position.set(...eye);cam.lookAt(...focus);cam.updateMatrixWorld();}
           const px=eye?eye[0]:this.walk!.position().x, pz=eye?eye[2]:this.walk!.position().z;
-          island.showChunks(px,pz,false,true);
+          island.showChunks(px,pz,false,true);island.aim(this.camera.yaw);
           cam.updateMatrixWorld();
           const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
           const byName=new Map<string,{calls:number;tris:number}>();
@@ -638,11 +642,21 @@ export class Coast3dView {
           return {totalCalls,totalTris,topByTris:top,topByCalls:topCalls};
         };
         const interactNpc=(npcId:string)=>{if(!this.quests.handleNpcInteract(npcId))this.openDialogue(npcId);};
-        const questDebug=()=>this.quests.debugState();
-        Object.assign(window,{__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
+        const questDebug=()=>({...this.quests.debugState(),lanterns:this.lanterns?.debug()});
+        const nearestNode=(x:number,z:number)=>Object.keys(nodes).reduce((a,b)=>dist(nodes[a].at,[x,z])<dist(nodes[b].at,[x,z])?a:b);
+        // Lanterns a pet walking straight from the nearest path cannot get under.
+        const unreachable=()=>LANTERN_PLACES.filter(({x,z})=>{
+          const {contact,finish}=probe(nodes[nearestNode(x,z)].at,[x,z]);
+          return ![...contact.map(c=>c.at),finish].some(at=>dist([at.x,at.z],[x,z])<REACH-.25);
+        });
+        const position=()=>this.walk!.position(), go=(x:number,z:number)=>{const p=this.walk!.position(),near=nearestNode(x,z);this.cancelRoute();this.target='qa';this.queued=[...route([p.x,p.z],near),[x,z]];};
+        Object.assign(window,{__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug});
         signal.addEventListener('abort',()=>{
+          Reflect.deleteProperty(window,'__moonbay3dPosition');
+          Reflect.deleteProperty(window,'__moonbay3dGo');
+          Reflect.deleteProperty(window,'__moonbay3dUnreachable');
           Reflect.deleteProperty(window,'__moonbay3dAudit');
           Reflect.deleteProperty(window,'__moonbay3dTrialPlacements');
           Reflect.deleteProperty(window,'__moonbay3dCaptureArt');
@@ -707,6 +721,7 @@ export class Coast3dView {
         });
       };
       this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,walker.value.peerSource,coarsePointer,prepareRig);
+      this.classmates.onLights=detail=>this.quests.classLit(detail);
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){
@@ -1239,7 +1254,9 @@ export class Coast3dView {
       // the input back towards itself. Follow roads on forward input or routes.
       const followRoad=travel.motion().speed>.20 && (!manual || input[1]<-.15&&-input[1]>=Math.abs(input[0])*.85);
       this.camera.turn(dt,followRoad?this.roadDirection(here,course):STILL,followRoad,this.prefersReduced);
-      const wantRun=canMove&&this.isRunning()&&!!(manual||this.target);
+      // A place chosen on the map can be two minutes' stroll away: run until it is close.
+      const farToGo=!manual&&!!this.target&&this.queued.length>0&&dist(here,this.queued[this.queued.length-1])>14;
+      const wantRun=canMove&&(this.isRunning()||farToGo)&&!!(manual||this.target);
       this.island!.npcs.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
       const nearNpc=this.overview?null:this.island!.npcs.findNearest(start.x,start.z,3.8);
       this.syncInteractButton(nearNpc?.id??null);
@@ -1324,9 +1341,11 @@ export class Coast3dView {
       this.island!.fountain.clock.value=this.island!.water.material.uniforms.clock.value;
       this.island!.waterfall.clock.value=this.island!.water.material.uniforms.clock.value;
       this.island!.sky.clock.value=this.island!.water.material.uniforms.clock.value;
+      for(const sails of this.island!.spinners)sails.rotation.z=.6-this.island!.water.material.uniforms.clock.value*.42;
       const shouldRender=!this.overview||this.mapNeedsRender;
       if(shouldRender){
         this.island!.showChunks(p.x,p.z,this.overview);
+        this.island!.aim(this.camera.yaw);
         this.updateShadowBox(p.x,p.y,p.z);
       }
       if(this.overview){
@@ -1341,6 +1360,7 @@ export class Coast3dView {
         this.updateCompass();
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
+      if(!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
       const maxClassmates=this.reducedGraphics||this.tier==='phone'?6:this.tier==='tablet'?8:12;
       this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z},activeCamera,this.overview,maxClassmates);
       const tRen=perf?performance.now():0;
@@ -1386,6 +1406,7 @@ export class Coast3dView {
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
     this.quests.destroy();
+    this.lanterns?.destroy();this.lanterns=undefined;
     this.classmates?.destroy();this.classmates=undefined;
     this.releaseBrowserLock?.();this.releaseBrowserLock=undefined;
     this.abort.abort();this.modelAbort.abort();this.residentAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();

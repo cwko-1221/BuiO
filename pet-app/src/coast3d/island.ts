@@ -1,7 +1,7 @@
 export type Point = readonly [x: number, z: number];
 export type Surface = 'grass' | 'soil' | 'sand' | 'stone' | 'wood' | 'rock';
 export const WIDTH = 240;
-export const DEPTH = 192;
+export const DEPTH = 288;
 export const CHUNK = 16;
 export const CELL = 1;
 export const GATE = .13;
@@ -12,6 +12,7 @@ export const DISTRICTS = [
   { id:'observatory', zh:'翡翠觀星台', en:'Jade Observatory', at:[181,45], tint:'#67d5bd' },
   { id:'marina', zh:'潮光碼頭', en:'Tideglass Marina', at:[225,92], tint:'#6accec' },
   { id:'village', zh:'松影村', en:'Pineshade Village', at:[142,148], tint:'#e5ae88' },
+  { id:'harbour', zh:'星帆港', en:'Starsail Harbour', at:[146,236], tint:'#ffb7a1' },
 ] as const;
 
 // Metres at the waterline, clockwise. Two tidal coves meet the wooded centre
@@ -36,11 +37,16 @@ function softenCoast(corners:readonly Point[]):Point[] {
     return [a,[0,1].map(axis=>.5*(a[axis]+b[axis])+.073*(a[axis]+b[axis]-before[axis]-after[axis])) as [number,number]];
   });
 }
-export const COASTS: readonly Point[][]=[softenCoast(coastline)];
+const harbourCoastline:Point[]=[
+  [119,208],[129,205.5],[138,204],[146,205],[154,204],[163,205.5],[172,210],[181,214],[189,219],[196,226],[200,235],[200,245],[195,253],[187,259],
+  [178,261],[170,260.5],[163,264],[155,268.5],[146,267.5],[137,269],[127,271],[117,268],[107,261],[99,253],[92,245],[88,235],[89,225],[95,216],[104,210.5],[112,210],
+];
+export const COASTS: readonly Point[][]=[softenCoast(coastline),softenCoast(harbourCoastline)];
+const coastBounds=COASTS.map(coast=>[Math.min(...coast.map(p=>p[0])),Math.min(...coast.map(p=>p[1])),Math.max(...coast.map(p=>p[0])),Math.max(...coast.map(p=>p[1]))] as const);
 export const SEA_DEPTH = -4.4;
 export const SPAWN: Point = [121,117.1];
 type Node = { at: Point; y: number; links: string[] };
-type Trail = { a: Node; b: Node; width: number; surface: Surface; deck: boolean };
+type Trail = { a: Node; b: Node; width: number; surface: Surface; deck: boolean; isle?: boolean };
 export const nodes: Record<string, Node> = {};
 export const trails: Trail[] = [];
 function node(id: string, x: number, z: number, y: number) { nodes[id] = { at:[x,z], y, links:[] }; }
@@ -103,6 +109,30 @@ path(4,'soil',['east-road','marina-turn','east-shore']);
 path(5.7,'wood',['east-shore','quay-start','quay-canal','quay-bend','quay-corner','marina','quay-south','quay-tip'],true);
 path(3.5,'soil',['marina-turn','summit-base']);
 path(3.1,'stone',['summit-base','stair-a','stair-b','stair-c','stair-d','observatory','observatory-east','observatory-north','observatory-west']);
+// Starsail Harbour: a second island south of the village, reached over a timber pier.
+const homeTrails=trails.length;
+for(const [id,x,z,y] of [
+  ['woodland-end',137.6,141.6,2.95],['isle-green',148.4,157.4,2.6],['isle-road',153.5,166,2.35],['isle-head',149.5,174.5,1.95],['isle-pier-a',147.5,183,1.75],['isle-pier-b',146,196,1.75],['isle-landing',146,209,2.1],
+  ['isle-gate',146,215,2.85],['isle-street',146,224,3.35],['harbour',146,234,3.4],['isle-plaza-w',137,243,3.4],['isle-plaza-e',155,243,3.4],['isle-plaza-s',146,253,3.4],
+  ['lighthouse-road',166,247,4.1],['lighthouse-bend',176,250,5.6],['lighthouse-yard',181.5,247,6.8],
+  ['windmill-road',129,233.5,3.8],['windmill-bend',118,232.5,5.0],['windmill-yard',107.5,233.5,6.2],
+  ['isle-quay',146,264.5,2.0],['isle-quay-mid',146,273,1.75],['isle-quay-end',146,281,1.75],
+] as const)node(id,x,z,y);
+path(3.4,'soil',['village-south','isle-road','isle-head']);
+// A woodland short cut, so the harbour is not the whole coast away from the square.
+path(2.7,'soil',['woodland-path','woodland-end','village']);
+path(3,'soil',['village','isle-green','isle-road']);
+path(5,'wood',['isle-head','isle-pier-a','isle-pier-b','isle-landing'],true);
+path(6,'stone',['isle-landing','isle-gate','isle-street','harbour']);
+path(4,'stone',['harbour','isle-plaza-w','isle-plaza-s','isle-plaza-e','harbour']);
+path(3.4,'soil',['isle-plaza-e','lighthouse-road','lighthouse-bend','lighthouse-yard']);
+path(3.2,'soil',['isle-plaza-w','windmill-road','windmill-bend','windmill-yard']);
+path(4,'stone',['isle-plaza-s','isle-quay']);
+path(5,'wood',['isle-quay','isle-quay-mid','isle-quay-end'],true);
+for(const trail of trails.slice(homeTrails))trail.isle=true;
+// While the first island's scenery is authored it must not see the harbour, or every
+// seeded placement after the first changed answer would move.
+export const authoring={homeOnly:false};
 const climb=['summit-base','stair-a','stair-b','stair-c','stair-d','observatory'];
 export const STAIR_LANDING_RADIUS=2.2;
 export const staircase=climb.slice(1).map((id,i)=>{
@@ -118,15 +148,24 @@ const pads: { around: Point; radius: number; y: number; material: Surface; aspec
   { around:[183,36],radius:21.25,y:13,material:'stone',aspect:1.09 },
   { around:[151,148],radius:10,y:2.8,material:'soil' },
   { around:[211,74],radius:9.2,y:1.58,material:'stone' },
+  { around:[146,222],radius:14.5,y:3.35,material:'soil' },
+  { around:[146,243],radius:13,y:3.4,material:'stone' },
+  { around:[126,243.5],radius:8.6,y:3.4,material:'stone' },
+  { around:[184,239],radius:8.2,y:6.8,material:'stone' },
+  { around:[104,226],radius:7.4,y:6.2,material:'soil' },
 ];
-const bridgeFeet=['west-south','west-north','east-south','east-north'].map(id=>nodes[id]);
+// Wide, gentle rises under the lighthouse and the windmill.
+const mounds:readonly [x:number,z:number,reach:number,rise:number][]=[[184,239,21,3.6],[104,226,21,3.0]];
+const bridgeFeet=['west-south','west-north','east-south','east-north','isle-head','isle-landing','isle-quay'].map(id=>nodes[id]);
 const pierWoodTrails=trails.filter(t=>t.deck&&t.surface==='wood');
 const beaches:readonly [x:number,z:number,width:number,depth:number][]=[
   [45,132,13,20],[31,142,9,9],[115,178,26,10],[145,181,13,8],
   [195,170,13,8],[214,153,12,12],[220,53,13,13],[25,48,12,8],
+  [128,267,17,9],[164,264,15,9],[146,209,9,6],
 ];
 const headlands:readonly [x:number,z:number,width:number,depth:number][]=[
   [89,169,22,13],[166,177,24,11],[33,146,17,10],[16,104,11,21],[218,45,12,19],
+  [193,236,13,19],[94,234,11,18],[118,212,16,8],[176,216,14,9],
 ];
 const clamp = (n:number,l:number,h:number) => Math.max(l,Math.min(h,n));
 export function smooth(lo:number,hi:number,n:number) { const t=clamp((n-lo)/(hi-lo),0,1); return t*t*(3-2*t); }
@@ -147,13 +186,23 @@ function polygonDistance(x:number,z:number,polygon: readonly Point[]) {
   }
   return Math.sqrt(distance)*(inside?1:-1);
 }
+function coastDistance(x:number,z:number) {
+  if(authoring.homeOnly)return polygonDistance(x,z,COASTS[0]);
+  let edge=-Infinity;
+  for(const [i,[minX,minZ,maxX,maxZ]] of coastBounds.entries()){
+    // Open water far from an island needs no exact distance: depth and foam are already level there.
+    const away=Math.hypot(Math.max(minX-x,0,x-maxX),Math.max(minZ-z,0,z-maxZ));
+    edge=Math.max(edge,away>24?-away:polygonDistance(x,z,COASTS[i]));
+  }
+  return edge;
+}
 export function shore(x:number,z:number) {
-  return polygonDistance(x,z,COASTS[0]) + .61*Math.sin(x*.25+z*.18)+.26*Math.sin(z*.59-x*.34)+.12*Math.sin(x*1.33+z*.97);
+  return coastDistance(x,z) + .61*Math.sin(x*.25+z*.18)+.26*Math.sin(z*.59-x*.34)+.12*Math.sin(x*1.33+z*.97);
 }
 export function nearestTrail(x:number,z:number, deck?:boolean) {
   let best: { trail:Trail; t:number; distance:number }|undefined;
   for (const trail of trails) {
-    if (deck!==undefined && deck!==trail.deck) continue;
+    if (deck!==undefined && deck!==trail.deck || authoring.homeOnly && trail.isle) continue;
     const hit=segment(x,z,trail.a.at,trail.b.at);
     if (!best || hit.distance<best.distance) best={trail,...hit};
   }
@@ -180,7 +229,9 @@ export function terrain(x:number,z:number, material=false) {
   const sandBank=hill*smooth(-.45,7.9,edge);
   const rim=(1-smooth(4.4,10.4,edge))*smooth(.32,2.5,edge);
   const rockyBank=hill*smooth(.25,3.7+swell,edge)+1.8*headland*rim;
-  let y=edge<0 ? Math.max(SEA_DEPTH,edge*(.30-.08*beach)) : beach*sandBank+(1-beach)*rockyBank+ridge*smooth(0,4,edge);
+  let mound=0;
+  if(edge>0)for(const [mx,mz,reach,rise] of mounds)mound+=rise*(1-smooth(reach*.28,reach,Math.hypot(x-mx,z-mz)))*smooth(0,6,edge);
+  let y=mound+(edge<0 ? Math.max(SEA_DEPTH,edge*(.30-.08*beach)) : beach*sandBank+(1-beach)*rockyBank+ridge*smooth(0,4,edge));
   let stone=0, soil=0;
   if(edge>0) {
     for (const pad of pads) {
@@ -216,7 +267,7 @@ export function terrain(x:number,z:number, material=false) {
     const pavilionCourt=1-smooth(6.18,8.9,Math.hypot(x-52,z-82));
     y+=(3.52-y)*pavilionCourt;
   }
-  for(const foot of bridgeFeet) {
+  for(const foot of authoring.homeOnly?bridgeFeet.slice(0,4):bridgeFeet) {
     const distance=Math.hypot(x-foot.at[0],z-foot.at[1]);
     const support=1-smooth(2.24,4.9,distance);
     y+=(foot.y-y)*support;
@@ -230,10 +281,14 @@ export function terrain(x:number,z:number, material=false) {
   const apron=smooth(-2.8,-.15,lon)*(1-smooth(.04,.55,lon))*(1-smooth(2.9,5.1,lat));
   y+=(shoreHead.y-.008-y)*apron;
   for(const pw of pierWoodTrails) {
+    if(authoring.homeOnly&&pw.isle)continue;
     const s=segment(x,z,pw.a.at,pw.b.at);
-    const past=pw.a===shoreHead ? smooth(.03,.42,lon) : 1;
-    const under=(1-smooth(pw.width*.52,pw.width*.72,s.distance))*past;
-    if(under>0){ const deckFloor=trailHeight(pw,s.t)-.18; y+=Math.min(0,deckFloor-y)*under; }
+    // The harbour piers rest on the earth for their first planks, so no lip stops a slow walker.
+    const along=Math.hypot(pw.b.at[0]-pw.a.at[0],pw.b.at[1]-pw.a.at[1]);
+    const past=pw.a===shoreHead ? smooth(.03,.42,lon)
+      : pw.isle ? (bridgeFeet.includes(pw.a)?smooth(1.2,3.2,s.t*along):1)*(bridgeFeet.includes(pw.b)?smooth(1.2,3.2,(1-s.t)*along):1) : 1;
+    const under=(1-smooth(pw.width*.52,pw.width*.72,s.distance))*(pw.isle?1:past);
+    if(under>0){ const deckFloor=trailHeight(pw,s.t)-(pw.isle?.012+.168*past:.18); y+=Math.min(0,deckFloor-y)*under; }
   }
   const sand=(1-smooth(.8+2.3*beach,2.5+5.1*beach,edge))*(1-smooth(.6,2.55,y))*(.34+.66*beach);
   const bankRock=(1-beach)*(1-smooth(2.1,5.35+2.8*headland,edge))*(.68+.22*Math.sin(x*.61-z*.42));

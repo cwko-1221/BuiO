@@ -58,6 +58,11 @@ async function studentStatus(studentId, now = Date.now()) {
   if (!enrollment) return { academicYear: s.academicYear, className: '', locked: false, note: '', endsAt: null, nextChangeAt: null, serverNow: now };
   return statusFor(s.rules, s.academicYear, enrollment.className || '', now);
 }
+// Everyone enrolled in the same class this year, the student included.
+async function classmateIds(studentId) {
+  const { enrollments } = await snapshot(), className = enrollments.find(r => r.studentId === studentId)?.className;
+  return className ? enrollments.filter(r => r.className === className).map(r => r.studentId) : [studentId];
+}
 async function studentStatuses(ids, now = Date.now()) {
   const s = await snapshot(), classes = new Map(s.enrollments.map(r => [r.studentId, r.className || '']));
   return new Map(ids.map(id => [id, statusFor(s.rules, s.academicYear, classes.get(id) ?? '\u0000', now)]));
@@ -123,4 +128,4 @@ async function cancel(id) {
     return rules.filter(r => r.id !== id);
   });
 }
-module.exports = { studentStatus, studentStatuses, assertAllowed, teacherSettings, update, cancel, events };
+module.exports = { studentStatus, studentStatuses, classmateIds, assertAllowed, teacherSettings, update, cancel, events };

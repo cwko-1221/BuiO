@@ -41,6 +41,7 @@ export const TRIAL_MODELS = {
   'pelican-captain': {source:'npc_done/pelican-captain.glb',area:'marina',x:212.5,z:83.9,yaw:2.15,metres:1.24,ground:'deck',collider:'round',wander:{radius:3.6,speed:.58,pause:[2.4,4.8]}},
   'redpanda-teahouse': {source:'npc_done/redpanda-teahouse.glb',area:'village',x:153.8,z:146.8,yaw:-.28,metres:1.18,collider:'round',wander:{radius:4.5,speed:.64,pause:[2.2,4.6]}},
   'capybara-traveler': {source:'npc_done/capybara-traveler.glb',area:'village',x:191.5,z:149.2,yaw:-1.25,metres:1.24,collider:'round',wander:{radius:4.2,speed:.52,pause:[2.8,5.6]}},
+  'penguin-keeper': {source:'npc_done/penguin-keeper.glb',area:'harbour',x:151.6,z:236.4,yaw:-.5,metres:1.3,collider:'round',wander:{radius:2.6,speed:.46,pause:[3.2,6.4]}},
 } as const satisfies Record<string,TrialPlacement>;
 
 export type TrialModelId=keyof typeof TRIAL_MODELS;
