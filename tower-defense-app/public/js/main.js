@@ -43,6 +43,41 @@ let nextHudUpdate=0;
 let deploymentAbort=null,sessionStartKey=null,audioFailureReported=false;
 let battleRuntime=null,startTimer=null,serverOffset=0,battleStarted=false,networkWasPaused=null;
 let lastSelectedMap=null,mapSelectionRequest=0;
+// A battle runs on this device. Keep a copy so that reopening the page, here or
+// on the backup address, returns to it instead of starting the map again.
+const battleKey='buio-td-battle-v1';
+let battleStartKey=null,savedBattle=null,resumedBattle=null,battleSavedAt=0;
+function saveBattle(force=false){
+  if(preview||!simulation||!battleStarted||!classroom?.startedAt||classroom.phase==='ended')return;
+  const now=performance.now();if(!force&&now-battleSavedAt<3000)return;battleSavedAt=now;
+  try{localStorage.setItem(battleKey,JSON.stringify({code:classroom.code,startedAt:classroom.startedAt,playerKey:classroom.playerKey,startKey:battleStartKey,
+    updatedAt:Date.now(),answer:pendingAnswer!==null&&activeQuestion?{token:activeQuestion.token,answerIndex:pendingAnswer}:null,battle:simulation.snapshot()}));}catch{}
+}
+function readBattle(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(battleKey));
+    return saved?.code===classroom.code&&saved.startedAt===classroom.startedAt&&saved.playerKey===classroom.playerKey&&typeof saved.startKey==='string'&&saved.battle?.state?.mapId===selectedMap?saved:null;
+  }catch{return null;}
+}
+function clearBattle(){savedBattle=null;resumedBattle=null;try{localStorage.removeItem(battleKey);}catch{}}
+// Reloading returns to the same classroom without choosing it again.
+function rememberRoom(code){
+  const url=new URL(location.href);
+  if(code){url.searchParams.set('room',code);url.searchParams.set('autojoin','1');}
+  else{url.searchParams.delete('room');url.searchParams.delete('autojoin');}
+  history.replaceState(history.state,'',url);
+}
+async function continueBattle({battle,answer}){
+  showToast(t('td.battleResumed'),'success');
+  if(['won','lost'].includes(battle.state.phase)){finishCampaign(battle.state.phase==='won');return;}
+  if(!answer)return;
+  // An answer was on its way when the page closed. The server grades each
+  // question once, so asking again returns the same result and its reward.
+  try{
+    const result=await quizRequest('answer',{sessionId:questionSessionId,...answer},new AbortController().signal);
+    if(simulation){simulation.grantQuizReward(result);saveBattle(true);}
+  }catch{}
+}
 const traceId=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const diagnosticStarted=performance.now(),diagnostics=[];
 let pendingDiagnostics=[];
@@ -78,7 +113,8 @@ function scheduleBattleStart(){
   showBattleGate(t('td.startingTogether'));
   startTimer=setTimeout(()=>{
     if(simulation!==current||!scene||!classroomStarted)return;
-    battleStarted=true;current.togglePause(false);hideBattleGate();audio.startMusic(MAPS[selectedMap].weather);
+    battleStarted=true;current.togglePause(false);
+    if(resumedBattle){const resumed=resumedBattle;resumedBattle=null;void continueBattle(resumed);}hideBattleGate();audio.startMusic(MAPS[selectedMap].weather);
     diagnostic('battle-start',{durationMs:Math.max(0,Date.now()+serverOffset-(classroom?.startedAt||Date.now()))});
     emitClassroomState('playing',true);
   },Math.max(0,(classroom?.startedAt||0)-Date.now()-serverOffset));
@@ -117,7 +153,7 @@ function loadBattlefield(){
   battlefieldModules??=Promise.all([
     loadPhaser().then(()=>import('./BattleScene.js?v=20261120-battle-1')),
     import('./battle-runtime.js?v=20261120-battle-1'),
-    import('./simulation.js?v=20260809-path-grid-1'),
+    import('./simulation.js?v=20261212-resume-1'),
   ]).catch(error=>{battlefieldModules=null;throw error;});
   return battlefieldModules;
 }
@@ -228,9 +264,10 @@ function joinRoom(code){
     $('battleReconnect').hidden=true;
     if(classroom?.code!==response.code){cancelDeployment();lastSelectedMap=null;}
     mapSelectionRequest++;
-    classroom={code:response.code,hostName:response.hostName,setTitle:response.setTitle,phase:response.phase,startedAt:response.startedAt};
+    classroom={code:response.code,playerKey:response.playerKey,hostName:response.hostName,setTitle:response.setTitle,phase:response.phase,startedAt:response.startedAt};
     if(response.serverNow)serverOffset=response.serverNow-(joinSentAt+Date.now())/2;
     classroomStarted=response.phase==='playing';selectedMap=response.mapId||null;
+    if(!preview)rememberRoom(response.code);
     $('classroomHost').textContent=teacherLabel(response.hostName);$('classroomSet').textContent=response.setTitle;
     if(simulation){
       if(scene&&battleStarted&&networkWasPaused!==null){simulation.togglePause(networkWasPaused);networkWasPaused=null;}
@@ -239,6 +276,7 @@ function joinRoom(code){
     }
     $('deploymentStatus').textContent=t(classroomStarted?'td.pickThenDeploy':'td.pickFirst');
     showScreen('menuScreen');renderMenu();
+    savedBattle=classroomStarted&&selectedMap?readBattle():null;
     if(selectedMap)startCampaign();
     else if(previousMap&&!selectedMap)selectBattlefield(previousMap);
   });
@@ -333,6 +371,9 @@ function bindTowerCard(button){
 async function startCampaign(){
   if(!selectedMap||deploymentAbort)return;
   const controller=deploymentAbort=new AbortController();
+  // The same key returns the same question session, with its streak and order.
+  const saved=savedBattle;
+  if(saved)sessionStartKey=saved.startKey;
   sessionStartKey ||= crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),value=>value.toString(16).padStart(2,'0')).join('');
   const mapId=selectedMap;
   const button=$('startCampaignBtn');button.disabled=true;button.querySelector('span').textContent=t('td.preparingBattle');
@@ -345,9 +386,12 @@ async function startCampaign(){
     ]);
     if(controller.signal.aborted)return;
     questionSessionId=response.sessionId;
+    const startKey=sessionStartKey;
     sessionStartKey=null;
     teardownGame();
-    simulation=new TowerDefenseSimulation({mapId,seed:Date.now()});
+    savedBattle=null;resumedBattle=null;battleStartKey=startKey;
+    if(saved)try{simulation=TowerDefenseSimulation.restore(saved.battle);resumedBattle=saved;}catch(error){console.warn('[tower-defense] saved battle not usable',error);}
+    simulation??=new TowerDefenseSimulation({mapId,seed:Date.now()});
     if(!preview)simulation.togglePause(true);
     showBattleGate(t('td.preparingBattle'));
     deploymentStatus.textContent='';
@@ -370,7 +414,8 @@ async function startCampaign(){
         else {showBattleGate(t('td.battleReady'));sendPrepared(true);scheduleBattleStart();}
       },
     });
-    updateHud(simulation.state,true);showBanner(t('td.mapBanner',{map:MAPS[selectedMap].name,lanes:MAPS[selectedMap].paths.length}));showToast(t('td.bankToast',{title:response.set.title}),'success');
+    updateHud(simulation.state,true);
+    if(!resumedBattle){showBanner(t('td.mapBanner',{map:MAPS[selectedMap].name,lanes:MAPS[selectedMap].paths.length}));showToast(t('td.bankToast',{title:response.set.title}),'success');}
   }catch(error){
     if(controller.signal.aborted)return;
     console.error('[tower-defense] unable to start campaign',error);window.__towerDefense.lastError=error.message;
@@ -416,6 +461,7 @@ function updateHud(state,force=false){
   const now=performance.now();
   if(!force&&now<nextHudUpdate)return;
   nextHudUpdate=now+80;
+  saveBattle();
   const signature=[state.lives,Math.floor(state.gold),state.wave,state.score,Math.floor(state.focus),state.phase,state.paused,state.speed,state.enemies.length,Math.ceil(state.buildCountdown),state.quizKeys,state.answersRequired,state.autoStartWaiting,state.stasisTime.toFixed(1),state.overdriveTime.toFixed(1),...Object.values(state.abilities).map(value=>value.toFixed(1))].join(':');
   if(!force&&signature===lastHudSignature)return;lastHudSignature=signature;
   $('livesValue').textContent=state.lives;$('goldValue').textContent=Math.floor(state.gold);$('waveValue').textContent=state.wave;$('scoreValue').textContent=Math.floor(state.score).toLocaleString('zh-HK');$('focusValue').textContent=Math.floor(state.focus);$('focusFill').style.width=`${state.focus}%`;
@@ -500,6 +546,7 @@ async function quizRequest(operation, body, signal) {
     } catch(error) {
       if(signal.aborted) throw error;
       diagnostic('quiz-socket-failed',{durationMs:performance.now()-started,status:error.status||0});
+      if(!error.status)window.BuiNetwork?.checkRoute?.();
       if(error.status&&!error.retryable) throw error;
     }
   }
@@ -590,6 +637,7 @@ async function answerQuestion(index) {
   $('quizReference').textContent='';
   const choices=$('questionChoices').querySelectorAll('[data-choice]');
   choices.forEach(button=>button.disabled=true);
+  saveBattle(true);
   try {
     const data=await quizRequest('answer',{sessionId:questionSessionId,token:activeQuestion.token,answerIndex:pendingAnswer},controller.signal);
     if(controller.signal.aborted)return;
@@ -600,6 +648,7 @@ async function answerQuestion(index) {
     const feedback=$('questionFeedback');
     feedback.className='question-feedback '+(data.correct?'correct':'wrong');
     const granted=simulation.grantQuizReward(data);
+    activeQuestion=null;pendingAnswer=null;saveBattle(true);
     if(data.correct){
       profile.totalCorrect++;
       saveProfile();
@@ -657,11 +706,12 @@ function finishCampaign(won){
   const scoreKey=`${state.mapId}:${state.difficulty}`;profile.bestScores[scoreKey]=Math.max(profile.bestScores[scoreKey]||0,state.score);saveProfile();
   $('endSeal').textContent=won?'◇':'◆';$('endSeal').style.filter=won?'none':'hue-rotate(140deg) saturate(1.4)';$('endEyebrow').textContent=t(won?'td.campaignWon':'td.endEyebrowLost');$('endTitle').textContent=t(won?'td.endTitleWon':'td.endTitleLost');$('endDescription').textContent=won?t('td.endWonBody',{map:map.name}):t('td.endLostBody',{wave:state.wave});
   $('resultStats').innerHTML=`<div><b>${state.score.toLocaleString(locale)}</b><span>${t('td.resultScore')}</span></div><div><b>${state.stats.kills}</b><span>${t('td.resultKills')}</span></div><div><b>${state.stats.quizCorrect}/${state.stats.quizAnswered}</b><span>${t('td.resultQuiz')}</span></div><div><b>${Math.floor(state.stats.damage).toLocaleString(locale)}</b><span>${t('td.resultDamage')}</span></div>`;
-  emitClassroomState(won?'won':'lost',true);
+  emitClassroomState(won?'won':'lost',true);saveBattle(true);
   $('endModal').classList.add('open');
 }
 
 function returnToCampaign(){
+  clearBattle();
   cancelDeployment();
   teardownGame();
   if(!preview){location.href='/';return;}
@@ -671,6 +721,7 @@ function returnToCampaign(){
 function leaveClassroom(message){
   pendingRoom=null;joining=false;joinAttempt=0;
   ++joinGeneration;++mapSelectionRequest;clearTimeout(joinRetryTimer);
+  clearBattle();if(!preview)rememberRoom(null);
   classroomStarted=false;classroom=null;selectedMap=null;lastSelectedMap=null;
   cancelDeployment();teardownGame();showScreen('joinScreen');
   $('joinError').textContent=message;
@@ -710,6 +761,8 @@ function bindUi(){
     else if(event.key.toLowerCase()==='f')cycleSpeed();
     else if(event.key==='Escape'){scene?.setPlacement(null);scene?.setAbilityTarget(null);scene?.selectTower(null);document.querySelectorAll('[data-tower],[data-ability]').forEach(button=>button.classList.remove('selected','targeting'));}
   });
+  // buio:leaving comes just before the page reopens on the backup address.
+  for(const [target,type] of [[window,'buio:leaving'],[window,'pagehide'],[document,'visibilitychange']])target.addEventListener(type,()=>saveBattle(true));
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) { if (roomsTimer) void loadRooms(); return; }
     if(!document.hidden||!simulation||!$('gameScreen').classList.contains('active')||['won','lost'].includes(simulation.state.phase))return;
@@ -719,7 +772,11 @@ function bindUi(){
 
 if(socket){
   socket.on('connect',()=>{flushDiagnostics();const code=pendingRoom||classroom?.code;if(code)joinRoom(code);});
+  // A battle rarely makes other requests, so nothing else would notice that the
+  // whole connection is stuck and offer the backup (shared/loading.js).
+  socket.on('connect_error',()=>window.BuiNetwork?.checkRoute?.());
   socket.on('disconnect',()=>{
+    window.BuiNetwork?.checkRoute?.();
     joining=false;++joinGeneration;++mapSelectionRequest;clearTimeout(joinRetryTimer);
     if(!simulation||classroom?.phase==='ended')return;
     networkWasPaused??=simulation.state.paused;
@@ -734,7 +791,7 @@ if(socket){
     closeQuestion();
     clearTimeout(startTimer);hideBattleGate();
     battleRuntime?.close();battleRuntime=null;scene=null;
-    classroomStarted=false;if(classroom)classroom.phase='ended';cancelDeployment();
+    classroomStarted=false;if(classroom)classroom.phase='ended';cancelDeployment();clearBattle();
     if(!simulation){location.href='/';return;}
     simulation.togglePause(true);emitClassroomState(simulation.state.phase==='won'?'won':'playing',true);
     $('endEyebrow').textContent=t('td.classEnded');$('endTitle').textContent=t('td.classEndedTitle');$('endDescription').textContent=t('td.classEndedBody');

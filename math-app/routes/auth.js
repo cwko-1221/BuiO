@@ -113,7 +113,8 @@ router.post('/handoff/target', (req, res) => {
   res.json({ success: true, origins: site.origins(req) });
 });
 router.post('/handoff', (req, res) => {
-  if (!siteMove.leaving(req)) return res.status(404).json({ success: false });
+  // Also between app. and app2., whose stored data is separate (shared/loading.js).
+  if (!siteMove.leaving(req) && !site.paired(req)) return res.status(404).json({ success: false });
   res.json({ success: true, ticket: issue({ studentId: req.session.studentId, data: req.body?.data }) });
 });
 router.post('/handoff/claim', async (req, res, next) => {

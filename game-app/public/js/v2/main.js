@@ -160,7 +160,9 @@ async function joinRoom(code, attempt=0){
   }
 }
 
+socket.on('connect_error',()=>window.BuiNetwork?.checkRoute?.());
 socket.on('disconnect',()=>{
+  window.BuiNetwork?.checkRoute?.(); // a stuck connection offers the backup
   if(!startMeta||preview)return;
   networkPaused=true;scene?.resumeControl();
   toast(t('g.connectionWait'));

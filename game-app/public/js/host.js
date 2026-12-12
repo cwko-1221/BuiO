@@ -109,7 +109,9 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     recoverRoom();
     sendPendingRoom();
   });
+  socket.on('connect_error',() => window.BuiNetwork?.checkRoute?.());
   socket.on('disconnect',() => {
+    window.BuiNetwork?.checkRoute?.(); // a stuck connection offers the backup
     clearTimeout(resumeTimer);
     resumeUntil = 0;
     setRoomReady(false);

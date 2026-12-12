@@ -64,6 +64,20 @@ export class TowerDefenseSimulation {
     this.waveQueue=[];
   }
 
+  // The whole battle as plain data. Map, paths and rules follow from mapId.
+  snapshot() {
+    return { v:1,nextId:this.nextId,state:this.state,waveQueue:this.waveQueue };
+  }
+
+  static restore(saved) {
+    const {v,nextId,state,waveQueue}=JSON.parse(JSON.stringify(saved));
+    if (v!==1||!MAPS[state?.mapId]||!Number.isSafeInteger(nextId)||!Array.isArray(waveQueue)
+      ||![state.towers,state.enemies,state.projectiles].every(Array.isArray)) throw new Error('Unusable saved battle');
+    const battle=new TowerDefenseSimulation({ mapId:state.mapId });
+    Object.assign(battle.state,state);battle.nextId=nextId;battle.waveQueue=waveQueue;
+    return battle;
+  }
+
   emit(type,payload={}) {
     this.events.push({ type,...payload });
   }

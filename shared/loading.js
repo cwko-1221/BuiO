@@ -138,13 +138,92 @@
     if (performance.now() - lastProbe.checkedAt > 60000) void probeOrigin();
     return backupOrigin + url.pathname + url.search;
   }
+  // What exists only on this device, as plain data, so it can follow a person to
+  // another address of the site. Recordings are not plain data and stay behind.
+  const device = (() => {
+    const stores = [['buio-pending-writes', 'writes', 'id'], ['buio-pet-brawl', 'sessions', 'studentId'], ['buio-pet-coin-pusher', 'studentSessions', 'studentId']];
+    const within = (ms, work) => Promise.race([work, new Promise((_, reject) => setTimeout(() => reject(Error('Timed out')), ms))]);
+    function plain(value, depth = 0) {
+      if (value === null || value === undefined || ['string', 'boolean'].includes(typeof value)) return true;
+      if (typeof value === 'number') return Number.isFinite(value);
+      if (typeof value !== 'object' || depth > 24) return false;
+      if (Array.isArray(value)) return value.every(item => plain(item, depth + 1));
+      return Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every(item => plain(item, depth + 1));
+    }
+    const open = ([name, store, keyPath]) => new Promise((resolve, reject) => {
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store, { keyPath }); };
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); request.onblocked = () => reject(Error('Blocked'));
+    });
+    async function withStore(definition, access, run) {
+      const db = await open(definition);
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(definition[1], access), result = run(tx.objectStore(definition[1]));
+          tx.oncomplete = () => resolve(result?.result); tx.onerror = tx.onabort = () => reject(tx.error);
+        });
+      } finally { db.close(); }
+    }
+    const age = value => { try { const at = (typeof value === 'string' ? JSON.parse(value) : value)?.updatedAt; return Number.isFinite(at) ? at : null; } catch { return null; } };
+    async function collect() {
+      const data = { session: {}, local: {}, stores: {} };
+      let size = 0;
+      for (const [area, into] of [[sessionStorage, data.session], [localStorage, data.local]]) for (const key of Object.keys(area)) {
+        // Reports and the teacher workbook have their own server copies.
+        if (key === 'buio:moved' || key === 'assessmentData' || key.startsWith('buio:network:')) continue;
+        const value = area.getItem(key);
+        if (value === null || size + key.length + value.length > 600000) continue;
+        size += key.length + value.length; into[key] = value;
+      }
+      await Promise.all(stores.map(async definition => {
+        try {
+          const rows = (await within(1500, withStore(definition, 'readonly', store => store.getAll())) || []).filter(row => plain(row));
+          if (rows.length && JSON.stringify(rows).length < 300000) data.stores[definition[0]] = rows;
+        } catch { /* Safari can leave a store unopened; the rest still moves. */ }
+      }));
+      return data;
+    }
+    // From a retired address, whatever is already here is newer and stays. From
+    // the paired address the arriving copy is the one just in use, unless both
+    // are dated and this one is later.
+    async function restore(data) {
+      const replace = (found, next) => data.current && !(age(found) !== null && age(next) !== null && age(found) > age(next));
+      for (const [area, values] of [[sessionStorage, data?.session], [localStorage, data?.local]]) for (const [key, value] of Object.entries(values || {})) {
+        try { if (typeof value === 'string' && (area.getItem(key) === null || replace(area.getItem(key), value))) area.setItem(key, value); } catch {}
+      }
+      for (const definition of stores) {
+        const rows = data?.stores?.[definition[0]];
+        if (!Array.isArray(rows)) continue;
+        try {
+          await within(3000, withStore(definition, 'readwrite', store => {
+            for (const row of rows) { const found = store.get(row[definition[2]]); found.onsuccess = () => { if (!found.result || (definition[1] !== 'writes' && replace(found.result, row))) store.put(row); }; }
+          }));
+        } catch {}
+      }
+    }
+    return { collect, restore, within };
+  })();
   // The stamp stops a page from bouncing between hosts when both are poor.
   const arrivedAt = Number(new URLSearchParams(location.search).get('_route')) || 0;
-  function openBackup(target = location) {
+  let opening = false;
+  async function openBackup(target = location) {
+    if (opening) return;
+    opening = true;
     const url = new URL(backupOrigin + target.pathname + target.search + target.hash);
     url.searchParams.set('_route', Date.now());
+    let next = url.href;
+    try {
+      // Pages with unsaved state write it now, then everything goes along: a
+      // game in progress, a teacher's hold on a room, progress kept on the device.
+      window.dispatchEvent(new CustomEvent('buio:leaving'));
+      const data = { ...await device.within(2500, device.collect()), current: true };
+      const reply = await device.within(4000, send(backupOrigin + '/api/auth/handoff', { method: 'POST', credentials: 'include', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) }).then(response => response.json()));
+      if (reply.ticket) next = backupOrigin + '/arrive#' + new URLSearchParams({ ticket: reply.ticket, to: url.pathname + url.search + url.hash });
+    } catch { /* The page itself still reopens. */ }
     window.stop();
-    location.replace(url);
+    location.replace(next);
+    setTimeout(() => { opening = false; }, 8000);
   }
   // Opening another page is a request too, and once it has begun Safari runs
   // nothing more here. So ask first: a healthy site answers in one round trip,
@@ -178,6 +257,7 @@
   // Only a page that never became usable moves by itself. Anything already on
   // screen, or typed, stays until the person chooses to leave it.
   function stillStarting() {
+    if (/^\/(?:move|arrive)\/?$/.test(location.pathname)) return false;
     const boot = document.getElementById('buio-boot');
     if (boot) return !boot.hidden;
     return document.readyState !== 'complete' || Boolean(document.querySelector('.boot-screen'));
@@ -218,7 +298,7 @@
   schedule();
   // The CDN in front of app. refuses bodies over 100 MB; app2. has no such limit.
   const uploadOrigin = () => pair && !pair[1] ? backupOrigin : '';
-  window.BuiNetwork = { uploadOrigin, report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, usingBackup: () => backupActive };
+  window.BuiNetwork = { device, uploadOrigin, report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, usingBackup: () => backupActive };
 
   // Use only coarse, known operation names. Never send URLs, query strings,
   // payloads, error messages, student identifiers, credentials or answers.
@@ -354,7 +434,7 @@
     const copy = document.createElement('span'); copy.className = 'buio-loading-copy';
     const title = document.createElement('strong'), detail = document.createElement('small'); copy.append(title, detail);
     title.textContent = say('已改用後備線路', 'Using the backup connection');
-    detail.textContent = say('如畫面仍然停住，請重新開啟此頁。未儲存的內容不會保留。', 'If this page is still stuck, reopen it. Unsaved work will not be kept.');
+    detail.textContent = say('如畫面仍然停住，請重新開啟此頁。未儲存的文字可能不會保留。', 'If this page is still stuck, reopen it. Unsaved text may not be kept.');
     const open = document.createElement('button'); open.type = 'button'; open.textContent = say('重新開啟', 'Reopen'); open.onclick = () => window.BuiNetwork.openBackup();
     const close = document.createElement('button'); close.type = 'button'; close.textContent = say('繼續使用', 'Keep going'); close.onclick = () => { panel.remove(); routeNotice = null; };
     panel.append(copy, open, close); document.body.append(panel); routeNotice = panel;

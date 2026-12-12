@@ -6,6 +6,7 @@ BuiI18n.register({
   'td.quizUnavailable': { 'zh-HK': '暫未能取得題目', 'en-US': 'Question unavailable' },
   'td.quizConnection': { 'zh-HK': '答題連線暫時沒有回覆，可以在這裏再試一次。', 'en-US': 'The quiz connection did not respond. You can try again here.' },
   'td.quizReference': { 'zh-HK': '查詢編號 {code}', 'en-US': 'Reference {code}' },
+  'td.battleResumed': { 'zh-HK': '已返回你原本的戰局。', 'en-US': 'Back in your battle.' },
   'td.reconnectingBattle': { 'zh-HK': '正在重新連接課堂…', 'en-US': 'Reconnecting to your classroom…' },
   'td.reconnectBattle': { 'zh-HK': '重新連線', 'en-US': 'Reconnect' },
   'td.preparingBattle': { 'zh-HK': '正在準備你的戰場…', 'en-US': 'Preparing your battlefield…' },

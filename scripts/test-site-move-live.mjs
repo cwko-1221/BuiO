@@ -102,8 +102,9 @@ try {
     assert.equal((await claim(ticket, other.ctx)).status(), 200);
     assert.equal((await claim(ticket, other.ctx)).status(), 410);
     for (const bad of ['', 'x', null, { a: 1 }]) assert.equal((await claim(bad)).status(), 410);
-    assert.equal((await ctx.request.post(APP + '/api/auth/handoff', { data: {} })).status(), 404);
-    pass('a ticket works once, only at the new address, and cannot be made there');
+    const plain = await fetch(`http://127.0.0.1:${port}/api/auth/handoff`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(plain.status, 404);
+    pass('a ticket works once, only at the new address, and unrelated hostnames cannot make one');
     const signedIn = await person('MOVE2', APP);
     assert.equal((await (await claim(await give(), signedIn.ctx)).json()).studentId, 'MOVE2'); assert.equal(await who(signedIn.ctx, APP), 'MOVE2');
     pass('a different account already signed in at the new address is left alone');

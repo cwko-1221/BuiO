@@ -281,7 +281,9 @@ socket.on('classroom:closed',({message})=>{
   else roomUnavailable(serverText(message)||t('td.roomClosed'));
 });
 socket.on('host:replaced',({code})=>{if(room?.code===code)roomUnavailable(hostResumeMessage);});
+socket.on('connect_error',()=>window.BuiNetwork?.checkRoute?.());
 socket.on('disconnect',()=>{
+  window.BuiNetwork?.checkRoute?.(); // a stuck connection offers the backup
   createSending=false;
   clearTimeout(createTimer);
   if (!room) return;

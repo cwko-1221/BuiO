@@ -97,6 +97,7 @@
     "check:loading": "node scripts/test-loading-live.mjs",
     "check:backup-route": "node scripts/test-backup-route-live.mjs",
     "check:site-move": "node scripts/test-site-move-live.mjs",
+    "check:tower-resume": "node scripts/test-tower-resume-live.mjs",
     "check:classroom-performance": "node --test pet-app/tests/classroom-verifier.test.cjs tests/password-worker.test.cjs tests/password-auth.test.cjs && node scripts/test-pet-classroom-network.mjs",
     "check:classroom-hot-paths": "node --test tests/classroom-hot-paths.test.cjs",
     "check:game-latency-live": "node scripts/test-game-latency-live.mjs",

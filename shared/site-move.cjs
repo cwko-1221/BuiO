@@ -35,7 +35,7 @@ const page = mode => `<!doctype html>
 <html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>BuiO</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;background:#f6f8fb;color:#162033;font:16px/1.6 system-ui,sans-serif;text-align:center}p{margin:0}a{color:#09626c}</style></head>
 <body><p id="message" role="status">正在前往 BuiO 新網址…<br><span lang="en">Opening the new BuiO address…</span></p>
-<script src="/shared/reliable-request.js"></script><script src="/shared/site-move.js" data-mode="${mode}"></script></body></html>`;
+<script data-network-only src="/shared/loading.js"></script><script src="/shared/reliable-request.js"></script><script src="/shared/site-move.js" data-mode="${mode}"></script></body></html>`;
 
 function createSiteMove({ domain, from }) {
   const retired = new Set(domain ? from : []);

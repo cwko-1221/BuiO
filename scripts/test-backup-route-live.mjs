@@ -115,12 +115,18 @@ try {
   await page.evaluate(() => fetch('/api/auth/me').then(r => r.status));
   assert.equal(count('app.buio.test', '/api/auth/me'), before + 1);
   pass('requests return to the normal connection once it answers');
+  // Kept only on the device: the copy in use wins over an older one on the backup.
+  const older = await context.newPage(); await older.goto(APP2 + '/health/live');
+  await older.evaluate(() => { localStorage.setItem('lab-fixture', '{"stars":1,"updatedAt":1000}'); localStorage.setItem('later-fixture', '{"stars":9,"updatedAt":9000}'); }); await older.close();
+  await page.evaluate(() => { localStorage.setItem('lab-fixture', '{"stars":3,"updatedAt":2000}'); localStorage.setItem('later-fixture', '{"stars":2,"updatedAt":2000}'); sessionStorage.setItem('room-fixture', 'held'); });
   frozen['app.buio.test'] = () => true;
   await page.evaluate(() => fetch('/api/auth/me').then(r => r.status));
   await notice.getByRole('button', { name: '重新開啟' }).click();
   await page.waitForURL(url => url.hostname === 'app2.buio.test' && !url.searchParams.has('_route'), { timeout: 30000 });
   await page.waitForFunction(() => window.BuiLoading && !document.querySelector('.boot-screen'), null, { timeout: 30000 });
-  pass('reopening moves the same page to the backup, still signed in');
+  assert.deepEqual(await page.evaluate(() => [localStorage.getItem('lab-fixture'), localStorage.getItem('later-fixture'), sessionStorage.getItem('room-fixture')]),
+    ['{"stars":3,"updatedAt":2000}', '{"stars":9,"updatedAt":9000}', 'held']);
+  pass('reopening moves the same page to the backup, still signed in, with the newest progress from the device');
   assert.deepEqual(errors, []); await page.close(); void write.catch?.(() => {});
 
   // --- pages that never finish starting (each in a new browser profile, so no file is cached)

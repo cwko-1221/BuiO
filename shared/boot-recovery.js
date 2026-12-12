@@ -24,11 +24,21 @@ const connection = `// app. and app2. are the same site on separate connections 
     const pair = /^app(2?)\\.(.+)$/.exec(location.hostname);
     const backup = pair ? location.protocol + '//app' + (pair[1] ? '' : '2') + '.' + pair[2] + (location.port ? ':' + location.port : '') : null;
     const arrived = Number(new URLSearchParams(location.search).get('_route')) || 0;
-    function openBackup() {
+    async function openBackup() {
       const target = new URL(backup + location.pathname + location.search + location.hash);
       target.searchParams.set('_route', Date.now());
+      let next = target.href;
+      try {
+        // A teacher's hold on an open room lives in this tab only (shared/loading.js).
+        const session = { ...sessionStorage };
+        if (Object.keys(session).length) {
+          const reply = await Promise.race([new Promise((_, reject) => setTimeout(reject, 2500)), fetch(backup + '/api/auth/handoff', { method: 'POST', credentials: 'include', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { session, current: true } }) }).then(res => res.json())]);
+          if (reply.ticket) next = backup + '/arrive#' + new URLSearchParams({ ticket: reply.ticket, to: target.pathname + target.search + target.hash });
+        }
+      } catch {}
       window.stop();
-      location.replace(target);
+      location.replace(next);
     }
     // The first connection to the backup is new and can itself be lost.
     async function reachBackup() {
