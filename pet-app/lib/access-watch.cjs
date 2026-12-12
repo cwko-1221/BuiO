@@ -2,7 +2,9 @@
 
 const { createHash } = require('node:crypto');
 
-const maxWaitMs = 10_000;
+// Leave room for school-network delays before the browser's 12 s slow
+// warning and 15 s deadline. Teacher changes still wake waiters immediately.
+const maxWaitMs = 8_000;
 
 function accessVersion({ academicYear, className, locked, note, endsAt, nextChangeAt }) {
   const status = JSON.stringify([academicYear, className, locked, note, endsAt, nextChangeAt]);

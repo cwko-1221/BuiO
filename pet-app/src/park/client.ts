@@ -1,3 +1,4 @@
+import { trackAccessSocket } from '../access-socket';
 import type { ParkFrame, ParkJoin, ParkPeer, ParkResult } from './types';
 import type { GameInput } from '../../lib/park-games.mjs';
 interface Socket {
@@ -33,6 +34,7 @@ export class ParkClient extends EventTarget {
   async start() {
     await loadSocket(); if (this.closed) return;
     this.socket = (window as any).io('/pet-park', { forceNew: true, autoConnect: false, withCredentials: true, transports: ['websocket', 'polling'] });
+    trackAccessSocket(this.socket!, this.abort.signal);
     this.socket!.on('connect', () => { this.connected = true; this.ready = false; this.event('connection'); void this.join(); });
     this.socket!.on('disconnect', () => { this.connected = false; this.ready = false; this.frames.clear(); this.event('connection'); });
     this.socket!.on('connect_error', error => {

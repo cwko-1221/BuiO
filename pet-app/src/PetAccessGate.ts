@@ -12,6 +12,10 @@ export class PetAccessGate {
   private starting = false;
   private request?: { controller: AbortController; watching: boolean };
   private accessVersion?: string;
+  private accessSockets = new Set<object>();
+  private get hasPush() {
+    return this.accessSockets.size > 0 && this.verifiedOpen() && !this.failures;
+  }
   private revision = 0;
   private timer?: number;
   private abort = new AbortController();
@@ -49,6 +53,13 @@ export class PetAccessGate {
     this.setBlocked(true);
     this.setLocked(true);
     const signal = this.abort.signal;
+    // A live game socket already receives teacher lock events. Keep periodic
+    // HTTP verification and resume watching immediately if the last socket drops.
+    window.addEventListener('pet:access-socket', event => {
+      const { socket, connected } = (event as CustomEvent).detail;
+      if (connected) this.accessSockets.add(socket);
+      else if (this.accessSockets.delete(socket) && !this.accessSockets.size) void this.check();
+    }, { signal });
     window.addEventListener('pet:access', event => {
       const access=(event as CustomEvent<PetAccessStatus>).detail;
       if(!this.validStatus(access))return;
@@ -137,7 +148,7 @@ export class PetAccessGate {
       this.cancelRequest();
     }
     clearTimeout(this.timer);
-    const version = !immediate && !this.failures ? this.accessVersion : undefined;
+    const version = !this.hasPush && !immediate && !this.failures ? this.accessVersion : undefined;
     const request = { controller: new AbortController(), watching: Boolean(version) };
     this.request = request;
     const deadline = window.setTimeout(() => request.controller.abort(new DOMException('Request timed out', 'TimeoutError')), version ? 15000 : 5000);
@@ -167,7 +178,7 @@ export class PetAccessGate {
       clearTimeout(deadline);
       if (this.request === request) {
         this.request = undefined;
-        const delay = this.accessVersion && !this.failures ? 250 : Math.min(30000, 2000 * 2 ** Math.min(this.failures, 4));
+        const delay = this.hasPush ? 12000 : this.accessVersion && !this.failures ? 250 : Math.min(30000, 2000 * 2 ** Math.min(this.failures, 4));
         if (!this.abort.signal.aborted && !document.hidden) {
           this.timer = window.setTimeout(() => void this.check(false), delay + Math.random() * 500);
         }

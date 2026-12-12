@@ -3,7 +3,7 @@
 const config = require('../../config');
 const { createHash } = require('node:crypto');
 const store = require('../../db/jsonStore');
-const { getPool } = require('../../math-app/db/database');
+const { getPool, reportQuery } = require('../../math-app/db/database');
 const academicYears = require('../../math-app/repositories/academic-years.repo');
 const { studentMatchesSubject } = require('../lib/domain');
 
@@ -73,18 +73,23 @@ function normalizeStoredHomeworks(homeworks) {
 }
 
 async function listClassStudents(academicYear, className) {
+  return listRoster(academicYear, [className]);
+}
+
+// One ordered roster read for the whole weekly preview, not six pool slots.
+async function listRoster(academicYear, classes) {
   await academicYears.ensureSchema();
   if (config.db.mode === 'postgres') {
     const { rows } = await getPool().query(`
       SELECT e.StudentID AS studentid, u.Name AS name, u.Role AS role, e.ClassName AS classname,
         e.ClassNo AS classno, e.ChineseGroup AS chinesegroup, e.EnglishGroup AS englishgroup, e.MathGroup AS mathgroup
       FROM StudentAcademicYears e JOIN Users u ON u.StudentID=e.StudentID
-      WHERE e.AcademicYear=$1 AND u.Role <> 'teacher' AND e.ClassName=$2
-      ORDER BY COALESCE(e.ClassNo, 999), e.StudentID`, [academicYear, className]);
+      WHERE e.AcademicYear=$1 AND u.Role <> 'teacher' AND e.ClassName = ANY($2::varchar[])
+      ORDER BY COALESCE(e.ClassNo, 999), e.StudentID`, [academicYear, classes]);
     return rows.map(mapUser);
   }
   return (await academicYears.listEnrollments(academicYear))
-    .filter(row => row.role !== 'teacher' && row.className === className)
+    .filter(row => row.role !== 'teacher' && classes.includes(row.className))
     .sort((a, b) => (Number(a.classNo) || 999) - (Number(b.classNo) || 999) || a.studentId.localeCompare(b.studentId))
     .map(row => ({
       id: row.studentId, name: row.name, role: row.role, className: row.className,
@@ -386,7 +391,7 @@ async function deleteRecord({ academicYear, className, subject, date }) {
   return existing;
 }
 
-async function listRecords(filters = {}) {
+async function listRecords(filters = {}, { report = false } = {}) {
   await ensureSchema();
   if (config.db.mode === 'postgres') {
     const values = [];
@@ -396,7 +401,8 @@ async function listRecords(filters = {}) {
     }
     if (filters.dateFrom) { values.push(filters.dateFrom); where.push(`RecordDate >= $${values.length}`); }
     if (filters.dateTo) { values.push(filters.dateTo); where.push(`RecordDate <= $${values.length}`); }
-    const { rows } = await getPool().query(`SELECT ID AS id, AcademicYear AS "academicYear", ClassName AS "className",
+    const query = report ? reportQuery : (sql, params) => getPool().query(sql, params);
+    const { rows } = await query(`SELECT ID AS id, AcademicYear AS "academicYear", ClassName AS "className",
       Subject AS subject, RecordDate AS date, Homeworks AS homeworks, CreatedBy AS "createdBy", SubmittedAt AS "submittedAt",
       UpdatedBy AS "updatedBy", UpdatedAt AS "updatedAt" FROM HomeworkRecords
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY RecordDate DESC, Subject`, values);
@@ -460,7 +466,7 @@ async function listStudentReminders({ academicYear, className, studentId, dateFr
 }
 
 module.exports = {
-  ensureSchema, listStudents, listClassStudents, findUser, listMonitors, replaceMonitors,
+  ensureSchema, listStudents, listClassStudents, listRoster, findUser, listMonitors, replaceMonitors,
   listTeachers, listSubjectTeachers, replaceSubjectTeachers, replaceSubjectTeacher,
   findRecord, createRecord, updateRecord, deleteRecord, listRecords, listStudentReminders,
 };

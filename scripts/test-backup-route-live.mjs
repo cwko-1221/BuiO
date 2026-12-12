@@ -35,9 +35,12 @@ let logs = ''; server.stdout.on('data', d => { logs += d; }); server.stderr.on('
 const APP = 'http://app.buio.test', APP2 = 'http://app2.buio.test';
 const frozen = { 'app.buio.test': () => false, 'app2.buio.test': () => false };
 const seen = [];
-const reset = () => { for (const host of Object.keys(frozen)) frozen[host] = () => false; };
-const proxy = http.createServer((req, res) => {
+let delay = () => 0, handoffs = 0; // added wait per request, and handoff parts sent
+const reset = () => { delay = () => 0; handoffs = 0; for (const host of Object.keys(frozen)) frozen[host] = () => false; };
+const proxy = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + req.headers.host);
+  if (url.pathname === '/api/auth/handoff' && req.method === 'POST') handoffs++;
+  const wait = delay(url.pathname); if (wait) await new Promise(resolve => setTimeout(resolve, wait));
   const held = frozen[url.hostname]?.(url.pathname, req.method) || false;
   seen.push({ host: url.hostname, path: url.pathname, method: req.method, held, at: Date.now() });
   if (held) { req.resume(); return; }
@@ -209,6 +212,53 @@ try {
     assert.equal(await slowBackup.evaluate(() => fetch('/api/auth/me').then(r => r.status)), 200);
     const took = Date.now() - from; assert.ok(took < 13000, 'recovered in ' + took + ' ms'); await ctx.close();
     pass(`a lost first attempt on the backup is repeated soon (${(took / 1000).toFixed(1)} s)`);
+  }
+
+  // --- what is kept on the device never holds a student up on the way
+  const carry = async ({ prepare, backup, slow, limit }) => {
+    reset(); const { ctx, page: moving } = await fresh();
+    await moving.goto(APP2 + '/health/live'); if (backup) await moving.evaluate(backup);
+    await moving.goto(APP + '/health/live'); await moving.addScriptTag({ url: '/shared/loading.js' });
+    await moving.evaluate(prepare); if (slow) delay = slow;
+    const from = Date.now();
+    await moving.evaluate(() => { setTimeout(() => window.BuiNetwork.openBackup(new URL('/health/live?done=1', location.origin))); });
+    await until(() => { const url = new URL(moving.url()); return url.hostname === 'app2.buio.test' && url.pathname === '/health/live'; }, 'arrival without a tap', 20000);
+    const took = Date.now() - from; delay = () => 0; assert.ok(took < limit, 'arrived in ' + took + ' ms');
+    await moving.waitForLoadState('load');
+    return { ctx, moving, took: (took / 1000).toFixed(1) + ' s', partial: await moving.evaluate(() => sessionStorage.getItem('buio:partial')) };
+  };
+  {
+    const { ctx, moving, took, partial } = await carry({ limit: 4000, prepare: () => new Promise((resolve, reject) => {
+      localStorage.setItem('progress', 'kept'); const open = indexedDB.open('buio-pending-writes', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('writes', { keyPath: 'id' }); open.onerror = () => reject(open.error);
+      open.onsuccess = () => { const tx = open.result.transaction('writes', 'readwrite');
+        tx.objectStore('writes').put({ id: 'ROUTE1:r', accountId: 'ROUTE1', url: '/api/chinese/upload', createdAt: Date.now(), body: { type: 'form', entries: [['audio', new Date(), 'a.webm']] } });
+        tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error); };
+    }) });
+    assert.equal(partial, '1'); assert.equal(await moving.evaluate(() => localStorage.getItem('progress')), 'kept');
+    await moving.goto(APP2 + '/games'); const tip = moving.locator('[data-buio-partial]'); await tip.waitFor();
+    await moving.screenshot({ path: path.join(output, 'partial-notice.png') });
+    await tip.getByRole('button').click(); await moving.reload(); await moving.waitForFunction(() => window.BuiLoading);
+    assert.equal(await tip.count(), 0); await ctx.close();
+    pass(`a recording that cannot come along does not stop the move (${took}); a small note says so once`);
+  }
+  {
+    const { ctx, moving, took, partial } = await carry({ limit: 9000, slow: pathname => pathname.startsWith('/api/auth/handoff') ? 500 : 0,
+      prepare: () => { for (let i = 0; i < 10; i++) localStorage.setItem('big-' + i, 'x'.repeat(300000)); localStorage.setItem('small', 'first'); } });
+    assert.equal(partial, null); assert.equal(await moving.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('big-')).length), 10);
+    assert.equal(await moving.evaluate(() => localStorage.getItem('small')), 'first'); assert.ok(handoffs > 5); await ctx.close();
+    pass(`3 MB of progress arrives whole over a slow connection (${took})`);
+  }
+  {
+    const { ctx, took, partial } = await carry({ limit: 8000, slow: pathname => pathname.startsWith('/api/auth/handoff') ? 6000 : 0, prepare: () => localStorage.setItem('progress', '1') });
+    assert.equal(partial, '1'); await ctx.close();
+    pass(`a handoff that does not answer is given up on (${took})`);
+  }
+  {
+    const { ctx, moving, partial } = await carry({ limit: 4000, backup: () => localStorage.setItem('filled', 'x'.repeat(5000000)),
+      prepare: () => { localStorage.setItem('a-big', 'x'.repeat(400000)); localStorage.setItem('z-progress', 'kept'); sessionStorage.setItem('room', 'held'); } });
+    assert.equal(partial, '1'); assert.deepEqual(await moving.evaluate(() => [localStorage.getItem('z-progress'), localStorage.getItem('a-big'), sessionStorage.getItem('room')]), ['kept', null, 'held']);
+    await ctx.close(); pass('a value too large for the backup address does not cost the others');
   }
 
   // --- cases that must not move

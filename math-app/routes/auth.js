@@ -21,7 +21,7 @@ const {
 const admin = require('../../shared/admin-auth');
 const { uuid: attemptIdPattern } = require('../../shared/network-incidents.cjs');
 const site = require('../../shared/site-route.cjs').createSiteRoute(config.siteDomain);
-const { createSiteMove, issue, redeem } = require('../../shared/site-move.cjs');
+const { createSiteMove, issue, redeem, confirm, isConfirmed } = require('../../shared/site-move.cjs');
 const siteMove = createSiteMove({ domain: config.siteDomain, from: config.moveFromHosts });
 const adminFailures = new Map();
 const SESSION_POLICY_VERSION = 2;
@@ -78,6 +78,10 @@ router.post('/login', async (req, res, next) => {
     if (!valid) {
       return res.status(401).json({ success: false, message: '密碼錯誤' });
     }
+    if (req.session.studentId !== user.studentid) {
+      delete req.session.currentQuiz;
+      delete req.session.currentQuizId;
+    }
     req.session.studentId = user.studentid;
     req.session.studentName = user.name;
     req.session.role = user.role || 'student';
@@ -109,13 +113,27 @@ router.post('/login', async (req, res, next) => {
 // Moving from a retired hostname to the new one (shared/site-move.cjs)
 // ----------------------------------------------------------------
 router.post('/handoff/target', (req, res) => {
-  if (!siteMove.leaving(req)) return res.status(404).json({ success: false });
-  res.json({ success: true, origins: site.origins(req) });
+  if (!siteMove.leaving(req) && !site.paired(req)) return res.status(404).json({ success: false });
+  res.json({ success: true, origins: site.origins(req), studentId: req.session.studentId || null,
+    received: siteMove.leaving(req) && isConfirmed(req.session.studentId, req.body?.device) });
+});
+router.post('/handoff/done', (req, res) => {
+  if (!site.paired(req) || !confirm(req.session.studentId, req.body?.device)) return res.status(404).json({ success: false });
+  res.json({ success: true });
 });
 router.post('/handoff', (req, res) => {
   // Also between app. and app2., whose stored data is separate (shared/loading.js).
   if (!siteMove.leaving(req) && !site.paired(req)) return res.status(404).json({ success: false });
-  res.json({ success: true, ticket: issue({ studentId: req.session.studentId, data: req.body?.data }) });
+  const { studentId, currentQuizId, currentQuiz } = req.session;
+  const retired = siteMove.leaving(req);
+  const quiz = retired && currentQuizId && currentQuiz?.length ? { currentQuizId, currentQuiz } : undefined;
+  try {
+    const ticket = issue({ studentId, data: req.body?.data, retired, quiz });
+    res.json({ success: true, ticket, studentId: studentId || null });
+  } catch (error) {
+    if (![413, 503].includes(error.status)) throw error;
+    res.status(error.status).json({ success: false, code: error.status === 413 ? 'PART_TOO_LARGE' : 'HANDOFF_BUSY' });
+  }
 });
 router.post('/handoff/claim', async (req, res, next) => {
   try {
@@ -133,7 +151,14 @@ router.post('/handoff/claim', async (req, res, next) => {
         stampLanguage(req, res, user.language);
       }
     }
-    res.json({ success: true, studentId: req.session.studentId || null, data: handed.data });
+    const same = Boolean(handed.studentId && handed.studentId === req.session.studentId);
+    // Never replace a quiz already started (or submitted) on this device.
+    if (same && handed.quiz && !req.session.currentQuizId && !req.session.currentQuiz) {
+      req.session.currentQuizId = handed.quiz.currentQuizId;
+      req.session.currentQuiz = handed.quiz.currentQuiz;
+    }
+    res.json({ success: true, studentId: req.session.studentId || null, retired: handed.retired,
+      data: same ? handed.data : null, accountMismatch: !!handed.studentId && !same });
   } catch (error) { next(error); }
 });
 

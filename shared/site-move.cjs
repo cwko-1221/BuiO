@@ -11,16 +11,28 @@ let held = 0;
 const digest = ticket => createHash('sha256').update(String(ticket)).digest('hex');
 function drop(key) { const entry = tickets.get(key); if (entry) { held -= entry.bytes; tickets.delete(key); } }
 function sweep(now) {
-  for (const [key, entry] of tickets) if (entry.expires <= now || held > MAX_TOTAL) drop(key); else break;
+  for (const [key, entry] of tickets) if (entry.expires <= now) drop(key); else break;
 }
 
-function issue({ studentId, data }) {
-  const body = data && typeof data === 'object' ? JSON.stringify(data) : '';
-  const entry = { studentId: studentId || null, body: body.length <= MAX_DATA ? body : '', expires: Date.now() + LIFETIME };
-  entry.bytes = entry.body.length;
+// Reclaim abandoned transfers even if nobody else visits the old address.
+setInterval(() => sweep(Date.now()), 15000).unref();
+
+function issue({ studentId, data, quiz, retired = false }) {
+  // Keep the signed quiz server-side. Only the originating account may receive
+  // progress. Count actual UTF-8 bytes, including the quiz and ticket overhead.
+  sweep(Date.now());
+  const body = Buffer.from(JSON.stringify({
+    data: studentId && data && typeof data === 'object' ? data : null,
+    quiz: studentId && retired ? quiz : undefined,
+  }));
+  if (body.length > MAX_DATA) throw Object.assign(Error('Handoff part too large'), { status: 413 });
+  const bytes = body.length + 512;
+  if (held + bytes > MAX_TOTAL || tickets.size >= 4096) {
+    throw Object.assign(Error('Handoff capacity busy'), { status: 503 });
+  }
+  const entry = { studentId: studentId || null, body, bytes, retired, expires: Date.now() + LIFETIME };
   const ticket = randomBytes(32).toString('base64url');
   tickets.set(digest(ticket), entry); held += entry.bytes;
-  sweep(Date.now());
   return ticket;
 }
 // A ticket works once, whether or not the exchange then succeeds.
@@ -28,8 +40,21 @@ function redeem(ticket) {
   const key = digest(ticket), entry = tickets.get(key);
   if (!entry) return null;
   drop(key);
-  return entry.expires > Date.now() ? { studentId: entry.studentId, data: entry.body ? JSON.parse(entry.body) : null } : null;
+  return entry.expires > Date.now() ? { studentId: entry.studentId, retired: entry.retired, ...JSON.parse(entry.body.toString()) } : null;
 }
+
+// Devices whose progress the new address has confirmed. Only saves a repeated
+// upload: after a restart the data is sent once more and ignored on arrival.
+const confirmed = new Map(), CONFIRMED_FOR = 12 * 3600_000;
+const validDevice = device => typeof device === 'string' && /^[\da-f-]{36}$/i.test(device);
+function confirm(studentId, device) {
+  if (!studentId || !validDevice(device)) return false;
+  const key = studentId + ':' + device;
+  confirmed.delete(key); confirmed.set(key, Date.now() + CONFIRMED_FOR);
+  if (confirmed.size > 5000) confirmed.delete(confirmed.keys().next().value);
+  return true;
+}
+const isConfirmed = (studentId, device) => Boolean(studentId && validDevice(device) && confirmed.get(studentId + ':' + device) > Date.now());
 
 const page = mode => `<!doctype html>
 <html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>BuiO</title>
@@ -59,4 +84,4 @@ function createSiteMove({ domain, from }) {
   };
 }
 
-module.exports = { createSiteMove, issue, redeem };
+module.exports = { createSiteMove, issue, redeem, confirm, isConfirmed };

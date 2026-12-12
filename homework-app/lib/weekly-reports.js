@@ -2,6 +2,7 @@
 
 // Load the Excel module at server boot, before classrooms accept connections.
 const ExcelJS = require('exceljs');
+const { measurePhase } = require('../../shared/request-metrics');
 const reportWork = require('./report-work').createReportWork();
 const { readFile } = require('node:fs/promises');
 const { createHash } = require('node:crypto');
@@ -127,23 +128,39 @@ function previousNameFill(source, entry) {
   }
 }
 
-async function inputs(period) {
-  const baselinePeriod = reportPeriod({ ...period, week: 6, dateTo: new Date(Date.parse(`${period.dateFrom}T00:00:00Z`) + 35 * DAY).toISOString().slice(0, 10) });
-  const defaultBuffer = await readFile(TEMPLATE);
-  const baseline = await openReport(defaultBuffer, baselinePeriod);
-  const state = await reportRepo.getState(period.academicYear);
-  const rosters = await Promise.all(GRADES.map(grade => homeworkRepo.listClassStudents(period.academicYear, grade)));
-  const records = await homeworkRepo.listRecords({ academicYear: period.academicYear,
-    dateFrom: new Date(Date.parse(`${baselinePeriod.dateTo}T00:00:00Z`) + DAY).toISOString().slice(0, 10), dateTo: period.dateTo });
-  const current = Object.fromEntries(GRADES.flatMap((grade, i) => buildClassAnalysis(rosters[i], records.filter(record => record.className === grade)).rows.map(row => [row.id, row])));
-  const version = state.versions.filter(item => item.week <= period.week).sort((a, b) => b.week - a.week)[0];
-  const buffer = period.week === 6 ? defaultBuffer : version ? Buffer.from(version.file, 'base64') : defaultBuffer;
-  const opened = period.week === 6 || !version ? baseline : await openReport(buffer, { ...period, ...version.period });
-  return { ...opened, state, rosters, current, version: period.week === 6 ? null : version, buffer };
+// Only reuse immutable workbook input for previews. Exports mutate sheets,
+// so they always get a fresh workbook. Never cache student or task results.
+let lastPreview;
+async function previewWorkbook(buffer, period, preview) {
+  if (!preview) return openReport(buffer, period);
+  const key = JSON.stringify([fingerprint(buffer), period.academicYear, period.week, period.dateFrom, period.dateTo]);
+  if (lastPreview?.key === key) return lastPreview.value;
+  lastPreview = undefined;
+  const value = await openReport(buffer, period);
+  if (buffer.length <= 1024 * 1024) lastPreview = { key, value };
+  return value;
 }
 
-async function prepare(period) {
-  const data = await inputs(period);
+async function inputs(period, preview = false) {
+  const baselinePeriod = reportPeriod({ ...period, week: 6, dateTo: new Date(Date.parse(`${period.dateFrom}T00:00:00Z`) + 35 * DAY).toISOString().slice(0, 10) });
+  const dateFrom = new Date(Date.parse(`${baselinePeriod.dateTo}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
+  const [state, students, records] = await Promise.all([
+    measurePhase('reportState', () => preview ? reportRepo.getPreviewState(period.academicYear, period.week) : reportRepo.getState(period.academicYear)),
+    measurePhase('reportRoster', () => homeworkRepo.listRoster(period.academicYear, GRADES)),
+    measurePhase('reportRecords', () => dateFrom > period.dateTo ? [] :
+      homeworkRepo.listRecords({ academicYear: period.academicYear, dateFrom, dateTo: period.dateTo }, { report: true })),
+  ]);
+  const rosters = GRADES.map(grade => students.filter(row => row.className === grade));
+  const current = await measurePhase('reportCounts', () => Object.fromEntries(GRADES.flatMap((grade, i) =>
+    buildClassAnalysis(rosters[i], records.filter(record => record.className === grade)).rows.map(row => [row.id, row]))));
+  const version = period.week === 6 ? null : state.versions.filter(item => item.week <= period.week).sort((a, b) => b.week - a.week)[0];
+  const buffer = version ? Buffer.from(version.file, 'base64') : await readFile(TEMPLATE);
+  const opened = await measurePhase('reportExcel', () => previewWorkbook(buffer, version ? { ...period, ...version.period } : baselinePeriod, preview));
+  return { ...opened, state, rosters, current, version, buffer };
+}
+
+async function prepare(period, preview = false) {
+  const data = await inputs(period, preview);
   const { book, source, state, rosters, current, version } = data;
   // Repair only platform-generated reports affected by the old two-cell paint.
   // Never infer changes to a teacher-uploaded version or restore older marks
@@ -205,7 +222,7 @@ function publicState(state) {
 }
 
 async function preview(period, className) {
-  const result = await reportWork.preview(JSON.stringify(period), () => prepare(period));
+  const result = await measurePhase('weeklyPreview', () => reportWork.preview(JSON.stringify(period), () => prepare(period, true)));
   const report = result.reports.find(item => item.className === className);
   const tasks = [...result.state.tasks];
   for (const candidate of result.candidates) if (!tasks.some(task => task.id === candidate.id)) tasks.push({ ...candidate, preview: true });

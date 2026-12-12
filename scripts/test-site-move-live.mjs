@@ -24,11 +24,12 @@ const server = spawn(process.execPath, ['server.js'], { cwd: root, windowsHide: 
   env: { ...process.env, NODE_ENV: 'development', PORT: String(port), BUIO_JSON_DB_FILE: fixture, MOCK_AUTH: '0', SUPABASE_DB_URL: '', DATABASE_URL: '', SITE_DOMAIN: 'buio.test', MOVE_FROM_HOSTS: 'old.example.test' } });
 let logs = ''; server.stdout.on('data', d => { logs += d; }); server.stderr.on('data', d => { logs += d; });
 const OLD = 'http://old.example.test', APP = 'http://app.buio.test', APP2 = 'http://app2.buio.test';
-const blocked = new Set();
+const blocked = new Set(); let uploaded = 0;
 const proxy = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://' + req.headers.host);
   if (blocked.has(url.hostname)) { res.destroy(); return; }
   if (!/\.test$/.test(url.hostname)) { res.writeHead(502).end(); return; }
+  if (url.pathname === '/api/auth/handoff') uploaded += Number(req.headers['content-length']) || 0;
   const upstream = http.request({ host: '127.0.0.1', port, method: req.method, path: url.pathname + url.search, headers: { ...req.headers, host: url.host } }, reply => {
     const headers = {}; for (let i = 0; i < reply.rawHeaders.length; i += 2) (headers[reply.rawHeaders[i]] ||= []).push(reply.rawHeaders[i + 1]);
     res.writeHead(reply.statusCode, headers); reply.pipe(res);
@@ -60,12 +61,14 @@ try {
     const { ctx, page } = await person('MOVE1');
     const homework = { academicYear: '2025-26', className: 'P5', subject: 'science', date: today, homeworks: [{ id: 'h1', title: '舊網址未送出的功課', statuses: ['MOVE1', 'MOVE2'].map(studentId => ({ studentId, status: 'complete' })) }] };
     await seed(page, async ({ homework, today }) => {
+      localStorage.setItem('large-progress', '港'.repeat(400000));
       localStorage.setItem('tower-profile-fixture', '{"unlocked":["starport","moon"]}'); localStorage.setItem('buio:network:v1:x', '{}'); localStorage.setItem('assessmentData', 'teacher');
       const put = (name, store, keyPath, row) => new Promise((resolve, reject) => { const open = indexedDB.open(name, 1); open.onupgradeneeded = () => open.result.createObjectStore(store, { keyPath }); open.onerror = () => reject(open.error);
         open.onsuccess = () => { const tx = open.result.transaction(store, 'readwrite'); tx.objectStore(store).put(row); tx.oncomplete = () => { open.result.close(); resolve(); }; }; });
       await put('buio-pending-writes', 'writes', 'id', { id: 'MOVE1:key-1', accountId: 'MOVE1', url: '/api/homework/records', method: 'POST', resource: '/api/homework/records:2025-26:P5:science:' + today,
         headers: { 'content-type': 'application/json', 'idempotency-key': 'key-1-fixture-move' }, body: { type: 'text', value: JSON.stringify(homework) }, createdAt: Date.now() - 60000, followUp: null });
       await put('buio-pet-coin-pusher', 'studentSessions', 'studentId', { version: 1, studentId: 'MOVE1', updatedAt: 1, model: { coins: [{ x: 1.5 }] }, plays: [{ playId: 'p', remaining: 2 }], payoutSequence: 0, pendingPayouts: [] });
+      await put('buio-pet-coin-pusher', 'studentSessions', 'studentId', { studentId: 'MOVE2', plays: [] });
     }, { homework, today });
     await page.goto(OLD + '/homework/?subject=science#list').catch(() => {});
     await arrived(page);
@@ -77,6 +80,9 @@ try {
     assert.deepEqual(local, { tower: '{"unlocked":["starport","moon"]}', report: null, teacher: null });
     assert.equal((await rows(page, 'buio-pet-coin-pusher', 'studentSessions'))[0].plays[0].remaining, 2);
     pass('progress kept only on the device comes along');
+    assert.equal(await page.evaluate(() => localStorage.getItem('large-progress') === '港'.repeat(400000)), true);
+    assert.equal((await rows(page, 'buio-pet-coin-pusher', 'studentSessions')).length, 1);
+    pass('over one MiB of UTF-8 data survives batching, excluding other students’ records');
     const record = await until(async () => (await (await ctx.request.get(APP + '/api/homework/records?' + new URLSearchParams({ academicYear: '2025-26', className: 'P5', subject: 'science', date: today }))).json()).record, 'homework');
     assert.equal(record.homeworks[0].title, '舊網址未送出的功課');
     await until(async () => (await rows(page, 'buio-pending-writes', 'writes')).length === 0, 'empty queue');
@@ -84,13 +90,31 @@ try {
 
     // A later visit must not bring finished work or old progress back.
     await page.evaluate(() => localStorage.setItem('tower-profile-fixture', 'newer'));
+    assert.ok(uploaded > 1000000); uploaded = 0;
     await page.goto(OLD + '/pet').catch(() => {}); await arrived(page);
+    assert.ok(uploaded < 1000, 'confirmed progress is not uploaded again: ' + uploaded);
     assert.equal(await page.evaluate(() => localStorage.getItem('tower-profile-fixture')), 'newer');
     await page.evaluate(() => localStorage.removeItem('tower-profile-fixture'));
     await seed(page, () => localStorage.setItem('buio:moved', String(Date.now() - 3600000)));
     await page.goto(OLD + '/').catch(() => {}); await arrived(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('tower-profile-fixture')), null);
     pass('later visits sign in again but never overwrite or restore old data');
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await person('MOVE1');
+    await seed(page, () => localStorage.setItem('retry-fixture', '作'.repeat(300000)));
+    let claims = 0;
+    await page.route('**/api/auth/handoff/claim', route => ++claims === 2 ? route.abort() : route.continue());
+    await page.goto(OLD + '/').catch(() => {});
+    await page.locator('#message').filter({ hasText: '部分進度未能轉移' }).waitFor({ timeout: 12000 });
+    assert.equal(await page.evaluate(() => localStorage.getItem('buio:moved:MOVE1')), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem('retry-fixture')), null);
+    await page.unroute('**/api/auth/handoff/claim');
+    await page.goto(OLD + '/').catch(() => {}); await arrived(page);
+    assert.equal(await page.evaluate(() => localStorage.getItem('retry-fixture')?.length), 300000);
+    assert.ok(await page.evaluate(() => localStorage.getItem('buio:moved:MOVE1')));
+    pass('lost part does not confirm a partial restore; returning to the original URL retries successfully');
     await ctx.close();
   }
   {
@@ -106,8 +130,25 @@ try {
     assert.equal(plain.status, 404);
     pass('a ticket works once, only at the new address, and unrelated hostnames cannot make one');
     const signedIn = await person('MOVE2', APP);
-    assert.equal((await (await claim(await give(), signedIn.ctx)).json()).studentId, 'MOVE2'); assert.equal(await who(signedIn.ctx, APP), 'MOVE2');
+    const mismatch = await (await claim(await give({ local: { private: 'MOVE1' } }), signedIn.ctx)).json();
+    assert.equal(mismatch.studentId, 'MOVE2'); assert.equal(mismatch.data, null);
+    assert.equal(await who(signedIn.ctx, APP), 'MOVE2');
     pass('a different account already signed in at the new address is left alone');
+    const anonymous = await person(null);
+    const anonTicket = (await (await anonymous.ctx.request.post(OLD + '/api/auth/handoff', { data: { data: { local: { private: 'anonymous' } } } })).json()).ticket;
+    assert.equal((await (await claim(anonTicket, signedIn.ctx)).json()).data, null);
+    await anonymous.ctx.close();
+    pass('no anonymous data is restored into a signed-in account');
+    const quiz = await (await ctx.request.get(OLD + '/api/quiz/questions?count=2')).json();
+    assert.ok(quiz.quizId);
+    const moved = await (await claim(await give(), other.ctx)).json();
+    assert.equal(moved.currentQuiz, undefined);
+    const submit = () => other.ctx.request.post(APP + '/api/quiz/submit', { headers: { 'Idempotency-Key': quiz.quizId },
+      data: { answers: quiz.questions.map(q => ({ index: q.index, userAnswer: 1, timeTaken: 1 })) } });
+    const first = await submit();
+    assert.equal(first.status(), 200);
+    assert.deepEqual(await (await submit()).json(), await first.json());
+    pass('an unfinished quiz can be submitted on the new host and replay returns the same receipt');
     const teacher = await person('T1'); const t = await person(null);
     const taken = (await (await teacher.ctx.request.post(OLD + '/api/auth/handoff', { data: {} })).json()).ticket; await claim(taken, t.ctx);
     assert.equal((await (await t.ctx.request.get(APP + '/api/auth/admin-status')).json()).unlocked, false);

@@ -1,3 +1,4 @@
+import { trackAccessSocket } from '../access-socket';
 import * as T from 'three';
 import type { Locale } from '../types';
 import { canFlyPet, coastWalkerHeight, walkerModelId, type loadWalker } from '../coast/pet-model';
@@ -193,6 +194,7 @@ export class CoastClassmates {
       forceNew: true, autoConnect: false,
       withCredentials: true, transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
     });
+    trackAccessSocket(socket, this.abort.signal);
     socket.on('connect', () => {
       window.clearTimeout(this.retry);
       this.retry = undefined;

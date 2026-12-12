@@ -41,6 +41,11 @@ function boundedInteger(name, fallback, min, max) {
 const dbRetryAttempts = boundedInteger('DB_RETRY_ATTEMPTS', 2, 0, 5);
 const dbRetryBackoffMs = boundedInteger('DB_RETRY_BACKOFF_MS', 250, 0, 2000);
 const dbSlowQueryMs = boundedInteger('DB_SLOW_QUERY_MS', 1000, 0, 60000);
+const clientMs = boundedInteger('DB_QUERY_TIMEOUT_MS', 25000, 1000, 300000);
+const readMs = Math.min(clientMs, boundedInteger('DB_READ_TIMEOUT_MS', 8000, 1000, 300000));
+const writeMs = Math.min(clientMs - 250, boundedInteger('DB_STATEMENT_TIMEOUT_MS', 15000, 500, 300000));
+const reportMs = boundedInteger('DB_REPORT_TIMEOUT_MS', 30000, 1000, 300000);
+const lockMs = boundedInteger('DB_LOCK_TIMEOUT_MS', 3000, 100, 30000);
 
 function errorText(error) {
   return String(error?.message || error || 'Unknown database error')
@@ -80,7 +85,7 @@ function getPool() {
       // Client-side deadline: works through Supavisor, which can reject server
       // startup parameters such as statement_timeout. A timed-out query errors
       // instead of holding the request and a pool slot indefinitely.
-      query_timeout: boundedInteger('DB_QUERY_TIMEOUT_MS', 25000, 1000, 300000),
+      query_timeout: clientMs,
     }));
     // Runtime CREATE INDEX / ADD COLUMN IF NOT EXISTS lock their table even when
     // the object exists; skip those once the catalog confirms it.
@@ -111,7 +116,7 @@ async function queryWithRetry(text, params = [], { label = 'query' } = {}) {
   for (let attempt = 1; attempt <= totalAttempts; attempt++) {
     const started = process.hrtime.bigint();
     try {
-      const result = await getPool().query(text, params);
+      const result = await getPool().query({ text, values: params, query_timeout: readMs });
       const durationMs = Math.round(elapsedMs(started));
       if (durationMs >= dbSlowQueryMs) {
         dbLog('warn', 'slow_query', { label, attempt, durationMs });
@@ -142,7 +147,7 @@ async function queryWithRetry(text, params = [], { label = 'query' } = {}) {
   throw lastError;
 }
 
-async function withTransaction(fn) {
+async function withTransaction(fn, { report = false } = {}) {
   if (config.db.mode !== 'postgres') {
     return fn({ query: async () => ({ rows: [] }) });
   }
@@ -150,7 +155,10 @@ async function withTransaction(fn) {
     const client = await getPool().connect();
     let broken = false;
     try {
-      await client.query('BEGIN');
+      // One round trip. LOCAL settings disappear on commit or rollback, even
+      // when a transaction pooler reuses this connection for another request.
+      const statementMs = report ? reportMs : writeMs;
+      await client.query(`BEGIN; SET LOCAL statement_timeout = ${statementMs}; SET LOCAL lock_timeout = ${Math.min(statementMs, lockMs)}`);
       const result = await fn(client);
       await client.query('COMMIT');
       return result;
@@ -158,12 +166,22 @@ async function withTransaction(fn) {
       // A timed-out or dropped connection must not return to the pool, where
       // the next request would inherit its stale state.
       broken = isTransientDatabaseError(e);
-      try { await client.query('ROLLBACK'); } catch { broken = true; }
+      // A transport timeout can leave a running statement ahead of ROLLBACK.
+      // Discard the socket immediately. Server cancellations can roll back normally.
+      if (!broken) {
+        try { await client.query('ROLLBACK'); } catch { broken = true; }
+      }
+      if (e?.code === '55P03' || (e?.code === '57014' && /statement timeout/i.test(e.message))) e.retryable = true;
       throw e;
     } finally {
       client.release(broken);
     }
   });
+}
+
+// Report SQL gets its own budget. Do not hold a connection during Excel work.
+function reportQuery(text, values) {
+  return withTransaction(client => client.query({ text, values, query_timeout: reportMs + 2000 }), { report: true });
 }
 
 // A diagnostic must not wait through the normal retry budget. Destroy an
@@ -197,6 +215,7 @@ module.exports = {
   queryWithRetry,
   queryWithDeadline,
   withTransaction,
+  reportQuery,
   close,
   isTransientDatabaseError,
 };

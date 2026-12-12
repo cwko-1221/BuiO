@@ -165,43 +165,172 @@
       } finally { db.close(); }
     }
     const age = value => { try { const at = (typeof value === 'string' ? JSON.parse(value) : value)?.updatedAt; return Number.isFinite(at) ? at : null; } catch { return null; } };
-    async function collect() {
-      const data = { session: {}, local: {}, stores: {} };
-      let size = 0;
-      for (const [area, into] of [[sessionStorage, data.session], [localStorage, data.local]]) for (const key of Object.keys(area)) {
-        // Reports and the teacher workbook have their own server copies.
-        if (key === 'buio:moved' || key === 'assessmentData' || key.startsWith('buio:network:')) continue;
-        const value = area.getItem(key);
-        if (value === null || size + key.length + value.length > 600000) continue;
-        size += key.length + value.length; into[key] = value;
+    const owner = (row, definition) => definition[1] === 'writes' ? row.accountId : row.studentId;
+    async function collect(studentId) { return owned(await read(), studentId); }
+    function owned({ rows, ...data }, studentId) {
+      for (const definition of stores) {
+        const mine = (rows[definition[0]] || []).filter(row => owner(row, definition) === studentId);
+        const transferable = mine.filter(row => plain(row));
+        if (transferable.length < mine.length) data.incomplete = true;
+        if (transferable.length) data.stores[definition[0]] = transferable;
       }
+      return data;
+    }
+    async function read() {
+      const data = { stores: {}, session: {}, local: {}, rows: {} };
+      // Never silently truncate a queue. A blocked store must not stop login.
       await Promise.all(stores.map(async definition => {
         try {
-          const rows = (await within(1500, withStore(definition, 'readonly', store => store.getAll())) || []).filter(row => plain(row));
-          if (rows.length && JSON.stringify(rows).length < 300000) data.stores[definition[0]] = rows;
-        } catch { /* Safari can leave a store unopened; the rest still moves. */ }
+          data.rows[definition[0]] = await within(1800, withStore(definition, 'readonly', store => store.getAll()));
+        } catch { data.incomplete = true; }
       }));
+      try {
+        for (const [area, into] of [[sessionStorage, data.session], [localStorage, data.local]]) for (const key of Object.keys(area)) {
+          if (key.startsWith('buio:moved') || key === 'buio:partial' || key === 'assessmentData' || key.startsWith('buio:network:')) continue;
+          const value = area.getItem(key);
+          if (value !== null) into[key] = value;
+        }
+      } catch { data.incomplete = true; }
       return data;
+    }
+
+    // Each part is a separate one-use ticket. The fragment carries opaque keys,
+    // never student data. A partial set cannot be mistaken for a complete move.
+    async function transfer(origin, data, studentId) {
+      try { return await sendParts(origin, data, studentId); }
+      catch (error) {
+        // Prefer unsent work if a large game save or a busy server prevents
+        // transferring everything. Never write a completion receipt for this.
+        if (!studentId || !data) throw error;
+        const writes = data.stores?.['buio-pending-writes'];
+        return sendParts(origin, { incomplete: true, stores: { 'buio-pending-writes': writes } }, studentId);
+      }
+    }
+    async function sendParts(origin, data, studentId) {
+      const started = performance.now();
+      const post = async part => {
+        const response = await within(8000, send(origin + '/api/auth/handoff', {
+          method: 'POST', credentials: 'include', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', ...(studentId ? { 'X-BuiO-Account': studentId } : {}) },
+          body: JSON.stringify({ data: part }),
+        }));
+        if (!response.ok) throw Error('Handoff failed');
+        const result = await within(4000, response.json());
+        if (!result.ticket) throw Error('Missing ticket');
+        studentId = result.studentId;
+        return result.ticket;
+      };
+      const fields = new URLSearchParams();
+      const raw = JSON.stringify(data);
+      if (raw.length < 240000) {
+        fields.set('ticket', await post(data));
+        return fields;
+      }
+      const batch = makeId(), count = Math.ceil(raw.length / 240000);
+      if (count > 200) throw Error('Transfer exceeds capacity');
+      for (let index = 0; index < count; index++) {
+        if (performance.now() - started > 40000) throw Error('Transfer took too long');
+        const chunk = raw.slice(index * 240000, (index + 1) * 240000);
+        fields.append(index ? 'part' : 'ticket', await post({ batch, index, count, chunk }));
+        if (!studentId) break;
+      }
+      return fields;
     }
     // From a retired address, whatever is already here is newer and stays. From
     // the paired address the arriving copy is the one just in use, unless both
     // are dated and this one is later.
-    async function restore(data) {
+    async function restore(data, studentId) {
+      if (!data || !studentId) return true;
+      let complete = !data.incomplete;
       const replace = (found, next) => data.current && !(age(found) !== null && age(next) !== null && age(found) > age(next));
-      for (const [area, values] of [[sessionStorage, data?.session], [localStorage, data?.local]]) for (const [key, value] of Object.entries(values || {})) {
-        try { if (typeof value === 'string' && (area.getItem(key) === null || replace(area.getItem(key), value))) area.setItem(key, value); } catch {}
-      }
+      // Commit pending saves before copying game progress and preferences.
       for (const definition of stores) {
-        const rows = data?.stores?.[definition[0]];
+        const rows = data.stores?.[definition[0]];
         if (!Array.isArray(rows)) continue;
         try {
-          await within(3000, withStore(definition, 'readwrite', store => {
-            for (const row of rows) { const found = store.get(row[definition[2]]); found.onsuccess = () => { if (!found.result || (definition[1] !== 'writes' && replace(found.result, row))) store.put(row); }; }
+          await within(4000, withStore(definition, 'readwrite', store => {
+            for (const row of rows) {
+              if (owner(row, definition) !== studentId) continue;
+              const found = store.get(row[definition[2]]);
+              found.onsuccess = () => {
+                if (!found.result || (definition[1] !== 'writes' && replace(found.result, row))) store.put(row);
+              };
+            }
           }));
-        } catch {}
+        } catch { complete = false; }
       }
+      try {
+        for (const [area, values] of [[sessionStorage, data.session], [localStorage, data.local]]) {
+          for (const [key, value] of Object.entries(values || {})) {
+            if (key.startsWith('buio:moved') || typeof value !== 'string') continue;
+            // One value that no longer fits must not cost the ones after it.
+            try {
+              const found = area.getItem(key);
+              if (found === null || replace(found, value)) area.setItem(key, value);
+            } catch { complete = false; }
+          }
+        }
+      } catch { complete = false; }
+      return complete;
     }
-    return { collect, restore, within };
+    // For the paired address: parts that each stand alone, so whatever arrives in
+    // time is of use. Unsent work goes first, then the smallest items.
+    function pack(data) {
+      const items = [];
+      const add = (area, key, value, rank) => items.push({ area, key, value, rank, size: JSON.stringify(value).length + key.length + 8 });
+      for (const [name, rows] of Object.entries(data.stores)) for (const row of rows) add('stores', name, row, name === 'buio-pending-writes' ? 0 : 1);
+      for (const area of ['session', 'local']) for (const [key, value] of Object.entries(data[area])) add(area, key, value, 1);
+      items.sort((a, b) => a.rank - b.rank || a.size - b.size);
+      const parts = [];
+      let part, size = 0, skipped = false;
+      for (const { area, key, value, size: length } of items) {
+        // The server takes one MiB of UTF-8 per ticket.
+        if (length > 240000 && new TextEncoder().encode(JSON.stringify(value)).length > 1000000) { skipped = true; continue; }
+        // A small first part gets unsent work across even a very slow connection.
+        if (!part || size + length > (parts.length === 1 ? 60000 : 240000)) { parts.push(part = { stores: {}, session: {}, local: {}, current: true }); size = 0; }
+        size += length;
+        if (area === 'stores') (part.stores[key] ||= []).push(value); else part[area][key] = value;
+      }
+      return { parts, skipped };
+    }
+    // Run over every item, a few at a time, until the time is up. True if all succeeded.
+    async function each(items, left, run) {
+      const queue = [...items]; let complete = true;
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (queue.length) {
+          if (left() <= 0) { complete = false; return; }
+          try { if (await within(left(), run(queue.shift())) === false) complete = false; } catch { complete = false; }
+        }
+      }));
+      return complete;
+    }
+    // Someone is in the middle of a lesson on a stuck connection, so this takes
+    // at most five seconds and never asks anything of them.
+    async function toBackup(origin) {
+      const end = performance.now() + 5000, left = () => end - performance.now();
+      const post = (path, body, studentId) => within(left(), send(origin + '/api/auth/handoff' + path, {
+        method: 'POST', credentials: 'include', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', ...(studentId ? { 'X-BuiO-Account': studentId } : {}) },
+        body: JSON.stringify(body),
+      }).then(response => { if (!response.ok) throw Error('Handoff unavailable'); return response.json(); }));
+      const [{ studentId }, all] = await Promise.all([post('/target', {}), read()]);
+      const fields = new URLSearchParams();
+      if (!studentId) return fields;
+      const data = owned(all, studentId), { parts, skipped } = pack(data);
+      let complete = !data.incomplete && !skipped;
+      const give = async (name, part) => {
+        const { ticket } = await post('', { data: part }, studentId);
+        if (!ticket) throw Error('Missing ticket');
+        fields.append(name, ticket);
+      };
+      if (parts.length) {
+        await give('ticket', parts[0]);
+        if (!await each(parts.slice(1), left, part => give('part', part))) complete = false;
+      }
+      if (!complete) fields.set('partial', '1');
+      return fields;
+    }
+    return { collect, restore, transfer, toBackup, each, within };
   })();
   // The stamp stops a page from bouncing between hosts when both are poor.
   const arrivedAt = Number(new URLSearchParams(location.search).get('_route')) || 0;
@@ -216,11 +345,14 @@
       // Pages with unsaved state write it now, then everything goes along: a
       // game in progress, a teacher's hold on a room, progress kept on the device.
       window.dispatchEvent(new CustomEvent('buio:leaving'));
-      const data = { ...await device.within(2500, device.collect()), current: true };
-      const reply = await device.within(4000, send(backupOrigin + '/api/auth/handoff', { method: 'POST', credentials: 'include', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) }).then(response => response.json()));
-      if (reply.ticket) next = backupOrigin + '/arrive#' + new URLSearchParams({ ticket: reply.ticket, to: url.pathname + url.search + url.hash });
-    } catch { /* The page itself still reopens. */ }
+      const fields = await device.toBackup(backupOrigin);
+      if ([...fields].length) {
+        fields.set('to', url.pathname + url.search + url.hash);
+        next = backupOrigin + '/arrive#' + fields;
+      }
+    } catch {
+      next = backupOrigin + '/arrive#' + new URLSearchParams({ partial: '1', to: url.pathname + url.search + url.hash });
+    }
     window.stop();
     location.replace(next);
     setTimeout(() => { opening = false; }, 8000);
@@ -439,6 +571,19 @@
     const close = document.createElement('button'); close.type = 'button'; close.textContent = say('繼續使用', 'Keep going'); close.onclick = () => { panel.remove(); routeNotice = null; };
     panel.append(copy, open, close); document.body.append(panel); routeNotice = panel;
   });
+  // Left by /arrive when not everything on the device could come along in time.
+  function showPartial() {
+    try { if (!sessionStorage.getItem('buio:partial')) return; } catch { return; }
+    const panel = document.createElement('div'); panel.className = 'buio-loading-panel buio-loading-floating';
+    panel.setAttribute('role', 'status'); panel.dataset.buioPartial = '';
+    const copy = document.createElement('span'); copy.className = 'buio-loading-copy';
+    const title = document.createElement('strong'), detail = document.createElement('small'); copy.append(title, detail);
+    title.textContent = say('已轉用後備線路，可以繼續使用', 'You can carry on using the backup connection');
+    detail.textContent = say('部分進度或錄音未能帶過來，仍保留在這部裝置的原線路。請勿清除瀏覽器資料。', 'Some progress or recordings stayed with the original connection on this device. Please do not clear browser data.');
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = say('知道了', 'OK'); close.onclick = () => { panel.remove(); try { sessionStorage.removeItem('buio:partial'); } catch {} };
+    panel.append(copy, close); document.body.append(panel);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showPartial, { once: true }); else showPartial();
   function mountStatus() {
     if (status || !document.body) return;
     status = document.createElement('div');

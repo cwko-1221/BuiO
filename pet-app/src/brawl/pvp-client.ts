@@ -1,3 +1,4 @@
+import { trackAccessSocket } from '../access-socket';
 import './pvp.css';
 import { decodeDuelFrame } from '../../lib/brawl/duel-frame-wire.mjs';
 import type {BattleState} from '../../lib/brawl/simulation.mjs';
@@ -139,6 +140,7 @@ export class PvPClient extends EventTarget {
         transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
       });
       this.socket = socket;
+      trackAccessSocket(socket, this.abort.signal);
       socket.on('connect', () => {
         ++this.connectionEpoch;
         this.clearStartupRetry();

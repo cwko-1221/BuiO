@@ -7,6 +7,7 @@ const repo = require('../repositories/homework.repo');
 const termRepo = require('../repositories/terms.repo');
 const rewards = require('../repositories/streak-rewards.repo');
 const { TERMS, MAX_BASE_COINS, publicSettings, validateSettings } = require('../lib/terms');
+const { measurePhase } = require('../../shared/request-metrics');
 const { buildClassAnalysis } = require('../lib/class-analysis');
 const { buildExport, reportPeriod, GRADES } = require('../lib/excel-export');
 const weeklyReports = require('../lib/weekly-reports');
@@ -694,10 +695,11 @@ router.get('/class-analysis', requireTeacher, async (req, res, next) => {
       dateTo = dateTo > period.dateTo ? period.dateTo : dateTo;
     }
     const [students, records] = await Promise.all([
-      repo.listClassStudents(academicYear, className),
-      dateFrom <= dateTo ? repo.listRecords({ academicYear, className, dateFrom, dateTo }) : [],
+      measurePhase('classRoster', () => repo.listClassStudents(academicYear, className)),
+      measurePhase('classRecords', () => dateFrom <= dateTo ? repo.listRecords({ academicYear, className, dateFrom, dateTo }, { report: true }) : []),
     ]);
-    res.json({ success: true, ...buildClassAnalysis(students, records) });
+    const analysis = await measurePhase('classCounts', () => buildClassAnalysis(students, records));
+    res.json({ success: true, ...analysis });
   } catch (error) {
     if (error.status >= 400 && error.status < 500) return fail(res, error.status, error.message);
     next(error);

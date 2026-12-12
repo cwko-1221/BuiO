@@ -2,7 +2,7 @@
 
 const config = require('../../config');
 const store = require('../../db/jsonStore');
-const { getPool } = require('../../math-app/db/database');
+const { getPool, reportQuery } = require('../../math-app/db/database');
 let schemaPromise;
 
 async function ensureSchema() {
@@ -22,6 +22,23 @@ async function getState(academicYear) {
   }
   const row = (store.load().homeworkReportStates || []).find(item => item.academicYear === academicYear);
   return row ? structuredClone(row.state) : { revision: 0, versions: [], tasks: [] };
+}
+
+// Avoid transferring and decoding every historical workbook for each preview.
+// Keep all version metadata, but only the chosen week's file and watermark.
+async function getPreviewState(academicYear, week) {
+  if (config.db.mode !== 'postgres') return getState(academicYear);
+  await ensureSchema();
+  const { rows } = await reportQuery(`
+    SELECT Revision AS revision, State->'tasks' AS tasks,
+      COALESCE((SELECT jsonb_agg(CASE WHEN position = 1 AND w <= $2 AND $2 > 6
+        THEN v ELSE v - 'file' - 'observed' END ORDER BY ordinal)
+        FROM (SELECT v, ordinal, (v->>'week')::int AS w,
+          row_number() OVER (ORDER BY ((v->>'week')::int <= $2) DESC, (v->>'week')::int DESC) AS position
+          FROM jsonb_array_elements(State->'versions') WITH ORDINALITY AS history(v, ordinal)) ranked
+      ), '[]'::jsonb) AS versions
+    FROM HomeworkReportStates WHERE AcademicYear=$1`, [academicYear, week]);
+  return rows[0] || { revision: 0, versions: [], tasks: [] };
 }
 
 async function saveState(academicYear, state, expectedRevision) {
@@ -48,4 +65,4 @@ async function saveState(academicYear, state, expectedRevision) {
   return next;
 }
 
-module.exports = { getState, saveState, ensureSchema };
+module.exports = { getState, getPreviewState, saveState, ensureSchema };

@@ -9,6 +9,7 @@ process.env.NODE_ENV = 'development';
 process.env.SUPABASE_DB_URL = 'postgres://isolated-test-only';
 const dbPath = require.resolve('../math-app/db/database');
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
+  reportQuery: (text, values) => engine.query(text, values),
   getPool: () => ({ query: async (text, values) => {
     const result = await engine.query(text, values);
     return { ...result, rowCount: result.affectedRows ?? result.rows.length };
@@ -35,6 +36,15 @@ try {
   assert.equal(done.revision, 3);
   assert.ok(done.tasks[0].done);
   assert.equal(done.tasks[0].doneBy, 'T001');
+  done.versions.push({ week: 11, file: 'future', observed: {} }, { week: 9, file: 'current', observed: { S001: 5 } });
+  await repo.saveState('2026-27', done, 3);
+  const preview = await repo.getPreviewState('2026-27', 10);
+  assert.deepEqual(preview.versions.map(v => v.week), [7, 11, 9]);
+  assert.deepEqual(preview.versions.map(v => v.file), [undefined, undefined, 'current']);
+  assert.deepEqual(preview.versions[2].observed, { S001: 5 });
+  assert.deepEqual(preview.tasks, done.tasks);
+  assert.equal((await repo.getPreviewState('2026-27', 6)).versions.some(v => v.file), false);
+  assert.deepEqual((await repo.getState('2026-27')).versions, done.versions);
   assert.deepEqual(await repo.getState('2027-28'), initial, 'academic years are isolated');
   console.log('PostgreSQL report schema, exact-file/observation persistence, atomic revision conflicts and task completion passed.');
 } finally { await engine.close(); }
