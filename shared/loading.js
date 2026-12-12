@@ -33,6 +33,15 @@
   }
   const pending = new Map();
   let timer, sending = false, delay = 1000;
+  // app.<domain> and app2.<domain> reach the same server over separate network
+  // paths and share one login. When every request to this hostname is stuck,
+  // the other one opens a connection of its own. Other hostnames have no pair.
+  const pair = /^app(2?)\.(.+)$/.exec(location.hostname);
+  const backupOrigin = pair ? location.protocol + '//app' + (pair[1] ? '' : '2') + '.' + pair[2] + (location.port ? ':' + location.port : '') : null;
+  let backupActive = false;
+  // With a second path to fall back on, decide sooner: the sign-in check on the
+  // portal gives up after five seconds.
+  const probeLimit = backupOrigin ? 2500 : 4000, patience = 2000;
   function remove(key) {
     pending.delete(key);
     try { localStorage.removeItem(prefix + key); } catch {}
@@ -63,7 +72,7 @@
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await send(endpoint, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      const res = await send((backupActive ? backupOrigin : '') + endpoint, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
         cache: 'no-store', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ events: batch.map(([, event]) => event) }) });
       if (!res.ok && res.status !== 400) throw Error();
@@ -76,21 +85,110 @@
   // (for example a dead connection the browser keeps reusing), not one endpoint;
   // a passing probe points at that request, the page code or the server route.
   let probing = null, lastProbe = null;
+  async function probeAt(origin) {
+    const start = performance.now(), controller = new AbortController();
+    let deadline, probe;
+    // Safari can acknowledge an abort late; the timer alone decides the outcome.
+    const expired = new Promise(resolve => { deadline = setTimeout(() => { controller.abort(); resolve('timeout'); }, probeLimit); });
+    const attempt = send(origin + '/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
+      .then(async res => { await res.arrayBuffer(); return res.ok ? 'ok' : 'error'; })
+      .catch(() => controller.signal.aborted ? 'timeout' : 'error');
+    try { probe = await Promise.race([attempt, expired]); } finally { clearTimeout(deadline); }
+    return { probe, probeMs: Math.round(performance.now() - start) };
+  }
   function probeOrigin() {
     if (lastProbe && performance.now() - lastProbe.checkedAt < 5000) return Promise.resolve(lastProbe);
     return probing ||= (async () => {
-      const start = performance.now(), controller = new AbortController();
-      let deadline, result;
-      // Safari can acknowledge an abort late; the timer alone decides the outcome.
-      const expired = new Promise(resolve => { deadline = setTimeout(() => { controller.abort(); resolve('timeout'); }, 4000); });
-      const attempt = send('/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
-        .then(async res => { await res.arrayBuffer(); return res.ok ? 'ok' : 'error'; }, () => controller.signal.aborted ? 'timeout' : 'error');
-      try { result = await Promise.race([attempt, expired]); } finally { clearTimeout(deadline); }
-      lastProbe = { probe: result, probeMs: Math.round(performance.now() - start), checkedAt: performance.now() };
+      const primary = probeAt('');
+      // A healthy host answers well within this head start, so the backup is
+      // contacted only when something is already wrong.
+      const early = backupOrigin && await Promise.race([primary, new Promise(resolve => setTimeout(resolve, 800))]);
+      const second = backupOrigin && early?.probe !== 'ok' ? probeAt(backupOrigin) : null;
+      const result = await primary;
+      const backup = result.probe !== 'ok' && second ? (await second).probe : undefined;
+      lastProbe = { ...result, ...(backup && { backup }), checkedAt: performance.now() };
       probing = null;
-      window.dispatchEvent(new CustomEvent(result === 'ok' ? 'buio:reachable' : 'buio:unreachable', { detail: { online: navigator.onLine } }));
+      const switched = result.probe !== 'ok' && backup === 'ok' && navigator.onLine;
+      if (switched !== backupActive) {
+        backupActive = switched;
+        // Record the rescue itself: the requests it saves never report a failure.
+        if (switched) report('connect', 'connection', 'timeout', result.probeMs);
+        window.dispatchEvent(new CustomEvent('buio:route', { detail: { backup: switched } }));
+        if (switched) void leaveStuckPage();
+      }
+      window.dispatchEvent(new CustomEvent(result.probe === 'ok' || switched ? 'buio:reachable' : 'buio:unreachable', { detail: { online: navigator.onLine } }));
       return lastProbe;
     })();
+  }
+  // Called early for a request that has not answered yet. Without a paired host
+  // there is nothing to switch to, so the ordinary deadlines apply unchanged.
+  function checkRoute() {
+    if (backupOrigin && !backupActive && navigator.onLine) void probeOrigin();
+  }
+  // Same-site address of a request while the backup is in use. Assets are only
+  // taken from app2: the CDN copies on app. carry no cross-origin permission.
+  function backupUrl(url, asset = false) {
+    if (!backupActive || (asset && pair[1])) return null;
+    // Return to the normal path once it answers again.
+    if (performance.now() - lastProbe.checkedAt > 60000) void probeOrigin();
+    return backupOrigin + url.pathname + url.search;
+  }
+  // The stamp stops a page from bouncing between hosts when both are poor.
+  const arrivedAt = Number(new URLSearchParams(location.search).get('_route')) || 0;
+  function openBackup(target = location) {
+    const url = new URL(backupOrigin + target.pathname + target.search + target.hash);
+    url.searchParams.set('_route', Date.now());
+    window.stop();
+    location.replace(url);
+  }
+  // Opening another page is a request too, and once it has begun Safari runs
+  // nothing more here. So ask first: a healthy site answers in one round trip,
+  // and a stuck one sends the visit through the backup instead.
+  let visit = 0;
+  async function goTo(target) {
+    const url = new URL(target, location.href), turn = ++visit;
+    if (backupOrigin && url.origin === location.origin && navigator.onLine) {
+      if (!backupActive) await probeOrigin();
+      if (turn !== visit) return; // a later choice replaced this one
+      if (backupActive) {
+        // Stored reports belong to this hostname, so hand them over before leaving.
+        await Promise.race([flush(), new Promise(resolve => setTimeout(resolve, 1500))]);
+        openBackup(url);
+        return;
+      }
+    }
+    location.href = url.href;
+  }
+  document.addEventListener('click', event => {
+    const link = event.target?.closest?.('a[href]');
+    if (!backupOrigin || !link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+      || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+    event.preventDefault();
+    void goTo(url);
+  });
+  let touched = false;
+  addEventListener('input', () => { touched = true; }, true);
+  // Only a page that never became usable moves by itself. Anything already on
+  // screen, or typed, stays until the person chooses to leave it.
+  function stillStarting() {
+    const boot = document.getElementById('buio-boot');
+    if (boot) return !boot.hidden;
+    return document.readyState !== 'complete' || Boolean(document.querySelector('.boot-screen'));
+  }
+  async function leaveStuckPage() {
+    if (touched || Date.now() - arrivedAt < 60000 || !stillStarting()) return;
+    await Promise.race([flush(), new Promise(resolve => setTimeout(resolve, 1500))]);
+    if (backupActive && !touched && stillStarting()) openBackup();
+  }
+  if (backupOrigin) {
+    setTimeout(() => { if (stillStarting()) checkRoute(); }, Math.max(0, 3000 - performance.now()));
+    if (arrivedAt) addEventListener('load', () => {
+      const url = new URL(location.href);
+      url.searchParams.delete('_route');
+      history.replaceState(history.state, '', url);
+    }, { once: true });
   }
   function store(key, event) {
     pending.set(key, event);
@@ -104,8 +202,8 @@
       phase, outcome, elapsedMs: Math.min(86400000, Math.max(0, Math.round(elapsedMs))), ...fields, ...(probe ? { probe: 'pending' } : {}) };
     store(key, event);
     trim(); schedule();
-    if (probe) probeOrigin().then(({ probe, probeMs }) => {
-      if (pending.get(key) === event) store(key, { ...event, probe, probeMs });
+    if (probe) probeOrigin().then(({ probe, probeMs, backup }) => {
+      if (pending.get(key) === event) store(key, { ...event, probe, probeMs, ...(backup && { backup }) });
     });
     return id;
   }
@@ -113,13 +211,21 @@
   addEventListener('online', wake);
   addEventListener('pageshow', wake);
   schedule();
-  window.BuiNetwork = { report, makeId, pageReady, probeOrigin };
+  window.BuiNetwork = { report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, usingBackup: () => backupActive };
 
   // Use only coarse, known operation names. Never send URLs, query strings,
   // payloads, error messages, student identifiers, credentials or answers.
   window.fetch = async function tracedFetch(input, options = {}) {
     const path = new URL(input?.url || input, location.href);
-    if (path.origin !== location.origin || !path.pathname.startsWith('/api/') || path.pathname === endpoint) return send(input, options);
+    // Pages that load only this layer have nothing above it to re-address them.
+    const rerouted = path.origin === location.origin && path.pathname.startsWith('/api/') && path.pathname !== endpoint
+      && !(input instanceof Request) && !options.keepalive && backupUrl(path);
+    if (rerouted) {
+      input = rerouted; path.host = new URL(rerouted).host;
+      options = { ...options, credentials: 'include', mode: 'cors' };
+    }
+    const viaBackup = path.origin === backupOrigin;
+    if ((path.origin !== location.origin && !viaBackup) || !path.pathname.startsWith('/api/') || path.pathname === endpoint) return send(input, options);
     const headers = new Headers(options.headers ?? input?.headers);
     const supplied = headers.get('X-BuiO-Request-ID');
     const id = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(supplied) ? supplied : makeId();
@@ -127,7 +233,7 @@
     const signal = options.signal ?? input?.signal;
     const operation = path.pathname === '/api/auth/login' ? 'login' : path.pathname === '/api/auth/me' ? 'identity' : 'api';
     const fields = { id, module: moduleOf(path.pathname), action: actions.get(path.pathname),
-      method: String(options.method || input?.method || 'GET').toUpperCase() };
+      method: String(options.method || input?.method || 'GET').toUpperCase(), ...(viaBackup && { route: 'backup' }) };
     const start = performance.now();
     let phase = 'headers', alarm, reported = false;
     const mark = outcome => report(operation, phase, outcome, performance.now() - start, fields);
@@ -228,6 +334,24 @@
   window.addEventListener('buio:reachable', () => { if (unreachable) { unreachable = false; renderStatus(); refreshPanels(); } });
   const loadingText = /^(?:載入中|讀取中|正在(?:載入|讀取|準備|連接|重新連線|同步|儲存|等候)|Loading(?:\b|…)|Waiting\b|Preparing\b|Connecting\b|Reconnecting\b|Saving\b)/i;
 
+  // Reloading through a stuck connection would only wait on it again.
+  const reload = () => window.BuiNetwork.usingBackup() ? window.BuiNetwork.openBackup() : location.reload();
+  // Requests already use the backup. Live rooms and unfinished downloads on this
+  // page still hold the old connection, so offer to reopen it there.
+  let routeNotice;
+  window.addEventListener('buio:route', event => {
+    routeNotice?.remove(); routeNotice = null;
+    if (!event.detail.backup || !document.body) return;
+    const panel = document.createElement('div'); panel.className = 'buio-loading-panel buio-loading-floating';
+    panel.setAttribute('role', 'status'); panel.dataset.buioRoute = '';
+    const copy = document.createElement('span'); copy.className = 'buio-loading-copy';
+    const title = document.createElement('strong'), detail = document.createElement('small'); copy.append(title, detail);
+    title.textContent = say('已改用後備線路', 'Using the backup connection');
+    detail.textContent = say('如畫面仍然停住，請重新開啟此頁。未儲存的內容不會保留。', 'If this page is still stuck, reopen it. Unsaved work will not be kept.');
+    const open = document.createElement('button'); open.type = 'button'; open.textContent = say('重新開啟', 'Reopen'); open.onclick = () => window.BuiNetwork.openBackup();
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = say('繼續使用', 'Keep going'); close.onclick = () => { panel.remove(); routeNotice = null; };
+    panel.append(copy, open, close); document.body.append(panel); routeNotice = panel;
+  });
   function mountStatus() {
     if (status || !document.body) return;
     status = document.createElement('div');
@@ -237,7 +361,7 @@
     const copy = document.createElement('span'); copy.className = 'buio-loading-copy';
     const title = document.createElement('strong'), detail = document.createElement('small'); copy.append(title, detail);
     const retry = document.createElement('button'); retry.type = 'button'; retry.hidden = true;
-    retry.onclick = () => location.reload();
+    retry.onclick = reload;
     status.append(spinner, copy, retry); document.body.append(status);
   }
   function renderStatus() {
@@ -335,7 +459,13 @@
     const retries = policy.retries ?? 3;
     const signal = options.signal || input?.signal;
     // Streaming consumers must be able to own their connection lifetime.
-    if (new Headers(options.headers || input?.headers).get('Accept')?.includes('text/event-stream')) return nativeFetch(input, options);
+    const direct = () => {
+      // A Request that already carries a body cannot be re-addressed safely.
+      const target = (read || !(input instanceof Request)) && !options.keepalive && window.BuiNetwork.backupUrl(url, !api);
+      if (!target || (!api && !read)) return [input, options];
+      return [target, { ...options, method, headers: options.headers || input?.headers, credentials: 'include', mode: 'cors' }];
+    };
+    if (new Headers(options.headers || input?.headers).get('Accept')?.includes('text/event-stream')) return nativeFetch(...direct());
     const showStatus = !background && policy.showStatus !== false;
     const done = showStatus ? begin(undefined, { write: !read }) : () => {};
     try {
@@ -345,12 +475,25 @@
         const controller = new AbortController();
         const abort = () => controller.abort(signal?.reason);
         signal?.addEventListener('abort', abort, { once: true });
-        let timedOut = false;
+        let timedOut = false, rerouted = false, release;
+        // Reads still waiting on the stuck host start again on the backup. A
+        // write may already have been accepted, so it is never sent twice here.
+        const switched = new Promise((_, reject) => { release = reject; });
+        switched.catch(() => {});
+        const onRoute = event => {
+          if (!event.detail.backup || !read || options.keepalive || !window.BuiNetwork.backupUrl(url, !api)) return;
+          rerouted = true;
+          const reason = new DOMException('Switched connection', 'AbortError');
+          controller.abort(reason); release(reason);
+        };
+        if (!window.BuiNetwork.usingBackup()) window.addEventListener('buio:route', onRoute, { once: true });
+        const early = watchesAccess ? null : setTimeout(window.BuiNetwork.checkRoute, window.BuiNetwork.patience);
         const timeout = api ? setTimeout(() => { timedOut = true; controller.abort(new DOMException('Request timed out', 'TimeoutError')); }, timeoutMs) : null;
         let retryDelay;
         try {
-          const fetching = nativeFetch(input, { ...options, signal: api ? controller.signal : signal });
-          let response = api ? await untilAborted(fetching, controller.signal) : await fetching;
+          const [target, settings] = direct();
+          const fetching = nativeFetch(target, { ...settings, signal: api ? controller.signal : signal });
+          let response = api ? await untilAborted(fetching, controller.signal) : await Promise.race([fetching, switched]);
           // Headers are not a completed JSON read. Keep the same deadline and
           // caller cancellation alive through a stalled or truncated body.
           if (api && response.headers.get('Content-Type')?.includes('json') && method !== 'HEAD') {
@@ -372,11 +515,13 @@
         } catch (error) {
           // Safari can discard AbortSignal.reason when a body read is aborted.
           if (signal?.aborted) throw signal.reason || error;
+          if (rerouted) { attempt--; continue; }
           if (timedOut) error = new DOMException('Request timed out', 'TimeoutError');
           if (!safeRetry || signal?.aborted || attempt >= retries) throw error;
           retryDelay = 600 * 2 ** attempt;
         } finally {
-          clearTimeout(timeout); signal?.removeEventListener('abort', abort);
+          clearTimeout(timeout); clearTimeout(early);
+          window.removeEventListener('buio:route', onRoute); signal?.removeEventListener('abort', abort);
         }
         await wait(retryDelay + Math.random() * 200, signal);
       }
@@ -430,7 +575,7 @@
       if (pending || closed) return;
       clearTimeout(timer);
       if (!panel.isConnected) { close(); return; }
-      if (typeof retry !== 'function') { location.reload(); return; }
+      if (typeof retry !== 'function') { reload(); return; }
       pending = true; button.disabled = true;
       try { await retry(); close(); }
       catch (nextError) { error = nextError; attempts++; schedule(); }

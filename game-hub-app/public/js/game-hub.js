@@ -1,4 +1,6 @@
 import { normalizeQuestionImage as compressQuestionImage, readQuestionWorkbook } from './question-import.js?v=20261028-1';
+
+const leaveFor=url=>{if(window.BuiNetwork?.goTo)window.BuiNetwork.goTo(url);else location.href=url;};
 const { t, lang: uiLang } = window.BuiI18n;
 
 // ExcelJS is ~926KB and only teachers importing or exporting a spreadsheet ever need it, yet
@@ -379,14 +381,14 @@ $('createGameBtn').addEventListener('click',()=>{
     if(maxEnergy<20||maxEnergy>500){$('teacherHubError').textContent=t('gh.maxEnergyRange');return;}
     if(energyPerCorrect<1||energyPerCorrect>maxEnergy){$('teacherHubError').textContent=t('gh.energyRange',{max:maxEnergy});return;}
     params.set('durationSec',$('durationSelect').value);params.set('maxEnergy',String(maxEnergy));params.set('energyPerCorrect',String(energyPerCorrect));params.set('infiniteEnergy',$('infiniteEnergyToggle').checked?'1':'0');
-    location.href=preview?`/game/host/preview?${params}`:`/game/host?${params}`;
+    leaveFor(preview?`/game/host/preview?${params}`:`/game/host?${params}`);
   }else if(selectedGame==='quiz'){
     const reward=$('quizCoinRewardToggle').checked,amount=Number($('quizCoinsPerCorrectInput').value);
     if(reward&&(!Number.isInteger(amount)||amount<1||amount>1000)){$('teacherHubError').textContent=t('gh.quizCoinRange');return;}
     params.set('seconds',$('quizSecondsInput').value);params.set('limit',$('quizLimitInput').value);params.set('startFrom',$('quizStartInput').value||'1');
     params.set('coinReward',reward?'1':'0');if(reward)params.set('coinsPerCorrect',String(amount));
-    location.href=preview?`/quiz-mode/host/preview?${params}`:`/quiz-mode/host?${params}`;
-  }else location.href=preview?`/tower-defense/teacher/preview?${params}`:`/tower-defense/teacher?${params}`;
+    leaveFor(preview?`/quiz-mode/host/preview?${params}`:`/quiz-mode/host?${params}`);
+  }else leaveFor(preview?`/tower-defense/teacher/preview?${params}`:`/tower-defense/teacher?${params}`);
 });
 
 const roomGames = ['climb', 'tower-defense', 'quiz'];
@@ -521,9 +523,9 @@ function renderRooms(){
 
 function joinRoom(game,code){
   stopRoomPolling();const params=new URLSearchParams({room:code,autojoin:'1'});
-  if(game==='climb')location.href=preview?`/game/preview?${params}`:`/game?${params}`;
-  else if(game==='quiz')location.href=preview?`/quiz-mode/preview?${params}`:`/quiz-mode?${params}`;
-  else location.href=preview?`/tower-defense/preview?classroom=1&${params}`:`/tower-defense?${params}`;
+  if(game==='climb')leaveFor(preview?`/game/preview?${params}`:`/game?${params}`);
+  else if(game==='quiz')leaveFor(preview?`/quiz-mode/preview?${params}`:`/quiz-mode?${params}`);
+  else leaveFor(preview?`/tower-defense/preview?classroom=1&${params}`:`/tower-defense?${params}`);
 }
 
 window.BuiBoot?.ready();

@@ -20,6 +20,7 @@ const {
 
 const admin = require('../../shared/admin-auth');
 const { uuid: attemptIdPattern } = require('../../shared/network-incidents.cjs');
+const site = require('../../shared/site-route.cjs').createSiteRoute(config.siteDomain);
 const adminFailures = new Map();
 const SESSION_POLICY_VERSION = 2;
 
@@ -36,6 +37,7 @@ function stampLanguage(req, res, language) {
     secure: config.session.secure,
     maxAge: config.session.maxAge,
     path: '/',
+    domain: site.cookieDomain(req),
   });
   return value;
 }
@@ -106,7 +108,7 @@ router.post('/login', async (req, res, next) => {
 // ----------------------------------------------------------------
 router.post('/logout', (req, res) => {
   req.session = null;
-  res.clearCookie('buiLang', { path: '/' });
+  res.clearCookie('buiLang', { path: '/', domain: site.cookieDomain(req) });
   res.json({ success: true, message: '已登出' });
 });
 

@@ -68,6 +68,8 @@ module.exports = Object.freeze({
   cors: {
     origins: corsOrigins,
   },
+  // Domain whose app. and app2. hosts share one login (shared/site-route.cjs).
+  siteDomain: (process.env.SITE_DOMAIN ?? 'buioplatform.com').trim().toLowerCase(),
   mockAuth: !isProd && process.env.MOCK_AUTH === '1',
   adminPassword: process.env.ADMIN_PASSWORD || null,
 });

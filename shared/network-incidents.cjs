@@ -29,7 +29,10 @@ function clean(event) {
     method: methods.has(event.method) ? event.method : undefined, headersMs: ms(event.headersMs),
     status: Number.isInteger(event.status) && event.status >= 100 && event.status <= 599 ? event.status : undefined,
     // Whether /health/live answered from the same tab when this incident happened.
-    probe: ['ok', 'timeout', 'error', 'pending'].includes(event.probe) ? event.probe : undefined, probeMs: ms(event.probeMs) };
+    probe: ['ok', 'timeout', 'error', 'pending'].includes(event.probe) ? event.probe : undefined, probeMs: ms(event.probeMs),
+    // Whether the paired hostname answered, and whether this request used it.
+    backup: ['ok', 'timeout', 'error'].includes(event.backup) ? event.backup : undefined,
+    route: event.route === 'backup' ? 'backup' : undefined };
 }
 
 function createNetworkIncidents() {

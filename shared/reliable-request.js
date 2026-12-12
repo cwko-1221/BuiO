@@ -330,6 +330,8 @@
   }
   channel?.addEventListener('message', () => clear(false));
   addEventListener('online', () => resume().catch(schedule));
+  // A working connection just replaced a stuck one: send what is waiting now.
+  addEventListener('buio:route', event => { if (event.detail.backup) resume().catch(schedule); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resume().catch(schedule); });
   window.BuiReliable = { request, resume, clear, remember, homeworkDrafts };
 })();

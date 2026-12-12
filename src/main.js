@@ -242,6 +242,10 @@ document.addEventListener('visibilitychange', () => {
 // =============================================
 // 開啟模組（深度整合版）
 // =============================================
+// Checks the connection before leaving (shared/loading.js). Starting a board
+// is the exception: its audience choice is stored for this hostname only.
+const leaveFor = url => { if (window.BuiNetwork?.goTo) window.BuiNetwork.goTo(url); else window.location.href = url; };
+
 async function openModule(moduleId, mode) {
   const user = state.currentUser;
   const role = mode || user.role;
@@ -250,54 +254,54 @@ async function openModule(moduleId, mode) {
     updateState({ mathSsoStatus: 'ok' });
     render();
     if (role === 'teacher') {
-      window.location.href = MATH_DASHBOARD_URL;
+      leaveFor(MATH_DASHBOARD_URL);
     } else {
-      window.location.href = MATH_QUIZ_URL;
+      leaveFor(MATH_QUIZ_URL);
     }
     setTimeout(() => { updateState({ mathSsoStatus: '' }); render(); }, 2000);
 
   } else if (moduleId === 'multiplication-checklist') {
-    window.location.href = '/multiplication-checklist';
+    leaveFor('/multiplication-checklist');
 
   } else if (moduleId === 'homework') {
-    window.location.href = '/homework';
+    leaveFor('/homework');
 
   } else if (moduleId === 'report') {
     // 考評報告模組（老師專用）
-    window.location.href = '/report.html';
+    leaveFor('/report.html');
 
   } else if (moduleId === 'chinese') {
-    window.location.href = '/chinese';
+    leaveFor('/chinese');
 
   } else if (moduleId === 'english') {
-    window.location.href = '/english';
+    leaveFor('/english');
 
   } else if (moduleId === 'phonics') {
-    window.location.href = '/phonics';
+    leaveFor('/phonics');
 
   } else if (moduleId === 'science-lab') {
-    window.location.href = '/science-lab';
+    leaveFor('/science-lab');
 
   } else if (moduleId === 'science-inquiry') {
-    window.location.href = '/science-inquiry';
+    leaveFor('/science-inquiry');
 
   } else if (moduleId === 'pet') {
-    window.location.href = '/pet';
+    leaveFor('/pet');
 
   } else if (moduleId === 'pokemon-rpg') {
-    window.location.href = '/pokemon-rpg';
+    leaveFor('/pokemon-rpg');
 
   } else if (moduleId === 'buzzer') {
-    window.location.href = '/buzzer';
+    leaveFor('/buzzer');
 
   } else if (moduleId === 'game') {
-    window.location.href = '/games';
+    leaveFor('/games');
 
   } else if (moduleId === 'whiteboard') {
     if (role === 'teacher') {
       const url = `${WHITEBOARD_BASE}/class-teacher?room=${encodeURIComponent(user.name)}`;
       const existing = getActiveSessions().find(session => session.type !== 'buzzer' && session.teacherName === user.name);
-      if (existing) window.location.href = url;
+      if (existing) leaveFor(url);
       else void import('../shared/classroom-audience-dialog.mjs').then(async ({ openAudienceDialog }) => {
         const audienceRules = await openAudienceDialog({
           title: currentLanguage() === 'en-US' ? 'Whiteboard classroom visibility' : '白板課堂可見範圍',
@@ -314,7 +318,7 @@ async function openModule(moduleId, mode) {
       } else {
         const s = sessions[0];
         const url = `${WHITEBOARD_BASE}/class-student?room=${encodeURIComponent(s.roomCode)}&name=${encodeURIComponent(user.name)}`;
-        window.location.href = url;
+        leaveFor(url);
       }
     }
   }
@@ -322,12 +326,12 @@ async function openModule(moduleId, mode) {
 
 function joinTeacherSession(session) {
   if (session.type === 'buzzer') {
-    window.location.href = `/buzzer?session=${encodeURIComponent(session.id)}`;
+    leaveFor(`/buzzer?session=${encodeURIComponent(session.id)}`);
     return;
   }
   const user = state.currentUser;
   const url = `${WHITEBOARD_BASE}/class-student?room=${encodeURIComponent(session.roomCode)}&name=${encodeURIComponent(user.name)}`;
-  window.location.href = url;
+  leaveFor(url);
 }
 
 // =============================================
@@ -987,7 +991,7 @@ function bindEvents() {
   document.getElementById('rejoinBoardBtn')?.addEventListener('click', () => {
     const user = state.currentUser;
     const url = `${WHITEBOARD_BASE}/class-teacher?room=${encodeURIComponent(user.name)}`;
-    window.location.href = url;
+    leaveFor(url);
   });
 
   // 老師：結束課堂

@@ -1,5 +1,7 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
+
 // Inline the startup panel so a stalled asset cannot hide recovery.
 const bootHead = `<style>
   .buio-boot[hidden], .buio-boot [hidden] { display: none !important; }
@@ -16,6 +18,26 @@ const bootHead = `<style>
   }
   .buio-boot button:focus-visible { outline: 3px solid #09626c; outline-offset: 3px; }
 </style>`;
+
+// Shared by the startup panel and the page guard; plain source, inlined in both.
+const connection = `// app. and app2. are the same site on separate connections (shared/loading.js).
+    const pair = /^app(2?)\\.(.+)$/.exec(location.hostname);
+    const backup = pair ? location.protocol + '//app' + (pair[1] ? '' : '2') + '.' + pair[2] + (location.port ? ':' + location.port : '') : null;
+    const arrived = Number(new URLSearchParams(location.search).get('_route')) || 0;
+    function openBackup() {
+      const target = new URL(backup + location.pathname + location.search + location.hash);
+      target.searchParams.set('_route', Date.now());
+      window.stop();
+      location.replace(target);
+    }
+    function probe(origin) {
+      const controller = new AbortController();
+      let timer;
+      const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve('timeout'); }, backup ? 2500 : 4000); });
+      const attempt = fetch(origin + '/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
+        .then(res => res.arrayBuffer().then(() => res.ok ? 'ok' : 'error')).catch(() => controller.signal.aborted ? 'timeout' : 'error');
+      return Promise.race([attempt, expired]).finally(() => clearTimeout(timer));
+    }`;
 
 const pageModules = { 'hub-boot-retry': 'portal', gameHubBootRetry: 'games', quizBootRetry: 'quiz-mode' };
 const retryLabels = {
@@ -51,7 +73,8 @@ function bootPanel(id) {
     const advice = english
       ? 'BuiO cannot be reached right now. If other websites work, ' + (safari ? 'fully close Safari and open it again.' : 'close the browser and open it again.')
       : '暫時未能連接 BuiO。如其他網站正常，請' + (safari ? '完全關閉 Safari 後再開啟。' : '關閉瀏覽器後再開啟。');
-    let appReady = false, unreachable = false;
+    ${connection}
+    let appReady = false, unreachable = false, backupReady = false;
     message.textContent = waiting;
     if (english) retry.textContent = ${JSON.stringify(en)};
     // This inline script runs even when no script file can download. It records
@@ -73,28 +96,44 @@ function bootPanel(id) {
       const save = value => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
       if (!navigator.onLine) { save(event); return; }
       save({ ...event, probe: 'pending' });
-      const controller = new AbortController();
-      let timer;
-      const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve('timeout'); }, 4000); });
-      const attempt = fetch('/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
-        .then(res => res.arrayBuffer().then(() => res.ok ? 'ok' : 'error'), () => controller.signal.aborted ? 'timeout' : 'error');
-      Promise.race([attempt, expired]).then(probe => {
-        clearTimeout(timer);
-        save({ ...event, probe, probeMs: Math.round(performance.now() - started) });
-        if (probe !== 'ok' && navigator.onLine && !appReady) {
-          unreachable = true;
-          message.textContent = advice;
+      const second = backup ? probe(backup) : Promise.resolve();
+      probe('').then(async result => {
+        const other = result === 'ok' ? undefined : await second;
+        const report = { ...event, probe: result, probeMs: Math.round(performance.now() - started), ...(other && { backup: other }) };
+        if (result === 'ok' && performance.now() < 7000) {
+          // Merely slow so far. It becomes a report only at the usual deadline.
+          try { localStorage.removeItem(key); } catch {}
+          setTimeout(() => { if (!appReady) save({ ...report, at: Date.now(), elapsedMs: Math.round(performance.now()) }); }, 7000 - performance.now());
+          return;
         }
+        save(report);
+        if (result === 'ok' || !navigator.onLine || appReady) return;
+        if (other === 'ok') {
+          backupReady = true;
+          // This hostname's stored reports cannot be read from the other one.
+          fetch(backup + '/api/diagnostics/network', { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: [report] }) })
+            .then(res => { if (res.ok) localStorage.removeItem(key); }).catch(() => {});
+          // Nothing has started yet, so there is no work to lose. The stamp
+          // keeps a page from bouncing between two poor connections.
+          if (Date.now() - arrived > 60000) { message.textContent = waiting; setTimeout(() => { if (!appReady) openBackup(); }, 400); }
+          return;
+        }
+        unreachable = true;
+        message.textContent = advice;
       });
     }
+    // With a second connection available there is no reason to wait out the full
+    // deadline before checking this one.
+    const early = backup ? setTimeout(recordStall, 3000) : null;
     const deadline = setTimeout(() => {
       message.textContent = stalled;
       retry.hidden = false;
-      recordStall();
+      if (!backup) recordStall();
     }, 7000);
     function finish() {
       if (!appReady) return;
-      clearTimeout(deadline);
+      clearTimeout(deadline); clearTimeout(early);
       panel.hidden = true;
     }
     window.BuiBoot = { ready() { appReady = true; finish(); } };
@@ -105,12 +144,44 @@ function bootPanel(id) {
         retry.disabled = false;
         message.textContent = unreachable ? advice : stalled;
       }, 3000);
+      if (backupReady) { openBackup(); return; }
       window.stop();
       url.searchParams.set('_reload', Date.now());
       location.replace(url);
     });
   })();
 </script>`;
+}
+
+// For documents without a startup panel: their own program carries the recovery
+// code, so nothing else can act when that program never downloads. It only
+// moves a page that has run nothing at all, and only to a working connection.
+function pageGuard(module) {
+  return `(() => {
+    ${connection}
+    if (!backup || Date.now() - arrived < 60000) return;
+    const idle = () => !window.BuiNetwork && navigator.onLine;
+    setTimeout(async () => {
+      if (!idle()) return;
+      const started = performance.now(), second = probe(backup), first = await probe('');
+      if (first === 'ok' || await second !== 'ok' || !idle()) return;
+      const id = performance.getEntriesByType('navigation')[0]?.serverTiming?.find(metric => metric.name === 'requestid')?.description;
+      if (id) fetch(backup + '/api/diagnostics/network', { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: [{ id, at: Date.now(), online: true, page: ${JSON.stringify(module)}, module: ${JSON.stringify(module)},
+          operation: 'document', phase: 'page', outcome: 'slow', elapsedMs: Math.round(started), probe: first, probeMs: Math.round(performance.now() - started), backup: 'ok' }] }) }).catch(() => {});
+      setTimeout(() => { if (idle()) openBackup(); }, 400);
+    }, 3000);
+  })();`;
+}
+const guards = new Map();
+// Returns the document plus the source expression its script-src must allow.
+function guardedDocument(html, module) {
+  if (!guards.has(module)) {
+    const script = pageGuard(module);
+    guards.set(module, { script, source: "'sha256-" + createHash('sha256').update(script).digest('base64') + "'" });
+  }
+  const { script, source } = guards.get(module);
+  return { html: html.replace('<head>', () => '<head>\n  <script>' + script + '</script>'), source };
 }
 
 function recoveryDocument(html, attempt) {
@@ -130,4 +201,4 @@ function recoveryDocument(html, attempt) {
   });
 }
 
-module.exports = { recoveryDocument };
+module.exports = { guardedDocument, recoveryDocument };

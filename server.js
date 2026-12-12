@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { assetStatic } = require('./shared/asset-static');
-const { recoveryDocument } = require('./shared/boot-recovery');
+const { guardedDocument, recoveryDocument } = require('./shared/boot-recovery');
 const session = require('cookie-session');
 const cors = require('cors');
 const crypto = require('crypto');
@@ -26,7 +26,9 @@ const { observeSocketHealth } = require('./shared/socket-health');
 const app = express();
 const PORT = config.port;
 const httpMetrics = createHttpDurationMetrics();
+const { createSiteRoute } = require('./shared/site-route.cjs');
 const incidents = createNetworkIncidents();
+const site = createSiteRoute(config.siteDomain);
 setInterval(() => {
   const report = httpMetrics.drain();
   if (report) console.info('[http-duration]', JSON.stringify(report));
@@ -169,9 +171,8 @@ app.use((req, res, next) => {
 // Compress text assets on the way out; already-compressed WebP/audio are skipped by the middleware.
 // Rapier's large physics WASM is served from its build-time Brotli sidecar below, with gzip as fallback.
 app.use(compression());
-app.use('/api/diagnostics/network', incidents.router);
-app.use(express.json({ limit: '16mb' }));
-app.use(express.urlencoded({ extended: true }));
+// Ahead of the diagnostics router, so a page whose own connection is stuck can
+// still deliver its report through the paired hostname.
 app.use(cors({
   origin: (origin, cb) => {
     if (!origin) return cb(null, true);                     // same-origin / curl
@@ -180,17 +181,26 @@ app.use(cors({
     cb(new Error(`CORS: origin ${origin} not allowed`));
   },
   credentials: true,
+  exposedHeaders: ['Retry-After', 'X-Request-ID'],
+  maxAge: 600,
 }));
+app.use('/api/diagnostics/network', incidents.router);
+app.use(express.json({ limit: '16mb' }));
+app.use(express.urlencoded({ extended: true }));
 app.set('trust proxy', 1);
 
-const sessionMiddleware = session({
-  name: 'session',
+const sessionOptions = {
   keys: [config.session.secret],
   maxAge: config.session.maxAge,
   secure: config.session.secure,
   httpOnly: true,
   sameSite: 'lax',
-});
+};
+const hostSession = session({ name: 'session', ...sessionOptions });
+// A separate name: a browser holding an older single-host "session" cookie would
+// send both, and the stale one could win.
+const siteSession = session({ name: 'buio_session', domain: config.siteDomain, ...sessionOptions });
+const sessionMiddleware = (req, res, next) => (site.paired(req) ? siteSession : hostSession)(req, res, next);
 app.use(sessionMiddleware);
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
@@ -589,9 +599,15 @@ const setPetHeaders = (res, { document = false, microphone = false } = {}) => {
   if (document) {
     // Rapier compiles its bundled WebAssembly module for the 3D coin-pusher physics. Allow
     // WebAssembly compilation without enabling JavaScript eval or widening other directives.
-    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" + site.connectSources(res.req) + "; media-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
   }
 };
+function sendPetDocument(req, res) {
+  const { html, source } = guardedDocument(fs.readFileSync(path.join(petDist, 'index.html'), 'utf8'), 'pet');
+  setPetHeaders(res, { document: true, microphone: req.session.role === 'teacher' });
+  res.set('Content-Security-Policy', res.get('Content-Security-Policy').replace("script-src 'self'", "script-src 'self' " + source));
+  res.set('Cache-Control', 'no-store').type('html').send(html);
+}
 const petAssets = path.join(petDist, 'assets');
 const petAssetOptions = {
   maxAge: config.isProd ? '1y' : 0,
@@ -645,14 +661,10 @@ app.get('/pet/preview', async (req, res, next) => {
   } catch (err) {
     // Ignore error if schema not initialized
   }
-  setPetHeaders(res, { document: true, microphone: req.session.role === 'teacher' });
-  res.set('Cache-Control', 'no-store');
-  res.sendFile('index.html', { root: petDist });
+  sendPetDocument(req, res);
 });
 app.get(['/pet', '/pet/'], requireSession, (req, res) => {
-  setPetHeaders(res, { document: true, microphone: req.session.role === 'teacher' });
-  res.set('Cache-Control', 'no-store');
-  res.sendFile('index.html', { root: petDist });
+  sendPetDocument(req, res);
 });
 
 // Starlight Pokémon Chronicles 2.5D Open-World RPG
@@ -662,7 +674,7 @@ const setPokemonRpgHeaders = (res, { document = false } = {}) => {
   res.set('Referrer-Policy', 'same-origin');
   res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (document) {
-    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" + site.connectSources(res.req) + "; media-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
   }
 };
 app.use('/pokemon-rpg/assets', assetStatic(path.join(pokemonRpgDist, 'assets'), {
@@ -698,7 +710,7 @@ const setScienceLabHeaders = (res, { document = false } = {}) => {
   if (document) {
     // Rapier compiles its bundled WebAssembly module locally. The narrowly
     // scoped wasm token permits that without enabling JavaScript eval.
-    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" + site.connectSources(res.req) + " blob:; media-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
   }
 };
 app.use('/science-lab/assets', assetStatic(path.join(scienceLabDist, 'assets'), {
