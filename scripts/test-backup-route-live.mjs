@@ -18,13 +18,18 @@ const useWebkit = process.env.BUIO_LOADING_ENGINE === 'webkit';
 const output = path.join(root, 'tmp', useWebkit ? 'backup-route-qa-webkit' : 'backup-route-qa');
 await mkdir(output, { recursive: true });
 const fixture = path.join(await mkdtemp(path.join(os.tmpdir(), 'buio-route-')), 'db.json');
-await writeFile(fixture, JSON.stringify({ users: [
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const scope = subject => ({ academicYear: '2025-26', className: 'P5', subject, date: today });
+await writeFile(fixture, JSON.stringify({ studentStats: [], questionLogs: [], _logId: 0, homeworkRecords: [], _homeworkRecordId: 0, _homeworkMonitorId: 2,
+  homeworkMonitors: ['science', 'music'].map((subject, index) => ({ id: index + 1, academicYear: '2025-26', className: 'P5', subject, studentId: 'MONITOR', createdBy: 'ROUTE1' })), users: [
+  { studentid: 'MONITOR', name: '科長', classname: 'P5', classno: 1, role: 'student', language: 'zh-HK', passwordhash: bcrypt.hashSync('fixture', 4) },
   { studentid: 'ROUTE1', name: '後備測試', classname: '5A', role: 'student', language: 'zh-HK', passwordhash: bcrypt.hashSync('fixture', 4) },
 ] }));
 const free = net.createServer().listen(0, '127.0.0.1'); await once(free, 'listening');
 const port = free.address().port; await new Promise(resolve => free.close(resolve));
 const server = spawn(process.execPath, ['server.js'], { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, NODE_ENV: 'development', PORT: String(port), BUIO_JSON_DB_FILE: fixture, MOCK_AUTH: '0', SUPABASE_DB_URL: '', DATABASE_URL: '', SITE_DOMAIN: 'buio.test' } });
+let dropReply = null; // a path whose reply is lost after the server has handled it
 let logs = ''; server.stdout.on('data', d => { logs += d; }); server.stderr.on('data', d => { logs += d; });
 
 const APP = 'http://app.buio.test', APP2 = 'http://app2.buio.test';
@@ -38,7 +43,7 @@ const proxy = http.createServer((req, res) => {
   if (held) { req.resume(); return; }
   if (!frozen[url.hostname]) { res.writeHead(502).end(); return; }
   const upstream = http.request({ host: '127.0.0.1', port, method: req.method, path: url.pathname + url.search, headers: { ...req.headers, host: url.host } },
-    reply => { res.writeHead(reply.statusCode, reply.rawHeaders.reduce((all, v, i, raw) => { if (i % 2 === 0) (all[v] ||= []).push(raw[i + 1]); return all; }, {})); reply.pipe(res); });
+    reply => { if (url.hostname === 'app.buio.test' && dropReply === req.method + ' ' + url.pathname) { reply.resume(); return; } res.writeHead(reply.statusCode, reply.rawHeaders.reduce((all, v, i, raw) => { if (i % 2 === 0) (all[v] ||= []).push(raw[i + 1]); return all; }, {})); reply.pipe(res); });
   upstream.on('error', () => res.destroy()); req.pipe(upstream);
 });
 proxy.on('connect', (req, socket) => {
@@ -78,7 +83,8 @@ try {
   // --- a page in use loses its connection
   await signIn(APP);
   const page = await context.newPage(); const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
+  // WebKit reports a live-room poll cancelled by leaving the page as a page error.
+  page.on('pageerror', e => { if (!/\/socket\.io\/.*due to access control checks/.test(e.message)) errors.push(e.message); });
   await page.goto(APP + '/pet'); await page.waitForLoadState('load');
   await page.waitForFunction(() => window.BuiLoading && !document.querySelector('.boot-screen'), null, { timeout: 30000 });
   assert.ok((await page.evaluate(() => fetch('/api/auth/me').then(r => r.status))) === 200);
@@ -158,6 +164,45 @@ try {
     assert.equal(new URL(portal.url()).pathname.replace(/\/$/, ''), '/pet');
     pass(`opening a module whose page never arrives continues on the backup (${((Date.now() - from) / 1000).toFixed(1)} s)`);
     await ctx.close();
+  }
+
+  for (const [subject, choice, lost] of [['science', '1', false], ['music', '2', true]]) {
+    reset(); dropReply = null;
+    const ctx = await browser.newContext({ ...devices['iPad (gen 7) landscape'] });
+    // The plain-http fixture is not a secure context; the real site is.
+    await ctx.addInitScript(() => { crypto.randomUUID ||= () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)); });
+    assert.equal((await ctx.request.post(APP + '/api/auth/login', { data: { studentId: 'MONITOR', password: 'fixture' } })).status(), 200);
+    const form = await ctx.newPage(); await form.goto(APP + '/homework/'); await form.waitForSelector('#submitRecord');
+    if (await form.locator('#studentAssignment').inputValue() !== choice) {
+      await form.locator('#studentAssignment').selectOption(choice); await form.waitForTimeout(800);
+    }
+    await form.locator('.homework-name').first().fill('斷線測試 ' + subject);
+    for (const input of await form.locator('.status-options input[value="complete"]').all()) await input.check();
+    if (lost) { dropReply = 'POST /api/homework/records'; frozen['app.buio.test'] = pathname => pathname === '/health/live'; }
+    else frozen['app.buio.test'] = () => true;
+    const from = Date.now(); await form.locator('#submitRecord').click();
+    await until(() => seen.some(r => r.host === 'app2.buio.test' && r.method === 'POST' && r.path === '/api/homework/records' && r.at >= from), 'the save on the backup');
+    const saved = await until(async () => (await (await ctx.request.get(APP2 + '/api/homework/records?' + new URLSearchParams(scope(subject)))).json()).record, 'the saved record');
+    assert.equal(saved.homeworks[0].title, '斷線測試 ' + subject);
+    await form.waitForFunction(() => document.querySelector('#submitRecord') && !document.querySelector('#submitRecord').disabled, null, { timeout: 10000 });
+    const took = Date.now() - from;
+    assert.ok(took < 12000, 'saved in ' + took + ' ms');
+    assert.equal(new URL(form.url()).hostname, 'app.buio.test'); assert.equal(await form.locator('#loginForm').count(), 0);
+    assert.equal(await form.locator('.notice.error').count(), 0, await form.locator('.notice').allTextContents().then(t => t.join()));
+    if (!lost) await form.screenshot({ path: path.join(output, 'homework-saved.png') });
+    dropReply = null; await ctx.close();
+    pass(lost ? 'homework the server already took, but whose reply was lost, is confirmed once and not duplicated' : `homework typed before the connection died is saved through the backup on the same page, without signing in (${(took / 1000).toFixed(1)} s)`);
+  }
+  {
+    reset(); const { ctx, page: slowBackup } = await fresh();
+    await slowBackup.goto(APP + '/pet'); await until(() => slowBackup.evaluate(petReady).catch(() => false), 'pet page');
+    await slowBackup.waitForTimeout(5200);
+    let first = true; frozen['app.buio.test'] = () => true;
+    frozen['app2.buio.test'] = pathname => pathname === '/health/live' && first && !(first = false);
+    const from = Date.now();
+    assert.equal(await slowBackup.evaluate(() => fetch('/api/auth/me').then(r => r.status)), 200);
+    const took = Date.now() - from; assert.ok(took < 13000, 'recovered in ' + took + ' ms'); await ctx.close();
+    pass(`a lost first attempt on the backup is repeated soon (${(took / 1000).toFixed(1)} s)`);
   }
 
   // --- cases that must not move

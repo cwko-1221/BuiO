@@ -69,6 +69,8 @@ module.exports = Object.freeze({
     origins: corsOrigins,
   },
   // Domain whose app. and app2. hosts share one login (shared/site-route.cjs).
+  // Retired hostnames whose visitors are moved to app.<siteDomain>. Empty: off.
+  moveFromHosts: (process.env.MOVE_FROM_HOSTS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
   siteDomain: (process.env.SITE_DOMAIN ?? 'buioplatform.com').trim().toLowerCase(),
   mockAuth: !isProd && process.env.MOCK_AUTH === '1',
   adminPassword: process.env.ADMIN_PASSWORD || null,

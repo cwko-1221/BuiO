@@ -21,6 +21,8 @@ const {
 const admin = require('../../shared/admin-auth');
 const { uuid: attemptIdPattern } = require('../../shared/network-incidents.cjs');
 const site = require('../../shared/site-route.cjs').createSiteRoute(config.siteDomain);
+const { createSiteMove, issue, redeem } = require('../../shared/site-move.cjs');
+const siteMove = createSiteMove({ domain: config.siteDomain, from: config.moveFromHosts });
 const adminFailures = new Map();
 const SESSION_POLICY_VERSION = 2;
 
@@ -101,6 +103,37 @@ router.post('/login', async (req, res, next) => {
   } catch (error) {
     if (!controller.signal.aborted && !res.destroyed) next(error);
   } finally { res.off('close', disconnected); }
+});
+
+// ----------------------------------------------------------------
+// Moving from a retired hostname to the new one (shared/site-move.cjs)
+// ----------------------------------------------------------------
+router.post('/handoff/target', (req, res) => {
+  if (!siteMove.leaving(req)) return res.status(404).json({ success: false });
+  res.json({ success: true, origins: site.origins(req) });
+});
+router.post('/handoff', (req, res) => {
+  if (!siteMove.leaving(req)) return res.status(404).json({ success: false });
+  res.json({ success: true, ticket: issue({ studentId: req.session.studentId, data: req.body?.data }) });
+});
+router.post('/handoff/claim', async (req, res, next) => {
+  try {
+    const handed = site.paired(req) && redeem(req.body?.ticket || '');
+    if (!handed) return res.status(410).json({ success: false });
+    // A login already made here is the person's own choice and stays.
+    if (handed.studentId && !req.session.studentId) {
+      const user = await users.findByIdSummary(handed.studentId);
+      if (user) {
+        req.session.studentId = user.studentid || handed.studentId;
+        req.session.studentName = user.name;
+        req.session.role = user.role || 'student';
+        req.session.adminUnlocked = false;
+        req.session.sessionPolicyVersion = SESSION_POLICY_VERSION;
+        stampLanguage(req, res, user.language);
+      }
+    }
+    res.json({ success: true, studentId: req.session.studentId || null, data: handed.data });
+  } catch (error) { next(error); }
 });
 
 // ----------------------------------------------------------------

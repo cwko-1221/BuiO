@@ -84,12 +84,12 @@
   // probe while the device is online means every request to the site is stuck
   // (for example a dead connection the browser keeps reusing), not one endpoint;
   // a passing probe points at that request, the page code or the server route.
-  let probing = null, lastProbe = null;
-  async function probeAt(origin) {
+  let probing = null, lastProbe = null, recheck, rechecks = 0;
+  async function probeAt(origin, limit = probeLimit) {
     const start = performance.now(), controller = new AbortController();
     let deadline, probe;
     // Safari can acknowledge an abort late; the timer alone decides the outcome.
-    const expired = new Promise(resolve => { deadline = setTimeout(() => { controller.abort(); resolve('timeout'); }, probeLimit); });
+    const expired = new Promise(resolve => { deadline = setTimeout(() => { controller.abort(); resolve('timeout'); }, limit); });
     const attempt = send(origin + '/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
       .then(async res => { await res.arrayBuffer(); return res.ok ? 'ok' : 'error'; })
       .catch(() => controller.signal.aborted ? 'timeout' : 'error');
@@ -97,13 +97,13 @@
     return { probe, probeMs: Math.round(performance.now() - start) };
   }
   function probeOrigin() {
-    if (lastProbe && performance.now() - lastProbe.checkedAt < 5000) return Promise.resolve(lastProbe);
+    if (lastProbe && performance.now() - lastProbe.checkedAt < (lastProbe.probe !== 'ok' && backupOrigin && !backupActive ? 1000 : 5000)) return Promise.resolve(lastProbe);
     return probing ||= (async () => {
       const primary = probeAt('');
       // A healthy host answers well within this head start, so the backup is
       // contacted only when something is already wrong.
-      const early = backupOrigin && await Promise.race([primary, new Promise(resolve => setTimeout(resolve, 800))]);
-      const second = backupOrigin && early?.probe !== 'ok' ? probeAt(backupOrigin) : null;
+      const early = backupOrigin && await Promise.race([primary, new Promise(resolve => setTimeout(resolve, lastProbe && lastProbe.probe !== 'ok' ? 0 : 800))]);
+      const second = backupOrigin && early?.probe !== 'ok' ? probeAt(backupOrigin, 3000) : null;
       const result = await primary;
       const backup = result.probe !== 'ok' && second ? (await second).probe : undefined;
       lastProbe = { ...result, ...(backup && { backup }), checkedAt: performance.now() };
@@ -116,6 +116,11 @@
         window.dispatchEvent(new CustomEvent('buio:route', { detail: { backup: switched } }));
         if (switched) void leaveStuckPage();
       }
+      // The first connection to the backup is new and can itself be lost. Ask
+      // again soon rather than leave everything waiting on the stuck one.
+      clearTimeout(recheck);
+      if (result.probe === 'ok' || switched) rechecks = 0;
+      else if (backupOrigin && rechecks++ < 5) recheck = setTimeout(checkRoute, 1000);
       window.dispatchEvent(new CustomEvent(result.probe === 'ok' || switched ? 'buio:reachable' : 'buio:unreachable', { detail: { online: navigator.onLine } }));
       return lastProbe;
     })();
@@ -211,7 +216,9 @@
   addEventListener('online', wake);
   addEventListener('pageshow', wake);
   schedule();
-  window.BuiNetwork = { report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, usingBackup: () => backupActive };
+  // The CDN in front of app. refuses bodies over 100 MB; app2. has no such limit.
+  const uploadOrigin = () => pair && !pair[1] ? backupOrigin : '';
+  window.BuiNetwork = { uploadOrigin, report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, usingBackup: () => backupActive };
 
   // Use only coarse, known operation names. Never send URLs, query strings,
   // payloads, error messages, student identifiers, credentials or answers.

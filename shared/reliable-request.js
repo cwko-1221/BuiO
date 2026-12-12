@@ -192,9 +192,21 @@
       if (!replay && part === job && job.firstTrace) headers['x-buio-request-id'] = job.firstTrace;
       return nativeFetch(part.url, { method: part.method, headers, body: unpack(part.body), credentials: 'include', signal });
     });
-    let response = await send(job);
+    // These writes carry an idempotency key and the server keeps the receipt, so
+    // unlike other writes they can be sent again the moment a stuck connection
+    // is replaced, instead of waiting out the deadline first.
+    const sendThrough = async part => {
+      if (!window.BuiNetwork?.usingBackup || window.BuiNetwork.usingBackup()) return send(part);
+      const check = setTimeout(window.BuiNetwork.checkRoute, window.BuiNetwork.patience);
+      let onRoute;
+      const moved = new Promise(resolve => { onRoute = event => { if (event.detail.backup) resolve(null); }; addEventListener('buio:route', onRoute); });
+      const first = send(part); first.catch(() => {});
+      try { return await Promise.race([first, moved]) || await send(part); }
+      finally { clearTimeout(check); removeEventListener('buio:route', onRoute); }
+    };
+    let response = await sendThrough(job);
     if (revision !== generation) return response;
-    if (response.ok && job.followUp) response = await send(job.followUp);
+    if (response.ok && job.followUp) response = await sendThrough(job.followUp);
     if (revision !== generation) return response;
     if (response.ok) {
       let result;

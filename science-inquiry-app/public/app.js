@@ -165,7 +165,7 @@ function renderCommentEditor(id){
     let result;
     try {
       result=await new Promise((resolve,reject)=>{
-        const xhr=new XMLHttpRequest();xhr.open('POST','/api/science-inquiry/videos');xhr.setRequestHeader('X-BuiO-Account',state.account);xhr.timeout=360000;
+        const xhr=new XMLHttpRequest();const uploadOrigin=window.BuiNetwork?.uploadOrigin?.()||'';xhr.open('POST',uploadOrigin+'/api/science-inquiry/videos');xhr.withCredentials=Boolean(uploadOrigin);xhr.setRequestHeader('X-BuiO-Account',state.account);xhr.timeout=360000;
         const trace = window.BuiNetwork?.makeId(), started = performance.now();
         if (trace) {
           xhr.setRequestHeader('X-BuiO-Request-ID', trace);

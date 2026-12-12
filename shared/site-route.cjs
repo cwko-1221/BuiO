@@ -9,6 +9,7 @@ function createSiteRoute(domain) {
   const paired = req => hosts.has(String(req.headers.host || '').toLowerCase().replace(/:\d+$/, ''));
   return {
     paired,
+    origins: req => [...hosts].map(host => req.protocol + '://' + host + (/:\d+$/.exec(req.headers.host || '')?.[0] || '')),
     cookieDomain: req => paired(req) ? domain : undefined,
     // Extra connect-src entries for pages that set their own security policy.
     connectSources: req => {

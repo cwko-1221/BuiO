@@ -30,10 +30,15 @@ const connection = `// app. and app2. are the same site on separate connections 
       window.stop();
       location.replace(target);
     }
-    function probe(origin) {
+    // The first connection to the backup is new and can itself be lost.
+    async function reachBackup() {
+      const first = await probe(backup, 3000);
+      return first === 'ok' ? first : probe(backup, 3000);
+    }
+    function probe(origin, limit = backup ? 2500 : 4000) {
       const controller = new AbortController();
       let timer;
-      const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve('timeout'); }, backup ? 2500 : 4000); });
+      const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve('timeout'); }, limit); });
       const attempt = fetch(origin + '/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
         .then(res => res.arrayBuffer().then(() => res.ok ? 'ok' : 'error')).catch(() => controller.signal.aborted ? 'timeout' : 'error');
       return Promise.race([attempt, expired]).finally(() => clearTimeout(timer));
@@ -96,7 +101,7 @@ function bootPanel(id) {
       const save = value => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
       if (!navigator.onLine) { save(event); return; }
       save({ ...event, probe: 'pending' });
-      const second = backup ? probe(backup) : Promise.resolve();
+      const second = backup ? reachBackup() : Promise.resolve();
       probe('').then(async result => {
         const other = result === 'ok' ? undefined : await second;
         const report = { ...event, probe: result, probeMs: Math.round(performance.now() - started), ...(other && { backup: other }) };
@@ -163,7 +168,7 @@ function pageGuard(module) {
     const idle = () => !window.BuiNetwork && navigator.onLine;
     setTimeout(async () => {
       if (!idle()) return;
-      const started = performance.now(), second = probe(backup), first = await probe('');
+      const started = performance.now(), second = reachBackup(), first = await probe('');
       if (first === 'ok' || await second !== 'ok' || !idle()) return;
       const id = performance.getEntriesByType('navigation')[0]?.serverTiming?.find(metric => metric.name === 'requestid')?.description;
       if (id) fetch(backup + '/api/diagnostics/network', { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,

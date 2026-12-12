@@ -29,6 +29,7 @@ const httpMetrics = createHttpDurationMetrics();
 const { createSiteRoute } = require('./shared/site-route.cjs');
 const incidents = createNetworkIncidents();
 const site = createSiteRoute(config.siteDomain);
+const siteMove = require('./shared/site-move.cjs').createSiteMove({ domain: config.siteDomain, from: config.moveFromHosts });
 setInterval(() => {
   const report = httpMetrics.drain();
   if (report) console.info('[http-duration]', JSON.stringify(report));
@@ -202,6 +203,7 @@ const hostSession = session({ name: 'session', ...sessionOptions });
 const siteSession = session({ name: 'buio_session', domain: config.siteDomain, ...sessionOptions });
 const sessionMiddleware = (req, res, next) => (site.paired(req) ? siteSession : hostSession)(req, res, next);
 app.use(sessionMiddleware);
+app.use(siteMove.middleware);
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
 // Hidden modules (config.hiddenModules): close their pages and APIs so old
