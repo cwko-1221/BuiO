@@ -58,7 +58,8 @@
     for (const [key, event] of pending) if (event.at < Date.now() - 86400000) remove(key);
     if (!pending.size || sending || !navigator.onLine) return;
     sending = true;
-    const batch = [...pending.entries()].slice(0, 12);
+    const batch = [...pending.entries()].filter(([, event]) => event.probe !== 'pending' || event.at < Date.now() - 10000).slice(0, 12);
+    if (!batch.length) { sending = false; timer = setTimeout(flush, 1000); return; }
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 8000);
     try {
@@ -70,21 +71,49 @@
     } catch { delay = Math.min(60000, 2 * delay); }
     finally { clearTimeout(deadline); sending = false; schedule(); }
   }
+  // When something stalls, ask whether this tab can reach BuiO at all. A failed
+  // probe while the device is online means every request to the site is stuck
+  // (for example a dead connection the browser keeps reusing), not one endpoint;
+  // a passing probe points at that request, the page code or the server route.
+  let probing = null, lastProbe = null;
+  function probeOrigin() {
+    if (lastProbe && performance.now() - lastProbe.checkedAt < 5000) return Promise.resolve(lastProbe);
+    return probing ||= (async () => {
+      const start = performance.now(), controller = new AbortController();
+      let deadline, result;
+      // Safari can acknowledge an abort late; the timer alone decides the outcome.
+      const expired = new Promise(resolve => { deadline = setTimeout(() => { controller.abort(); resolve('timeout'); }, 4000); });
+      const attempt = send('/health/live?probe=' + Date.now(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal })
+        .then(async res => { await res.arrayBuffer(); return res.ok ? 'ok' : 'error'; }, () => controller.signal.aborted ? 'timeout' : 'error');
+      try { result = await Promise.race([attempt, expired]); } finally { clearTimeout(deadline); }
+      lastProbe = { probe: result, probeMs: Math.round(performance.now() - start), checkedAt: performance.now() };
+      probing = null;
+      window.dispatchEvent(new CustomEvent(result === 'ok' ? 'buio:reachable' : 'buio:unreachable', { detail: { online: navigator.onLine } }));
+      return lastProbe;
+    })();
+  }
+  function store(key, event) {
+    pending.set(key, event);
+    try { localStorage.setItem(prefix + key, JSON.stringify(event)); } catch {}
+  }
   function report(operation, phase, outcome, elapsedMs, fields = {}) {
     const id = fields.id || makeId();
     const key = [id, phase, outcome].join('.');
+    const probe = ['slow', 'timeout', 'network'].includes(outcome) && navigator.onLine;
     const event = { id, at: Date.now(), online: navigator.onLine, browser, visibility: document.visibilityState, page, screen, module: page, operation,
-      phase, outcome, elapsedMs: Math.min(86400000, Math.max(0, Math.round(elapsedMs))), ...fields };
-    pending.set(key, event);
-    try { localStorage.setItem(prefix + key, JSON.stringify(event)); } catch {}
+      phase, outcome, elapsedMs: Math.min(86400000, Math.max(0, Math.round(elapsedMs))), ...fields, ...(probe ? { probe: 'pending' } : {}) };
+    store(key, event);
     trim(); schedule();
+    if (probe) probeOrigin().then(({ probe, probeMs }) => {
+      if (pending.get(key) === event) store(key, { ...event, probe, probeMs });
+    });
     return id;
   }
   function wake() { clearTimeout(timer); timer = null; delay = 250; schedule(); }
   addEventListener('online', wake);
   addEventListener('pageshow', wake);
   schedule();
-  window.BuiNetwork = { report, makeId, pageReady };
+  window.BuiNetwork = { report, makeId, pageReady, probeOrigin };
 
   // Use only coarse, known operation names. Never send URLs, query strings,
   // payloads, error messages, student identifiers, credentials or answers.
@@ -189,6 +218,14 @@
   const say = (zh, en) => english() ? en : zh;
   const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
   const technical = /load.?fail|failed to (?:load|fetch)|could not (?:load|fetch)|unable to load|fetch failed|network.?error|network request|load failed|loading chunk|dynamically imported module|importing a module|connection (?:failed|error)|HTTP\s*5\d\d|載入失敗|讀取失敗|未能(?:載入|讀取|連線)|連線(?:失敗|錯誤)|網絡(?:錯誤|中斷)|網路(?:錯誤|中斷)|連接(?:失敗|錯誤)|server error|internal server|服務.*(?:逾時|連線)|timeout|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|PERMISSION_DENIED|Unexpected token|Unexpected end of|invalid JSON|伺服器回應/i;
+  // Set when a diagnostic probe could not reach BuiO while the device was online.
+  let unreachable = false;
+  const isSafari = /Safari\//.test(navigator.userAgent) && !/(?:Chrom(?:e|ium)|Edg|CriOS|FxiOS|OPR)\//.test(navigator.userAgent);
+  const unreachableAdvice = () => isSafari
+    ? say('暫時未能連接 BuiO。如其他網站正常，請完全關閉 Safari 後再開啟。', 'BuiO cannot be reached right now. If other websites work, fully close Safari and open it again.')
+    : say('暫時未能連接 BuiO。如其他網站正常，請關閉瀏覽器後再開啟。', 'BuiO cannot be reached right now. If other websites work, close the browser and open it again.');
+  window.addEventListener('buio:unreachable', event => { if (event.detail?.online) { unreachable = true; renderStatus(); refreshPanels(); } });
+  window.addEventListener('buio:reachable', () => { if (unreachable) { unreachable = false; renderStatus(); refreshPanels(); } });
   const loadingText = /^(?:載入中|讀取中|正在(?:載入|讀取|準備|連接|重新連線|同步|儲存|等候)|Loading(?:\b|…)|Waiting\b|Preparing\b|Connecting\b|Reconnecting\b|Saving\b)/i;
 
   function mountStatus() {
@@ -217,7 +254,8 @@
     status.querySelector('strong').textContent = !navigator.onLine
       ? say('正在等候網絡連線…', 'Waiting for a connection…')
       : active.find(job => job.label)?.label || (writable ? say('正在處理…', 'Working…') : say('正在載入…', 'Loading…'));
-    status.querySelector('small').textContent = age >= 10000 ? say('準備需時較長，請稍候。', 'This is taking a little longer. Please wait.') : '';
+    status.querySelector('small').textContent = unreachable && navigator.onLine ? unreachableAdvice()
+      : age >= 10000 ? say('準備需時較長，請稍候。', 'This is taking a little longer. Please wait.') : '';
     const retry = status.querySelector('button'); retry.hidden = writable || age < 30000;
     retry.textContent = say('重新載入', 'Reload');
     if (status.hidden && !showTimer) showTimer = setTimeout(() => { showTimer = null; if (jobs.size) { status.hidden = false; renderStatus(); } }, 450);
@@ -380,7 +418,9 @@
     const copy = document.createElement('span'); copy.className = 'buio-loading-copy';
     const title = document.createElement('strong'), detail = document.createElement('small'); copy.append(title, detail);
     title.textContent = say('正在準備內容…', 'Preparing your content…');
-    detail.textContent = say('連線較慢，請稍候或再試一次。', 'Please wait, or try again.');
+    const defaultDetail = say('連線較慢，請稍候或再試一次。', 'Please wait, or try again.');
+    detail.textContent = unreachable && navigator.onLine ? unreachableAdvice() : defaultDetail;
+    panel.buioAdvice = () => { if (!detail.dataset.fixed) detail.textContent = unreachable && navigator.onLine ? unreachableAdvice() : defaultDetail; };
     const button = document.createElement('button'); button.type = 'button'; button.textContent = say('再試一次', 'Try again');
     panel.append(spinner, copy, button);
     if (host) host.replaceChildren(panel); else destination.append(panel);
@@ -407,12 +447,13 @@
     if (code === 401 || code === 403) {
       automatic = false;
       title.textContent = say('請重新登入以繼續', 'Please sign in to continue');
-      detail.textContent = ''; button.textContent = say('返回登入', 'Sign in'); button.onclick = () => { location.href = '/'; };
+      detail.textContent = ''; detail.dataset.fixed = ''; button.textContent = say('返回登入', 'Sign in'); button.onclick = () => { location.href = '/'; };
     } else button.onclick = tryAgain;
     recoveries.set(destination, close); panels.set(panel, close); window.addEventListener('online', online);
     if (typeof retry === 'function') schedule();
     return close;
   }
+  function refreshPanels() { for (const panel of panels.keys()) panel.buioAdvice?.(); }
   function notify(message) {
     if (!technical.test(String(message || ''))) return false;
     // A write may already have committed. Keep the form and let the existing

@@ -19,6 +19,7 @@ const hubSubmissions = [];
 const incidents = [], attempts = new Map();
 let incompleteLogin, confirmOnRetry = false;
 let legacyPosts = 0;
+let healthHang = false;
 let hubSessionChecks = 0;
 const html = `<!doctype html><html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/shared/loading.css"><script src="/shared/loading.js"></script><script type="module" src="/slow-bootstrap.js"></script><style>body{margin:0;background:#f3f7fc;color:#254b61;font:16px system-ui}main{max-width:720px;margin:90px auto;padding:26px}h1{font-size:26px}.card{background:white;padding:32px;border-radius:22px;box-shadow:0 8px 30px #254b6112}input{padding:12px;border:1px solid #aac5d3;border-radius:10px;width:200px}</style></head><body><main><h1>BuiO 載入流程驗證</h1><div class="card" id="content"><p class="loading-card">正在準備內容…</p><label>保留中的輸入 <input id="draft" value="尚未儲存的內容"></label></div></main></body></html>`;
 const server = http.createServer(async (req, res) => {
@@ -30,6 +31,12 @@ const server = http.createServer(async (req, res) => {
     incidents.push(...JSON.parse(Buffer.concat(chunks).toString()).events);
     res.writeHead(204).end(); return;
   }
+  if (url.pathname === '/health/live') {
+    // A hanging probe stands in for a tab whose every request to the site is stuck.
+    if (healthHang) return;
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"status":"ok"}'); return;
+  }
+  if (url.pathname === '/api/hang') { attempts.set(req.headers['x-buio-request-id'], url.pathname + url.search); return; }
   if (req.headers['x-buio-request-id']) attempts.set(req.headers['x-buio-request-id'], url.pathname);
   if (url.pathname === '/') { res.setHeader('Content-Type', 'text/html'); res.end(html); return; }
   if (url.pathname === hubPath || url.pathname === lobbyPath) {
@@ -268,6 +275,44 @@ try {
   await offlineContext.close();
   pass('an offline write is never replayed and its anonymous trace is delivered after the original tab closes');
 
+  const until = async (check, label, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { const value = check(); if (value) return value; }
+    throw Error('Timed out waiting for ' + label);
+  };
+  const probeContext = await browser.newContext();
+  const probePage = await probeContext.newPage();
+  await probePage.goto(base);
+  await probePage.waitForFunction(() => window.BuiNetwork?.probeOrigin && window.BuiLoading);
+  await probePage.evaluate(() => window.BuiLoading.fetch('/api/hang?case=reachable', {}, { timeoutMs: 400, retries: 0 }).catch(() => {}));
+  const reachableId = [...attempts].find(([, value]) => value === '/api/hang?case=reachable')[0];
+  const reachable = await until(() => incidents.find(e => e.id === reachableId && e.outcome === 'timeout' && e.probe !== 'pending'), 'reachable probe');
+  assert.equal(reachable.probe, 'ok'); assert.ok(reachable.probeMs >= 0);
+  assert.equal(await probePage.locator('#buio-loading-status small').textContent().catch(() => ''), '');
+  pass('a stalled request records that the site itself still answered');
+
+  healthHang = true;
+  await probePage.waitForTimeout(5100); // past the 5 s reuse window of the previous probe
+  const job = await probePage.evaluateHandle(() => window.BuiLoading.begin());
+  await probePage.evaluate(() => { window.BuiLoading.recover(new Error('Failed to fetch'), () => fetch('/api/value').then(r => r.json()), undefined, { automatic: false }); });
+  await probePage.evaluate(() => window.BuiLoading.fetch('/api/hang?case=unreachable', {}, { timeoutMs: 400, retries: 0 }).catch(() => {}));
+  const unreachableId = [...attempts].find(([, value]) => value === '/api/hang?case=unreachable')[0];
+  const advice = useWebkit ? '完全關閉 Safari' : '關閉瀏覽器';
+  await probePage.locator('#buio-loading-status small').filter({ hasText: '暫時未能連接 BuiO' }).waitFor({ timeout: 10000 });
+  assert.ok((await probePage.locator('#buio-loading-status small').textContent()).includes(advice));
+  assert.ok((await probePage.locator('.buio-loading-panel small').textContent()).includes('暫時未能連接 BuiO'));
+  await probePage.screenshot({ path: path.join(output, 'site-unreachable-advice.png') });
+  const unreachable = await until(() => incidents.find(e => e.id === unreachableId && e.probe !== 'pending'), 'unreachable probe');
+  assert.equal(unreachable.probe, 'timeout');
+  healthHang = false;
+  await probePage.waitForTimeout(5100);
+  assert.equal((await probePage.evaluate(() => window.BuiNetwork.probeOrigin())).probe, 'ok');
+  await probePage.locator('#buio-loading-status small').filter({ hasText: '暫時未能連接 BuiO' }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  assert.equal((await probePage.locator('#buio-loading-status small').textContent()).includes('暫時未能連接 BuiO'), false);
+  assert.equal((await probePage.locator('.buio-loading-panel small').textContent()).includes('暫時未能連接 BuiO'), false);
+  await probePage.evaluate(done => done(), job);
+  await probeContext.close();
+  pass('when the site itself does not answer, the page says so and how to recover, then clears once it answers');
+
   await page.evaluate(() => window.BuiLoading.recover(Object.assign(new Error('raw private server details'), { status: 404 }), () => fetch('/api/value').then(r => r.json())));
   const panel = page.locator('.buio-loading-panel'); await panel.waitFor({ state: 'visible' });
   assert.equal((await panel.textContent()).includes('raw private'), false);
@@ -444,6 +489,31 @@ try {
   assert.equal(new URL(withoutStyle.url()).searchParams.has('_reload'), false);
   await withoutStyle.close();
   pass('the student Game Hub becomes usable on first open with its stylesheet unavailable');
+
+  healthHang = true;
+  const bootContext = await browser.newContext(devices['iPad (gen 7) landscape']);
+  const bootPage = await bootContext.newPage();
+  await bootPage.clock.install();
+  const held = ['/games/css/game-hub.css', '/shared/i18n/game-hub.js'];
+  await bootPage.route(url => held.includes(url.pathname), () => {});
+  await bootPage.goto(base + lobbyPath + '?role=student', { waitUntil: 'commit' });
+  await bootPage.locator('#buio-boot-message').filter({ hasText: '正在載入 BuiO' }).waitFor();
+  await bootPage.clock.runFor(7100);
+  await bootPage.locator('#buio-boot-message').filter({ hasText: '這個頁面暫時未能載入' }).waitFor();
+  await bootPage.clock.runFor(4100);
+  await bootPage.locator('#buio-boot-message').filter({ hasText: '暫時未能連接 BuiO' }).waitFor();
+  assert.equal(await bootPage.locator('#gameHubBootRetry').isVisible(), true);
+  await bootPage.locator('#buio-boot').screenshot({ path: path.join(output, 'boot-site-unreachable.png') });
+  const stored = await bootPage.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('buio:network:v1:')).map(key => JSON.parse(localStorage.getItem(key))));
+  const bootIncident = stored.find(e => e.page === 'games' && e.phase === 'page');
+  assert.equal(bootIncident.probe, 'timeout');
+  await bootPage.close();
+  healthHang = false;
+  const afterwards = await bootContext.newPage();
+  await afterwards.goto(base);
+  await until(() => incidents.find(e => e.id === bootIncident.id && e.probe === 'timeout'), 'boot incident delivery');
+  await bootContext.close();
+  pass('a page that never starts records that the site did not answer and the next page reports it');
 
   console.log(JSON.stringify({ passed, artifacts: output }));
 } finally {

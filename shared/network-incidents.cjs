@@ -27,7 +27,9 @@ function clean(event) {
     dnsMs: ms(event.dnsMs), connectMs: ms(event.connectMs), firstByteMs: ms(event.firstByteMs),
     responseEndMs: ms(event.responseEndMs), interactiveMs: ms(event.interactiveMs), loadEndMs: ms(event.loadEndMs),
     method: methods.has(event.method) ? event.method : undefined, headersMs: ms(event.headersMs),
-    status: Number.isInteger(event.status) && event.status >= 100 && event.status <= 599 ? event.status : undefined };
+    status: Number.isInteger(event.status) && event.status >= 100 && event.status <= 599 ? event.status : undefined,
+    // Whether /health/live answered from the same tab when this incident happened.
+    probe: ['ok', 'timeout', 'error', 'pending'].includes(event.probe) ? event.probe : undefined, probeMs: ms(event.probeMs) };
 }
 
 function createNetworkIncidents() {
