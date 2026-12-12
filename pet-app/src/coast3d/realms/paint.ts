@@ -1,0 +1,53 @@
+import * as T from 'three';
+
+type Uniforms=Record<string,{value:unknown}>;
+/**
+ * The worlds keep their paint in vertex colours: square-root coded colour, and glow in alpha.
+ * `vertex` may move `transformed`; `surface` may change `outgoingLight` and reads `vWorld` and `vGlow`.
+ */
+export function painted<M extends T.Material>(material:M, uniforms:Uniforms={}, code:{head?:string; vertexHead?:string; vertex?:string; albedo?:string; surface?:string; glow?:string}={}, key='') {
+  (material as M&{vertexColors:boolean}).vertexColors=true;
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,uniforms);
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>',`#include <common>\nvarying vec3 vWorld; varying float vGlow;\n${code.vertexHead??''}`)
+      .replace('#include <color_vertex>',`vColor=vec4(color.rgb*color.rgb,1.); vGlow=color.a;
+        #ifdef USE_INSTANCING_COLOR
+          vColor.rgb*=instanceColor.rgb;
+        #endif`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>\n${code.vertex??''}`)
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        vec4 worldAt=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          worldAt=instanceMatrix*worldAt;
+        #endif
+        vWorld=(modelMatrix*worldAt).xyz;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>\nvarying vec3 vWorld; varying float vGlow;\n${code.head??''}`)
+      .replace('#include <color_fragment>',`diffuseColor.rgb*=vColor.rgb;\n${code.albedo??''}`)
+      .replace('#include <emissivemap_fragment>',`totalEmissiveRadiance+=vColor.rgb*vGlow*(${code.glow??'1.'});`)
+      .replace('#include <opaque_fragment>',`${code.surface??''}\n#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey=()=>'realm-'+key;
+  return material;
+}
+
+/** Pets keep their own colours under water, as if each carried a little lamp. A value, not a light: see Finishes. */
+export const DIVER_LAMP={value:0};
+export function carryLamp(root:T.Object3D) {
+  root.traverse(node=>{
+    if(!(node instanceof T.Mesh))return;
+    for(const material of Array.isArray(node.material)?node.material:[node.material]){
+      if(!(material instanceof T.MeshStandardMaterial)||material.userData.diverLamp)continue;
+      material.userData.diverLamp=true;
+      const base=material.onBeforeCompile,key=material.customProgramCacheKey();
+      material.onBeforeCompile=(shader,renderer)=>{
+        base.call(material,shader,renderer);
+        shader.uniforms.diverLamp=DIVER_LAMP;
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float diverLamp;')
+          .replace('#include <opaque_fragment>','outgoingLight+=diffuseColor.rgb*vec3(1.,.89,.74)*diverLamp*(.35+.65*max(0.,dot(normalize(normal),normalize(vViewPosition))));\n#include <opaque_fragment>');
+      };
+      material.customProgramCacheKey=()=>key+'|diver';
+    }
+  });
+}

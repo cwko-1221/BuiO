@@ -38,16 +38,21 @@ function surfaceTexture(key:Surface) {
   t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
   return t;
 }
+/** Shared with the water and the seabed: whether the deep is there, and how clear the surface is round a diver. */
+export const SEA_VIEW={ready:{value:0},clear:{value:0},diver:{value:new T.Vector3()}};
 export function groundMaterials(art:ArtMaterials={}) {
   const phone=detectDeviceTier()!=='desktop';
   const textures=Object.fromEntries(palette.map(k=>[k,art[k]??surfaceTexture(k)])) as Record<Surface,T.Texture>;
   const terrainMaterial=new T.MeshStandardMaterial({ roughness:.93, map:textures.grass });
   terrainMaterial.onBeforeCompile = shader => {
     for (const k of ['grass','soil','sand','stone','rock'] as const) shader.uniforms[k+'Detail']={value:textures[k]};
+    shader.uniforms.seabedReady=SEA_VIEW.ready;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvBlend=blend; metres=position.xz; tideHeight=altitude;');
-    const frag=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vBlend; varying vec2 metres; varying float tideHeight; uniform sampler2D grassDetail, soilDetail, sandDetail, stoneDetail, rockDetail;')
+    const frag=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vBlend; varying vec2 metres; varying float tideHeight; uniform float seabedReady; uniform sampler2D grassDetail, soilDetail, sandDetail, stoneDetail, rockDetail;')
       .replace('#include <map_fragment>',`
+        // Below the shelf the sea has a floor of its own.
+        if(seabedReady>.5&&tideHeight<-1.9)discard;
         vec3 groundColor=texture2D(grassDetail,metres*${art.grass?'.25':'.73'}).rgb;
         float meadows=.5+.5*sin(metres.x*.176+sin(metres.y*.18+metres.x*.21))*cos(metres.y*.192);
         float grassVariation=.5+.5*cos(metres.y*.66-metres.x*.51+sin(metres.x*.108));
@@ -273,10 +278,11 @@ export function createScarps(grain:T.Texture) {
 export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly [x:number,z:number,r:number])[], cachedEdges?:Float32Array) {
   const phone=detectDeviceTier()!=='desktop';
   const material=new T.ShaderMaterial({
-    uniforms:{ clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
+    transparent:true,
+    uniforms:{ clear:SEA_VIEW.clear, diver:SEA_VIEW.diver, clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
     vertexShader:`varying vec3 world; void main(){ world=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0); }`,
     fragmentShader:`
-      uniform float clock;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
+      uniform float clock,clear;uniform vec3 diver;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
       void main(){
         vec2 p=world.xz;
         vec2 uv=(p+vec2(.5))/vec2(${WIDTH+1}.0,${DEPTH+1}.0);
@@ -298,7 +304,9 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
         crest=max(crest,coast.g*(.37+.29*sin(clock*2.1+warp*2.3)));
         c+=vec3(.029,.138,.176)*ripple+${phone?'':'vec3(.041,.057,.052)*pow(max(0.,fine),9.)+'}vec3(.58,.70,.62)*crest;
         ${detail?'vec3 pattern=texture2D(caustics,p*.104+vec2(clock*.009,clock*.006)+warp*.037).rgb; c+=vec3(.18,.36,.33)*(dot(pattern,vec3(.14,.66,.20))-.40)*(.30+.70*(1.-shallows));':''}
-        gl_FragColor=vec4(c,1.); 
+        // Looking down on someone who has gone under, the water clears round them.
+        float lens=clear*(1.-smoothstep(5.,24.,distance(p,diver.xz)))*smoothstep(.12,.5,normalize(cameraPosition-world).y+.12);
+        gl_FragColor=vec4(c,1.-.74*lens);
         #include <colorspace_fragment>
       }`,
   });

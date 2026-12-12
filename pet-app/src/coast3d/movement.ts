@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d';
 import type { BufferGeometry, Vector3 } from 'three';
-import { ground, GATE, SPAWN, WIDTH, DEPTH, type Point } from './island';
+import { fastTerrainY, ground as townGround, GATE, SPAWN, WIDTH, DEPTH, type Point } from './island';
 import type { IslandCollider } from './world';
 
 const CENTER=.51;
@@ -14,14 +14,28 @@ const FLAP_IMPULSE=4.4;
 const FLAP_MAX_RISE=5.4;
 const FLY_HOLD_CLIMB=3.85;
 const FLY_HOLD_ACCEL=14.5;
-const FLY_MAX_ABOVE_GROUND=16;
 const FLY_MAX_WORLD_Y=28;
 const FLY_SEA_BREEZE_Y=0.95;
 const SNAP_TO_GROUND=.24;
+const SWIM_STROKE=3.1;
+const SWIM_SINK=-1.5;
+// The hot-air balloon flies the same way whoever is in the basket.
+const BALLOON={speed:4.4,fast:6.2,climb:5.2,sink:-2.6};
+const FLOAT_Y=-.34;
 export const WALK_SPEED=1.9;
 export const RUN_SPEED=3.55;
 type FootPosition={x:number;y:number;z:number};
-export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number;canFly?:boolean}={}) {
+export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number;canFly?:boolean;
+  /** Places other than the town bring their own floor, extent and air (or water). */
+  ground?:(x:number,z:number)=>number;gate?:number;water?:boolean;ceiling?:number;
+  /** Where one may fly, as minX, maxX, minZ, maxZ; islands to be steered round from below, as x, z, radius. */
+  air?:readonly [number,number,number,number];isles?:readonly (readonly [number,number,number])[]}={}) {
+  const ground=options.ground??townGround,gate=options.gate??GATE,[width,depth]=[WIDTH,DEPTH],water=!!options.water;
+  const air=options.air??[6,width-6,6,depth-6] as const;
+  // A pier counts as ground to walk on, but there is water beneath and round it.
+  const bed=options.ground??fastTerrainY;
+  const isles=options.isles;
+  let topY=options.ceiling??FLY_MAX_WORLD_Y;
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   const supports=new Set<number>();
   const noCamera=new Set<number>();
@@ -62,7 +76,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const start=options.start??SPAWN, radius=Math.max(.29,Math.min(.44,options.radius??.29));
   const walkSpeed=options.walkSpeed??WALK_SPEED;
   const runSpeed=options.runSpeed??RUN_SPEED;
-  const canFly=!!options.canFly;
+  const hasWings=!!options.canFly;
+  let canFly=hasWings,balloon=false,floating=false,hopping=false;
   const startY=ground(...start), body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
     .setTranslation(start[0],startY+CENTER+.05,start[1]));
   const avatar=world.createCollider(RAPIER.ColliderDesc.capsule(CENTER-radius,radius),body);
@@ -84,8 +99,19 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   let cachedSupport:{y:number;normal:{x:number;y:number;z:number}}={y:startY,normal:{x:0,y:1,z:0}};
   const isFloor=(collider:RAPIER.Collider)=>supports.has(collider.handle);
   const canStep=(px:number,pz:number)=>{
-    if(flying) return px>=6&&pz>=6&&px<=WIDTH-6&&pz<=DEPTH-6;
-    return px>=.5&&pz>=.5&&px<=WIDTH-.5&&pz<=DEPTH-.5&&ground(px,pz)>=GATE;
+    const free=px>=air[0]&&px<=air[1]&&pz>=air[2]&&pz<=air[3];
+    if(water)return free&&ground(px,pz)<.1;
+    if(floating)return free;
+    // In the air nothing holds a pet back: off the shore lies water, off an island open sky.
+    if(flying||!grounded)return free;
+    return free&&ground(px,pz)>=gate;
+  };
+  let headway=1;
+  let lift:{top:number;left:number}|undefined;
+  const floorBelow=(x:number,y:number,z:number,drop:number)=>{
+    supportRay.origin.x=x;supportRay.origin.y=y;supportRay.origin.z=z;
+    const hit=world.castRayAndGetNormal(supportRay,drop,false,undefined,undefined,avatar,body,isFloor);
+    return hit&&hit.normal.y>=.8?y-hit.timeOfImpact:undefined;
   };
   const setSnap=(on:boolean)=>{
     if(on===snapEnabled)return;
@@ -94,10 +120,11 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     else controller.disableSnapToGround();
   };
   const launch=()=>{
-    fall=JUMP_VELOCITY;
+    // In water a hop turns straight into a swimming stroke.
+    fall=water?SWIM_STROKE:balloon?1.6:JUMP_VELOCITY;
     grounded=false;
-    flying=false;
-    flapTimer=0;
+    flying=water||balloon;
+    flapTimer=water?.3:0;
     airTime=0;
     coyote=0;
     jumpQueue=0;
@@ -105,7 +132,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   };
   const flap=()=>{
     const footY=body.translation().y-CENTER;
-    const ceiling=Math.min(FLY_MAX_WORLD_Y,Math.max(ground(body.translation().x,body.translation().z),0)+FLY_MAX_ABOVE_GROUND);
+    const ceiling=topY;
     flying=true;
     grounded=false;
     flapTimer=.26;
@@ -126,8 +153,23 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       return {x:previous.x+(current.x-previous.x)*blend,y:previous.y+(current.y-previous.y)*blend,
         z:previous.z+(current.z-previous.z)*blend};
     },
-    motion(){return {speed,heading,running,grounded,verticalSpeed:fall,flying,flapping:flapTimer>0};},
+    motion(){return {speed,heading,running,grounded,verticalSpeed:fall,flying,flapping:flapTimer>0,floating,balloon};},
+    /** Feet have gone under the surface of the town's sea. */
+    submerged(){const p=body.translation();return !water&&!floating&&!hopping&&!balloon&&p.y-CENTER<-.12&&bed(p.x,p.z)<GATE;},
+    /** Deep enough here to go under. */
+    deep(){const p=body.translation();return bed(p.x,p.z)<-1;},
+    setBalloon(on:boolean){balloon=on;canFly=on||hasWings;if(!on&&!hasWings)flying=false;stride=0;},
+    setCeiling(y:number){topY=y;},
+    float(){floating=true;flying=false;grounded=false;fall=0;setSnap(false);},
+    /** Carry on from another place without breaking the movement. */
+    place(x:number,y:number,z:number,state:{fall?:number;flying?:boolean;floating?:boolean}={}) {
+      const at={x,y:y+CENTER,z};
+      body.setTranslation(at,true);body.setNextKinematicTranslation(at);
+      fall=state.fall??0;flying=!!state.flying;floating=!!state.floating;hopping=false;grounded=false;airTime=1;coyote=0;jumpQueue=0;lift=undefined;headway=1;
+      backlog=0;previous={x,y,z};cachedSupportX=Infinity;setSnap(false);world.step();
+    },
     jump(){
+      if(floating)return false;
       if(grounded||coyote>0){launch();return true;}
       if(canFly){flap();return true;}
       jumpQueue=.14;
@@ -185,11 +227,16 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         const footY=p.y-CENTER;
         previous={x:p.x,y:footY,z:p.z};
         const flyBoost=flying?(sprinting?1.26:1.38):1;
-        const topSpeed=(sprinting?runSpeed:walkSpeed)*flyBoost;
+        const topSpeed=balloon?(grounded?0:sprinting?BALLOON.fast:BALLOON.speed):floating||water&&!grounded?Math.max(sprinting?4.2:2.7,(sprinting?runSpeed:walkSpeed)*flyBoost):hopping?Math.max(2.9,runSpeed):(sprinting?runSpeed:walkSpeed)*flyBoost;
         const target=Math.min(1,magnitude)*topSpeed;
         stride=target===0?0:stride+Math.max(-36*STEP,Math.min(30*STEP,target-stride));
         const scale=magnitude?stride*STEP/magnitude:0;
         let x=direction[0]*scale,z=direction[1]*scale;
+        // Coming up beneath an island, the wind carries the pet out from under its rock.
+        if(isles&&!grounded)for(const [ix,iz,r] of isles){
+          const dx=p.x-ix,dz=p.z-iz,d=Math.hypot(dx,dz)||1,floor=ground(ix,iz),under=(floor-footY)/(r*1.02+4.5);
+          if(under>.03&&under<1&&d<r*(1.04-under**1.55)+(balloon?3.6:1.2)){x+=dx/d*6.5*STEP;z+=dz/d*6.5*STEP;}
+        }
         if((x||z)&&!canStep(p.x+x,p.z+z)) {
           // Slide smoothly along the wet-sand contour instead of hard-halting.
           if(x&&canStep(p.x+x,p.z))z=0;
@@ -201,19 +248,33 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           flapTimer=Math.max(flapTimer,.12);
         }
         const terrainY=ground(p.x,p.z);
-        const overWater=terrainY<GATE;
-        if(flying){
-          const ceiling=Math.min(FLY_MAX_WORLD_Y,Math.max(terrainY,0)+FLY_MAX_ABOVE_GROUND);
+        const overWater=terrainY<gate;
+        if(floating){
+          const reach=Math.hypot(x,z);
+          // In the shallows the bed rises to meet the paws: wade up it.
+          const shelf=reach?Math.max(bed(p.x,p.z),bed(p.x+x/reach*.5,p.z+z/reach*.5)):bed(p.x,p.z);
+          fall=Math.max(-2,Math.min(2,(Math.max(FLOAT_Y,Math.min(shelf,.3)+.06)-footY)*6));
+          if(bed(p.x,p.z)>=GATE-.02){floating=false;fall=0;}
+          else if(reach){
+            // Out of the water where the bank is low enough; a steep one takes a hop.
+            const bank=ground(p.x+x/reach*.9,p.z+z/reach*.9);
+            if(bank>GATE&&bank<2.4){floating=false;hopping=true;grounded=false;fall=Math.sqrt(2*GRAVITY*(bank-footY+.45));airTime=.1;}
+          }
+        } else if(flying){
+          const ceiling=topY;
           if(flyHold){
             const headroom=Math.max(0,ceiling-footY);
             const targetClimb=headroom<.25?0:FLY_HOLD_CLIMB*Math.min(1,headroom/3.2);
-            fall+=Math.max(-10*STEP,Math.min(FLY_HOLD_ACCEL*STEP,targetClimb-fall));
+            fall+=Math.max(-10*STEP,Math.min(FLY_HOLD_ACCEL*STEP,targetClimb*(balloon?BALLOON.climb/FLY_HOLD_CLIMB:1)-fall));
+          } else if(water) {
+            // A dive loses its way gently in the water.
+            fall+=(SWIM_SINK-fall)*(fall<SWIM_SINK?.022:.05);
           } else {
-            const glideTerminal=magnitude>.1?GLIDE_MAX_FALL:GLIDE_IDLE_FALL;
+            const glideTerminal=balloon?BALLOON.sink:magnitude>.1?GLIDE_MAX_FALL:GLIDE_IDLE_FALL;
             fall=Math.max(glideTerminal,fall-GLIDE_GRAVITY*STEP);
           }
-          // Gentle ocean-breeze updraft over water so gliding pets skim above the waves instead of sinking.
-          if(overWater && footY<FLY_SEA_BREEZE_Y){
+          // A balloon cannot dive: the sea breeze holds it above the waves.
+          if(balloon && overWater && footY<FLY_SEA_BREEZE_Y){
             fall=Math.max(fall,1.7+(FLY_SEA_BREEZE_Y-footY)*3.2);
             flapTimer=Math.max(flapTimer,.12);
           }
@@ -221,15 +282,47 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         } else {
           fall=Math.max(-14,fall-GRAVITY*STEP);
         }
-        const rising=fall>0;
+        // A hop that fell short of the bank goes back to swimming, not under.
+        if(hopping&&fall<0&&footY<FLOAT_Y+.1&&bed(p.x,p.z)<GATE){hopping=false;floating=true;}
+        const rising=fall>0&&!floating;
         setSnap(grounded&&!rising&&!flying);
-        const dy=rising?fall*STEP:fall*STEP-(flying?.004:.024);
+        const dy=rising||floating?fall*STEP:fall*STEP-(flying?.004:.024);
         controller.computeColliderMovement(avatar,{x,y:dy,z});
-        const m=controller.computedMovement();
+        let m=controller.computedMovement();
+        if(lift){
+          setSnap(false);
+          controller.computeColliderMovement(avatar,{x,y:Math.max(-.04,Math.min(.04,lift.top-footY)),z});
+          m=controller.computedMovement();
+          const under=floorBelow(p.x+m.x,footY+.3,p.z+m.z,.5);
+          if(!(x||z)||rising||--lift.left<0||under!==undefined&&under>lift.top-.08){lift=undefined;setSnap(true);}
+        } else
+        // Pressing down holds a short-legged pet back on a slope. When it hardly moves, try a light touch
+        // and keep whichever step goes further: the snap still holds its paws to the floor.
+        // (A broad pet wedged against a lip no longer counts as grounded, though the floor is right there.)
+        if(!rising&&!flying&&!floating&&(x||z)&&Math.hypot(m.x,m.z)<.75*Math.hypot(x,z)&&(grounded||floorBelow(p.x,footY+.2,p.z,.3)!==undefined)){
+          controller.computeColliderMovement(avatar,{x,y:-.003,z});
+          const light=controller.computedMovement();
+          if(Math.hypot(light.x,light.z)>Math.hypot(m.x,m.z))m=light;
+          else controller.computeColliderMovement(avatar,{x,y:dy,z});
+          // Autostep needs more pace than a short-legged pet has. Caught on a lip in the floor, it
+          // is lifted level with the top and carried on until that floor is beneath it. Against a lip it
+          // rocks to and fro, so judge the headway over several steps, not one.
+          const wanted=Math.hypot(x,z);
+          headway+=((m.x*x+m.z*z)/(wanted*wanted)-headway)*.12;
+          if(headway<.2){
+            let floorOnly=true;
+            for(let i=0;floorOnly&&i<controller.numComputedCollisions();i++){
+              const hit=controller.computedCollision(i)?.collider;
+              if(hit&&!isFloor(hit))floorOnly=false;
+            }
+            const reach=radius+.12,top=floorOnly?floorBelow(p.x+x/wanted*reach,footY+.5,p.z+z/wanted*reach,.6):undefined;
+            if(top!==undefined&&top-footY>.02&&top-footY<.28){lift={top:top+.03,left:90};headway=1;}
+          }
+        } else headway=1;
         if(rising && m.y<fall*STEP*.25)fall=0;
-        const onFloor=fall<=0 && !overWater && controller.computedGrounded();
+        const onFloor=fall<=0 && !floating && !overWater && (!!lift || controller.computedGrounded());
         if(onFloor){
-          fall=0;grounded=true;flying=false;flapTimer=0;airTime=0;coyote=.11;
+          fall=0;grounded=true;flying=false;hopping=false;flapTimer=0;airTime=0;coyote=.11;
           setSnap(true);
           if(jumpQueue>0)launch();
         } else {
@@ -275,6 +368,11 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     moveDynamic(id:string,x:number,y:number,z:number) {
       const entry=dynamicBodies.get(id);
       if(entry)entry.body.setNextKinematicTranslation({x,y:y+entry.halfH,z});
+    },
+    teleport(x:number,z:number) {
+      const y=ground(x,z);
+      body.setTranslation({x,y:y+CENTER+.05,z},true);body.setNextKinematicTranslation({x,y:y+CENTER+.05,z});
+      fall=0;flying=false;floating=false;backlog=0;stride=0;previous={x,y:y+.05,z};cachedSupportX=Infinity;world.step();
     },
     release(){world.removeCharacterController(controller);world.free();},
   };

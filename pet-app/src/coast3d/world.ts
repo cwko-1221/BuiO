@@ -25,6 +25,8 @@ export const OFFICIAL_ASSET_IDS: ReadonlySet<AssetId> = new Set(
 );
 // Generated deck modules and surface-derived collision must be present when building terrain.
 const structuralAssets = new Set<AssetId>(['gazebo', 'plaza-steps', 'waterfall']);
+// On the skyline from the very first step.
+const landmarksInSight = new Set<AssetId>(['observatory']);
 const spawnPreloadRadius = 42;
 const byAsset = new Map<AssetId, Placement[]>();
 for (const placement of objects) {
@@ -33,7 +35,7 @@ for (const placement of objects) {
   byAsset.set(placement.id, group);
 }
 export const DEFERRED_ISLAND_ASSETS = new Set([...byAsset].filter(([id, placements]) =>
-  OFFICIAL_ASSET_IDS.has(id) && !structuralAssets.has(id)
+  OFFICIAL_ASSET_IDS.has(id) && !structuralAssets.has(id) && !landmarksInSight.has(id)
     && placements.every(({x,z}) => Math.hypot(x-SPAWN[0], z-SPAWN[1]) > spawnPreloadRadius),
 ).map(([id]) => id));
 export function islandAssetDistance(id: AssetId, x: number, z: number) {
@@ -458,13 +460,20 @@ function normalizeForMerge(geometry:T.BufferGeometry) {
   if(!g.getAttribute('normal'))g.computeVertexNormals();
   return g;
 }
+/** Leaves between the camera and the pet. Cut-out leaves are dropped below a set opacity, so that limit has to come down with it. */
+function seeThrough(material:T.Material, opacity:number) {
+  const thin=material.clone();
+  thin.transparent=true;thin.opacity=opacity;thin.depthWrite=false;thin.forceSinglePass=true;
+  thin.alphaTest=material.alphaTest*opacity;
+  return thin;
+}
 function officialInstanceSources(model:T.Object3D, id?:AssetId): OfficialPart[] {
   const parts:OfficialPart[]=[];
   const fadeCache=new Map<T.Material,T.Material>();
   const isTree=id!==undefined && treeFoliageAssets.has(id);
   const toFade=(m:T.Material)=>{
     let cached=fadeCache.get(m);
-    if(!cached){cached=m.clone();cached.transparent=true;cached.opacity=.24;cached.depthWrite=false;fadeCache.set(m,cached);}
+    if(!cached){cached=seeThrough(m,.24);fadeCache.set(m,cached);}
     return cached;
   };
   model.updateMatrixWorld(true);
@@ -1091,7 +1100,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const sharedCanopyFade=new Map<T.Material,T.Material>();
   const getCanopyFade=(m:T.Material)=>{
     let cached=sharedCanopyFade.get(m);
-    if(!cached){cached=m.clone();cached.transparent=true;cached.opacity=.22;cached.depthWrite=false;sharedCanopyFade.set(m,cached);}
+    if(!cached){cached=seeThrough(m,.22);sharedCanopyFade.set(m,cached);}
     return cached;
   };
   type Tile = { group:T.Group; x:number; z:number; box:T.Box3 };
@@ -1785,18 +1794,23 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
   }
   freezeStatic();
-  function showChunks(x:number,z:number,overview:boolean,force=false) {
+  let reach=1;
+  /** From high above, small things shrink away sooner: they are specks by then. */
+  function showChunks(x:number,z:number,overview:boolean,force=false,height=0) {
     fadeFocus.value.set(x,0,z);
-    fadeReach.value=overview?1e4:1;
+    const near=Math.max(.22,Math.min(1,1-(height-14)/46));
+    if(Math.abs(near-reach)>.04||near===1&&reach!==1){reach=near;force=true;}
+    fadeReach.value=overview?1e4:reach;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
     lastChunkX=x; lastChunkZ=z; lastChunkOverview=overview;
     let changed=false;
-    const cull=(tiles:Map<string,Tile>,reach:number)=>{
+    const cull=(tiles:Map<string,Tile>,limit:number)=>{
+      const reach_=limit*reach;
       for(const tile of tiles.values()){
         const {min,max}=tile.box;
         const dx=Math.max(min.x-x,0,x-max.x), dz=Math.max(min.z-z,0,z-max.z);
         // Culled only past the fade end, where every prop in the tile has already shrunk away.
-        const visible=overview||dx*dx+dz*dz<reach*reach;
+        const visible=overview||dx*dx+dz*dz<reach_*reach_;
         if(tile.group.visible!==visible){tile.group.visible=visible;changed=true;}
       }
     };
@@ -1820,6 +1834,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
     return y;
   }
+  /** The see-through leaves, which are otherwise first met with a tree in front of the camera. */
+  function ghosts() {
+    const all=new T.Group(), met=new Set<T.Material>();
+    const add=(geometry:T.BufferGeometry,material:T.Material|T.Material[])=>{
+      const list=Array.isArray(material)?material:[material];
+      if(list.every(m=>met.has(m)))return;
+      for(const m of list)met.add(m);
+      all.add(new T.Mesh(geometry,material));
+    };
+    for(const tree of vegetation)add(tree.chunk.geometry,tree.fadeMaterial);
+    for(const tree of officialCanopies)for(const leaf of tree.meshes)add(leaf.mesh.geometry,leaf.fade);
+    return all;
+  }
   function canDressAsset(id: AssetId, actors: readonly { x: number; z: number; radius: number }[]) {
     const anchors = batch.get(id);
     const prior = provisional.get(id);
@@ -1842,16 +1869,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   function dressAsset(id: AssetId, appearance: Appearance, physics: {
     addObstacle(box: IslandCollider): void; removeObstacle(box: IslandCollider): void;
-  }) {
+  }, ready: (roots: T.Object3D[]) => Promise<void>, shown: () => void) {
     const prior = provisional.get(id);
     const anchors = batch.get(id);
     if (!prior || !anchors) {
       disposeGroup(appearance.model);
       return;
     }
-    const boxStart = boxes.length;
-    placeAsset(id, anchors, appearance);
-    flushFoundations();
+    const boxStart = boxes.length, visuals: T.Object3D[] = [];
+    placeAsset(id, anchors, appearance, visuals);
+    flushFoundations(visuals);
     for (const box of boxes.slice(boxStart)) physics.addObstacle(box);
     for (const box of prior.colliders) {
       physics.removeObstacle(box);
@@ -1862,21 +1889,27 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       faded.delete(tree);
       vegetation.splice(vegetation.indexOf(tree), 1);
     }
-    // Procedural meshes only borrow the island's shared materials.
-    const geometry = new Set<T.BufferGeometry>();
-    for (const root of prior.visuals) {
-      root.removeFromParent();
-      root.traverse(object => {
-        if (object instanceof T.InstancedMesh) object.dispose();
-        if (object instanceof T.Mesh) geometry.add(object.geometry);
-      });
-    }
-    geometry.forEach(mesh => mesh.dispose());
     npcs.refreshStaticObstacles();
     provisional.delete(id);
     freezeStatic();
+    // The stand-in stays in view until the graphics card has everything it needs to draw the real thing.
+    for (const root of visuals) root.visible = false;
+    void ready(visuals).catch(() => {}).then(() => {
+      for (const root of visuals) root.visible = true;
+      // Procedural meshes only borrow the island's shared materials.
+      const geometry = new Set<T.BufferGeometry>();
+      for (const root of prior.visuals) {
+        root.removeFromParent();
+        root.traverse(object => {
+          if (object instanceof T.InstancedMesh) object.dispose();
+          if (object instanceof T.Mesh) geometry.add(object.geometry);
+        });
+      }
+      geometry.forEach(mesh => mesh.dispose());
+      shown();
+    });
   }
-  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,aim,canDressAsset,dressAsset,
+  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
       for(const model of models) {
         const box=registerTrial(model);

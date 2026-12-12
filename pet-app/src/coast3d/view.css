@@ -1038,3 +1038,69 @@
   .coast3d-quest-foot { margin: 0 -15px; padding: 8px 15px 15px; }
   .coast3d-choice { min-height: 46px; font-size: 17px; }
 }
+
+/* ---- The sky above the town and the sea below it ---- */
+.moonbay-3d .coast3d-trip { border-color: #fff8e4; color: #fffdf6; font-weight: 900; text-shadow: 0 1px 2px #1c2a4a80; }
+.moonbay-3d .coast3d-trip[data-coast-home] { background: linear-gradient(120deg, #3a9d7c, #d9a441); }
+.coast3d-ride-label {
+  position: absolute;
+  z-index: 2;
+  translate: -50% -50%;
+  pointer-events: none;
+  padding: 6px 13px;
+  border: 2px solid #fffdf4;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%);
+  box-shadow: 0 4px 12px #0b242980;
+  color: #4a2603;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.coast3d-ride-label[hidden] { display: none; }
+.moonbay-3d .coast3d-btn-interact[data-ride="true"] { background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%); color: #4a2603; }
+.moonbay-3d[data-realm] :is(.coast3d-quest-hud, .coast3d-map-quests) { display: none; }
+/* A phone on its side leaves the town a thin strip: let a quest card use the whole screen. */
+@media (max-height: 480px) {
+  .coast3d-quest-backdrop { position: fixed; z-index: 60; padding-block: 8px; }
+  body:has(.moonbay-3d[data-quest-modal]) :is(.pet-topbar, .pet-nav) { visibility: hidden; }
+}
+@media (max-width: 560px) {
+  .coast3d-quest-hud { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 62px); max-width: calc(100% - 24px); }
+  .coast3d-quest-card { padding: 15px 15px 0; border-radius: 20px; }
+  .coast3d-quest-foot { margin: 0 -15px; padding: 8px 15px 15px; }
+  .coast3d-choice { min-height: 46px; font-size: 17px; }
+}
+
+/* ---- The sky above the town and the sea below it ---- */
+.moonbay-3d .coast3d-trip { border-color: #fff8e4; color: #fffdf6; font-weight: 900; text-shadow: 0 1px 2px #1c2a4a80; }
+.moonbay-3d .coast3d-trip[data-coast-realm="sky"] { background: linear-gradient(120deg, #f2876a, #f3a95c 55%, #6f9fe6); }
+.moonbay-3d .coast3d-trip[data-coast-realm="sea"] { background: linear-gradient(120deg, #23a6b8, #2a6fc4 60%, #7a5fd0); }
+.moonbay-3d .coast3d-trip[data-coast-realm="town"] { background: linear-gradient(120deg, #3a9d7c, #d9a441); }
+.coast3d-ride-label {
+  position: absolute;
+  z-index: 2;
+  translate: -50% -50%;
+  pointer-events: none;
+  padding: 6px 13px;
+  border: 2px solid #fffdf4;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%);
+  box-shadow: 0 4px 12px #0b242980;
+  color: #4a2603;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.coast3d-ride-label[hidden] { display: none; }
+.moonbay-3d .coast3d-btn-interact[data-ride="true"] { background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%); color: #4a2603; }
+.moonbay-3d[data-realm] :is(.coast3d-quest-hud, .coast3d-map-quests) { display: none; }
+.coast3d-veil { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; }
+.coast3d-veil[data-place="sky"] { background: radial-gradient(circle at 50% 42%, #fffaf0 0%, #fdeede 55%, #f8dccb 100%); }
+.coast3d-veil[data-place="sea"] { background: radial-gradient(circle at 50% 40%, #d8fbff 0%, #58c6dd 45%, #17679f 100%); }
+/* A phone on its side: one row of places to swipe along, so the map stays in view. */
+@media (max-height: 480px) {
+  .coast3d-destinations { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; pointer-events: auto; padding-block: 4px; }
+  .coast3d-destinations button { flex: 0 0 auto; }
+  .coast3d-destinations .coast3d-trip { order: -1; }
+}

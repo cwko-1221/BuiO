@@ -73,6 +73,7 @@ type Avatar = {
   label: HTMLSpanElement;
 };
 
+const fastGround3 = (x: number, _y: number, z: number) => fastGround(x, z);
 const SEND_INTERVAL_MS = 100;
 const INTERP_DELAY_MS = 125;
 
@@ -107,6 +108,8 @@ export class CoastClassmates {
   private previousOverview = false;
   private limit = 0;
   private unavailable = false;
+  /** The floor under a classmate, whether that is an island in the sky, the town or the seabed. */
+  floor: (x: number, y: number, z: number) => number = fastGround3;
 
   constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale,
     local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], private readonly mobile: boolean, prepare?: PrepareRig) {
@@ -346,11 +349,11 @@ export class CoastClassmates {
     for (const id of this.peers.keys()) this.remove(id);
   }
 
-  private choose(local: { x: number; z: number }, camera: T.Camera, max: number) {
+  private choose(local: { x: number; y: number; z: number }, camera: T.Camera, max: number) {
     const candidates: { peer: Peer; distance: number }[] = [];
     for (const peer of this.peers.values()) {
       const { x, y, z } = peer.position;
-      const distance = (x - local.x) ** 2 + (z - local.z) ** 2;
+      const distance = (x - local.x) ** 2 + (z - local.z) ** 2 + (y - local.y) ** 2;
       if (distance > 35 ** 2) continue;
       // Keep classmates within 8 m always eligible (even just behind/beside camera at spawn)
       // so their models preload and appear immediately when turning around.
@@ -504,10 +507,10 @@ export class CoastClassmates {
       peer.speed += (instSpeed - peer.speed) * speedBlend;
       if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
 
-      const groundY = Math.max(fastGround(peer.position.x, peer.position.z), 0.02);
+      const groundY = this.floor(peer.position.x, peer.position.y, peer.position.z);
       const airHeight = peer.position.y - groundY;
       if (airHeight > 0.28) {
-        peer.gait = canFlyPet(peer.presence.speciesId) ? 'fly' : 'jump';
+        peer.gait = peer.position.y < -0.2 || canFlyPet(peer.presence.speciesId) ? 'fly' : 'jump';
       } else if (peer.speed > 2.55) {
         peer.gait = 'run';
       } else if (peer.speed > 0.18 || (peer.gait !== 'idle' && peer.speed > 0.10)) {
@@ -550,7 +553,7 @@ export class CoastClassmates {
 
       const px = peer.position.x + peer.crowdX;
       const pz = peer.position.z + peer.crowdZ;
-      const groundY = Math.max(fastGround(px, pz), 0.02);
+      const groundY = this.floor(px, peer.position.y, pz);
       const airHeight = Math.max(0, peer.position.y - groundY);
       // Keep grounded classmates gliding smoothly along the true terrain surface instead of quantized Y steps.
       const py = airHeight < 0.14 ? groundY : peer.position.y;

@@ -96,12 +96,12 @@ set('market-coral',51.6,38.6,-.13,undefined,1.24);set('market-salmon',76.4,33.4,
 set('market-salmon',64.8,35.6,-.11,undefined,1.00);objects.at(-1)!.stretch=[1.06,.74,.96];
 set('market-salmon',37.8,43.2,-.35,undefined,1.06);objects.at(-1)!.stretch=[1.05,.69,1.05];
 set('market-salmon',100.2,42.0,.32,undefined,.95);objects.at(-1)!.stretch=[.95,.77,.96];
-for(const [x,z,yaw] of [[52,45,-.14],[77.4,44,.09]]) {
+for(const [x,z,yaw] of [[52,45,-.14],[78.5,44,.09]]) {
   set('market-canopy',x,z,yaw,undefined,1.33);
   objects.at(-1)!.stretch=[3.21,1.48,1.55];
 }
 set('market-stall',52,50);set('market-stall',80,50,.16);set('market-cart',74,55,.55);
-for(const [x,z,yaw] of [[48,45,-.15],[56.4,46,.11],[62.5,42.7,-.06],[70.6,45.2,-.15],[78.8,44,.11],[91.7,42,.20]]){
+for(const [x,z,yaw] of [[48,45,-.15],[56.4,46,.11],[62.5,42.7,-.06],[72.1,45.2,-.15],[78.8,44,.11],[91.7,42,.20]]){
   set('market-stall',x,z,yaw,undefined,1.19);
   const c=Math.cos(yaw),s=Math.sin(yaw),[px,pz]=x>91?[91.5,43.4]:[x,z];
   const rx=px+2.28*c+.45*s, rz=pz-2.28*s+.45*c;
@@ -502,8 +502,8 @@ set('market-cart',157.2,232.6,-.7,undefined,1.18);set('village-cart',136.6,262.4
 set('market-stall',163.8,242.2,-1.35,undefined,1.1);set('market-sign',142.3,211.6,.35);
 for(const [x,z,yaw] of [[141.2,235.1,.45],[151,235,-.45],[139.2,249.8,2.3],[152.8,249.9,-2.3],[178.8,245.2,-1.9],[109.4,237.3,2.7],[142.9,259.6,1.57],[190.6,246.8,-2.5]] as const)set('bench',x,z,yaw);
 for(const [x,z] of [[142.2,216],[149.8,216],[142.2,222.6],[149.8,222.6],[141.6,229],[150.4,229],[134.4,249.2],[157.6,246.2],[142.6,257],[149.4,257],[166.2,249.8],[174.6,247.6],[123.4,235.4],[113.4,234.6]] as const)set('lamp',x,z,0,undefined,.92);
-for(const [x,z,yaw] of [[140.2,257.6,.5],[151.8,257.6,-.5],[136.4,239.4,Math.PI/2],[155.8,239.2,Math.PI/2],[133.2,236.6,0],[133.2,250.6,0]] as const)set('flower-bed',x,z,yaw);
-for(const [x,z,scale] of [[141.9,219.2,1.1],[141.9,225.4,1.1],[150.1,219.2,1.1],[150.1,225.4,1.1],[159.4,243.6,1.1],[131.6,248.8,1.2],[131.6,238.2,1.2]] as const)set('flower-pot',x,z,x,undefined,scale);
+for(const [x,z,yaw] of [[140.2,257.6,.5],[151.8,257.6,-.5],[136.4,239.4,Math.PI/2],[155.8,239.2,Math.PI/2],[134,236.6,0],[133.2,250.6,0]] as const)set('flower-bed',x,z,yaw);
+for(const [x,z,scale] of [[141.9,219.2,1.1],[141.9,225.4,1.1],[150.1,219.2,1.1],[150.1,225.4,1.1],[159.4,243.6,1.1],[131.6,248.8,1.2],[130.9,238.7,1.2]] as const)set('flower-pot',x,z,x,undefined,scale);
 set('sailboat',157.5,277,.7,.04,1.15);set('sailboat',134.5,279,-.5,.04,1.0);set('sailboat',159.5,196,2.2,.04,.9);
 for(const [id,x,z,scale] of [
   ['pink-tree',134.2,230.6,1.0],['pink-tree',158.6,230.4,1.0],['gold-tree',172.4,239.4,1.15],['green-tree',176,232.4,1.25],['green-tree',160.2,212.2,1.15],['gold-tree',131.4,211.8,1.1],

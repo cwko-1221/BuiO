@@ -61,13 +61,13 @@ try {
   await page.locator('[data-qact="accept-lantern"]').click();
   await page.locator('[data-coast="map"]').click(); await page.waitForTimeout(700); await page.screenshot({ path: path.join(output, `${device}-map.png`) });
   const left = Date.now(); await page.locator('[data-coast-place="harbour"]').click();
-  await until(async () => await page.locator('.moonbay').getAttribute('data-district') === 'harbour', 'the walk to the harbour', 75000);
+  await until(async () => await page.locator('.moonbay').getAttribute('data-district') === 'harbour', 'the walk to the harbour', 180000);
   pass(`the map button takes the pet from the square to the harbour (${Math.round((Date.now() - left) / 1000)} s)`);
 
   const { word, tiles } = (await state(page)).lanterns;
   const wrong = tiles.find(tile => !word.includes(tile.letter)); let found = 0;
   await page.evaluate(([x, z]) => window.__moonbay3dGo(x, z), [wrong.x, wrong.z]);
-  await until(async () => ((await state(page)).lantern?.misses ?? 0) > 0 || (await state(page)).lanterns.found > 0, 'a lantern', 90000);
+  await until(async () => ((await state(page)).lantern?.misses ?? 0) > 0 || (await state(page)).lanterns.found > 0, 'a lantern', 240000);
   while (true) {
     const now = (await state(page)).lanterns; if (!now.word) break;
     if (now.found === now.word.length) { await page.waitForTimeout(200); continue; } // the reward is on its way

@@ -8,7 +8,7 @@ import { ASSETS, type AssetId } from './assets';
 import { CoastClassmates } from './classmates';
 import { CLASSMATE_LAYER } from './classmate-models';
 import { detectDeviceTier, type DeviceTier } from './device';
-import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, ground, nearestTrail, nodes, onStairTread, route, visibleFoot, type Point } from './island';
+import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, fastGround, fastShore, ground, nearestTrail, nodes, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
 import { createMovement, RUN_SPEED, WALK_SPEED } from './movement';
 import { createModelFetch } from './model-fetch';
@@ -16,6 +16,11 @@ import { TRIAL_MODELS, type TrialModelId } from './trial-placements';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
 import { CoastQuestController } from './quest-ui';
 import { HarbourLanterns, LANTERN_PLACES, REACH } from './harbour-lanterns';
+import { PACE, SKY_ORIGIN, WORLD, type Realm, type RealmId } from './realms/realm';
+import { SkyLinks, Waterline, type Balloon } from './realms/links';
+import { createFinishes, loadStones, type Finishes } from './realms/finishes';
+import { carryLamp } from './realms/paint';
+import { SEA_VIEW } from './terrain';
 import type { ArtMaterials } from './terrain';
 import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, DEFERRED_ISLAND_ASSETS, islandAssetDistance,
   lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
@@ -29,6 +34,8 @@ const COMPASS_DIRS:readonly [zh:string,en:string][]=[
   ['北','N'],['東北','NE'],['東','E'],['東南','SE'],['南','S'],['西南','SW'],['西','W'],['西北','NW'],
 ];
 const STILL:Point=[0,0];
+/** How far one may fly or swim, and the height at which the floors that count are the sky's. */
+const AIR=[WORLD[0],WORLD[2],WORLD[1],WORLD[3]] as const, SKY_FLOOR=SKY_ORIGIN.y-27, SURFACE=-.34;
 function unit(x:number,z:number):Point {const l=Math.hypot(x,z);return l>0?[x/l,z/l]:[0,0];}
 const nextFrame=(signal:AbortSignal)=>new Promise<void>(resolve=>{
   if(signal.aborted||document.hidden){resolve();return;}
@@ -37,6 +44,11 @@ const nextFrame=(signal:AbortSignal)=>new Promise<void>(resolve=>{
   requestAnimationFrame(finish);
   setTimeout(finish,40);
 });
+/** compileAsync watches one program for each material; one drawn both singly and in crowds has several. */
+const programsReady=async(renderer:T.WebGLRenderer,signal:AbortSignal)=>{
+  const building=()=>(renderer.info.programs as unknown as {isReady():boolean}[]|null)?.some(program=>!program.isReady());
+  for(const limit=performance.now()+15000;!signal.aborted&&performance.now()<limit&&building();)await new Promise(resolve=>setTimeout(resolve,12));
+};
 const releaseWalker = (walker:Awaited<ReturnType<typeof loadWalker>>|undefined)=>{
   walker?.pivot.removeFromParent();walker?.release();
 };
@@ -54,6 +66,7 @@ export class Coast3dView {
   private loadingResidents=false;
   private nextResidentScan=0;
   private allArtLoaded=false;
+  private preloading=false;
   private pendingShadowRefresh=false;
   private readonly warmed=new WeakSet<T.Texture>();
   private readonly forgetTexture=(event:{target:T.Texture})=>{this.warmed.add(event.target);};
@@ -78,6 +91,23 @@ export class Coast3dView {
   private lanterns?: HarbourLanterns;
   private walker?: Awaited<ReturnType<typeof loadWalker>>;
   private walk?: ReturnType<typeof createMovement>;
+  /** The layer the pet is in: the sky, the sea, or undefined for the town between them. */
+  private realm?:Realm;
+  private townWalk?: ReturnType<typeof createMovement>;
+  private makeWalk?:(realm:Realm,start?:Point,girth?:number)=>ReturnType<typeof createMovement>;
+  private readonly layers:Partial<Record<RealmId,{realm:Realm;walk:ReturnType<typeof createMovement>}>>={};
+  private readonly opening=new Set<RealmId>();
+  private readonly retryLayer=new Map<RealmId,number>();
+  private art:ArtMaterials={};
+  private waterline?:Waterline;
+  private stones?:Awaited<ReturnType<typeof loadStones>>;
+  private finishes?:Finishes;
+  private townSpot:Point=SPAWN;
+  private links!:SkyLinks;
+  private balloon?:Balloon;
+  private nearBalloon?:Balloon;
+  private jumpLabel='';
+  private ridePrompt?:HTMLElement;
   private classmates?:CoastClassmates;
   private resize?:ResizeObserver;
   private frame=0;
@@ -188,7 +218,6 @@ export class Coast3dView {
       </div>
       <div class="coast3d-map-quests" hidden aria-label="${t('地圖任務標記','Quest markers on map')}"></div>
       <div class="coast3d-destinations" aria-label="${t('選擇目的地','Choose a destination')}" hidden>
-        ${DISTRICTS.map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}</button>`).join('')}
       </div>
       <div class="coast3d-joystick" aria-label="${t('移動搖桿','Movement joystick')}" role="group" aria-hidden="true"><span></span></div>
       <div class="coast3d-controls" role="group" aria-label="${t('動作控制','Action controls')}">
@@ -219,6 +248,7 @@ export class Coast3dView {
           <button type="button" class="coast3d-qbtn primary" data-coast="dialogue-deliver-postman">✉️ ${t('遞交神秘明信片','Deliver mystery postcard')}</button>
         </div>
       </section>
+      <span class="coast3d-ride-label" aria-hidden="true" hidden></span>
       <p class="moonbay-hint"><span class="coast3d-hint-desktop">${this.canFly?t('方向鍵移動 · Shift 加速 · 空白鍵起飛／長按或連按拍翼滑翔 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift boost · Hold/tap Space to flap & glide · F talk · Drag to look'):t('方向鍵移動 · Shift 跑步 · 空白鍵跳躍 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift run · Space jump · F talk · Drag to look')}</span><span class="coast3d-hint-touch">${this.canFly?t('左邊滑動移動 · 右邊轉視角 · 長按或連按「飛翔」拍翼滑翔','Hold left to move · Drag right to look · Hold or tap Fly to flap & glide'):t('按住左邊滑動移動 · 右邊滑動控制視角 · 右下互動跑步跳躍','Hold left side to move · Drag right to look · Talk, Run & Jump on bottom right')}</span></p>
       <div class="moonbay-status" role="status">
         <div class="coast3d-status-head">
@@ -230,6 +260,8 @@ export class Coast3dView {
         </div>
         <button type="button" class="coast3d-retry" data-coast="retry" hidden></button>
       </div>`;
+    this.ridePrompt=root.querySelector<HTMLElement>('.coast3d-ride-label')!;
+    this.listDestinations();
     this.compassDialEl=root.querySelector<HTMLElement>('.coast3d-compass-dial')??undefined;
     this.compassLabelEl=root.querySelector<HTMLElement>('.coast3d-compass-readout')??undefined;
     this.quests=new CoastQuestController(root,{
@@ -336,7 +368,12 @@ export class Coast3dView {
       const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
       const materials:Promise<ArtMaterials>=sources?.then(module=>module.loadArtMaterials(progress))??Promise.resolve({});
       const initialArt = officialModels(progress, load, id => !deferredArt.has(id));
+      // The city hangs over the square from the first moment: its likeness and its stone come with the town.
+      const stonesTask=loadStones(coarsePointer).catch(error=>{console.warn('[moonbay sky]',error);return undefined;});
+      this.links=new SkyLinks({at:[125.9,118.9],y:ground(125.9,118.9)});
+      const linksTask=this.links.load(this.scene,load,signal).catch(error=>{if(!signal.aborted)console.warn('[moonbay sky]',error);});
       const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,initialArt,trials,drafts,materials] as const);
+      this.stones=await stonesTask;await linksTask;
       window.clearTimeout(downloadDeadline);
       if(walker.status==='fulfilled')this.walker=walker.value;
       if(signal.aborted||this.failed||walker.status==='rejected'||assets.status==='rejected'||additions.status==='rejected'||sculpted.status==='rejected'||surfaces.status==='rejected'){
@@ -380,10 +417,13 @@ export class Coast3dView {
       this.setProgress(75,this.t('正在建立島嶼地形與場景…','Building island & terrain…'));
       await nextFrame(signal);
       if(signal.aborted)return;
+      this.art=surfaces.value;
       this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value,deferredArt);
       this.lanterns=new HarbourLanterns(this.scene,this.prefersReduced);
       this.quests.attachLanterns(this.lanterns);
       this.quests.syncMarkers();
+      if(this.stones){this.finishes=createFinishes(this.stones,renderer,this.art);this.links.wear(this.finishes.kinds);}
+      carryLamp(walker.value.pivot);
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures];
       const radius=walker.value.radius;
       this.setProgress(82,this.t('正在建立移動與物理碰撞…','Building terrain physics…'));
@@ -393,12 +433,20 @@ export class Coast3dView {
       const pace=walker.value.coastPace;
       const walkSpeed=pace ? Math.min(WALK_SPEED,walker.value.strideSpeed*pace.walkRate) : WALK_SPEED;
       const runSpeed=pace?.run ? Math.min(RUN_SPEED,pace.run.strideSpeed*pace.run.rate) : RUN_SPEED;
-      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly});
+      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly,ceiling:SKY_ORIGIN.y+42,air:AIR});
+      this.townWalk=this.walk;
+      this.makeWalk=(realm,start=realm.spawn,girth=radius)=>createMovement(realm.surfaces,realm.boxes,{start,radius:girth,walkSpeed,runSpeed,canFly:this.canFly||realm.water,
+        ground:realm.ground,gate:realm.gate,water:realm.water,ceiling:realm.ceiling,air:AIR,isles:realm.isles});
       const island = this.island, walk = this.walk;
-      const bgConcurrency = coarsePointer ? 1 : 2;
+      const bgConcurrency = coarsePointer ? 4 : 6;
       const loadBackground = createModelFetch(this.residentAbort,bgConcurrency,{failFast:false,compact:coarsePointer});
       const inFlightArt = new Set<AssetId>();
-      let nextArtScan = 0;
+      let nextArtScan = 0, dressing = 0;
+      const prepare = async (roots:T.Object3D[]) => {
+        for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene);
+        await programsReady(renderer,signal);
+        await nextFrame(signal);
+      };
       const retryAt = new Map<AssetId, number>();
       const downloadedArt = new Map<AssetId, Appearance>();
       this.allArtLoaded = deferredArt.size === 0;
@@ -414,32 +462,35 @@ export class Coast3dView {
           this.lastStreamShadowAt = time;
           renderer.shadowMap.needsUpdate = true;
         }
-        if (time < nextArtScan || this.locked || document.hidden || (!deferredArt.size && !downloadedArt.size)) {
+        if (time < nextArtScan || this.locked || this.realm || document.hidden || (!deferredArt.size && !downloadedArt.size)) {
           if (!deferredArt.size && !downloadedArt.size && !inFlightArt.size) this.allArtLoaded = true;
           return;
         }
-        nextArtScan = time + (downloadedArt.size ? 220 : 180);
-        const actors = [{x,z,radius}, ...island.npcs.agents];
-        for (const [id,appearance] of downloadedArt) {
+        nextArtScan = time + (this.preloading ? 0 : downloadedArt.size ? 220 : 180);
+        // Before the town opens nobody has moved: the residents' own places were chosen with the finished models in mind.
+        const actors = this.preloading ? [{x,z,radius}] : [{x,z,radius}, ...island.npcs.agents];
+        if (!dressing) for (const [id,appearance] of downloadedArt) {
           if (!island.canDressAsset(id,actors)) continue;
           downloadedArt.delete(id);
           try {
-            island.dressAsset(id,appearance,walk);
+            dressing++;
+            island.dressAsset(id,appearance,walk,prepare,()=>{
+              dressing--;
+              if(signal.aborted)return;
+              island.showChunks(this.walk!.position().x,this.walk!.position().z,this.overview,true);
+              this.warmDirty=this.mapNeedsRender=this.pendingShadowRefresh=true;
+            });
             this.root.dataset.models = String(Number(this.root.dataset.models) + 1);
             this.root.dataset.blenderModels = String(Number(this.root.dataset.blenderModels) + 1);
-            island.showChunks(x,z,this.overview,true);
-            this.warmDirty = true;
             if (!this.pendingShadowRefresh) this.lastStreamShadowAt = time;
-            this.pendingShadowRefresh = true;
-            this.mapNeedsRender = true;
           } catch (error) {
             disposeGroup(appearance.model);
             console.warn('[moonbay art]',error);
           }
           break;
         }
-        if (!deferredArt.size && !downloadedArt.size && !inFlightArt.size) this.allArtLoaded = true;
-        const streamAll = this.overview || (this.openedAt > 0 && time - this.openedAt >= fullStreamDelayMs);
+        if (!deferredArt.size && !downloadedArt.size && !inFlightArt.size && !dressing) this.allArtLoaded = true;
+        const streamAll = this.preloading || this.overview || (this.openedAt > 0 && time - this.openedAt >= fullStreamDelayMs);
         while (inFlightArt.size < bgConcurrency) {
           let target: AssetId | undefined;
           let nearest = streamAll ? Infinity : prefetchDistance;
@@ -481,7 +532,7 @@ export class Coast3dView {
             for (const tex of textures) {
               if (this.residentAbort.signal.aborted) { disposeGroup(appearance.model); return; }
               renderer.initTexture(tex);
-              if (++uploaded % 2 === 0) await nextFrame(this.residentAbort.signal);
+              if (++uploaded % (this.preloading ? 12 : 2) === 0) await nextFrame(this.residentAbort.signal);
             }
             await nextFrame(this.residentAbort.signal);
             if (this.residentAbort.signal.aborted) {
@@ -506,6 +557,8 @@ export class Coast3dView {
           if(this.residentAbort.signal.aborted){models.forEach(model=>disposeGroup(model.object));return;}
           for(const model of models)capModelTextures(model.object,maxTextureDim,stripSecondary);
           releaseTextureScratch();
+          await prepare(models.map(model=>model.object));
+          if(this.residentAbort.signal.aborted){models.forEach(model=>disposeGroup(model.object));return;}
           island.addResidents(models,walk.addObstacle);
           this.warmDirty=true;
           this.root.dataset.trialModels=String(Number(this.root.dataset.trialModels)+models.length);
@@ -581,14 +634,15 @@ export class Coast3dView {
             return {finish,support:simulated.support(finish),contact};
           } finally {simulated.release();}
         };
-        const run=(ends=['garden','market','observatory','marina','village','harbour','lighthouse-yard','windmill-yard','isle-quay-end','square'])=> {
-          const walker=createMovement(collisionSurfaces,island.boxes,{radius});
+        const run=(ends=['garden','market','observatory','marina','village','harbour','lighthouse-yard','windmill-yard','isle-quay-end','square'],ownPace=false,body={radius,walkSpeed,runSpeed})=> {
+          const walker=createMovement(collisionSurfaces,island.boxes,ownPace?body:{radius});
           const report:Record<string,unknown>={};
           try {
             for(const end of ends) {
               const p=walker.position(), queue=route([p.x,p.z],end);
-              let stalled=0,crossedWest=false,crossedEast=false;
-              for(let i=0;i<6600 && queue.length;i++) {
+              let stalled=0,steps=0,crossedWest=false,crossedEast=false;
+              for(let i=0;i<(ownPace?Math.max(6600,400/body.walkSpeed*60):6600) && queue.length;i++) {
+                steps=i;
                 const here=walker.position(),aim=queue[0];
                 const inside=([x0,x1,z0,z1]:readonly number[])=>here.x>x0&&here.x<x1&&here.z>z0&&here.z<z1;
                 crossedWest=crossedWest||inside(BRIDGE_CHECKPOINTS.west);
@@ -597,7 +651,7 @@ export class Coast3dView {
                 else if(walker.step(1/60,unit(aim[0]-here.x,aim[1]-here.z))>.001)stalled=0;
                 else if(++stalled>85)break;
               }
-              report[end]={arrived:!queue.length,position:walker.position(),blockedAt:queue[0],crossedWest,crossedEast};
+              report[end]={arrived:!queue.length,steps,position:walker.position(),blockedAt:queue[0],crossedWest,crossedEast};
             }
           } finally {walker.release();}
           return report;
@@ -649,11 +703,37 @@ export class Coast3dView {
           const {contact,finish}=probe(nodes[nearestNode(x,z)].at,[x,z]);
           return ![...contact.map(c=>c.at),finish].some(at=>dist([at.x,at.z],[x,z])<REACH-.25);
         });
-        const position=()=>this.walk!.position(), go=(x:number,z:number)=>{const p=this.walk!.position(),near=nearestNode(x,z);this.cancelRoute();this.target='qa';this.queued=[...route([p.x,p.z],near),[x,z]];};
-        Object.assign(window,{__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
+        const position=()=>this.walk!.position(), go=(x:number,z:number)=>{const p=this.walk!.position(),near=nearestNode(x,z);this.cancelRoute();this.target='qa';this.queued=this.realm?[[x,z]]:[...route([p.x,p.z],near),[x,z]];};
+        const realmAudit=(run=true)=>{
+          const realm=this.realm!;
+          // Every place from every other: a route can be clear one way round and not the other.
+          return realm.places.flatMap(from=>realm.places.filter(to=>to!==from).map(place=>{
+            const walker=this.makeWalk!(realm,from.at,.44); // the broadest pet
+            try {
+              const queue=realm.route(from.at,place.id);let stalled=0;
+              const length=queue.reduce((sum,at,i)=>sum+dist(at,queue[i-1]??from.at),0),limit=length/(run?runSpeed:walkSpeed)*60*1.35+120;
+              for(let i=0;i<limit&&queue.length;i++){
+                const here=walker.position(),aim=queue[0];
+                if(dist([here.x,here.z],aim)<.31)queue.shift();
+                else if(walker.step(1/60,unit(aim[0]-here.x,aim[1]-here.z),{run})>.001)stalled=0;
+                else if(++stalled>85)break;
+              }
+              return {id:from.id+' to '+place.id,arrived:!queue.length,position:walker.position(),blockedAt:queue[0]};
+            } finally {walker.release();}
+          }));
+        };
+        // Tests may start from a given spot, as if the pet had walked or flown there.
+        const put=async(to:RealmId|null,x:number,z:number,y?:number,fall=0)=>{
+          if(to)await this.openLayer(to);
+          const floor=(to?this.layers[to]!.realm.ground:ground)(x,z);
+          this.enter(to,{x,y:y??floor+.05,z},{fall});
+        };
+        const realmState=()=>({id:this.realm?.id??null,...this.walk!.motion(),open:Object.keys(this.layers),balloon:!!this.balloon,near:!!this.nearBalloon,balloonAt:this.links.balloons.map(b=>({place:b.place,at:b.at})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+        Object.assign(window,{__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug});
         signal.addEventListener('abort',()=>{
+          for(const name of ['RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
           Reflect.deleteProperty(window,'__moonbay3dPosition');
           Reflect.deleteProperty(window,'__moonbay3dGo');
           Reflect.deleteProperty(window,'__moonbay3dUnreachable');
@@ -672,6 +752,7 @@ export class Coast3dView {
       this.petShadow.scale.setScalar(.24);
       this.scene.add(this.petShadow);
       this.sun=lighting(this.scene);
+      this.waterline=new Waterline(this.scene,this.sun);
       this.shadowLead=coarsePointer?0:24;
       if(coarsePointer){
         this.sun.shadow.mapSize.set(512,512);
@@ -688,31 +769,35 @@ export class Coast3dView {
       walker.value.pivot.position.set(sx,sy+.006,sz);
       this.camera.follow(1,{x:sx,y:sy,z:sz},this.walk.visibility,true,this.island.moonBounds);
       this.updateShadowBox(sx,sy,sz,true);
-      this.setProgress(88,this.t('正在準備光影與水面著色…','Preparing lighting & water shaders…'));
       await nextFrame(signal);
       if(signal.aborted)return;
       this.island.showChunks(sx,sz,allArt&&!coarsePointer,true);
-      await renderer.compileAsync(this.scene,this.camera.camera);
+      renderer.domElement.style.visibility='hidden';
+      await this.loadTheRest(sx,sz);
       if(signal.aborted||this.failed)return;
       if(!coarsePointer){
-        this.setProgress(95,this.t('正在預熱噴泉倒影…','Warming fountain reflection…'));
+        this.setProgress(98,this.t('正在預熱噴泉倒影…','Warming fountain reflection…'));
         await nextFrame(signal);
         if(signal.aborted||this.failed)return;
         this.island.fountain.warm(renderer,this.scene);
       }
       if(this.island.showChunks(sx,sz,false,true))renderer.shadowMap.needsUpdate=true;
       if(signal.aborted)return;
-      this.setProgress(100,this.t('載入完成！','Ready!'));
-      this.status.hidden=true;
-      this.root.dataset.ready='true';
       this.openedAt=performance.now();
       this.lastStreamShadowAt=this.openedAt;
       this.perfEl=this.root.querySelector<HTMLElement>('.coast3d-perf')!;
       if(this.perfOn)this.perfEl.hidden=false;
+      // The first pictures send everything to the graphics card; let that happen behind the loading card.
       this.draw(performance.now());
+      for(let i=0;i<3;i++)await nextFrame(signal);
+      if(signal.aborted||this.failed)return;
+      this.setProgress(100,this.t('載入完成！','Ready!'));
+      renderer.domElement.style.visibility='';
+      this.status.hidden=true;
+      this.root.dataset.ready='true';
       const prepareRig=async(model:T.Object3D)=>{
-        model.updateMatrixWorld(true);
-        await renderer.compileAsync(model,this.camera.camera,this.scene);
+        model.updateMatrixWorld(true);carryLamp(model);
+        await renderer.compileAsync(model,this.camera.camera,this.scene);await programsReady(renderer,this.abort.signal);
         if(this.abort.signal.aborted)return;
         model.traverse(node=>{
           if(!(node instanceof T.Mesh))return;
@@ -722,6 +807,7 @@ export class Coast3dView {
       };
       this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,walker.value.peerSource,coarsePointer,prepareRig);
       this.classmates.onLights=detail=>this.quests.classLit(detail);
+      this.classmates.floor=(x,y,z)=>y>SKY_FLOOR&&this.layers.sky?Math.max(-100,this.layers.sky.realm.ground(x,z)):y<-.5&&this.layers.sea?this.layers.sea.realm.ground(x,z):Math.max(fastGround(x,z),.02);
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){
@@ -753,22 +839,24 @@ export class Coast3dView {
   }
   private clearInput(){this.held.clear();this.sprintKey=false;this.spaceHeld=false;this.jumpButtonHeld=false;this.syncRunButton();this.analog=STILL;this.releasePointers?.();}
   private isRunning(){return this.runToggle||this.sprintKey;}
-  private isFlyHeld(){return this.canFly&&(this.spaceHeld||this.jumpButtonHeld);}
+  private get floats(){return this.canFly||!!this.realm?.water||!!this.balloon;}
+  private isFlyHeld(){return this.floats&&(this.spaceHeld||this.jumpButtonHeld);}
   private syncRunButton(){
     const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="run"]');
     if(btn)btn.setAttribute('aria-pressed',String(this.isRunning()));
   }
-  private syncFlyButton(flying:boolean){
-    if(!this.canFly||this.wasFlying===flying)return;
-    this.wasFlying=flying;
+  private syncFlyButton(flying:boolean,floating:boolean){
     const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="jump"]');
     if(!btn)return;
-    btn.dataset.flying=flying?'true':'false';
-    const label=btn.querySelector('span');
-    if(label)label.textContent=flying?this.t('拍翼','Flap'):this.t('飛翔','Fly');
+    const text=this.balloon?this.t('升起','Rise'):this.realm?.water?this.t('上游','Swim'):floating?this.t('潛水','Dive')
+      :!this.canFly?this.t('跳躍','Jump'):flying?this.t('拍翼','Flap'):this.t('飛翔','Fly');
+    if(text===this.jumpLabel)return;
+    this.jumpLabel=text;btn.dataset.flying=String(flying&&this.canFly);
+    btn.querySelector('span')!.textContent=text;btn.setAttribute('aria-label',text);
   }
   private triggerJump(){
     if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk)return;
+    if(this.walk.motion().floating){this.plunge();return;}
     this.walk.jump();
   }
   private syncInteractButton(npcId:string|null) {
@@ -790,6 +878,206 @@ export class Coast3dView {
       if(this.lastDataset.nearNpc){delete this.lastDataset.nearNpc;delete this.root.dataset.nearNpc;}
     }
   }
+  // ---- the balloon
+  private syncBalloon(here:Point,y:number,grounded:boolean) {
+    const place=this.realm?.id??null;
+    const near=this.balloon??this.links.balloons.find(b=>b.object&&b.place===place&&dist(b.at,here)<3.4&&Math.abs(b.object.position.y-y)<2.5);
+    const ready=!!near&&(!this.balloon||grounded),btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
+    const text=!near?this.t('互動','Talk'):this.balloon?this.t('下球','Get out'):this.t('上球','Get in');
+    if(btn.dataset.ride!==String(ready)||near!==this.nearBalloon||near&&btn.getAttribute('aria-label')!==text){
+      btn.dataset.available=ready||this.nearNpcId?'true':'false';btn.dataset.ride=String(ready);
+      btn.querySelector('span')!.textContent=text;
+      btn.setAttribute('aria-label',near?text:this.t('與居民互動','Interact with villager'));
+    }
+    this.nearBalloon=near;
+    const label=this.ridePrompt!,seen=this.balloon?undefined:this.links.balloons.find(b=>b.object&&b.place===place&&dist(b.at,here)<24);
+    let hide=!seen||this.overview||!!this.dialogueNpc;
+    if(seen?.object&&!hide){
+      const p=this.framing.copy(seen.object.position);p.y+=2.6;p.project(this.camera.camera);
+      hide=p.z>1||Math.abs(p.x)>.96||Math.abs(p.y)>.9;
+      if(!hide){label.style.left=(50+p.x*50).toFixed(2)+'%';label.style.top=(50-p.y*50).toFixed(2)+'%';label.textContent=this.t('🎈 熱氣球','🎈 Balloon');}
+    }
+    if(label.hidden!==hide)label.hidden=hide;
+  }
+  private boardBalloon() {
+    const walk=this.walk!,p=walk.position();
+    this.cancelRoute();
+    if(this.balloon){
+      // Step out towards the camera, or to whichever side has ground.
+      const yaw=this.camera.yaw,floor=this.realm?.ground??ground;
+      const spot=[0,1.2,-1.2,2.2,-2.2,Math.PI].map(a=>[p.x+Math.sin(yaw+a)*1.9,p.z+Math.cos(yaw+a)*1.9] as const).find(([x,z])=>Math.abs(floor(x,z)-p.y)<.6);
+      this.balloon.riding=false;this.balloon.rest=p.y;this.balloon=undefined;walk.setBalloon(false);
+      if(spot)walk.teleport(...spot);
+      this.camera.reach=1;
+      return;
+    }
+    const balloon=this.nearBalloon;
+    if(!balloon)return;
+    const [x,z]=balloon.at;
+    this.balloon=balloon;balloon.riding=true;
+    walk.teleport(x,z);walk.setBalloon(true);
+    this.camera.reach=1.75;
+    this.showStatusNote(this.t('按住「升起」飛上天空，放手慢慢降下，方向鍵或搖桿控制方向。一直升就會到天空之城！','Hold Rise to climb, let go to sink, and steer as you walk. Keep climbing to reach the Sky City!'),6500);
+  }
+  private listDestinations() {
+    const realm=this.realm;
+    this.root.querySelector('.coast3d-destinations')!.innerHTML=(realm?.places??DISTRICTS).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}</button>`).join('')
+      +(realm?`<button type="button" class="coast3d-trip" data-coast-home>🏝️ ${this.t('回海岸小鎮','Back to town')}</button>`:'');
+    this.root.querySelector('[data-coast="map"]')!.textContent=realm?this.t('地圖','Map'):this.t('全島地圖','Island map');
+  }
+  // ---- sky, town and sea
+  /**
+   * Everything there is, fetched and handed to the graphics card behind the loading card: a longer wait at the
+   * door, and nothing left to stutter over once inside. On a line too slow for that, what is missing follows later.
+   */
+  private async loadTheRest(x:number,z:number) {
+    const signal=this.abort.signal,renderer=this.renderer!,limit=performance.now()+120000;
+    const areas=this.residentLoader?[...new Set(Object.values(TRIAL_MODELS).flatMap(p=>'wander' in p&&!this.residentAreas.has(p.area)?[p.area]:[]))]:[];
+    const label=this.t('正在佈置全島、天空和海底…','Setting out the island, sky and sea…');
+    const models=()=>Number(this.root.dataset.models), first=models(), whole=Math.max(1,Object.keys(ASSETS).length-first)+areas.length+10;
+    let extra=0,seen=-1,moved=performance.now();
+    this.preloading=true;PACE.budget=40;
+    try {
+      const jobs=[
+        ...areas.map(area=>this.residentLoader!(area).then(()=>{this.residentAreas.add(area);extra++;})),
+        ...(['sky','sea'] as const).map(id=>this.openLayer(id).then(()=>{extra+=5;})),
+      ];
+      let settled=false;void Promise.allSettled(jobs).then(()=>{settled=true;});
+      while(!signal.aborted&&!this.failed&&performance.now()<limit){
+        this.loadNearbyArt?.(performance.now(),x,z);
+        const done=models()-first+extra;
+        if(done!==seen){seen=done;moved=performance.now();this.setProgress(84+12*Math.min(1,done/whole),label);}
+        // Something that will not come is left for later rather than kept waiting for.
+        if(settled&&(this.allArtLoaded||performance.now()-moved>15000))break;
+        await new Promise(resolve=>setTimeout(resolve,12));
+      }
+      if(signal.aborted||this.failed)return;
+      this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
+      await nextFrame(signal);
+      const ghosts=this.island!.ghosts();this.scene.add(ghosts);
+      await renderer.compileAsync(this.scene,this.camera.camera);await programsReady(renderer,signal);
+      const pictures=new Set<T.Texture>();
+      this.scene.traverse(node=>{
+        if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])
+          for(const v of Object.values(m??{}))if(v instanceof T.Texture&&v.image&&!this.warmed.has(v)&&!('isRenderTargetTexture' in v&&v.isRenderTargetTexture))pictures.add(v);
+      });
+      let since=performance.now();
+      for(const picture of pictures){
+        renderer.initTexture(picture);this.warmed.add(picture);
+        if(performance.now()-since>40){await nextFrame(signal);since=performance.now();if(signal.aborted)return;}
+      }
+      // Draw each thing once, wherever it is, so that no shape has to be sent across later.
+      const hidden:T.Object3D[]=[],culled:T.Object3D[]=[];
+      this.scene.traverse(node=>{if(!node.visible){hidden.push(node);node.visible=true;}if(node.frustumCulled){culled.push(node);node.frustumCulled=false;}});
+      renderer.shadowMap.needsUpdate=true;
+      try{renderer.render(this.scene,this.camera.camera);}
+      finally{for(const node of hidden)node.visible=false;for(const node of culled)node.frustumCulled=true;ghosts.removeFromParent();}
+      renderer.shadowMap.needsUpdate=true;this.warmDirty=false;
+      await nextFrame(signal);
+    } finally {this.preloading=false;PACE.budget=5;}
+  }
+  /** Fetch a layer in the background, so that the pet can pass into it without a pause. */
+  private async openLayer(id:RealmId) {
+    if(this.layers[id]||!this.makeWalk||!this.renderer)return;
+    if(this.opening.has(id)){while(this.opening.has(id))await new Promise(resolve=>setTimeout(resolve,60));return;}
+    this.opening.add(id);
+    const signal=this.abort.signal;
+    try {
+      const load=createModelFetch(this.residentAbort,this.preloading?3:1,{failFast:false});
+      if(!this.finishes){
+        this.stones??=await loadStones(this.tier!=='desktop');
+        this.finishes=createFinishes(this.stones,this.renderer,this.art);this.links.wear(this.finishes.kinds);
+      }
+      const realm=id==='sky'?await (await import('./realms/olympus')).openOlympus(load,this.finishes!,this.prefersReduced)
+        :await (await import('./realms/undersea')).openUndersea(load,this.finishes!,this.prefersReduced);
+      if(signal.aborted||this.failed){realm.release();return;}
+      const walk=this.makeWalk(realm);
+      // Compiled and uploaded out of sight, a little at a time, so the first look costs nothing.
+      realm.group.visible=false;this.scene.add(realm.group);
+      realm.group.visible=true;
+      const compiled=this.renderer.compileAsync(realm.group,this.camera.camera,this.scene);
+      realm.group.visible=false;
+      await compiled;await programsReady(this.renderer,signal);
+      const pictures=new Set<T.Texture>();
+      realm.group.traverse(node=>{if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])for(const v of Object.values(m))if(v instanceof T.Texture&&v.image)pictures.add(v);});
+      for(const picture of pictures){if(signal.aborted)break;if(!('isRenderTargetTexture' in picture&&picture.isRenderTargetTexture))this.renderer.initTexture(picture);await nextFrame(signal);}
+      if(signal.aborted||this.failed){walk.release();realm.release();return;}
+      this.layers[id]={realm,walk};
+      if(id==='sea')SEA_VIEW.ready.value=1;
+      this.mapNeedsRender=true;
+    } catch(error) {
+      if(!signal.aborted){this.retryLayer.set(id,performance.now()+8000);console.warn('[moonbay layer]',error);}
+    } finally {this.opening.delete(id);}
+  }
+  private wantLayers(time:number,y:number,overSea:boolean) {
+    const settled=this.allArtLoaded&&time-this.openedAt>5000;
+    for(const id of ['sea','sky'] as const){
+      if(this.layers[id]||this.opening.has(id)||time<(this.retryLayer.get(id)??0))continue;
+      if(settled&&!this.opening.size||(id==='sky'?y>9||!!this.balloon:overSea))void this.openLayer(id);
+    }
+  }
+  /** Stand on the floors of another part of the world. Nothing is seen of this: the place is the same. */
+  private enter(id:RealmId|null,at:{x:number;y:number;z:number},state:{fall?:number;flying?:boolean;floating?:boolean}={}) {
+    const layer=id?this.layers[id]:undefined;
+    if(id&&!layer)return false;
+    const before=this.walk!.position(),moved=Math.hypot(at.x-before.x,at.y-before.y,at.z-before.z)>3;
+    if(!this.realm&&before.y<30&&before.y>.2&&!this.balloon)this.townSpot=[before.x,before.z];
+    if(this.balloon)this.walk!.setBalloon(false);
+    this.cancelRoute();
+    this.realm=layer?.realm;this.walk=layer?.walk??this.townWalk!;
+    const walk=this.walk,realm=this.realm;
+    walk.place(at.x,at.y,at.z,state);
+    if(this.balloon){walk.setBalloon(true);this.balloon.place=id;}
+    else for(const b of this.links.balloons)if(b.place!==b.home.place&&id===b.home.place)b.sendHome();
+    if(realm)this.root.dataset.realm=realm.id;else delete this.root.dataset.realm;
+    this.camera.settle(realm?.3:undefined);
+    this.listDestinations();this.fit();
+    if(moved){this.footY=undefined;this.camera.shift(at.x-before.x,at.y-before.y,at.z-before.z);this.updateShadowBox(at.x,at.y,at.z,true);}
+    return true;
+  }
+  private readonly hinted=new Set<string>();
+  private firstHint(id:string,text:string){if(this.hinted.has(id))return;this.hinted.add(id);this.showStatusNote(text,5200);}
+  private plunge() {
+    const p=this.walk!.position();
+    if(!this.walk!.deep())return;
+    if(this.enter('sea',{x:p.x,y:Math.min(p.y,-.62),z:p.z},{fall:Math.min(-3.2,this.walk!.motion().verticalSpeed*.75),flying:true}))
+      this.firstHint('sea',this.t('潛入海中！按住「上游」向上游。西面的海床深處，有一座發光的海底世界。','Under the sea! Hold Swim to rise. Out to the west, deep down, something is glowing.'));
+    else {this.walk!.float();void this.openLayer('sea');}
+  }
+  /** Whose floors are underfoot: the town's, the sky's or the sea's. */
+  private chooseFloor(time:number) {
+    const walk=this.walk!,p=walk.position(),motion=walk.motion(),state={fall:motion.verticalSpeed,flying:motion.flying};
+    if(!this.realm){
+      this.wantLayers(time,p.y,fastShore(p.x,p.z)<7||motion.floating);
+      walk.setCeiling(this.layers.sky?SKY_ORIGIN.y+42:SKY_FLOOR-1);
+      if(p.y>SKY_FLOOR+1){if(this.enter('sky',p,state))this.firstHint('sky',this.t('天空之城就在上面！從島邊跳下去，就會一直掉回小鎮。','The Sky City is just above! Jump off an island and you fall all the way back to the town.'));}
+      else if(walk.submerged()){if(walk.deep())this.plunge();else walk.float();}
+    } else if(this.realm.id==='sky'){
+      if(p.y<SKY_FLOOR-1)this.enter(null,p,state);
+    } else if(p.y>SURFACE-.08&&motion.verticalSpeed>0){
+      this.enter(null,{x:p.x,y:Math.min(p.y,SURFACE+.1),z:p.z},{floating:true,fall:1});
+      this.firstHint('surface',this.t('浮上水面了！游向岸邊就能上岸，按「潛水」可以再潛下去。','Back at the surface! Swim to the shore to climb out, or press Dive to go under again.'));
+    }
+  }
+  /** Draw what can be seen from here: the same world, from above the clouds to under the waves. */
+  private compose(p:{x:number;y:number;z:number},camera:T.Camera,time:number,dt:number) {
+    const eye=camera.position,sky=this.layers.sky?.realm,sea=this.layers.sea?.realm,overview=this.overview,here=this.realm?.id;
+    const under=!overview&&!!sea&&eye.y<-.02;
+    this.waterline!.set(under);
+    // Near enough to make out the carving, the city itself stands where its likeness did.
+    const close=!!sky&&(overview?here==='sky':Math.max(eye.y,p.y)>(this.tier==='desktop'?22:30));
+    if(sky){sky.group.visible=!under&&(overview?here==='sky':true);sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
+    this.links.city.visible=!close&&!under&&!overview;
+    const diving=here==='sea'||!this.realm&&this.walk!.motion().floating;
+    if(sea){
+      sea.group.visible=overview?here==='sea':under||diving||p.y<.6&&fastShore(p.x,p.z)<4;
+      if(sea.group.visible)sea.update({time,dt,...p,camera,overview,view:this.viewSize()});
+    }
+    const clear=SEA_VIEW.clear;clear.value+=((here==='sea'&&!overview?1:0)-clear.value)*(overview?1:1-Math.exp(-dt*5));
+    SEA_VIEW.diver.value.set(p.x,p.y,p.z);
+    this.island!.group.visible=overview?here!=='sea':!under;
+  }
+  private viewSize(){const height=this.renderer!.domElement.height;return {height,ratio:height/Math.max(1,this.root.clientHeight)};}
   private renderDialoguePage() {
     const profile=this.dialogueNpc;
     const panel=this.root.querySelector<HTMLElement>('.coast3d-dialogue')!;
@@ -858,7 +1146,9 @@ export class Coast3dView {
     if(this.locked||this.overview||!this.walk||!this.island)return;
     if(this.quests.isModalOpen())return;
     if(this.dialogueNpc){this.advanceDialogue();return;}
+    if(this.nearBalloon&&(!this.balloon||this.walk.motion().grounded)){this.boardBalloon();return;}
     const p=this.walk.position();
+    if(this.realm||this.balloon)return;
     const near=this.island.npcs.findNearest(p.x,p.z,3.8);
     if(near){
       if(this.quests.handleNpcInteract(near.id))return;
@@ -972,11 +1262,17 @@ export class Coast3dView {
       }
       if(button?.dataset.coast==='map')this.setMap(!this.overview);
       if(button?.dataset.coast==='turn'){this.camera.reset();if(e.detail>0)button.blur();}
+      if(button?.dataset.coastHome!==undefined){
+        if(this.balloon)this.boardBalloon();
+        this.setMap(false);const [x,z]=this.townSpot;
+        this.enter(null,{x,y:ground(x,z)+.1,z});return;
+      }
       const destination=button?.dataset.coastPlace||button?.dataset.coastQuestPlace;
       if(destination && this.overview){
+        if(this.balloon&&this.walk.motion().grounded)this.boardBalloon();
         const p=this.walk.position();
         this.cancelRoute();this.target=destination;
-        this.queued=route([p.x,p.z],destination);
+        this.queued=this.realm?this.realm.route([p.x,p.z],destination):route([p.x,p.z],destination);
         this.setMap(false);
       }
     },{signal});
@@ -1056,7 +1352,7 @@ export class Coast3dView {
     this.root.querySelector<HTMLElement>('.coast3d-map-marker')!.hidden=!active;
     this.root.querySelector<HTMLElement>('.coast3d-map-quests')!.hidden=!active;
     this.root.querySelector<HTMLElement>('.coast3d-map-north')!.hidden=!active;
-    if(active)this.syncMapQuestPins();
+    if(active&&!this.realm)this.syncMapQuestPins();
   }
   private syncMapQuestPins() {
     const layer=this.root.querySelector<HTMLElement>('.coast3d-map-quests');
@@ -1135,7 +1431,7 @@ export class Coast3dView {
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w,h,false);
     }
-    this.camera.resize(w/h);this.mapCamera=overviewCamera(w/h);
+    this.camera.resize(w/h);this.mapCamera=this.realm?.mapCamera(w/h)??overviewCamera(w/h);
     this.mapCamera.layers.enable(CLUTTER_LAYER);
   }
   private manualDirection():Point {
@@ -1144,14 +1440,31 @@ export class Coast3dView {
     return this.held.size?unit(x,z):this.analog;
   }
   private routeDirection(here:Point):Point {
-    while(this.queued.length && dist(here,this.queued[0])<.31)this.queued.shift();
+    while(this.queued.length && (dist(here,this.queued[0])<.31||this.occupied(here,this.queued[0])))this.queued.shift();
     const target=this.queued[0];
-    if(target)return unit(target[0]-here[0],target[1]-here[1]);
+    if(target)return this.roundResidents(here,unit(target[0]-here[0],target[1]-here[1]),dist(here,target));
     if(this.target){this.root.dataset.arrived=this.target;this.target='';}
     return STILL;
   }
+  /** A resident stopping to say hello may be standing on the very spot: near enough will do. */
+  private occupied(here:Point,spot:Point) {
+    return !this.realm&&dist(here,spot)<1.7&&this.island!.npcs.agents.some(a=>dist([a.x,a.z],spot)<a.radius+.75&&dist([a.x,a.z],here)<a.radius+.95);
+  }
+  /** Residents stop for a pet that comes near, so on a chosen route it is the pet that walks round them. */
+  private roundResidents(here:Point,way:Point,far:number):Point {
+    if(this.realm)return way;
+    for(const a of this.island!.npcs.agents){
+      const dx=a.x-here[0],dz=a.z-here[1],room=a.radius+.72,ahead=dx*way[0]+dz*way[1],aside=dx*way[1]-dz*way[0];
+      if(ahead<-.1||ahead>room+1.1||ahead>far+room||Math.abs(aside)>room)continue;
+      // Keep to whichever side is already nearer, more sharply the closer it gets.
+      const side=aside>0?-1:1,lean=(1-Math.abs(aside)/room+.35)*(ahead<room+.25?2.4:1);
+      return unit(way[0]+way[1]*side*lean,way[1]-way[0]*side*lean);
+    }
+    return way;
+  }
   private roadDirection([x,z]:Point,direction:Point):Point {
     if(!direction[0]&&!direction[1])return STILL;
+    if(this.realm)return direction;
     const road=nearestTrail(x,z);
     if(road.distance>=road.trail.width/2+1.6)return STILL;
     const a=road.trail.a.at,b=road.trail.b.at,heading=unit(b[0]-a[0],b[1]-a[1]);
@@ -1173,10 +1486,11 @@ export class Coast3dView {
     const sx=Math.round(tx), sy=Math.round(y), sz=Math.round(tz);
     this.shadowX=sx;this.shadowY=sy;this.shadowZ=sz;
     const coarse=this.shadowLead<=14;
-    this.sun!.target.position.set(sx,sy,sz);
-    this.sun!.position.set(sx-(coarse?24:28),sy+(coarse?54:63),sz+(coarse?33:38.5));
-    this.sun!.target.updateMatrixWorld();
-    this.sun!.updateMatrixWorld();
+    const sun=this.sun!;
+    sun.target.position.set(sx,sy,sz);
+    sun.position.set(sx-(coarse?24:28),sy+(coarse?54:63),sz+(coarse?33:38.5));
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
     this.renderer!.shadowMap.needsUpdate=true;
     if(this.perfOn)this.perfShd++;
   }
@@ -1233,18 +1547,15 @@ export class Coast3dView {
       if(this.slowFrames>=slowLimit){
         this.reducedGraphics=true;
         this.root.dataset.graphics='reduced';
-        if(this.tier==='desktop'){
-          this.renderer!.shadowMap.type=T.PCFShadowMap;
-          this.renderer!.shadowMap.needsUpdate=true;
-        } else {
-          this.renderer!.shadowMap.enabled=false;
-        }
+        // Other kinds of shadow would mean building every shader anew, just when there is no time to spare.
+        if(this.tier!=='desktop')this.sun!.shadow.autoUpdate=false;
         this.fit();
       }
     }
     {
-      const travel=this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
-      this.scanResidents(time,start.x,start.z);
+      this.chooseFloor(time);
+      const realm=this.realm,travel=this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
+      if(!realm)this.scanResidents(time,start.x,start.z);
       this.loadNearbyArt?.(time,start.x,start.z);
       const input=canMove?this.manualDirection():STILL;
       const manual=!!(input[0]||input[1]);
@@ -1257,9 +1568,10 @@ export class Coast3dView {
       // A place chosen on the map can be two minutes' stroll away: run until it is close.
       const farToGo=!manual&&!!this.target&&this.queued.length>0&&dist(here,this.queued[this.queued.length-1])>14;
       const wantRun=canMove&&(this.isRunning()||farToGo)&&!!(manual||this.target);
-      this.island!.npcs.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
-      const nearNpc=this.overview?null:this.island!.npcs.findNearest(start.x,start.z,3.8);
+      if(!realm)this.island!.npcs.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
+      const nearNpc=this.overview||realm||this.balloon?null:this.island!.npcs.findNearest(start.x,start.z,3.8);
       this.syncInteractButton(nearNpc?.id??null);
+      this.syncBalloon(here,start.y,travel.motion().grounded);
       if(this.dialogueNpc && this.dialogueShownChars<this.dialogueFullText.length){
         this.dialogueCharAccum+=dt*44;
         const step=Math.floor(this.dialogueCharAccum);
@@ -1270,8 +1582,8 @@ export class Coast3dView {
         }
       }
       travel.step(dt,manual?this.camera.groundDirection(input):course,{run:wantRun,flyHold:canMove&&this.isFlyHeld()});
-      const p=travel.sample(),{speed,heading,running,grounded,verticalSpeed,flying,flapping}=travel.motion();
-      this.syncFlyButton(flying);
+      const p=travel.sample(),{speed,heading,running,grounded,verticalSpeed,flying,flapping,floating}=travel.motion();
+      this.syncFlyButton(flying,floating);
       const rawMoved=speed>.06;
       if(rawMoved)this.moveHold=.10;else this.moveHold=Math.max(0,this.moveHold-dt);
       const moved=rawMoved||(canMove&&(manual||!!this.target)&&this.moveHold>0);
@@ -1285,9 +1597,9 @@ export class Coast3dView {
         }
       }
       const support=travel.support(p);
-      const rawGround=grounded?support.y:travel.groundUnder(p,this.canFly?24:4.5);
-      const groundFloor=this.island!.gazeboTread(p.x,visibleFoot(p.x,rawGround,p.z),p.z);
-      const stepped=onStairTread(p.x,rawGround,p.z)||Math.abs(groundFloor-rawGround)>.001;
+      const rawGround=grounded?support.y:travel.groundUnder(p,realm||p.y>9?60:this.canFly?24:4.5);
+      const groundFloor=realm?rawGround:this.island!.gazeboTread(p.x,visibleFoot(p.x,rawGround,p.z),p.z);
+      const stepped=!realm&&onStairTread(p.x,rawGround,p.z)||Math.abs(groundFloor-rawGround)>.001;
       const targetNormal=grounded?(stepped?this.up:support.normal):this.up;
       if(grounded && !this.wasGrounded)this.landSquash=1;
       this.wasGrounded=grounded;
@@ -1297,19 +1609,23 @@ export class Coast3dView {
       this.footY=this.footY===undefined||this.prefersReduced||Math.abs(targetY-this.footY)>1.2
         ? targetY
         : this.footY+(targetY-this.footY)*(1-Math.exp(-dt*(grounded?18:42)));
-      const shadowGroundY=Math.max(groundY,.02);
+      const shadowGroundY=realm?groundY:Math.max(groundY,.02);
       const airHeight=Math.max(0,(this.footY-.006)-shadowGroundY);
       this.floorNormal.set(targetNormal.x,targetNormal.y,targetNormal.z);
       if(this.prefersReduced)this.visualNormal.copy(this.floorNormal);
       else this.visualNormal.lerp(this.floorNormal,1-Math.exp(-dt*(grounded?9:14))).normalize();
-      this.walker!.pivot.position.set(p.x,this.footY,p.z);
+      const basket=this.balloon?.46:0;
+      this.walker!.pivot.position.set(p.x,this.footY+basket,p.z);
+      if(this.balloon?.object)this.balloon.object.position.set(p.x,this.footY,p.z);
+      for(const b of this.links.balloons)b.update(this.prefersReduced?0:time/1000);
+      this.petShadow!.visible=groundFloor>-100&&!floating;
       this.petShadow!.position.set(p.x,shadowGroundY+.012,p.z).addScaledVector(this.visualNormal,.006);
       this.petShadow!.quaternion.setFromUnitVectors(this.up,this.visualNormal);
       const shadowShrink=flying?Math.max(.34,1-airHeight*.055):Math.max(.38,1-airHeight*.48);
       const shadowAlpha=flying?Math.max(.16,.85-airHeight*.055):Math.max(.22,1-airHeight*.65);
       this.petShadow!.scale.setScalar(.24*shadowShrink);
       (this.petShadow!.material as T.MeshBasicMaterial).opacity=shadowAlpha;
-      const gait=flying?'fly':!grounded?'jump':moved?(running?'run':'walk'):'idle';
+      const gait=this.balloon?'idle':flying||floating||realm?.water&&!grounded?'fly':!grounded?'jump':moved?(running?'run':'walk'):'idle';
       const walker=this.walker!;
       const pace=walker.coastPace;
       const walkRate=gait==='walk'&&pace
@@ -1320,7 +1636,7 @@ export class Coast3dView {
         {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash,flapping,horizontalSpeed:speed});
       this.camera.follow(dt,{x:p.x,y:this.footY-.006,z:p.z},travel.visibility,this.prefersReduced,this.island!.moonBounds);
       const tPhys=perf?performance.now():0;
-      const region=district(here);
+      const region=realm?realm.places.reduce((a,b)=>dist(a.at,here)<dist(b.at,here)?a:b):district(here);
       if(this.root.dataset.district!==region.id){this.root.dataset.district=region.id;this.root.querySelector('.moonbay-area strong')!.textContent=this.t(region.zh,region.en);}
       if(import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1') {
         this.setData('x',p.x.toFixed(2));
@@ -1337,15 +1653,20 @@ export class Coast3dView {
         this.setData('projectedMetre',(feet-top).toFixed(3));
         this.setData('speed',speed.toFixed(2));
       }
-      this.island!.water.material.uniforms.clock.value=this.prefersReduced?0:time/1000;
-      this.island!.fountain.clock.value=this.island!.water.material.uniforms.clock.value;
-      this.island!.waterfall.clock.value=this.island!.water.material.uniforms.clock.value;
-      this.island!.sky.clock.value=this.island!.water.material.uniforms.clock.value;
-      for(const sails of this.island!.spinners)sails.rotation.z=.6-this.island!.water.material.uniforms.clock.value*.42;
+      {
+        this.island!.water.material.uniforms.clock.value=this.prefersReduced?0:time/1000;
+        this.island!.fountain.clock.value=this.island!.water.material.uniforms.clock.value;
+        this.island!.waterfall.clock.value=this.island!.water.material.uniforms.clock.value;
+        this.island!.sky.clock.value=this.island!.water.material.uniforms.clock.value;
+        for(const sails of this.island!.spinners)sails.rotation.z=.6-this.island!.water.material.uniforms.clock.value*.42;
+      }
       const shouldRender=!this.overview||this.mapNeedsRender;
       if(shouldRender){
-        this.island!.showChunks(p.x,p.z,this.overview);
-        this.island!.aim(this.camera.yaw);
+        this.compose(p,this.overview?this.mapCamera:this.camera.camera,time,dt);
+        if(this.island!.group.visible){
+          this.island!.showChunks(p.x,p.z,this.overview,false,p.y);
+          this.island!.aim(this.camera.yaw);
+        }
         this.updateShadowBox(p.x,p.y,p.z);
       }
       if(this.overview){
@@ -1353,27 +1674,28 @@ export class Coast3dView {
         this.framing.set(p.x,p.y,p.z).project(this.mapCamera);
         marker.style.left=50+this.framing.x*50+'%';
         marker.style.top=50-this.framing.y*50+'%';
-        this.syncMapQuestPins();
+        if(!realm)this.syncMapQuestPins();
       }
       else {
-        this.island!.softenCanopies(this.camera.camera.position,this.walker!.pivot.position);
+        if(!realm)this.island!.softenCanopies(this.camera.camera.position,this.walker!.pivot.position);
         this.updateCompass();
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
-      if(!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
+      if(!realm&&!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
       const maxClassmates=this.reducedGraphics||this.tier==='phone'?6:this.tier==='tablet'?8:12;
       this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z},activeCamera,this.overview,maxClassmates);
       const tRen=perf?performance.now():0;
       if(shouldRender){
-        const fog=this.scene.fog;
-        this.island!.sky.mesh.visible=!this.overview;
-        if(this.overview)this.scene.fog=null;
-        else {
-          this.island!.sky.mesh.position.set(activeCamera.position.x,0,activeCamera.position.z);
-          this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
+        const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
+        this.island!.sky.mesh.visible=!this.overview&&!wet;
+        // Haze thinned to nothing, not taken away: without any, every shader would have to be built anew.
+        if(this.overview)fog.density=0;
+        else if(!wet){
+          this.island!.sky.mesh.position.set(activeCamera.position.x,activeCamera.position.y*.82,activeCamera.position.z);
+          if(p.y<30)this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
         }
-        this.renderer!.render(this.scene,activeCamera);
-        this.scene.fog=fog;
+        this.renderer!.render(scene,activeCamera);
+        fog.density=haze;
         // The overview camera is fixed. Its live markers are separate DOM elements.
         this.mapNeedsRender=false;
       }
@@ -1410,6 +1732,9 @@ export class Coast3dView {
     this.classmates?.destroy();this.classmates=undefined;
     this.releaseBrowserLock?.();this.releaseBrowserLock=undefined;
     this.abort.abort();this.modelAbort.abort();this.residentAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
+    for(const layer of Object.values(this.layers)){layer.walk.release();layer.realm.release();}
+    this.realm=undefined;this.walk=this.townWalk;
+    this.links?.release();this.finishes?.release();this.finishes=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=0;
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();

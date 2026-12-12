@@ -5,7 +5,7 @@ const radians=Math.PI/180;
 const wrap=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
 export const CAMERA = {
   pitch:36*radians, verticalFov:37, lowAngleFov:48, distance:8.8, compactDistance:9.3,
-  minPitch:3*radians, maxPitch:75*radians,
+  upPitch:-42*radians, minPitch:3*radians, maxPitch:75*radians,
   followSeconds:.17, heightSeconds:.21, orbitSeconds:.055,
   turnDelay:.52, maxYawSpeed:30*radians, yawDeadZone:6*radians, manualPause:3,
 } as const;
@@ -17,6 +17,16 @@ export class FollowCamera {
   private requestedAngle=0;
   private elevation:number=CAMERA.pitch;
   private requestedElevation:number=CAMERA.pitch;
+  private restPitch:number=CAMERA.pitch;
+  /** How far down to look by default. A view the player has chosen is left alone. */
+  settle(pitch?:number){
+    const next=pitch??CAMERA.pitch;
+    if(Math.abs(this.requestedElevation-this.restPitch)<.02)this.requestedElevation=next;
+    this.restPitch=next;
+  }
+  /** Further back for something larger than a pet, such as the balloon. */
+  reach=1;
+  private reached=1;
   private travel=0;
   private lastHeading?:number;
   private autoPause=0;
@@ -33,12 +43,14 @@ export class FollowCamera {
   private pauseAuto(){this.autoPause=CAMERA.manualPause;this.travel=0;this.lastHeading=undefined;}
   rotate(yaw:number,pitch=0){
     this.requestedAngle+=yaw;
-    this.requestedElevation=T.MathUtils.clamp(this.requestedElevation+pitch,CAMERA.minPitch,CAMERA.maxPitch);
+    this.requestedElevation=T.MathUtils.clamp(this.requestedElevation+pitch,CAMERA.upPitch,CAMERA.maxPitch);
     this.pauseAuto();
   }
   beginManual(){this.dragging=true;this.pauseAuto();}
   endManual(){this.dragging=false;this.pauseAuto();}
-  reset(){this.requestedAngle=this.angle-wrap(this.angle);this.requestedElevation=CAMERA.pitch;this.pauseAuto();}
+  reset(){this.requestedAngle=this.angle-wrap(this.angle);this.requestedElevation=this.restPitch;this.pauseAuto();}
+  /** The same view from the matching spot in another layer. */
+  shift(x:number,y:number,z:number){this.focus.x+=x;this.focus.y+=y;this.focus.z+=z;}
   resize(aspect:number) {this.camera.aspect=aspect;this.camera.updateProjectionMatrix();}
 
   turn(dt:number,direction:Point,followRoute:boolean,reduced:boolean) {
@@ -81,10 +93,11 @@ export class FollowCamera {
     this.focus.x+=(x-this.focus.x)*horizontal;
     this.focus.y+=(y-this.focus.y)*(immediate?1:damp(dt,CAMERA.heightSeconds));
     this.focus.z+=(z-this.focus.z)*horizontal;
-    const sin=Math.sin(this.angle),cos=Math.cos(this.angle),flat=Math.cos(this.elevation);
+    const sin=Math.sin(this.angle),cos=Math.cos(this.angle),low=Math.max(CAMERA.minPitch,this.elevation),flat=Math.cos(low);
+    this.reached+=(this.reach-this.reached)*(immediate?1:damp(dt,.5));
     this.look.copy(this.focus).add(this.intended.set(-sin*.32,.43,-cos*.32));
-    this.boom.set(sin*flat,Math.sin(this.elevation),cos*flat);
-    const desired=this.camera.aspect<1?CAMERA.compactDistance:CAMERA.distance;
+    this.boom.set(sin*flat,Math.sin(low),cos*flat);
+    const desired=(this.camera.aspect<1?CAMERA.compactDistance:CAMERA.distance)*this.reached;
     this.intended.copy(this.look).addScaledVector(this.boom,desired);
     const available=desired*clear(this.look,this.intended);
     const pullRate=available<this.distance?.065:.24;
@@ -97,6 +110,8 @@ export class FollowCamera {
     const lowAngle=1-T.MathUtils.smoothstep(this.elevation,CAMERA.minPitch,26*radians);
     const fov=T.MathUtils.lerp(CAMERA.verticalFov,CAMERA.lowAngleFov,lowAngle);
     this.look.y+=1.55*lowAngle;
+    // The camera stays above the ground; below the horizon's line it only tilts up, towards the sky.
+    if(this.elevation<low)this.look.y+=this.distance*Math.tan(low-this.elevation);
     if(Math.abs(this.camera.fov-fov)>.01){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     this.camera.lookAt(this.look);this.camera.updateMatrixWorld();this.initialized=true;
   }

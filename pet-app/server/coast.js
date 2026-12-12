@@ -20,7 +20,8 @@ const roomFor = status => {
 function readPosition(value) {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) return null;
   const [x, y, z] = value;
-  if (x < 0 || x > 240 || y < -8 || y > 32 || z < 0 || z > 288) return null;
+  // The town with the sea round and below it and the Sky City above (WORLD in realms/realm.ts).
+  if (x < -172 || x > 266 || y < -30 || y > 110 || z < -48 || z > 326) return null;
   return value.map(n => Math.round(n * 100) / 100);
 }
 
