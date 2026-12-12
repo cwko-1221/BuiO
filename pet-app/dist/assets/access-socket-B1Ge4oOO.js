@@ -1,0 +1,1 @@
+function e(e,t){let n=!1;function r(r){n===r||r&&t.aborted||(n=r,window.dispatchEvent(new CustomEvent(`pet:access-socket`,{detail:{socket:e,connected:r}})))}e.on(`connect`,()=>r(!0)),e.on(`disconnect`,()=>r(!1)),t.addEventListener(`abort`,()=>r(!1),{once:!0})}export{e as t};
