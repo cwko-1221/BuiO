@@ -53,6 +53,10 @@ for(const petId of PREMIUM_PET_IDS) {
   assert.equal(catalog.pets.find((pet)=>pet.id===petId).directPrice,9999,`${petId} premium price`);
   assert.equal(catalog.wearablePetIds.includes(petId),false,`${petId} outfit system stays closed`);
 }
+for(const petId of ['butterfly-fairy','demon-warrior','fantasy-dragon','ice-dragon','executive-suit','circus-clown']) {
+  const pet=catalog.pets.find((item)=>item.id===petId);
+  assert.deepEqual([pet.rarity,pet.directPrice],['epic',4800],petId);
+}
 assert.deepEqual(catalog.evolutionThresholds,[0,400,1100,2100]);
 assert.deepEqual(catalog.egg.odds,{common:1,rare:0,epic:0});
 assert.equal(catalog.egg.pityAt,0);
