@@ -18,6 +18,7 @@ import { CoastQuestController } from './quest-ui';
 import { HarbourLanterns, LANTERN_PLACES, REACH } from './harbour-lanterns';
 import { PACE, SKY_ORIGIN, WORLD, type Realm, type RealmId } from './realms/realm';
 import { SkyLinks, Waterline, type Balloon } from './realms/links';
+import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
 import { SEA_VIEW } from './terrain';
@@ -44,6 +45,8 @@ const nextFrame=(signal:AbortSignal)=>new Promise<void>(resolve=>{
   requestAnimationFrame(finish);
   setTimeout(finish,40);
 });
+/** On the observatory's terrace, beside the orrery: open sky all the way up, a short drift from the Trireme Mole. */
+const BALLOON_STAND:Point=[197.5,45];
 /** compileAsync watches one program for each material; one drawn both singly and in crowds has several. */
 const programsReady=async(renderer:T.WebGLRenderer,signal:AbortSignal)=>{
   const building=()=>(renderer.info.programs as unknown as {isReady():boolean}[]|null)?.some(program=>!program.isReady());
@@ -102,6 +105,7 @@ export class Coast3dView {
   private waterline?:Waterline;
   private stones?:Awaited<ReturnType<typeof loadStones>>;
   private finishes?:Finishes;
+  private ground?:GroundMaps;
   private townSpot:Point=SPAWN;
   private links!:SkyLinks;
   private balloon?:Balloon;
@@ -369,8 +373,9 @@ export class Coast3dView {
       const materials:Promise<ArtMaterials>=sources?.then(module=>module.loadArtMaterials(progress))??Promise.resolve({});
       const initialArt = officialModels(progress, load, id => !deferredArt.has(id));
       // The city hangs over the square from the first moment: its likeness and its stone come with the town.
+      const groundTask=loadGround(coarsePointer);groundTask.catch(()=>{});
       const stonesTask=loadStones(coarsePointer).catch(error=>{console.warn('[moonbay sky]',error);return undefined;});
-      this.links=new SkyLinks({at:[125.9,118.9],y:ground(125.9,118.9)});
+      this.links=new SkyLinks({at:BALLOON_STAND,y:ground(...BALLOON_STAND)});
       const linksTask=this.links.load(this.scene,load,signal).catch(error=>{if(!signal.aborted)console.warn('[moonbay sky]',error);});
       const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,initialArt,trials,drafts,materials] as const);
       this.stones=await stonesTask;await linksTask;
@@ -418,11 +423,16 @@ export class Coast3dView {
       await nextFrame(signal);
       if(signal.aborted)return;
       this.art=surfaces.value;
-      this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value,deferredArt);
+      this.ground=await groundTask;
+      if(signal.aborted){releaseGround(this.ground);return;}
+      if(this.stones){this.finishes=createFinishes(this.stones,renderer,this.ground.meadow[0]);this.links.wear(this.finishes.kinds);}
+      const age=(model:T.Object3D)=>weather(model,this.ground!.grain,this.finishes?.mirror);
+      for(const {model} of assets.value.values())age(model);
+      const spare=this.ground.slab, from=(name:string)=>this.finishes?.maps.get(name)??spare;
+      this.island=createIsland(this.scene,assets.value,additions.value,sculpted.value,surfaces.value,deferredArt,{maps:this.ground,sand:from('sand'),cliff:from('cliff')});
       this.lanterns=new HarbourLanterns(this.scene,this.prefersReduced);
       this.quests.attachLanterns(this.lanterns);
       this.quests.syncMarkers();
-      if(this.stones){this.finishes=createFinishes(this.stones,renderer,this.art);this.links.wear(this.finishes.kinds);}
       carryLamp(walker.value.pivot);
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures];
       const radius=walker.value.radius;
@@ -518,6 +528,7 @@ export class Coast3dView {
               return;
             }
             capModelTextures(appearance.model,maxTextureDim,stripSecondary);
+            age(appearance.model);
             releaseTextureScratch();
             // Pre-upload textures in tiny 2-texture batches across frames so dressAsset never stalls WebGL.
             const textures = new Set<T.Texture>();
@@ -635,7 +646,8 @@ export class Coast3dView {
           } finally {simulated.release();}
         };
         const run=(ends=['garden','market','observatory','marina','village','harbour','lighthouse-yard','windmill-yard','isle-quay-end','square'],ownPace=false,body={radius,walkSpeed,runSpeed})=> {
-          const walker=createMovement(collisionSurfaces,island.boxes,ownPace?body:{radius});
+          // Residents stroll about, and a pet on its way walks round them: only what stands still is tried here.
+          const walker=createMovement(collisionSurfaces,island.boxes.filter(box=>!box.dynamic),ownPace?body:{radius});
           const report:Record<string,unknown>={};
           try {
             for(const end of ends) {
@@ -921,7 +933,7 @@ export class Coast3dView {
   }
   private listDestinations() {
     const realm=this.realm;
-    this.root.querySelector('.coast3d-destinations')!.innerHTML=(realm?.places??DISTRICTS).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}</button>`).join('')
+    this.root.querySelector('.coast3d-destinations')!.innerHTML=(realm?.places??DISTRICTS).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}${d.id==='observatory'?' 🎈':''}</button>`).join('')
       +(realm?`<button type="button" class="coast3d-trip" data-coast-home>🏝️ ${this.t('回海岸小鎮','Back to town')}</button>`:'');
     this.root.querySelector('[data-coast="map"]')!.textContent=realm?this.t('地圖','Map'):this.t('全島地圖','Island map');
   }
@@ -986,7 +998,7 @@ export class Coast3dView {
       const load=createModelFetch(this.residentAbort,this.preloading?3:1,{failFast:false});
       if(!this.finishes){
         this.stones??=await loadStones(this.tier!=='desktop');
-        this.finishes=createFinishes(this.stones,this.renderer,this.art);this.links.wear(this.finishes.kinds);
+        this.finishes=createFinishes(this.stones,this.renderer,this.ground!.meadow[0]);this.links.wear(this.finishes.kinds);
       }
       const realm=id==='sky'?await (await import('./realms/olympus')).openOlympus(load,this.finishes!,this.prefersReduced)
         :await (await import('./realms/undersea')).openUndersea(load,this.finishes!,this.prefersReduced);
@@ -1734,7 +1746,7 @@ export class Coast3dView {
     this.abort.abort();this.modelAbort.abort();this.residentAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
     for(const layer of Object.values(this.layers)){layer.walk.release();layer.realm.release();}
     this.realm=undefined;this.walk=this.townWalk;
-    this.links?.release();this.finishes?.release();this.finishes=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=0;
+    this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=0;
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();

@@ -12,7 +12,8 @@ import { createWaterfallWater } from './waterfall-water';
 import { dressHarbourModel } from './harbour-material';
 import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
 import { makeModel } from './models';
-import { createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials } from './terrain';
+import { createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
+import { weather } from './ground';
 import type { TrialModel } from './trial-models';
 
 export type IslandCollider = { x:number; y:number; z:number; w:number; h:number; d:number; yaw:number; shape?:'round'; walkable?:boolean; noCamera?:boolean; dynamic?:string };
@@ -221,6 +222,8 @@ function plazaStonework(boxes:IslandCollider[], plants:Placement[], phoneDevice=
     if(!merged)return;
     const m=new T.Mesh(merged,mat);m.name=name;m.castShadow=cast;m.receiveShadow=true;stonework.add(m);
   };
+  // Kerbs and planter walls weather like any other stone of the town.
+  color.name='Kerb limestone';top.name='Planter lip limestone';wallMat.name='Planter wall stone';
   addMerged(soilGeos,fill,'plaza-bed-soil',false);
   addMerged(lipGeos,top,'plaza-bed-lip',!phoneDevice);
   addMerged(wallGeos,wallMat,'plaza-bed-wall',false);
@@ -373,7 +376,7 @@ function lagoonBotanics() {
 function cottageWalkways() {
   const geometry=new T.CylinderGeometry(.35,.41,.065,8);
   const stepsPerHouse=6;
-  const stones=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color:0xe8d4b2,roughness:.93}),cottagePlots.length*stepsPerHouse);
+  const stones=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({name:'Stepping stone',color:0xe8d4b2,roughness:.93}),cottagePlots.length*stepsPerHouse);
   const pose=new T.Object3D();
   let count=0;
   for(const cottage of cottagePlots) {
@@ -1054,11 +1057,11 @@ function buildFoundationGeometry(fp:PlinthFootprint, dropLocal:number, worldScal
 }
 
 export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, trials:TrialModel[]=[], sculpted=new Map<AssetId,Appearance>(),
-  art:ArtMaterials={}, deferred:ReadonlySet<AssetId>=new Set()) {
+  art:ArtMaterials, deferred:ReadonlySet<AssetId>, ground:GroundSet) {
   const tier=detectDeviceTier();
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
-  const group=new T.Group(), {textures,terrainMaterial}=groundMaterials(art);
+  const group=new T.Group(), {textures,terrainMaterial}=groundMaterials(art,ground);
   // Scenery never moves after it is placed. Composing ~1,200 static matrices every
   // frame was pure overhead, so they are baked once and skipped by the renderer.
   const dynamicRoots=new Set<T.Object3D>(), spinners:T.Object3D[]=[];
@@ -1089,6 +1092,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const boxes:IslandCollider[]=[], planterPlants:Placement[]=[], structures=scarps.map(scarp=>scarp.geometry), vegetation:Vegetation[]=[];
   const gazeboFloors:ReturnType<typeof gazeboFloor>[]=[];
   const lagoon=lagoonBotanics(), walkways=cottageWalkways(), stonework=plazaStonework(boxes,planterPlants,phoneDevice), banners=islandBanners();
+  for(const made of [stonework,walkways,banners])weather(made,ground.maps.grain);
   if(coarseDevice)walkways.castShadow=false;
   water.layers.set(CLUTTER_LAYER);
   lagoon.traverse(o=>{if(o instanceof T.Mesh)o.layers.set(CLUTTER_LAYER);});
@@ -1206,7 +1210,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   };
   const board=new T.MeshStandardMaterial({map:textures.wood,color:0xf7dac1,roughness:.83,side:T.DoubleSide});
   const flagStone=new T.MeshStandardMaterial({map:textures.stone,color:0xffe1b6,roughness:.83});
-  const foundationMaterial=new T.MeshStandardMaterial({map:createLimestoneMasonryTexture(),vertexColors:true,roughness:.90});
+  const foundationMaterial=new T.MeshStandardMaterial({name:'Foundation stone',map:createLimestoneMasonryTexture(),vertexColors:true,roughness:.90});
   const batch=new Map<AssetId,Placement[]>();
   const usesOfficialMarketSign = approved.has('market-sign') || deferred.has('market-sign');
   const add=(p:Placement)=>{
@@ -1327,7 +1331,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(!merged)continue;
     const mesh=new T.Mesh(merged,mat);mesh.name='dock-spans';mesh.castShadow=!coarseDevice;mesh.receiveShadow=true;group.add(mesh);
   }
-  const landingStone=new T.MeshStandardMaterial({color:0xe8c4a4,roughness:.91,map:textures.stone});
+  const landingStone=new T.MeshStandardMaterial({name:'Landing stone',color:0xf4e2c8,roughness:.86,map:ground.maps.slab[0].clone()});
   const railStone=new T.MeshStandardMaterial({color:0xf4d6b2,roughness:.83});
   const balusterGeometry=new T.LatheGeometry([
     [.153,0],[.153,.10],[.082,.23],[.122,.37],[.083,.50],[.168,.66],[.168,.72]

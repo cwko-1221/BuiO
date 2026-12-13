@@ -112,7 +112,7 @@ export async function loadSculptedModels(approvedIds?:ReadonlySet<AssetId>, prog
 export async function loadArtMaterials(progress?:LoadProgress) {
   const files=import.meta.glob<string>('./trial-assets/*.webp',{eager:true,query:'?url',import:'default'});
   const loader=new T.TextureLoader();
-  const keys=['grass','soil','stone','water'] as const;
+  const keys=['stone','water'] as const;
   progress?.addTotal(keys.length);
   const result=await Promise.all(keys.map(async key=>{
     const file=files['./trial-assets/'+key+'.webp'];

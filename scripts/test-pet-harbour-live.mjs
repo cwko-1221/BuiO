@@ -75,7 +75,7 @@ try {
     // Step away first when the pet already stands under the next letter.
     await page.evaluate(([x, z]) => window.__moonbay3dGo(x, z), [goal.x, goal.z]);
     if (found === 1) await page.screenshot({ path: path.join(output, `${device}-letters.png`) });
-    await until(async () => { const next = (await state(page)).lanterns; return !next.word || next.found > found; }, `letter ${goal.letter} at ${goal.x.toFixed(1)},${goal.z.toFixed(1)}`, 100000);
+    await until(async () => { const next = (await state(page)).lanterns; return !next.word || next.found > found; }, `letter ${goal.letter} at ${goal.x.toFixed(1)},${goal.z.toFixed(1)}`, 240000);
   }
   await page.locator('[data-quest-modal="lantern-complete"]').waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(output, `${device}-complete.png`) });

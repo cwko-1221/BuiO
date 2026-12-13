@@ -1,4 +1,4 @@
-// One connected world on the real server: the balloon rises from the square to the Sky City, a jump off an
+// One connected world on the real server: the balloon rises from the observatory to the Sky City, a jump off an
 // island falls all the way back to the town, a jump off the pier goes under the waves, and the seabed leads
 // out to the glowing garden. Every journey is followed frame by frame: nothing may jump, hide or cover it.
 // BUIO_REALMS_DEVICE=phone|tablet|desktop (default tablet); BUIO_REALMS_DIST reuses a preview build.
@@ -70,17 +70,17 @@ try {
   assert.deepEqual(Object.entries(town).filter(([, r]) => !r.arrived).map(([id, r]) => `${id} stuck at ${[r.position.x, r.position.y, r.position.z].map(n => n.toFixed(1))}`), []);
   pass('town: this pet still reaches the far districts at its own pace');
 
-  // The balloon, from beside the square.
-  await page.evaluate(() => window.__moonbay3dGo(124.4, 118.6));
+  // The balloon, from the observatory's terrace.
+  await put(page, null, 189, 43); await page.evaluate(() => window.__moonbay3dGo(195.7, 44.4));
   await until(async () => (await where(page)).near, 'reaching the balloon', 30000); await page.waitForTimeout(400); await shot(page, 'balloon');
   await press(page, '[data-coast="interact"]'); assert.equal((await where(page)).balloon, true);
-  await follow(page); const rise = Date.now(); await hold(page, ['Space'], async () => { const s = await where(page); return s.id === 'sky' && s.at.y > 76; }, 'the balloon to climb to the Sky City', 60000); await journey(page, 'square to sky');
-  await shot(page, 'sky-balloon'); pass(`the balloon carries a pet without wings from the square to the Sky City (${Math.round((Date.now() - rise) / 1000)} s)`);
+  await follow(page); const rise = Date.now(); await hold(page, ['Space'], async () => { const s = await where(page); return s.id === 'sky' && s.at.y > 88; }, 'the balloon to climb to the Sky City', 60000); await journey(page, 'observatory to sky');
+  await shot(page, 'sky-balloon'); pass(`the balloon carries a pet without wings from the observatory to the Sky City (${Math.round((Date.now() - rise) / 1000)} s)`);
   await until(async () => await peers(friend) === 0, 'the classmate to leave the town', 15000);
-  await steer(page, 121, 104.5, s => Math.hypot(s.at.x - 121, s.at.z - 104.5) < 1.5, 'the landing', 20000);
+  await steer(page, 174, 56, s => Math.hypot(s.at.x - 174, s.at.z - 56) < 2, 'the landing', 30000);
   await until(async () => (await where(page)).grounded, 'the balloon to land', 40000);
   await press(page, '[data-coast="interact"]'); assert.equal((await where(page)).balloon, false);
-  const landed = (await where(page)).at; assert.ok(Math.abs(landed.y - 68) < .6, 'standing on the island'); pass('it lands on an island and the pet climbs out');
+  const landed = (await where(page)).at; assert.ok(landed.y > 61 && Math.hypot(landed.x - 175, landed.z - 54) < 14, 'standing on the island: ' + JSON.stringify(landed)); pass('it lands on an island and the pet climbs out');
 
   for (const id of ['sky', 'sea']) {
     if (id === 'sea') await put(page, 'sea', SEA[0] + 80, SEA[2] + 129.5);

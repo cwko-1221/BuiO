@@ -387,6 +387,8 @@ export const BRIDGE_CHECKPOINTS={
   west:[60,68,111,118],
   east:[168,176,105,113],
 } as const;
+/** Between some neighbours the straight line clips a flower bed: walk round by way of this point. */
+const ROUND_THE_BEDS:readonly (readonly [string,string,Point])[]=[['south-plaza','plaza-east',[133.9,114.2]]];
 export function route(start:Point,end:string): Point[] {
   const ids=Object.keys(nodes);
   const initial=ids.reduce((a,b)=>dist(nodes[a].at,start)<dist(nodes[b].at,start)?a:b);
@@ -403,7 +405,11 @@ export function route(start:Point,end:string): Point[] {
   }
   if(!cost.has(end)) return [];
   const steps:Point[]=[];
-  for(let id: string|undefined=end;id;id=from.get(id)) steps.unshift(nodes[id].at);
+  for(let id: string|undefined=end;id;id=from.get(id)) {
+    steps.unshift(nodes[id].at);
+    const before=from.get(id), bend=ROUND_THE_BEDS.find(([a,b])=>a===before&&b===id||b===before&&a===id);
+    if(bend)steps.unshift(bend[2]);
+  }
   return steps;
 }
 export function dist(a:Point,b:Point) { return Math.hypot(a[0]-b[0],a[1]-b[1]); }

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detectDeviceTier } from './device';
+import { dressGround, type GroundMaps } from './ground';
 import { WIDTH, DEPTH, CHUNK, seedFastGrids, terrain, trails, type Surface } from './island';
 
 const colors: Record<Surface,[number,number,number]> = {
@@ -8,6 +9,8 @@ const colors: Record<Surface,[number,number,number]> = {
 };
 const palette = Object.keys(colors) as Surface[];
 const TILE=128;
+/** The town's own ground, and the sand and rock it shares with the sea and the sky. */
+export type GroundSet={maps:GroundMaps;sand:readonly T.Texture[];cliff:readonly T.Texture[]};
 export type ArtMaterials=Partial<Record<Surface|'water',T.Texture>>;
 const hash=(x:number,y:number)=> { const a=Math.sin(x*127.1+y*311.7)*43758.5453;return a-Math.floor(a); };
 export function surfacePixels(surface:Surface) {
@@ -40,122 +43,12 @@ function surfaceTexture(key:Surface) {
 }
 /** Shared with the water and the seabed: whether the deep is there, and how clear the surface is round a diver. */
 export const SEA_VIEW={ready:{value:0},clear:{value:0},diver:{value:new T.Vector3()}};
-export function groundMaterials(art:ArtMaterials={}) {
-  const phone=detectDeviceTier()!=='desktop';
-  const textures=Object.fromEntries(palette.map(k=>[k,art[k]??surfaceTexture(k)])) as Record<Surface,T.Texture>;
-  const terrainMaterial=new T.MeshStandardMaterial({ roughness:.93, map:textures.grass });
-  terrainMaterial.onBeforeCompile = shader => {
-    for (const k of ['grass','soil','sand','stone','rock'] as const) shader.uniforms[k+'Detail']={value:textures[k]};
-    shader.uniforms.seabedReady=SEA_VIEW.ready;
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvBlend=blend; metres=position.xz; tideHeight=altitude;');
-    const frag=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vBlend; varying vec2 metres; varying float tideHeight; uniform float seabedReady; uniform sampler2D grassDetail, soilDetail, sandDetail, stoneDetail, rockDetail;')
-      .replace('#include <map_fragment>',`
-        // Below the shelf the sea has a floor of its own.
-        if(seabedReady>.5&&tideHeight<-1.9)discard;
-        vec3 groundColor=texture2D(grassDetail,metres*${art.grass?'.25':'.73'}).rgb;
-        float meadows=.5+.5*sin(metres.x*.176+sin(metres.y*.18+metres.x*.21))*cos(metres.y*.192);
-        float grassVariation=.5+.5*cos(metres.y*.66-metres.x*.51+sin(metres.x*.108));
-        groundColor=mix(groundColor*vec3(.86,1.09,.69),groundColor*vec3(1.13,1.23,.91),meadows);
-        groundColor*=.97+.075*grassVariation;
-        vec3 paving=vec3(0.);
-        bool sampledPaving=false;
-        if(vBlend.x>.004){
-          vec3 earth=texture2D(soilDetail,metres*${art.soil?'.38':'.52'}).rgb;
-          float grains=dot(earth,vec3(.299,.587,.114));
-          earth=mix(earth,vec3(.70,.47,.26)*(.78+.48*grains),.78);
-          float villageRoad=smoothstep(132.0,139.5,metres.y)*smoothstep(71.0,85.0,metres.x);
-          if(villageRoad>.004){
-            if(${phone?'true':'false'}){
-              paving=texture2D(stoneDetail,metres*${art.stone?'.29':'.83'}).rgb;
-              sampledPaving=true;
-            }
-            float gravel=dot(${phone?'paving':'texture2D(stoneDetail,metres*.92).rgb'},vec3(.30,.57,.13));
-            vec3 warmTrack=mix(earth*vec3(1.10,.96,.91),vec3(.82,.57,.36),.20)*(.89+.31*gravel);
-            earth=mix(earth,warmTrack,villageRoad);
-          }
-          groundColor=mix(groundColor,earth,vBlend.x);
-        }
-        if(vBlend.y>.004){
-          if(!sampledPaving)paving=texture2D(stoneDetail,metres*${art.stone?'.29':'.83'}).rgb;
-          vec2 plaza=metres-vec2(121.0,88.0);float plazaRadius=length(plaza);
-          if(plazaRadius<24.5){
-            float angle=atan(plaza.y,plaza.x);
-            float swept=floor(plazaRadius/.72);
-            float joint=abs(fract(angle*(4.+swept)*.95+mod(swept,2.)*.5)-.5);
-            float radiusJoint=abs(fract(plazaRadius/.72)-.5);
-            vec3 radial=mix(vec3(.66,.45,.32),vec3(.85,.65,.48),.5+.26*sin(angle*(5.+swept*1.13)+swept*6.1));
-            radial*=1.-.14*max(smoothstep(.456,.50,joint),smoothstep(.453,.50,radiusJoint));
-            float ring=(1.-smoothstep(.12,.24,abs(plazaRadius-17.5)))+.85*(1.-smoothstep(.16,.32,abs(plazaRadius-21.4)));
-            float inlay=max(1.-smoothstep(.22,.46,abs(plazaRadius-18.3)),1.-smoothstep(.24,.47,abs(plazaRadius-22.4)));
-            radial=mix(radial,radial*vec3(.83,.67,.47),min(.65,ring*.60));
-            radial=mix(radial,radial*vec3(1.19,1.15,1.09),inlay*.70);
-            paving=mix(paving,radial,1.-smoothstep(22.8,24.3,plazaRadius));
-          }
-          vec2 market=metres-vec2(66.0,50.6);
-          float marketEllip=length(market*vec2(.77,1.23));
-          if(marketEllip<29.2){
-            float marketRadius=length(market);
-            float marketTiles=1.-smoothstep(19.,29.,marketEllip);
-            vec2 brick=vec2(market.x+.39*mod(floor(market.y/.52),2.),market.y);
-            vec2 seam=abs(fract(brick/vec2(.78,.52))-.5);
-            float mortar=smoothstep(.455,.50,max(seam.x,seam.y));
-            vec3 coral=vec3(.70,.44,.31)*(.93+.15*sin(brick.x*8.+brick.y*5.));
-            coral=mix(coral,vec3(.83,.62,.43),mortar*.60);
-            float medallion=max(1.-smoothstep(.08,.21,abs(marketRadius-3.18)),1.-smoothstep(.12,.24,abs(marketRadius-2.71)));
-            coral=mix(coral,vec3(.91,.72,.49),medallion);
-            paving=mix(paving,coral,.86*marketTiles);
-          }
-          vec2 rose=metres-vec2(146.0,243.0);
-          float roseRadius=length(rose);
-          if(roseRadius<13.6){
-            // Harbour square: concentric setts around an eight-pointed compass rose.
-            float bearing=atan(rose.x,-rose.y);
-            float course=floor(roseRadius/.62);
-            float joints=max(smoothstep(.44,.5,abs(fract(roseRadius/.62)-.5)),smoothstep(.45,.5,abs(fract(bearing*(3.+course)*.85+mod(course,2.)*.5)-.5)));
-            vec3 setts=vec3(.80,.66,.52)*(.95+.07*sin(bearing*(7.+course)+course*4.3));
-            setts*=1.-.16*joints;
-            float major=abs(mod(bearing+.7854,1.5708)-.7854),minor=abs(mod(bearing,1.5708)-.7854);
-            float longPoint=1.-smoothstep(-.06,.06,major*roseRadius-.26*(9.6-roseRadius));
-            float shortPoint=1.-smoothstep(-.06,.06,minor*roseRadius-.24*(6.6-roseRadius));
-            float half1=step(0.,sin(bearing*4.));
-            vec3 teal=mix(vec3(.16,.42,.43),vec3(.24,.55,.54),half1),coral=mix(vec3(.74,.33,.22),vec3(.86,.46,.31),half1);
-            setts=mix(setts,coral,shortPoint*.82);setts=mix(setts,teal,longPoint*.85);
-            float rings=max(1.-smoothstep(.10,.2,abs(roseRadius-10.4)),1.-smoothstep(.16,.28,abs(roseRadius-12.3)));
-            setts=mix(setts,vec3(.93,.80,.60),rings*.8);
-            paving=mix(paving,setts,1.-smoothstep(12.6,13.5,roseRadius));
-          }
-          groundColor=mix(groundColor,paving,vBlend.y);
-        }
-        if(vBlend.z>.004){
-          vec3 sand=texture2D(sandDetail,metres*.47).rgb;
-          sand*=mix(vec3(.73,.68,.62),vec3(1.08,1.04,.98),smoothstep(.04,.66,tideHeight));
-          groundColor=mix(groundColor,sand,vBlend.z);
-        }
-        vec3 grit=groundColor;
-        if(vBlend.w>.004){
-          vec3 strataA=texture2D(rockDetail,vec2(metres.x+metres.y*.31,tideHeight*.41)*.62).rgb;
-          ${phone?'vec3 strataB=strataA;':'vec3 strataB=texture2D(rockDetail,vec2(metres.y-metres.x*.43,tideHeight*.76)*.92).rgb;'}
-          float exposure=.5+.5*sin(metres.x*.23+metres.y*.32);
-          float bedline=sin(tideHeight*2.82+sin(metres.x*.33+metres.y*.44)*.71);
-          grit=mix(strataA,strataB,.43)*mix(vec3(.89,.90,1.00),vec3(1.16,1.11,1.03),exposure);
-          grit*=.94+.11*bedline;
-          groundColor=mix(groundColor,grit,vBlend.w);
-        }
-        float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
-        diffuseColor.rgb*=groundColor*(1.04+lightPatch*.085);
-        ${phone?'':'float grainHeight=mix(dot(groundColor,vec3(.31,.52,.17))*.071,dot(grit,vec3(.29,.55,.16))*.24,vBlend.w);'}
-      `);
-    shader.fragmentShader=phone?frag:frag.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        vec3 axisX=normalize(dFdx(-vViewPosition));
-        vec3 axisY=normalize(dFdy(-vViewPosition));
-        vec3 crossX=cross(axisY,normal),crossY=cross(normal,axisX);
-        float landDeterminant=dot(axisX,crossX);
-        vec3 soilGradient=sign(landDeterminant)*(dFdx(grainHeight)*crossX+dFdy(grainHeight)*crossY);
-        normal=normalize(max(abs(landDeterminant),.012)*normal-soilGradient);
-      `);
-  };
-  return { terrainMaterial,textures };
+export function groundMaterials(art:ArtMaterials, ground:GroundSet) {
+  const phone=detectDeviceTier()==='phone';
+  const textures=Object.fromEntries((['stone','wood','rock'] as const).map(k=>[k,art[k]??surfaceTexture(k)])) as Record<'stone'|'wood'|'rock',T.Texture>;
+  const terrainMaterial=new T.MeshStandardMaterial({roughness:.93});
+  dressGround(terrainMaterial,ground.maps,ground.sand,ground.cliff,SEA_VIEW.ready,phone);
+  return {terrainMaterial,textures};
 }
 
 export function createTerrain(material:T.Material, edgesOut?:Float32Array) {

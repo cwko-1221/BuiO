@@ -1,5 +1,4 @@
 import * as T from 'three';
-import type { ArtMaterials } from '../terrain';
 import { painted } from './paint';
 
 type Surface='marble'|'ashlar'|'cliff'|'gold'|'bronze'|'roof'|'mosaic'|'key'|'grass';
@@ -9,7 +8,7 @@ const files=import.meta.glob<string>('./surfaces/*.webp',{eager:true,query:'?url
 export type Seaware='sand'|'reefrock'|'coral'|'shell'|'shipwood'|'weed';
 const STONES:readonly Stone[]=['marble','ashlar','cliff','gold','bronze','roof','mosaic','key'], SEAWARE:readonly Seaware[]=['sand','reefrock','coral','shell','shipwood','weed'];
 /** Metres covered by one repeat of each texture. The key band is already measured in repeats. */
-const METRES:Record<Surface|Seaware,number>={sand:4,reefrock:3,coral:1,shell:3,shipwood:3,weed:1,marble:3,ashlar:3,cliff:9,gold:1.5,bronze:1.5,roof:2.4,mosaic:2,key:1,grass:4};
+const METRES:Record<Surface|Seaware,number>={sand:4,reefrock:3,coral:1,shell:3,shipwood:3,weed:1,marble:3,ashlar:3,cliff:9,gold:1.5,bronze:1.5,roof:2.4,mosaic:2,key:1,grass:3};
 const LOOK:Record<Stone,{relief:number;mirror?:number;both?:boolean}>={marble:{relief:.8,mirror:.30,both:true},ashlar:{relief:1,mirror:.16},cliff:{relief:1.35,both:true},gold:{relief:.7,mirror:1.05},bronze:{relief:1,mirror:.8},roof:{relief:1},mosaic:{relief:.8,mirror:.16},key:{relief:.8,mirror:.16}};
 
 /** Marble, gold and stone under the town's own sun. Models carry contact shade and tint in their vertex colours. */
@@ -35,7 +34,7 @@ export async function loadStones(compact:boolean) {
   };
   return Promise.all([...STONES,...SEAWARE].map(async name=>({name,maps:await Promise.all([one(name,'color'),one(name,'normal'),one(name,'orm')])})));
 }
-export function createFinishes(stones:Awaited<ReturnType<typeof loadStones>>, renderer:T.WebGLRenderer, art:ArtMaterials):Finishes {
+export function createFinishes(stones:Awaited<ReturnType<typeof loadStones>>, renderer:T.WebGLRenderer, meadow:T.Texture):Finishes {
   const own:T.Texture[]=stones.flatMap(s=>s.maps), mirror=reflections(renderer), lamp={at:{value:new T.Vector3()},strength:{value:0}};
   const kinds=new Map<string,T.MeshStandardMaterial>();
   for(const {name,maps:[map,normalMap,orm]} of stones){
@@ -49,9 +48,9 @@ export function createFinishes(stones:Awaited<ReturnType<typeof loadStones>>, re
         outgoingLight+=diffuseColor.rgb*vec3(1.,.55,.144)*lampStrength*.318*reach*reach*pow(max(lampFar,.6),-1.7)*max(dot(normalize(normal),lit),0.);
       }`},'olympus-'+name));
   }
-  const grassMap=art.grass?.clone();
-  if(grassMap){grassMap.repeat.setScalar(1/256/METRES.grass);grassMap.needsUpdate=true;own.push(grassMap);}
-  kinds.set('grass',painted(new T.MeshStandardMaterial({map:grassMap,color:grassMap?0xffffff:0x86a24a,roughness:.94}),{},{albedo:'diffuseColor.rgb*=vec3(1.06,1.18,.80);'},'olympus-grass'));
+  // The very turf of the town below.
+  const grassMap=meadow.clone();grassMap.repeat.setScalar(1/256/METRES.grass);grassMap.needsUpdate=true;own.push(grassMap);
+  kinds.set('grass',painted(new T.MeshStandardMaterial({map:grassMap,roughness:.94}),{},{albedo:'diffuseColor.rgb*=vec3(1.55,1.62,1.08);'},'olympus-grass'));
   return {kinds,maps:new Map(stones.map(s=>[s.name,s.maps])),mirror:mirror.texture,lamp,release(){mirror.dispose();own.forEach(t=>t.dispose());kinds.forEach(m=>m.dispose());}};
 }
 

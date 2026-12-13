@@ -1,0 +1,204 @@
+import * as T from 'three';
+
+/** Photographic relief for the town's ground. Each surface is a colour and a relief: slope in red and green, height in blue. */
+export type GroundMaps=Record<'meadow'|'earth'|'cobble'|'slab',readonly [T.Texture,T.Texture]>&{grain:T.Texture};
+const files=import.meta.glob<string>('./ground/*.webp',{eager:true,query:'?url',import:'default'});
+
+export async function loadGround(compact:boolean):Promise<GroundMaps> {
+  const loader=new T.TextureLoader();
+  const one=async(name:string)=>{
+    const map=await loader.loadAsync((compact?files['./ground/'+name+'-512.webp']:undefined)??files['./ground/'+name+'.webp']);
+    map.wrapS=map.wrapT=T.RepeatWrapping;map.flipY=false;map.anisotropy=compact?4:8;
+    if(name.endsWith('color'))map.colorSpace=T.SRGBColorSpace;
+    return map;
+  };
+  const pair=(name:string)=>Promise.all([one(name+'-color'),one(name+'-relief')]);
+  const [meadow,earth,cobble,slab,grain]=await Promise.all([pair('meadow'),pair('earth'),pair('cobble'),pair('slab'),one('grain-relief')]);
+  return {meadow,earth,cobble,slab,grain};
+}
+export function releaseGround(maps:GroundMaps) {
+  for(const item of Object.values(maps))for(const map of Array.isArray(item)?item:[item as T.Texture])map.dispose();
+}
+
+/**
+ * The whole ground in one material. Surfaces meet by height, not by fading: blades stand over the edge of a path
+ * and pebbles show through the turf. Paving in the squares is laid out here, stone by stone.
+ */
+export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sand:readonly T.Texture[], cliff:readonly T.Texture[], seabedReady:{value:number}, phone:boolean) {
+  material.map=null;
+  material.onBeforeCompile=shader=>{
+    const images={meadowC:maps.meadow[0],meadowR:maps.meadow[1],earthC:maps.earth[0],earthR:maps.earth[1],cobbleC:maps.cobble[0],cobbleR:maps.cobble[1],slabC:maps.slab[0],slabR:maps.slab[1],sandC:sand[0],sandN:sand[1],cliffC:cliff[0],cliffN:cliff[1]};
+    for(const [name,value] of Object.entries(images))shader.uniforms[name]={value};
+    shader.uniforms.seabedReady=seabedReady;
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+      varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp; uniform float seabedReady;
+      uniform sampler2D ${Object.keys(images).join(', ')};
+      float chance(float n){return fract(sin(n*91.345)*47453.5453);}
+      vec2 lean(vec3 relief){return relief.rg*2.-1.;}
+      /** How far one surface has taken over from another, given the share it was promised and how high each stands. */
+      float over(float share,float mine,float theirs){float s=share+(mine-theirs)*2.2*share*(1.-share);return smoothstep(.36,.64,s);}
+      /** One cut stone: f runs -.5 .. .5 across it, size in metres. Gives its colour, and leans its rounded edges. */
+      vec3 sett(vec2 f,vec2 size,vec2 across,vec2 along,float id,float far,inout vec2 tilt,inout float height){
+        vec2 turn=vec2(chance(id+3.1),chance(id+7.7)), at=metres*.5+turn*5.;
+        vec3 face=texture2D(slabC,at).rgb, relief=texture2D(slabR,at).rgb;
+        vec2 edge=(.5-abs(f))*size+(relief.b-.6)*.035; float d=min(edge.x,edge.y);
+        float round_=1.-smoothstep(.010,.065,d), gap=(1.-smoothstep(.004,.018,d))*mix(1.,.30,far);
+        vec2 out_=edge.x<edge.y?across*sign(f.x):along*sign(f.y);
+        tilt=mix(lean(relief)*.8+out_*round_*.75,vec2(0.),gap)*(1.-.7*far);
+        height=mix(.66+relief.b*.12-round_*.10,.14,gap);
+        return mix(face*(.86+.24*turn.x)*(1.-.10*round_),vec3(.36,.28,.20),gap*.86);
+      }`).replace('#include <map_fragment>',`
+        // Below the shelf the sea has a floor of its own.
+        if(seabedReady>.5&&tideHeight<-1.9)discard;
+        float away=length(vViewPosition), far=smoothstep(14.,48.,away);
+        vec2 tilt=vec2(0.),lay; vec3 steep=vec3(0.); float height=.5,rough=.95,rise;
+        // Meadow: broad drifts of sun-bleached and deeper green over the blades themselves.
+        vec3 turf=texture2D(meadowC,metres*.56).rgb, turfR=texture2D(meadowR,metres*.56).rgb;
+        float drift=${phone?'.5+.5*sin(metres.x*.21+sin(metres.y*.17))*cos(metres.y*.23)':'smoothstep(.16,.40,texture2D(meadowC,metres*.029+.37).g)'};
+        float meadows=.5+.5*sin(metres.x*.176+sin(metres.y*.18+metres.x*.21))*cos(metres.y*.192);
+        vec3 groundColor=turf*mix(vec3(1.18,1.46,.98),vec3(1.62,1.66,1.04),meadows*.65+drift*.35)*(.90+.20*drift);
+        tilt=lean(turfR)*.46; height=.25+.62*turfR.b;
+        vec4 share=clamp(vBlend+(drift-.5)*.55*vBlend*(1.-vBlend)*4.*.5,0.,1.);
+        if(vBlend.z>.004){
+          vec3 grains=texture2D(sandC,vec2(metres.x,-metres.y)*.25).rgb, ripple=texture2D(sandN,vec2(metres.x,-metres.y)*.25).rgb;
+          float dry=smoothstep(.05,.62,tideHeight+(drift-.5)*.12);
+          vec3 sand=mix(vec3(.80,.72,.58),grains,.55)*mix(vec3(.62,.52,.39),vec3(1.10,.98,.78),dry);
+          float t=over(share.z,.55+.2*grains.g,height);
+          groundColor=mix(groundColor,sand,t);tilt=mix(tilt,vec2(ripple.r*2.-1.,1.-ripple.g*2.)*.26,t);height=mix(height,.5,t);rough=mix(rough,mix(.34,.95,dry),t);
+        }
+        if(vBlend.x>.004){
+          vec3 clay=texture2D(earthC,metres*.42).rgb, clayR=texture2D(earthR,metres*.42).rgb;
+          float village=smoothstep(132.,139.5,metres.y)*smoothstep(71.,85.,metres.x);
+          clay=mix(clay,vec3(dot(clay,vec3(.3,.59,.11))),.24)*mix(vec3(1.62,1.50,1.30),vec3(1.62,1.46,1.24),village)*(.92+.20*drift);
+          float t=over(share.x,clayR.b+.12,height);
+          groundColor=mix(groundColor,clay,t);tilt=mix(tilt,lean(clayR)*.85,t);height=mix(height,clayR.b,t);rough=mix(rough,.92,t);
+        }
+        if(vBlend.y>.004){
+          vec3 paving=texture2D(cobbleC,metres*.333).rgb, pavingR=texture2D(cobbleR,metres*.333).rgb;
+          paving*=vec3(1.16,1.10,1.00)*(.92+.16*drift); lay=lean(pavingR)*.9; float stand=pavingR.b+.15, worn=.80;
+          // Crescent Square: courses of cut stone round the moon, with bands and an inlaid ring.
+          vec2 plaza=metres-vec2(121.,88.); float plazaRadius=length(plaza);
+          if(plazaRadius<24.4){
+            float course=floor(plazaRadius/.72), middle=(course+.5)*.72, count=max(6.,floor(6.2832*middle/1.02));
+            float bearing=(atan(plaza.y,plaza.x)/6.2832+.5)*count+mod(course,2.)*.5, cell=mod(floor(bearing),count);
+            vec2 outward=plaza/max(plazaRadius,.01), round_=vec2(-outward.y,outward.x), slant; float top;
+            vec3 stones=sett(vec2(fract(bearing),fract(plazaRadius/.72))-.5,vec2(6.2832*plazaRadius/count,.72),round_,outward,course*37.+cell,far,slant,top);
+            float band=step(abs(middle-17.6),.40)+step(abs(middle-21.6),.40), inlay=step(abs(middle-18.36),.40)+step(abs(middle-10.44),.40)*(1.-step(.5,mod(cell,4.)));
+            stones*=mix(vec3(1.02,.90,.78),vec3(1.00,.80,.66),step(.62,chance(course*37.+cell+.5)));
+            stones=mix(stones,stones*vec3(.72,.60,.50),min(1.,band)); stones=mix(stones,stones*vec3(.52,.80,.84),min(1.,inlay));
+            float t=1.-step(23.7,(course+1.)*.72);
+            paving=mix(paving,stones,t);lay=mix(lay,slant,t);stand=mix(stand,top,t);worn=mix(worn,.70,t);
+          }
+          // Tangerine Market: fired brick in a basket of twos, and a pale ring where the crier stands.
+          vec2 market=metres-vec2(66.,50.6); float marketEllip=length(market*vec2(.77,1.23));
+          if(marketEllip<29.2){
+            float marketRadius=length(market); vec2 block=floor(market/.60), inside=fract(market/.60); bool turned=mod(block.x+block.y,2.)>.5;
+            vec2 b=turned?inside.yx:inside; float half_=floor(b.y*2.); vec2 f=vec2(b.x,fract(b.y*2.))-.5, slant; float top, id=block.x*13.7+block.y*57.3+half_*5.1;
+            vec3 brick=sett(f,vec2(.60,.30),turned?vec2(0.,1.):vec2(1.,0.),turned?vec2(1.,0.):vec2(0.,1.),id,far,slant,top);
+            brick*=mix(vec3(.94,.56,.40),vec3(1.02,.70,.50),chance(id+.3));
+            float ring=max(1.-smoothstep(.16,.20,abs(marketRadius-3.2)),1.-smoothstep(.08,.12,abs(marketRadius-2.6)));
+            if(ring>0.){vec3 pale=texture2D(slabC,metres*.5).rgb*vec3(1.08,1.0,.88);brick=mix(brick,pale,ring);slant*=1.-ring;top=mix(top,.72,ring);}
+            float t=smoothstep(.46,.54,1.-smoothstep(19.,29.,marketEllip)+(chance(id)-.5)*.34);
+            paving=mix(paving,brick,t);lay=mix(lay,slant,t);stand=mix(stand,top,t);worn=mix(worn,.82,t);
+          }
+          // Starsail Harbour: an eight-pointed compass let into the setts.
+          vec2 rose=metres-vec2(146.,243.); float roseRadius=length(rose);
+          if(roseRadius<13.6){
+            float bearing=atan(rose.x,-rose.y), course=floor(roseRadius/.62), middle=(course+.5)*.62, count=max(6.,floor(6.2832*middle/.92));
+            float seat=(bearing/6.2832+.5)*count+mod(course,2.)*.5, cell=mod(floor(seat),count);
+            vec2 outward=rose/max(roseRadius,.01), round_=vec2(outward.y,-outward.x)*-1., slant; float top;
+            vec3 stones=sett(vec2(fract(seat),fract(roseRadius/.62))-.5,vec2(6.2832*roseRadius/count,.62),round_,outward,course*31.+cell,far,slant,top)*vec3(1.02,.92,.80);
+            float major=abs(mod(bearing+.7854,1.5708)-.7854),minor=abs(mod(bearing,1.5708)-.7854);
+            float longEdge=major*roseRadius-.26*(9.6-roseRadius), shortEdge=minor*roseRadius-.24*(6.6-roseRadius);
+            float longPoint=1.-smoothstep(-.02,.02,longEdge), shortPoint=1.-smoothstep(-.02,.02,shortEdge), half1=step(0.,sin(bearing*4.));
+            vec3 polished=texture2D(slabC,metres*.5+.2).rgb;
+            stones=mix(stones,polished*mix(vec3(.82,.34,.22),vec3(.98,.50,.34),half1),shortPoint);stones=mix(stones,polished*mix(vec3(.16,.44,.45),vec3(.27,.62,.60),half1),longPoint);
+            float inlaid=max(longPoint,shortPoint), seam=max(1.-smoothstep(.015,.04,abs(longEdge)),(1.-longPoint)*(1.-smoothstep(.015,.04,abs(shortEdge))));
+            stones=mix(stones,vec3(.80,.60,.30),seam*step(roseRadius,9.7)*.9); slant*=1.-inlaid*.85;
+            float rings=step(abs(middle-10.4),.32)+step(abs(middle-12.3),.32); stones=mix(stones,stones*vec3(1.16,1.08,.92),min(1.,rings));
+            float t=1.-smoothstep(13.0,13.1,roseRadius);
+            paving=mix(paving,stones,t);lay=mix(lay,slant,t);stand=mix(stand,top,t);worn=mix(worn,mix(.72,.42,inlaid),t);
+          }
+          float t=over(share.y,stand,height);
+          groundColor=mix(groundColor,paving,t);tilt=mix(tilt,lay,t);height=mix(height,stand,t);rough=mix(rough,worn,t);
+        }
+        if(vBlend.w>.004){
+          // Bare rock, laid on the two upright planes so that no bed is stretched down a face.
+          float side=smoothstep(.3,.7,abs(landUp.x)/(abs(landUp.x)+abs(landUp.z)+.001));
+          vec2 a=vec2(metres.y,-tideHeight)*.16, b=vec2(metres.x,-tideHeight)*.16;
+          vec3 crag=mix(texture2D(cliffC,b).rgb,texture2D(cliffC,a).rgb,side);
+          vec3 bump=mix(texture2D(cliffN,b).rgb,texture2D(cliffN,a).rgb,side)*2.-1.;
+          float t=over(vBlend.w,.60+.35*crag.g,height);
+          groundColor=mix(groundColor,crag*vec3(1.02,1.00,1.00),t);tilt*=1.-t;rough=mix(rough,.90,t);
+          steep=vec3(bump.x*(1.-side),-bump.y,bump.x*side)*1.15*t;
+        }
+        // The hollows between blades, stones and grains keep a little shade.
+        groundColor*=mix(1.,.70+.46*height,.75*(1.-.5*far));
+        float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
+        diffuseColor.rgb*=groundColor*(1.02+lightPatch*.05);
+      `).replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;')
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        normal=normalize(normal+(viewMatrix*vec4(vec3(tilt.x,0.,tilt.y)+steep,0.)).xyz*(1.-.75*smoothstep(24.,90.,away)));`);
+  };
+  material.customProgramCacheKey=()=>'moonbay-ground-'+phone;
+}
+
+/** What age does to a surface, by what it is made of: how much its grain shows, how far it has weathered, how it shines. */
+const KINDS:readonly (readonly [string,RegExp,{grain:number;age:number;streak:number;tight?:number}|undefined,{mirror:number;metal?:number;polish?:number}|undefined])[]=[
+  ['plant',/leaf|leaves|bark|needle|flower|petal|bloom|foliage|frond|sprig|stem|vine|moss ?velvet|soil|mulch|rose|seed|blossom|coconut|glow|flame|lantern|water|fruit|produce|wares/i,undefined,undefined],
+  ['metal',/brass|bronze|gold|gilded|copper line|iron|metal|hardware/i,{grain:.25,age:.30,streak:0,tight:2.2},{mirror:.42,metal:.62}],
+  ['glass',/glass|glaze|collar/i,undefined,{mirror:.26,polish:.22}],
+  ['dome',/copperdome/i,{grain:.35,age:.5,streak:.5},{mirror:.22}],
+  ['roof',/roof|terracotta/i,{grain:.55,age:.75,streak:.35},undefined],
+  ['wall',/stucco|plaster|cream/i,{grain:1.0,age:.40,streak:.38},undefined],
+  ['stone',/stone|plinth|springline|footing|slate/i,{grain:1.0,age:.55,streak:.30},undefined],
+  ['timber',/timber|oak|wood|door|cedar|teak|shutter|clapboard|redwood|gable/i,{grain:.55,age:.55,streak:.15,tight:1.6},undefined],
+  ['harbour',/harbouratlas/i,{grain:.75,age:.50,streak:.45},undefined],
+];
+export function weather(root:T.Object3D, grain:T.Texture, mirror?:T.Texture) {
+  root.traverse(node=>{
+    if(!(node instanceof T.Mesh))return;
+    for(const material of Array.isArray(node.material)?node.material:[node.material]){
+      if(!(material instanceof T.MeshStandardMaterial)||material.userData.weathered)continue;
+      const kind=KINDS.find(([,name])=>name.test(material.name));
+      if(!kind)continue;
+      material.userData.weathered=true;
+      const [name,,wear,shine]=kind;
+      if(shine&&mirror){
+        material.envMap=mirror;material.envMapIntensity=shine.mirror*(/iron/i.test(material.name)?.22:/bronze/i.test(material.name)?.45:1)*Math.min(1,.3+material.roughness*1.6);
+        if(shine.metal&&!/iron/i.test(material.name))material.metalness=Math.max(material.metalness,shine.metal);
+        if(shine.polish)material.roughness=Math.min(material.roughness,shine.polish);
+        material.needsUpdate=true;
+      }
+      if(!wear)continue;
+      const base=material.onBeforeCompile,key=material.customProgramCacheKey(),n=(v:number)=>v.toFixed(3);
+      material.onBeforeCompile=(shader,renderer)=>{
+        base.call(material,shader,renderer);
+        shader.uniforms.grainMap={value:grain};
+        shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 agedAt; varying vec3 agedUp;')
+          .replace('#include <begin_vertex>',`#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              agedAt=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; agedUp=mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal;
+            #else
+              agedAt=(modelMatrix*vec4(transformed,1.)).xyz; agedUp=mat3(modelMatrix)*objectNormal;
+            #endif`);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 agedAt; varying vec3 agedUp; uniform sampler2D grainMap;')
+          .replace('#include <color_fragment>',`#include <color_fragment>
+            vec3 agedSide=abs(normalize(agedUp)); bool agedFlat=agedSide.y>.68, agedAcross=agedSide.x>agedSide.z;
+            vec2 agedUv=agedFlat?agedAt.xz:agedAcross?agedAt.zy:agedAt.xy;
+            vec3 aged=texture2D(grainMap,agedUv*${n(.5*(wear.tight??1))}).rgb;
+            diffuseColor.rgb*=mix(1.,.70+.62*aged.b,${n(wear.age)});
+            ${wear.streak?`if(!agedFlat)diffuseColor.rgb*=mix(1.,.74+.50*texture2D(grainMap,vec2(agedUv.x*.42,agedUv.y*.045)).b,${n(wear.streak)});`:''}`)
+          .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+            roughnessFactor=clamp(roughnessFactor+(.5-aged.b)*${n(.35*wear.age)},.05,1.);`)
+          .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+            vec2 agedLean=(aged.rg*2.-1.)*${n(wear.grain)}*(1.-smoothstep(12.,55.,length(vViewPosition)));
+            normal=normalize(normal+(viewMatrix*vec4(agedFlat?vec3(agedLean.x,0.,agedLean.y):agedAcross?vec3(0.,agedLean.y,agedLean.x):vec3(agedLean.x,agedLean.y,0.),0.)).xyz);`);
+      };
+      material.customProgramCacheKey=()=>key+'|aged-'+name;
+      material.needsUpdate=true;
+    }
+  });
+}
