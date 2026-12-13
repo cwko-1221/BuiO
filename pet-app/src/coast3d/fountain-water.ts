@@ -199,7 +199,7 @@ export function createFountainWater(
       uniforms:{
         color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},
         tNormal:{value:normalMap},tCaustic:{value:causticMap},
-        clock:{value:0},impact:{value:impact},radius:{value:basinRadius},dye:{value:new T.Vector4()},
+        clock:{value:0},impact:{value:impact},radius:{value:basinRadius},dye:{value:new T.Vector4()},bloom:{value:new T.Vector4()},front:{value:new T.Vector4()},paint:{value:new T.Vector4()},
       },
       vertexShader:`
         uniform mat4 textureMatrix;
@@ -213,7 +213,7 @@ export function createFountainWater(
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
-        uniform vec4 dye;
+        uniform vec4 dye,bloom,front,paint;
         uniform sampler2D tDiffuse;
         uniform sampler2D tNormal;
         uniform sampler2D tCaustic;
@@ -271,6 +271,23 @@ export function createFountainWater(
             }
           }
 
+          // Paint just poured: rings run out from where it went in, and its colour unfurls through the water in curls.
+          vec4 tint=dye;float curl=0.;
+          if(front.z>0.){
+            vec2 from=p-front.xy;float far=length(from),age=front.w;
+            float ring=cos(far*9.-age*10.)*exp(-far*.42)*smoothstep(age*3.1+.2,age*3.1-1.6,far)*exp(-age*.75);
+            slope+=from/(far+.08)*ring*.52;waveDiv+=ring*1.1;
+            vec2 drift=p*.23+vec2(age*.05,-age*.04);
+            vec2 fold=texture2D(tNormal,drift).xy*2.-1.;
+            vec2 finer=texture2D(tNormal,p*.61+fold*.22-from/(far+.4)*age*.10).xy*2.-1.;
+            float warped=far+fold.x*1.9*smoothstep(.2,2.4,far)+finer.y*.95*smoothstep(.1,1.2,far);
+            float m=1.-smoothstep(front.z*.62,front.z,warped);
+            curl=m*(1.-m)*4.;
+            tint=mix(dye,bloom,m);
+            // At its heart the paint is still itself, before it has mixed.
+            float heart=(1.-smoothstep(.0,1.,(far+fold.y*.7+finer.x*.45)/(.5+front.z*.34)))*paint.a;
+            tint=mix(tint,vec4(paint.rgb,.97),clamp(heart*1.35,0.,1.));
+          }
           vec3 eye=normalize(cameraPosition-worldPoint);
           vec3 normal=normalize(vec3(slope.x,1.,-slope.y));
           // High-frequency capillary micro-normal solely for discrete pinprick sunlit diamond sparkles.
@@ -325,17 +342,17 @@ export function createFountainWater(
           float rimLine=smoothstep(radius*.976,radius*.998,pr)*(.15+.20*foamN1);
 
           // Blend crystal Mediterranean water with live distorted reflection + tight sunlit diamond sparkles.
-          waterBody=mix(waterBody,dye.rgb*(.30+.75*dot(waterBody,vec3(.6,1.2,1.2))+.10*crestGlow),dye.a);
-          vec3 col=mix(waterBody,mirror*mix(vec3(.92,.97,1.),dye.rgb*1.1+.12,dye.a*.65),reflWeight*(1.-.35*dye.a));
+          waterBody=mix(waterBody,tint.rgb*(.30+.75*dot(waterBody,vec3(.6,1.2,1.2))+.10*crestGlow)*(1.+.22*curl),tint.a);
+          vec3 col=mix(waterBody,mirror*mix(vec3(.92,.97,1.),tint.rgb*1.1+.12,tint.a*.65),reflWeight*(1.-.35*tint.a));
           col+=vec3(1.,.97,.88)*sparkle+vec3(.82,.96,1.)*glisten;
 
           float foamAmt=clamp(foam+rimLine,0.,1.);
-          vec3 foamCol=mix(vec3(.95,.99,1.),dye.rgb*.7+.32,dye.a*.8);
+          vec3 foamCol=mix(vec3(.95,.99,1.),tint.rgb*.7+.32,tint.a*.8);
           col=mix(col,foamCol,clamp(foamAmt*.90,0.,.94));
 
           // True optical clarity: crystal-clear looking steeply into sunlit sandstone floor, rich teal depth, mirror at grazing angles.
           float depthAlpha=mix(.38,.73,depth);
-          float alpha=clamp(mix(mix(depthAlpha,.94,dye.a),.95,reflWeight)+foamAmt*.52+min(.35,sparkle*.22),.36,.97);
+          float alpha=clamp(mix(mix(depthAlpha,.94,tint.a),.95,reflWeight)+foamAmt*.52+min(.35,sparkle*.22),.36,.97);
           gl_FragColor=vec4(col,alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -348,7 +365,8 @@ export function createFountainWater(
   surfaceMaterial.transparent=true;
   surfaceMaterial.depthWrite=false;
   const dye={value:new T.Vector4()};
-  surfaceMaterial.uniforms.clock=clock;surfaceMaterial.uniforms.dye=dye;
+  surfaceMaterial.uniforms.clock=clock;const pool={base:{value:new T.Vector4()},bloom:{value:new T.Vector4()},front:{value:new T.Vector4()},paint:{value:new T.Vector4()}};
+  surfaceMaterial.uniforms.dye=pool.base;surfaceMaterial.uniforms.bloom=pool.bloom;surfaceMaterial.uniforms.front=pool.front;surfaceMaterial.uniforms.paint=pool.paint;
   const reflect=basin.onBeforeRender.bind(basin);
   basin.onBeforeRender=()=>{};
   let previousCamera:T.Camera|undefined,lastReflection=-Infinity;
@@ -482,7 +500,7 @@ export function createFountainWater(
         // True linear crystal aqua-glass stream core + sparkling sunlit specular streaks.
         vec3 glassAqua=mix(vec3(.025,.24,.34),vec3(.24,.60,.72),skyTint*.75);
         glassAqua=mix(glassAqua,dye.rgb*(.55+.5*skyTint),dye.a);
-        vec3 whiteSpray=mix(vec3(.92,.97,1.),dye.rgb*.6+.45,dye.a);
+        vec3 whiteSpray=mix(vec3(.92,.97,1.),dye.rgb*1.05+.14,dye.a);
         vec3 col=mix(glassAqua,whiteSpray,clamp(fresnel*.58+foam*.72,0.,1.));
         col+=vec3(1.,.98,.90)*spec;
 
@@ -525,7 +543,7 @@ export function createFountainWater(
         float n1=texture2D(tCaustic,vec2(vUv.x*2.2+vSeed,vUv.y*2.0-clock*2.4)).b;
         float n2=texture2D(tCaustic,vec2(vUv.x*4.6-vSeed*.7,vUv.y*4.0-clock*3.8)).b;
         float spray=smoothstep(.40,.78,n1*.54+n2*.66)*mask;
-        vec3 col=mix(mix(vec3(.65,.92,.98),vec3(1.,1.,1.),smoothstep(.35,.74,n2)),dye.rgb*.6+.45,dye.a*.8);
+        vec3 col=mix(mix(vec3(.65,.92,.98),vec3(1.,1.,1.),smoothstep(.35,.74,n2)),dye.rgb*.95+.22,dye.a*.9);
         float alpha=clamp(spray*1.05,0.,.86);
         if(alpha<.02)discard;
         gl_FragColor=vec4(col,alpha);
@@ -562,6 +580,8 @@ export function createFountainWater(
 
   return {
     group, clock, dye, warm, update,
+    /** The basin's own water: its colour, and a second one spreading through it from `front` (x, -z, reach, age). */
+    pool:{...pool,x,y:y+waterline,z,radius:basinRadius},
     release:()=>{
       basin.getRenderTarget().dispose();
       normalMap.dispose();

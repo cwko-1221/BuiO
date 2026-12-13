@@ -6,7 +6,7 @@ import type { ModelFetch } from '../model-fetch';
 import type { Finishes } from './finishes';
 import { createIslandModelLoader } from '../world';
 import { SEA_VIEW } from '../terrain';
-import { painted } from './paint';
+import { painted, parted } from './paint';
 import { groundGrid, loadRealmModel, pathFinder, realmMapCamera, shiftGraph, SKY_ORIGIN, tiled, worldSurface, type Realm } from './realm';
 import modelUrl from './models/olympus.glb?url';
 
@@ -78,7 +78,7 @@ export function cloudBank(count:number, clock:{value:number}) {
 }
 
 /** The town's own trees and flowers, set out on the islands. */
-async function planting(spots:[AssetId,number,number,number,number,number][], load:ModelFetch, compact:boolean) {
+async function planting(spots:[AssetId,number,number,number,number,number][], load:ModelFetch, compact:boolean, pet:{value:T.Vector3}) {
   const group=new T.Group(), loader=createIslandModelLoader(), owned:T.Object3D[]=[];
   group.name='olympus-garden';
   for(const id of new Set(spots.map(s=>s[0]))){
@@ -91,6 +91,7 @@ async function planting(spots:[AssetId,number,number,number,number,number][], lo
       for(const material of Array.isArray(node.material)?node.material:[node.material])if(material instanceof T.MeshStandardMaterial&&(material.transparent||material.alphaTest>0)){
         material.transparent=false;material.depthWrite=true;material.alphaTest=Math.max(material.alphaTest,.42);material.side=T.DoubleSide;
       }
+      if(/tree|pine/.test(id))for(const material of Array.isArray(node.material)?node.material:[node.material])if(!material.userData.parted){material.userData.parted=true;parted(material,pet);}
       const many=new T.InstancedMesh(node.geometry,node.material,here.length);
       here.forEach(([,x,y,z,yaw,s],i)=>{pose.position.set(x,y,z);pose.rotation.set(0,yaw,0);pose.scale.setScalar(s);pose.updateMatrix();many.setMatrixAt(i,m.multiplyMatrices(pose.matrix,node.matrixWorld));});
       many.name='olympus-'+id;many.castShadow=!/lavender|daisy|hydrangea/.test(id)&&!compact||/tree|pine/.test(id);many.receiveShadow=true;
@@ -102,7 +103,7 @@ async function planting(spots:[AssetId,number,number,number,number,number][], lo
 }
 
 export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:boolean):Promise<Realm> {
-  const tier=detectDeviceTier(), compact=tier!=='desktop', clock={value:0};
+  const tier=detectDeviceTier(), compact=tier!=='desktop', clock={value:0}, pet={value:new T.Vector3(1e5,0,0)};
   const {kinds,mirror,lamp}=finishes, model=await loadRealmModel(modelUrl,load,SKY_ORIGIN);
   const group=new T.Group();group.name='olympus';
   const plain=painted(new T.MeshStandardMaterial({roughness:.72,side:T.DoubleSide}),{clock},{head:'uniform float clock;',glow:'1.3+.12*sin(clock*7.+vWorld.x*3.)'},'olympus-plain');
@@ -127,7 +128,7 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
   };
   for(const mesh of model.solids)dress(mesh,mesh.parent!.name);
   for(const prop of model.props){dress(prop,prop.name);prop.castShadow=prop.name!=='baluster@marble'||!compact;tiled(prop,64);}
-  const garden=await planting(model.graph.plants as [AssetId,number,number,number,number,number][],load,compact);
+  const garden=await planting(model.graph.plants as [AssetId,number,number,number,number,number][],load,compact,pet);
   model.root.add(garden.group);
   const clouds=cloudBank(compact?170:380,clock);
   model.root.add(clouds.mesh);
@@ -167,7 +168,8 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
       ['rings','天球環','Armillary of Heaven','#8a7350'],['garden','泉水圓殿','Tholos of the Spring','#6aa5b8'],['rest','勝利女神像','Winged Victory','#e6dcc8']] as const).map(([id,zh,en,tint])=>({id,zh,en,tint,at:place[id]})),
     route:pathFinder(graph),
     mapCamera:aspect=>realmMapCamera(aspect,outline,.8),
-    update({time,camera,overview}){
+    update({time,camera,overview,x,y:height,z}){
+      pet.value.set(overview?1e5:x,height+.7,z);
       const t=clock.value=reduced?0:time/1000;
       clouds.mesh.visible=!overview;
       hoops.forEach((parts,i)=>{for(const h of parts){h.rotation.y=t*(.20-.07*i);h.rotation.x=Math.sin(t*.13+i)*.28;}});

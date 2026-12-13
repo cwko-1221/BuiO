@@ -30,7 +30,22 @@ export class Balloon {
 export class SkyLinks {
   readonly balloons:readonly Balloon[];
   readonly city=new T.Group();
-  private readonly paint=painted(new T.MeshLambertMaterial(),{},{glow:'.9'},'ride');
+  private readonly veil={value:0};
+  private readonly paint=painted(new T.MeshLambertMaterial(),{veil:this.veil},{glow:'.9',head:'uniform float veil;',albedo:'if(veil>0.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<veil)discard;'},'ride');
+  /** A waiting balloon thins out while it stands between the camera and the pet, or close before a view one is being shown. */
+  part(dt:number,eye:T.Vector3,pet:{x:number;y:number;z:number},showing:boolean) {
+    let wanted=0;
+    for(const b of this.balloons)if(b.object&&!b.riding){
+      const o=b.object.position,dx=pet.x-eye.x,dy=pet.y+.5-eye.y,dz=pet.z-eye.z;
+      if(showing&&Math.hypot(o.x-eye.x,o.z-eye.z)<16&&Math.abs(o.y-eye.y)<16)wanted=1.01;
+      // The basket below, the envelope above it.
+      for(const [up,round] of [[.8,1.1],[7.6,4.3]]){
+        const t=Math.max(0,Math.min(.86,((o.x-eye.x)*dx+(o.y+up-eye.y)*dy+(o.z-eye.z)*dz)/Math.max(.01,dx*dx+dy*dy+dz*dz)));
+        if(Math.hypot(eye.x+dx*t-o.x,eye.y+dy*t-o.y-up,eye.z+dz*t-o.z)<round)wanted=Math.max(wanted,showing?1.01:.9);
+      }
+    }
+    this.veil.value+=(wanted-this.veil.value)*(1-Math.exp(-dt*5));if(!wanted&&this.veil.value<.01)this.veil.value=0;
+  }
   /** Plain colours stand in until the city's own marble, rock and tile have been fetched. */
   private readonly plain=new Map(Object.entries({'':0xffffff,marble:0xf2ece1,ashlar:0xe6dcc8,cliff:0xa8987d,gold:0xe9b452,bronze:0x8d7250,roof:0xb8623f,key:0xc4cfd6,grass:0x86a04c,mosaic:0xf2ead8})
     .map(([kind,color])=>[kind,painted(new T.MeshStandardMaterial({color,roughness:.8,side:T.DoubleSide}),{},{glow:'.9'},'sky-far')]));

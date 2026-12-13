@@ -290,7 +290,7 @@ function islandBanners() {
     const list=byMat.get(mat)??[];list.push(g);byMat.set(mat,list);
   };
   const root=new T.Object3D();
-  for(const [x,z,bearing] of [[106.7,73.4,.24],[135.2,74.0,-.24],[221.8,85.3,.12]]) {
+  for(const [x,z,bearing] of [[106.7,73.4,.24],[135.2,74.0,-.24],[213.4,110.2,.12]]) {
     const harbor=x>200, h=harbor?5.8:4.75;
     root.position.set(x,harbor?1.59:terrain(x,z).y,z);root.rotation.set(0,bearing,0);root.updateMatrix();
     push(bronze,new T.CylinderGeometry(.054,.086,h,10),root.matrix,0,h*.5,0);

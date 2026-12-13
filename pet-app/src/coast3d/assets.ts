@@ -139,7 +139,7 @@ set('boathouse',211,74,-.12,1.59,1.87);objects.at(-1)!.stretch=[1.39,.83,.72];
 set('sailboat',200,93,.44,.04,1.24);set('sailboat',215,97,-.4,.04,1.12);
 set('sailboat',205,101,1.9,.04,.77);set('parasol',224.1,97,.3,1.75);set('parasol',217.9,108.9,0,1.75);
 set('palm',196,77,-.2,undefined,1.2);set('palm',185,83,.85);set('palm',218,76,.42);
-set('village-cart',184.7,151.5,.18,undefined,1.38);
+set('village-cart',172.8,151.2,.42,undefined,1.38);
 export const harbourPlots=[
   {id:'harbour-gate',x:146,z:213.2,yaw:0},
   {id:'harbour-house-b',x:138.1,z:219.2,yaw:Math.PI/2},{id:'harbour-house-a',x:138.1,z:225.4,yaw:Math.PI/2},
@@ -380,6 +380,8 @@ for(const [x,z] of [[102,35],[118,39],[133,36],[75,76],[61,74],[25,71],[22,104],
     const px=x+Math.sin(angle)*r,pz=z+Math.cos(angle)*r;
     if(shore(px,pz)<3.5||nearestTrail(px,pz).distance<2.9||blocksCottageEntrance(px,pz)||
       Math.hypot(px-52,pz-82)<9.0||Math.hypot(px-145.9,pz-52.8)<8.5||
+      // Clearings for the hands-on quests, so that no crown comes between the pet and its work.
+      Math.hypot(px-63,pz-66)<10.5||Math.hypot(px-42,pz-123)<9.5||Math.hypot(px-74,pz-95)<7.5||
       objects.some(p=>{
         const profile:Asset=ASSETS[p.id];
         if(profile.collision==='trunk') return Math.hypot(p.x-px,p.z-pz)<((p.scale??1)>1.3?3.4:1.85);

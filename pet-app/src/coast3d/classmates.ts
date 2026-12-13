@@ -5,6 +5,7 @@ import { canFlyPet, coastWalkerHeight, walkerModelId, type loadWalker } from '..
 import { contactShadow } from '../coast/scenery';
 import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel, type PrepareRig } from './classmate-models';
 import { fastGround } from './island';
+import { paceOf } from './pace';
 
 type Position = [number, number, number];
 type Presence = { id: number; name: string; speciesId: string; position: Position };
@@ -514,7 +515,7 @@ export class CoastClassmates {
       const airHeight = peer.position.y - groundY;
       if (airHeight > 0.28) {
         peer.gait = peer.position.y < -0.2 || canFlyPet(peer.presence.speciesId) ? 'fly' : 'jump';
-      } else if (peer.speed > 2.55) {
+      } else if (peer.speed > paceOf(peer.presence.speciesId).walk * 1.35) {
         peer.gait = 'run';
       } else if (peer.speed > 0.18 || (peer.gait !== 'idle' && peer.speed > 0.10)) {
         peer.gait = 'walk';

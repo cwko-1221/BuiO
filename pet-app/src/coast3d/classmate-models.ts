@@ -123,9 +123,9 @@ export class ClassmateModels {
           if (isFly) {
             current.timeScale = speed > 1.2 ? 1.18 : 0.92;
           } else if (gait === 'walk' && speed > 0.05) {
-            current.timeScale = Math.max(0.65, Math.min(1.55, speed / 1.85));
+            current.timeScale = Math.max(0.65, Math.min(2.1, speed / 1.85));
           } else if (gait === 'run' && speed > 0.05) {
-            current.timeScale = Math.max(0.85, Math.min(1.5, speed / 3.4));
+            current.timeScale = Math.max(0.85, Math.min(1.85, speed / 3.6));
           } else {
             current.timeScale = 1;
           }

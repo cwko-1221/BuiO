@@ -51,3 +51,16 @@ export function carryLamp(root:T.Object3D) {
     }
   });
 }
+
+/** What stands between the camera and the pet thins out, so a tree never hides it; `near` also clears whatever the camera itself is inside. */
+export function parted(material:T.Material,pet:{value:T.Vector3},near=0) {
+  const base=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.onBeforeCompile=(shader,renderer)=>{
+    base.call(material,shader,renderer);shader.uniforms.petAt=pet;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 petAt;').replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      { vec3 w=(viewMatrix*vec4(petAt,1.)).xyz,p=-vViewPosition; float t=dot(p,w)/max(.01,dot(w,w)),r=length(p-w*t);
+        if(t<.93&&r<mix(2.6,1.5,clamp(t,0.,1.))&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>smoothstep(.75,1.,r/mix(2.6,1.5,clamp(t,0.,1.)))+.06)discard;${near?`
+        if(t<.93&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>smoothstep(${(near*.55).toFixed(2)},${near.toFixed(2)},length(p)))discard;`:''} }`);
+  };
+  material.customProgramCacheKey=()=>key+'|parted'+near;
+}

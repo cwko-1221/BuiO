@@ -20,10 +20,10 @@ const SNAP_TO_GROUND=.24;
 const SWIM_STROKE=3.1;
 const SWIM_SINK=-1.5;
 // The hot-air balloon flies the same way whoever is in the basket.
-const BALLOON={speed:4.4,fast:6.2,climb:5.2,sink:-2.6};
+const BALLOON={speed:5.6,fast:8.2,climb:5.2,sink:-2.6};
 const FLOAT_Y=-.34;
-export const WALK_SPEED=1.9;
-export const RUN_SPEED=3.55;
+export const WALK_SPEED=3;
+export const RUN_SPEED=6.3;
 type FootPosition={x:number;y:number;z:number};
 export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number;canFly?:boolean;
   /** Places other than the town bring their own floor, extent and air (or water). */
@@ -88,7 +88,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   controller.enableSnapToGround(SNAP_TO_GROUND);
   world.step();
   let backlog=0,fall=0,stride=0,speed=0,heading=0,running=false,grounded=true,airTime=0,coyote=0,jumpQueue=0;
-  let flying=false,flapTimer=0;
+  let flying=false,flapTimer=0,current=1;
   let snapEnabled=true;
   const position=()=>{const p=body.translation();return {x:p.x,y:p.y-CENTER,z:p.z};};
   let previous=position();
@@ -108,6 +108,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     if(flying||!grounded)return free;
     return free&&(ground(px,pz)>=gate||stones.size>0&&onStone(px,pz,.75));
   };
+  /** A low bank of bare earth: higher within a stride or two, but no higher than a hop. */
+  const steepAhead=(px:number,pz:number,ux:number,uz:number,foot:number)=>{const near=bed(px+ux*.6,pz+uz*.6),far=Math.max(bed(px+ux*1.1,pz+uz*1.1),bed(px+ux*1.7,pz+uz*1.7));return near>foot+.12&&far>foot+.35&&far<foot+1.7;};
   let headway=1;
   let lift:{top:number;left:number}|undefined;
   const floorBelow=(x:number,y:number,z:number,drop:number)=>{
@@ -161,7 +163,11 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     /** Deep enough here to go under. */
     deep(){const p=body.translation();return bed(p.x,p.z)<-1;},
     setBalloon(on:boolean){balloon=on;canFly=on||hasWings;if(!on&&!hasWings)flying=false;stride=0;},
+    /** Look this way without taking a step. */
+    turnTo(x:number,z:number){const p=body.translation();heading=Math.atan2(x-p.x,z-p.z);},
     setCeiling(y:number){topY=y;},
+    /** A sea current that carries a swimmer along. */
+    setCurrent(k:number){current=k;},
     float(){floating=true;flying=false;grounded=false;fall=0;setSnap(false);},
     /** Carry on from another place without breaking the movement. */
     place(x:number,y:number,z:number,state:{fall?:number;flying?:boolean;floating?:boolean}={}) {
@@ -170,6 +176,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       fall=state.fall??0;flying=!!state.flying;floating=!!state.floating;hopping=false;grounded=false;airTime=1;coyote=0;jumpQueue=0;lift=undefined;headway=1;
       backlog=0;previous={x,y,z};cachedSupportX=Infinity;setSnap(false);world.step();
     },
+    /** A little spring on the spot, as of someone throwing their weight into it. */
+    hop(strength=2.4){if(floating||flying||!grounded)return;launch();fall=strength;},
     jump(){
       if(floating)return false;
       if(grounded||coyote>0){launch();return true;}
@@ -228,9 +236,9 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         const p=body.translation();
         const footY=p.y-CENTER;
         previous={x:p.x,y:footY,z:p.z};
-        const flyBoost=flying?(sprinting?1.26:1.38):1;
-        const topSpeed=balloon?(grounded?0:sprinting?BALLOON.fast:BALLOON.speed):floating||water&&!grounded?Math.max(sprinting?4.2:2.7,(sprinting?runSpeed:walkSpeed)*flyBoost):hopping?Math.max(2.9,runSpeed):(sprinting?runSpeed:walkSpeed)*flyBoost;
-        const target=Math.min(1,magnitude)*topSpeed;
+        const flyBoost=flying?(sprinting?1.18:1.32):1;
+        const topSpeed=balloon?(grounded?0:sprinting?BALLOON.fast:BALLOON.speed):floating||water&&!grounded?Math.max(sprinting?6:3.4,(sprinting?runSpeed:walkSpeed)*flyBoost):hopping?Math.max(2.9,runSpeed):(sprinting?runSpeed:walkSpeed)*flyBoost;
+        const target=Math.min(1,magnitude)*topSpeed*(floating||water?current:1);
         stride=target===0?0:stride+Math.max(-36*STEP,Math.min(30*STEP,target-stride));
         const scale=magnitude?stride*STEP/magnitude:0;
         let x=direction[0]*scale,z=direction[1]*scale;
@@ -290,7 +298,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         setSnap(grounded&&!rising&&!flying);
         const dy=rising||floating?fall*STEP:fall*STEP-(flying?.004:.024);
         controller.computeColliderMovement(avatar,{x,y:dy,z});
-        let m=controller.computedMovement();
+        let m:{x:number;y:number;z:number}=controller.computedMovement();
         if(lift){
           setSnap(false);
           controller.computeColliderMovement(avatar,{x,y:Math.max(-.04,Math.min(.04,lift.top-footY)),z});
@@ -311,7 +319,11 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           // rocks to and fro, so judge the headway over several steps, not one.
           const wanted=Math.hypot(x,z);
           headway+=((m.x*x+m.z*z)/(wanted*wanted)-headway)*.12;
-          if(headway<.2){
+          if(headway<.35&&!water&&!hopping&&(stones.size&&onStone(p.x,p.z,.5)||steepAhead(p.x,p.z,x/wanted,z/wanted,footY))){
+            // A bank too steep to walk takes a hop, from a stepping stone or the foot of it, as it does from the water.
+            const bank=Math.max(ground(p.x+x/wanted*1.1,p.z+z/wanted*1.1),ground(p.x+x/wanted*1.7,p.z+z/wanted*1.7));
+            if(bank>footY+.3&&bank<footY+2.6){hopping=true;grounded=false;fall=Math.sqrt(2*GRAVITY*(bank-footY+.45));airTime=.1;headway=1;m={x:0,y:fall*STEP,z:0};}
+          } else if(headway<.2){
             let floorOnly=true;
             for(let i=0;floorOnly&&i<controller.numComputedCollisions();i++){
               const hit=controller.computedCollision(i)?.collider;

@@ -10,7 +10,9 @@ import { CLASSMATE_LAYER } from './classmate-models';
 import { detectDeviceTier, type DeviceTier } from './device';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, fastGround, fastShore, ground, nearestTrail, nodes, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
-import { createMovement, RUN_SPEED, WALK_SPEED } from './movement';
+import { createMovement, WALK_SPEED } from './movement';
+import type { IslandCollider } from './world';
+import { paceOf } from './pace';
 import { createModelFetch, type ModelFetch } from './model-fetch';
 import { TRIAL_MODELS, type TrialModelId } from './trial-placements';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
@@ -59,6 +61,18 @@ const releaseWalker = (walker:Awaited<ReturnType<typeof loadWalker>>|undefined)=
   walker?.pivot.removeFromParent();walker?.release();
 };
 
+/** The highest point along the middle of a pet's back and head, found by feeling for it from above. */
+function crownOf(pivot:T.Object3D,height:number) {
+  pivot.updateMatrixWorld(true);
+  const ray=new T.Raycaster(),from=new T.Vector3(),down=new T.Vector3(0,-1,0),base=pivot.getWorldPosition(new T.Vector3());let best={y:height*.82,z:height*.18},top=0;
+  for(let k=-4;k<=8;k++){
+    const z=k*.08*height;ray.set(from.set(base.x,base.y+height*1.6,base.z+z),down);
+    const hit=ray.intersectObject(pivot,true).find(h=>h.object instanceof T.Mesh);
+    if(hit&&hit.point.y-base.y>top){top=hit.point.y-base.y;best={y:top,z};}
+  }
+  return best;
+}
+
 export class Coast3dView {
   private readonly scene=new T.Scene();
   private readonly camera=new FollowCamera();
@@ -89,6 +103,7 @@ export class Coast3dView {
   private readonly visualNormal=new T.Vector3(0,1,0);
   private footY?:number;
   private visualSpeed=0;
+  private areaOf?:Realm;
   private moveHold=0;
   private renderer?:T.WebGLRenderer;
   private sun?:T.DirectionalLight;
@@ -159,6 +174,9 @@ export class Coast3dView {
   private wasFlying=false;
   private wasGrounded=true;
   private landSquash=0;
+  private leaning=0;private leanGoal=0;
+  /** Where something rests on the pet's head: how high, and how far forward. */
+  private crown={y:1,z:0};
   private lastPointerJumpAt=-Infinity;
   private releaseBrowserLock?:()=>void;
   private nearNpcId:string|null=null;
@@ -287,6 +305,7 @@ export class Coast3dView {
       onOpenStory:npcId=>this.openDialogue(npcId),
       onRewardClaimed:reward=>this.options.onQuestReward?.(reward),
       onNotice:(text,ms)=>this.showStatusNote(text,ms??2600),
+      onFollow:()=>this.followDeed(),
     });
     this.bind();
   }
@@ -445,14 +464,11 @@ export class Coast3dView {
       await deedTask;
       if(signal.aborted)return;
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures];
-      const radius=walker.value.radius;
+      const radius=walker.value.radius;this.crown=crownOf(walker.value.pivot,coastWalkerHeight(this.options.definition.id));
       this.setProgress(82,this.t('正在建立移動與物理碰撞…','Building terrain physics…'));
       await nextFrame(signal);
       if(signal.aborted)return;
-      // Match travel to the slower cadence so the planted paws still hold their position.
-      const pace=walker.value.coastPace;
-      const walkSpeed=pace ? Math.min(WALK_SPEED,walker.value.strideSpeed*pace.walkRate) : WALK_SPEED;
-      const runSpeed=pace?.run ? Math.min(RUN_SPEED,pace.run.strideSpeed*pace.run.rate) : RUN_SPEED;
+      const {walk:walkSpeed,run:runSpeed}=paceOf(this.options.definition.id);
       this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly,ceiling:SKY_ORIGIN.y+42,air:AIR});
       this.townWalk=this.walk;
       this.makeWalk=(realm,start=realm.spawn,girth=radius)=>createMovement(realm.surfaces,realm.boxes,{start,radius:girth,walkSpeed,runSpeed,canFly:this.canFly||realm.water,
@@ -751,12 +767,12 @@ export class Coast3dView {
           this.enter(to,{x,y:y??floor+.05,z},{fall});
         };
         const realmState=()=>({id:this.realm?.id??null,...this.walk!.motion(),open:Object.keys(this.layers),balloon:!!this.balloon,near:!!this.nearBalloon,balloonAt:this.links.balloons.map(b=>({place:b.place,at:b.at})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
-        Object.assign(window,{__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
+        Object.assign(window,{__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dMoving:()=>!!this.target,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug,
           __moonbay3dClassDeed:(deed:string,deeds:Record<string,number>)=>this.quests.classDeed({deed,deeds})});
         signal.addEventListener('abort',()=>{
-          for(const name of ['RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
+          for(const name of ['Moving','RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
           Reflect.deleteProperty(window,'__moonbay3dPosition');
           Reflect.deleteProperty(window,'__moonbay3dGo');
           Reflect.deleteProperty(window,'__moonbay3dUnreachable');
@@ -906,26 +922,72 @@ export class Coast3dView {
   private async prepareDeeds(load:ModelFetch,signal:AbortSignal) {
     const stage=new Stage(this.scene,(zh,en)=>this.t(zh,en),this.prefersReduced);
     const floor=(place:'sky'|'sea'|null,x:number,z:number)=>place?this.layers[place]?.realm.ground(x,z)??(place==='sky'?SKY_ORIGIN.y+7:-21):ground(x,z);
-    const town=new DeedTown(stage,{ground:floor,dye:this.island!.fountain.dye,reduced:this.prefersReduced,stone:(id,at)=>{const walk=this.townWalk;if(!walk)return;if(at)walk.addStone(id,at.x,at.z,at.r,at.top);else walk.removeStone(id);}});
+    const town=new DeedTown(stage,{ground:floor,dye:this.island!.fountain.dye,pool:this.island!.fountain.pool,reduced:this.prefersReduced,stone:(id,at)=>{const walk=this.townWalk;if(!walk)return;if(at)walk.addStone(id,at.x,at.z,at.r,at.top);else walk.removeStone(id);}});
     await stage.load(load,this.finishes);
     if(signal.aborted){stage.release();return;}
+    const blocks=new Map<string,{walk:ReturnType<typeof createMovement>;box:IslandCollider}>();
+    stage.solid=(id,at)=>{
+      const was=blocks.get(id);if(was){was.walk.removeObstacle(was.box);blocks.delete(id);}
+      const walk=this.walk;if(!at||!walk)return;
+      const box:IslandCollider={x:at.x,z:at.z,y:at.y+at.h/2,w:at.r*2,d:at.r*2,h:at.h,yaw:0,shape:'round',noCamera:true};walk.addObstacle(box);blocks.set(id,{walk,box});
+    };
     this.deedParts={stage,town,load};
   }
   private deedParts?:{stage:Stage;town:DeedTown;load:ModelFetch};
   /** Set out once the sky and the sea are there to stand things in. */
   private async openDeeds() {
+    const floorOf=(place:'sky'|'sea'|null,x:number,z:number)=>place?this.layers[place]?.realm.ground(x,z)??0:ground(x,z);
     if(!this.deedParts||this.deeds)return;
     const {stage,town,load}=this.deedParts;
     await town.build(load);
     if(this.abort.signal.aborted){town.release();stage.release();return;}
+    for(const [place,x,z,r,h] of town.solids()){const walk=place?this.layers[place]?.walk:this.townWalk;walk?.addObstacle({x,z,y:floorOf(place,x,z)+h/2,w:r*2,d:r*2,h,yaw:0,shape:'round',noCamera:true});}
     const floor=(place:'sky'|'sea'|null,x:number,z:number)=>place?this.layers[place]?.realm.ground(x,z)??0:ground(x,z);
-    this.deeds=new Deeds(stage,town,floor,{zh:this.options.locale==='zh-HK',reduced:this.prefersReduced,say:(text,ms)=>this.showStatusNote(text,ms??3200),goal:(text,detail)=>this.quests.deedProgress(text,detail),finish:()=>{}});
+    this.deeds=new Deeds(stage,town,floor,{zh:this.options.locale==='zh-HK',reduced:this.prefersReduced,say:(text,ms)=>this.showStatusNote(text,ms??3200),goal:(text,detail,progress)=>this.quests.deedProgress(text,detail,progress),
+      way:label=>this.quests.deedWay(label),nudge:on=>this.quests.deedNudge(on),hush:()=>{if(this.status.dataset.mode==='notice')this.status.hidden=true;},
+      path:(from,to,place)=>{const points=place||from.y<-.05||from.y>20?[[to.x,to.z] as Point]:this.wayTo([from.x,from.z],[to.x,to.z]);return [from,...points.map(([x,z])=>({x,y:from.y<-.05?from.y:floor(place,x,z),z}))];},
+      balloon:place=>{const b=this.balloon??this.links.balloons.find(b=>b.place===place)??this.links.balloons[0];return {x:b.at[0],y:b.rest,z:b.at[1],riding:!!this.balloon};},
+      current:on=>this.walk?.setCurrent(on?2.1:1),
+      look:(at,pitch,reach,share=0)=>{const p=this.walk!.position();this.camera.face(at&&[at.x-p.x,at.z-p.z],pitch,reach,at&&{x:at.x,y:p.y,z:at.z},share);},
+      lean:amount=>{this.leanGoal=amount;},hop:strength=>{if(!this.prefersReduced)this.walk!.hop(strength);},oops:()=>this.quests.deedOops(),
+      turn:at=>{if(!this.realm&&!this.manualDirection()[0]&&!this.manualDirection()[1])this.walk!.turnTo(at.x,at.z);}});
     this.quests.attachDeeds(this.deeds);this.quests.syncMarkers();
+  }
+  /** On foot through the town: along its paths, then straight to the spot. */
+  private wayTo(from:Point,to:Point):Point[] {
+    const stones=this.deeds&&!this.deeds.town.across(...to).length?this.deeds.town.ashore(...from):[];
+    if(stones.length){const last=stones[stones.length-1];return [...stones.map(({x,z}):Point=>[x,z]),...this.wayTo([last.x,last.z],to)];}
+    const out=this.deeds?.town.across(...to)??[];
+    if(out.length){
+      // Already out on the water: on from the nearest stone.
+      const near=out.reduce((best,s,i)=>dist([s.x,s.z],from)<dist([out[best].x,out[best].z],from)?i:best,0),rest=out.slice(near).map(({x,z}):Point=>[x,z]);
+      return [...(near||dist(rest[0],from)<9?[]:this.wayTo(from,[42.4,124.4])),...rest,to];
+    }
+    if(dist(from,to)<9)return [to];
+    const end=Object.keys(nodes).reduce((a,b)=>dist(nodes[a].at,to)<dist(nodes[b].at,to)?a:b),steps=route(from,end);
+    // Do not turn back to the first crossing when the second is already nearer, nor go past the spot to come back to it.
+    // A bridge is the exception: it is entered at its head, or the pet runs into the railing.
+    const bridged=([ax,az]:Point,[bx,bz]:Point)=>nearestTrail((ax+bx)/2,(az+bz)/2,true).distance<.6&&nearestTrail(...from,true).distance>1.4;
+    while(steps.length>1&&dist(from,steps[1])<dist(steps[0],steps[1])&&!bridged(steps[0],steps[1]))steps.shift();
+    while(steps.length>1&&dist(steps[steps.length-2],to)<dist(steps[steps.length-2],steps[steps.length-1])&&!bridged(steps[steps.length-2],steps[steps.length-1]))steps.pop();
+    // Coming from beside a bridge, go round the post at its head first, and enter between the railings.
+    if(steps.length>1&&bridged(steps[0],steps[1])){
+      const [ax,az]=steps[0],[bx,bz]=steps[1],long=dist(steps[0],steps[1]),ux=(ax-bx)/long,uz=(az-bz)/long,x=from[0]-ax,z=from[1]-az;
+      if(x*ux+z*uz<.8*Math.hypot(x,z)&&Math.hypot(x,z)>1)steps.unshift([ax+ux*2.6,az+uz*2.6]);
+    }
+    return [...steps,to];
+  }
+  /** Runs the pet to where the quest goes next. */
+  private followDeed() {
+    const g=this.deeds?.guide;if(!g?.walk||!this.walk||this.locked||this.balloon)return;
+    const p=this.walk.position(),here:Point=[p.x,p.z];this.cancelRoute();this.target='deed';
+    this.queued=this.realm?.id==='sky'?[...this.realm.route(here,'plaza'),[g.at.x,g.at.z]]:this.realm||this.walk.motion().floating?[[g.at.x,g.at.z]]:this.wayTo(here,[g.at.x,g.at.z]);
   }
   private syncDeeds(time:number,dt:number,p:{x:number;y:number;z:number},camera:T.PerspectiveCamera,free:boolean) {
     const deeds=this.deeds;if(!deeds)return;
-    deeds.update(time,dt,{...p,heading:this.walk!.motion().heading,height:coastWalkerHeight(this.options.definition.id),place:this.realm?.id??null},camera,this.viewSize(),this.overview,free);
-    const verb=deeds.near?this.t(deeds.near.verb.zh,deeds.near.verb.en):'',btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
+    deeds.update(time,dt,{...p,heading:this.walk!.motion().heading,height:coastWalkerHeight(this.options.definition.id),crown:this.crown,place:this.realm?.id??null},camera,this.viewSize(),this.overview,free);
+    // Putting a thing down can wait while there is someone to talk to.
+    const near=deeds.near?.quiet&&this.nearNpcId?undefined:deeds.near,verb=near?(near.icon?near.icon+' ':'')+this.t(near.verb.zh,near.verb.en):'',btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
     if(verb){if(btn.dataset.deed!==verb||btn.dataset.available!=='true'||btn.querySelector('span')!.textContent!==verb){btn.dataset.deed=verb;btn.dataset.available='true';btn.querySelector('span')!.textContent=verb;btn.setAttribute('aria-label',verb);}}
     else if(this.deedButton){delete btn.dataset.deed;btn.dataset.ride='';this.nearNpcId=null;btn.dataset.available='false';btn.querySelector('span')!.textContent=this.t('互動','Talk');btn.setAttribute('aria-label',this.t('與居民互動','Interact with villager'));}
     this.deedButton=verb;
@@ -1201,7 +1263,7 @@ export class Coast3dView {
     if(this.locked||this.overview||!this.walk||!this.island)return;
     if(this.quests.isModalOpen())return;
     if(this.dialogueNpc){this.advanceDialogue();return;}
-    if(!this.balloon&&this.deeds?.act())return;
+    if(!this.balloon&&!(this.deeds?.near?.quiet&&this.nearNpcId)&&this.deeds?.act())return;
     if(this.nearBalloon&&(!this.balloon||this.walk.motion().grounded)){this.boardBalloon();return;}
     const p=this.walk.position();
     if(this.realm||this.balloon)return;
@@ -1663,7 +1725,10 @@ export class Coast3dView {
       const rawGround=grounded?support.y:travel.groundUnder(p,realm||p.y>9?60:this.canFly?24:4.5);
       const groundFloor=realm?rawGround:this.island!.gazeboTread(p.x,visibleFoot(p.x,rawGround,p.z),p.z);
       const stepped=!realm&&onStairTread(p.x,rawGround,p.z)||Math.abs(groundFloor-rawGround)>.001;
-      const targetNormal=grounded?(stepped?this.up:support.normal):this.up;
+      const level=grounded?(stepped?this.up:support.normal):this.up;
+      this.leaning+=(this.leanGoal-this.leaning)*(1-Math.exp(-dt*9));
+      // Leaning into a task: the pet tips its weight the way it faces.
+      const targetNormal=Math.abs(this.leaning)<.01?level:{x:level.x+Math.sin(heading)*this.leaning,y:level.y,z:level.z+Math.cos(heading)*this.leaning};
       if(grounded && !this.wasGrounded)this.landSquash=1;
       this.wasGrounded=grounded;
       if(this.landSquash>0)this.landSquash=Math.max(0,this.landSquash-dt*5.4);
@@ -1681,6 +1746,7 @@ export class Coast3dView {
       this.walker!.pivot.position.set(p.x,this.footY+basket,p.z);
       if(this.balloon?.object)this.balloon.object.position.set(p.x,this.footY,p.z);
       for(const b of this.links.balloons)b.update(this.prefersReduced?0:time/1000);
+      this.links.part(dt,this.camera.camera.position,p,this.camera.showing);
       this.petShadow!.visible=groundFloor>-100&&!floating;
       this.petShadow!.position.set(p.x,shadowGroundY+.012,p.z).addScaledVector(this.visualNormal,.006);
       this.petShadow!.quaternion.setFromUnitVectors(this.up,this.visualNormal);
@@ -1692,15 +1758,15 @@ export class Coast3dView {
       const walker=this.walker!;
       const pace=walker.coastPace;
       const walkRate=gait==='walk'&&pace
-        ? Math.min(pace.walkRate,speed/walker.strideSpeed)
-        : Math.max(.45,Math.min(2.0,this.visualSpeed/walker.strideSpeed));
-      const runRate=gait==='run'&&pace?.run ? Math.min(pace.run.rate,speed/pace.run.strideSpeed) : undefined;
+        ? Math.min(2.5,speed/walker.strideSpeed)
+        : Math.max(.45,Math.min(2.5,this.visualSpeed/walker.strideSpeed));
+      const runRate=gait==='run'&&pace?.run ? Math.min(1.9,speed/pace.run.strideSpeed) : gait==='run' ? Math.max(.9,Math.min(1.7,speed/3.8)) : undefined;
       walker.update(dt,moved,heading,walkRate,this.visualNormal,
         {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash,flapping,horizontalSpeed:speed});
       this.camera.follow(dt,{x:p.x,y:this.footY-.006,z:p.z},travel.visibility,this.prefersReduced,this.island!.moonBounds);
       const tPhys=perf?performance.now():0;
       const region=realm?realm.places.reduce((a,b)=>dist(a.at,here)<dist(b.at,here)?a:b):district(here);
-      if(this.root.dataset.district!==region.id){this.root.dataset.district=region.id;this.root.querySelector('.moonbay-area strong')!.textContent=this.t(region.zh,region.en);}
+      if(this.root.dataset.district!==region.id||this.areaOf!==realm){this.areaOf=realm;this.root.dataset.district=region.id;this.root.querySelector('.moonbay-area strong')!.textContent=this.t(region.zh,region.en);}
       if(import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1') {
         this.setData('x',p.x.toFixed(2));
         this.setData('z',p.z.toFixed(2));

@@ -7,7 +7,7 @@ export const CAMERA = {
   pitch:36*radians, verticalFov:37, lowAngleFov:48, distance:8.8, compactDistance:9.3,
   upPitch:-42*radians, minPitch:3*radians, maxPitch:75*radians,
   followSeconds:.17, heightSeconds:.21, orbitSeconds:.055,
-  turnDelay:.52, maxYawSpeed:30*radians, yawDeadZone:6*radians, manualPause:3,
+  turnDelay:.52, maxYawSpeed:44*radians, yawDeadZone:6*radians, manualPause:3,
 } as const;
 const damp=(dt:number,seconds:number)=>1-Math.exp(-dt/seconds);
 
@@ -46,7 +46,17 @@ export class FollowCamera {
     this.requestedElevation=T.MathUtils.clamp(this.requestedElevation+pitch,CAMERA.upPitch,CAMERA.maxPitch);
     this.pauseAuto();
   }
-  beginManual(){this.dragging=true;this.pauseAuto();}
+  /** Swing gently round to look at something from where the pet stands; with nothing, back to the usual height. */
+  face(way?:Point,pitch?:number,reach=1,aim?:{x:number;y:number;z:number},share=0){
+    this.slow=1.6;this.closer=reach;this.aim=aim&&share?{...aim,share}:undefined;this.requestedElevation=pitch??this.restPitch;this.pauseAuto();
+    if(way)this.requestedAngle=this.angle+wrap(Math.atan2(-way[0],-way[1])-this.angle);
+  }
+  /** Something to put in the middle of the picture rather than the pet, and by how much. */
+  private aim?:{x:number;y:number;z:number;share:number};private drawn=0;private readonly last=new T.Vector3();
+  private slow=0;private closer=1;
+  /** Looking up at something in the sky, rather than at the pet. */
+  get showing(){return this.closer>1.12||this.requestedElevation<-.1;}
+  beginManual(){this.slow=0;this.aim=undefined;this.dragging=true;this.pauseAuto();}
   endManual(){this.dragging=false;this.pauseAuto();}
   reset(){this.requestedAngle=this.angle-wrap(this.angle);this.requestedElevation=this.restPitch;this.pauseAuto();}
   /** The same view from the matching spot in another layer. */
@@ -55,7 +65,8 @@ export class FollowCamera {
 
   turn(dt:number,direction:Point,followRoute:boolean,reduced:boolean) {
     if(!this.dragging)this.autoPause=Math.max(0,this.autoPause-dt);
-    const response=reduced?1:damp(dt,CAMERA.orbitSeconds);
+    this.slow=Math.max(0,this.slow-dt);
+    const response=reduced?1:damp(dt,this.slow?.38:CAMERA.orbitSeconds);
     const elevationError=this.requestedElevation-this.elevation;
     this.elevation=Math.abs(elevationError)>.0005?this.elevation+elevationError*response:this.requestedElevation;
     const pending=this.requestedAngle-this.angle;
@@ -87,14 +98,15 @@ export class FollowCamera {
 
   follow(dt:number,position:{x:number;y:number;z:number},
     clear:(subject:T.Vector3,eye:T.Vector3)=>number, reduced:boolean,_moon?:T.Box3) {
-    const {x,y,z}=position;
+    this.drawn+=((this.aim?.share??0)-this.drawn)*(reduced?1:damp(dt,.45));if(this.aim)this.last.set(this.aim.x,this.aim.y,this.aim.z);
+    const k=this.drawn>.002?this.drawn:0,x=position.x+(this.last.x-position.x)*k,y=position.y+(this.last.y-position.y)*k,z=position.z+(this.last.z-position.z)*k;
     const immediate=reduced||!this.initialized;
     const horizontal=immediate?1:damp(dt,CAMERA.followSeconds);
     this.focus.x+=(x-this.focus.x)*horizontal;
     this.focus.y+=(y-this.focus.y)*(immediate?1:damp(dt,CAMERA.heightSeconds));
     this.focus.z+=(z-this.focus.z)*horizontal;
     const sin=Math.sin(this.angle),cos=Math.cos(this.angle),low=Math.max(CAMERA.minPitch,this.elevation),flat=Math.cos(low);
-    this.reached+=(this.reach-this.reached)*(immediate?1:damp(dt,.5));
+    this.reached+=(this.reach*this.closer-this.reached)*(immediate?1:damp(dt,.5));
     this.look.copy(this.focus).add(this.intended.set(-sin*.32,.43,-cos*.32));
     this.boom.set(sin*flat,Math.sin(low),cos*flat);
     const desired=(this.camera.aspect<1?CAMERA.compactDistance:CAMERA.distance)*this.reached;

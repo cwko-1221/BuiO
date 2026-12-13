@@ -302,7 +302,7 @@ export function createNpcWanderSystem(
       targetYaw: placement.yaw,
       radius,
       wanderRadius: placement.wander.radius,
-      speed: placement.wander.speed ?? 0.68,
+      speed: (placement.wander.speed ?? 0.68) * 1.35,
       pauseRange,
       deckOnly: placement.ground === 'deck',
       state: 'idle',

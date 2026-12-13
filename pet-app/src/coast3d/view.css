@@ -1124,3 +1124,57 @@
 .coast3d-deed-effect { display: grid; gap: 3px; margin: 4px 0 10px; padding: 10px 13px; border-radius: 14px; background: #e9f7f0; border: 1.5px solid #8fcdb3; color: #1d4b3d; font-size: 13.5px; font-weight: 600; line-height: 1.5; }
 .coast3d-deed-effect b { font-size: 12px; font-weight: 800; color: #2f7d5f; }
 .coast3d-deed-effect i { font-style: normal; font-size: 12px; color: #4c7a69; }
+.coast3d-controls .coast3d-btn-interact[data-deed] svg { display: none; }
+.coast3d-controls .coast3d-btn-interact[data-deed] { font-size: 15px; padding-inline: 17px; }
+.coast3d-deed-panel { display: grid; gap: 6px; justify-items: start; }
+.coast3d-quest-hud:has(.coast3d-deed-panel) { max-width: min(330px, calc(100% - 28px)); }
+.coast3d-deed-steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.coast3d-deed-steps i { width: 13px; height: 8px; border-radius: 99px; background: #e5d7b4; box-shadow: inset 0 1px 1px #6e572f3d; transition: background .3s ease, transform .3s ease; }
+.coast3d-deed-steps i.on { background: linear-gradient(180deg, #5fd0a0, #2f9a74); transform: scaleY(1.2); }
+.coast3d-deed-steps.bar { display: block; width: 150px; max-width: 100%; height: 9px; border-radius: 99px; background: #e5d7b4; overflow: hidden; }
+.coast3d-deed-steps.bar i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #5fd0a0, #2f9a74); box-shadow: none; transform: none; transition: width .4s ease; }
+.coast3d-deed-tint { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fffdf4; box-shadow: 0 0 0 1.5px #c9a76a, 0 2px 5px #122d2740; }
+.coast3d-deed-tint[hidden] { display: none; }
+.coast3d-deed-tools { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+.moonbay-3d .coast3d-deed-tools button {
+  min-height: 38px; padding: 6px 13px; border-radius: 999px; border: 2px solid #c9a76a; background: #fffaf0f2; color: #24403b;
+  font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 #6e572f38, 0 5px 12px #122d2726;
+}
+.moonbay-3d .coast3d-deed-tools button[hidden] { display: none; }
+.moonbay-3d .coast3d-deed-tools button:active { transform: translateY(1px); }
+.moonbay-3d .coast3d-deed-tools [data-qhud="deed-go"] { background: linear-gradient(180deg, #52bd98, #2f8f70); border-color: #22705a; color: #fffdf4; }
+.moonbay-3d .coast3d-deed-tools .nudge { background: #ffe49a; border-color: #c57d14; animation: coast3d-deed-nudge 1.1s ease-in-out infinite; }
+@keyframes coast3d-deed-nudge { 50% { transform: scale(1.09) rotate(-2deg); } }
+.coast3d-stars { display: flex; justify-content: center; gap: 8px; margin: -4px 0 4px; }
+.coast3d-stars i { font-style: normal; font-size: 34px; line-height: 1; color: #e4d8bd; }
+.coast3d-stars i.on { color: #f7b52c; text-shadow: 0 2px 0 #b8741e, 0 0 16px #ffd45e8c; animation: coast3d-star .5s cubic-bezier(.3, 1.7, .5, 1) backwards; }
+@keyframes coast3d-star { from { transform: scale(0) rotate(-60deg); } }
+@media (max-height: 480px) {
+  .coast3d-stars i { font-size: 25px; }
+  .moonbay-3d .coast3d-deed-tools button { min-height: 34px; padding: 4px 11px; font-size: 12px; }
+  .coast3d-deed-tint { width: 24px; height: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .coast3d-stars i.on, .moonbay-3d .coast3d-deed-tools .nudge { animation: none; } }
+/* A phone on its side shows only a strip of the town: the quest takes the corner where the name of the place was. */
+@media (max-height: 480px) {
+  .moonbay-3d:has(.coast3d-deed-panel) .moonbay-area { visibility: hidden; }
+  .moonbay-3d[data-ready]:has(.coast3d-deed-panel) .moonbay-status[data-mode="notice"] { left: calc(max(var(--coast-side), env(safe-area-inset-left)) + min(236px, 36vw) + 6px); right: 250px; width: auto; min-width: 0; transform: none; translate: none; font-size: 12.5px; }
+  .coast3d-quest-hud:has(.coast3d-deed-panel) { top: max(6px, env(safe-area-inset-top)); max-width: min(236px, 36vw); }
+  .coast3d-quest-pill-deed .coast3d-quest-pill-body :is(b, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 11.5px; line-height: 1.22; }
+  .coast3d-quest-pill-deed .coast3d-quest-pill-body small { -webkit-line-clamp: 2; font-size: 10.5px; }
+  .coast3d-quest-pill-deed .coast3d-quest-pill-icon { font-size: 17px; }
+  .coast3d-deed-steps i { width: 10px; height: 6px; }
+  .coast3d-deed-steps { margin-top: 3px; gap: 3px; }
+  .coast3d-deed-panel { gap: 4px; }
+}
+@media (max-width: 560px) {
+  .moonbay-3d:has(.coast3d-deed-panel) .moonbay-area { display: none; }
+  .moonbay-3d[data-ready]:has(.coast3d-deed-panel) .moonbay-status[data-mode="notice"] { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); }
+}
+@media (max-height: 480px), (max-width: 560px) { .moonbay-3d:has(.coast3d-deed-panel) .moonbay-hint { display: none !important; } }
+.coast3d-quest-pill-deed.oops { border-color: #d8604a; background: linear-gradient(180deg, #fff1ecf5, #ffd9cdf5); animation: coast3d-deed-oops .7s ease; }
+@keyframes coast3d-deed-oops { 15%, 50%, 80% { translate: -6px 0; } 32%, 66% { translate: 6px 0; } }
+@media (prefers-reduced-motion: reduce) { .coast3d-quest-pill-deed.oops { animation: none; border-color: #d8604a; } }
+.coast3d-quest-pill-deed.fresh { animation: coast3d-deed-fresh 1.1s ease; }
+@keyframes coast3d-deed-fresh { 0% { transform: scale(1); } 22% { transform: scale(1.06); border-color: #f0a92c; background: linear-gradient(180deg, #fff8dcf8, #ffe8a6f8); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .coast3d-quest-pill-deed.fresh { animation: none; } }

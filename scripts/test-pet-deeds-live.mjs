@@ -28,7 +28,7 @@ let browser, passed = 0; const pass = name => { passed++; console.log('PASS', na
 try {
   await until(() => fetch(baseURL + '/health/live').then(r => r.ok), 'server', 60000);
   browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
-  const errors = [], shape = { phone: devices['iPhone 13 landscape'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
+  const errors = [], shape = { phone: devices['iPhone 13 landscape'], portrait: devices['iPhone 13'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
   const student = async id => {
     const ctx = await browser.newContext({ ...shape, baseURL });
     assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: id, password: 'fixture' } })).status(), 200);
@@ -46,79 +46,92 @@ try {
   const shot = name => page.locator('.moonbay-world').screenshot({ path: path.join(output, `${name}.png`) });
   const look = async (dx, dy) => { const box = await page.locator('.moonbay-world').boundingBox(), x = box.x + box.width * .55, y = box.y + box.height * .45; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 6 }); await page.mouse.up(); };
   const use = async (verb, label) => { await until(async () => (await deed())?.near === verb, `"${verb}" ${label}`); await press(page, '[data-coast="interact"]'); };
-  const go = async (at, place = null) => { await put(place, at.x, at.z); await press(page, '[data-coast="turn"]'); await page.waitForTimeout(120); };
+  // BUIO_DEEDS_FILM=<folder>: the pet runs everywhere itself, and what the canvas shows is kept as numbered frames.
+  const film = process.env.BUIO_DEEDS_FILM, dash = async (at, place) => {
+    const here = await page.evaluate(() => ({ ...window.__moonbay3dPosition(), place: window.__moonbay3dRealm().id })); if (here.place !== place || Math.hypot(here.x - at.x, here.z - at.z) > 30) return false;
+    await page.evaluate(([x, z]) => window.__moonbay3dGo(x, z, true), [at.x, at.z]);
+    return until(async () => { const p = await page.evaluate(() => ({ ...window.__moonbay3dPosition(), moving: window.__moonbay3dMoving() })); return Math.hypot(p.x - at.x, p.z - at.z) < .45 ? 'there' : p.moving ? false : 'stopped'; }, 'a run', 9000).then(how => how === 'there', () => false);
+  };
+  const roll = fps => page.evaluate(fps => { const canvas = document.querySelector('.moonbay-world canvas'), small = document.createElement('canvas'), reel = window.__reel = { frames: [], on: true }; small.width = 720; small.height = Math.round(720 * canvas.height / canvas.width); const g = small.getContext('2d'); let last = 0; const start = performance.now(); const tick = now => { if (!reel.on) return; if (now - last >= 1000 / fps - 4) { last = now; g.drawImage(canvas, 0, 0, small.width, small.height); reel.frames.push([Math.round(now - start), small.toDataURL('image/jpeg', .8)]); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }, fps);
+  const cut = async id => { const frames = await page.evaluate(() => { window.__reel.on = false; const f = window.__reel.frames; window.__reel = null; return f; }); const folder = path.join(film, id); await mkdir(folder, { recursive: true }); for (const [ms, url] of frames) await writeFile(path.join(folder, String(ms).padStart(6, '0') + '.jpg'), Buffer.from(url.split(',')[1], 'base64')); console.log('  film', id, frames.length, 'frames'); };
+  const go = async (at, place = null) => { if (film && await dash(at, place)) return; await put(place, at.x, at.z); await press(page, '[data-coast="turn"]'); await page.waitForTimeout(120); };
   const carry = async (item, target, verb, place = null) => {
     await go(item, place); await use('Pick up', item.key ?? '');
     await until(async () => (await deed()).carrying === String(item.key), 'carrying ' + item.key);
-    await go(target, place); await use(verb, 'for ' + item.key); await until(async () => !(await deed())?.carrying, item.key + ' to be set down'); await page.waitForTimeout(650);
+    await go(target, place); if (process.env.BUIO_DEEDS_STILLS && !(await page.evaluate(() => window.__stillDone))) { await page.waitForTimeout(500); await shot((await deed()).id + '-carry'); await page.evaluate(() => { window.__stillDone = true; }); } await use(verb, 'for ' + item.key); await until(async () => !(await deed())?.carrying, item.key + ' to be set down'); await page.waitForTimeout(650); if (process.env.BUIO_DEEDS_STILLS && (await deed())) { await page.waitForTimeout(250); await shot((await deed()).id + '-put'); }
   };
-  const near = (p, dx = 0, dz = 1) => ({ x: p.x + dx, z: p.z + dz });
+  const near = (p, dx = 0, dz = 1.15) => ({ x: p.x + dx, z: p.z + dz });
   const only = (process.env.BUIO_DEEDS_ONLY ?? '').split(',').filter(Boolean);
   const npcs = { paint: 'fox-painter', treasure: 'bear-explorer', planting: 'frog-gardener', stones: 'garden-deer', circuit: 'raccoon-tinker', cargo: 'pelican-captain', recycle: 'capybara-traveler', planets: 'owl-astronomer', braziers: 'hedgehog-scout', foodchain: 'dock-otter' };
   const play = {
     async paint(d) {
       const spots = { red: [110.5, 98.6], yellow: [115.6, 102.2], blue: [121, 103.6], white: [126.4, 102.2], black: [131.5, 98.6] };
-      const pour = async colour => { const [x, z] = spots[colour]; await carry({ key: colour, x, z: z + .8 }, { x: 121, z: 99.8 }, 'Pour in'); await page.waitForTimeout(1600); };
-      const wrong = d.need.includes('black') ? ['red', 'yellow'] : ['black', d.need[0]]; for (let i = 0; i < d.need.length; i++) await pour(i < 2 ? wrong[i] : wrong[0]);
-      await shot('paint-wrong'); await until(async () => (await deed()).poured.length === 0, 'the water to clear', 9000);
+      const pour = async colour => { const [x, z] = spots[colour]; await carry({ key: colour, x, z: z + 1.2 }, { x: 121, z: 99.8 }, 'Pour in'); await page.waitForTimeout(1600); };
+      await shot('paint-start'); const wrong = d.need.includes('black') ? ['red', 'yellow'] : ['black', d.need[0]]; for (let i = 0; i < d.need.length; i++) await pour(i < 2 ? wrong[i] : wrong[0]);
+      await page.waitForTimeout(3000); await shot('paint-wrong'); await until(async () => (await deed()).poured.length === 0, 'the water to clear', 9000);
       for (const colour of d.need) await pour(colour);
+      await page.waitForTimeout(3300); await shot('paint-right'); await until(async () => (await deed()).round === 1 && !(await deed()).settling, 'the second colour', 9000); for (const colour of (await deed()).need) await pour(colour);
     },
     async treasure(d) {
-      await go({ x: 122, z: 165 }); await shot('treasure-start'); await go({ x: 122 + (d.goal.x > 122 ? -5 : 5), z: 166 }); await use('Dig!', 'in the wrong place'); await page.waitForTimeout(1500);
-      assert.equal((await deed()).found, false); await go(d.goal); await use('Dig!', 'at the treasure');
+      await go({ x: 122, z: 165 }); await shot('treasure-start'); await go({ x: 122 + (d.goal.x > 122 ? -5 : 5), z: 166 }); await use('Dig!', 'in the wrong place'); await until(async () => !(await deed()).busy, 'the dig to end'); await page.waitForTimeout(900); await shot('treasure-wrong');
+      assert.equal((await deed()).leg, 0);
+      for (let i = 0; i < d.legs; i++) { const { goal, from } = await deed(); if (i === 1) { await go({ x: from.x, z: from.z + 1 }); await page.waitForTimeout(900); await shot('treasure-flag'); } await until(async () => !(await deed()).busy, 'the last dig to end'); await go(goal); await use('Dig!', 'at flag ' + i); await until(async () => (await deed()).leg === i + 1 || (await deed()).found, 'the next leg'); }
       await page.waitForTimeout(2600); await shot('treasure-found');
     },
     async planting(d) {
-      const cells = d.task.kind === 'array' ? Array.from({ length: d.task.rows }, (_, y) => Array.from({ length: d.task.across }, (_, x) => y * 6 + x)).flat() : Array.from({ length: d.task.count }, (_, i) => i);
-      const bell = { x: 76.2, z: 94.6 }, wrong = cells[0] === 0 ? 23 : 0;
-      for (const i of [...cells, ...(cells.includes(23) ? [] : [wrong])]) { await go(d.plots[i]); await until(async () => (await deed()).planted.includes(i), 'a seedling in plot ' + i); }
+      const cells = d.task.kind === 'array' ? Array.from({ length: d.task.rows }, (_, y) => { const row = Array.from({ length: d.task.across }, (_, x) => y * 6 + x); return y % 2 ? row.reverse() : row; }).flat() : Array.from({ length: d.task.count }, (_, i) => i);
+      const bell = { x: 66.4, z: 96.2 }, wrong = cells[0] === 0 ? 23 : 0;
+      const all = [...cells, ...(cells.includes(23) ? [] : [wrong])]; for (const [n, i] of all.entries()) { if (i === wrong && film) await put(null, d.plots[i].x, d.plots[i].z); else await go(d.plots[i]); await page.waitForTimeout(n ? 160 : 400); { const now = await deed(); if (!now.planted.includes(i) && now.near === 'Plant') await use('Plant', 'plot ' + i); } await until(async () => (await deed()).planted.includes(i), 'a seedling in plot ' + i); }
       if (!cells.includes(23)) { await go(bell); await use('Ring', 'too soon'); await page.waitForTimeout(1700); assert.equal((await deed()).finished, false); await go(d.plots[wrong]); await use('Pull up', 'the extra flower'); await until(async () => !(await deed()).planted.includes(wrong), 'the flower to come out'); }
-      await go(bell); await look(120, -20); await shot('planting'); await use('Ring', 'the bell');
+      await go(bell); await go({ x: 71.2, z: 95 }); await shot('planting'); await go(bell); await use('Ring', 'the bell');
+      if (d.steps === 2) { await until(async () => (await deed()).extended, 'one more row'); const { task } = await deed(); for (let x = 0; x < task.across; x++) { const i = (task.rows - 1) * 6 + x; await go(d.plots[i]); if (!x) { await page.waitForTimeout(200); if ((await deed()).near === 'Plant') await use('Plant', 'the new row'); } await until(async () => (await deed()).planted.includes(i), 'plot ' + i); } await go(bell); await use('Ring', 'the bell again'); await page.waitForTimeout(1500); await shot('planting-done'); }
     },
     async stones(d) {
-      const tile = word => d.slabs.find(s => s.word === word); const last = tile(d.words.at(-1)); await go(near(last)); await use('Read', 'out of order'); assert.equal((await deed()).next, 0);
-      for (let i = 0; i < d.words.length; i++) { const s = (await deed()).slabs.find(s => !s.placed && s.word === d.words[i]); await go(near(s)); await use('Read', d.words[i]); await until(async () => (await deed()).next === i + 1, 'stone ' + (i + 1)); }
-      await page.waitForTimeout(1800); await go({ x: 42.4, z: 126.2 }); await look(-260, -30); await shot('stones');
+      const tile = word => d.slabs.find(s => s.word === word); const last = tile(d.words.at(-1)); await go(near(last)); await use('Read', 'out of order'); await page.waitForTimeout(500); await shot('stones-wrong'); assert.equal((await deed()).next, 0);
+      for (let i = 0; i < d.words.length; i++) { const s = (await deed()).slabs.find(s => !s.placed && s.word === d.words[i]); await go(near(s)); await use('Read', d.words[i]); await until(async () => (await deed()).next === i + 1, 'stone ' + (i + 1)); if (i === 2) { await page.waitForTimeout(1900); await shot('stones-right'); } await until(async () => !(await deed()).flying, 'the leaf to land'); await page.waitForTimeout(700); }
+      await page.waitForTimeout(1800); await go({ x: 42.4, z: 126.2 }); await shot('stones');
       // Walk over on its own paws.
-      for (const s of [...d.stones, { x: d.lotus[0], z: d.lotus[1] }]) { await page.evaluate(([x, z]) => window.__moonbay3dGo(x, z, true), [s.x, s.z]); await walkTo(s); }
+      await page.waitForTimeout(1800); await shot('stones-path'); for (const s of [...d.stones, { x: d.lotus[0], z: d.lotus[1] }]) { await page.evaluate(([x, z]) => window.__moonbay3dGo(x, z, true), [s.x, s.z]); await walkTo(s); }
       await page.waitForTimeout(2600); await shot('stones-lotus');
     },
     async circuit(d) {
-      const spots = [[56.4, 60.6], [58.6, 63.4], [61.8, 64.6], [65, 64.6], [68, 63.2], [70, 60.4], [55.6, 57.2]], home = id => { const i = d.bits.findIndex(b => b.id === id); return { key: id, x: spots[i][0], z: spots[i][1] + .8 }; };
+      const home = id => { const b = d.bits.find(b => b.id === id); return { key: id, x: b.x, z: b.z + .9 }; };
       const bad = d.bits.find(b => b.conducts !== (d.gaps[0] === 'conductor')); await carry(home(bad.id), near(d.nodes[0]), 'Put in'); await page.waitForTimeout(1700); assert.deepEqual((await deed()).filled.filter(Boolean), []);
-      await shot('circuit-dark'); const used = new Set();
+      await go({ x: 63, z: 62.2 }); await shot('circuit-dark'); for (const id of ['coin', 'key']) { const b = d.bits.find(b => b.id === id); if (b) { await go({ x: b.x - .9, z: b.z + 1.3 }); await page.waitForTimeout(400); await shot('circuit-' + id); } } const used = new Set();
       for (let i = 0; i < d.gaps.length; i++) { const bit = d.bits.find(b => !used.has(b.id) && b.conducts === (d.gaps[i] === 'conductor')); used.add(bit.id); await carry(home(bit.id), near(d.nodes[i]), 'Put in'); }
-      await go({ x: 63, z: 66 }); await look(0, -60); await page.waitForTimeout(1900); await shot('circuit-lit');
+      await page.waitForTimeout(2600); await shot('circuit-lit');
     },
     async cargo(d) {
-      const names = d.formula.split(' = ')[0].split(' + '), chosen = names.map(n => d.crates.find(c => c.label === n)), extra = d.crates.filter(c => !names.includes(c.label)).sort((a, b) => b.grams - a.grams)[0];
-      const load = c => carry({ ...c, z: c.z + .6 }, { x: d.edge.x - .4, z: d.edge.z - .8 }, 'Load'); await load(chosen[0]); await load(extra); await page.waitForTimeout(2600);
-      const now = (await deed()).total; if (now !== chosen[0].grams) { await go({ x: d.edge.x, z: d.edge.z - .8 }); await use('Unload one', 'the wrong crate'); await page.waitForTimeout(900); }
-      assert.equal((await deed()).total, chosen[0].grams); await go({ x: 219.5, z: 86.2 }); await look(-40, -20); await shot('cargo-loading'); for (const c of chosen.slice(1)) await load(c);
+      const names = d.formula.split(' = ')[0].split(' + '), chosen = names.map(n => d.crates.find(c => c.label === n)), spare = d.crates.filter(c => c !== chosen[0]).sort((a, b) => b.grams - a.grams), extra = spare.find(c => c.grams + chosen[0].grams > d.target) ?? spare.find(c => !names.includes(c.label));
+      const load = c => carry({ ...c, z: c.z + 1.15 }, { x: d.edge.x - .4, z: d.edge.z - .8 }, 'Load'); await load(chosen[0]); let sum = chosen[0].grams;
+      // Goes on loading until she has had too much (never by chance just enough), then takes all but the first off again.
+      for (const c of [extra, ...spare.filter(c => c !== extra)]) { if (sum + c.grams === d.target) continue; await load(c); if (sum + c.grams > d.target) { await page.waitForTimeout(350); await shot('cargo-wrong'); await page.waitForTimeout(3200); break; } sum += c.grams; }
+      while ((await deed()).total !== chosen[0].grams) { await go({ x: d.edge.x, z: d.edge.z - .8 }); await use('Unload one', 'a crate too many'); await page.waitForTimeout(900); }
+      assert.equal((await deed()).total, chosen[0].grams); await go({ x: 217.4, z: 85 }); await shot('cargo-loading'); for (const c of chosen.slice(1)) await load(c);
       await page.waitForTimeout(3600); await shot('cargo-sailing');
     },
     async recycle(d) {
-      const bin = b => d.bins.find(x => x.bin === b), first = d.litter[0], wrong = d.bins.find(b => b.bin !== first.bin); await go({ x: 184, z: 151.5 }); await shot('recycle-before');
-      await carry({ ...first, z: first.z + .7 }, near(wrong, 0, 1.2), verbOf(wrong.bin)); await page.waitForTimeout(1300); assert.equal((await deed()).cleared, 0);
+      const bin = b => d.bins.find(x => x.bin === b), first = d.litter[0], wrong = d.bins.find(b => b.bin !== first.bin); await go({ x: 183, z: 144.5 }); await shot('recycle-before'); await go({ x: 186.2, z: 147.4 }); await shot('recycle-bin');
+      await carry({ ...first, z: first.z + .7 }, near(wrong, 0, 1.2), verbOf(wrong.bin)); await page.waitForTimeout(150); await shot('recycle-wrong'); await page.waitForTimeout(1200); assert.equal((await deed()).cleared, 0);
       for (const l of d.litter) { const b = bin(l.bin); await carry({ ...l, z: l.z + .7 }, near(b, 0, 1.2), verbOf(b.bin)); }
-      await go({ x: 185, z: 151.5 }); await page.waitForTimeout(1700); await shot('recycle-after');
+      await page.waitForTimeout(1700); await shot('recycle-after');
     },
     async planets(d) {
       await go({ x: 187, z: 45.6 }); await shot('planets-before'); const slot = key => d.missing.find(m => m.key === key).slot, item = key => d.items.find(i => i.key === key), [a, b] = d.missing;
-      await carry({ ...item(a.key), z: item(a.key).z + .6 }, near(b.slot, 0, -.7), 'Set down'); await page.waitForTimeout(1300);
-      for (const m of d.missing) await carry({ ...item(m.key), z: item(m.key).z + .6 }, near(slot(m.key), 0, -.7), 'Set down');
-      await go({ x: 186, z: 46 }); await look(0, -170); await page.waitForTimeout(4200); await shot('planets-night');
+      await carry({ ...item(a.key), z: item(a.key).z + .6 }, near(b.slot, 0, -1.05), 'Put on stand ' + (+b.key + 1)); await page.waitForTimeout(150); await shot('planets-wrong'); await page.waitForTimeout(1200);
+      for (const m of d.missing) await carry({ ...item(m.key), z: item(m.key).z + .6 }, near(slot(m.key), 0, -1.05), 'Put on stand ' + (+m.key + 1));
+      await page.waitForTimeout(3900); await shot('planets-night');
     },
     async braziers(d) {
-      await put('sky', 121, 70); await page.waitForTimeout(700); await shot('braziers-before'); const wrong = d.numbers.find(n => !n.right); await go(near(wrong, 0, 1.1), 'sky'); await use('Light', 'the wrong brazier'); await page.waitForTimeout(1200); assert.equal((await deed()).lit, 0);
-      for (const n of d.numbers.filter(n => n.right)) { await go(near(n, 0, 1.1), 'sky'); await use('Light', n.n); await page.waitForTimeout(250); }
-      await go({ x: 121, z: 74 }, 'sky'); await look(0, -60); await page.waitForTimeout(2600); await shot('braziers-beam');
+      await put('sky', 121, 64); await page.waitForTimeout(700); await shot('braziers-before');  const wrong = d.numbers.find(n => !n.right); await go(near(wrong, 0, 1.2), 'sky'); await use('Light', 'the wrong brazier'); await page.waitForTimeout(450); await shot('braziers-wrong'); await page.waitForTimeout(900); assert.equal((await deed()).lit, 0);
+      for (const round of [0, 1]) { await until(async () => { const now = await deed(); return now.round === round && !now.resting; }, 'round ' + round); for (const n of (await deed()).numbers.filter(n => n.right)) { await go(near(n, 0, 1.2), 'sky'); await use('Light', n.n); await page.waitForTimeout(250); } if (!round) await shot('braziers-round-1'); }
+      await page.waitForTimeout(2600); await shot('braziers-beam');
     },
     async foodchain(d) {
-      await put('sea', -94, 139); await page.waitForTimeout(900); await shot('foodchain-before'); const item = key => ({ ...d.items.find(i => i.key === key) });
-      const last = d.chain.at(-1); await carry(item(last.id), near(d.chain[0].slot, 0, .8), 'Set down', 'sea'); await page.waitForTimeout(1300); assert.equal((await deed()).filled, 0);
-      for (const link of d.chain) await carry(item(link.id), near(link.slot, 0, .8), 'Set down', 'sea');
-      await put('sea', -94, 141); await page.waitForTimeout(2300); await shot('foodchain-after');
+      await put('sea', -94, 139); await page.waitForTimeout(900); await shot('foodchain-before'); { const s = d.items.find(i => i.key === 'shark'); if (s) { await go({ x: s.x - .4, z: s.z + 1.6 }, 'sea'); await page.waitForTimeout(500); await shot('foodchain-shark'); } } const item = key => ({ ...d.items.find(i => i.key === key) });
+      const last = d.chain.at(-1); await carry(item(last.id), near(d.chain[0].slot, 0, 1.05), 'Put on stand 1', 'sea'); await page.waitForTimeout(150); await shot('foodchain-wrong'); await page.waitForTimeout(1200); assert.equal((await deed()).filled, 0);
+      for (const [i, link] of d.chain.entries()) await carry(item(link.id), near(link.slot, 0, 1.05), 'Put on stand ' + (i + 1), 'sea');
+      await page.waitForTimeout(2600); await shot('foodchain-after');
     },
   };
   const verbOf = bin => 'Into ' + { blue: 'PAPER', yellow: 'METAL', brown: 'PLASTIC', green: 'GLASS', grey: 'RUBBISH' }[bin];
@@ -130,9 +143,17 @@ try {
     await page.evaluate(npc => window.__moonbay3dInteractNpc(npc), npcs[id]); await page.locator('[data-quest-modal="deed-intro"]').waitFor();
     const card = await page.locator('.coast3d-quest-card').boundingBox(), screen = page.viewportSize(); assert.ok(card.y >= -1 && card.y + card.height <= screen.height + 1, `the ${id} card fits the screen: ${JSON.stringify(card)}`);
     await press(page, `[data-qdiff="${level}"]`); if (id === 'paint') await page.screenshot({ path: path.join(output, 'card.png') }); await press(page, '[data-qact="accept-deed"]'); await page.waitForTimeout(400);
+    const tools = await page.locator('.coast3d-deed-tools').boundingBox(), world = await page.locator('.moonbay-world').boundingBox(); assert.ok(tools && tools.y + tools.height <= world.y + world.height + 1, 'the hint and take-me-there buttons stay in view: ' + JSON.stringify([tools, world]));
     const d = await deed(); assert.equal(d.id, id); assert.equal(d.level, level); assert.ok(!(await all(friend)).done.includes(id));
+    if (process.env.BUIO_DEEDS_WALK) {
+      // The "take me there" button runs the pet all the way to where the quest is played.
+      await page.waitForTimeout(500); const there = async () => { const g = (await deed()).guide; return !g || g.name === 'Giant Clam Plaza' && (await page.evaluate(() => window.__moonbay3dRealm().id)) === 'sea'; }; const from = Date.now();
+      const apart = await page.evaluate(() => window.__moonbay3dRealm().id); if (apart) { await shot(id + '-away'); console.log('  from the', apart, 'the way is to', (await deed()).guide?.name); } else if (await there()) console.log('  already at', id);
+      else { await page.evaluate(() => { const f = window.__frames = []; let last = performance.now(); const tick = now => { f.push(now - last); last = now; if (window.__frames === f) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }); await press(page, '[data-qhud="deed-go"]'); await page.waitForTimeout(1500); if (process.env.BUIO_DEEDS_WALK !== 'frames') await shot(id + '-way'); let goes = 1; await until(async () => { if (await there()) return true; if (!(await page.evaluate(() => window.__moonbay3dMoving()))) { const now = await page.evaluate(() => { const b = document.querySelector('[data-qhud="deed-go"]'); if (b.hidden) return false; b.click(); return true; }); if (now) goes++; await page.waitForTimeout(500); } return (await deed()).guide?.name === 'the balloon' && (await page.evaluate(() => window.__moonbay3dRealm().near)); }, 'the way to ' + id, 120000); console.log('  walked to', id, ((Date.now() - from) / 1000).toFixed(1) + ' s', goes, 'press(es)'); console.log('  frames', await page.evaluate(() => { const f = window.__frames.slice(2).sort((a, b) => a - b); window.__frames = null; return `${(1000 * f.length / f.reduce((a, b) => a + b, 0)).toFixed(0)} fps, 99% under ${f[Math.floor(f.length * .99)].toFixed(0)} ms, worst ${f.at(-1).toFixed(0)} ms`; })); }
+    }
+    if (film) await roll(+(process.env.BUIO_DEEDS_FPS || 8));
     await play[id](d);
-    await page.locator('[data-quest-modal="deed-complete"]').waitFor({ timeout: 15000 });
+    await page.locator('[data-quest-modal="deed-complete"]').waitFor({ timeout: 15000 }); if (film) { await page.waitForTimeout(+(process.env.BUIO_DEEDS_AFTER || 2000)); await cut(id); } const stars = await page.locator('.coast3d-stars i.on').count(); assert.ok(stars === 2 || id === 'cargo' && stars === 3, `one or two slips leave two stars, not ${stars}`);
     if (id === 'cargo') await page.screenshot({ path: path.join(output, 'complete.png') });
     const reward = await page.locator('.coast3d-reward-pills').textContent(); assert.match(reward, ++count <= 6 ? /\+\d+/ : /獎勵已領滿/);
     await press(page, '[data-qact="close"]');

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { detectDeviceTier } from '../device';
 import type { ModelFetch } from '../model-fetch';
 import type { Finishes, Seaware } from './finishes';
-import { painted } from './paint';
+import { painted, parted } from './paint';
 import { disposeGroup } from '../../coast/scenery';
 import { shore, terrain } from '../island';
 import { groundGrid, inMetres, inSmallSteps, loadRealmModel, pathFinder, realmMapCamera, SEA_ORIGIN, shiftGraph, tiled, WORLD, worldSurface, type Realm } from './realm';
@@ -160,10 +160,13 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
 
   const dome=water(clock);dome.renderOrder=-10;dome.frustumCulled=false;
 
+  // The great clam stands in the middle of its plaza: it thins out where it would come between the camera and the pet.
+  const petAt={value:new T.Vector3()};
   for(const mesh of model.solids){
     const [name,kind]=mesh.parent!.name.split('@');
     mesh.material=name==='whale'||name==='manta'||name==='turtle'?{whale,manta,turtle}[name]:dress(name,kind);
     mesh.receiveShadow=!name.startsWith('clam');
+    if(name.startsWith('clam')&&kind!=='mosaic'){const own=mesh.material as T.Material,copy=own.clone();copy.onBeforeCompile=own.onBeforeCompile;copy.customProgramCacheKey=own.customProgramCacheKey;parted(copy,petAt,6.5);mesh.material=copy;}
     mesh.castShadow=!/^(walk|rim|whale|manta|turtle)/.test(name);
     if(name.includes('hidden'))mesh.visible=false;
     if(/^(whale|manta|turtle)$/.test(name))inMetres(mesh);
@@ -344,7 +347,7 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
       dome.visible=roof.visible=beams.visible=specks.visible=!overview&&camera.position.y<.05;haloes.visible=!overview;
       roof.position.x=camera.position.x;roof.position.z=camera.position.z;
       dome.position.copy(camera.position);focus.value.set(x-scene.position.x,y-scene.position.y,z-scene.position.z);
-      pixel.value=view.ratio;high.value=view.height;
+      pixel.value=view.ratio;high.value=view.height;petAt.value.set(x,y+.5,z);
       if(overview)for(const tile of statics)tile.visible=true;
       // Past this distance everything has dissolved into the blue.
       else for(const tile of statics){const s=tile.boundingSphere!;v.copy(s.center).applyMatrix4(tile.matrixWorld);tile.visible=Math.hypot(v.x-camera.position.x,v.z-camera.position.z)-s.radius<(tile.name==='kelp'?95:tile.name.startsWith('rock')?90:tier==='desktop'?70:54);}

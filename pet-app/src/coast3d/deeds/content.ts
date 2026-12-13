@@ -22,19 +22,28 @@ export const mixOf=(paints:readonly Paint[]):(Words&{rgb:[number,number,number]}
   const set=[...new Set(paints)].sort();
   return set.length===1?PAINTS[set[0]]:MIXES[set.join('+')]??{zh:'混濁的深色',en:'MUDDY DARK',rgb:[.08,.07,.06]};
 };
-export interface PaintTask{target:string;need:Paint[];clue:Words}
+export interface PaintTask{target:string;need:Paint[];clue:Words;rounds:{target:string;need:Paint[];clue:Words}[]}
 const PAINT_TARGETS:Record<Level,readonly [string,Words][]>={
   low:[['red+yellow',{zh:'請把噴泉變成橙色（ORANGE），好像橙子一樣！',en:'Turn the fountain ORANGE, like an orange!'}],['blue+yellow',{zh:'請把噴泉變成綠色（GREEN），好像樹葉一樣！',en:'Turn the fountain GREEN, like the leaves!'}],['blue+red',{zh:'請把噴泉變成紫色（PURPLE），好像葡萄一樣！',en:'Turn the fountain PURPLE, like grapes!'}]],
   mid:[['red+white',{zh:'請把噴泉變成 PINK，好像櫻花一樣！',en:'Turn the fountain PINK, like cherry blossom!'}],['black+white',{zh:'請把噴泉變成 GREY，好像下雨天的雲！',en:'Turn the fountain GREY, like a rain cloud!'}],['blue+white',{zh:'請把噴泉變成 LIGHT BLUE，好像晴天的天空！',en:'Turn the fountain LIGHT BLUE, like a clear sky!'}],['blue+yellow',{zh:'請把噴泉變成 GREEN！',en:'Turn the fountain GREEN!'}],['blue+red',{zh:'請把噴泉變成 PURPLE！',en:'Turn the fountain PURPLE!'}]],
   high:[['blue+red+yellow',{zh:'Make the colour of chocolate.（要三種顏料）',en:'Make the colour of chocolate. (three paints)'}],['blue+white+yellow',{zh:'Make the colour of a young leaf in spring.（要三種顏料）',en:'Make the colour of a young leaf in spring. (three paints)'}],['blue+red+white',{zh:'Make the colour of lavender flowers.（要三種顏料）',en:'Make the colour of lavender flowers. (three paints)'}],['red+white+yellow',{zh:'Make the colour of a ripe peach.（要三種顏料）',en:'Make the colour of a ripe peach. (three paints)'}]],
 };
 export function paintTask(level:Level):PaintTask {
-  const [target,clue]=pick(PAINT_TARGETS[level]);
-  return {target,need:target.split('+') as Paint[],clue};
+  // Two colours to a turn at the fountain; the hard one ends with a mix of three.
+  const round=([target,clue]:readonly [string,Words])=>({target,need:target.split('+') as Paint[],clue});
+  const rounds=level==='high'?[round(pick(PAINT_TARGETS.mid)),round(pick(PAINT_TARGETS.high))]:shuffle(PAINT_TARGETS[level]).slice(0,2).map(round);
+  return {...rounds[0],rounds};
 }
 
 // ---------------------------------------------------------------- planting in rows
 export interface PlantTask{kind:'array'|'fraction';rows?:number;across?:number;count:number;clue:Words;formula:Words}
+/** Once the field is right, one more row of the same: the next line of the times table. */
+export function oneMoreRow(task:PlantTask):PlantTask|undefined {
+  if(task.kind!=='array'||task.rows!>=4)return;
+  const rows=task.rows!+1,across=task.across!;
+  return {kind:'array',rows,across,count:rows*across,clue:{zh:`做得好！再多種 1 行，每行同樣是 ${across} 棵。現在一共要有多少棵？`,en:`Well done! Plant 1 more row, again with ${across} in it. How many will there be altogether?`},
+    formula:{zh:`${task.count} + ${across} = ${rows} × ${across} = ${rows*across} 棵`,en:`${task.count} + ${across} = ${rows} × ${across} = ${rows*across} flowers`}};
+}
 export const FIELD={across:6,rows:4} as const;
 export function plantTask(level:Level):PlantTask {
   if(level==='low'){
@@ -95,9 +104,9 @@ export const BITS:readonly Bit[]=[
 export interface CircuitTask{gaps:('conductor'|'insulator')[];bits:Bit[];clue:Words}
 export function circuitTask(level:Level):CircuitTask {
   const good=shuffle(BITS.filter(b=>b.conducts)),bad=shuffle(BITS.filter(b=>!b.conducts));
-  if(level==='low')return {gaps:['conductor'],bits:shuffle([good[0],good[1],bad[0],bad[1]]),clue:{zh:'電路斷了！找一件能讓電流通過的東西，放進缺口裏，讓燈泡亮起來。',en:'The circuit is broken! Find something that lets the current through and put it in the gap.'}};
-  if(level==='mid')return {gaps:['conductor','conductor'],bits:shuffle([good[0],good[1],good[2],bad[0],bad[1],bad[2]]),clue:{zh:'電路有兩個缺口，兩個都要用導體（conductor）接好，燈泡才會亮。',en:'There are two gaps. Both need a conductor before the bulb will light.'}};
-  return {gaps:['conductor','conductor','insulator'],bits:shuffle([good[0],good[1],good[2],bad[0],bad[1],bad[2],bad[3]]),clue:{zh:'先用導體接好兩個缺口，再為開關選一個安全的手柄——手柄要用絕緣體（insulator），才不會觸電！',en:'Close two gaps with conductors. Then choose a safe handle for the switch: it must be an insulator, so nobody gets a shock!'}};
+  if(level==='low')return {gaps:['conductor','conductor'],bits:shuffle([good[0],good[1],good[2],bad[0],bad[1]]),clue:{zh:'電路有兩個缺口！找出能讓電流通過的東西，放進缺口裏，讓燈泡亮起來。',en:'The circuit has two gaps! Find things that let the current through and put them in.'}};
+  if(level==='mid')return {gaps:['conductor','conductor','insulator'],bits:shuffle([good[0],good[1],good[2],bad[0],bad[1],bad[2]]),clue:{zh:'金色缺口要用導體（conductor）接通；藍色的開關手柄要用絕緣體（insulator），才不會觸電！',en:'Close the gold gaps with conductors. The blue switch handle needs an insulator, so nobody gets a shock!'}};
+  return {gaps:['conductor','conductor','conductor','insulator'],bits:shuffle([good[0],good[1],good[2],good[3],bad[0],bad[1],bad[2]]),clue:{zh:'Close three gaps with CONDUCTORS. Then give the switch a safe handle: an INSULATOR!',en:'Close three gaps with conductors. Then give the switch a safe handle: an insulator!'}};
 }
 
 // ---------------------------------------------------------------- loading the boat
@@ -139,29 +148,52 @@ export function recycleTask(level:Level):RecycleTask {
 }
 
 // ---------------------------------------------------------------- the planets in their order
-export const PLANETS:readonly (Words&{id:string})[]=[{id:'mercury',zh:'水星',en:'Mercury'},{id:'venus',zh:'金星',en:'Venus'},{id:'earth',zh:'地球',en:'Earth'},{id:'mars',zh:'火星',en:'Mars'},{id:'jupiter',zh:'木星',en:'Jupiter'},{id:'saturn',zh:'土星',en:'Saturn'},{id:'uranus',zh:'天王星',en:'Uranus'},{id:'neptune',zh:'海王星',en:'Neptune'}];
+export const PLANETS:readonly (Words&{id:string;fact:Words})[]=[
+  {id:'mercury',zh:'水星',en:'Mercury',fact:{zh:'水星是最小的行星，也最接近太陽。',en:'Mercury is the smallest planet, and the nearest to the Sun.'}},
+  {id:'venus',zh:'金星',en:'Venus',fact:{zh:'金星是最熱的行星，厚厚的大氣像一張棉被。',en:'Venus is the hottest planet. Its thick air keeps the heat in like a quilt.'}},
+  {id:'earth',zh:'地球',en:'Earth',fact:{zh:'地球是我們的家，表面大部分是海洋。',en:'Earth is our home. Most of it is covered by sea.'}},
+  {id:'mars',zh:'火星',en:'Mars',fact:{zh:'火星的泥土含有鐵鏽，所以看來是紅色的。',en:'Mars looks red because there is rust in its soil.'}},
+  {id:'jupiter',zh:'木星',en:'Jupiter',fact:{zh:'木星是最大的行星，大紅斑是一個巨大的風暴。',en:'Jupiter is the largest planet. Its Great Red Spot is a giant storm.'}},
+  {id:'saturn',zh:'土星',en:'Saturn',fact:{zh:'土星的光環由無數冰塊和石塊組成。',en:'The rings of Saturn are made of countless pieces of ice and rock.'}},
+  {id:'uranus',zh:'天王星',en:'Uranus',fact:{zh:'天王星是側着身子自轉的。',en:'Uranus spins lying on its side.'}},
+  {id:'neptune',zh:'海王星',en:'Neptune',fact:{zh:'海王星離太陽最遠，那裏的風吹得最猛。',en:'Neptune is the farthest from the Sun, and has the strongest winds.'}},
+];
 export interface PlanetTask{missing:number[];clue:Words}
 export function planetTask(level:Level):PlanetTask {
   const count=level==='low'?3:level==='mid'?4:6,from=level==='low'?[0,1,2,3,4,5]:[0,1,2,3,4,5,6,7];
-  return {missing:shuffle(from).slice(0,count).sort((a,b)=>a-b),clue:{zh:'行星離開了軌道！由最接近太陽的開始：水、金、地、火、木、土、天王、海王。把它們放回正確的位置。',en:'The planets have left their places! Starting nearest the Sun: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune. Put them back.'}};
+  return {missing:shuffle(from).slice(0,count).sort((a,b)=>a-b),clue:level==='low'?{zh:'把行星放回石台。由太陽數起：水、金、地、火、木、土、天王、海王。',en:'Put the planets back. From the Sun: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune.'}:{zh:'把行星放回石台，由最接近太陽的排到最遠的。',en:'Put the planets back on their stands, from the nearest to the Sun to the farthest.'}};
 }
 
 // ---------------------------------------------------------------- walking by the compass
-export interface TreasureTask{dx:number;dz:number;clue:Words;formula:Words}
+export interface TreasureLeg{dx:number;dz:number;clue:Words;formula:Words}
+export interface TreasureTask{legs:TreasureLeg[]}
+/** From flag to flag, and the chest under the last one. The whole trail keeps to the open meadow. */
 export function treasureTask(level:Level):TreasureTask {
+  for(;;){
+    const legs:TreasureLeg[]=[];let x=0,z=0,good=true;
+    for(let i=0;i<(level==='high'?3:2);i++){const leg=treasureLeg(level,i);x+=leg.dx;z+=leg.dz;legs.push(leg);if(Math.abs(x)>12||Math.abs(z)>6)good=false;}
+    const ends=legs.map((_,i)=>legs.slice(0,i+1).reduce((p,l)=>[p[0]+l.dx,p[1]+l.dz],[0,0]));
+    if(good&&ends.every((a,i)=>Math.hypot(a[0],a[1])>3.5&&ends.slice(0,i).every(b=>Math.hypot(a[0]-b[0],a[1]-b[1])>3.5)))return {legs};
+  }
+}
+function treasureLeg(level:Level,index:number):TreasureLeg {
   const east=Math.random()<.5,north=Math.random()<.5,ew=east?'EAST':'WEST',ns=north?'NORTH':'SOUTH',EW=east?'東':'西',NS=north?'北':'南';
-  const x=2*between(3,6),z=2*between(2,3);
+  const x=2*between(3,6),z=2*between(2,3),from=index?'由這支旗':'由紅旗',start=index?'From this flag':'From the red flag';
   const dx=(east?1:-1)*x,dz=(north?-1:1)*z;
   if(level==='low'){
     const side=Math.random()<.5,far=side?x:z;
-    return {dx:side?dx:0,dz:side?0:dz,clue:{zh:`從紅旗出發，向${side?EW:NS}（${side?ew:ns}）走 ${far} 米，然後挖！`,en:`Start at the red flag. Walk ${far} metres ${side?ew:ns}. Then dig!`},formula:{zh:`${side?EW:NS} = ${side?ew:ns}，${far} 米`,en:`${far} metres ${side?ew:ns}`}};
+    return {dx:side?dx:0,dz:side?0:dz,clue:{zh:`${from}向${side?EW:NS}（${side?ew:ns}）走 ${far} 米，然後挖！`,en:`${start}, walk ${far} metres ${side?ew:ns}. Then dig!`},formula:{zh:`${side?EW:NS} = ${side?ew:ns}，${far} 米`,en:`${far} metres ${side?ew:ns}`}};
   }
-  if(level==='mid')return {dx,dz,clue:{zh:`從紅旗出發：Walk ${x} metres ${ew}, then ${z} metres ${ns}. 然後挖！`,en:`Start at the red flag. Walk ${x} metres ${ew}, then ${z} metres ${ns}. Then dig!`},formula:{zh:`${ew} = ${EW} ${x} 米，${ns} = ${NS} ${z} 米`,en:`${x} m ${ew}, ${z} m ${ns}`}};
-  return {dx,dz,clue:{zh:`Start at the red flag. Walk ${x/2} × 2 metres ${ew}. Then walk half of ${z*2} metres ${ns}. Dig there!`,en:`Start at the red flag. Walk ${x/2} × 2 metres ${ew}. Then walk half of ${z*2} metres ${ns}. Dig there!`},formula:{zh:`${x/2} × 2 = ${x} 米（${EW}），${z*2} ÷ 2 = ${z} 米（${NS}）`,en:`${x/2} × 2 = ${x} m ${ew}, ${z*2} ÷ 2 = ${z} m ${ns}`}};
+  if(level==='mid')return {dx,dz,clue:{zh:`${from}出發：Walk ${x} metres ${ew}, then ${z} metres ${ns}. 然後挖！`,en:`${start}, walk ${x} metres ${ew}, then ${z} metres ${ns}. Then dig!`},formula:{zh:`${ew} = ${EW} ${x} 米，${ns} = ${NS} ${z} 米`,en:`${x} m ${ew}, ${z} m ${ns}`}};
+  return {dx,dz,clue:{zh:`${start}, walk ${x/2} × 2 metres ${ew}. Then walk half of ${z*2} metres ${ns}. Dig there!`,en:`${start}, walk ${x/2} × 2 metres ${ew}. Then walk half of ${z*2} metres ${ns}. Dig there!`},formula:{zh:`${x/2} × 2 = ${x} 米（${EW}），${z*2} ÷ 2 = ${z} 米（${NS}）`,en:`${x/2} × 2 = ${x} m ${ew}, ${z*2} ÷ 2 = ${z} m ${ns}`}};
 }
 
 // ---------------------------------------------------------------- the fires of the right numbers
 export interface FireTask{numbers:number[];right:(n:number)=>boolean;why:(n:number)=>Words;clue:Words}
+/** Two turns round the braziers; the second asks for something else. */
+export function fireRounds(level:Level):FireTask[] {
+  for(;;){const a=fireTask(level),b=fireTask(level);if(a.clue.en!==b.clue.en)return [a,b];}
+}
 export function fireTask(level:Level):FireTask {
   const times=(k:number,top:number):FireTask=>{
     const good=shuffle(Array.from({length:top},(_,i)=>(i+2)*k)).slice(0,4),bad:number[]=[];
@@ -185,5 +217,5 @@ export function chainTask(level:Level):ChainTask {
   const all=['seaweed','shrimp','small-fish','big-fish','shark'],length=level==='low'?3:level==='mid'?4:5;
   const numbers=['①','②','③','④','⑤'].map(n=>({zh:n,en:n}));
   return {chain:all.slice(0,length),extra:level==='low'?[]:level==='mid'?['shark']:['crab'],roles:level==='high'?ROLES:numbers,
-    clue:level==='high'?{zh:'按每個石台上的角色，排出一條食物鏈：生產者自己製造食物，消費者要吃其他生物。（有一隻是多出來的！）',en:'Build a food chain by the role on each stand. A producer makes its own food; consumers eat others. (One animal is extra!)'}:{zh:`由左至右排出食物鏈：左邊的會被右邊的吃掉。第一個是能自己製造食物的植物！${level==='mid'?'（有一隻是多出來的）':''}`,en:`Build the food chain from left to right: each is eaten by the next. The first one is a plant that makes its own food!${level==='mid'?' (One is extra.)':''}`}};
+    clue:level==='high'?{zh:'按石台上的角色排出食物鏈。（有一隻是多餘的！）',en:'Build the food chain by the role on each stand. (One is extra!)'}:{zh:`由左至右排出食物鏈：誰被誰吃？${level==='mid'?'（有一隻是多餘的）':'由植物開始！'}`,en:`Build the food chain from left to right: who is eaten by whom?${level==='mid'?' (One is extra.)':' Start with the plant!'}`}};
 }

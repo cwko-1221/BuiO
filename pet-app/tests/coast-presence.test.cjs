@@ -98,9 +98,9 @@ test('coast shares live positions only with currently enrolled classmates', { ti
   await delay(145);
   const frame = wait(ming, 'coast:frame');
   ying.emit('coast:position', [122.234, 4.444, 115.811]);
-  assert.deepEqual(await frame, [[y.id, 122.2, 4.4, 115.8]], 'moving frame omits stationary classmates');
+  assert.deepEqual(await frame, [[y.id, 122.23, 4.44, 115.81]], 'moving frame omits stationary classmates');
   const resync = await wait(ming, 'coast:frame');
-  assert.deepEqual(resync, [[m.id, 121, 4, 117], [y.id, 122.2, 4.4, 115.8]]);
+  assert.deepEqual(resync, [[m.id, 121, 4, 117], [y.id, 122.23, 4.44, 115.81]]);
   assert.equal(leaked, false);
 
   const leave = wait(ming, 'coast:leave');

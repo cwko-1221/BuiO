@@ -279,6 +279,21 @@ export class AudioEngine {
     motor.stop(start + duration + .02); overtone.stop(start + duration + .02);
   }
 
+  /** Paint or water running out of a bucket, with the gurgle of it. */
+  pour(seconds = 1.2) {
+    const c = this.context;
+    if (!this.enabled || !c || c.state !== 'running' || this.isDocumentHidden() || !this.sfxGain || this.sfxLevel <= 0) return;
+    const samples = Math.ceil(c.sampleRate * seconds), buffer = c.createBuffer(1, samples, c.sampleRate), out = buffer.getChannelData(0);
+    let low = 0, band = 0;
+    for (let i = 0; i < samples; i++) {
+      const t = i / c.sampleRate, cut = .10 + .05 * Math.sin(t * 31 + 2 * Math.sin(t * 13));
+      low += cut * (Math.random() * 2 - 1 - low); band += .02 * (low - band);
+      out[i] = (low - band) * 1.5 * Math.min(1, t * 12) * Math.min(1, (seconds - t) * 5) * (.75 + .25 * Math.sin(t * 47));
+    }
+    const source = c.createBufferSource(), gain = c.createGain();
+    source.buffer = buffer; gain.gain.value = .30; source.connect(gain).connect(this.sfxGain); source.start();
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+  }
   sfx(name: SoundName, voice = 0, pan = 0, strokeDurationSeconds = 1.95) {
     if (!this.enabled || !this.context || this.context.state !== 'running' || this.isDocumentHidden()) return;
     if (name === 'arcadeStroke') {

@@ -98,7 +98,6 @@ export function createTerrain(material:T.Material, edgesOut?:Float32Array) {
 const escarpments=[
   {ridge:[[104,180],[96,178],[88,174],[77,170],[71,164]], depth:2.9, basin:false},
   {ridge:[[183.5,177.2],[174,178.9],[165,177.8],[157,178.7],[150,180]], depth:3.3, basin:false},
-  {ridge:[[207,42],[203.5,47.6],[199,51.7],[193.5,54.5],[187.5,55.6],[181.5,53.6]], depth:3.1, basin:true},
   {ridge:[[209.3,53],[205,57.3],[200.6,60.1],[195.3,62],[189.0,62.8],[183.8,61.6]], depth:2.8, basin:true},
 ];
 export function createScarps(grain:T.Texture) {
