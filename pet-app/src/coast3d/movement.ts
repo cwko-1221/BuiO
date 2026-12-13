@@ -22,7 +22,7 @@ const SWIM_SINK=-1.5;
 // The hot-air balloon flies the same way whoever is in the basket.
 const BALLOON={speed:5.6,fast:8.2,climb:5.2,sink:-2.6};
 const FLOAT_Y=-.34;
-export const WALK_SPEED=3;
+export const WALK_SPEED=2.3;
 export const RUN_SPEED=6.3;
 type FootPosition={x:number;y:number;z:number};
 export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number;canFly?:boolean;
@@ -236,7 +236,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
         const p=body.translation();
         const footY=p.y-CENTER;
         previous={x:p.x,y:footY,z:p.z};
-        const flyBoost=flying?(sprinting?1.18:1.32):1;
+        const flyBoost=flying?(sprinting?1.18:1.72):1;
         const topSpeed=balloon?(grounded?0:sprinting?BALLOON.fast:BALLOON.speed):floating||water&&!grounded?Math.max(sprinting?6:3.4,(sprinting?runSpeed:walkSpeed)*flyBoost):hopping?Math.max(2.9,runSpeed):(sprinting?runSpeed:walkSpeed)*flyBoost;
         const target=Math.min(1,magnitude)*topSpeed*(floating||water?current:1);
         stride=target===0?0:stride+Math.max(-36*STEP,Math.min(30*STEP,target-stride));
