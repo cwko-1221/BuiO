@@ -15,6 +15,7 @@ await fs.writeFile(process.env.BUIO_JSON_DB_FILE,JSON.stringify({
     {studentId:'S002',name:'學生二',role:'student'},
     {studentId:'S003',name:'未進入學生',role:'student'},
     {studentId:'S004',name:'禰豆子測試學生',role:'student'},
+    {studentId:'S005',name:'配件測試學生',role:'student'},
     {studentId:'T001',name:'老師',role:'teacher'},
   ],studentStats:[],questionLogs:[],_logId:0,
 },null,2));
@@ -47,7 +48,7 @@ assert.deepEqual(catalog.pets.map((pet)=>pet.id),EXPECTED_PET_IDS);
 assert.equal(catalog.pets.flatMap((pet)=>pet.art).length,EXPECTED_PET_IDS.length*4);
 assert.equal(catalog.rooms.length,10);
 assert.equal(catalog.foods.length,12);
-assert.equal(catalog.wearables.length,45); assert.equal(catalog.furniture.length,100);
+assert.deepEqual(catalog.wearables.map((item)=>item.id),['01','02','04','05','06','07','08','09','10','11','12'].map((id)=>`gear-${id}`)); assert.equal(catalog.furniture.length,100);
 assert.equal(new Set(catalog.pets.map((pet)=>pet.id)).size,EXPECTED_PET_IDS.length);
 for(const petId of PREMIUM_PET_IDS) {
   assert.equal(catalog.pets.find((pet)=>pet.id===petId).directPrice,9999,`${petId} premium price`);
@@ -220,9 +221,11 @@ for(const petId of PREMIUM_PET_IDS) {
 }
 pass('premium eight-phase walks and idle cycles preserve clearance, gait and locked baselines');
 const redrawManifest=JSON.parse(await fs.readFile(path.join(artRoot,'outfit-atlases/manifest.json'),'utf8'));
-assert.deepEqual(catalog.redrawnWearables,redrawManifest.modular||{},'bootstrap redraw catalogue differs from its manifest');
 const releasedPetIds=new Set(catalog.pets.map((pet)=>pet.id));
 const releasedWearableIds=new Set(catalog.wearables.map((item)=>item.id));
+// The flat redraws were retired with the outfits they belonged to; only a piece still on sale may publish one.
+assert.deepEqual(catalog.redrawnWearables,Object.fromEntries(Object.entries(redrawManifest.modular||{}).filter(([key])=>releasedWearableIds.has(key.split(':')[2]))),
+  'bootstrap redraw catalogue differs from its manifest');
 for(const [key,url] of Object.entries(catalog.outfitAtlases)){
   const match=/^([^:]+):([1-4]):([^:]+)$/.exec(key);
   assert.ok(match,`${key} is not a valid complete-outfit key`);
@@ -245,36 +248,33 @@ for(const [key,layers] of Object.entries(catalog.redrawnWearables)){
     assert.equal(metadata.hasAlpha,true,`${key} layer lost transparency`);
   }
 }
-// Every accessory has its front view, and any extra file is one of the two turned views of an
-// accessory that has them. The catalogue releases a piece only once its redraw is finished, so both
-// the item count and the file count move as sheets are accepted and as unfinished pieces are pulled.
-const wornFiles=new Set((await fs.readdir(path.join(artRoot,'collectibles/wearables'))).filter((name)=>name.endsWith('.webp')));
-const named=new Set(catalog.wearables.flatMap((item)=>[
-  item.art,item.views?.right,item.views?.back,item.overlays?.right,item.overlays?.back,
-  item.sourceViews?.right,item.sourceViews?.back,
-])
-  .filter(Boolean).map((url)=>url.split('?')[0].split('/').pop()));
-for(const item of catalog.wearables) assert.ok(wornFiles.has(item.art.split('?')[0].split('/').pop()),`${item.id} has no front view`);
-for(const file of wornFiles) assert.ok(named.has(file),`${file} is not a view the catalogue names`);
-assert.ok(wornFiles.size>=40&&wornFiles.size<=244,`expected between 40 and 244 accessory files, found ${wornFiles.size}`);
-// The rules below belong to pieces that are not released today. Assert them where the piece is in
-// the catalogue rather than deleting them, so a piece that comes back brings its rule back with it.
-const released=(id)=>catalog.wearables.find((item)=>item.id===id);
-if(released('head-17')) assert.equal(released('head-17').fit,'headset','cat ears must wrap the head rather than perch above it');
-if(released('head-20')) assert.equal(released('head-20').fit,'helmet','the space helmet must use the enclosing-head fit');
-for(const id of ['back-02','back-03','back-15']){
-  const wing=released(id); if(!wing) continue;
-  assert.equal(wing.sideBehind,true,`${id} must lie behind the side-on body`);
-  assert.match(wing.views?.right||'',/right-flat/,`${id} must use the folded side profile`);
+// Every accessory has a picture for the shop, a model to wear, and a measured place on every species that may wear it.
+const gearFiles=(await fs.readdir(path.join(artRoot,'collectibles/gear3d'))).filter((name)=>name.endsWith('.webp')).sort();
+assert.deepEqual(gearFiles,catalog.wearables.map((item)=>item.art.split('?')[0].split('/').pop()).sort(),'the shop pictures and the catalogue differ');
+const gearRoot=path.resolve('pet-app/src/coast'),gearFits=JSON.parse(await fs.readFile(path.join(gearRoot,'gear-fit.json'),'utf8'));
+const {hasWalker,walkerModelId}=await import('../pet-app/src/coast/pet-model-ids.ts');
+for(const item of catalog.wearables){
+  const model=await fs.readFile(path.join(gearRoot,'wearables',`${item.id.slice(5)}.glb`));
+  assert.equal(model.toString('latin1',0,4),'glTF',`${item.id} has no model`);
+  assert.ok(['head','face','neck','back','aura'].includes(item.slot),`${item.id} has no slot`);
 }
-if(released('back-02')) assert.ok(released('back-02').overlays?.back,'butterfly wings need a foreground harness layer');
+for(const petId of catalog.wearablePetIds){
+  assert.ok(releasedPetIds.has(petId)&&hasWalker(petId),`${petId} may dress but has no 3D model`);
+  const fits=gearFits[walkerModelId(petId)];
+  for(const item of catalog.wearables){
+    const fit=fits?.[item.id.slice(5)];
+    assert.ok(fit&&[...fit.center,...fit.size].every(Number.isFinite)&&fit.size.every((length)=>length>0),`${petId} has no place for ${item.id}`);
+  }
+}
+pass(`${catalog.wearables.length} accessories have a shop picture, a model and a fitted place on ${catalog.wearablePetIds.length} species`);
+
 assert.equal((await fs.readdir(path.join(artRoot,'collectibles/furniture'))).filter((name)=>name.endsWith('.webp')).length,100);
 
 assert.equal((await fs.readdir(path.join(artRoot,'effects'))).filter((name)=>name.endsWith('.webp')).length,16);
 
 assert.deepEqual(assetManifest.audio,{musicThemes:12,petVoiceVariants:20,sfxEvents:15,generator:'WebAudio note events; no third-party audio'});
 pass(`${catalog.pets.length} released transparent forms, ${animated.length} animated species (${spriteManifest.clips.length} default clips, ${spriteManifest.columns} x ${spriteManifest.rows} default poses @ ${spriteManifest.frameWidth}px)`);
-pass('10 layered rooms, 180 collectibles, effects and audio');
+pass('10 layered rooms, 100 pieces of furniture, effects and audio');
 
 const grant=await repo.grantCoins('T001',['S001','S002'],10000,{note:'測試獎勵',idempotencyKey:'grant-1'});
 const repeatedGrant=await repo.grantCoins('T001',['S001','S002'],10000,{note:'測試獎勵',idempotencyKey:'grant-1'});
@@ -313,14 +313,36 @@ await assert.rejects(()=>repo.purchaseEgg('S001',{kind:'direct',speciesId:'ember
 await repo.grantCoins('T001',['S004'],9999,{note:'禰豆子測試金幣',idempotencyKey:'grant-nezuko'});
 const nezuko=await repo.purchaseEgg('S004',{kind:'direct',speciesId:'nezuko-kamado',idempotencyKey:'direct-nezuko'});
 assert.equal(nezuko.rarity,'epic'); assert.equal(nezuko.balance,0); assert.ok(nezuko.pet);
-await assert.rejects(()=>repo.setOutfit('S004',nezuko.pet.id,['head-03']),/cannot wear outfits yet/);
+await assert.rejects(()=>repo.setOutfit('S004',nezuko.pet.id,['gear-01']),/cannot wear outfits yet/);
 pass('starter egg, special direct-purchase price and closed Nezuko outfit system');
+{
+  // A dressable pet, put in directly: which species an egg gives is not this test's business.
+  const petId='gear-test-pet',now=new Date().toISOString(),data=store.load();
+  data.petInstances.push({petId,studentId:'S005',speciesId:'starpatch-cat',xp:0,stage:1,dailyXp:0,dailyXpDate:'',equippedWearables:['head-03','neck-01'],createdAt:now,updatedAt:now});store.save();
+  const worn=async()=>(await repo.getBootstrap('S005')).pets.find((pet)=>pet.id===petId).equippedWearables;
+  assert.deepEqual(await worn(),[],'retired outfits are no longer worn');
+  await assert.rejects(()=>repo.setOutfit('S005',petId,['gear-01']),/not owned/);
+  for(const item of catalog.wearables){
+    await repo.grantCoins('T001',['S005'],item.price,{note:'配件測試',idempotencyKey:`gear-grant-${item.id}`});
+    await repo.purchaseItem('S005',{itemId:item.id,idempotencyKey:`gear-buy-${item.id}`});
+    await assert.rejects(()=>repo.purchaseItem('S005',{itemId:item.id,idempotencyKey:`gear-again-${item.id}`}),/already owned/);
+    assert.deepEqual((await repo.setOutfit('S005',petId,[item.id])).equippedWearables,[item.id]);assert.deepEqual(await worn(),[item.id]);
+  }
+  assert.equal((await repo.getBootstrap('S005')).wallet.balance,0,'each accessory costs its own price once');
+  const full=['head','face','neck','back','aura'].map((slot)=>catalog.wearables.find((item)=>item.slot===slot).id);
+  await repo.setOutfit('S005',petId,full);assert.deepEqual(await worn(),full);
+  await assert.rejects(()=>repo.setOutfit('S005',petId,['gear-01','gear-02']),/slots must be unique/);
+  await assert.rejects(()=>repo.setOutfit('S005',petId,['head-03']),/Outfit/);
+  assert.deepEqual(await worn(),full,'a refused outfit changes nothing');
+  await repo.setOutfit('S005',petId,[]);assert.deepEqual(await worn(),[]);
+  pass('every accessory can be bought once, worn, combined one to a slot and taken off');
+}
 for(const petId of FIXED_RIG_PET_IDS) {
   await repo.grantCoins('T001',['S004'],9999,{note:'隱藏角色測試',idempotencyKey:`hidden-grant-${petId}`});
   const result=await repo.purchaseEgg('S004',{kind:'direct',speciesId:petId,idempotencyKey:`hidden-buy-${petId}`});
   assert.equal(result.pet.speciesId,petId);
   assert.equal(result.balance,0,`${petId} did not charge exactly 9999`);
-  await assert.rejects(()=>repo.setOutfit('S004',result.pet.id,['head-03']),/cannot wear outfits yet/);
+  await assert.rejects(()=>repo.setOutfit('S004',result.pet.id,['gear-01']),/cannot wear outfits yet/);
 }
 pass(`${FIXED_RIG_PET_IDS.size} hidden characters purchase for 9999 and reject outfits through the real repository`);
 
@@ -436,8 +458,7 @@ for(const pet of catalog.pets.filter((entry)=>entry.animated)) {
   });
 }
 assert.equal(unanchored.length,0,`wearable anchors must run skull < eye < feet with face <= head <= body: ${unanchored.join(', ')}`);
-assert.ok(catalog.wearables.every((item)=>item.art&&item.content),'every wearable needs artwork and a content box to be placed on a pet');
-pass('every creature stage publishes ordered wearable anchors and every item has art to hang on them');
+pass('every creature stage publishes ordered anchors');
 
 // Everything on sale has to be payable in something the interface actually shows. Twenty pieces
 // were priced in stardust after stardust was taken out of the topbar, so the shop offered them,

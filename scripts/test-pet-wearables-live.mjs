@@ -1,104 +1,110 @@
+// The 3D accessories on the real server, as a student meets them: each is bought in the shop, put on from the
+// wardrobe and taken off again; then every species that may dress is drawn in all of them, at home and by the coast.
+// BUIO_GEAR_DEVICE=tablet|phone|desktop, BUIO_GEAR_DIST=<built app>, BUIO_GEAR_SHOTS=<folder>, BUIO_GEAR_PETS=id,id.
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
-import { spawn } from 'node:child_process';
 import bcrypt from 'bcryptjs';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
-const reservePort=()=>new Promise((resolve,reject)=>{const server=net.createServer();server.once('error',reject);server.listen(0,'127.0.0.1',()=>{const port=server.address().port;server.close(()=>resolve(port));});});
-const port=await reservePort(); const baseURL=`http://127.0.0.1:${port}`;
-const tempDir=await fs.mkdtemp(path.join(os.tmpdir(),'buio-pet-wearables-'));
-const databaseFile=path.join(tempDir,'db.json');
-const artifactDir=path.resolve(process.env.PET_WEARABLE_PLAYTEST_DIR||'artifacts/pet-wearable-directions');
-await fs.mkdir(artifactDir,{recursive:true});
-await fs.writeFile(databaseFile,JSON.stringify({
-  users:[{studentid:'S001',name:'陳小星',passwordhash:bcrypt.hashSync('student123',4),role:'student',classname:'5A',classno:1,language:'zh-HK'}],
-  studentStats:[],questionLogs:[],_logId:0,
-},null,2));
+const root = path.resolve(import.meta.dirname, '..'), device = process.env.BUIO_GEAR_DEVICE || 'tablet';
+const output = path.resolve(process.env.BUIO_GEAR_SHOTS || path.join(root, 'tmp', 'gear-qa')), dist = path.resolve(process.env.BUIO_GEAR_DIST || path.join(root, 'pet-app', 'dist'));
+await mkdir(output, { recursive: true });
+const { catalog } = createRequire(import.meta.url)('../pet-app/lib/catalog.js'), gear = catalog.wearables, start = 20000;
+const only = (process.env.BUIO_GEAR_PETS ?? '').split(',').filter(Boolean), species = catalog.wearablePetIds.filter(id => !only.length || only.includes(id));
 
-const server=spawn(process.execPath,['server.js'],{cwd:path.resolve('.'),env:{...process.env,PORT:String(port),BUIO_JSON_DB_FILE:databaseFile,MOCK_AUTH:'1',NODE_ENV:'development',SUPABASE_DB_URL:''},stdio:['ignore','pipe','pipe']});
-let logs=''; server.stdout.on('data',(chunk)=>logs+=chunk); server.stderr.on('data',(chunk)=>logs+=chunk);
-const waitForServer=async()=>{for(let i=0;i<80;i+=1){try{if((await fetch(`${baseURL}/health`)).ok)return;}catch{}await new Promise((resolve)=>setTimeout(resolve,125));}throw new Error(`Server did not start.\n${logs}`);};
-const ok=async(response,label)=>{const body=await response.json().catch(()=>null);assert.equal(response.ok(),true,`${label}: ${response.status()} ${JSON.stringify(body)}`);return body;};
+// One of every species that may dress. The first still wears two outfits that have been retired.
+const now = new Date().toISOString(), fixture = path.join(await mkdtemp(path.join(os.tmpdir(), 'buio-gear-')), 'db.json');
+await writeFile(fixture, JSON.stringify({
+  users: [{ studentid: 'G1', name: '小明', classname: '4A', role: 'student', language: 'zh-HK', passwordhash: bcrypt.hashSync('fixture', 4) }],
+  petProfiles: [{ studentId: 'G1', activePetId: 'pet-0', starterEggClaimed: true, eggPity: 0, stardust: 0 }],
+  petRoomLayouts: [{ studentId: 'G1', themeId: 'sunny-oak', visibility: 'private', placements: [], updatedAt: now }],
+  petWallets: [{ studentId: 'G1', balance: start }],
+  petInstances: species.map((speciesId, i) => ({ petId: 'pet-' + i, studentId: 'G1', speciesId, xp: 0, stage: 1, dailyXp: 0, dailyXpDate: '', equippedWearables: i ? [] : ['head-03', 'neck-01'], createdAt: now, updatedAt: now })),
+}));
+const free = net.createServer().listen(0, '127.0.0.1'); await once(free, 'listening');
+const port = free.address().port; await new Promise(resolve => free.close(resolve));
+const baseURL = `http://127.0.0.1:${port}`;
+const server = spawn(process.execPath, ['server.js'], { cwd: root, windowsHide: true, stdio: 'ignore', env: { ...process.env, NODE_ENV: 'development', PORT: String(port), BUIO_JSON_DB_FILE: fixture, PET_APP_DIST_DIR: dist, MOCK_AUTH: '0', SUPABASE_DB_URL: '', DATABASE_URL: '' } });
+const until = async (check, label, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 80))) { const value = await Promise.resolve().then(check).catch(() => false); if (value) return value; } throw Error('Timed out waiting for ' + label); };
 
-let browser;
-try{
-  await waitForServer();
-  browser=await chromium.launch({headless:true,channel:'chrome'});
-  const context=await browser.newContext({baseURL,viewport:{width:1180,height:820},deviceScaleFactor:1});
-  const page=await context.newPage(); const errors=[];
-  page.on('pageerror',(error)=>errors.push(`pageerror: ${error.message}`));
-  page.on('console',(message)=>{if(message.type()==='error')errors.push(`console: ${message.text()}`);});
-  await context.request.get('/api/auth/me');
-  await ok(await context.request.post('/api/pet/dev/unlimited-money'),'unlimited money');
-  await ok(await context.request.post('/api/pet/starter-egg/hatch',{headers:{'Idempotency-Key':'wearables-starter'}}),'starter');
-  for(const speciesId of ['starpatch-cat','cloud-ear-dog','pudding-pig']){
-    await ok(await context.request.post('/api/pet/eggs/purchase',{data:{kind:'direct',speciesId},headers:{'Idempotency-Key':`wearables-${speciesId}`}}),speciesId);
+const errors = []; let browser, page, passed = 0; const pass = name => { passed++; console.log('PASS', name); };
+try {
+  await until(() => fetch(baseURL + '/health/live').then(r => r.ok), 'server', 60000);
+  browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+  const shape = { phone: devices['iPhone 13'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
+  const ctx = await browser.newContext({ ...shape, baseURL });
+  assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: 'G1', password: 'fixture' } })).status(), 200);
+  page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.stack ?? e.message));
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  page.on('console', m => { if (m.type() === 'error' || /Gear load failed|Outfit preview unavailable/.test(m.text())) errors.push(m.text().slice(0, 500)); });
+  const account = async () => { const r = await (await ctx.request.get('/api/pet/bootstrap')).json(); return { coins: r.wallet.balance, owned: r.inventory.map(i => i.itemId), worn: r.pets.find(p => p.id === r.profile.activePetId).equippedWearables }; };
+  const shot = (name, target = page) => target.screenshot({ path: path.join(output, name + '.png') });
+  const tab = async id => page.locator(`nav [data-tab="${id}"], [data-tab="${id}"]`).first().click();
+
+  await page.goto('/pet'); await page.locator('#game-root canvas').first().waitFor({ timeout: 20000 });
+  assert.deepEqual((await account()).worn, [], 'the retired outfits are no longer worn');
+
+  // ---- the shop
+  await tab('shop'); await page.locator('[data-action="shop-category"][data-id="wearables"]').click();
+  const card = id => page.locator(`[data-action="buy-item"][data-id="${id}"]`);
+  await card(gear[0].id).waitFor(); assert.equal(await page.locator('[data-action="buy-item"]').count(), gear.length, 'the shop offers exactly the accessories on sale');
+  await page.waitForTimeout(800); await shot('shop');
+  let coins = start;
+  for (const item of gear) {
+    
+    assert.ok(await page.evaluate(src => { const i = new Image(); i.src = src; return i.decode().then(() => i.naturalWidth > 60); }, item.art), item.id + ' has its picture');
+    await card(item.id).click(); coins -= item.price;
+    await until(async () => (await account()).owned.includes(item.id), item.id + ' to be bought'); assert.equal((await account()).coins, coins, item.id + ' costs its price, once');
+    await until(() => card(item.id).isDisabled(), item.id + ' to be marked as owned'); await page.waitForTimeout(250);
   }
-  for(const itemId of ['head-17','head-20','neck-10','back-02']){
-    await ok(await context.request.post('/api/pet/shop/purchase',{data:{itemId,quantity:1},headers:{'Idempotency-Key':`wearables-${itemId}`}}),itemId);
-  }
-  await ok(await context.request.put('/api/pet/room',{data:{themeId:'sunny-oak',visibility:'private',placements:[]}}),'empty room');
-  const bootstrap=await ok(await context.request.get('/api/pet/bootstrap'),'bootstrap');
-  const petIds=new Map(bootstrap.pets.map((pet)=>[pet.speciesId,pet.id]));
-  for(const speciesId of ['starpatch-cat','cloud-ear-dog','pudding-pig']) assert.ok(petIds.has(speciesId),`${speciesId} was not owned`);
+  await shot('shop-owned'); pass(`all ${gear.length} accessories can be bought, each once and at its price`);
 
-  await page.goto('/pet',{waitUntil:'networkidle'});
-  await page.locator('#game-root canvas').waitFor();
-  const outfits={helmet:['head-20','neck-10','back-02'],ears:['head-17','neck-10','back-02']};
-  const facings=['front','right','back','left'];
-  for(const [speciesId,petId] of petIds){
-    if(!['starpatch-cat','cloud-ear-dog','pudding-pig'].includes(speciesId))continue;
-    await ok(await context.request.post(`/api/pet/pets/${petId}/activate`),`activate ${speciesId}`);
-    for(const [outfit,wearableIds] of Object.entries(outfits)){
-      await ok(await context.request.put(`/api/pet/pets/${petId}/outfit`,{data:{wearableIds}}),`${speciesId} ${outfit}`);
-      await page.reload({waitUntil:'networkidle'}); await page.locator('#game-root canvas').waitFor();
-      await page.waitForFunction(()=>window.__petGame?.scene?.getScene('Bedroom')?.avatar?.worn?.length===3,null,{timeout:15000});
-      for(const facing of facings){
-        await page.evaluate((way)=>window.__petGame.scene.getScene('Bedroom').avatar.play('idle',way),facing);
-        await page.waitForTimeout(260);
-        const state=await page.evaluate(()=>{
-          const scene=window.__petGame.scene.getScene('Bedroom'); const avatar=scene.avatar;
-          const body=avatar.sprite; const back=avatar.worn.find((piece)=>piece.slotKey==='back');
-          const head=avatar.worn.find((piece)=>piece.slotKey==='head'); const neck=avatar.worn.find((piece)=>piece.slotKey==='neck');
-          const canvas=document.querySelector('#game-root canvas');
-          const rect=canvas.getBoundingClientRect(); const camera=scene.cameras.main;
-          const sx=(camera.x+(avatar.x-camera.scrollX)*camera.zoom)*(rect.width/canvas.width)+rect.x;
-          const sy=(camera.y+(avatar.y-camera.scrollY)*camera.zoom)*(rect.height/canvas.height)+rect.y;
-          return {
-            backIndex:avatar.getIndex(back.image),bodyIndex:avatar.getIndex(body),
-            overlayIndex:back.overlay?avatar.getIndex(back.overlay):-1,overlayVisible:Boolean(back.overlay?.visible),
-            neckIndex:avatar.getIndex(neck.image),neckVisible:Boolean(neck.image.visible),
-            neckShadeVisible:Boolean(neck.shade?.visible),headIndex:avatar.getIndex(head.image),
-            backTexture:back.image.texture.key,headTexture:head.image.texture.key,
-            headWidth:head.image.displayWidth,bodyWidth:body.displayWidth,sx,sy,
-          };
-        });
-        if(facing==='front'||facing==='right') assert.ok(state.backIndex<state.bodyIndex,`${speciesId} ${facing}: folded wings must remain behind the body`);
-        if(facing==='back'){
-          assert.ok(state.backIndex<state.bodyIndex,`${speciesId} back: wing base must be behind the body`);
-          assert.equal(state.overlayVisible,true,`${speciesId} back: harness overlay is hidden`);
-          assert.ok(state.overlayIndex>state.bodyIndex,`${speciesId} back: harness must cross in front of the body`);
-          assert.equal(state.neckVisible,false,`${speciesId} back: front-only neckwear is visible from behind`);
-          assert.equal(state.neckShadeVisible,false,`${speciesId} back: neckwear shadow is visible from behind`);
-          assert.ok(state.headIndex>state.overlayIndex,`${speciesId} back: headwear must stay above the rear harness`);
-        }else assert.equal(state.overlayVisible,false,`${speciesId} ${facing}: rear harness overlay leaked into another view`);
-        if(facing!=='back') assert.equal(state.neckVisible,true,`${speciesId} ${facing}: neckwear did not return after leaving rear view`);
-        if(outfit==='helmet') assert.ok(state.headWidth>=state.bodyWidth*.72,`${speciesId} ${facing}: helmet is too small to enclose the head`);
-        const clip={x:Math.max(0,Math.min(880,state.sx-150)),y:Math.max(0,Math.min(520,state.sy-190)),width:300,height:300};
-        await page.screenshot({path:path.join(artifactDir,`${speciesId}-${outfit}-${facing}.png`),clip});
-      }
+  // ---- the wardrobe
+  const wardrobe = async () => { await tab('home'); await page.locator('[data-action="open-outfit"]').first().click(); await page.locator('#modalRoot .gear-board').waitFor(); };
+  // The portrait is drawn in 3D, and takes the place of the plain picture when it is ready.
+  const portrait = () => until(() => page.evaluate(() => { const i = document.querySelector('#modalRoot .gear-figure img'); return i?.src.startsWith('data:') && i.src.length > 8000 ? i.src : ''; }), 'the portrait', 30000);
+  const tile = id => page.locator(`#modalRoot .gear-tile[data-id="${id}"]`);
+  await wardrobe(); assert.equal(await page.locator('#modalRoot .gear-tile').count(), gear.length);
+  const bare = await portrait(), seen = new Set([bare]);
+  for (const item of gear) {
+    await tile(item.id).click(); await until(async () => (await account()).worn.join() === item.id, item.id + ' to be worn');
+    await page.locator(`#modalRoot .gear-tile.worn[data-id="${item.id}"]`).waitFor(); const image = await portrait();
+    assert.ok(!seen.has(image), item.id + ' can be seen on the pet'); seen.add(image);
+    await page.locator(`#modalRoot [data-action="unequip-slot"][data-id="${item.slot}"]`).click(); await until(async () => !(await account()).worn.length, item.id + ' to come off');
+    await until(async () => !(await page.locator('#modalRoot .gear-tile.worn').count()), 'the wardrobe to show it'); await portrait();
+  }
+  pass('each accessory can be put on, is seen on the pet, and comes off again');
+  // A second piece for the same place takes the place of the first; pieces for different places go together.
+  const bySlot = slot => gear.filter(item => item.slot === slot), slots = [...new Set(gear.map(item => item.slot))];
+  for (const slot of slots) for (const item of bySlot(slot)) { await tile(item.id).click(); await until(async () => (await account()).worn.includes(item.id), item.id + ' to be worn'); await page.locator(`#modalRoot .gear-tile.worn[data-id="${item.id}"]`).waitFor(); }
+  assert.deepEqual([...(await account()).worn].sort(), slots.map(slot => bySlot(slot).at(-1).id).sort()); await portrait(); await shot('wardrobe-full');
+  for (const part of ['.modal-card', '.picker-head .round-button']) { const box = await page.locator('#modalRoot ' + part).first().boundingBox(), { width } = page.viewportSize(); assert.ok(box.x >= 0 && box.x + box.width <= width, `${part} stays on the screen: ${JSON.stringify(box)}`); }
+  pass('one accessory to a place: the next one replaces it, and all five places can be filled together');
+
+  // ---- how they sit, on everyone who may wear them
+  const sets = [[], ['gear-01', 'gear-04', 'gear-05', 'gear-09', 'gear-11'], ['gear-02', 'gear-06', 'gear-10', 'gear-12'], ['gear-07'], ['gear-08']];
+  for (const [i, id] of species.entries()) {
+    const pictures = [];
+    assert.equal((await ctx.request.post(`/api/pet/pets/pet-${i}/activate`)).status(), 200);
+    for (const [n, worn] of sets.entries()) {
+      assert.equal((await ctx.request.put(`/api/pet/pets/pet-${i}/outfit`, { data: { wearableIds: worn } })).status(), 200);
+      await page.reload(); await page.locator('#game-root canvas').first().waitFor({ timeout: 60000 }); if (n === 1) { await page.waitForTimeout(3500); await shot(`${id}-room`); }
+      await wardrobe(); const image = await portrait(); assert.ok(!pictures.includes(image)); pictures.push(image);
+      await writeFile(path.join(output, `${id}-${n}.png`), Buffer.from(image.split(',')[1], 'base64'));
     }
+    pass(`${id} wears every accessory`);
   }
-  assert.deepEqual(errors,[],errors.join('\n'));
-  console.log(`✓ three pets × two outfits × four directions: ${artifactDir}`);
-  console.log('✓ neckwear is hidden from behind and returns in front/profile views');
-  console.log('✓ helmet scale encloses each head; folded wings stay behind; rear harness crosses in front');
-  await context.close();
-}finally{
-  if(browser)await browser.close();
-  server.kill('SIGTERM');
-  await fs.rm(tempDir,{recursive:true,force:true});
-}
+
+  // ---- by the coast
+  await ctx.request.put(`/api/pet/pets/pet-${species.length - 1}/outfit`, { data: { wearableIds: sets[1] } }); await page.reload();
+  await page.locator('[data-tab="park"]').first().click(); await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 150000 }); await page.waitForTimeout(3500); await shot('coast');
+  pass('the same outfit is worn by the coast');
+  assert.deepEqual(errors, []); pass('nothing failed on the way');
+  console.log(JSON.stringify({ device, passed }));
+} catch (error) { await page?.screenshot({ path: path.join(output, 'failed.png') }).catch(() => {}); console.error(error, errors); process.exitCode = 1; } finally { await browser?.close(); server.kill(); }

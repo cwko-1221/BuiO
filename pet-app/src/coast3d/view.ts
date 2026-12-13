@@ -767,12 +767,12 @@ export class Coast3dView {
           this.enter(to,{x,y:y??floor+.05,z},{fall});
         };
         const realmState=()=>({id:this.realm?.id??null,...this.walk!.motion(),open:Object.keys(this.layers),balloon:!!this.balloon,near:!!this.nearBalloon,balloonAt:this.links.balloons.map(b=>({place:b.place,at:b.at})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
-        Object.assign(window,{__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dMoving:()=>!!this.target,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
+        Object.assign(window,{__moonbay3dClassmates:()=>this.classmates?.seen()??[],__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dMoving:()=>!!this.target,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug,
           __moonbay3dClassDeed:(deed:string,deeds:Record<string,number>)=>this.quests.classDeed({deed,deeds})});
         signal.addEventListener('abort',()=>{
-          for(const name of ['Moving','RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
+          for(const name of ['Classmates','Moving','RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
           Reflect.deleteProperty(window,'__moonbay3dPosition');
           Reflect.deleteProperty(window,'__moonbay3dGo');
           Reflect.deleteProperty(window,'__moonbay3dUnreachable');

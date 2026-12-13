@@ -73,6 +73,7 @@
     "check:pet-quiet-room-live": "node scripts/test-pet-quiet-room-live.mjs",
     "check:pet-coin-pusher-live": "node scripts/test-pet-coin-pusher-live.mjs",
     "check:pet-wearables-live": "node scripts/test-pet-wearables-live.mjs",
+    "check:pet-classmate-gear-live": "node scripts/test-pet-classmate-gear-live.mjs",
     "check:pet-redrawn-wearable-live": "node scripts/test-pet-redrawn-wearable-live.mjs",
     "dev:homework-fixture": "node scripts/start-homework-fixture.mjs",
     "check:tower-defense-live": "node scripts/test-tower-defense-live.mjs",

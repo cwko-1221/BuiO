@@ -60,7 +60,8 @@ module.exports = function registerCoast(io) {
   }
 
   function appearance(player) {
-    return { id: player.id, name: player.name, speciesId: player.speciesId, position: player.position };
+    return { id: player.id, name: player.name, speciesId: player.speciesId, position: player.position,
+      ...(player.outfit.length ? { outfit: player.outfit } : {}) };
   }
 
   function welcomePayload(room, player) {
@@ -142,7 +143,7 @@ module.exports = function registerCoast(io) {
       const latest = await access.assertAllowed(studentId);
       const key = roomFor(latest);
       if (!key || !profile) return next(new Error('Class or pet unavailable'));
-      socket.data.coast = { studentId, key, name: String(profile.name || '').trim().slice(0, 64), speciesId: profile.speciesId };
+      socket.data.coast = { studentId, key, name: String(profile.name || '').trim().slice(0, 64), speciesId: profile.speciesId, outfit: profile.outfit ?? [] };
       next();
     } catch (error) {
       const rejected = new Error('Classmates unavailable');
@@ -152,7 +153,7 @@ module.exports = function registerCoast(io) {
   });
 
   ns.on('connection', socket => {
-    const { studentId, key, name, speciesId } = socket.data.coast;
+    const { studentId, key, name, speciesId, outfit } = socket.data.coast;
     const previous = students.get(studentId);
     if (previous) {
       previous.socket.emit('coast:unavailable');
@@ -167,7 +168,7 @@ module.exports = function registerCoast(io) {
       socket.disconnect();
       return;
     }
-    const player = { id: ++nextPeerId, studentId, name, speciesId, room, socket, position: null,
+    const player = { id: ++nextPeerId, studentId, name, speciesId, outfit, room, socket, position: null,
       seenAt: Date.now(), expiresAt: Date.now() + config.session.maxAge, sampledAt: 0 };
     students.set(studentId, player);
     room.players.set(player.id, player);

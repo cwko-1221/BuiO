@@ -3,7 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId } from './pet-model-ids';
 import { disposeGroup } from './scenery';
-import { setupGear } from './gear';
+import { gearRest, setupGear } from './gear';
 import type { ModelFetch } from '../coast3d/model-fetch';
 
 export { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId };
@@ -170,7 +170,7 @@ export async function loadWalker(
   if (!idleClip || !walkClip || !joints) { disposeGroup(scene); throw Error('Incomplete walking rig: ' + id); }
   const pivot = new T.Group();
   const stance = new T.Group();
-  const gear = setupGear(petId, scene, stance, previewGear);
+  const gear = setupGear(petId, scene, stance, previewGear), rest = gearRest(id, scene);
   const { size, scale } = fitWalkerModel(scene, height);
   stance.add(scene);pivot.add(stance);
   const clipDefinitions: { name: string; extras?: { contactStrideLength?: number } }[] = parser.json.animations ?? [];
@@ -239,7 +239,7 @@ export async function loadWalker(
   return {
     gearReady: gear?.ready,
     pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace,
-    peerSource: { id, scene, animations },
+    peerSource: { id, scene, animations, rest },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
       const gait = pose?.gait ?? (isMoving ? 'walk' : 'idle');
       const isFly = gait === 'fly';

@@ -777,6 +777,11 @@ button:not(:disabled):active { transform: translateY(2px) scale(.985); }
   .gear-figure img { width: min(100%, 140px); }
   .gear-tray { max-height: 34vh; }
 }
+/* On a phone the gap between the two columns is narrower than the creature: keep it in the middle, not over one side. */
+@media (max-width: 480px) {
+  .gear-figure { min-width: 0; }
+  .gear-figure > img { width: 140px; max-width: none; margin-inline: -40px; pointer-events: none; }
+}
 
 /* ------------------------------------------------------ card grid views --- */
 .collection-grid, .shop-grid {
@@ -1591,7 +1596,7 @@ html.reduced-motion *, html.reduced-motion *:before, html.reduced-motion *:after
   max-height: min(56vh, 460px);
 }
 /* The equipment board needs both columns side by side, so it opts into a wider dialog. */
-.modal-card.framed.wide { width: min(1040px, 96vw); }
+.modal-card.framed.wide { width: min(1040px, 100%); }
 .modal-card.framed.wide .picker-body { max-height: min(74vh, 640px); }
 
 /* Keep the close control inside the viewport on narrow screens. */

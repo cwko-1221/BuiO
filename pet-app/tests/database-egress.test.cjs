@@ -237,4 +237,9 @@ test('pet bootstrap and class visits keep their response semantics with one snap
   assert.equal(f.reads.length, 1, 'one profile query for the arriving students');
   assert.deepEqual([...classmates].map(([id, pet]) => [id, pet.name, pet.speciesId]),
     [['S001', 'Student 1', newSpecies]]);
+  // By the coast a pet is seen in what is on sale and fitted to it; retired pieces stay stored, and unseen.
+  await f.db.query(`UPDATE PetInstances SET SpeciesID='mossback-turtle',EquippedWearables='["head-03","gear-01","gear-11"]'::jsonb WHERE PetID=$1`, [newPet]);
+  assert.deepEqual((await repo.coastProfiles(['S001'])).get('S001').outfit, ['gear-01', 'gear-11']);
+  await f.db.query(`UPDATE PetInstances SET SpeciesID='spark-hamster' WHERE PetID=$1`, [newPet]);
+  assert.equal((await repo.coastProfiles(['S001'])).get('S001').outfit.length, 0);
 });

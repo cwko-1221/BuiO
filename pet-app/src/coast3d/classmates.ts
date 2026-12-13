@@ -8,7 +8,7 @@ import { fastGround } from './island';
 import { paceOf } from './pace';
 
 type Position = [number, number, number];
-type Presence = { id: number; name: string; speciesId: string; position: Position };
+type Presence = { id: number; name: string; speciesId: string; position: Position; outfit?: string[] };
 type Frame = [id: number, ...position: Position];
 type AccessError = { data?: { access?: { locked?: boolean } } };
 type Events = {
@@ -239,7 +239,7 @@ export class CoastClassmates {
         incoming.add(peer.id);
         const existing = this.peers.get(peer.id);
         if (existing) {
-          if (existing.presence.speciesId !== peer.speciesId) this.dropAvatar(peer.id);
+          if (existing.presence.speciesId !== peer.speciesId || existing.presence.outfit?.join() !== peer.outfit?.join()) this.dropAvatar(peer.id);
           existing.presence = peer;
         } else {
           this.add(peer);
@@ -382,10 +382,10 @@ export class CoastClassmates {
     for (const id of this.avatars.keys()) if (!visible.has(id)) this.dropAvatar(id);
     const inUse = new Set<string>();
     for (const { peer, modelId } of nearby) {
-      const { id, name } = peer.presence;
+      const { id, name, outfit } = peer.presence;
       inUse.add(modelId);
       if (this.avatars.has(id)) continue;
-      const rig = this.models.get(modelId);
+      const rig = this.models.get(modelId, outfit);
       if (!rig) continue;
       const pivot = new T.Group();
       pivot.rotation.y = peer.heading;
@@ -590,6 +590,14 @@ export class CoastClassmates {
       this.marker.set(px, py + labelHeight, pz);
       this.project(label, camera);
     }
+  }
+
+  /** Who is being drawn, and in what, as it really hangs on them. */
+  seen() {
+    return [...this.avatars].map(([id, { pivot }]) => {
+      const outfit: string[] = []; pivot.traverse(node => { if (node.name.startsWith('gear-') && node.children.length) outfit.push(node.name); });
+      return { species: this.peers.get(id)!.presence.speciesId, outfit };
+    });
   }
 
   destroy() {

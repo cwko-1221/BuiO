@@ -9,6 +9,10 @@ export const styles3d = [
   ['10','月光短翼背飾','Fairy wings'],['11','海玻璃貝殼','Sea shell'],['12','月灣星晶','Star crystal']
 ];
 export type Fit = { center:number[], size:number[], bone?:string, offset?:number, pitch?:number, wrap?:boolean, flare?:number, mask?:boolean, crown?:boolean, pad?:boolean, radius?:number };
+/** The places measured on one 3D model; several species may share it. */
+export function gearFits(modelId:string): Record<string,Fit> | undefined {
+  return (fits as Record<string,Record<string,Fit>>)[modelId];
+}
 export function wardrobe(species:string): Record<string,Fit> | undefined {
-  return hasWalker(species) ? (fits as Record<string,Record<string,Fit>>)[walkerModelId(species)] : undefined;
+  return hasWalker(species) ? gearFits(walkerModelId(species)) : undefined;
 }

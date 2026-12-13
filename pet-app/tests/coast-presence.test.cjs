@@ -36,7 +36,9 @@ test('coast shares live positions only with currently enrolled classmates', { ti
   const state = store.load();
   for (const [i, user] of users.slice(0, 3).entries()) {
     const id = randomUUID();
-    state.petInstances.push({ petId: id, studentId: user.studentid, speciesId: species[i] });
+    state.petInstances.push({ petId: id, studentId: user.studentid, speciesId: species[i],
+      // Ying wears one piece on sale and one that has been retired; Yan's is not for sale at all.
+      equippedWearables: [[], ['gear-01', 'head-03'], ['head-03']][i] });
     state.petProfiles.find(p => p.studentId === user.studentid).activePetId = id;
   }
   store.save();
@@ -85,7 +87,7 @@ test('coast shares live positions only with currently enrolled classmates', { ti
   const mingSeesYing = wait(ming, 'coast:join');
   const { socket: ying, welcome: y } = await join('A002');
   assert.deepEqual(y.peers.map(p => [p.name, p.speciesId]), [['Ming', 'starpatch-cat']]);
-  assert.deepEqual(await mingSeesYing, { id: y.id, name: 'Ying', speciesId: 'cloud-ear-dog', position: [121, 4, 117] });
+  assert.deepEqual(await mingSeesYing, { id: y.id, name: 'Ying', speciesId: 'cloud-ear-dog', position: [121, 4, 117], outfit: ['gear-01'] });
   assert.deepEqual((await firstFull).map(row => row[0]).sort((a, b) => a - b), [m.id, y.id]);
 
   const { socket: yan, welcome: z } = await join('B001');

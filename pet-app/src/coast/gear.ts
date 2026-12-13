@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { disposeGroup } from './scenery';
-import { wardrobe, type Fit } from './wardrobe';
+import { gearFits, wardrobe, type Fit } from './wardrobe';
 
 const files = import.meta.glob('./wearables/*.glb', { eager: true, query: '?url', import: 'default' }) as Record<string,string>;
 
@@ -79,6 +79,58 @@ function fitMesh(model:T.Group, fit:Fit) {
   model.position.set(x,z,-y);
 }
 
+/** One piece as it is worn by one species: fitted, with the straps, pads and bands that hold it. */
+export function dressGear(model:T.Group, fit:Fit, id:string) {
+  fitMesh(model,fit);
+  if(fit.wrap) addStraps(model,fit,id);
+  const [w,d,h]=fit.size;
+  if(fit.pad){
+    const base=new T.Mesh(new T.SphereGeometry(1,20,12),new T.MeshStandardMaterial({color:0x512662}));
+    base.scale.set(w*.155,.075,d*.40);
+    base.position.y=-h*.41;
+    model.add(base);
+  }
+  if(fit.crown){
+    const gold=new T.MeshStandardMaterial({color:0xd09a40,roughness:.45});
+    for(const side of [-1,1]){
+      const arc=new T.CatmullRomCurve3([
+        new T.Vector3(side*w*.37,-h*.37,-d*.18),
+        new T.Vector3(side*w*.48,-h*.43,-d*.40),
+        new T.Vector3(side*w*.48,-h*.60,-d*.68),
+        new T.Vector3(side*w*.34,-h*.87,-d*.93),
+        new T.Vector3(0,-h,-d)
+      ]);
+      model.add(new T.Mesh(new T.TubeGeometry(arc,20,.012,6,false),gold));
+    }
+  }
+  if(fit.mask){
+    const reach=Math.min(d,.22);
+    const band=new T.MeshStandardMaterial({color:0x492046,roughness:.75});
+    for(const sign of [-1,1]){
+      const path=new T.CatmullRomCurve3([
+        new T.Vector3(sign*w*.43,h*.23,-d*.28),
+        new T.Vector3(sign*w*.5,h*.24,-d*.54),
+        new T.Vector3(sign*w*.53,h*.20,-reach*.94),
+        new T.Vector3(sign*w*.37,h*.07,-reach*1.5),
+        new T.Vector3(0,h*.32,-reach*1.95)
+      ]);
+      model.add(new T.Mesh(new T.TubeGeometry(path,24,.013,6,false),band));
+    }
+  }
+}
+
+/** Where each piece hangs: the bones it is fixed to, as they stand before the pet first moves or is scaled. */
+export type GearRest=Map<string,T.Matrix4>;
+export function gearRest(modelId:string, scene:T.Group):GearRest {
+  scene.updateMatrixWorld(true);
+  const rest:GearRest=new Map();
+  for(const {bone} of Object.values(gearFits(modelId) ?? {})){
+    const node=bone && !rest.has(bone) && scene.getObjectByName(bone);
+    if(bone && node) rest.set(bone,node.matrixWorld.clone().invert());
+  }
+  return rest;
+}
+
 export function setupGear(species:string, scene:T.Group, stance:T.Group, preview?:string[]) {
   const fits=wardrobe(species);
   if(!fits) return;
@@ -108,42 +160,7 @@ export function setupGear(species:string, scene:T.Group, stance:T.Group, preview
       });
       requests.push(loader.loadAsync(url).then(({scene:model})=>{
         if(mounts.get(id)!==mount){ disposeGroup(model); return; }
-        fitMesh(model,fits![id]);
-        if(fits![id].wrap) addStraps(model,fits![id],id);
-        const [w,d,h]=fits![id].size;
-        if(fits![id].pad){
-          const base=new T.Mesh(new T.SphereGeometry(1,20,12),new T.MeshStandardMaterial({color:0x512662}));
-          base.scale.set(w*.155,.075,d*.40);
-          base.position.y=-h*.41;
-          model.add(base);
-        }
-        if(fits![id].crown){
-          const gold=new T.MeshStandardMaterial({color:0xd09a40,roughness:.45});
-          for(const side of [-1,1]){
-            const arc=new T.CatmullRomCurve3([
-              new T.Vector3(side*w*.37,-h*.37,-d*.18),
-              new T.Vector3(side*w*.48,-h*.43,-d*.40),
-              new T.Vector3(side*w*.48,-h*.60,-d*.68),
-              new T.Vector3(side*w*.34,-h*.87,-d*.93),
-              new T.Vector3(0,-h,-d)
-            ]);
-            model.add(new T.Mesh(new T.TubeGeometry(arc,20,.012,6,false),gold));
-          }
-        }
-        if(fits![id].mask){
-          const reach=Math.min(d,.22);
-          const band=new T.MeshStandardMaterial({color:0x492046,roughness:.75});
-          for(const sign of [-1,1]){
-            const path=new T.CatmullRomCurve3([
-              new T.Vector3(sign*w*.43,h*.23,-d*.28),
-              new T.Vector3(sign*w*.5,h*.24,-d*.54),
-              new T.Vector3(sign*w*.53,h*.20,-reach*.94),
-              new T.Vector3(sign*w*.37,h*.07,-reach*1.5),
-              new T.Vector3(0,h*.32,-reach*1.95)
-            ]);
-            model.add(new T.Mesh(new T.TubeGeometry(path,24,.013,6,false),band));
-          }
-        }
+        dressGear(model,fits![id],id);
         mount.add(model);
       }).catch(error=>{
         if(mounts.get(id)===mount){mount.removeFromParent();mounts.delete(id);}

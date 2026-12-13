@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { coastWalkerHeight, fetchWalkerAsset, fitWalkerModel } from '../coast/pet-model';
+import { gearRest, type GearRest } from '../coast/gear';
 import { disposeGroup } from '../coast/scenery';
+import { ClassmateGear } from './classmate-gear';
 import { createModelFetch } from './model-fetch';
 
 export const CLASSMATE_LAYER = 3;
 
-type Source = { id: string; scene: T.Group; animations: T.AnimationClip[] };
+type Source = { id: string; scene: T.Group; animations: T.AnimationClip[]; rest: GearRest };
 type Template = Source & { owned: boolean; materials: Map<T.Material, T.MeshLambertMaterial>; ready: boolean };
 // Compiles a rig's shaders and uploads its textures before the first classmate
 // using it appears, so a classmate walking into view never stalls the frame.
@@ -19,11 +21,13 @@ export class ClassmateModels {
   private readonly loading = new Set<string>();
   private readonly retryAfter = new Map<string, number>();
   private readonly localId: string;
+  private readonly gear: ClassmateGear;
 
   constructor(local: Source, private readonly concurrency: number, compact: boolean, private readonly onReady?: () => void,
     private readonly prepare?: PrepareRig) {
     this.localId = local.id;
     this.load = createModelFetch(this.controller, concurrency, { failFast: false, compact });
+    this.gear = new ClassmateGear(this.load, onReady, prepare);
     this.admit({ ...local, owned: false, materials: new Map(), ready: false });
   }
 
@@ -43,13 +47,14 @@ export class ClassmateModels {
     });
   }
 
-  get(id: string) {
-    const template = this.templates.get(id);
-    if (template && !template.ready) return;
+  /** A pet in its outfit, once both are here; until then nothing, so that nobody is seen half dressed. */
+  get(id: string, outfit: readonly string[] = []) {
+    const template = this.templates.get(id), dressed = this.gear.ready(id, outfit);
+    if (template && (!template.ready || !dressed)) return;
     if (template) {
       this.templates.delete(id);
       this.templates.set(id, template);
-      return this.instantiate(template);
+      return this.instantiate(template, outfit);
     }
     if (this.loading.has(id) || this.loading.size >= this.concurrency || performance.now() < (this.retryAfter.get(id) ?? 0)) return;
     this.loading.add(id);
@@ -58,15 +63,16 @@ export class ClassmateModels {
         disposeGroup(asset.scene);
         return;
       }
+      const rest = gearRest(id, asset.scene);
       fitWalkerModel(asset.scene, coastWalkerHeight(id));
       this.retryAfter.delete(id);
-      this.admit({ id, scene: asset.scene, animations: asset.animations, owned: true, materials: new Map(), ready: false });
+      this.admit({ id, scene: asset.scene, animations: asset.animations, rest, owned: true, materials: new Map(), ready: false });
     }).catch(() => {
       if (!this.controller.signal.aborted) this.retryAfter.set(id, performance.now() + 4000);
     }).finally(() => this.loading.delete(id));
   }
 
-  private instantiate(template: Template) {
+  private instantiate(template: Template, outfit: readonly string[] = []) {
     const model = clone(template.scene);
     model.traverse(node => {
       if (!(node instanceof T.Mesh)) return;
@@ -85,6 +91,7 @@ export class ClassmateModels {
       };
       node.material = Array.isArray(node.material) ? node.material.map(diffuse) : diffuse(node.material);
     });
+    const circle = this.gear.wear(template.id, outfit, model, template.rest, CLASSMATE_LAYER);
     const mixer = new T.AnimationMixer(model);
     const action = (name: string) => {
       const clip = template.animations.find(clip => clip.name === name);
@@ -142,6 +149,7 @@ export class ClassmateModels {
         model.position.y = baseY + (Math.abs(flyHover) < 0.001 ? 0 : flyHover);
         model.rotation.x = Math.abs(flyPitch) < 0.001 ? 0 : flyPitch;
         mixer.update(dt);
+        circle?.(dt);
         if (isFly && wingL && wingR) {
           const flapSweep = Math.sin(flyPhase * 1.2) * 0.28;
           wingL.rotation.y -= flapSweep;
@@ -172,12 +180,14 @@ export class ClassmateModels {
   private discard(template: Template) {
     for (const material of template.materials.values()) material.dispose();
     if (template.owned) disposeGroup(template.scene);
+    this.gear.drop(template.id);
     this.templates.delete(template.id);
   }
 
   destroy() {
     this.controller.abort();
     for (const template of this.templates.values()) this.discard(template);
+    this.gear.destroy();
   }
 }
 

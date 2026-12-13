@@ -853,19 +853,23 @@ async function listVisitableRooms(studentIds) {
 }
 
 /** The school name and released active species for students joining the coast. */
+/** What a pet is seen in by the coast: only what is still on sale, and only on species it is fitted to. */
+const coastOutfit = (speciesId, worn) => (catalog.wearablesPaused || !WEARABLE_PET_IDS.has(speciesId) || !Array.isArray(worn)
+  ? [] : worn.filter((id) => indexes.wearables.has(id)).slice(0, 5));
+
 async function coastProfiles(studentIds) {
   if (!studentIds.length) return new Map();
   await ensureSchema();
   if (config.db.mode === 'postgres') {
-    const { rows } = await getPool().query(`SELECT u.StudentID AS id, u.Name AS name, active.SpeciesID AS "speciesId"
+    const { rows } = await getPool().query(`SELECT u.StudentID AS id, u.Name AS name, active.SpeciesID AS "speciesId", active.EquippedWearables AS outfit
       FROM Users u LEFT JOIN PetProfiles profile ON profile.StudentID=u.StudentID
       JOIN LATERAL (
-        SELECT SpeciesID FROM PetInstances WHERE StudentID=u.StudentID AND SpeciesID=ANY($2::text[])
+        SELECT SpeciesID,EquippedWearables FROM PetInstances WHERE StudentID=u.StudentID AND SpeciesID=ANY($2::text[])
         ORDER BY (PetID IS NOT DISTINCT FROM profile.ActivePetID) DESC, CreatedAt
         LIMIT 1
       ) active ON true
       WHERE u.StudentID=ANY($1::text[]) AND u.Role='student'`, [studentIds, [...indexes.pets.keys()]]);
-    return new Map(rows.map(({ id, ...profile }) => [id, profile]));
+    return new Map(rows.map(({ id, outfit, ...profile }) => [id, { ...profile, outfit: coastOutfit(profile.speciesId, outfit) }]));
   }
   const data = ensureJsonData();
   const wanted = new Set(studentIds);
@@ -879,7 +883,7 @@ async function coastProfiles(studentIds) {
   for (const user of data.users) {
     const uid = user.studentid || user.studentId;
     const pet = pets.get(uid);
-    if (pet && (user.role || 'student') === 'student') profiles.set(uid, { name: user.name, speciesId: pet.speciesId });
+    if (pet && (user.role || 'student') === 'student') profiles.set(uid, { name: user.name, speciesId: pet.speciesId, outfit: coastOutfit(pet.speciesId, pet.equippedWearables) });
   }
   return profiles;
 }
