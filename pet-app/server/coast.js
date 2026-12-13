@@ -121,6 +121,11 @@ module.exports = function registerCoast(io) {
     if (player) player.socket.to(player.room.key).emit('coast:lights', { count, goal, by: player.name });
   };
   events.on('lights', classLit);
+  const classDeed = ({ studentId, deed, deeds }) => {
+    const player = students.get(studentId);
+    if (player) player.socket.to(player.room.key).emit('coast:deed', { deed, deeds, by: player.name });
+  };
+  events.on('deed', classDeed);
 
   ns.use(async (socket, next) => {
     try {
@@ -225,6 +230,7 @@ module.exports = function registerCoast(io) {
     clearInterval(permissions);
     access.events.off('changed', accessChanged);
     events.off('lights', classLit);
+    events.off('deed', classDeed);
     for (const entry of pendingProfiles.values()) entry.resolve(undefined);
     pendingProfiles.clear();
   });

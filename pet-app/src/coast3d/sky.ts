@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { detectDeviceTier } from './device';
+import { SEA_VIEW } from './terrain';
 
 function hash2(ix: number, iy: number, period: number, seed: number) {
   const x = ((ix % period) + period) % period;
@@ -106,6 +107,7 @@ export function createSkyDome() {
     uniforms: {
       clock,
       uReflect,
+      dark: SEA_VIEW.dark,
       tNoise: { value: noiseTex },
     },
     side: T.BackSide,
@@ -120,6 +122,7 @@ export function createSkyDome() {
     fragmentShader: `
       uniform float clock;
       uniform float uReflect;
+      uniform float dark;
       uniform sampler2D tNoise;
       varying vec3 vDir;
 
@@ -232,6 +235,13 @@ export function createSkyDome() {
           sky = mix(horizonLin, vec3(0.32, 0.56, 0.58), smoothstep(0.0, -0.25, dir.y));
         }
 
+        if (dark > 0.002) {
+          // Night: the same clouds, dim and blue, over a sky that the stars can show in.
+          float glow = dot(sky, vec3(0.3, 0.5, 0.2));
+          vec3 night = mix(vec3(0.030, 0.060, 0.150), vec3(0.004, 0.010, 0.045), smoothstep(0.0, 0.6, y));
+          night += vec3(0.05, 0.07, 0.13) * smoothstep(0.45, 1.1, glow) * 0.6;
+          sky = mix(sky, night, dark);
+        }
         gl_FragColor = vec4(sky, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

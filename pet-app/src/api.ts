@@ -76,9 +76,9 @@ export const api = {
   brawlAbandon: (id: string) => request<{ run: BrawlRun }>(`/api/pet/brawl/runs/${encodeURIComponent(id)}/abandon`, {method:'POST',body:'{}'}),
   identity: async () => (await request<{ student: Identity }>('/api/auth/me')).student,
   bootstrap: () => request<Bootstrap & { success: true }>('/api/pet/bootstrap'),
-  coastQuests: () => request<{ daily: CoastDailyStatus; lights: ClassLights }>('/api/pet/coast/quests'),
-  completeCoastQuest: (body: { questType: 'bakery' | 'postman' | 'lantern'; difficulty: 'low' | 'mid' | 'high'; petId?: string }, key: string) =>
-    request<{ questType: string; difficulty: string; rewarded: boolean; coins: number; xp: number; evolved: boolean; balance: number; daily: CoastDailyStatus; lights?: ClassLights }>(
+  coastQuests: () => request<{ daily: CoastDailyStatus; lights: ClassLights; deeds?: Record<string, number> }>('/api/pet/coast/quests'),
+  completeCoastQuest: (body: { questType: string; difficulty: 'low' | 'mid' | 'high'; petId?: string }, key: string) =>
+    request<{ questType: string; difficulty: string; rewarded: boolean; coins: number; xp: number; evolved: boolean; balance: number; daily: CoastDailyStatus; lights?: ClassLights; deeds?: Record<string, number> }>(
       '/api/pet/coast/quests/complete',
       { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) },
     ),

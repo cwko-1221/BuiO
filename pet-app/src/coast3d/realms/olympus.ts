@@ -5,6 +5,7 @@ import { detectDeviceTier } from '../device';
 import type { ModelFetch } from '../model-fetch';
 import type { Finishes } from './finishes';
 import { createIslandModelLoader } from '../world';
+import { SEA_VIEW } from '../terrain';
 import { painted } from './paint';
 import { groundGrid, loadRealmModel, pathFinder, realmMapCamera, shiftGraph, SKY_ORIGIN, tiled, worldSurface, type Realm } from './realm';
 import modelUrl from './models/olympus.glb?url';
@@ -43,7 +44,7 @@ export function cloudBank(count:number, clock:{value:number}) {
     look.set([random()*6.28,up,heap],i*3);
   }
   geometry.setAttribute('puff',new T.InstancedBufferAttribute(at.slice(),4));geometry.setAttribute('look',new T.InstancedBufferAttribute(look.slice(),3));geometry.instanceCount=count;
-  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),map:{value:map},clock},
+  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),map:{value:map},clock,dark:SEA_VIEW.dark},
     vertexShader:`attribute vec4 puff; attribute vec3 look; uniform float clock; varying vec2 vUv; varying float lit,near;
       #include <fog_pars_vertex>
       void main(){
@@ -53,12 +54,12 @@ export function cloudBank(count:number, clock:{value:number}) {
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader:`uniform sampler2D map; varying vec2 vUv; varying float lit,near;
+    fragmentShader:`uniform sampler2D map; uniform float dark; varying vec2 vUv; varying float lit,near;
       #include <fog_pars_fragment>
       void main(){
         vec4 t=texture2D(map,vUv); if(t.a<.01)discard;
         vec3 c=mix(vec3(.66,.75,.86),vec3(1.12,1.07,1.0),clamp(lit*t.r*1.25,0.,1.));
-        gl_FragColor=vec4(c,t.a*.82*near);
+        gl_FragColor=vec4(c*mix(vec3(1.),vec3(.10,.14,.27),dark),t.a*.82*near);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>

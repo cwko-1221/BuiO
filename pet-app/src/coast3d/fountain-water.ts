@@ -199,7 +199,7 @@ export function createFountainWater(
       uniforms:{
         color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},
         tNormal:{value:normalMap},tCaustic:{value:causticMap},
-        clock:{value:0},impact:{value:impact},radius:{value:basinRadius},
+        clock:{value:0},impact:{value:impact},radius:{value:basinRadius},dye:{value:new T.Vector4()},
       },
       vertexShader:`
         uniform mat4 textureMatrix;
@@ -213,6 +213,7 @@ export function createFountainWater(
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
+        uniform vec4 dye;
         uniform sampler2D tDiffuse;
         uniform sampler2D tNormal;
         uniform sampler2D tCaustic;
@@ -324,16 +325,17 @@ export function createFountainWater(
           float rimLine=smoothstep(radius*.976,radius*.998,pr)*(.15+.20*foamN1);
 
           // Blend crystal Mediterranean water with live distorted reflection + tight sunlit diamond sparkles.
-          vec3 col=mix(waterBody,mirror*vec3(.92,.97,1.),reflWeight);
+          waterBody=mix(waterBody,dye.rgb*(.30+.75*dot(waterBody,vec3(.6,1.2,1.2))+.10*crestGlow),dye.a);
+          vec3 col=mix(waterBody,mirror*mix(vec3(.92,.97,1.),dye.rgb*1.1+.12,dye.a*.65),reflWeight*(1.-.35*dye.a));
           col+=vec3(1.,.97,.88)*sparkle+vec3(.82,.96,1.)*glisten;
 
           float foamAmt=clamp(foam+rimLine,0.,1.);
-          vec3 foamCol=vec3(.95,.99,1.);
+          vec3 foamCol=mix(vec3(.95,.99,1.),dye.rgb*.7+.32,dye.a*.8);
           col=mix(col,foamCol,clamp(foamAmt*.90,0.,.94));
 
           // True optical clarity: crystal-clear looking steeply into sunlit sandstone floor, rich teal depth, mirror at grazing angles.
           float depthAlpha=mix(.38,.73,depth);
-          float alpha=clamp(mix(depthAlpha,.95,reflWeight)+foamAmt*.52+min(.35,sparkle*.22),.36,.97);
+          float alpha=clamp(mix(mix(depthAlpha,.94,dye.a),.95,reflWeight)+foamAmt*.52+min(.35,sparkle*.22),.36,.97);
           gl_FragColor=vec4(col,alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -345,7 +347,8 @@ export function createFountainWater(
   const surfaceMaterial=basin.material as T.ShaderMaterial;
   surfaceMaterial.transparent=true;
   surfaceMaterial.depthWrite=false;
-  surfaceMaterial.uniforms.clock=clock;
+  const dye={value:new T.Vector4()};
+  surfaceMaterial.uniforms.clock=clock;surfaceMaterial.uniforms.dye=dye;
   const reflect=basin.onBeforeRender.bind(basin);
   basin.onBeforeRender=()=>{};
   let previousCamera:T.Camera|undefined,lastReflection=-Infinity;
@@ -420,7 +423,7 @@ export function createFountainWater(
 
   // Realistic translucent liquid streams driven by scrolling seamless fBm normal + foam textures (1 merged draw call).
   const runningWater=new T.ShaderMaterial({
-    uniforms:{clock,tNormal:{value:normalMap},tCaustic:{value:causticMap}},
+    uniforms:{clock,dye,tNormal:{value:normalMap},tCaustic:{value:causticMap}},
     transparent:true,
     depthWrite:false,
     side:T.DoubleSide,
@@ -439,6 +442,7 @@ export function createFountainWater(
         gl_Position=projectionMatrix*viewMatrix*worldPos;
       }`,
     fragmentShader:`
+      uniform vec4 dye;
       uniform float clock;
       uniform sampler2D tNormal;
       uniform sampler2D tCaustic;
@@ -477,7 +481,8 @@ export function createFountainWater(
 
         // True linear crystal aqua-glass stream core + sparkling sunlit specular streaks.
         vec3 glassAqua=mix(vec3(.025,.24,.34),vec3(.24,.60,.72),skyTint*.75);
-        vec3 whiteSpray=vec3(.92,.97,1.);
+        glassAqua=mix(glassAqua,dye.rgb*(.55+.5*skyTint),dye.a);
+        vec3 whiteSpray=mix(vec3(.92,.97,1.),dye.rgb*.6+.45,dye.a);
         vec3 col=mix(glassAqua,whiteSpray,clamp(fresnel*.58+foam*.72,0.,1.));
         col+=vec3(1.,.98,.90)*spec;
 
@@ -491,7 +496,7 @@ export function createFountainWater(
 
   // Crisp sparkling aerated spray droplets rising where each stream strikes the basin (1 merged draw call).
   const splashMaterial=new T.ShaderMaterial({
-    uniforms:{clock,tCaustic:{value:causticMap}},
+    uniforms:{clock,dye,tCaustic:{value:causticMap}},
     transparent:true,
     depthWrite:false,
     side:T.DoubleSide,
@@ -505,6 +510,7 @@ export function createFountainWater(
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
+      uniform vec4 dye;
       uniform float clock;
       uniform sampler2D tCaustic;
       varying vec2 vUv;
@@ -519,7 +525,7 @@ export function createFountainWater(
         float n1=texture2D(tCaustic,vec2(vUv.x*2.2+vSeed,vUv.y*2.0-clock*2.4)).b;
         float n2=texture2D(tCaustic,vec2(vUv.x*4.6-vSeed*.7,vUv.y*4.0-clock*3.8)).b;
         float spray=smoothstep(.40,.78,n1*.54+n2*.66)*mask;
-        vec3 col=mix(vec3(.65,.92,.98),vec3(1.,1.,1.),smoothstep(.35,.74,n2));
+        vec3 col=mix(mix(vec3(.65,.92,.98),vec3(1.,1.,1.),smoothstep(.35,.74,n2)),dye.rgb*.6+.45,dye.a*.8);
         float alpha=clamp(spray*1.05,0.,.86);
         if(alpha<.02)discard;
         gl_FragColor=vec4(col,alpha);
@@ -555,7 +561,7 @@ export function createFountainWater(
   }
 
   return {
-    group, clock, warm, update,
+    group, clock, dye, warm, update,
     release:()=>{
       basin.getRenderTarget().dispose();
       normalMap.dispose();

@@ -98,13 +98,15 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   let cachedSupportX=Infinity, cachedSupportY=Infinity, cachedSupportZ=Infinity;
   let cachedSupport:{y:number;normal:{x:number;y:number;z:number}}={y:startY,normal:{x:0,y:1,z:0}};
   const isFloor=(collider:RAPIER.Collider)=>supports.has(collider.handle);
+  const stones=new Map<string,{x:number;z:number;r:number;box:IslandCollider}>();
+  const onStone=(px:number,pz:number,slack=0)=>{for(const s of stones.values())if(Math.hypot(px-s.x,pz-s.z)<s.r+slack)return true;return false;};
   const canStep=(px:number,pz:number)=>{
     const free=px>=air[0]&&px<=air[1]&&pz>=air[2]&&pz<=air[3];
     if(water)return free&&ground(px,pz)<.1;
     if(floating)return free;
     // In the air nothing holds a pet back: off the shore lies water, off an island open sky.
     if(flying||!grounded)return free;
-    return free&&ground(px,pz)>=gate;
+    return free&&(ground(px,pz)>=gate||stones.size>0&&onStone(px,pz,.75));
   };
   let headway=1;
   let lift:{top:number;left:number}|undefined;
@@ -248,7 +250,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           flapTimer=Math.max(flapTimer,.12);
         }
         const terrainY=ground(p.x,p.z);
-        const overWater=terrainY<gate;
+        const overWater=terrainY<gate&&!(stones.size&&onStone(p.x,p.z,.2));
         if(floating){
           const reach=Math.hypot(x,z);
           // In the shallows the bed rises to meet the paws: wade up it.
@@ -364,6 +366,16 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       noCamera.delete(collider.handle);
       staticObstacles.delete(box);
       world.removeCollider(collider, false);
+    },
+    /** A stone risen out of the water, to walk on. */
+    addStone(id:string,x:number,z:number,r:number,top:number) {
+      this.removeStone(id);
+      const box:IslandCollider={x,z,y:top-1,w:r*2,d:r*2,h:2,yaw:0,shape:'round',walkable:true,noCamera:true};
+      stones.set(id,{x,z,r,box});addObstacle(box);cachedSupportX=Infinity;
+    },
+    removeStone(id:string) {
+      const stone=stones.get(id);if(!stone)return;
+      stones.delete(id);this.removeObstacle(stone.box);
     },
     moveDynamic(id:string,x:number,y:number,z:number) {
       const entry=dynamicBodies.get(id);

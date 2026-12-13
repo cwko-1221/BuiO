@@ -2,6 +2,9 @@ import type { Locale } from '../types';
 import { api } from '../api';
 import { getNpcStory } from './npc-stories';
 import type { QuestMarkerKind } from './npc-wander';
+import { DEEDS, deedOf, type DeedCard, type Deeds } from './deeds/deeds';
+import type { DeedId } from './deeds/town';
+import type { Words } from './deeds/content';
 import type { ClassLights, HarbourLanterns, LanternEvent } from './harbour-lanterns';
 import {
   generateBakeryQuest,
@@ -37,6 +40,9 @@ export interface QuestHostCallbacks {
 
 type ModalState =
   | { kind: 'none' }
+  | { kind: 'deed-intro'; card: DeedCard }
+  | { kind: 'deed-card' }
+  | { kind: 'deed-complete'; card: DeedCard; formula: Words; coins: number; xp: number; rewarded: boolean; remaining: number; evolved: boolean }
   | { kind: 'lantern-intro'; draft: LanternQuest }
   | { kind: 'lantern-card' }
   | { kind: 'lantern-complete'; quest: LanternQuest; coins: number; xp: number; rewarded: boolean; remaining: number; evolved: boolean }
@@ -83,6 +89,9 @@ export class CoastQuestController {
   private lanterns?: HarbourLanterns;
   private lights: ClassLights = { count: 0, goal: 20 };
   private lastPostmanRecipient?: string;
+  private deeds?: Deeds;
+  private deedCounts: Record<string, number> = {};
+  private deedGoal = { text: '', detail: '' };
   private modal: ModalState = { kind: 'none' };
   private modalNpcId: string | null = null;
   private daily: CoastDailyStatus = { day: '', cap: 6, completed: 0, remaining: 6, bakery: 0, postman: 0, lantern: 0 };
@@ -120,6 +129,7 @@ export class CoastQuestController {
       if (res?.daily) {
         this.daily = res.daily;
         if (res.lights) this.setLights(res.lights);
+        this.setDeeds(res.deeds);
         this.renderHud();
         if (this.modal.kind !== 'none') this.renderModal();
       }
@@ -137,6 +147,94 @@ export class CoastQuestController {
     // Broadcasts and replies can arrive out of order within a day.
     this.lights = { goal: lights.goal, count: Math.max(lights.count, this.lights.count) };
     this.lanterns?.setLights(this.lights);
+  }
+
+  // ---- hands-on quests that change the town
+  public attachDeeds(deeds: Deeds) {
+    this.deeds = deeds;
+    this.setDeeds(this.deedCounts);
+  }
+
+  private setDeeds(counts?: Record<string, number>) {
+    if (counts) for (const [id, n] of Object.entries(counts)) this.deedCounts[id] = Math.max(n, this.deedCounts[id] ?? 0);
+    for (const { id } of DEEDS) if (this.deedCounts[id] > 0 && this.deeds && !this.deeds.town.done.has(id) && this.deeds.active?.card.id !== id) this.deeds.town.apply(id, true);
+  }
+
+  /** The quest under way has something new to show: its task, and how far it has come. */
+  public deedProgress(text: string, detail: string) {
+    this.deedGoal = { text, detail };
+    const pill = this.hudEl.querySelector('[data-qhud="deed"]');
+    if (!pill) { this.renderHud(); return; }
+    pill.querySelector('b')!.textContent = text;
+    pill.querySelector('small')!.textContent = detail;
+  }
+
+  /** A classmate has just changed the town for everyone. */
+  public classDeed(detail: { deed: string; deeds: Record<string, number>; by?: string }) {
+    const card = DEEDS.find((d) => d.id === detail.deed);
+    this.setDeeds(detail.deeds);
+    if (card && detail.by) this.host.onNotice(this.t(`${card.icon} ${detail.by} 完成了「${card.title.zh.split(' · ')[0]}」！${card.effect.zh}`, `${card.icon} ${detail.by} finished “${card.title.en.split(' · ')[0]}”! ${card.effect.en}`), 4200);
+  }
+
+  private startDeed(card: DeedCard) {
+    if (!this.deeds) return;
+    const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, level = this.difficulty;
+    this.closeModal();
+    this.deeds.begin(card.id, level, (formula) => void this.completeDeed(card, level, key, formula));
+    this.syncMarkers();
+    this.renderHud();
+    this.host.onNotice(this.deedGoal.text, 5200);
+  }
+
+  private async completeDeed(card: DeedCard, level: QuestDifficulty, key: string, formula: Words) {
+    this.deedCounts[card.id] = (this.deedCounts[card.id] ?? 0) + 1;
+    const reward = await this.claimReward(card.id, level, key);
+    if (this.abort.signal.aborted) return;
+    this.syncMarkers();
+    this.renderHud();
+    this.openModal({ kind: 'deed-complete', card, formula, ...reward }, null);
+  }
+
+  private renderDeedModal(m: Extract<ModalState, { kind: 'deed-intro' | 'deed-card' | 'deed-complete' }>, dailyTag: string) {
+    const card = m.kind === 'deed-card' ? this.deeds?.active?.card : m.card;
+    if (!card) { this.closeModal(); return; }
+    const npc = getNpcStory(card.npc), busy = this.deeds?.active, words = (w: Words) => esc(this.t(w.zh, w.en));
+    const frame = (role: string, body: string, extra = '') => {
+      this.modalEl.innerHTML = `<section class="coast3d-quest-card ${extra}" style="--npc-accent:${npc.accent}" role="dialog" aria-modal="true">
+        <div class="coast3d-quest-head"><div class="coast3d-dialogue-speaker">
+          <span class="coast3d-dialogue-badge">${card.icon}</span>
+          <strong class="coast3d-dialogue-name">${words(npc.name)}</strong>
+          <small class="coast3d-dialogue-role">${role}</small>
+        </div><button type="button" class="coast3d-dialogue-close" data-qact="close" aria-label="${this.t('關閉', 'Close')}">✕</button></div>${body}</section>`;
+    };
+    const total = this.deedCounts[card.id] ?? 0;
+    const effect = `<div class="coast3d-deed-effect"><b>${this.t('小鎮會這樣改變', 'What will change')}</b><span>${words(card.effect)}</span>${total ? `<i>${this.t(`今日全班完成了 ${total} 次`, `Done ${total} times by the class today`)}</i>` : ''}</div>`;
+    if (m.kind === 'deed-intro') {
+      const other = busy && busy.card.id !== card.id ? `<div class="coast3d-quest-feedback warn">${this.t(`你正在做「${busy.card.title.zh.split(' · ')[0]}」，開始新任務會放棄它。`, `You are on “${busy.card.title.en.split(' · ')[0]}”. Starting this one gives that up.`)}</div>` : '';
+      frame(words(card.title), `<p class="coast3d-quest-lead">${words(card.lead)}</p>
+        <div class="coast3d-chip-row" role="group" aria-label="${this.t('選擇程度', 'Choose a level')}">${(['low', 'mid', 'high'] as const).map((id, i) => `<button type="button" class="coast3d-chip ${this.difficulty === id ? 'active' : ''}" data-qdiff="${id}">${words(card.levels[i])}</button>`).join('')}</div>
+        ${effect}${other}
+        <div class="coast3d-quest-foot">${dailyTag}<div class="coast3d-quest-actions">
+          ${this.postman && card.npc !== 'rabbit-mailman' ? `<button type="button" class="coast3d-qbtn secondary" data-qact="deliver-postman-here">✉️ ${this.t('交明信片', 'Deliver postcard')}</button>` : ''}
+          <button type="button" class="coast3d-qbtn ghost" data-qact="story">💬 ${this.t('純聊天', 'Just chat')}</button>
+          <button type="button" class="coast3d-qbtn primary" data-qact="accept-deed">${card.icon} ${this.t('開始任務！', 'Start!')}</button>
+        </div></div>`);
+    } else if (m.kind === 'deed-card' && busy) {
+      frame(words(card.title), `<div class="coast3d-postcard coast3d-clue"><h4>${this.t('你的任務', 'Your task')}</h4><p>${esc(this.deedGoal.text)}</p><small>${esc(this.deedGoal.detail)}</small></div>
+        <div class="coast3d-quest-foot"><button type="button" class="coast3d-qbtn danger-link" data-qact="abandon-deed">${this.t('放棄任務', 'Give up')}</button>
+        <div class="coast3d-quest-actions"><button type="button" class="coast3d-qbtn secondary" data-qact="deed-hint">💡 ${this.t('提示', 'Hint')}</button>
+          <button type="button" class="coast3d-qbtn primary" data-qact="close">${this.t('繼續！', 'Keep going!')}</button></div></div>`);
+    } else if (m.kind === 'deed-complete') {
+      frame(this.t('任務完成！', 'Quest complete!'), `<div class="coast3d-quest-success-box"><div class="coast3d-quest-trophy">${card.icon}✨</div>
+          <h3>${words({ zh: card.title.zh.split(' · ')[0], en: card.title.en.split(' · ')[0] })}</h3><p class="coast3d-formula">${words(m.formula)}</p><p>${words(card.effect)}</p>
+          <div class="coast3d-reward-pills">${m.rewarded
+            ? `<span>🪙 +${m.coins} ${this.t('金幣', 'Coins')}</span><span>⭐ +${m.xp} ${this.t('寵物 XP', 'Pet XP')}</span>${m.evolved ? `<span>🌟 ${this.t('寵物進化啦！', 'Pet Evolved!')}</span>` : ''}`
+            : `<span>🏅 ${this.t(`今日 ${this.daily.cap} 次獎勵已領滿 · 但小鎮因你而改變了！`, `Daily ${this.daily.cap} rewards claimed · but the town is different because of you!`)}</span>`}</div></div>
+        <div class="coast3d-quest-foot">${dailyTag}<div class="coast3d-quest-actions">
+          <button type="button" class="coast3d-qbtn ghost" data-qact="again-deed" data-deed="${card.id}">${this.t('再玩一次', 'Play again')}</button>
+          <button type="button" class="coast3d-qbtn primary" data-qact="close">${this.t('去看看變化！', 'Go and see!')}</button>
+        </div></div>`, 'coast3d-quest-celebrate');
+    }
   }
 
   /** A classmate (or this student in another tab) has just saved a light for the tower. */
@@ -177,6 +275,7 @@ export class CoastQuestController {
       map.set('rabbit-mailman', 'available');
     }
     if (!this.lantern) map.set('penguin-keeper', 'available');
+    for (const { id, npc } of DEEDS) if (this.deeds?.active?.card.id !== id) map.set(npc, 'available');
     return map;
   }
 
@@ -225,6 +324,7 @@ export class CoastQuestController {
         label: { zh: '🏮 點亮燈塔', en: '🏮 Light the Tower' },
       });
     }
+    for (const { id, npc, district, pin } of DEEDS) if (this.deeds?.active?.card.id !== id) pins.push({ npcId: npc, districtId: district, kind: this.deedCounts[id] ? 'turnin' : 'available', glyph: this.deedCounts[id] ? '✓' : '!', label: pin });
     return pins;
   }
 
@@ -274,6 +374,12 @@ export class CoastQuestController {
       const counts: Record<string, number> = {};
       for (const it of this.bakery.items) counts[it.ingredient.id] = 0;
       this.openModal({ kind: 'bakery-checkout', phase: 'qty', counts }, npcId);
+      return true;
+    }
+
+    const deed = deedOf(npcId);
+    if (deed && this.deeds) {
+      this.openModal(this.deeds.active?.card.id === deed.id ? { kind: 'deed-card' } : { kind: 'deed-intro', card: deed }, npcId);
       return true;
     }
 
@@ -350,7 +456,7 @@ export class CoastQuestController {
     this.openModal({ kind: 'lantern-complete', quest: q, ...reward }, null);
   }
 
-  private async claimReward(questType: 'bakery' | 'postman' | 'lantern', difficulty: QuestDifficulty, questId: string) {
+  private async claimReward(questType: 'bakery' | 'postman' | 'lantern' | DeedId, difficulty: QuestDifficulty, questId: string) {
     this.busy = true;
     try {
       const res = await api.completeCoastQuest(
@@ -359,6 +465,7 @@ export class CoastQuestController {
       );
       if (res.daily) this.daily = res.daily;
       if (res.lights) this.setLights(res.lights);
+      this.setDeeds(res.deeds);
       if (res.rewarded) {
         this.host.onRewardClaimed?.({
           coins: res.coins,
@@ -474,6 +581,15 @@ export class CoastQuestController {
             <span class="coast3d-spell" aria-label="${this.t(`已找到 ${found}/${clue.word.length} 個字母`, `${found} of ${clue.word.length} letters`)}">${this.renderSpelling(this.lantern)}</span>
             <small>${esc(this.t(clue.zh, clue.en))}</small>
           </span>
+        </button>
+      `);
+    }
+    const deed = this.deeds?.active;
+    if (deed) {
+      pills.push(`
+        <button type="button" class="coast3d-quest-pill coast3d-quest-pill-deed" data-qhud="deed">
+          <span class="coast3d-quest-pill-icon" aria-hidden="true">${deed.card.icon}</span>
+          <span class="coast3d-quest-pill-body"><b>${esc(this.deedGoal.text)}</b><small>${esc(this.deedGoal.detail)}</small></span>
         </button>
       `);
     }
@@ -638,6 +754,11 @@ export class CoastQuestController {
 
     if (m.kind === 'lantern-intro' || m.kind === 'lantern-card' || m.kind === 'lantern-complete') {
       this.renderLanternModal(m, dailyTag);
+      return;
+    }
+
+    if (m.kind === 'deed-intro' || m.kind === 'deed-card' || m.kind === 'deed-complete') {
+      this.renderDeedModal(m, dailyTag);
       return;
     }
 
@@ -1033,6 +1154,8 @@ export class CoastQuestController {
         const kind = btn.dataset.qhud;
         if (kind === 'bakery' && this.bakery) {
           this.openModal({ kind: 'bakery-reminder' }, null);
+        } else if (kind === 'deed' && this.deeds?.active) {
+          this.openModal({ kind: 'deed-card' }, null);
         } else if (kind === 'lantern' && this.lantern) {
           this.openModal({ kind: 'lantern-card' }, null);
         } else if (kind === 'postman' && this.postman) {
@@ -1052,6 +1175,11 @@ export class CoastQuestController {
         const target = e.target as HTMLElement;
 
         const diffBtn = target.closest<HTMLElement>('[data-qdiff]');
+        if (diffBtn && this.modal.kind === 'deed-intro') {
+          this.difficulty = diffBtn.dataset.qdiff as QuestDifficulty;
+          this.renderModal();
+          return;
+        }
         if (diffBtn && this.modal.kind === 'lantern-intro') {
           this.difficulty = diffBtn.dataset.qdiff as QuestDifficulty;
           this.modal = { kind: 'lantern-intro', draft: generateLanternQuest(this.difficulty, this.lastWord) };
@@ -1152,6 +1280,19 @@ export class CoastQuestController {
           this.renderHud();
           this.closeModal();
           this.host.onNotice(this.t('🥖 已接下採買任務！往西北邊去橘帆市集找阿橘吧！', '🥖 Order accepted! Head northwest to Tangerine Market!'), 3000);
+        } else if (act === 'accept-deed' && this.modal.kind === 'deed-intro') {
+          this.startDeed(this.modal.card);
+        } else if (act === 'again-deed') {
+          const card = DEEDS.find((d) => d.id === actBtn.dataset.deed);
+          if (card) this.openModal({ kind: 'deed-intro', card }, null);
+        } else if (act === 'deed-hint') {
+          this.closeModal();
+          this.deeds?.hint();
+        } else if (act === 'abandon-deed') {
+          this.deeds?.stop();
+          this.closeModal();
+          this.syncMarkers();
+          this.renderHud();
         } else if (act === 'accept-lantern' && this.modal.kind === 'lantern-intro') {
           this.startLantern(this.modal.draft);
         } else if (act === 'new-lantern') {

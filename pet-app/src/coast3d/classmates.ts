@@ -19,6 +19,7 @@ type Events = {
   'coast:leave': number;
   'coast:frame': Frame[];
   'coast:lights': { count: number; goal: number; by?: string };
+  'coast:deed': { deed: string; deeds: Record<string, number>; by?: string };
   'coast:unavailable': { locked?: boolean } | null | undefined;
 };
 interface Socket {
@@ -95,6 +96,7 @@ export class CoastClassmates {
   private retry?: number;
   private retryDelay = 2000;
   onLights?: (detail: { count: number; goal: number; by?: string }) => void;
+  onDeed?: (detail: { deed: string; deeds: Record<string, number>; by?: string }) => void;
   private selfId?: number;
   private welcomed = false;
   private last?: Position;
@@ -255,6 +257,7 @@ export class CoastClassmates {
       this.syncCount();
     });
     socket.on('coast:lights', detail => this.onLights?.(detail));
+    socket.on('coast:deed', detail => this.onDeed?.(detail));
     socket.on('coast:leave', id => { this.remove(id); this.syncCount(); });
     socket.on('coast:frame', frame => {
       const now = performance.now();

@@ -60,21 +60,32 @@ export class SkyLinks {
 }
 
 /** Light and haze change where the camera meets the water, as they do for anyone putting their head under. */
+const MIDNIGHT=new T.Color(0x0a1430),MOONLIGHT=new T.Color(0x8fb2ff);
 export class Waterline {
   under=false;
+  private shown=0;
   private readonly air:{fog:T.FogExp2;colour:T.Color;density:number;hemi:T.HemisphereLight;sky:T.Color;ground:T.Color;strength:number;sunColour:T.Color;sunlight:number;background:T.Color};
   constructor(private readonly scene:T.Scene,private readonly sun:T.DirectionalLight) {
     const fog=scene.fog as T.FogExp2, hemi=scene.children.find(node=>node instanceof T.HemisphereLight) as T.HemisphereLight;
     this.air={fog,colour:fog.color.clone(),density:fog.density,hemi,sky:hemi.color.clone(),ground:hemi.groundColor.clone(),strength:hemi.intensity,sunColour:sun.color.clone(),sunlight:sun.intensity,background:(scene.background as T.Color).clone()};
   }
+  /** 0 by day, 1 when the stars are out. */
+  night=0;
   set(under:boolean) {
-    if(under===this.under)return;
-    this.under=under;
+    const night=under?0:this.night;
+    if(under===this.under&&night===this.shown)return;
+    this.under=under;this.shown=night;
     const {air,sun}=this;
     DIVER_LAMP.value=under?.62:0;
     air.fog.color.set(under?UNDER.fog:air.colour);air.fog.density=under?UNDER.density:air.density;
     air.hemi.color.set(under?UNDER.sky:air.sky);air.hemi.groundColor.set(under?UNDER.ground:air.ground);air.hemi.intensity=under?UNDER.hemi:air.strength;
     sun.color.set(under?UNDER.sun:air.sunColour);sun.intensity=under?UNDER.sunlight:air.sunlight;
     (this.scene.background as T.Color).set(under?UNDER.fog:air.background);
+    if(night){
+      // Fewer, bluer light; the number of lamps never changes, so nothing has to be built anew.
+      air.fog.color.lerp(MIDNIGHT,night);(this.scene.background as T.Color).lerp(MIDNIGHT,night);
+      air.hemi.color.lerp(MOONLIGHT,night);air.hemi.groundColor.lerp(MIDNIGHT,night*.7);air.hemi.intensity*=1-.62*night;
+      sun.color.lerp(MOONLIGHT,night);sun.intensity*=1-.80*night;
+    }
   }
 }

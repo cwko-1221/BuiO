@@ -1059,7 +1059,7 @@
 }
 .coast3d-ride-label[hidden] { display: none; }
 .moonbay-3d .coast3d-btn-interact[data-ride="true"] { background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%); color: #4a2603; }
-.moonbay-3d[data-realm] :is(.coast3d-quest-hud, .coast3d-map-quests) { display: none; }
+.moonbay-3d[data-realm] .coast3d-map-quests { display: none; }
 /* A phone on its side leaves the town a thin strip: let a quest card use the whole screen. */
 @media (max-height: 480px) {
   .coast3d-quest-backdrop { position: fixed; z-index: 60; padding-block: 8px; }
@@ -1094,7 +1094,7 @@
 }
 .coast3d-ride-label[hidden] { display: none; }
 .moonbay-3d .coast3d-btn-interact[data-ride="true"] { background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%); color: #4a2603; }
-.moonbay-3d[data-realm] :is(.coast3d-quest-hud, .coast3d-map-quests) { display: none; }
+.moonbay-3d[data-realm] .coast3d-map-quests { display: none; }
 .coast3d-veil { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; }
 .coast3d-veil[data-place="sky"] { background: radial-gradient(circle at 50% 42%, #fffaf0 0%, #fdeede 55%, #f8dccb 100%); }
 .coast3d-veil[data-place="sea"] { background: radial-gradient(circle at 50% 40%, #d8fbff 0%, #58c6dd 45%, #17679f 100%); }
@@ -1104,3 +1104,23 @@
   .coast3d-destinations button { flex: 0 0 auto; }
   .coast3d-destinations .coast3d-trip { order: -1; }
 }
+
+/* Hands-on quests */
+/* Word of what just happened sits above the pet, not over it: what changed in the town is the thing to see. */
+.moonbay-3d[data-ready] .moonbay-status[data-mode="notice"] { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 76px); transform: translateX(-50%); padding: 11px 18px; width: min(340px, calc(100% - 32px)); pointer-events: none; }
+.moonbay-3d:has(.moonbay-status[data-mode="notice"]:not([hidden])) .moonbay-hint { display: none; }
+@media (max-height: 480px) {
+  .moonbay-3d[data-ready] .moonbay-status[data-mode="notice"] { top: max(6px, env(safe-area-inset-top)); padding: 7px 14px; width: min(290px, calc(100% - 400px)); min-width: 200px; translate: -24px 0; }
+  .moonbay-3d .coast3d-quest-pill-deed { padding: 5px 11px; max-width: min(250px, 40vw); }
+  .coast3d-quest-celebrate .coast3d-quest-trophy { display: none; }
+  .coast3d-quest-celebrate .coast3d-quest-success-box :is(h3, p) { margin-bottom: 6px; }
+}
+@media (max-width: 560px) {
+  .moonbay-3d[data-ready] .moonbay-status[data-mode="notice"] { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 150px); }
+}
+.coast3d-quest-pill-deed { border-color: #3f9a7c; max-width: min(430px, 76vw); }
+.coast3d-quest-pill-deed .coast3d-quest-pill-body b { white-space: normal; }
+.coast3d-btn-interact[data-deed] { background: linear-gradient(180deg, #ffe49a, #ffc24d); border-color: #c57d14; color: #4a2a00; }
+.coast3d-deed-effect { display: grid; gap: 3px; margin: 4px 0 10px; padding: 10px 13px; border-radius: 14px; background: #e9f7f0; border: 1.5px solid #8fcdb3; color: #1d4b3d; font-size: 13.5px; font-weight: 600; line-height: 1.5; }
+.coast3d-deed-effect b { font-size: 12px; font-weight: 800; color: #2f7d5f; }
+.coast3d-deed-effect i { font-style: normal; font-size: 12px; color: #4c7a69; }

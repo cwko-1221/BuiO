@@ -48,5 +48,11 @@ test('lighthouse lights add up per class, once per word, beyond the daily reward
   const late = await spell('S1', 'lantern:late');
   assert.equal(late.rewarded, false); assert.equal(late.coins, 0);
   assert.equal((await coast.classLights('S2')).count, 9);
-  await assert.rejects(spell('S1', 'x', 'treasure'), { status: 400 });
+  // Deeds for the town add up for the class in the same way, each under its own name.
+  await spell('S1', 'paint:1', 'paint'); await spell('S1', 'paint:1', 'paint'); await spell('S2', 'paint:1', 'paint'); await spell('S3', 'cargo:1', 'cargo');
+  assert.deepEqual(await coast.classDeeds('S2'), { paint: 2 });
+  assert.deepEqual(await coast.classDeeds('S3'), { cargo: 1 });
+  assert.deepEqual((await coast.getDailyStatus('S1')).deeds, { paint: 1 });
+  assert.equal((await coast.classLights('S2')).count, 9);
+  await assert.rejects(spell('S1', 'x', 'anything-else'), { status: 400 });
 });

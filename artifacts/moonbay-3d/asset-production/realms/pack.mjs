@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const from = path.resolve(process.argv[2]), to = path.resolve(import.meta.dirname, '../../../../pet-app/src/coast3d/realms/models');
-const names = process.argv.slice(3).length ? process.argv.slice(3) : ['olympus', 'olympus-far', 'sky-balloon', 'undersea'];
+const names = process.argv.slice(3).length ? process.argv.slice(3) : ['olympus', 'olympus-far', 'sky-balloon', 'undersea', 'deeds'];
 await mkdir(to, { recursive: true });
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 for (const name of names) {

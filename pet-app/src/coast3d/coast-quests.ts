@@ -79,6 +79,7 @@ export interface CoastDailyStatus {
   bakery: number;
   postman: number;
   lantern: number;
+  deeds?: Record<string, number>;
 }
 
 export interface LanternQuest {

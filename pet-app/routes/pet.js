@@ -72,7 +72,8 @@ router.get('/bootstrap', requireStudent, asyncRoute(async (req, res) => {
 router.get('/coast/quests', requireStudent, asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const daily = await coastQuests.getDailyStatus(req.session.studentId);
-  sendResult(res, { daily, lights: await coastQuests.classLights(req.session.studentId) });
+  const [lights, deeds] = await Promise.all([coastQuests.classLights(req.session.studentId), coastQuests.classDeeds(req.session.studentId)]);
+  sendResult(res, { daily, lights, deeds });
 }));
 
 router.post('/coast/quests/complete', requireStudent, asyncRoute(async (req, res) => {
@@ -84,6 +85,11 @@ router.post('/coast/quests/complete', requireStudent, asyncRoute(async (req, res
     petId: String(req.body?.petId || ''),
     idempotencyKey,
   });
+  if (coastQuests.DEEDS.has(result.questType)) {
+    const deeds = await coastQuests.classDeeds(req.session.studentId);
+    coastEvents.emit('deed', { studentId: req.session.studentId, deed: result.questType, deeds });
+    return sendResult(res, { ...result, deeds });
+  }
   if (result.questType !== 'lantern') return sendResult(res, result);
   const lights = await coastQuests.classLights(req.session.studentId);
   coastEvents.emit('lights', { studentId: req.session.studentId, ...lights });

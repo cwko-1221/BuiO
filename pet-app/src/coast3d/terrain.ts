@@ -42,7 +42,7 @@ function surfaceTexture(key:Surface) {
   return t;
 }
 /** Shared with the water and the seabed: whether the deep is there, and how clear the surface is round a diver. */
-export const SEA_VIEW={ready:{value:0},clear:{value:0},diver:{value:new T.Vector3()}};
+export const SEA_VIEW={dark:{value:0},ready:{value:0},clear:{value:0},diver:{value:new T.Vector3()}};
 export function groundMaterials(art:ArtMaterials, ground:GroundSet) {
   const phone=detectDeviceTier()==='phone';
   const textures=Object.fromEntries((['stone','wood','rock'] as const).map(k=>[k,art[k]??surfaceTexture(k)])) as Record<'stone'|'wood'|'rock',T.Texture>;
@@ -172,10 +172,10 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
   const phone=detectDeviceTier()!=='desktop';
   const material=new T.ShaderMaterial({
     transparent:true,
-    uniforms:{ clear:SEA_VIEW.clear, diver:SEA_VIEW.diver, clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
+    uniforms:{ dark:SEA_VIEW.dark, clear:SEA_VIEW.clear, diver:SEA_VIEW.diver, clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
     vertexShader:`varying vec3 world; void main(){ world=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0); }`,
     fragmentShader:`
-      uniform float clock,clear;uniform vec3 diver;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
+      uniform float clock,clear,dark;uniform vec3 diver;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
       void main(){
         vec2 p=world.xz;
         vec2 uv=(p+vec2(.5))/vec2(${WIDTH+1}.0,${DEPTH+1}.0);
@@ -199,6 +199,7 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
         ${detail?'vec3 pattern=texture2D(caustics,p*.104+vec2(clock*.009,clock*.006)+warp*.037).rgb; c+=vec3(.18,.36,.33)*(dot(pattern,vec3(.14,.66,.20))-.40)*(.30+.70*(1.-shallows));':''}
         // Looking down on someone who has gone under, the water clears round them.
         float lens=clear*(1.-smoothstep(5.,24.,distance(p,diver.xz)))*smoothstep(.12,.5,normalize(cameraPosition-world).y+.12);
+        c*=mix(vec3(1.),vec3(.14,.20,.36),dark);
         gl_FragColor=vec4(c,1.-.74*lens);
         #include <colorspace_fragment>
       }`,

@@ -1,9 +1,9 @@
 #!/bin/sh
-# sh build.sh <scratch dir> [olympus|balloon|undersea|surfaces ...]: model in Blender, then publish for the game.
+# sh build.sh <scratch dir> [olympus|balloon|undersea|deeds|surfaces ...]: model in Blender, then publish for the game.
 cd "$(dirname "$0")" || exit 1
 B="${BLENDER:-/c/Program Files/Blender Foundation/Blender 4.5}"
 out="$1"; shift
-for w in ${@:-surfaces olympus balloon undersea}; do
+for w in ${@:-surfaces olympus balloon undersea deeds}; do
   if [ $w = surfaces ]; then
     "$B/4.5/python/bin/python.exe" olympus_textures.py "$out/tex" && "$B/4.5/python/bin/python.exe" undersea_textures.py "$out/tex" && node pack-textures.mjs "$out/tex"
     continue
