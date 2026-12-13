@@ -123,11 +123,11 @@ function measureStrideSpeed(pivot: T.Group, scene: T.Object3D, walkClip: T.Anima
 const WALK_CYCLES = 1.6;
 const LEG = /^(Fore|Hind)(Paw|Pad)?\.?[LR]\.|(UpLeg|Leg|Foot|ToeBase)\.|^[LR]_(Thigh|Calf|Foot)\.|^(Foot|Flipper)\.?[LR]\./;
 
-/** Longer strides from the same step: every joint of the legs swings further about its middle, so the feet stay as level as they were. */
-function lengthenStride(clip: T.AnimationClip, gain: number) {
+/** Every named joint swings further (or less far) about its middle. Done to the whole leg, strides grow and the feet stay as level as they were. */
+function scaleSwing(clip: T.AnimationClip, joints: RegExp, gain: number) {
   const first = new T.Quaternion(), middle = new T.Quaternion(), back = new T.Quaternion(), q = new T.Quaternion(), axis = new T.Vector3();
   for (const track of clip.tracks) {
-    if (!LEG.test(track.name)) continue;
+    if (!joints.test(track.name)) continue;
     const v = track.values;
     if (track instanceof T.VectorKeyframeTrack && track.name.endsWith('.position')) {
       for (const k of [0, 2]) {
@@ -152,7 +152,7 @@ function lengthenStride(clip: T.AnimationClip, gain: number) {
 export function fitCoastWalk(clip: T.AnimationClip, strideSpeed: number, petId: string) {
   const maxRate = Math.min(2.5, WALK_CYCLES * clip.duration), legs = clip.tracks.some(track => LEG.test(track.name));
   const gain = legs ? Math.max(1, Math.min(1.45, paceOf(petId).walk / (strideSpeed * maxRate))) : 1;
-  if (gain > 1.02) lengthenStride(clip, gain);
+  if (gain > 1.02) scaleSwing(clip, LEG, gain);
   return { strideSpeed: strideSpeed * gain, maxRate };
 }
 
@@ -183,6 +183,13 @@ export function fitWalkerModel(scene: T.Group, height: number) {
   scene.scale.multiplyScalar(scale);
   scene.position.set(-middle.x * scale, -bounds.min.y * scale, -middle.z * scale);
   return { size, scale };
+}
+
+/** The fairy does not run but glide. Played at a run's pace her gentle sway became a wobble: she holds steady, and her wings keep their own time. */
+export function fitRun(clip: T.AnimationClip | undefined, modelId: string) {
+  if (!clip || modelId !== 'butterfly-fairy') return;
+  scaleSwing(clip, /(Hips|Head)\.quaternion$/, .12);
+  return 1.05;
 }
 
 /** The walk of a pet just loaded: its clip, and how fast its feet travel. `scene` already stands in `pivot`, at its final size. */
@@ -226,6 +233,7 @@ export async function loadWalker(
     return typeof stride === 'number' && Number.isFinite(stride) && stride > 0 && clip && clip.duration > 0
       ? stride * scale / clip.duration : undefined;
   };
+  const runMax = fitRun(runClip, id);
   const authoredWalkSpeed = authoredSpeed(walkClip);
   // The authored contact path already matches the stride. Amplifying it would break paw planting.
   if (!authoredWalkSpeed) boostWalkClip(walkClip);
@@ -286,8 +294,8 @@ export async function loadWalker(
 
   return {
     gearReady: gear?.ready,
-    pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace, walkMax: coastWalk?.maxRate ?? 2.5,
-    peerSource: { id, scene, animations, rest, walk: coastWalk },
+    pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace, walkMax: coastWalk?.maxRate ?? 2.5, runMax: runMax ?? 1.9,
+    peerSource: { id, scene, animations, rest, walk: coastWalk, runMax },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
       const gait = pose?.gait ?? (isMoving ? 'walk' : 'idle');
       const isFly = gait === 'fly';

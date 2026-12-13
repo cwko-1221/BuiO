@@ -1760,7 +1760,7 @@ export class Coast3dView {
       const walkRate=gait==='walk'&&pace
         ? Math.min(walker.walkMax,speed/walker.strideSpeed)
         : Math.max(.45,Math.min(walker.walkMax,this.visualSpeed/walker.strideSpeed));
-      const runRate=gait==='run'&&pace?.run ? Math.min(1.9,speed/pace.run.strideSpeed) : gait==='run' ? Math.max(.9,Math.min(1.7,speed/3.8)) : undefined;
+      const runRate=gait==='run'&&pace?.run ? Math.min(walker.runMax,speed/pace.run.strideSpeed) : gait==='run' ? Math.max(.9,Math.min(1.7,speed/3.8)) : undefined;
       walker.update(dt,moved,heading,walkRate,this.visualNormal,
         {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash,flapping,horizontalSpeed:speed});
       this.camera.follow(dt,{x:p.x,y:this.footY-.006,z:p.z},travel.visibility,this.prefersReduced,this.island!.moonBounds);

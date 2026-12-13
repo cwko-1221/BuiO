@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { coastWalkerHeight, coastWalkOf, fetchWalkerAsset, fitWalkerModel } from '../coast/pet-model';
+import { coastWalkerHeight, coastWalkOf, fetchWalkerAsset, fitRun, fitWalkerModel } from '../coast/pet-model';
 import { gearRest, type GearRest } from '../coast/gear';
 import { disposeGroup } from '../coast/scenery';
 import { ClassmateGear } from './classmate-gear';
@@ -8,7 +8,7 @@ import { createModelFetch } from './model-fetch';
 
 export const CLASSMATE_LAYER = 3;
 
-type Source = { id: string; scene: T.Group; animations: T.AnimationClip[]; rest: GearRest; walk?: { strideSpeed: number; maxRate: number } };
+type Source = { id: string; scene: T.Group; animations: T.AnimationClip[]; rest: GearRest; walk?: { strideSpeed: number; maxRate: number }; runMax?: number };
 type Template = Source & { owned: boolean; materials: Map<T.Material, T.MeshLambertMaterial>; ready: boolean };
 // Compiles a rig's shaders and uploads its textures before the first classmate
 // using it appears, so a classmate walking into view never stalls the frame.
@@ -67,7 +67,7 @@ export class ClassmateModels {
       const height = coastWalkerHeight(id), { scale } = fitWalkerModel(asset.scene, height), pivot = new T.Group(); pivot.add(asset.scene);
       const walk = coastWalkOf(asset, asset.scene, pivot, id, height, scale); asset.scene.removeFromParent();
       this.retryAfter.delete(id);
-      this.admit({ id, scene: asset.scene, animations: asset.animations, rest, walk, owned: true, materials: new Map(), ready: false });
+      this.admit({ id, scene: asset.scene, animations: asset.animations, rest, walk, runMax: fitRun(asset.animations.find(clip => clip.name === 'Run'), id), owned: true, materials: new Map(), ready: false });
     }).catch(() => {
       if (!this.controller.signal.aborted) this.retryAfter.set(id, performance.now() + 4000);
     }).finally(() => this.loading.delete(id));
@@ -133,7 +133,7 @@ export class ClassmateModels {
           } else if (gait === 'walk' && speed > 0.05) {
             current.timeScale = Math.max(0.65, Math.min(template.walk?.maxRate ?? 2.1, speed / (template.walk?.strideSpeed ?? 1.85)));
           } else if (gait === 'run' && speed > 0.05) {
-            current.timeScale = Math.max(0.85, Math.min(1.85, speed / 3.6));
+            current.timeScale = Math.max(0.85, Math.min(template.runMax ?? 1.85, speed / 3.6));
           } else {
             current.timeScale = 1;
           }
