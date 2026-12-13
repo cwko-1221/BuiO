@@ -1,10 +1,11 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId } from './pet-model-ids';
 import { disposeGroup } from './scenery';
 import { gearRest, setupGear } from './gear';
 import type { ModelFetch } from '../coast3d/model-fetch';
+import { paceOf } from '../coast3d/pace';
 
 export { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId };
 const models = import.meta.glob<string>('./assets/*.glb', { eager: true, query: '?url', import: 'default' });
@@ -118,6 +119,43 @@ function measureStrideSpeed(pivot: T.Group, scene: T.Object3D, walkClip: T.Anima
   return Math.max(height * 0.35, best);
 }
 
+/** Walking by the coast takes about this many whole strides a second: an easy trot, never a scurry. */
+const WALK_CYCLES = 1.6;
+const LEG = /^(Fore|Hind)(Paw|Pad)?\.?[LR]\.|(UpLeg|Leg|Foot|ToeBase)\.|^[LR]_(Thigh|Calf|Foot)\.|^(Foot|Flipper)\.?[LR]\./;
+
+/** Longer strides from the same step: every joint of the legs swings further about its middle, so the feet stay as level as they were. */
+function lengthenStride(clip: T.AnimationClip, gain: number) {
+  const first = new T.Quaternion(), middle = new T.Quaternion(), back = new T.Quaternion(), q = new T.Quaternion(), axis = new T.Vector3();
+  for (const track of clip.tracks) {
+    if (!LEG.test(track.name)) continue;
+    const v = track.values;
+    if (track instanceof T.VectorKeyframeTrack && track.name.endsWith('.position')) {
+      for (const k of [0, 2]) {
+        let min = Infinity, max = -Infinity;
+        for (let i = k; i < v.length; i += 3) { min = Math.min(min, v[i]); max = Math.max(max, v[i]); }
+        for (let i = k; i < v.length; i += 3) v[i] = (min + max) / 2 + (v[i] - (min + max) / 2) * gain;
+      }
+    } else if (track instanceof T.QuaternionKeyframeTrack) {
+      first.fromArray(v, 0); let x = 0, y = 0, z = 0, w = 0;
+      for (let i = 0; i < v.length; i += 4) { q.fromArray(v, i); const s = q.dot(first) < 0 ? -1 : 1; x += q.x * s; y += q.y * s; z += q.z * s; w += q.w * s; }
+      back.copy(middle.set(x, y, z, w).normalize()).invert();
+      for (let i = 0; i < v.length; i += 4) {
+        q.fromArray(v, i).premultiply(back); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+        const sine = Math.sqrt(Math.max(0, 1 - q.w * q.w)); if (sine < 1e-5) continue;
+        axis.set(q.x / sine, q.y / sine, q.z / sine); q.setFromAxisAngle(axis, 2 * Math.acos(Math.min(1, q.w)) * gain).premultiply(middle).toArray(v, i);
+      }
+    }
+  }
+}
+
+/** Fits a pet's walk to the pace it keeps by the coast. `strideSpeed` is how fast its feet travel when the clip plays at its own speed. */
+export function fitCoastWalk(clip: T.AnimationClip, strideSpeed: number, petId: string) {
+  const maxRate = Math.min(2.5, WALK_CYCLES * clip.duration), legs = clip.tracks.some(track => LEG.test(track.name));
+  const gain = legs ? Math.max(1, Math.min(1.45, paceOf(petId).walk / (strideSpeed * maxRate))) : 1;
+  if (gain > 1.02) lengthenStride(clip, gain);
+  return { strideSpeed: strideSpeed * gain, maxRate };
+}
+
 export type WalkerPoseOptions = {
   gait?: 'idle' | 'walk' | 'run' | 'jump' | 'fly';
   runRate?: number;
@@ -145,6 +183,15 @@ export function fitWalkerModel(scene: T.Group, height: number) {
   scene.scale.multiplyScalar(scale);
   scene.position.set(-middle.x * scale, -bounds.min.y * scale, -middle.z * scale);
   return { size, scale };
+}
+
+/** The walk of a pet just loaded: its clip, and how fast its feet travel. `scene` already stands in `pivot`, at its final size. */
+export function coastWalkOf({ animations, parser }: Pick<GLTF, 'animations' | 'parser'>, scene: T.Group, pivot: T.Group, petId: string, height: number, scale: number) {
+  const clip = animations.find(clip => clip.name === 'CoastWalk') ?? animations.find(clip => clip.name === 'Walk');
+  if (!clip) return;
+  const stride = (parser.json.animations as { name: string; extras?: { contactStrideLength?: number } }[] | undefined)?.find(a => a.name === clip.name)?.extras?.contactStrideLength;
+  if (!stride) boostWalkClip(clip);
+  return fitCoastWalk(clip, stride && clip.duration > 0 ? stride * scale / clip.duration : measureStrideSpeed(pivot, scene, clip, height), petId);
 }
 
 export async function loadWalker(
@@ -182,7 +229,8 @@ export async function loadWalker(
   const authoredWalkSpeed = authoredSpeed(walkClip);
   // The authored contact path already matches the stride. Amplifying it would break paw planting.
   if (!authoredWalkSpeed) boostWalkClip(walkClip);
-  const strideSpeed = authoredWalkSpeed ?? measureStrideSpeed(pivot, scene, walkClip, height);
+  const ownStride = authoredWalkSpeed ?? measureStrideSpeed(pivot, scene, walkClip, height);
+  const coastWalk = preferredWalk === 'CoastWalk' ? fitCoastWalk(walkClip, ownStride, petId) : undefined, strideSpeed = coastWalk?.strideSpeed ?? ownStride;
   const rig: { coastWalkRate?: number; coastRunRate?: number } | undefined = parser.json.extras?.quadrupedRig;
   const runStrideSpeed = authoredSpeed(runClip);
   const coastPace = walkClip.name === 'CoastWalk' && typeof rig?.coastWalkRate === 'number' && rig.coastWalkRate > 0
@@ -238,8 +286,8 @@ export async function loadWalker(
 
   return {
     gearReady: gear?.ready,
-    pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace,
-    peerSource: { id, scene, animations, rest },
+    pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace, walkMax: coastWalk?.maxRate ?? 2.5,
+    peerSource: { id, scene, animations, rest, walk: coastWalk },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
       const gait = pose?.gait ?? (isMoving ? 'walk' : 'idle');
       const isFly = gait === 'fly';

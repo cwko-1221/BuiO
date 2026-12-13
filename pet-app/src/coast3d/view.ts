@@ -1758,8 +1758,8 @@ export class Coast3dView {
       const walker=this.walker!;
       const pace=walker.coastPace;
       const walkRate=gait==='walk'&&pace
-        ? Math.min(2.5,speed/walker.strideSpeed)
-        : Math.max(.45,Math.min(2.5,this.visualSpeed/walker.strideSpeed));
+        ? Math.min(walker.walkMax,speed/walker.strideSpeed)
+        : Math.max(.45,Math.min(walker.walkMax,this.visualSpeed/walker.strideSpeed));
       const runRate=gait==='run'&&pace?.run ? Math.min(1.9,speed/pace.run.strideSpeed) : gait==='run' ? Math.max(.9,Math.min(1.7,speed/3.8)) : undefined;
       walker.update(dt,moved,heading,walkRate,this.visualNormal,
         {gait,runRate,verticalSpeed,airHeight,landSquash:this.landSquash,flapping,horizontalSpeed:speed});
