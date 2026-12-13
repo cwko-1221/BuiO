@@ -1,4 +1,7 @@
 import * as T from 'three';
+import type { Placement } from './assets';
+import { townAtlas } from './town-light';
+import { WIDTH, DEPTH } from './island';
 
 /** Photographic relief for the town's ground. Each surface is a colour and a relief: slope in red and green, height in blue. */
 export type GroundMaps=Record<'meadow'|'earth'|'cobble'|'slab',readonly [T.Texture,T.Texture]>&{grain:T.Texture};
@@ -24,16 +27,19 @@ export function releaseGround(maps:GroundMaps) {
  * The whole ground in one material. Surfaces meet by height, not by fading: blades stand over the edge of a path
  * and pebbles show through the turf. Paving in the squares is laid out here, stone by stone.
  */
-export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sand:readonly T.Texture[], cliff:readonly T.Texture[], seabedReady:{value:number}, phone:boolean) {
+export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sand:readonly T.Texture[], cliff:readonly T.Texture[], seabedReady:{value:number}, phone:boolean, sky:{dark:{value:number},rain:{value:number},dusk:{value:number}}, plots:Placement[],clock:{value:number}) {
+  const atlas=townAtlas(phone,plots);
+  material.addEventListener('dispose',()=>atlas.dispose());
   material.map=null;
   material.onBeforeCompile=shader=>{
-    const images={meadowC:maps.meadow[0],meadowR:maps.meadow[1],earthC:maps.earth[0],earthR:maps.earth[1],cobbleC:maps.cobble[0],cobbleR:maps.cobble[1],slabC:maps.slab[0],slabR:maps.slab[1],sandC:sand[0],sandN:sand[1],cliffC:cliff[0],cliffN:cliff[1]};
+    shader.uniforms.townTime=clock;shader.uniforms.townDark=sky.dark;shader.uniforms.townRain=sky.rain;shader.uniforms.townDusk=sky.dusk;
+    const images={atlas,meadowC:maps.meadow[0],meadowR:maps.meadow[1],earthC:maps.earth[0],earthR:maps.earth[1],cobbleC:maps.cobble[0],cobbleR:maps.cobble[1],slabC:maps.slab[0],slabR:maps.slab[1],sandC:sand[0],sandN:sand[1],cliffC:cliff[0],cliffN:cliff[1]};
     for(const [name,value] of Object.entries(images))shader.uniforms[name]={value};
     shader.uniforms.seabedReady=seabedReady;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-      varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp; uniform float seabedReady;
+      varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp; uniform float seabedReady,townDark,townRain,townDusk,townTime;
       uniform sampler2D ${Object.keys(images).join(', ')};
       float chance(float n){return fract(sin(n*91.345)*47453.5453);}
       vec2 lean(vec3 relief){return relief.rg*2.-1.;}
@@ -43,12 +49,13 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
       vec3 sett(vec2 f,vec2 size,vec2 across,vec2 along,float id,float far,inout vec2 tilt,inout float height){
         vec2 turn=vec2(chance(id+3.1),chance(id+7.7)), at=metres*.5+turn*5.;
         vec3 face=texture2D(slabC,at).rgb, relief=texture2D(slabR,at).rgb;
-        vec2 edge=(.5-abs(f))*size+(relief.b-.6)*.035; float d=min(edge.x,edge.y);
+        face=mix(face,vec3(.82,.78,.67),.36);
+        vec2 edge=(.5-abs(f))*size+(relief.b-.6)*.021; float d=min(edge.x,edge.y);
         float round_=1.-smoothstep(.010,.065,d), gap=(1.-smoothstep(.004,.018,d))*mix(1.,.30,far);
         vec2 out_=edge.x<edge.y?across*sign(f.x):along*sign(f.y);
         tilt=mix(lean(relief)*.8+out_*round_*.75,vec2(0.),gap)*(1.-.7*far);
         height=mix(.66+relief.b*.12-round_*.10,.14,gap);
-        return mix(face*(.86+.24*turn.x)*(1.-.10*round_),vec3(.36,.28,.20),gap*.86);
+        return mix(face*(.86+.24*turn.x)*(1.-.10*round_),vec3(.37,.36,.37),gap*.65);
       }`).replace('#include <map_fragment>',`
         // Below the shelf the sea has a floor of its own.
         if(seabedReady>.5&&tideHeight<-1.9)discard;
@@ -56,10 +63,13 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         vec2 tilt=vec2(0.),lay; vec3 steep=vec3(0.); float height=.5,rough=.95,rise;
         // Meadow: broad drifts of sun-bleached and deeper green over the blades themselves.
         vec3 turf=texture2D(meadowC,metres*.56).rgb, turfR=texture2D(meadowR,metres*.56).rgb;
-        float drift=${phone?'.5+.5*sin(metres.x*.21+sin(metres.y*.17))*cos(metres.y*.23)':'smoothstep(.16,.40,texture2D(meadowC,metres*.029+.37).g)'};
+        float drift=.5+.5*sin(metres.x*.34+sin(metres.y*.45))*cos(metres.y*.29+sin(metres.x*.67));
         float meadows=.5+.5*sin(metres.x*.176+sin(metres.y*.18+metres.x*.21))*cos(metres.y*.192);
-        vec3 groundColor=turf*mix(vec3(1.18,1.46,.98),vec3(1.62,1.66,1.04),meadows*.65+drift*.35)*(.90+.20*drift);
-        tilt=lean(turfR)*.46; height=.25+.62*turfR.b;
+        // Large pools of cool jade and sunny fern green, retaining blade detail at the path edge.
+        float patchTone=smoothstep(.27,.75,meadows*.76+drift*.24);
+        vec3 field=mix(vec3(.106,.355,.132),vec3(.37,.63,.115),patchTone);
+        vec3 groundColor=field*(.85+.33*drift)*(.78+.94*turf.g);
+        tilt=lean(turfR)*.21; height=.25+.62*turfR.b;
         vec4 share=clamp(vBlend+(drift-.5)*.55*vBlend*(1.-vBlend)*4.*.5,0.,1.);
         if(vBlend.z>.004){
           vec3 grains=texture2D(sandC,vec2(metres.x,-metres.y)*.25).rgb, ripple=texture2D(sandN,vec2(metres.x,-metres.y)*.25).rgb;
@@ -72,12 +82,14 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
           vec3 clay=texture2D(earthC,metres*.42).rgb, clayR=texture2D(earthR,metres*.42).rgb;
           float village=smoothstep(132.,139.5,metres.y)*smoothstep(71.,85.,metres.x);
           clay=mix(clay,vec3(dot(clay,vec3(.3,.59,.11))),.24)*mix(vec3(1.62,1.50,1.30),vec3(1.62,1.46,1.24),village)*(.92+.20*drift);
+          clay=mix(clay,vec3(.72,.51,.32)*(.86+.25*drift),.53);
           float t=over(share.x,clayR.b+.12,height);
-          groundColor=mix(groundColor,clay,t);tilt=mix(tilt,lean(clayR)*.85,t);height=mix(height,clayR.b,t);rough=mix(rough,.92,t);
+          groundColor=mix(groundColor,clay,t);tilt=mix(tilt,lean(clayR)*.35,t);height=mix(height,clayR.b,t);rough=mix(rough,.92,t);
         }
         if(vBlend.y>.004){
           vec3 paving=texture2D(cobbleC,metres*.333).rgb, pavingR=texture2D(cobbleR,metres*.333).rgb;
-          paving*=vec3(1.16,1.10,1.00)*(.92+.16*drift); lay=lean(pavingR)*.9; float stand=pavingR.b+.15, worn=.80;
+          paving=mix(paving*vec3(1.06,1.12,1.25),vec3(.61,.60,.57),.43)*(.90+.18*drift);
+          lay=lean(pavingR)*.42; float stand=pavingR.b+.15, worn=.80;
           // Crescent Square: courses of cut stone round the moon, with bands and an inlaid ring.
           vec2 plaza=metres-vec2(121.,88.); float plazaRadius=length(plaza);
           if(plazaRadius<24.4){
@@ -122,6 +134,7 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
             paving=mix(paving,stones,t);lay=mix(lay,slant,t);stand=mix(stand,top,t);worn=mix(worn,mix(.72,.42,inlaid),t);
           }
           float t=over(share.y,stand,height);
+          if(abs(metres.x-121.)<5.5&&metres.y>116.)t=max(t,1.-smoothstep(30.6,32.,plazaRadius));
           groundColor=mix(groundColor,paving,t);tilt=mix(tilt,lay,t);height=mix(height,stand,t);rough=mix(rough,worn,t);
         }
         if(vBlend.w>.004){
@@ -134,13 +147,49 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
           groundColor=mix(groundColor,crag*vec3(1.02,1.00,1.00),t);tilt*=1.-t;rough=mix(rough,.90,t);
           steep=vec3(bump.x*(1.-side),-bump.y,bump.x*side)*1.15*t;
         }
+        // A flush stone wind rose between the beds, centred on the arrival path.
+        vec2 gate=metres-vec2(121.,117.1);
+        float ringRadius=length(gate);
+        if(ringRadius<2.43){
+          float angle=atan(gate.y,gate.x+.00001);
+          float ray=abs(fract(angle*1.2732395+.5)-.5);
+          float point=smoothstep(.61,.71,ringRadius)*(1.-smoothstep(1.65,1.71,ringRadius+ray*3.1));
+          float band=abs(ringRadius-1.96);
+          float gold=1.-smoothstep(.014,.031,min(abs(band-.18),abs(ringRadius-1.44)));
+          float lozenge=1.-smoothstep(.069,.096,band+ray*.57);
+          vec3 marble=mix(vec3(.72,.615,.45),vec3(.34,.52,.54),.46*point);
+          marble=mix(marble,vec3(.13,.32,.37),.89*(1.-smoothstep(.15,.18,band)));
+          marble=mix(marble,vec3(.84,.53,.18),max(gold,lozenge));
+          groundColor=mix(groundColor,marble*(.64+.53*height),.82*(1.-smoothstep(2.13,2.32,ringRadius)));
+          tilt*=.62;
+        }
         // The hollows between blades, stones and grains keep a little shade.
-        groundColor*=mix(1.,.70+.46*height,.75*(1.-.5*far));
+        groundColor*=mix(1.,.70+.46*height,.50*(1.-.5*far));
         float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
-        diffuseColor.rgb*=groundColor*(1.02+lightPatch*.05);
-      `).replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;')
+        // Broken bands of sun and skylight read across the whole slope.
+        float cloudShade=smoothstep(.24,.7,sin(metres.x*.091+sin(metres.y*.19))*cos(metres.y*.124)+.24*lightPatch);
+        diffuseColor.rgb*=groundColor*mix(vec3(1.02,1.,1.02),vec3(.65,.82,1.04),cloudShade);
+        vec3 neighbourhood=texture2D(atlas,metres/vec2(${WIDTH}.,${DEPTH}.)).rgb;
+        float occlusion=max(neighbourhood.r,neighbourhood.b*.61*(1.-townRain*.64));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.23,.34,.52),occlusion);
+        float puddle=smoothstep(.05,.37,lightPatch+.34*sin(metres.y*1.8+metres.x)+.28*turfR.b-.12)*townRain*(1.-vBlend.w)*max(vBlend.x,vBlend.y);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.60,.72,.81),townRain);
+      `).replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(rough,.18,puddle);')
+      .replace('#include <opaque_fragment>',`
+        outgoingLight+=neighbourhood.g*vec3(.55,.267,.091)*(townDark+townDusk*.52)*(1.-neighbourhood.r*.59);
+        if(puddle>.001){
+          float skyGlance=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+          outgoingLight=mix(outgoingLight,vec3(.31,.53,.78),puddle*(.08+.48*skyGlance));
+          vec2 cell=metres*1.56, inside=fract(cell)-.5;
+          float seed=chance(dot(floor(cell),vec2(9.,73.)));
+          float age=fract(townTime*(.85+.57*seed)+seed*7.);
+          float radius=length(inside+.197*sin(vec2(seed*16.,seed*29.)));
+          float drop=1.-smoothstep(.009,.039,abs(radius-.27*age));
+          outgoingLight+=vec3(.205,.283,.39)*puddle*drop*(1.-age)*step(.67,seed)*(1.-smoothstep(5.,17.,away));
+        }
+        #include <opaque_fragment>`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        normal=normalize(normal+(viewMatrix*vec4(vec3(tilt.x,0.,tilt.y)+steep,0.)).xyz*(1.-.75*smoothstep(24.,90.,away)));`);
+        normal=normalize(normal+(viewMatrix*vec4(vec3(tilt.x,0.,tilt.y)+steep,0.)).xyz*(.62-.47*smoothstep(24.,90.,away)));`);
   };
   material.customProgramCacheKey=()=>'moonbay-ground-'+phone;
 }
@@ -186,15 +235,18 @@ export function weather(root:T.Object3D, grain:T.Texture, mirror?:T.Texture) {
             #endif`);
         shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 agedAt; varying vec3 agedUp; uniform sampler2D grainMap;')
           .replace('#include <color_fragment>',`#include <color_fragment>
+            // Cool reflected light on walls, bright warm eaves and sun-facing stone.
+            float sunFace=dot(normalize(agedUp),normalize(vec3(-.63,.73,.295)));
+            diffuseColor.rgb*=mix(vec3(.85,.94,1.12),vec3(1.05,1.01,.95),smoothstep(-.16,.24,sunFace));
             vec3 agedSide=abs(normalize(agedUp)); bool agedFlat=agedSide.y>.68, agedAcross=agedSide.x>agedSide.z;
             vec2 agedUv=agedFlat?agedAt.xz:agedAcross?agedAt.zy:agedAt.xy;
             vec3 aged=texture2D(grainMap,agedUv*${n(.5*(wear.tight??1))}).rgb;
-            diffuseColor.rgb*=mix(1.,.70+.62*aged.b,${n(wear.age)});
+            diffuseColor.rgb*=mix(1.,.70+.62*aged.b,${n(wear.age*.6)});
             ${wear.streak?`if(!agedFlat)diffuseColor.rgb*=mix(1.,.74+.50*texture2D(grainMap,vec2(agedUv.x*.42,agedUv.y*.045)).b,${n(wear.streak)});`:''}`)
           .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
             roughnessFactor=clamp(roughnessFactor+(.5-aged.b)*${n(.35*wear.age)},.05,1.);`)
           .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-            vec2 agedLean=(aged.rg*2.-1.)*${n(wear.grain)}*(1.-smoothstep(12.,55.,length(vViewPosition)));
+            vec2 agedLean=(aged.rg*2.-1.)*${n(wear.grain*.34)}*(1.-smoothstep(12.,55.,length(vViewPosition)));
             normal=normalize(normal+(viewMatrix*vec4(agedFlat?vec3(agedLean.x,0.,agedLean.y):agedAcross?vec3(0.,agedLean.y,agedLean.x):vec3(agedLean.x,agedLean.y,0.),0.)).xyz);`);
       };
       material.customProgramCacheKey=()=>key+'|aged-'+name;

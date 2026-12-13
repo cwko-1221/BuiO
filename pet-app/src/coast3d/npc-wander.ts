@@ -448,7 +448,20 @@ export function createNpcWanderSystem(
         let actualSpeed = 0;
 
         if (playerNear) {
-          // Politely pause and turn warmly toward the player's pet when nearby.
+          // When entering the garden directly, the arrival can overlap a wanderer.
+          // Step back only while crowded, keeping the normal greeting radius intact.
+          const separation=Math.sqrt(distPlayerSq);
+          if(!isTalking&&separation<a.radius+.83){
+            const stride=Math.min(stepDt*a.speed,a.radius+.83-separation);
+            const away=separation>.01?Math.atan2(-dxPlayer,-dzPlayer):a.yaw;
+            for(const side of [0,.76,-.76,1.46,-1.46]){
+              const nx=a.x+Math.sin(away+side)*stride,nz=a.z+Math.cos(away+side)*stride;
+              if(!isWalkablePoint(nx,nz,a,a.localObstacles,agents,.12))continue;
+              a.x=nx;a.z=nz;a.y=surfaceY(nx,nz,a.deckOnly);
+              moving=stride>.001;actualSpeed=moving?a.speed:0;
+              break;
+            }
+          }
           a.state = 'idle';
           a.timer = Math.max(a.timer, 1.4);
           a.targetYaw = Math.atan2(dxPlayer, dzPlayer);

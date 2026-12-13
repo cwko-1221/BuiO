@@ -1,0 +1,99 @@
+/* The island occupies the entire play surface. The menu restores the existing
+   status and travel controls in place, retaining all the app's handlers. */
+.pet-shell[data-screen="coast"]:has(.moonbay-3d [data-coast="menu"][aria-expanded="false"]) > :is(.pet-topbar,.pet-nav) {
+  display:none;
+}
+.moonbay-3d {
+  --sea-glass: #102f49bd;
+  --moon-gold: #ffe3a0;
+  --sky-ink: #fffdf4;
+  --sky-line: 1px solid #fff2c484;
+  --sky-shadow: 0 2px 10px #00223a30;
+}
+.moonbay-3d .moonbay-area, .moonbay-3d .moonbay-actions button,
+.moonbay-3d .moonbay-hint, .moonbay-3d .coast3d-compass-readout,
+.moonbay-3d .coast3d-controls button:not([aria-pressed=true],[data-available=true],[data-flying=true]){
+  color:var(--sky-ink);
+  background:var(--sea-glass);
+  border:var(--sky-line);
+  box-shadow:var(--sky-shadow);
+  text-shadow:0 1px 3px #04142380;
+}
+.moonbay-3d .moonbay-area{
+  position:relative;
+  padding:6px 34px 7px 48px;
+  border:0;
+  border-left:2px solid var(--moon-gold);
+  border-radius:1px;
+  background:linear-gradient(90deg,#0a2846cf,#15475ea1 76%,transparent);
+  box-shadow:none;
+}
+.moonbay-3d .moonbay-area::before{
+  content:"";position:absolute;left:13px;top:50%;translate:0 -65%;
+  width:21px;height:21px;border-radius:50%;box-shadow:-5px 2px 0 var(--moon-gold);
+  transform:rotate(-18deg);margin:0;
+}
+.moonbay-3d .moonbay-area::after{
+  content:"✦";position:absolute;left:23px;top:50%;translate:0 -64%;color:var(--moon-gold);font-size:15px;
+}
+.moonbay-3d .moonbay-area strong{font-family:Georgia,"Noto Serif TC","PMingLiU",serif;letter-spacing:.08em}
+.moonbay-3d .moonbay-area small{color:#d3fbff}
+.moonbay-3d .moonbay-actions button{
+  display:flex;align-items:center;justify-content:center;gap:6px;border-radius:24px;
+  min-width:44px;font-size:13px;
+}
+.moonbay-3d .moonbay-actions svg{
+  width:19px;height:19px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
+.moonbay-3d .moonbay-actions button:is([aria-pressed=true],[aria-expanded=true],:hover){
+  color:#143854;background:#fff3cf;text-shadow:none;
+}
+.moonbay-3d .coast3d-controls{bottom:max(22px,env(safe-area-inset-bottom))}
+.moonbay-3d .coast3d-controls button:not([data-deed],[data-ride=true]){
+  flex-direction:column;gap:2px;min-width:62px;min-height:62px;padding:6px 10px;font-size:12px;
+}
+.moonbay-3d .coast3d-controls button svg{width:21px;height:21px}
+.moonbay-3d .coast3d-controls button[data-available=false]{opacity:.68}
+.moonbay-3d .coast3d-compass-ring{
+  background:radial-gradient(#194562b5,#0d2941c4);border:var(--sky-line);
+  box-shadow:inset 0 0 0 3px #f5dd9726,var(--sky-shadow);
+}
+.moonbay-3d .coast3d-compass-dial span{color:white}
+.moonbay-3d .coast3d-compass-dial .c-n{color:var(--moon-gold)}
+.moonbay-3d .coast3d-compass-needle{background:linear-gradient(#ffe2a3 50%,#abdbed 50%)}
+.moonbay-3d .coast3d-compass-pointer{border-top-color:var(--moon-gold)}
+.moonbay-3d .moonbay-hint{border-radius:24px;font-size:12px;padding:8px 14px;max-width:calc(100% - 320px)}
+.moonbay-3d .coast-light {
+  display:none;position:absolute;z-index:4;right:var(--coast-side);
+  top:calc(max(var(--coast-side),env(safe-area-inset-top)) + 51px);
+  gap:3px;padding:4px;border:var(--sky-line);background:#102f49e8;border-radius:26px;
+}
+.moonbay-3d .coast-light button{background:none;border:none;box-shadow:none;border-radius:23px;color:var(--sky-ink)}
+.moonbay-3d .coast-light button:is(:hover,[aria-pressed=true]){background:var(--moon-gold);color:#122841}
+.moonbay-3d[data-ready]:has([data-coast="menu"][aria-expanded=true]) .coast-light{display:flex}
+.moonbay-3d:has([data-coast="menu"][aria-expanded=true]) .coast3d-compass{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .moonbay-3d[data-ready]:not(:has([data-coast="menu"][aria-expanded=true])) .moonbay-hint{
+    animation:coast-hint-fade .7s ease 10s forwards;
+  }
+  @keyframes coast-hint-fade{to{opacity:0;visibility:hidden}}
+}
+@media (max-width:850px){
+  .moonbay-3d .moonbay-actions button{width:44px;padding:0}
+  .moonbay-3d .moonbay-actions span{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  .moonbay-3d .moonbay-area{font-size:16px;padding-right:12px;padding-left:39px}
+  .moonbay-3d .moonbay-actions{gap:4px}
+  .moonbay-3d .moonbay-hud{flex-direction:row;gap:5px}
+  .moonbay-3d .coast3d-controls{gap:6px}
+}
+@media (max-width:680px) and (pointer:fine){
+  .moonbay-3d .moonbay-hint{bottom:96px;max-width:calc(100% - 32px);text-wrap:balance;line-height:1.5}
+}
+@media (max-width:580px),(max-height:520px){
+  .moonbay-3d .coast3d-map-qpin{gap:2px;padding:4px 6px 4px 3px;font-size:11px;}
+  .moonbay-3d .coast3d-map-qlabel{max-width:68px;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:365px){
+  .moonbay-3d .moonbay-area{padding-left:7px;font-size:14px}
+  .moonbay-3d .moonbay-area::before,.moonbay-3d .moonbay-area::after{display:none}
+}

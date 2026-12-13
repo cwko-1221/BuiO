@@ -4,7 +4,7 @@ import type { Point } from './island';
 const radians=Math.PI/180;
 const wrap=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
 export const CAMERA = {
-  pitch:36*radians, verticalFov:37, lowAngleFov:48, distance:8.8, compactDistance:9.3,
+  pitch:13*radians, travelPitch:19*radians, verticalFov:40, lowAngleFov:48, distance:8.8, compactDistance:9.3,
   upPitch:-42*radians, minPitch:3*radians, maxPitch:75*radians,
   followSeconds:.17, heightSeconds:.21, orbitSeconds:.055,
   turnDelay:.52, maxYawSpeed:44*radians, yawDeadZone:6*radians, manualPause:3,
@@ -27,6 +27,12 @@ export class FollowCamera {
   /** Further back for something larger than a pet, such as the balloon. */
   reach=1;
   private reached=1;
+  // Preserve hand-framed views and quest close-ups. Pull up gradually as the
+  // player leaves the arrival steps, with the same pose on the return walk.
+  frameTown(x:number,z:number,entry:Point) {
+    const t=T.MathUtils.smoothstep(Math.hypot(x-entry[0],z-entry[1]),3,14);
+    this.settle(T.MathUtils.lerp(CAMERA.pitch,CAMERA.travelPitch,t));
+  }
   private travel=0;
   private lastHeading?:number;
   private autoPause=0;
@@ -121,7 +127,7 @@ export class FollowCamera {
     // Uniform 360-degree low-angle horizon view everywhere on the island (no fountain-only restriction).
     const lowAngle=1-T.MathUtils.smoothstep(this.elevation,CAMERA.minPitch,26*radians);
     const fov=T.MathUtils.lerp(CAMERA.verticalFov,CAMERA.lowAngleFov,lowAngle);
-    this.look.y+=1.55*lowAngle;
+    this.look.y+=1.55*lowAngle-.06*Math.sin(Math.PI*lowAngle);
     // The camera stays above the ground; below the horizon's line it only tilts up, towards the sky.
     if(this.elevation<low)this.look.y+=this.distance*Math.tan(low-this.elevation);
     if(Math.abs(this.camera.fov-fov)>.01){this.camera.fov=fov;this.camera.updateProjectionMatrix();}

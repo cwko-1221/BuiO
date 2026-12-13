@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detectDeviceTier } from './device';
+import { ASSETS, objects, type Placement } from './assets';
 import { dressGround, type GroundMaps } from './ground';
 import { WIDTH, DEPTH, CHUNK, seedFastGrids, terrain, trails, type Surface } from './island';
 
@@ -42,12 +43,12 @@ function surfaceTexture(key:Surface) {
   return t;
 }
 /** Shared with the water and the seabed: whether the deep is there, and how clear the surface is round a diver. */
-export const SEA_VIEW={dark:{value:0},ready:{value:0},clear:{value:0},diver:{value:new T.Vector3()}};
-export function groundMaterials(art:ArtMaterials, ground:GroundSet) {
+export const SEA_VIEW={dusk:{value:0},rain:{value:0},dark:{value:0},ready:{value:0},clear:{value:0},diver:{value:new T.Vector3()}};
+export function groundMaterials(art:ArtMaterials, ground:GroundSet,plots:Placement[],clock:{value:number}) {
   const phone=detectDeviceTier()==='phone';
   const textures=Object.fromEntries((['stone','wood','rock'] as const).map(k=>[k,art[k]??surfaceTexture(k)])) as Record<'stone'|'wood'|'rock',T.Texture>;
   const terrainMaterial=new T.MeshStandardMaterial({roughness:.93});
-  dressGround(terrainMaterial,ground.maps,ground.sand,ground.cliff,SEA_VIEW.ready,phone);
+  dressGround(terrainMaterial,ground.maps,ground.sand,ground.cliff,SEA_VIEW.ready,phone,SEA_VIEW,plots,clock);
   return {terrainMaterial,textures};
 }
 
@@ -171,18 +172,22 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
   const phone=detectDeviceTier()!=='desktop';
   const material=new T.ShaderMaterial({
     transparent:true,
-    uniforms:{ dark:SEA_VIEW.dark, clear:SEA_VIEW.clear, diver:SEA_VIEW.diver, clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
+    uniforms:{ dusk:SEA_VIEW.dusk,rain:SEA_VIEW.rain,dark:SEA_VIEW.dark, clear:SEA_VIEW.clear, diver:SEA_VIEW.diver, clock:{value:0}, foam:{value:null as T.DataTexture|null}, caustics:{value:detail??null} },
     vertexShader:`varying vec3 world; void main(){ world=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0); }`,
     fragmentShader:`
-      uniform float clock,clear,dark;uniform vec3 diver;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
+      uniform float clock,clear,dark,dusk,rain;uniform vec3 diver;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
       void main(){
         vec2 p=world.xz;
         vec2 uv=(p+vec2(.5))/vec2(${WIDTH+1}.0,${DEPTH+1}.0);
-        vec2 coast=texture2D(foam,uv).rg;
+        vec3 coast=texture2D(foam,uv).rgb;
         float depth=(coast.r-.5)*20.0;
         float cove=max(1.-smoothstep(8.,30.,length(p-vec2(60.,132.))),.67*(1.-smoothstep(7.,27.,length(p-vec2(163.,120.)))));
         float shallows=smoothstep(-.2,13.,depth)*(1.-.81*cove);
-        vec3 c=mix(vec3(.018,.51,.46),vec3(.009,.23,.53),shallows);
+        vec3 c=mix(vec3(.03,.69,.57),vec3(.014,.235,.565),shallows);
+        vec3 eye=normalize(cameraPosition-world);
+        float grazing=pow(1.-abs(eye.y),4.);
+        float offshore=smoothstep(14.,145.,length(cameraPosition.xz-p));
+        c=mix(c,vec3(.36,.75,.96),grazing*.44+offshore*.38);
         float warp=sin(p.x*.19-p.y*.17+clock*.18)+sin(p.y*.09+p.x*.08+clock*.29);
         float rip=sin(p.x*.87+p.y*1.6+warp*2.1+clock*1.25)
           *sin(p.y*.76-p.x*.92+.77*warp-clock*.68);
@@ -196,8 +201,18 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
         crest=max(crest,coast.g*(.37+.29*sin(clock*2.1+warp*2.3)));
         c+=vec3(.029,.138,.176)*ripple+${phone?'':'vec3(.041,.057,.052)*pow(max(0.,fine),9.)+'}vec3(.58,.70,.62)*crest;
         ${detail?'vec3 pattern=texture2D(caustics,p*.104+vec2(clock*.009,clock*.006)+warp*.037).rgb; c+=vec3(.18,.36,.33)*(dot(pattern,vec3(.14,.66,.20))-.40)*(.30+.70*(1.-shallows));':''}
+        float hull=coast.b;
+        float wake=(1.-smoothstep(.035,.145,abs(hull-.76+.045*sin(warp*9.+clock))))*smoothstep(-.6,.68,rip+surge);
+        c*=mix(vec3(1.),vec3(.072,.18,.37),hull);
+        c+=vec3(.55,.80,.76)*wake+vec3(.67,.85,.82)*smoothstep(.08,.35,hull)*(1.-smoothstep(.42,.63,hull))*smoothstep(-.65,.38,surge+.61*rip);
+        // Thin broken sky reflections and glints across the crests.
+        float stroke=sin(p.y*5.8+warp*3.+p.x*.92+clock*.87);
+        float glitter=smoothstep(.91,.99,stroke)*smoothstep(.48,.92,rip);
+        c+=vec3(.87,1.,.97)*(glitter*(.36+grazing)+.22*wash*front)*(1.-offshore);
         // Looking down on someone who has gone under, the water clears round them.
         float lens=clear*(1.-smoothstep(5.,24.,distance(p,diver.xz)))*smoothstep(.12,.5,normalize(cameraPosition-world).y+.12);
+        c=mix(c,vec3(.67,.30,.32)*(.5+grazing)+vec3(.07,.12,.3),dusk*.75);
+        c=mix(c,vec3(.17,.32,.42)+.19*ripple,rain*.6);
         c*=mix(vec3(1.),vec3(.14,.20,.36),dark);
         gl_FragColor=vec4(c,1.-.74*lens);
         #include <colorspace_fragment>
@@ -215,6 +230,16 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
       const distance=Math.abs(Math.hypot(x-cx,z-cz)-r);
       const weight=Math.max(0,1-distance/.82);
       d[i+1]=Math.max(d[i+1],Math.round(187*weight));
+    }
+  }
+  // Store hull shadows in the unused channel of the reef mask.
+  for(const o of objects)if(o.id==='sailboat'){
+    const [width,length]=ASSETS.sailboat.size,scale=o.scale??1,cs=Math.cos(o.yaw),sn=Math.sin(o.yaw);
+    for(let z=Math.ceil(o.z-6);z<=o.z+6;z++)for(let x=Math.ceil(o.x-6);x<=o.x+6;x++){
+      if(x<0||z<0||x>=w||z>=h)continue;
+      const dx=x-o.x-.24,dz=z-o.z-.19;
+      const dist=Math.hypot((dx*cs-dz*sn)/width,(dx*sn+dz*cs)/length)/scale;
+      d[(z*w+x)*4+2]=Math.round(255*(1-T.MathUtils.smoothstep(dist,.36,1.08)));
     }
   }
   const foam=new T.DataTexture(d,w,h);

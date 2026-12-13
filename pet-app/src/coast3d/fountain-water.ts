@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { SEA_VIEW } from './terrain';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detectDeviceTier } from './device';
@@ -217,7 +218,7 @@ export function createFountainWater(
         uniform sampler2D tDiffuse;
         uniform sampler2D tNormal;
         uniform sampler2D tCaustic;
-        uniform float clock,impact,radius;
+        uniform float clock,impact,radius,nightPool;
         varying vec2 poolPoint;
         varying vec4 reflection;
         varying vec3 worldPoint;
@@ -353,6 +354,9 @@ export function createFountainWater(
           // True optical clarity: crystal-clear looking steeply into sunlit sandstone floor, rich teal depth, mirror at grazing angles.
           float depthAlpha=mix(.38,.73,depth);
           float alpha=clamp(mix(mix(depthAlpha,.94,tint.a),.95,reflWeight)+foamAmt*.52+min(.35,sparkle*.22),.36,.97);
+          float shimmer=sin(p.y*19.+clock*2.+sin(p.x*7.+clock));
+          float trail=1.-smoothstep(.08,2.35,abs(p.x+shimmer*.31));
+          col=mix(col,col*vec3(.21,.35,.56)+vec3(1.,.51,.13)*trail*(.3+.5*smoothstep(.18,.97,shimmer)),nightPool*(1.-tint.a));
           gl_FragColor=vec4(col,alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -365,6 +369,7 @@ export function createFountainWater(
   surfaceMaterial.transparent=true;
   surfaceMaterial.depthWrite=false;
   const dye={value:new T.Vector4()};
+  surfaceMaterial.uniforms.nightPool=SEA_VIEW.dark;
   surfaceMaterial.uniforms.clock=clock;const pool={base:{value:new T.Vector4()},bloom:{value:new T.Vector4()},front:{value:new T.Vector4()},paint:{value:new T.Vector4()}};
   surfaceMaterial.uniforms.dye=pool.base;surfaceMaterial.uniforms.bloom=pool.bloom;surfaceMaterial.uniforms.front=pool.front;surfaceMaterial.uniforms.paint=pool.paint;
   const reflect=basin.onBeforeRender.bind(basin);

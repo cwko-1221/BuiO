@@ -32,6 +32,7 @@ import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, DEFERRED
   lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
 import '../coast/coast.css';
 import './view.css';
+import './coastal-hud.css';
 
 const moves:Record<string,Point>={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
   KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
@@ -149,6 +150,7 @@ export class Coast3dView {
   private shadowY=Infinity;
   private shadowZ=Infinity;
   private shadowLead=24;
+  private lightMode='day';
   private tier:DeviceTier='desktop';
   private phoneViewport=false;
   private minFrameMs=0;
@@ -215,6 +217,7 @@ export class Coast3dView {
     this.releaseBrowserLock=lockGameBrowserInteractions('coast-input-locked');
     root.className='moonbay moonbay-3d';
     if(this.canFly)root.dataset.canFly='true';
+    const icon=(path:string)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
     root.innerHTML=`
       <div class="moonbay-world"></div>
       <div class="coast3d-classmate-labels" aria-hidden="true"></div>
@@ -222,10 +225,15 @@ export class Coast3dView {
       <div class="moonbay-hud">
         <div class="moonbay-area" aria-live="polite"><strong>${t('月灣廣場','Crescent Square')}</strong><small class="coast3d-classmate-count" hidden></small><small class="coast3d-guide" hidden></small><small class="coast3d-perf" hidden></small></div>
         <div class="moonbay-actions">
-          <button type="button" data-coast="turn">${t('鏡頭回正','Reset camera')}</button>
-          <button type="button" data-coast="map" aria-pressed="false">${t('全島地圖','Island map')}</button>
-          <button type="button" data-coast="home">${t('回房間','My room')}</button>
+          <button type="button" data-coast="turn" title="${t('鏡頭回正','Reset camera')}">${icon('M4 10a8 8 0 1 1 1 7M4 4v6h6M12 9v6m-3-3h6')}<span>${t('鏡頭回正','Reset camera')}</span></button>
+          <button type="button" data-coast="map" aria-pressed="false" title="${t('全島地圖','Island map')}">${icon('M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15M15 6v15')}<span>${t('全島地圖','Island map')}</span></button>
+          <button type="button" data-coast="menu" aria-expanded="false" title="${t('選單','Menu')}">${icon('M3 6h18M3 12h18M3 18h18')}<span>${t('選單','Menu')}</span></button>
+          <button type="button" data-coast="home" title="${t('回房間','My room')}">${icon('M2 11l10-8 10 8M5 9v12h5v-7h4v7h5V9')}<span>${t('回房間','My room')}</span></button>
         </div>
+      </div>
+      <div class="coast-light" role="group" aria-label="${t('光影與天氣','Light and weather')}">
+        ${[['day','晴天','Day'],['dusk','黃昏','Dusk'],['night','星夜','Night'],['rain','細雨','Rain']].map(([mode,zh,en])=>
+          `<button type="button" data-sky="${mode}" aria-pressed="${mode==='day'}">${t(zh,en)}</button>`).join('')}
       </div>
       <div class="coast3d-compass" aria-hidden="true">
         <div class="coast3d-compass-pointer"></div>
@@ -278,7 +286,7 @@ export class Coast3dView {
         </div>
       </section>
       <span class="coast3d-ride-label" aria-hidden="true" hidden></span>
-      <p class="moonbay-hint"><span class="coast3d-hint-desktop">${this.canFly?t('方向鍵移動 · Shift 加速 · 空白鍵起飛／長按或連按拍翼滑翔 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift boost · Hold/tap Space to flap & glide · F talk · Drag to look'):t('方向鍵移動 · Shift 跑步 · 空白鍵跳躍 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift run · Space jump · F talk · Drag to look')}</span><span class="coast3d-hint-touch">${this.canFly?t('左邊滑動移動 · 右邊轉視角 · 長按或連按「飛翔」拍翼滑翔','Hold left to move · Drag right to look · Hold or tap Fly to flap & glide'):t('按住左邊滑動移動 · 右邊滑動控制視角 · 右下互動跑步跳躍','Hold left side to move · Drag right to look · Talk, Run & Jump on bottom right')}</span></p>
+      <p class="moonbay-hint"><span class="coast3d-hint-desktop">${this.canFly?t('方向鍵移動 · Shift 加速 · 空白鍵起飛／長按或連按拍翼滑翔 · F 與居民互動 · 拖曳轉鏡頭','Arrow keys to move · Shift boost · Hold/tap Space to flap & glide · F talk · Drag to look'):t('方向鍵移動 · Shift 跑步 · 空白鍵跳躍 · F 互動 · 拖曳轉視角','Arrow keys to move · Shift run · Space jump · F talk · Drag to look')}</span><span class="coast3d-hint-touch">${this.canFly?t('左邊滑動移動 · 右邊轉視角 · 長按或連按「飛翔」拍翼滑翔','Hold left to move · Drag right to look · Hold or tap Fly to flap & glide'):t('左側移動 · 右側轉視角 · 右下方互動及跳躍','Hold left side to move · Drag right to look · Talk, Run & Jump on bottom right')}</span></p>
       <div class="moonbay-status" role="status">
         <div class="coast3d-status-head">
           <span class="coast3d-status-text">${t('正在載入海岸小鎮…','Loading Moonbay Coast…')}</span>
@@ -357,7 +365,7 @@ export class Coast3dView {
       renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.phoneViewport?1.75:coarsePointer?1.5:1.5));
       renderer.outputColorSpace=T.SRGBColorSpace;
       renderer.toneMapping=T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure=1.02;
+      renderer.toneMappingExposure=1.07;
       renderer.shadowMap.enabled=true;
       renderer.shadowMap.type=coarsePointer?T.PCFShadowMap:T.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate=false;
@@ -618,7 +626,7 @@ export class Coast3dView {
           this.scene.fog=null;island.showChunks(0,0,true,true);
           const point=focus??[121,4,95];
           sun.target.position.set(...point);
-          sun.position.copy(sun.target.position).add(focus?new T.Vector3(-28,63,38.5):new T.Vector3(-77,172,105));
+          sun.position.copy(sun.target.position).add(focus?new T.Vector3(-49,57,23):new T.Vector3(-77,172,105));
           if(!focus){Object.assign(shadow,{left:-141,right:141,top:109,bottom:-109,far:420});shadow.updateProjectionMatrix();}
           sun.target.updateMatrixWorld();renderer.shadowMap.needsUpdate=true;
           island.sky.mesh.position.set(camera.position.x,0,camera.position.z);
@@ -802,7 +810,14 @@ export class Coast3dView {
         const guide=this.root.querySelector<HTMLElement>('.coast3d-guide')!;
         guide.textContent=this.t('同行嚮導・金毛幼犬','Trail guide · Golden Pup');guide.hidden=false;
       }
-      this.resize=new ResizeObserver(()=>this.fit());
+      this.resize=new ResizeObserver(()=>{
+        this.fit();
+        // Resizing clears the WebGL drawing buffer. Redraw before the browser
+        // presents the new layout, including during a touch menu transition.
+        if(this.root.dataset.ready&&!this.failed&&this.renderer){
+          this.renderer.render(this.scene,this.overview?this.mapCamera:this.camera.camera);
+        }
+      });
       this.resize.observe(this.root);this.fit();
       const [sx,sz]=SPAWN, sy=ground(sx,sz);
       walker.value.pivot.position.set(sx,sy+.006,sz);
@@ -1037,7 +1052,7 @@ export class Coast3dView {
     const realm=this.realm;
     this.root.querySelector('.coast3d-destinations')!.innerHTML=(realm?.places??DISTRICTS).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}${d.id==='observatory'?' 🎈':''}</button>`).join('')
       +(realm?`<button type="button" class="coast3d-trip" data-coast-home>🏝️ ${this.t('回海岸小鎮','Back to town')}</button>`:'');
-    this.root.querySelector('[data-coast="map"]')!.textContent=realm?this.t('地圖','Map'):this.t('全島地圖','Island map');
+    this.root.querySelector('[data-coast="map"] span')!.textContent=realm?this.t('地圖','Map'):this.t('全島地圖','Island map');
   }
   // ---- sky, town and sea
   /**
@@ -1179,8 +1194,16 @@ export class Coast3dView {
   private compose(p:{x:number;y:number;z:number},camera:T.Camera,time:number,dt:number) {
     const eye=camera.position,sky=this.layers.sky?.realm,sea=this.layers.sea?.realm,overview=this.overview,here=this.realm?.id;
     const under=!overview&&!!sea&&eye.y<-.02;
-    this.waterline!.night=this.deeds?.town.night??0;
-    this.waterline!.set(under);
+    const night=this.lightMode==='night'?1:0;
+    if(this.deeds)this.deeds.town.ambientNight=night;
+    else SEA_VIEW.dark.value=night;
+    this.waterline!.night=this.deeds?.town.night??night;
+    const weight=this.prefersReduced?1:Math.min(1,dt*4);
+    const blend=(from:number,to:number)=>Math.abs(from-to)<.002?to:from+(to-from)*weight;
+    const day=1-this.waterline!.night;
+    SEA_VIEW.dusk.value=blend(SEA_VIEW.dusk.value,this.lightMode==='dusk'?day:0);
+    SEA_VIEW.rain.value=blend(SEA_VIEW.rain.value,this.lightMode==='rain'&&!here?day:0);
+    this.waterline!.set(under,SEA_VIEW.dusk.value,SEA_VIEW.rain.value);
     // Near enough to make out the carving, the city itself stands where its likeness did.
     const close=!!sky&&(overview?here==='sky':Math.max(eye.y,p.y)>(this.tier==='desktop'?22:30));
     if(sky){sky.group.visible=!under&&(overview?here==='sky':true);sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
@@ -1289,6 +1312,7 @@ export class Coast3dView {
         if(this.quests.isModalOpen())this.quests.closeModal();
         else if(this.dialogueNpc)this.closeDialogue();
         else if(this.overview)this.setMap(false);
+        else if(this.root.querySelector('[data-coast="menu"][aria-expanded="true"]'))this.root.querySelector('[data-coast="menu"]')!.setAttribute('aria-expanded','false');
         else this.options.close();
       } else if(this.quests.isModalOpen()) {
         return;
@@ -1300,7 +1324,7 @@ export class Coast3dView {
         if(!e.repeat)this.triggerInteract();
       } else if(!this.overview && !this.dialogueNpc && e.code==='Space') {
         const active=document.activeElement;
-        if(active instanceof HTMLElement && active.matches('input,textarea,select,[data-coast="home"],[data-coast="map"],[data-coast-place]'))return;
+        if(active instanceof HTMLElement && active.matches('input,textarea,select,[data-coast="home"],[data-coast="menu"],[data-sky],[data-coast="map"],[data-coast-place]'))return;
         e.preventDefault();
         this.spaceHeld=true;
         if(!e.repeat)this.triggerJump();
@@ -1356,6 +1380,20 @@ export class Coast3dView {
     this.root.addEventListener('click',e=>{
       if(this.locked)return;
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if(button?.dataset.sky){
+        this.lightMode=button.dataset.sky;
+        for(const item of this.root.querySelectorAll<HTMLElement>('[data-sky]'))
+          item.setAttribute('aria-pressed',String(item===button));
+        this.root.querySelector('[data-coast="menu"]')!.setAttribute('aria-expanded','false');
+        this.mapNeedsRender=true;
+        return;
+      }
+      if(button?.dataset.coast==='menu'){
+        if(this.overview)this.setMap(false);
+        button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
+        if(e.detail>0)button.blur();
+        return;
+      }
       if(button?.dataset.coast==='home'){this.options.close();return;}
       if(button?.dataset.coast==='retry'&&this.failed){(this.options.retry??this.options.close)();return;}
       if(!this.walk||this.failed)return;
@@ -1462,7 +1500,10 @@ export class Coast3dView {
     },{signal});
   }
   private setMap(active:boolean) {
-    if(active){this.closeDialogue();this.quests.closeModal();}
+    if(active){
+      this.root.querySelector('[data-coast="menu"]')!.setAttribute('aria-expanded','false');
+      this.closeDialogue();this.quests.closeModal();
+    }
     this.overview=active;this.mapNeedsRender=true;this.clearInput();
     this.root.dataset.overview=String(active);
     this.root.querySelector('[data-coast="map"]')!.setAttribute('aria-pressed',String(active));
@@ -1497,7 +1538,8 @@ export class Coast3dView {
       else continue;
       this.framing.project(this.mapCamera);
       let size=this.mapPinSizes.get(el);if(!size){size=[el.offsetWidth+6,el.offsetHeight+5];if(el.offsetWidth)this.mapPinSizes.set(el,size);}
-      set.push({el,x:(.5+this.framing.x*.5)*wide,y:(.5-this.framing.y*.5)*tall,w:size[0],h:size[1]});
+      const half=size[0]/2;
+      set.push({el,x:T.MathUtils.clamp((.5+this.framing.x*.5)*wide,half,wide-half),y:(.5-this.framing.y*.5)*tall,w:size[0],h:size[1]});
     }
     // Residents who live close together would cover each other's labels: a later one moves up above what it would cover.
     set.sort((a,b)=>b.y-a.y||a.x-b.x);
@@ -1546,6 +1588,7 @@ export class Coast3dView {
     const {clientWidth:w,clientHeight:h}=this.root;
     if(!w||!h)return;
     this.mapNeedsRender=true;
+    this.mapPinSizes.clear();
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5);
       const maxPixels=this.reducedGraphics
@@ -1613,7 +1656,7 @@ export class Coast3dView {
     const coarse=this.shadowLead<=14;
     const sun=this.sun!;
     sun.target.position.set(sx,sy,sz);
-    sun.position.set(sx-(coarse?24:28),sy+(coarse?54:63),sz+(coarse?33:38.5));
+    sun.position.set(sx-(coarse?38:49),sy+(coarse?44:57),sz+(coarse?18:23));
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     this.renderer!.shadowMap.needsUpdate=true;
@@ -1689,6 +1732,7 @@ export class Coast3dView {
       // Recentring while deliberately walking backwards or strafing would turn
       // the input back towards itself. Follow roads on forward input or routes.
       const followRoad=travel.motion().speed>.20 && (!manual || input[1]<-.15&&-input[1]>=Math.abs(input[0])*.85);
+      if(!realm&&!this.balloon)this.camera.frameTown(start.x,start.z,SPAWN);
       this.camera.turn(dt,followRoad?this.roadDirection(here,course):STILL,followRoad,this.prefersReduced);
       // A place chosen on the map can be two minutes' stroll away: run until it is close.
       const farToGo=!manual&&!!this.target&&this.queued.length>0&&dist(here,this.queued[this.queued.length-1])>14;
@@ -1818,6 +1862,7 @@ export class Coast3dView {
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
         this.island!.sky.mesh.visible=!this.overview&&!wet;
+        this.island!.frameScenery(activeCamera.position,this.overview,this.reducedGraphics,this.prefersReduced||!!realm);
         // Haze thinned to nothing, not taken away: without any, every shader would have to be built anew.
         if(this.overview)fog.density=0;
         else if(!wet){
@@ -1865,7 +1910,7 @@ export class Coast3dView {
     this.abort.abort();this.modelAbort.abort();this.residentAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
     for(const layer of Object.values(this.layers)){layer.walk.release();layer.realm.release();}
     this.realm=undefined;this.walk=this.townWalk;
-    this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=0;
+    this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=SEA_VIEW.dusk.value=SEA_VIEW.rain.value=SEA_VIEW.dark.value=0;
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();

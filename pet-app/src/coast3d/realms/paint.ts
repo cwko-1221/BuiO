@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { SEA_VIEW } from '../terrain';
 
 type Uniforms=Record<string,{value:unknown}>;
 /**
@@ -44,8 +45,19 @@ export function carryLamp(root:T.Object3D) {
       material.onBeforeCompile=(shader,renderer)=>{
         base.call(material,shader,renderer);
         shader.uniforms.diverLamp=DIVER_LAMP;
-        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float diverLamp;')
-          .replace('#include <opaque_fragment>','outgoingLight+=diffuseColor.rgb*vec3(1.,.89,.74)*diverLamp*(.35+.65*max(0.,dot(normalize(normal),normalize(vViewPosition))));\n#include <opaque_fragment>');
+        shader.uniforms.nightDepth=SEA_VIEW.dark;
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float diverLamp,nightDepth;')
+          .replace('#include <opaque_fragment>', `
+            vec3 skyNormal=inverseTransformDirection(normal,viewMatrix);
+            float facing=max(0.,dot(normal,normalize(vViewPosition)));
+            float lit=smoothstep(.02,.22,dot(skyNormal,vec3(-.63,.73,.295)));
+            vec3 ink=mix(vec3(.72,.87,1.08),vec3(1.09,1.04,.94),lit);
+            float rim=pow(1.-facing,3.)*smoothstep(-.38,.65,skyNormal.y-.48*skyNormal.x);
+            outgoingLight*=mix(vec3(1.),ink,.6);
+            outgoingLight+=diffuseColor.rgb*vec3(.25,.27,.35)*nightDepth;
+            outgoingLight+=vec3(1.,.81,.47)*rim*.33;
+            outgoingLight+=diffuseColor.rgb*vec3(1.,.89,.74)*diverLamp*(.35+.65*facing);
+            #include <opaque_fragment>`);
       };
       material.customProgramCacheKey=()=>key+'|diver';
     }

@@ -79,6 +79,8 @@ const MIDNIGHT=new T.Color(0x0a1430),MOONLIGHT=new T.Color(0x8fb2ff);
 export class Waterline {
   under=false;
   private shown=0;
+  private sunset=0;
+  private shower=0;
   private readonly air:{fog:T.FogExp2;colour:T.Color;density:number;hemi:T.HemisphereLight;sky:T.Color;ground:T.Color;strength:number;sunColour:T.Color;sunlight:number;background:T.Color};
   constructor(private readonly scene:T.Scene,private readonly sun:T.DirectionalLight) {
     const fog=scene.fog as T.FogExp2, hemi=scene.children.find(node=>node instanceof T.HemisphereLight) as T.HemisphereLight;
@@ -86,9 +88,10 @@ export class Waterline {
   }
   /** 0 by day, 1 when the stars are out. */
   night=0;
-  set(under:boolean) {
+  set(under:boolean,dusk=0,rain=0) {
     const night=under?0:this.night;
-    if(under===this.under&&night===this.shown)return;
+    if(under===this.under&&night===this.shown&&dusk===this.sunset&&rain===this.shower)return;
+    this.sunset=dusk;this.shower=rain;
     this.under=under;this.shown=night;
     const {air,sun}=this;
     DIVER_LAMP.value=under?.62:0;
@@ -96,6 +99,15 @@ export class Waterline {
     air.hemi.color.set(under?UNDER.sky:air.sky);air.hemi.groundColor.set(under?UNDER.ground:air.ground);air.hemi.intensity=under?UNDER.hemi:air.strength;
     sun.color.set(under?UNDER.sun:air.sunColour);sun.intensity=under?UNDER.sunlight:air.sunlight;
     (this.scene.background as T.Color).set(under?UNDER.fog:air.background);
+    if(!under&&(dusk||rain)){
+      const tint=new T.Color();
+      air.fog.color.lerp(tint.set(0xffb694),dusk).lerp(tint.set(0x90aebf),rain);
+      air.fog.density+=.004*rain;
+      air.hemi.color.lerp(tint.set(0xa8adfc),dusk).lerp(tint.set(0xbad0df),rain);
+      air.hemi.groundColor.lerp(tint.set(0xf9a08d),dusk);
+      sun.color.lerp(tint.set(0xffad63),dusk).lerp(tint.set(0xcadeff),rain);
+      sun.intensity*=1-.15*dusk-.71*rain;
+    }
     if(night){
       // Fewer, bluer light; the number of lamps never changes, so nothing has to be built anew.
       air.fog.color.lerp(MIDNIGHT,night);(this.scene.background as T.Color).lerp(MIDNIGHT,night);

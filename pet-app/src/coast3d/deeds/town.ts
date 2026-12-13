@@ -40,6 +40,7 @@ const line=(a:T.Vector3,b:T.Vector3,sag:number)=>new T.QuadraticBezierCurve3(a,a
 export class DeedTown {
   /** 0 by day, 1 when the stars are out. */
   night=0;
+  ambientNight=0;
   readonly done=new Set<DeedId>();
   readonly parts:Record<'town'|'sky'|'sea'|'always',T.Group>={town:new T.Group(),sky:new T.Group(),sea:new T.Group(),always:new T.Group()};
   readonly bulb={lit:0};
@@ -201,8 +202,11 @@ export class DeedTown {
   private buildCircuit(put:(part:T.Group,object:T.Object3D,x:number,y:number,z:number,yaw?:number)=>T.Object3D) {
     const {x,z}=SITES.circuit,y=this.town(x,z);
     put(this.parts.town,this.stage.model('battery'),x-4.6,y,z);put(this.parts.town,this.stage.model('bulb',1.25),x+4.6,y,z);
-    this.glass=this.own(new T.MeshStandardMaterial({color:0xfff6dd,transparent:true,opacity:.42,roughness:.08,emissive:0xffc24a,emissiveIntensity:0,depthWrite:false}));
-    const glass=this.stage.model('bulb-glass',1.25);glass.traverse(n=>{if(n instanceof T.Mesh){n.material=this.glass!;n.castShadow=false;n.renderOrder=3;}});put(this.parts.town,glass,x+4.6,y,z);
+    this.glass=this.own(new T.MeshStandardMaterial({color:0xfff6dd,transparent:true,opacity:.60,roughness:.19,side:T.DoubleSide,emissive:0xffc24a,emissiveIntensity:0,depthWrite:false}));
+    // The transparent shell can be stripped by GLB optimisation. Match the cap profile.
+    const profile=[[.12,.53],[.14,.60],[.24,.78],[.265,.92],[.24,1.06],[.15,1.16],[0,1.19]];
+    const glass=new T.Mesh(this.own(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),28)),this.glass);
+    glass.scale.setScalar(1.25);glass.renderOrder=3;put(this.parts.town,glass,x+4.6,y,z);
     this.parts.town.add(this.bench);
     this.current=new T.InstancedMesh(this.own(new T.SphereGeometry(.075,10,8)),this.own(new T.MeshBasicMaterial({color:0xfff2a0,toneMapped:false})),34);
     this.owned.push(this.current);this.current.frustumCulled=false;this.current.visible=false;this.parts.town.add(this.current);
@@ -214,16 +218,16 @@ export class DeedTown {
     this.wiring.length=0;this.bench.clear();this.nodes.length=0;
     const {x,z}=SITES.circuit,y=this.town(x,z)+.06,at=(dx:number,dy=0,dz=0)=>new T.Vector3(x+dx,y+dy,z+dz);
     this.loop=[];
-    const wire=(points:T.Vector3[])=>{const curve=new T.CatmullRomCurve3(points,false,'centripetal');this.loop.push(...curve.getSpacedPoints(Math.max(4,Math.round(curve.getLength()/.22))));const m=new T.Mesh(new T.TubeGeometry(curve,30,.030,8),new T.MeshStandardMaterial({color:0xb8452f,roughness:.45,emissive:0xffc040,emissiveIntensity:0}));m.castShadow=true;this.bench.add(m);this.wiring.push(m);};
-    let from=-4.05;
+    const wire=(points:T.Vector3[])=>{const curve=new T.CatmullRomCurve3(points,false,'centripetal');this.loop.push(...curve.getSpacedPoints(Math.max(4,Math.round(curve.getLength()/.22))));const m=new T.Mesh(new T.TubeGeometry(curve,Math.max(30,Math.ceil(curve.getLength()*12)),.030,8),new T.MeshStandardMaterial({color:0xb8452f,roughness:.45,emissive:0xffc040,emissiveIntensity:0}));m.castShadow=true;this.bench.add(m);this.wiring.push(m);};
+    let from=-4.35;
     for(let i=0;i<gaps;i++){
       const mid=-3.6+7.2*(i+1)/(gaps+1),half=.34;
       for(const s of [-1,1]){const clip=this.stage.model('clip');clip.position.copy(at(mid+s*half,-.06));clip.rotation.y=Math.PI/2;this.bench.add(clip);}
       wire([at(from,i?.82:.5),at(from+.35,.1),at(mid-half-.3,.05),at(mid-half,.80)]);
       this.nodes.push(at(mid,.72));from=mid+half;
     }
-    wire([at(from,.82),at(from+.3,.06),at(3.7,.05),at(4.2,.22)]);
-    wire([at(5,.2),at(5.3,.05,.6),at(4.4,.04,1.5),at(0,.04,1.75),at(-4.4,.04,1.5),at(-5.4,.05,.6),at(-5.1,.4)]);
+    wire([at(from,.82),at(from+.3,.06),at(3.7,.05),at(4.5,.20)]);
+    wire([at(4.7,.2),at(5.14,.09,.24),at(5.28,.05,.65),at(4.4,.04,1.5),at(0,.04,1.75),at(-4.4,.04,1.5),at(-5.4,.05,.6),at(-4.85,.4)]);
     return this.nodes;
   }
   private readonly bridges=new T.Group();
@@ -464,7 +468,7 @@ export class DeedTown {
       for(let i=0;i<34;i++){const at=((i/34+(still?0:s*.045))%1)*(n-1),k=Math.floor(at),p=this.loop[k].clone().lerp(this.loop[Math.min(n-1,k+1)],at-k);m.makeTranslation(p.x,p.y,p.z);current.setMatrixAt(i,m);}
       current.instanceMatrix.needsUpdate=true;
     }
-    if(this.glass){this.glass.emissiveIntensity=toward(this.glass.emissiveIntensity,this.bulb.lit*2.4,5);this.glass.opacity=.42+.4*this.glass.emissiveIntensity/2.4;}
+    if(this.glass){this.glass.emissiveIntensity=toward(this.glass.emissiveIntensity,this.bulb.lit*2.4,5);this.glass.opacity=.60+.24*this.glass.emissiveIntensity/2.4;}
     // boat
     const b=this.sail,[bx,bz]=SITES.quay.boat;
     if(b.going){b.t=Math.min(1,b.t+dt/14);if(b.t>=1){b.going=false;b.away=true;}}
@@ -512,7 +516,7 @@ export class DeedTown {
     });
     this.rounds.visible=this.aloft>.3;(this.rounds.userData.line as T.MeshBasicMaterial|undefined)?.setValues({opacity:Math.max(0,this.aloft-.3)*(.16+.5*this.night)});
     if(this.nightUntil>0){this.nightUntil-=dt;if(this.nightUntil<=0)this.nightGoal=0;}
-    this.night=toward(this.night,this.nightGoal,.6);SEA_VIEW.dark.value=this.night;
+    this.night=toward(this.night,Math.max(this.ambientNight,this.nightGoal),.6);SEA_VIEW.dark.value=this.night;
     this.stars.visible=this.night>.02;
     if(this.stars.visible){this.stars.position.copy(eye);const {lit,points,net}=this.stars.userData;lit.value=this.night;points.material.uniforms.ratio.value=view.ratio;net.material.opacity=.5*this.night;}
     // the temple's beam

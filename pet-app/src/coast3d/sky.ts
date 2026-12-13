@@ -107,7 +107,7 @@ export function createSkyDome() {
     uniforms: {
       clock,
       uReflect,
-      dark: SEA_VIEW.dark,
+      dusk: SEA_VIEW.dusk, rain: SEA_VIEW.rain, dark: SEA_VIEW.dark,
       tNoise: { value: noiseTex },
     },
     side: T.BackSide,
@@ -122,7 +122,7 @@ export function createSkyDome() {
     fragmentShader: `
       uniform float clock;
       uniform float uReflect;
-      uniform float dark;
+      uniform float dark,dusk,rain;
       uniform sampler2D tNoise;
       varying vec3 vDir;
 
@@ -137,7 +137,7 @@ export function createSkyDome() {
       float sampleCumulus(vec2 uv, float h, float t) {
         vec2 wind = vec2(t * 0.0038, -t * 0.0015);
         float heightProfile = smoothstep(0.0, 0.16, h) * (1.0 - smoothstep(0.52, 1.0, h) * 0.68);
-        float threshold = 0.445 + h * 0.105;
+        float threshold = 0.423 + h * 0.094 - rain*.092;
         vec4 sBase = texture2D(tNoise, uv * 0.28 + wind);
         float macroCoverage = (sBase.r * 0.66 + sBase.g * 0.34) * heightProfile;
         if (macroCoverage <= threshold) return 0.0;
@@ -147,7 +147,7 @@ export function createSkyDome() {
           : `vec4 sFine = texture2D(tNoise, uv * 1.45 + wind * 1.65 + vec2(0.67, 0.43));
         float billowErosion = (1.0 - (sBill.g * 0.65 + sFine.b * 0.35)) * (0.15 + 0.13 * h);`}
         float shape = macroCoverage - billowErosion;
-        return smoothstep(threshold, threshold + 0.075, shape);
+        return smoothstep(threshold, threshold + 0.047, shape);
       }
 
       // Fast 1-tap macro density for soft directional sun self-shadowing
@@ -156,7 +156,7 @@ export function createSkyDome() {
         float heightProfile = smoothstep(0.0, 0.16, h) * (1.0 - smoothstep(0.52, 1.0, h) * 0.68);
         vec4 sBase = texture2D(tNoise, uv * 0.28 + wind);
         float macroCoverage = (sBase.r * 0.66 + sBase.g * 0.34) * heightProfile;
-        float threshold = 0.495 + h * 0.115;
+        float threshold = 0.447 + h * 0.098 - rain*.092;
         return smoothstep(threshold, threshold + 0.12, macroCoverage);
       }
 
@@ -164,16 +164,16 @@ export function createSkyDome() {
         vec3 dir = normalize(vDir);
         float y = max(dir.y, 0.0);
         // Align sun with scene DirectionalLight (-0.45, 0.78, 0.43)
-        vec3 sunDir = normalize(vec3(-0.45, 0.78, 0.43));
+        vec3 sunDir = normalize(vec3(-.63, .73, .295));
         float sunCos = max(dot(dir, sunDir), 0.0);
 
-        // 1. Crisp, luminous Mediterranean coastal sky dome (true linear RGB, seamless into horizon fog #a4cfce)
-        vec3 horizonLin = vec3(0.372, 0.628, 0.622);
-        vec3 midSkyLin  = vec3(0.085, 0.410, 0.780);
-        vec3 zenithLin  = vec3(0.026, 0.205, 0.595);
+        // Bright horizon fading to a cobalt zenith.
+        vec3 horizonLin = vec3(.74, 1.06, 1.48);
+        vec3 midSkyLin  = vec3(.044, .37, 1.19);
+        vec3 zenithLin  = vec3(.025, .105, .56);
 
-        vec3 sky = mix(horizonLin, midSkyLin, smoothstep(0.0, 0.22, y));
-        sky = mix(sky, zenithLin, smoothstep(0.15, 0.72, y));
+        vec3 sky = mix(horizonLin, midSkyLin, smoothstep(-.045, .19, y));
+        sky = mix(sky, zenithLin, smoothstep(.13, .64, y));
 
         // Warm golden Mie solar scatter + crisp sunlit halo
         float horizonGlow = pow(sunCos, 2.8) * (1.0 - smoothstep(0.0, 0.40, y));
@@ -213,8 +213,11 @@ export function createSkyDome() {
               float lit = clamp(sunTrans * (0.44 + 0.56 * heightLit) + heightLit * 0.22, 0.0, 1.0);
 
               vec3 bellyCol = mix(vec3(0.21, 0.39, 0.61), vec3(0.35, 0.54, 0.74), smoothstep(0.0, 0.36, y));
-              vec3 crownCol = vec3(1.12, 1.07, 0.99);
-              vec3 sampleCol = mix(bellyCol, crownCol, smoothstep(0.14, 0.80, lit));
+              vec3 crownCol = vec3(2.1, 2.04, 1.93);
+              float crest=texture2D(tNoise,uv*.71+vec2(.12,-.28)+clock*.0009).g;
+              float facets=lit+.25*(crest-.46)+.085*(1.-d);
+              vec3 sampleCol=mix(bellyCol*.83,vec3(.83,1.07,1.51),smoothstep(.29,.54,facets));
+              sampleCol=mix(sampleCol,crownCol,smoothstep(.53,.74,facets));
               sampleCol += vec3(1.0, 0.94, 0.80) * hg * sunTrans * (1.0 - d * 0.42);
 
               float stepAlpha = clamp(d * alphaGain, 0.0, 0.95);
@@ -229,12 +232,22 @@ export function createSkyDome() {
             vec3 cloudRgb = accumLight / max(cloudAlpha, 0.001);
             float horizonFade = smoothstep(0.015, 0.14, y);
             cloudRgb = mix(horizonLin * 1.04, cloudRgb, 0.42 + 0.58 * horizonFade);
-            sky = mix(sky, cloudRgb, cloudAlpha * horizonFade);
+            sky = mix(sky, cloudRgb, smoothstep(.03,.91,cloudAlpha) * horizonFade);
           }
         } else {
-          sky = mix(horizonLin, vec3(0.32, 0.56, 0.58), smoothstep(0.0, -0.25, dir.y));
+          sky = mix(horizonLin, vec3(0.32, 0.56, 0.58), (1.-smoothstep(-.25,0.,dir.y)));
         }
 
+        if(dusk>.001){
+          float cloud=smoothstep(.55,1.44,sky.r);
+          vec3 sunset=mix(vec3(2.1,.609,.23),vec3(.20,.13,.45),smoothstep(-.05,.39,y));
+          sunset+=vec3(1.1,.45,.12)*pow(sunCos,4.)+vec3(1.2,.52,.33)*cloud;
+          sky=mix(sky,sunset,dusk);
+        }
+        if(rain>.001){
+          float overcast=dot(sky,vec3(.27,.51,.22));
+          sky=mix(sky,vec3(.24,.34,.52)*(.42+.72*overcast),rain);
+        }
         if (dark > 0.002) {
           // Night: the same clouds, dim and blue, over a sky that the stars can show in.
           float glow = dot(sky, vec3(0.3, 0.5, 0.2));

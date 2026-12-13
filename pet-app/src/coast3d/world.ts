@@ -8,12 +8,14 @@ import type { ModelFetch } from './model-fetch';
 import { createFountainWater } from './fountain-water';
 import { createNpcWanderSystem } from './npc-wander';
 import { createSkyDome } from './sky';
+import { distantIsles, moonLight, wildflowers, drizzle, streetDetails } from './coastal-air';
 import { createWaterfallWater } from './waterfall-water';
 import { dressHarbourModel } from './harbour-material';
 import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
 import { makeModel } from './models';
-import { createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
+import { SEA_VIEW, createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
 import { weather } from './ground';
+import { dressArchitecture, lampHaze } from './town-light';
 import type { TrialModel } from './trial-models';
 
 export type IslandCollider = { x:number; y:number; z:number; w:number; h:number; d:number; yaw:number; shape?:'round'; walkable?:boolean; noCamera?:boolean; dynamic?:string };
@@ -396,16 +398,16 @@ function cottageWalkways() {
 }
 
 export function lighting(scene:T.Scene) {
-  scene.background=new T.Color(0x9ecfd1);
-  scene.fog=new T.FogExp2(0xa4cfce,.0054);
-  const hemi=new T.HemisphereLight(0xfff0df,0x9eb9b1,1.56);
+  scene.background=new T.Color(0xc2e7ff);
+  scene.fog=new T.FogExp2(0xa2d4fd,.0077);
+  const hemi=new T.HemisphereLight(0xb5d9ff,0xf7d9cc,1.74);
   hemi.layers.enable(REFLECT_LAYER);
   scene.add(hemi);
-  const sun=new T.DirectionalLight(0xffe3be,2.23);
+  const sun=new T.DirectionalLight(0xffebc9,2.75);
   sun.layers.enable(REFLECT_LAYER);
   sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:1,far:152});
-  sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00035;sun.shadow.normalBias=.065;
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.04;
   scene.add(sun,sun.target);
   return sun;
 }
@@ -414,7 +416,30 @@ export function lighting(scene:T.Scene) {
  * each silhouette per visibility tile without dropping the baked textures.
  */
 const treeFoliageAssets = new Set<AssetId>(['pink-tree','green-tree','gold-tree','pine','palm']);
-function enhanceFoliageMaterial(material:T.Material) {
+function lightWindows(model:T.Object3D){
+  model.traverse(node=>{
+    if(!(node instanceof T.Mesh))return;
+    for(const mat of Array.isArray(node.material)?node.material:[node.material]){
+      if(!(mat instanceof T.MeshStandardMaterial)||mat.userData.windowLight)continue;
+      const lamp=/opal globe|lanternglow/i.test(mat.name);
+      const moon=/satin cast gold|polished gilded lip/i.test(mat.name);
+      if(!lamp&&!moon&&!/glass$/i.test(mat.name))continue;
+      mat.userData.windowLight=true;
+      const base=mat.onBeforeCompile, key=mat.customProgramCacheKey();
+      mat.onBeforeCompile=(shader,renderer)=>{
+        base.call(mat,shader,renderer);
+        shader.uniforms.evening=SEA_VIEW.dusk;
+        shader.uniforms.nightDepth=SEA_VIEW.dark;
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <common>','#include <common>\nuniform float evening,nightDepth;')
+          .replace('#include <opaque_fragment>',`outgoingLight+=vec3(1.,.51,.14)*(nightDepth+evening*.45)*${lamp?'2.1':moon?'.35':'.70'};
+            #include <opaque_fragment>`);
+      };
+      mat.customProgramCacheKey=()=>key+'|window-'+(lamp?'lamp':moon?'moon':'glass');
+    }
+  });
+}
+function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
   if(!(material instanceof T.MeshStandardMaterial) || material.userData.foliageEnhanced)return;
   material.userData.foliageEnhanced=true;
   material.side=T.DoubleSide;
@@ -427,9 +452,11 @@ function enhanceFoliageMaterial(material:T.Material) {
   }
   const prevCompile=material.onBeforeCompile;
   material.onBeforeCompile=(shader,renderer)=>{
-    prevCompile?.(shader,renderer);
+    prevCompile.call(material,shader,renderer);
+    shader.uniforms.treeWind=clock;
+    shader.uniforms.nightDepth=SEA_VIEW.dark;
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float treeWind;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec4 fwPos=modelMatrix*instanceMatrix*vec4(transformed,1.);
@@ -438,18 +465,28 @@ function enhanceFoliageMaterial(material:T.Material) {
           vec4 fwPos=modelMatrix*vec4(transformed,1.);
           vFoliageN=normalize(mat3(modelMatrix)*objectNormal);
         #endif
-        vFoliageWorld=fwPos.xyz;`);
+        vFoliageWorld=fwPos.xyz;
+        crownHeight=smoothstep(1.25,5.55,position.y);
+        float rustle=sin(fwPos.x*1.74+fwPos.z*1.25+treeWind*1.6);
+        transformed.x+=.034*rustle+.024*sin(treeWind*.92+fwPos.y);
+        transformed.y+=.018*rustle;`);
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float nightDepth;')
       .replace('#include <opaque_fragment>',`
-        vec3 sssSun=normalize(vec3(-.45,.78,.43));
+        vec3 sssSun=normalize(vec3(-.63,.73,.295));
         vec3 sssView=normalize(cameraPosition-vFoliageWorld);
         vec3 sssN=normalize(vFoliageN);
         float sssBack=pow(clamp(dot(-sssView,sssSun),0.,1.),2.6);
         float sssWrap=clamp(dot(sssN,sssSun)*.5+.5,0.,1.);
         float sssSky=clamp(sssN.y*.5+.5,0.,1.);
         vec3 sssCol=diffuseColor.rgb*vec3(1.10,1.04,.96);
-        outgoingLight+=sssCol*(.10+.15*sssWrap+.07*sssSky+.32*sssBack)*vec3(1.,.94,.84);
+        // Broad, cool shadow masses with warm sunlit edges.
+        float foliagePatch=sin(vFoliageWorld.x*2.6+vFoliageWorld.z)*sin(vFoliageWorld.y*3.7-vFoliageWorld.z*.65);
+        float bank=smoothstep(.36,.66,sssWrap*.28+sssSky*.21+.50*crownHeight+.108*foliagePatch);
+        vec3 pigment=mix(sssCol,vec3(.10,.27,.22),.13*(1.-bank))*mix(vec3(1.),vec3(.09,.16,.29),nightDepth);
+        outgoingLight=mix(outgoingLight,pigment*mix(vec3(.40,.60,.86),vec3(1.19,1.08,.83),bank),.47);
+        outgoingLight+=(1.-nightDepth*.95)*sssCol*(.10+.13*bank+.34*sssBack)*vec3(1.,.97,.74);
+        outgoingLight*=mix(vec3(.49,.66,.82),vec3(1.15,1.06,.91),bank*.55+crownHeight*.45);
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey=()=>'moonbay-foliage-sss-v1';
@@ -470,7 +507,7 @@ function seeThrough(material:T.Material, opacity:number) {
   thin.alphaTest=material.alphaTest*opacity;
   return thin;
 }
-function officialInstanceSources(model:T.Object3D, id?:AssetId): OfficialPart[] {
+function officialInstanceSources(model:T.Object3D, id:AssetId, clock:{value:number}): OfficialPart[] {
   const parts:OfficialPart[]=[];
   const fadeCache=new Map<T.Material,T.Material>();
   const isTree=id!==undefined && treeFoliageAssets.has(id);
@@ -487,9 +524,21 @@ function officialInstanceSources(model:T.Object3D, id?:AssetId): OfficialPart[] 
     let canopy=false;
     for(let cur:T.Object3D|null=node;cur&&cur!==model;cur=cur.parent)if(cur.name==='canopy'){canopy=true;break;}
     if(canopy && isTree){
-      for(const m of Array.isArray(node.material)?node.material:[node.material])enhanceFoliageMaterial(m);
+      for(const m of Array.isArray(node.material)?node.material:[node.material])enhanceFoliageMaterial(m,clock);
     }
     const geometry=node.geometry.clone().applyMatrix4(node.matrixWorld);
+    if(id==='gold-tree'||id==='pink-tree'||id==='green-tree'){
+      // Bend bark and crown together before instancing so branches stay attached.
+      const pos=geometry.getAttribute('position');
+      const lean=id==='pink-tree'?-.45:id==='green-tree'?.32:.64;
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        const b=T.MathUtils.smoothstep(y,1.,4.9);
+        const lobe=Math.sin(1.47*x+.47*z+lean)*Math.cos(z*1.55-lean);
+        pos.setXYZ(i,x+b*(lean+.11*lobe+.13*x),y+b*(.34*lobe+.216*x-.07*z),z+b*(.21*lobe+.04*z));
+      }
+      geometry.computeBoundingBox();geometry.computeBoundingSphere();
+    }
     if(Array.isArray(node.material)){
       geometry.computeBoundingBox();
       const box=geometry.boundingBox!;
@@ -1061,7 +1110,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const tier=detectDeviceTier();
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
-  const group=new T.Group(), {textures,terrainMaterial}=groundMaterials(art,ground);
+  const group=new T.Group(), litPlots=objects.map(p=>fitOfficialPlacements(p.id,[p])[0]);
+  const sky=createSkyDome();
+  const {textures,terrainMaterial}=groundMaterials(art,ground,litPlots,sky.clock);
   // Scenery never moves after it is placed. Composing ~1,200 static matrices every
   // frame was pure overhead, so they are baked once and skipped by the renderer.
   const dynamicRoots=new Set<T.Object3D>(), spinners:T.Object3D[]=[];
@@ -1079,8 +1130,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     .map(p=>[p.x,p.z,1.17*(p.scale??1)*(p.stretch?.[0]??1)] as const);
   const edges=new Float32Array((WIDTH+1)*(DEPTH+1));
   const pieces=createTerrain(terrainMaterial,edges), water=createWater(art.water,reefs,edges), scarps=createScarps(textures.rock);
-  const sky=createSkyDome();
   sky.mesh.layers.enable(REFLECT_LAYER);
+  const ridges=distantIsles();
+  ridges.layers.enable(REFLECT_LAYER);sky.mesh.add(ridges);
+  const meadow=wildflowers(pieces,sky.clock,coarseDevice), orrery=moonLight(sky.clock);
+  meadow.traverse(o=>o.layers.set(CLUTTER_LAYER));
+  orrery.traverse(o=>o.layers.enable(REFLECT_LAYER));
+  const rain=drizzle(sky.clock,coarseDevice), details=streetDetails();
+  details.layers.set(CLUTTER_LAYER);
+  const halos=lampHaze(SEA_VIEW,litPlots);
+  group.add(meadow,orrery,rain,details,halos);
   const pool=fountainPlacement, basinSize=ASSETS.fountain.size;
   const fountain=createFountainWater(pool.x,terrain(pool.x,pool.z).y,pool.z,basinSize[0]*pool.scale,basinSize[2]*pool.scale*pool.stretch[1],{
     reflectLayer:REFLECT_LAYER,
@@ -1221,6 +1280,27 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(index>=authoredObjectCount && trials.some(({placement,size})=>
       Math.hypot(p.x-placement.x,p.z-placement.z)<Math.max(size.x,size.z)*.5+ASSETS[p.id].size[0]*(p.scale??1)*.42))continue;
     add(p);
+  }
+  // Low flower banks at the ends of the plaza walk and under cottage fences.
+  for(const side of [-1,1]){
+    for(const [i,[dx,z,scale]] of [[3.46,117.7,1.28],[3.04,118.15,1.18],[2.65,118.63,.98],[3.9,117.39,1.46],[3.19,117.46,1.10],[4.24,116.98,1.16],[2.29,119.02,.86],[3.64,118.14,1.04],[4.5,117.25,.81],[4.17,117.54,.86],[3.11,118.49,.8],[2.41,118.33,.69],[2.58,119.03,.77],[3.7,117.23,.89]].entries()){
+      const id=(['hydrangea','lavender','daisy','shrub','daisy','lavender','daisy','hydrangea','daisy','hydrangea','shrub','daisy','hydrangea','shrub'] as const)[i];
+      add({id,x:121+dx*side,y:4.46-side*.061,z:z+side*.075,scale:scale*.91,yaw:i*2.4+side});
+    }
+    for(const plot of cottagePlots){
+      const depth=ASSETS[plot.id].size[1]*plot.scale*plot.stretch[2]*.5;
+      for(let i=0;i<10;i++){
+        const [x,z]=cottageLocation(plot,side*(2.95+i*.36),depth+1.05+Math.sin(i*2.4)*.36);
+        add({id:(['lavender','shrub','daisy','hydrangea'] as const)[i%4],x,z,scale:.87+.31*Math.cos(i*1.76),yaw:i*2.4});
+      }
+    }
+  }
+  for(const o of litPlots){
+    if(!['pine','pink-tree','green-tree','gold-tree'].includes(o.id)||o.z<110||o.z>170||o.x<100||o.x>186)continue;
+    for(let j=0;j<5;j++){
+      const angle=j*2.4+o.x,r=.79+.26*Math.sin(j);
+      add({id:j%2?'shrub':j===2?'hydrangea':'daisy',x:o.x+Math.cos(angle)*r,z:o.z+Math.sin(angle)*r,yaw:angle,scale:.83+.17*Math.cos(angle)});
+    }
   }
   planterPlants.forEach(add);
   function registerTrial({id:trialId,placement,object,size}:TrialModel){
@@ -1441,9 +1521,10 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const previewGazebo=id==='gazebo'&&replace?.preview;
     const placements=previewGazebo?fitted.map(p=>({...p,y:(p.y??terrain(p.x,p.z).y)-.34,yaw:p.yaw+.38})):fitted;
     const model=replace?.model ?? makeModel(id);
+    if(replace?.official){lightWindows(model);dressArchitecture(model,id,SEA_VIEW);}
     const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
-      ? officialInstanceSources(model,id) : undefined;
+      ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
     const direct=!stoneBatches&&!officialBatches&&replace&&(replace.official||replace.preview||['cottage','observatory','gazebo','moon','basin','boat','cascade','orrery','bridge'].includes(asset.shape));
     const transform=new T.Object3D();
@@ -1561,7 +1642,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         for(const [i,p] of local.entries()) {
           transform.position.set(p.x,p.y??terrain(p.x,p.z).y,p.z);
           transform.rotation.set(0,p.yaw,p.roll??0,'YXZ');
-          transform.scale.set(...p.stretch??[1,1,1]).multiplyScalar(p.scale??1);transform.updateMatrix();
+          transform.scale.set(...p.stretch??[1,1,1]).multiplyScalar(p.scale??1);
+          if(asset.shape==='leaf'){
+            transform.rotation.y+=Math.sin(p.x*17.+p.z*3.7)*1.21;
+            transform.scale.y*=1+.116*Math.sin(p.x*3.1+p.z*.78);
+          }
+          transform.updateMatrix();
           mesh.setMatrixAt(i,transform.matrix);
           if(part.canopy && part.fadeMaterial) {
             const near=part.localCenter.clone().applyMatrix4(transform.matrix);
@@ -1913,7 +1999,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       shown();
     });
   }
-  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
+  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,
+    frameScenery(eye:T.Vector3,overview:boolean,reduce:boolean,still:boolean){
+      halos.visible=!overview&&SEA_VIEW.dark.value+SEA_VIEW.rain.value+SEA_VIEW.dusk.value>.01;
+      rain.visible=!overview&&!still&&rain.material.uniforms.rain.value>.01;
+      meadow.visible=!overview&&eye.y<42;
+      if(meadow.visible)for(const patch of meadow.children){
+        patch.visible=(patch as T.Mesh).geometry.boundingBox!.distanceToPoint(eye)<(reduce?14:coarseDevice?27:40);
+      }
+      orrery.visible=!overview&&eye.distanceTo(orrery.position)<85;
+    },gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
       for(const model of models) {
         const box=registerTrial(model);
