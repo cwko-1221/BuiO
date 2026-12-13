@@ -166,6 +166,7 @@ const AMBIENT_STRENGTH = 0.12;
 export class BedroomScene extends Phaser.Scene {
   model!: BedroomData;
   avatar?: PetAvatar;
+  private outfit: string[] = [];
   private roomPet?: RoomPet3d;
   placements: RoomPlacement[] = [];
   furniture = new Map<string, Phaser.GameObjects.Container>();
@@ -193,9 +194,9 @@ export class BedroomScene extends Phaser.Scene {
 
   constructor() { super('Bedroom'); }
   init(data: BedroomData) {
-    this.model = data.bootstrap.catalog.wearablesPaused
-      ? { ...data, activePet: { ...data.activePet, equippedWearables: [] } }
-      : data;
+    // The sprite fallback must never overlay 3D product thumbnails.
+    this.outfit = data.bootstrap.catalog.wearablesPaused ? [] : data.activePet.equippedWearables ?? [];
+    this.model = { ...data, activePet: { ...data.activePet, equippedWearables: [] } };
     this.placements = data.bootstrap.room.placements.map((item) => ({ ...item }));
     this.editing = !!data.editing;
     // Phaser reuses the scene instance across stop/start, so these fields survive a restart.
@@ -437,8 +438,7 @@ export class BedroomScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.DESTROY, dispose);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, dispose);
-    // Fitted outfits are authored against the directional atlas.
-    if (this.model.activePet.equippedWearables?.length || !hasWalker(species) || !window.WebGL2RenderingContext) {
+    if (!hasWalker(species) || !window.WebGL2RenderingContext) {
       canvas.dataset.roomPetRenderer = 'sprite';
       return;
     }
@@ -457,7 +457,7 @@ export class BedroomScene extends Phaser.Scene {
 
     void import('./RoomPet3d').then(async ({ RoomPet3d }) => {
       if (lifecycle.signal.aborted) return;
-      const roomPet = await RoomPet3d.create(this, species, this.ambientLight(), lifecycle.signal, showSprite);
+      const roomPet = await RoomPet3d.create(this, species, this.ambientLight(), lifecycle.signal, showSprite, this.outfit);
       if (!roomPet) { showSprite(); return; }
       if (lifecycle.signal.aborted) {
         roomPet.destroy();

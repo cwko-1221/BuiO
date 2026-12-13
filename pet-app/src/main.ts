@@ -15,7 +15,6 @@ import { BedroomScene } from './game/BedroomScene';
 import type { CoinPusherScene } from './game/CoinPusherScene';
 import type { BrawlController } from './brawl/controller';
 import { PvPClient } from './brawl/pvp-client';
-import { PetAvatar } from './game/PetAvatar';
 import { DISPLAY_PET_STAGE, displayPetStage, petForDisplay } from './game/petDisplay';
 import { advanceCoinPusherCascade, advanceCoinPusherTimingStreak, coinPusherCalloutCenterX, coinPusherCabinetFinish, COIN_PUSHER_CABINET_FINISHES, coinPusherCascadeLabel, coinPusherDropTimingCueLabel, coinPusherImpactPan, coinPusherRewardFlightLabels, coinPusherStampProgress, coinPusherTimingGuidanceLabel, coinPusherTimingRecordLabel, coinPusherTimingStreakLabel, planCoinPusherRewardFlightDelays, COIN_PUSHER_STAMP_THRESHOLDS } from './game/CoinPusherFeedback';
 import type { CoinPusherTimingStreakState } from './game/CoinPusherFeedback';
@@ -29,7 +28,6 @@ import type {
   StoredCoinPusherDrop,
   StoredCoinPusherPayout,
 } from './game/CoinPusherSessionStore';
-import { placeWearable } from './game/wearableLayout';
 import type { Bootstrap, Identity, InventoryStack, Locale, PetDefinition, PetInstance, RoomPlacement, TeacherGrantNotification } from './types';
 import { idempotencyKey } from './types';
 import { readPreference, writePreference } from './preferences';
@@ -104,13 +102,13 @@ const WEARABLE_PET_IDS = ['starpatch-cat', 'cloud-ear-dog', 'pudding-pig', 'cres
 const OUTFIT_SLOTS: { key: string; zh: string; en: string; icon: string; side: 'left' | 'right' | 'foot' }[] = [
   { key:'head', zh:'頭飾', en:'Head',  icon:'👑', side:'left' },
   { key:'face', zh:'面飾', en:'Face',  icon:'👓', side:'left' },
-  { key:'neck', zh:'頸部', en:'Neck',  icon:'🧣', side:'left' },
+  { key:'neck', zh:'頸胸飾', en:'Neck / chest',  icon:'🧣', side:'left' },
   { key:'body', zh:'衣服', en:'Body',  icon:'👕', side:'left' },
   { key:'back', zh:'背部', en:'Back',  icon:'🎒', side:'right' },
   { key:'hand', zh:'手飾', en:'Hands', icon:'🧤', side:'right' },
   { key:'legs', zh:'下身', en:'Legs',  icon:'👖', side:'right' },
   { key:'feet', zh:'鞋子', en:'Shoes', icon:'👟', side:'right' },
-  { key:'aura', zh:'光環', en:'Aura',  icon:'✨', side:'foot' },
+  { key:'aura', zh:'環繞飾', en:'Orbit',  icon:'✨', side:'foot' },
 ];
 
 /** Server refusals a student can hit, in the language they read. */
@@ -598,6 +596,7 @@ export class StudentApp {
         locale: this.locale,
         className: this.identity.className,
         petId: pet?.id,
+        outfit: pet?.equippedWearables,
         onQuestReward: () => { void this.reload().then(() => this.updatePetStatusBar()).catch(() => {}); },
         close: () => this.openTab('home'),
         retry: () => this.openTab('park', true),
@@ -857,89 +856,6 @@ export class StudentApp {
   }
 
   /**
-   * The creature wearing what is in the slots.
-   *
-   * The landmarks are measured against the atlas cell, not the standalone portrait, so the
-   * preview shows the atlas's resting frame — cropped out with a background offset — and lays
-   * the pieces over it with the placement the room uses. Falling back to the portrait when a
-   * pet has no atlas costs the overlays, which is the right trade: a creature with no clothes is
-   * better than a creature wearing them in the wrong places.
-   */
-  private previewFigure(definition:PetDefinition,pet:PetInstance) {
-    const stage=displayPetStage(pet.stage);
-    const layout=this.state.catalog.animationByPet?.[definition.id] ?? this.state.catalog.animation;
-    const fullOutfit=PetAvatar.fullOutfitUrl(definition,stage,pet.equippedWearables,this.state.catalog.outfitAtlases);
-    const atlas=fullOutfit||definition.atlas?.[stage-1];
-    const anchors=definition.anchors?.[stage-1];
-    if(!layout||!atlas||!anchors) {
-      return `<img src="${definition.art[stage-1]}" alt="" draggable="false">`;
-    }
-    const registered=pet.equippedWearables.flatMap((id)=>{
-      const entry=this.state.catalog.redrawnWearables[`${definition.id}:${stage}:${id}`];
-      return entry?[{id,entry}]:[];
-    });
-    const hiddenSlots=new Set(registered.flatMap(({entry})=>entry.occludes||[]));
-    // The equipped array is an API payload, not a layer order. Match the Phaser compositor's
-    // canonical rear -> body -> patch -> front ordering so the preview cannot disagree with the
-    // room when a child equips the same pieces in a different sequence.
-    const redraws=registered
-      .filter(({entry})=>!hiddenSlots.has(entry.slot))
-      .sort((a,b)=>PetAvatar.redrawnSlotOrder(a.entry.slot)-PetAvatar.redrawnSlotOrder(b.entry.slot)||a.id.localeCompare(b.id));
-    // A complete outfit already contains every physical item. A modular redraw replaces only its
-    // registered piece; unfinished slots and auras continue through the established placement.
-    const legacyIds=fullOutfit
-      ? PetAvatar.legacyWearableIds(
-        definition,stage,pet.equippedWearables.filter((id)=>id.startsWith('aura-')),
-        this.state.catalog.wearables,this.state.catalog.redrawnWearables,
-      )
-      : PetAvatar.legacyWearableIds(
-        definition,stage,pet.equippedWearables,this.state.catalog.wearables,
-        this.state.catalog.redrawnWearables,
-      );
-    const pieces=legacyIds.map((id)=>{
-      const item=this.state.catalog.wearables.find((entry)=>entry.id===id);
-      if(!item?.art) return null;
-      const place=placeWearable(anchors,item.slot,item.content||{x:0,y:0,width:1,height:1},1,'front',item.fit);
-      if(!place) return null;
-      const left=(place.x-place.size*place.originX)*100;
-      const top=(place.y-place.size*place.originY)*100;
-      return {place,html:`<img class="figure-piece" src="${item.art}" alt="" draggable="false"
-        style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;width:${(place.size*100).toFixed(2)}%">`};
-    }).filter(Boolean) as {place:{behind:boolean};html:string}[];
-    const behind=pieces.filter((piece)=>piece.place.behind).map((piece)=>piece.html).join('');
-    const front=pieces.filter((piece)=>!piece.place.behind).map((piece)=>piece.html).join('');
-    // The room uses canvas destination-out for erase/frontErase. Reusing that operation here is
-    // important: CSS layers can show a hat correctly in isolation but cannot remove the base ear
-    // or face pixels that the complete redraw intentionally replaces.
-    const modularRedraws=fullOutfit
-      ? redraws.filter(({id})=>id.startsWith('aura-'))
-      : redraws;
-    const layerData=modularRedraws.map(({entry}) => ({
-      // Keep the slot in the diagnostic payload as well as the URLs. It makes a preview's layer
-      // order inspectable in browser QA without changing the compositor's pixel inputs.
-      slot: entry.slot,
-      rear: entry.rear || '', erase: entry.erase || '', patch: entry.patch || '',
-      frontErase: entry.frontErase || '', front: entry.front || '',
-    }));
-    const encodedBase=escapeHtml(encodeURIComponent(atlas));
-    const encodedLayers=escapeHtml(encodeURIComponent(JSON.stringify(layerData)));
-    const canvas=`<canvas class="figure-preview-canvas" width="${layout.frameWidth}" height="${layout.frameHeight}"
-      data-base="${encodedBase}" data-layers="${encodedLayers}" aria-label=""></canvas>`;
-    return `<div class="figure-stack">${behind}${canvas}${front}</div>`;
-  }
-  /** Columns and rows of the atlas grid, so one cell can be cropped out with a background size. */
-  private atlasGrid(layout:{framesPerDirection:number;columns?:number;rows?:number;actions:{start:number;length:number}[]}) {
-    // Take the grid the sheet publishes. Inferring it from the longest action only held while
-    // one action filled a row; on the pose sheet the longest is a four-frame walk on a sheet
-    // five across, which cropped a four by one grid and showed the creature in strips.
-    if(layout.columns&&layout.rows) return {x:layout.columns,y:layout.rows};
-    const cells=layout.framesPerDirection;
-    const columns=Math.max(...layout.actions.map((action)=>action.length));
-    const rows=Math.max(1,Math.round(cells/Math.max(1,columns)));
-    return {x:columns,y:rows};
-  }
-
-  /**
    * Frame a piece's thumbnail on the piece itself.
    *
    * Every item is drawn on the same 640px canvas and none of them fills it — a bell occupies a
@@ -967,18 +883,11 @@ export class StudentApp {
     const zh=this.locale==='zh-HK';
     if (this.state.catalog.wearablesPaused) return;
     if(!this.canDress(pet)) return this.picker(zh?'裝備':'Equipment',
-      `<div class="empty-state">${zh?'呢隻寵物嘅飾物系統暫未開放。<br>暫時只有星斑幼貓、雲耳幼犬同布丁小豬可以換裝。':'The outfit system is not open for this pet yet.<br>Only the Starpatch Kitten, the Cloud-ear Puppy and the Pudding Piglet can dress up for now.'}</div>`);
+      `<div class="empty-state">${zh?'呢隻寵物嘅飾物系統暫未開放。':'The outfit system is not open for this pet yet.'}</div>`);
     const definition=this.state.catalog.pets.find((item)=>item.id===pet.speciesId)!;
     const byId=(id:string)=>this.state.catalog.wearables.find((item)=>item.id===id);
     const equipped=new Map(pet.equippedWearables.map((id)=>[byId(id)?.slot||'',id]));
-    // A species is dressed in redraws of itself, and not every item has been redrawn for every
-    // one of them — three of the dog's neck pieces are white on its white chest and could not be
-    // lifted off it. Offering those would let a child put on something that then does not appear.
-    // Auras are not redraws at all, so they are always on offer.
-    const drawnForThisPet=new Set(Object.keys(this.state.catalog.redrawnWearables)
-      .filter((key)=>key.startsWith(`${pet.speciesId}:`)).map((key)=>key.split(':')[2]));
-    const owned=this.state.catalog.wearables.filter((item)=>this.inventory(item.id)>0
-      && (item.slot==='aura' || drawnForThisPet.has(item.id)));
+    const owned=this.state.catalog.wearables.filter((item)=>this.inventory(item.id)>0);
     const stocked=new Set(this.state.catalog.wearables.map((item)=>item.slot));
 
     const cell=(slot:typeof OUTFIT_SLOTS[number])=>{
@@ -1007,7 +916,7 @@ export class StudentApp {
       `<div class="gear-board">
         <section class="gear-doll">
           <div class="gear-column">${column('left')}</div>
-          <div class="gear-figure">${this.previewFigure(definition,pet)}</div>
+          <div class="gear-figure"><img src="${definition.art[0]}" alt="" draggable="false"></div>
           <div class="gear-column">${column('right')}</div>
           <div class="gear-foot">${column('foot')}</div>
         </section>
@@ -1017,6 +926,11 @@ export class StudentApp {
           ${sealed?`<p class="gear-note">🔒 ${sealed} ${zh?'尚未開放。':'not available yet.'}</p>`:''}
         </section>
       </div>`,'wide');
+    const portrait=document.querySelector<HTMLImageElement>('#modalRoot .gear-figure img');
+    if(portrait && window.WebGL2RenderingContext) {
+      void import('./coast/outfit-portrait').then(m=>m.drawOutfit(portrait,pet.speciesId,pet.equippedWearables))
+        .catch(error=>console.warn('Outfit preview unavailable',error));
+    }
   }
 
   /**
@@ -1140,9 +1054,10 @@ export class StudentApp {
     let cards='';const pet=this.activePet();
     if(category==='eggs')cards=`<article class="shop-feature"><div class="shop-egg"></div><div><span class="rarity common">${this.t('probability')}</span><h3>${this.t('randomEgg')}</h3><p>${this.locale==='zh-HK'?'隨機獲得已開放寵物之一；未擁有品種優先。':'Receive one of the released pets; unseen species are favoured.'}</p><button class="primary" data-action="buy-random-egg">${this.t('buy')} · ${this.state.catalog.egg.randomPrice} ${this.t('coins')}</button></div></article><h2>${this.t('directPet')}</h2><div class="shop-grid">${this.state.catalog.pets.map((item)=>{const owned=this.state.pets.some((pet)=>pet.speciesId===item.id);const mystery=MYSTERY_PET_IDS.has(item.id);const flyBadge=!mystery&&canFlyPet(item.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="shop-card ${mystery?'mystery-pet':''}"><img src="${item.art[0]}" alt="" loading="lazy"><div class="pet-badges"><span class="rarity ${item.rarity}">${item.rarity}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(item,1))}</h3><button data-action="buy-direct-egg" data-id="${item.id}" ${owned?'disabled':''}>${owned?this.t('owned'):`${this.t('buy')} · ${item.directPrice ?? (item.rarity==='common'?1200:2200)}`}</button></article>`;}).join('')}</div>`;
     const list = category==='food'?this.state.catalog.foods:category==='wearables'?this.state.catalog.wearables:category==='rooms'?this.state.catalog.rooms.filter((room)=>!room.pending||this.inventory(`room:${room.id}`)>0).map((item)=>({...item,id:`room:${item.id}`,category:'room_theme'})):category==='furniture'?this.state.catalog.furniture:[];
-    if(category!=='eggs')cards=`<div class="shop-grid">${list.map((item:any)=>{const owned=this.inventory(item.id)>0;const art=item.art||'';return `<article class="shop-card ${owned?'owned':''}">${art?`<img src="${art}" alt="" loading="lazy">`:`<div class="item-glyph ${item.category}">${icon(item.category==='food'?'food':item.kind||'spark')}</div>`}<h3>${escapeHtml(this.name(item.name))}</h3><p>${item.xp?`+${item.xp} XP`:item.kind||item.category}</p><button data-action="buy-item" data-id="${item.id}" ${owned&&!['food','furniture'].includes(item.category)?'disabled':''}>${owned&&!['food','furniture'].includes(item.category)?this.t('owned'):`${this.t('buy')} · ${item.price} ${this.t('coins')}`}</button></article>`}).join('')}</div>`;
-    const wearablesNotice = category === 'wearables' && this.state.catalog.wearablesPaused
-      ? `<p class="muted">${this.locale==='zh-HK'?'服飾暫停穿戴。':'Equipping pet outfits is temporarily paused.'}</p>` : '';
+    if(category!=='eggs')cards=`<div class="shop-grid">${list.map((item:any)=>{const owned=this.inventory(item.id)>0;const art=item.art||'';return `<article class="shop-card ${owned?'owned':''}">${art?`<img src="${art}" alt="" loading="lazy">`:`<div class="item-glyph ${item.category}">${icon(item.category==='food'?'food':item.kind||'spark')}</div>`}<h3>${escapeHtml(this.name(item.name))}</h3><p>${item.xp?`+${item.xp} XP`:item.category==='wearable'?OUTFIT_SLOTS.find(slot=>slot.key===item.slot)?.[this.locale==='zh-HK'?'zh':'en']:item.kind||item.category}</p><button data-action="buy-item" data-id="${item.id}" ${owned&&!['food','furniture'].includes(item.category)?'disabled':''}>${owned&&!['food','furniture'].includes(item.category)?this.t('owned'):`${this.t('buy')} · ${item.price} ${this.t('coins')}`}</button></article>`}).join('')}</div>`;
+    const wearablesNotice = category === 'wearables'
+      ? '<p class="muted">'+(this.locale==='zh-HK'?'3D 飾物可在房間及海岸小鎮顯示。適用於':'3D outfits appear in your room and Moonbay Coast. Compatible pets: ')+
+        this.state.catalog.pets.filter(p=>this.state.catalog.wearablePetIds?.includes(p.id)).map(p=>escapeHtml(this.petName(p,1))).join('、')+'</p>' : '';
     document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><p class="eyebrow">MAGIC MARKET</p><h1>${this.t('shop')}</h1><div class="filter-row" role="tablist">${categories.map(([id,label])=>`<button data-action="shop-category" data-id="${id}" role="tab" aria-selected="${category===id}" class="${category===id?'active':''}">${label}</button>`).join('')}</div>${wearablesNotice}${cards}</div>`;
   }
   private renderCoinPusher() {

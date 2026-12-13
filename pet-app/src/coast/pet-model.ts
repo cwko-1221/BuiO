@@ -3,6 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId } from './pet-model-ids';
 import { disposeGroup } from './scenery';
+import { setupGear } from './gear';
 import type { ModelFetch } from '../coast3d/model-fetch';
 
 export { canFlyPet, coastWalkerHeight, hasWalker, walkerModelId };
@@ -148,7 +149,7 @@ export function fitWalkerModel(scene: T.Group, height: number) {
 
 export async function loadWalker(
   petId: string, height = 5.0, load: ModelFetch = (loader, url) => loader.loadAsync(url),
-  preferredWalk: 'Walk' | 'CoastWalk' = 'Walk',
+  preferredWalk: 'Walk' | 'CoastWalk' = 'Walk', previewGear?:string[],
 ) {
   const id = walkerModelId(petId), companion = !hasWalker(petId);
   const { scene, animations, parser } = await fetchWalkerAsset(id, load);
@@ -167,9 +168,10 @@ export async function loadWalker(
     }
   });
   if (!idleClip || !walkClip || !joints) { disposeGroup(scene); throw Error('Incomplete walking rig: ' + id); }
-  const { size, scale } = fitWalkerModel(scene, height);
   const pivot = new T.Group();
   const stance = new T.Group();
+  const gear = setupGear(petId, scene, stance, previewGear);
+  const { size, scale } = fitWalkerModel(scene, height);
   stance.add(scene);pivot.add(stance);
   const clipDefinitions: { name: string; extras?: { contactStrideLength?: number } }[] = parser.json.animations ?? [];
   const authoredSpeed = (clip: T.AnimationClip | undefined) => {
@@ -235,6 +237,7 @@ export async function loadWalker(
   };
 
   return {
+    gearReady: gear?.ready,
     pivot, id, companion, joints, radius:Math.min(size.x,size.z)*scale*.44, strideSpeed, coastPace,
     peerSource: { id, scene, animations },
     update(dt: number, isMoving: boolean, heading: number, walkRate = 1, supportNormal?:{x:number;y:number;z:number}, pose?: WalkerPoseOptions) {
@@ -320,6 +323,7 @@ export async function loadWalker(
         }
       }
       mixer.update(dt);
+      gear?.update(dt);
       // Extra lively wingbeat overlay on explicit butterfly wings during flight.
       if (isFly && wingL && wingR) {
         const flapSweep = Math.sin(flyPhase * (flapping ? 1.35 : 1.0)) * (flapping ? .42 : .16);
@@ -328,6 +332,7 @@ export async function loadWalker(
       }
     },
     release() {
+      gear?.release();
       mixer.stopAllAction();
       mixer.uncacheRoot(scene);
       disposeGroup(pivot);

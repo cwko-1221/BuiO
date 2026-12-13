@@ -300,32 +300,10 @@ const RELEASED_PET_IDS = new Set([
 ]);
 const PETS = PET_LIBRARY.filter((pet) => RELEASED_PET_IDS.has(pet.id));
 
-/**
- * The species that may wear accessories. Every wearable is a redraw of one specific animal, so a
- * species only joins this list once its own sheets have been baked; until then its dressing room
- * stays shut rather than offering items that would not fit.
- *
- * The dog wears twenty-six of the twenty-nine. Its frost cape, its white ruff and its silver
- * locket are all white on a white chest, and no threshold separates them from the fur they lie
- * on: grown meanly they come out as a few gold stars and a crescent, grown generously they bring
- * the chest with them. They stay out until their sheets are drawn again with an edge on them.
- *
- * The pig wears twenty-eight. The three the dog could not is exactly what a pink animal makes
- * easy, and what it makes hard is the opposite — gold and cream on pink, which is most of the
- * jewellery. Only its flower crown is missing, and that is the sheet's fault rather than the
- * mask's: the crown came back as a scribble.
- *
- * The golden retriever is the one creature here whose accessories were not drawn on it. It was
- * generated from the cloud-ear dog's sheet, so it holds the same twenty poses and the dog's own
- * layers fit it once each pose is matched up — which is the whole reason it can be dressed at all
- * without a sheet of its own. It wears twenty-four: the dog's twenty-six less the star glasses and
- * the explorer goggles, whose blue is the very blue the cloud-ear dog is inked in, so the dog's
- * outline cannot be told from the lens and comes across with it.
- */
+// Species with validated 3D socket profiles.
 const WEARABLE_PET_IDS = new Set([
-  'starpatch-cat', 'cloud-ear-dog', 'pudding-pig', 'crescent-rabbit', 'spark-hamster',
-  'mossback-turtle', 'leaftail-fox', 'thunderhorn-goat', 'bubble-otter', 'snowfeather-penguin', 'coral-seal',
-  'golden-retriever-dog',
+  'sunny-golden-retriever','cloud-ear-dog','golden-retriever-dog','starpatch-cat','crescent-rabbit',
+  'thunderhorn-goat','pudding-pig','leaftail-fox','mossback-turtle',
 ]);
 
 /**
@@ -396,83 +374,25 @@ const CONTENT_METRICS = (() => {
   }
 })();
 
-/**
- * A crown sits on top of a head; a helmet goes over it. Both are worn on the head and the two
- * belong in completely different places — a helmet perched above the skull like a crown reads
- * as a hat floating over the creature rather than one it is wearing.
- */
-const HATS = new Set(['探險帽', '廚師帽', '雲朵帽', '海員帽', '巫師帽', '竹葉帽', '雪帽',
-  '齒輪禮帽', '睡帽']);
-// A clip or a bow is pinned to the side of a head and hangs from its own top, where a crown
-// rests on the skull from its own base. Anchored like a crown, a hairclip's ribbons pushed the
-// star up off the head entirely.
-const CLIPPED_ON = new Set(['星星髮夾', '蝴蝶結']);
-const HEAD_FIT = (name) => (CLIPPED_ON.has(name) ? 'clip'
-  : name === '貓耳帽' ? 'headset'
-    : name === '護目鏡' ? 'goggles'
-      : name === '宇宙頭盔' ? 'helmet'
-        : HATS.has(name) ? 'hat' : 'crown');
-
-// The first side-view sheets still drew wings upright. These corrected profiles are authored
-// low along a four-legged creature's back; left mirrors the same art at runtime.
-const FLAT_SIDE_BACKS = new Set(['back-02', 'back-03', 'back-15']);
-
-const WEARABLE_GROUPS = [
-  ['head',20,['小皇冠','探險帽','花環','星星髮夾','廚師帽','雲朵帽','海員帽','巫師帽','竹葉帽','雪帽','火焰頭環','月亮冠','齒輪禮帽','蝴蝶結','王者頭冠','睡帽','貓耳帽','護目鏡','珊瑚冠','宇宙頭盔']],
-  ['face',12,['圓框眼鏡','星形眼鏡','小鬍子','愛心眼鏡','探險鏡','單片眼鏡','雪花貼','彩虹面彩','月影面罩','泡泡面罩','機械眼罩','派對鼻']],
-  ['neck',16,['紅領巾','藍領巾','金鈴鐺','珍珠頸鏈','葉片項圈','星光領結','探險徽章','水晶吊墜','雲朵圍巾','彩虹圍巾','火焰披肩','冰雪披肩','竹結領帶','月牙吊墜','齒輪項鏈','花朵領圈']],
-  ['back',16,['小書包','蝴蝶翅膀','龍翼背包','雲朵披風','海洋背囊','竹簍','星星斗篷','探險工具箱','月光披風','火箭背包','雪人背包','花園背包','機械發條','糖果背包','水晶小翼','迷你帳篷']],
-  ['aura',16,['星光足跡','泡泡足跡','葉片足跡','火花足跡','雪花足跡','彩虹足跡','月影光環','日光光環','水晶光環','雷電光環','花瓣旋風','音符旋風','小雲跟隨','星球環繞','螢火蟲群','齒輪光環']],
-];
-
-// Physical wearables are released only after their complete animal-plus-wearable redraw has
-// been accepted into art-source/imagegen/baked-wearables/cat/Finished. Aura artwork is the one
-// explicit exception: it remains a separate environmental effect and may stay available without
-// a baked pet redraw. Keep this as an explicit release list rather than reading art-source at
-// runtime, because production deployments contain public assets but not the artist workspace.
-const FINISHED_REDRAW_WEARABLE_IDS = new Set([
-  'face-01', 'face-02', 'face-03', 'face-04', 'face-05', 'face-06', 'face-07', 'face-08', 'face-09',
-  'face-11', 'face-12',
-  'head-03', 'head-04',
-  'neck-01', 'neck-02', 'neck-03', 'neck-04', 'neck-05', 'neck-06', 'neck-07', 'neck-08',
-  'neck-09', 'neck-10', 'neck-11', 'neck-12', 'neck-13', 'neck-14', 'neck-15', 'neck-16',
-]);
-const WEARABLES = [];
-for (const [slot, count, names] of WEARABLE_GROUPS) {
-  for (let index = 0; index < count; index += 1) {
-    // The rarest four of each slot used to be priced in stardust. Stardust was taken out of the
-    // interface, which left those twenty pieces showing a price in a currency a child can
-    // neither see nor spend: the shop offered them and the server refused every purchase.
-    const rarity = index >= count - 4 ? 'legend' : index >= Math.floor(count * .55) ? 'fancy' : index >= Math.floor(count * .25) ? 'rare' : 'common';
-    const price = ({ common: 1200, rare: 1500, fancy: 2250, legend: 3000 })[rarity];
-    const id = `${slot}-${String(index + 1).padStart(2, '0')}`;
-    if (slot !== 'aura' && !FINISHED_REDRAW_WEARABLE_IDS.has(id)) continue;
-    WEARABLES.push({ id, name: { 'zh-HK': names[index], 'en-US': `${slot[0].toUpperCase()}${slot.slice(1)} ${index + 1}` }, category: 'wearable', slot, rarity, price, currency: 'coins', art: artPath('collectibles/wearables', id), content: CONTENT_METRICS[id] || null,
-      fit: slot === 'head' ? HEAD_FIT(names[index]) : undefined,
-      // A creature that walks turns away, so an accessory is drawn from the front, from its
-      // right and from behind. The front keeps the plain id, so a set that only has the one
-      // drawing still resolves; a view with no art of its own falls back to it at runtime.
-      views: {
-        right: artPath('collectibles/wearables', FLAT_SIDE_BACKS.has(id) ? `${id}-right-flat` : `${id}-right`),
-        back: artPath('collectibles/wearables', `${id}-back`),
-      },
-      sourceViews: FLAT_SIDE_BACKS.has(id)
-        ? { right: artPath('collectibles/wearables', `${id}-right`) }
-        : undefined,
-      sideBehind: FLAT_SIDE_BACKS.has(id) || undefined,
-      profileSizing: FLAT_SIDE_BACKS.has(id) ? 'canvas' : undefined,
-      profileOffset: FLAT_SIDE_BACKS.has(id) ? { y: -0.11 } : undefined,
-      // Butterfly wings pass behind the body, while their leather straps cross in front. Keeping
-      // those as separate layers stops the whole wing painting from being pasted over the pet.
-      overlays: id === 'back-02'
-        ? { back: artPath('collectibles/wearables', 'back-02-back-front') }
-        : undefined,
-      viewContent: {
-        right: CONTENT_METRICS[`${id}-right`] || null,
-        back: CONTENT_METRICS[`${id}-back`] || null,
-      } });
-  }
-}
+// A separate namespace keeps retired inventory intact without reusing its entitlements.
+// Chest and collar designs occupy the same space on these rigs.
+const WEARABLES = [
+  ["01","海岸探險帽","Explorer cap","head"],
+  ["02","月牙葉冠","Moon tiara","head"],
+  ["04","月影半面罩","Moon mask","face"],
+  ["05","海岸領巾","Coastal scarf","neck"],
+  ["06","月光吊墜項圈","Moon collar","neck"],
+  ["07","海岸雙扣護胸","Chest guard","neck"],
+  ["08","星光背心胸片","Star bib","neck"],
+  ["09","海岸雙側鞍袋","Saddlebags","back"],
+  ["10","月光短翼背飾","Fairy wings","back"],
+  ["11","海玻璃貝殼","Sea shell","aura"],
+  ["12","月灣星晶","Star crystal","aura"],
+].map(([model, zh, en, slot]) => {
+  const id = 'gear-' + model;
+  return { id, name: { 'zh-HK': zh, 'en-US': en }, category: 'wearable', slot,
+    rarity: 'common', price: 1200, currency: 'coins', art: artPath('collectibles/gear3d', id) };
+});
 
 // Each room furnishes itself. The slots keep their footprints, layers and prices by index,
 // because a saved arrangement refers to a piece by index; only what the piece is has changed.
@@ -501,12 +421,12 @@ const EGG = Object.freeze({
 });
 
 const catalog = Object.freeze({
-  version: CATALOG_VERSION,
+  version: CATALOG_VERSION + '-gear3d-1',
   pets: PETS,
   rooms: ROOMS,
   foods: FOODS,
   wearables: WEARABLES,
-  wearablesPaused: true,
+  wearablesPaused: false,
   wearablePetIds: Array.from(WEARABLE_PET_IDS),
   furniture: FURNITURE,
   evolutionThresholds: EVOLUTION_THRESHOLDS,

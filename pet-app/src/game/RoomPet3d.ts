@@ -29,9 +29,9 @@ export class RoomPet3d {
     return T.MathUtils.clamp(this.walker.strideSpeed * 1.95, 1, 1.6);
   }
 
-  static async create(host: Phaser.Scene, species: string, ambient: number, signal: AbortSignal, fallback: () => void) {
+  static async create(host: Phaser.Scene, species: string, ambient: number, signal: AbortSignal, fallback: () => void, outfit: string[] = []) {
     if (!hasWalker(species) || !window.WebGL2RenderingContext) return undefined;
-    const walker = await loadWalker(species, 1);
+    const walker = await loadWalker(species, 1, undefined, 'Walk', outfit);
     if (signal.aborted) {
       walker.release();
       return undefined;

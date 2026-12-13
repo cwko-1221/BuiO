@@ -188,6 +188,7 @@ export class Coast3dView {
       requireFinal?:boolean;
       className?:string;
       petId?:string;
+      outfit?:string[];
       onQuestReward?:(reward:{coins:number;xp:number;evolved:boolean;balance:number})=>void;
     },
   ) {
@@ -372,7 +373,7 @@ export class Coast3dView {
       this.setProgress(5,loadingModelsText);
       progress.addTotal(1);
       const load=createModelFetch(this.modelAbort,coarsePointer?4:6,{compact:coarsePointer});
-      const walkerTask=loadWalker(this.options.definition.id,coastWalkerHeight(this.options.definition.id),load,'CoastWalk').finally(()=>progress.step());
+      const walkerTask=loadWalker(this.options.definition.id,coastWalkerHeight(this.options.definition.id),load,'CoastWalk',this.options.outfit).finally(()=>progress.step());
       const trials=sources?.then(module=>module.loadTrialModels(progress,load,
         placement=>eagerResidents||!placement.wander||placement.area==='square'))??Promise.resolve([]);
       const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
