@@ -56,17 +56,15 @@ export function townAtlas(phone:boolean,objects:Placement[]){
 
 /** Local coordinates keep the highlights and shadows attached to rotated instances. */
 export function dressArchitecture(model:T.Object3D,id:AssetId,light:Light){
-  const shape=ASSETS[id].shape,house=shape==='cottage',steps=id==='plaza-steps';
-  if(!house&&!steps&&shape!=='basin')return;
-  const [w,,h]=ASSETS[id].size;
+  const steps=id==='plaza-steps';
+  if(!steps&&ASSETS[id].shape!=='basin')return;
+  const h=ASSETS[id].size[2];
   model.traverse(node=>{
     if(!(node instanceof T.Mesh))return;
     for(const mat of Array.isArray(node.material)?node.material:[node.material]){
-      if(!(mat instanceof T.MeshStandardMaterial)||mat.userData.coastalStone)continue;
+      if(!(mat instanceof T.MeshStandardMaterial)||mat.userData.coastalStone||mat.name==='HarbourAtlas')continue;
       mat.userData.coastalStone=true;
       const previous=mat.onBeforeCompile, key=mat.customProgramCacheKey();
-      const roof=/roof|terracotta|tile/i.test(mat.name);
-      const door=/door|glass|lanternglow/i.test(mat.name);
       mat.onBeforeCompile=(shader,renderer)=>{
         previous.call(mat,shader,renderer);
         shader.uniforms.townDark=light.dark;shader.uniforms.townDusk=light.dusk;shader.uniforms.wetStone=light.rain;
@@ -77,19 +75,8 @@ export function dressArchitecture(model:T.Object3D,id:AssetId,light:Light){
           .replace('#include <opaque_fragment>',`
             float lamplight=townDark+townDusk*.52;
             vec3 localStone=masonry;
-            float edgeX=abs(localStone.x)/${(w*.5).toFixed(3)};
             float rise=localStone.y/${h.toFixed(3)};
-            ${house?`
-              float lintel=1.-.49*edgeX-rise;
-              float eaves=(1.-smoothstep(.022,.205,lintel))*smoothstep(.23,.44,rise);
-              float ankle=1.-smoothstep(.01,.235,rise);
-              float grain=sin(localStone.y*9.+sin(localStone.x*4.))*sin(localStone.z*7.+localStone.x*3.);
-              float mass=${roof?'0.08+wetStone*.17':'max(.77*eaves,.83*ankle)'};
-              outgoingLight*=mix(vec3(1.05,1.,.96),vec3(.27,.38,.59),mass)*(1.+grain*.039);
-              ${door?'outgoingLight*=vec3(.75,.76,.84);':''}
-              float porch=1.-smoothstep(.3,2.3,length(vec2(localStone.x,localStone.y-1.42)));
-              outgoingLight+=lamplight*porch*vec3(.36,.152,.042)*smoothstep(0.,1.,localStone.z);
-            `:steps?`
+            ${steps?`
               float distLamp=length(vec2(6.72-abs(localStone.x)*2.08,.90+localStone.z*1.51));
               outgoingLight*=mix(vec3(.50,.58,.71),vec3(1.),smoothstep(.0,.22,rise));
               outgoingLight+=lamplight*vec3(.49,.236,.078)*(1.-smoothstep(.1,5.9,distLamp));
@@ -99,7 +86,7 @@ export function dressArchitecture(model:T.Object3D,id:AssetId,light:Light){
             `}
             #include <opaque_fragment>`);
       };
-      mat.customProgramCacheKey=()=>key+'-coast-'+id+'-'+roof+'-'+door;
+      mat.customProgramCacheKey=()=>key+'-coast-'+id;
     }
   });
 }

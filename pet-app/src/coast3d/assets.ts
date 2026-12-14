@@ -349,7 +349,7 @@ for(const [x,z,scale] of [[97,119,1.16],[108,123,1.02],[113.8,119.8,1.13],[136,1
   [147,40,1.1],[151,43,.93],[159,45,1.14],[168,32,1.09],[120,33,.97]]) set('pine',x,z,x*.3,undefined,scale);
 for(const [id,x,z,yaw,scale] of [
   ['green-tree',92,145,-.32,2.08],['pink-tree',103,123,.57,1.92],['gold-tree',126.1,122.1,-.81,1.69],
-  ['green-tree',164.6,130.5,.86,2.03],['pink-tree',180.6,137.8,.36,1.18],['green-tree',200.5,149.6,-.46,1.13],
+  ['green-tree',164.6,130.5,2.48,2.03],['pink-tree',180.6,137.8,.36,1.18],['green-tree',200.5,149.6,-.46,1.13],
 ] as const)if(nearestTrail(x,z).distance>2.7&&shore(x,z)>2.8)set(id,x,z,yaw,undefined,scale);
 const rockShelves: { ledge:readonly (readonly [number,number])[]; rise:number; width:number }[]=[
   { ledge:[[139,42],[145,40],[151,39.3],[157,40],[162,40.2],[166,42.9]],rise:2.8,width:6.6 },

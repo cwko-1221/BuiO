@@ -192,33 +192,37 @@ export function streetDetails(){
     place.rotation.y=plot.yaw;place.scale.fromArray(plot.stretch).multiplyScalar(plot.scale);place.updateMatrix();
     const front=[2.02,2.05,2.01,2.08][n],fascia=[2.38,2.38,2.41,2.82][n];
     const accent=[0x157b83,0x537744,0x1b6677,0xa54830][n];
-    for(const side of [-1,1]){
+    if(plot.id!=='cottage-moss')for(const side of [-1,1]){
       const span=width*.47,rise=height*.421,tilt=-side*Math.atan2(rise,span);
-      add(new T.BoxGeometry(Math.hypot(span,rise),.087,.105),0x6a3924,side*span*.5,height*.932-rise*.5,fascia-.034,tilt);
+      add(new T.BoxGeometry(Math.hypot(span,rise),.156,.46),0x6a3924,side*span*.5,height*.932-rise*.5,fascia-.224,tilt);
       add(new T.BoxGeometry(Math.hypot(span,rise),.022,.11),0xe4ae62,side*span*.5,height*.931-rise*.5,fascia-.03,tilt);
       for(const t of [.31,.57,.86]){
         add(new T.BoxGeometry(.125,.125,.135),0xd8a358,side*span*t,height*.932-rise*t,fascia-.01,Math.PI*.25);
       }
     }
-    const x=n===1?-1.72:1.72, y=height*.49;
-    add(new T.BoxGeometry(.14,.66,.17),0x563622,x,y-.21,front+.05);
-    add(new T.BoxGeometry(.11,.115,.8),0x583321,x,y,front+.38);
-    add(new T.SphereGeometry(.088,8,6),0xf9ba4a,x,y,front+.806);
-    const signZ=front+.712;
-    add(new T.BoxGeometry(.96,.067,.082),0x68402b,x,y-.04,signZ);
-    for(const side of [-1,1]){
-      add(new T.BoxGeometry(.036,.3,.037),0xd99a4e,x+side*.29,y-.17,signZ);
-      add(new T.BoxGeometry(.076,.076,.10),0xf6c570,x+side*.455,y-.04,signZ,Math.PI/4);
+    if(n===2){
+      place.scale.multiplyScalar(.64);place.updateMatrix();
+      const x=1.69/.64, y=height*.48/.64;
+      const mount=front/.64;
+      add(new T.BoxGeometry(.14,.66,.17),0x563622,x,y-.21,mount+.05);
+      add(new T.BoxGeometry(.11,.115,.8),0x583321,x,y,mount+.38);
+      add(new T.SphereGeometry(.088,8,6),0xf9ba4a,x,y,mount+.806);
+      const signZ=mount+.712;
+      add(new T.BoxGeometry(.96,.067,.082),0x68402b,x,y-.04,signZ);
+      for(const side of [-1,1]){
+        add(new T.BoxGeometry(.036,.3,.037),0xd99a4e,x+side*.29,y-.17,signZ);
+        add(new T.BoxGeometry(.076,.076,.10),0xf6c570,x+side*.455,y-.04,signZ,Math.PI/4);
+      }
+      add(new T.BoxGeometry(.85,.9,.095),0x573628,x,y-.685,signZ);
+      add(new T.BoxGeometry(.802,.85,.108),0xefbd6e,x,y-.685,signZ);
+      add(new T.BoxGeometry(.744,.79,.12),accent,x,y-.685,signZ);
+      for(const side of [-1,1]){
+        add(new T.BoxGeometry(.07,.07,.16),0xffd678,x+side*.262,y-.69,signZ,Math.PI/4);
+        add(new T.BoxGeometry(.48,.022,.15),0xffca75,x,y-.69+side*.307,signZ);
+      }
+      add(new T.BoxGeometry(.275,.275,.145),0xffde91,x,y-.69,signZ,Math.PI/4);
+      add(new T.BoxGeometry(.14,.14,.151),accent,x,y-.69,signZ,Math.PI/4);
     }
-    add(new T.BoxGeometry(.85,.9,.095),0x573628,x,y-.685,signZ);
-    add(new T.BoxGeometry(.802,.85,.108),0xefbd6e,x,y-.685,signZ);
-    add(new T.BoxGeometry(.744,.79,.12),accent,x,y-.685,signZ);
-    for(const side of [-1,1]){
-      add(new T.BoxGeometry(.07,.07,.16),0xffd678,x+side*.262,y-.69,signZ,Math.PI/4);
-      add(new T.BoxGeometry(.48,.022,.15),0xffca75,x,y-.69+side*.307,signZ);
-    }
-    add(new T.BoxGeometry(.275,.275,.145),0xffde91,x,y-.69,signZ,Math.PI/4);
-    add(new T.BoxGeometry(.14,.14,.151),accent,x,y-.69,signZ,Math.PI/4);
     place.scale.setScalar(1);
     const gate=ASSETS[plot.id].size[1]*plot.scale*plot.stretch[2]*.5;
     const [mx,mz]=cottageLocation(plot,-2.62,gate+1.33);

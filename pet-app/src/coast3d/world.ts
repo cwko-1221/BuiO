@@ -15,6 +15,7 @@ import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terra
 import { makeModel } from './models';
 import { SEA_VIEW, createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
 import { weather } from './ground';
+import { houseLighting } from './house-light';
 import { dressArchitecture, lampHaze } from './town-light';
 import type { TrialModel } from './trial-models';
 
@@ -492,10 +493,10 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
   material.customProgramCacheKey=()=>'moonbay-foliage-sss-v1';
   material.needsUpdate=true;
 }
-function normalizeForMerge(geometry:T.BufferGeometry) {
+function normalizeForMerge(geometry:T.BufferGeometry,keepColour=false) {
   const g=geometry.index?geometry.toNonIndexed():geometry.clone();
   for(const key of Object.keys(g.attributes)){
-    if(key!=='position'&&key!=='normal'&&key!=='uv')g.deleteAttribute(key);
+    if(key!=='position'&&key!=='normal'&&key!=='uv'&&!(keepColour&&key==='color'))g.deleteAttribute(key);
   }
   if(!g.getAttribute('normal'))g.computeVertexNormals();
   return g;
@@ -527,18 +528,6 @@ function officialInstanceSources(model:T.Object3D, id:AssetId, clock:{value:numb
       for(const m of Array.isArray(node.material)?node.material:[node.material])enhanceFoliageMaterial(m,clock);
     }
     const geometry=node.geometry.clone().applyMatrix4(node.matrixWorld);
-    if(id==='gold-tree'||id==='pink-tree'||id==='green-tree'){
-      // Bend bark and crown together before instancing so branches stay attached.
-      const pos=geometry.getAttribute('position');
-      const lean=id==='pink-tree'?-.45:id==='green-tree'?.32:.64;
-      for(let i=0;i<pos.count;i++){
-        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-        const b=T.MathUtils.smoothstep(y,1.,4.9);
-        const lobe=Math.sin(1.47*x+.47*z+lean)*Math.cos(z*1.55-lean);
-        pos.setXYZ(i,x+b*(lean+.11*lobe+.13*x),y+b*(.34*lobe+.216*x-.07*z),z+b*(.21*lobe+.04*z));
-      }
-      geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    }
     if(Array.isArray(node.material)){
       geometry.computeBoundingBox();
       const box=geometry.boundingBox!;
@@ -575,7 +564,7 @@ function officialInstanceSources(model:T.Object3D, id:AssetId, clock:{value:numb
     if(geos.length===1){
       geometry=geos[0];
     } else {
-      const normalized=geos.map(normalizeForMerge);
+      const normalized=geos.map(geo=>normalizeForMerge(geo,true));
       const merged=mergeGeometries(normalized,false);
       normalized.forEach(g=>g.dispose());
       if(merged){
@@ -932,9 +921,13 @@ export async function officialModels(
     const {scene}=await load(loader,url);
     await dressHarbourModel(scene);
     progress?.step();
-    const bbox=new T.Box3().setFromObject(scene), measures=bbox.getSize(new T.Vector3());
+    // Validate the foundation and roof envelope separately from cantilevered joinery.
+    const bbox=new T.Box3(),details=new T.Box3();
+    scene.updateMatrixWorld(true);
+    for(const root of scene.children)(root.name.startsWith('Seafront')?details:bbox).expandByObject(root);
+    const measures=bbox.getSize(new T.Vector3());
     const [w,d,h]=ASSETS[id].size;
-    if (Math.abs(measures.x/w-1)>.12 || Math.abs(measures.z/d-1)>.12 || Math.abs(measures.y/h-1)>.12 ||
+    if ((!details.isEmpty()&&!bbox.clone().expandByScalar(1.55).containsBox(details))||Math.abs(measures.x/w-1)>.12 || Math.abs(measures.z/d-1)>.12 || Math.abs(measures.y/h-1)>.12 ||
       Math.abs(bbox.min.y)>.10 || Math.abs(bbox.min.x+bbox.max.x)>.14 || Math.abs(bbox.min.z+bbox.max.z)>.14) {
       disposeGroup(scene);
       throw Error('GLB dimensions or origin do not match the handoff: '+id);
@@ -1138,6 +1131,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   orrery.traverse(o=>o.layers.enable(REFLECT_LAYER));
   const rain=drizzle(sky.clock,coarseDevice), details=streetDetails();
   details.layers.set(CLUTTER_LAYER);
+  const housing=houseLighting(SEA_VIEW);
   const halos=lampHaze(SEA_VIEW,litPlots);
   group.add(meadow,orrery,rain,details,halos);
   const pool=fountainPlacement, basinSize=ASSETS.fountain.size;
@@ -1521,7 +1515,10 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const previewGazebo=id==='gazebo'&&replace?.preview;
     const placements=previewGazebo?fitted.map(p=>({...p,y:(p.y??terrain(p.x,p.z).y)-.34,yaw:p.yaw+.38})):fitted;
     const model=replace?.model ?? makeModel(id);
-    if(replace?.official){lightWindows(model);dressArchitecture(model,id,SEA_VIEW);}
+    if(replace?.official){
+      if(asset.shape==='cottage')housing.dress(model,id);
+      else {lightWindows(model);dressArchitecture(model,id,SEA_VIEW);}
+    }
     const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
@@ -1643,12 +1640,18 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           transform.position.set(p.x,p.y??terrain(p.x,p.z).y,p.z);
           transform.rotation.set(0,p.yaw,p.roll??0,'YXZ');
           transform.scale.set(...p.stretch??[1,1,1]).multiplyScalar(p.scale??1);
+          if(id==='pine'){
+            transform.rotation.y+=Math.cos(p.x*1.2+p.z*7.1)*2.23;
+            transform.scale.x*=1+.24*Math.sin(p.x*2+p.z*1.8);
+            transform.scale.y*=1+.15*Math.sin(p.z*3.17);
+          }
           if(asset.shape==='leaf'){
-            transform.rotation.y+=Math.sin(p.x*17.+p.z*3.7)*1.21;
+            transform.rotation.y=p.x===31&&p.z===83?.68:p.yaw+Math.sin(p.x*17.+p.z*3.7)*1.21;
             transform.scale.y*=1+.116*Math.sin(p.x*3.1+p.z*.78);
           }
           transform.updateMatrix();
           mesh.setMatrixAt(i,transform.matrix);
+          if(id==='market-salmon' && p.x===64.8)mesh.setColorAt(i,new T.Color(0xffc287));
           if(part.canopy && part.fadeMaterial) {
             const near=part.localCenter.clone().applyMatrix4(transform.matrix);
             const scaleMax=Math.max(...(p.stretch??[1,1,1]))*(p.scale??1);
@@ -2017,6 +2020,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       npcs.addResidents(models);
     },
     finish() {
+    housing.dispose();
     fountain.release();
     sky.release();
     npcs.release();
