@@ -149,12 +149,13 @@ export class Coast3dView {
   private shadowX=Infinity;
   private shadowY=Infinity;
   private shadowZ=Infinity;
-  private shadowLead=24;
   private lightMode='day';
   private tier:DeviceTier='desktop';
   private phoneViewport=false;
   private minFrameMs=0;
   private slowFrames=0;
+  private steadySeconds=0;
+  private recoveryDelay=10;
   private reducedGraphics=false;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
@@ -800,7 +801,6 @@ export class Coast3dView {
       this.scene.add(this.petShadow);
       this.sun=lighting(this.scene);
       this.waterline=new Waterline(this.scene,this.sun);
-      this.shadowLead=coarsePointer?0:24;
       if(coarsePointer){
         this.sun.shadow.mapSize.set(512,512);
         Object.assign(this.sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:108});
@@ -1340,7 +1340,7 @@ export class Coast3dView {
       if(e.code==='Space')this.spaceHeld=false;
       this.held.delete(e.code);
     },{signal});
-    const stop=()=>{this.clearInput();this.last=0;this.slowFrames=0;};
+    const stop=()=>{this.clearInput();this.last=0;this.slowFrames=0;this.steadySeconds=0;};
     window.addEventListener('blur',stop,{signal});
     document.addEventListener('visibilitychange',()=>{
       stop();
@@ -1590,7 +1590,8 @@ export class Coast3dView {
     this.mapNeedsRender=true;
     this.mapPinSizes.clear();
     if(this.renderer){
-      const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5);
+      const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5)
+        *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
       const maxPixels=this.reducedGraphics
         ? (this.tier==='desktop'?1150000:370000)
         : this.phoneViewport?510000:this.tier==='tablet'?650000:2073600;
@@ -1646,14 +1647,13 @@ export class Coast3dView {
     this.root.dataset[key]=value;
   }
   private updateShadowBox(x:number,y:number,z:number,force=false) {
-    const yaw=this.camera.yaw;
-    const tx=this.shadowLead?x-Math.sin(yaw)*this.shadowLead:x;
-    const tz=this.shadowLead?z-Math.cos(yaw)*this.shadowLead:z;
-    const threshold=this.shadowLead===0?18:14;
-    if(!force && Math.hypot(tx-this.shadowX,tz-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<4)return;
-    const sx=Math.round(tx), sy=Math.round(y), sz=Math.round(tz);
+    // The sun and the town stay still while orbiting. Keep the shadow map
+    // centred on the player so a mouse turn never triggers a shadow pass.
+    const coarse=this.tier!=='desktop';
+    const threshold=coarse?18:14;
+    if(!force && Math.hypot(x-this.shadowX,z-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<4)return;
+    const sx=Math.round(x), sy=Math.round(y), sz=Math.round(z);
     this.shadowX=sx;this.shadowY=sy;this.shadowZ=sz;
-    const coarse=this.shadowLead<=14;
     const sun=this.sun!;
     sun.target.position.set(sx,sy,sz);
     sun.position.set(sx-(coarse?38:49),sy+(coarse?44:57),sz+(coarse?18:23));
@@ -1708,16 +1708,29 @@ export class Coast3dView {
       this.perfLastRaf=t0;
     }
     const dt=this.last?Math.max(0,Math.min(.10,(time-this.last)/1000)):0;this.last=time;
-    if(!this.reducedGraphics&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
-      const slowCutoff=this.tier==='desktop'?.036:.043;
-      const slowLimit=this.tier==='desktop'?24:12;
-      this.slowFrames=dt>slowCutoff?this.slowFrames+1:Math.max(0,this.slowFrames-2);
-      if(this.slowFrames>=slowLimit){
-        this.reducedGraphics=true;
-        this.root.dataset.graphics='reduced';
-        // Other kinds of shadow would mean building every shader anew, just when there is no time to spare.
-        if(this.tier!=='desktop')this.sun!.shadow.autoUpdate=false;
-        this.fit();
+    if(!this.overview&&dt>0&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
+      const desktop=this.tier==='desktop';
+      if(!this.reducedGraphics){
+        // At 60 Hz a missed refresh is 33 ms, below the former 36 ms cutoff.
+        // Isolated asset uploads should not resize the canvas.
+        const slow=dt>(desktop?.024:.043);
+        this.slowFrames=slow?this.slowFrames+1:Math.max(0,this.slowFrames-1);
+        if(this.slowFrames>=(desktop?16:12)){
+          this.reducedGraphics=true;
+          this.root.dataset.graphics='reduced';
+          this.steadySeconds=this.slowFrames=0;
+          if(!desktop)this.sun!.shadow.autoUpdate=false;
+          this.fit();
+        }
+      }else if(desktop){
+        this.steadySeconds=dt<.019?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.16);
+        if(this.steadySeconds>=this.recoveryDelay){
+          this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
+          this.steadySeconds=0;
+          this.reducedGraphics=false;
+          this.root.dataset.graphics='full';
+          this.fit();
+        }
       }
     }
     {
@@ -1867,7 +1880,7 @@ export class Coast3dView {
         if(this.overview)fog.density=0;
         else if(!wet){
           this.island!.sky.mesh.position.set(activeCamera.position.x,activeCamera.position.y*.82,activeCamera.position.z);
-          if(p.y<30)this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
+          if(p.y<30&&!this.renderer!.shadowMap.needsUpdate)this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
         }
         this.renderer!.render(scene,activeCamera);
         fog.density=haze;

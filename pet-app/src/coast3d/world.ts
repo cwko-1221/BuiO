@@ -15,6 +15,7 @@ import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terra
 import { makeModel } from './models';
 import { SEA_VIEW, createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
 import { weather } from './ground';
+import { distributeGrove, groveLevels } from './grove-lod';
 import { houseLighting } from './house-light';
 import { dressArchitecture, lampHaze } from './town-light';
 import type { TrialModel } from './trial-models';
@@ -1165,8 +1166,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   // smoothly to nothing in the vertex shader (no discard, so Apple GPUs keep
   // hidden-surface removal), and a tile is culled only once every prop in it is
   // already fully faded. Houses, trees and other skyline shapes are always drawn.
-  const midFade=new T.Vector2(...(phoneDevice?[80,98]:coarseDevice?[100,125]:[130,160]) as [number,number]);
-  const detailFade=new T.Vector2(...(phoneDevice?[56,70]:coarseDevice?[72,90]:[92,112]) as [number,number]);
+  const midFade=new T.Vector2(...(phoneDevice?[80,98]:coarseDevice?[100,125]:[103,128]) as [number,number]);
+  const detailFade=new T.Vector2(...(phoneDevice?[56,70]:coarseDevice?[72,90]:[69,86]) as [number,number]);
   const fadeFocus={value:new T.Vector3(SPAWN[0],0,SPAWN[1])}, fadeReach={value:1};
   const fadeVariants=new Map<T.Material,Map<T.Vector2,T.Material>>();
   function fadeVariant(source:T.Material, range:T.Vector2) {
@@ -1205,19 +1206,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   let fadeBatches:FadeBatch[]=[];
   // Props well outside the view are skipped too, except around the player, where shadows and
   // a quick turn need them. The cone is wide: a turn refreshes it long before its edge shows.
-  const surround=40, cone=.26;
+  const surround=35, cone=.26;
   let aimX=0, aimZ=0, nearX=SPAWN[0], nearZ=SPAWN[1];
   function drawNearby(x:number,z:number,overview:boolean) {
     nearX=x;nearZ=z;
     fadeBatches=fadeBatches.filter(batch=>batch.mesh.parent);
     for(const batch of fadeBatches){
-      const {mesh,all}=batch, total=all.length/16, reach=overview?Infinity:batch.range.y+3;
+      const {mesh,all}=batch, total=all.length/16, limit=overview?Infinity:batch.range.y*reach+3;
       const target=mesh.instanceMatrix.array as Float32Array;
       let count=0;
       for(let i=0;i<total;i++){
         const at=i*16;
         const dx=all[at+12]-x,dz=all[at+14]-z,away=dx*dx+dz*dz;
-        if(away>reach*reach||!overview&&away>surround*surround&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
+        if(away>limit*limit||!overview&&away>surround*surround&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
         target.set(all.subarray(at,at+16),count++*16);
       }
       // A full set after a full set is already in place.
@@ -1226,7 +1227,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         mesh.instanceMatrix.addUpdateRange(0,count*16);
         mesh.instanceMatrix.needsUpdate=true;
       }
+      const refresh=count!==total||batch.shown!==total;
       mesh.count=batch.shown=count;
+      if(refresh&&count)mesh.computeBoundingSphere();
     }
   }
   const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
@@ -1487,6 +1490,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   // Record only the procedural scenery that will be upgraded after entry.
   type RenderedAsset = { visuals: T.Object3D[]; colliders: IslandCollider[]; vegetation: Vegetation[] };
+  const treeLevels=new Map<T.BufferGeometry,ReturnType<typeof groveLevels>>();
+  const groves:ReturnType<typeof distributeGrove>[]=[];
   const provisional = new Map<AssetId, RenderedAsset>();
   const foundationGeos:T.BufferGeometry[]=[];
   function fitOfficialPlacements(id: AssetId, anchors: Placement[]) {
@@ -1634,6 +1639,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       const isClutter=clutterAssets.has(id);
       for(const [tile,local] of buckets) for(const part of officialBatches) {
         const mesh=new T.InstancedMesh(part.geometry,part.material,local.length);
+        const leafStart=vegetation.length;
         mesh.name=id+(part.canopy?'-canopy':'');mesh.castShadow=castShadow;mesh.receiveShadow=true;
         if(isClutter)mesh.layers.set(CLUTTER_LAYER);
         for(const [i,p] of local.entries()) {
@@ -1659,6 +1665,22 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           }
         }
         mesh.computeBoundingSphere();put(tile, mesh);
+        if(asset.shape==='leaf'||id==='pine'){
+          if(!treeLevels.has(part.geometry))treeLevels.set(part.geometry,groveLevels(part.geometry,part.canopy));
+          const levels=treeLevels.get(part.geometry);
+          if(levels){
+            const copies=levels.map((geometry,level)=>{
+              const lod=new T.InstancedMesh(geometry,part.material,local.length);
+              lod.name=mesh.name+'-lod'+(level+1);
+              lod.layers.mask=mesh.layers.mask;lod.count=0;
+              lod.castShadow=castShadow&&level===0;lod.receiveShadow=true;
+              put(tile,lod);
+              return lod;
+            });
+            const distribute=distributeGrove([mesh,...copies],vegetation.slice(leafStart),slot=>faded.has(slot as Vegetation));
+            groves.push(distribute);
+          }
+        }
       }
     }
     else if(stoneBatches) {
@@ -1873,7 +1895,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tree of vegetation) {
       const isFaded=faded.has(tree);
       if(!isFaded && (Math.abs(tree.near.x-midX)>reach || Math.abs(tree.near.z-midZ)>reach || !tree.chunk.parent!.visible))continue;
-      const inside=tree.chunk.parent!.visible && ray.closestPointToPoint(tree.near,true,closest).distanceToSquared(tree.near)<tree.radiusSq;
+      const inside=tree.instance>=0 && tree.chunk.parent!.visible && ray.closestPointToPoint(tree.near,true,closest).distanceToSquared(tree.near)<tree.radiusSq;
       if(inside && !isFaded) {
         const ghost=new T.Mesh(tree.chunk.geometry,tree.fadeMaterial);
         ghost.castShadow=false;ghost.layers.mask=tree.chunk.layers.mask;
@@ -1882,12 +1904,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         tree.chunk.setMatrixAt(tree.instance,dynamicMatrix.makeScale(0,0,0));tree.chunk.instanceMatrix.needsUpdate=true;
       } else if(!inside && isFaded) {
         faded.get(tree)!.removeFromParent();faded.delete(tree);
-        tree.chunk.setMatrixAt(tree.instance,tree.home);tree.chunk.instanceMatrix.needsUpdate=true;
+        if(tree.instance>=0){tree.chunk.setMatrixAt(tree.instance,tree.home);tree.chunk.instanceMatrix.needsUpdate=true;}
       }
     }
   }
   freezeStatic();
-  let reach=1;
+  let reach=1,reducedScenery=false;
   /** From high above, small things shrink away sooner: they are specks by then. */
   function showChunks(x:number,z:number,overview:boolean,force=false,height=0) {
     fadeFocus.value.set(x,0,z);
@@ -1910,6 +1932,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tile of skylineTiles.values())if(!tile.group.visible){tile.group.visible=true;changed=true;}
     cull(midTiles,midFade.y+2);
     cull(detailTiles,detailFade.y+2);
+    for(const distribute of groves)distribute(x,z,overview,coarseDevice||reducedScenery);
     drawNearby(x,z,overview);
     return changed;
   }
@@ -2004,6 +2027,10 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,
     frameScenery(eye:T.Vector3,overview:boolean,reduce:boolean,still:boolean){
+      if(reducedScenery!==reduce){
+        reducedScenery=reduce;
+        lastChunkX=Infinity;
+      }
       halos.visible=!overview&&SEA_VIEW.dark.value+SEA_VIEW.rain.value+SEA_VIEW.dusk.value>.01;
       rain.visible=!overview&&!still&&rain.material.uniforms.rain.value>.01;
       meadow.visible=!overview&&eye.y<42;

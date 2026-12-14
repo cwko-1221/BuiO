@@ -151,9 +151,10 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
   const [lx,ly,lz]=(model.graph.lights as [number,number,number][])[0];lamp.at.value.set(lx+SKY_ORIGIN.x,ly+SKY_ORIGIN.y,lz+SKY_ORIGIN.z);
 
   const ship=model.parts.filter(p=>p.name.startsWith('trireme')), hoops=[0,1,2].map(i=>model.parts.filter(p=>p.name.startsWith('ring-'+i))), suns=model.parts.filter(p=>p.name.startsWith('ring-sun'));
-  // Clouds, falling water and (where there is power to spare) the trees can be seen from the town below.
+  // From sea level the floating islands obscure their gardens. Draw the planting
+  // together with its ground, keeping just the clouds and waterfalls below.
   const detail=new T.Group();detail.name='olympus-detail';
-  const lasting=new Set<T.Object3D>([clouds.mesh,...(compact?[]:[garden.group])]);
+  const lasting=new Set<T.Object3D>([clouds.mesh]);
   for(const child of [...model.root.children])if(!lasting.has(child)&&!child.name.startsWith('fall-'))detail.add(child);
   model.root.add(detail);
   group.add(model.root);group.updateMatrixWorld(true);
