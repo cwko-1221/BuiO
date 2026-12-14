@@ -48,7 +48,12 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
       /** One cut stone: f runs -.5 .. .5 across it, size in metres. Gives its colour, and leans its rounded edges. */
       vec3 sett(vec2 f,vec2 size,vec2 across,vec2 along,float id,float far,inout vec2 tilt,inout float height){
         vec2 turn=vec2(chance(id+3.1),chance(id+7.7)), at=metres*.5+turn*5.;
-        vec3 face=texture2D(slabC,at).rgb, relief=texture2D(slabR,at).rgb;
+        vec3 face=texture2D(slabC,at).rgb;
+        #ifdef COAST_LITE
+          vec3 relief=vec3(.5,.5,.6);
+        #else
+          vec3 relief=texture2D(slabR,at).rgb;
+        #endif
         face=mix(face,vec3(.82,.78,.67),.36);
         vec2 edge=(.5-abs(f))*size+(relief.b-.6)*.021; float d=min(edge.x,edge.y);
         float round_=1.-smoothstep(.010,.065,d), gap=(1.-smoothstep(.004,.018,d))*mix(1.,.30,far);
@@ -58,11 +63,19 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         return mix(face*(.86+.24*turn.x)*(1.-.10*round_),vec3(.37,.36,.37),gap*.65);
       }`).replace('#include <map_fragment>',`
         // Below the shelf the sea has a floor of its own.
-        if(seabedReady>.5&&tideHeight<-1.9)discard;
+        // (Weak cards have those triangles taken out instead: a discard makes them shade ground that is hidden anyway.)
+        #ifndef COAST_LITE
+          if(seabedReady>.5&&tideHeight<-1.9)discard;
+        #endif
         float away=length(vViewPosition), far=smoothstep(14.,48.,away);
         vec2 tilt=vec2(0.),lay; vec3 steep=vec3(0.); float height=.5,rough=.95,rise;
         // Meadow: broad drifts of sun-bleached and deeper green over the blades themselves.
-        vec3 turf=texture2D(meadowC,metres*.56).rgb, turfR=texture2D(meadowR,metres*.56).rgb;
+        vec3 turf=texture2D(meadowC,metres*.56).rgb;
+        #ifdef COAST_LITE
+          vec3 turfR=vec3(.5,.5,min(1.,1.2*sqrt(turf.g)));
+        #else
+          vec3 turfR=texture2D(meadowR,metres*.56).rgb;
+        #endif
         float drift=.5+.5*sin(metres.x*.34+sin(metres.y*.45))*cos(metres.y*.29+sin(metres.x*.67));
         float meadows=.5+.5*sin(metres.x*.176+sin(metres.y*.18+metres.x*.21))*cos(metres.y*.192);
         // Large pools of cool jade and sunny fern green, retaining blade detail at the path edge.
@@ -72,14 +85,24 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         tilt=lean(turfR)*.21; height=.25+.62*turfR.b;
         vec4 share=clamp(vBlend+(drift-.5)*.55*vBlend*(1.-vBlend)*4.*.5,0.,1.);
         if(vBlend.z>.004){
-          vec3 grains=texture2D(sandC,vec2(metres.x,-metres.y)*.25).rgb, ripple=texture2D(sandN,vec2(metres.x,-metres.y)*.25).rgb;
+          vec3 grains=texture2D(sandC,vec2(metres.x,-metres.y)*.25).rgb;
+          #ifdef COAST_LITE
+            vec3 ripple=vec3(.5,.5,1.);
+          #else
+            vec3 ripple=texture2D(sandN,vec2(metres.x,-metres.y)*.25).rgb;
+          #endif
           float dry=smoothstep(.05,.62,tideHeight+(drift-.5)*.12);
           vec3 sand=mix(vec3(.80,.72,.58),grains,.55)*mix(vec3(.62,.52,.39),vec3(1.10,.98,.78),dry);
           float t=over(share.z,.55+.2*grains.g,height);
           groundColor=mix(groundColor,sand,t);tilt=mix(tilt,vec2(ripple.r*2.-1.,1.-ripple.g*2.)*.26,t);height=mix(height,.5,t);rough=mix(rough,mix(.34,.95,dry),t);
         }
         if(vBlend.x>.004){
-          vec3 clay=texture2D(earthC,metres*.42).rgb, clayR=texture2D(earthR,metres*.42).rgb;
+          vec3 clay=texture2D(earthC,metres*.42).rgb;
+          #ifdef COAST_LITE
+            vec3 clayR=vec3(.5,.5,min(1.,.8*sqrt(clay.g)));
+          #else
+            vec3 clayR=texture2D(earthR,metres*.42).rgb;
+          #endif
           float village=smoothstep(132.,139.5,metres.y)*smoothstep(71.,85.,metres.x);
           clay=mix(clay,vec3(dot(clay,vec3(.3,.59,.11))),.24)*mix(vec3(1.62,1.50,1.30),vec3(1.62,1.46,1.24),village)*(.92+.20*drift);
           clay=mix(clay,vec3(.72,.51,.32)*(.86+.25*drift),.53);
@@ -142,7 +165,11 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
           float side=smoothstep(.3,.7,abs(landUp.x)/(abs(landUp.x)+abs(landUp.z)+.001));
           vec2 a=vec2(metres.y,-tideHeight)*.16, b=vec2(metres.x,-tideHeight)*.16;
           vec3 crag=mix(texture2D(cliffC,b).rgb,texture2D(cliffC,a).rgb,side);
-          vec3 bump=mix(texture2D(cliffN,b).rgb,texture2D(cliffN,a).rgb,side)*2.-1.;
+          #ifdef COAST_LITE
+            vec3 bump=vec3(0.);
+          #else
+            vec3 bump=mix(texture2D(cliffN,b).rgb,texture2D(cliffN,a).rgb,side)*2.-1.;
+          #endif
           float t=over(vBlend.w,.60+.35*crag.g,height);
           groundColor=mix(groundColor,crag*vec3(1.02,1.00,1.00),t);tilt*=1.-t;rough=mix(rough,.90,t);
           steep=vec3(bump.x*(1.-side),-bump.y,bump.x*side)*1.15*t;

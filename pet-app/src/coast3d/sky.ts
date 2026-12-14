@@ -117,7 +117,8 @@ export function createSkyDome() {
       varying vec3 vDir;
       void main() {
         vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        // At the very back, so that the clouds are only worked out where nothing stands in front.
+        gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
       }`,
     fragmentShader: `
       uniform float clock;
@@ -264,7 +265,7 @@ export function createSkyDome() {
   const geometry = new T.SphereGeometry(440, 20, 12);
   const mesh = new T.Mesh(geometry, material);
   mesh.name = 'moonbay-sky-dome';
-  mesh.renderOrder = -10;
+  mesh.renderOrder = 10;
   mesh.frustumCulled = false;
 
   return {

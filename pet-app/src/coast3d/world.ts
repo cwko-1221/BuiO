@@ -15,8 +15,9 @@ import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terra
 import { makeModel } from './models';
 import { SEA_VIEW, createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
 import { weather } from './ground';
+import { farHouse } from './far-house';
 import { distributeGrove, groveLevels } from './grove-lod';
-import { houseLighting } from './house-light';
+import { finishType, houseLighting } from './house-light';
 import { dressArchitecture, lampHaze } from './town-light';
 import type { TrialModel } from './trial-models';
 
@@ -458,7 +459,7 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
     shader.uniforms.treeWind=clock;
     shader.uniforms.nightDepth=SEA_VIEW.dark;
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float treeWind;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float treeWind;\n#ifdef COAST_LITE\nvarying vec3 leafTone;\n#endif')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec4 fwPos=modelMatrix*instanceMatrix*vec4(transformed,1.);
@@ -471,10 +472,27 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
         crownHeight=smoothstep(1.25,5.55,position.y);
         float rustle=sin(fwPos.x*1.74+fwPos.z*1.25+treeWind*1.6);
         transformed.x+=.034*rustle+.024*sin(treeWind*.92+fwPos.y);
-        transformed.y+=.018*rustle;`);
+        transformed.y+=.018*rustle;
+        #ifdef COAST_LITE
+        {
+          // Leaves are small: light worked out at their corners is all a weak card needs.
+          vec3 sun=normalize(vec3(-.63,.73,.295)), away=normalize(vFoliageWorld-cameraPosition);
+          float leafPatch=sin(vFoliageWorld.x*2.6+vFoliageWorld.z)*sin(vFoliageWorld.y*3.7-vFoliageWorld.z*.65);
+          leafTone.x=smoothstep(.36,.66,(dot(vFoliageN,sun)*.5+.5)*.28+(vFoliageN.y*.5+.5)*.21+.50*crownHeight+.108*leafPatch);
+          leafTone.y=.10+.13*leafTone.x+.34*pow(clamp(dot(away,sun),0.,1.),2.6);
+          leafTone.z=leafTone.x*.55+crownHeight*.45;
+        }
+        #endif`);
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float nightDepth;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float nightDepth;\n#ifdef COAST_LITE\nvarying vec3 leafTone;\n#endif')
       .replace('#include <opaque_fragment>',`
+        #ifdef COAST_LITE
+        vec3 sssCol=diffuseColor.rgb*vec3(1.10,1.04,.96);
+        vec3 pigment=mix(sssCol,vec3(.10,.27,.22),.13*(1.-leafTone.x))*mix(vec3(1.),vec3(.09,.16,.29),nightDepth);
+        outgoingLight=mix(outgoingLight,pigment*mix(vec3(.40,.60,.86),vec3(1.19,1.08,.83),leafTone.x),.47);
+        outgoingLight+=(1.-nightDepth*.95)*sssCol*leafTone.y*vec3(1.,.97,.74);
+        outgoingLight*=mix(vec3(.49,.66,.82),vec3(1.15,1.06,.91),leafTone.z);
+        #else
         vec3 sssSun=normalize(vec3(-.63,.73,.295));
         vec3 sssView=normalize(cameraPosition-vFoliageWorld);
         vec3 sssN=normalize(vFoliageN);
@@ -489,6 +507,7 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
         outgoingLight=mix(outgoingLight,pigment*mix(vec3(.40,.60,.86),vec3(1.19,1.08,.83),bank),.47);
         outgoingLight+=(1.-nightDepth*.95)*sssCol*(.10+.13*bank+.34*sssBack)*vec3(1.,.97,.74);
         outgoingLight*=mix(vec3(.49,.66,.82),vec3(1.15,1.06,.91),bank*.55+crownHeight*.45);
+        #endif
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey=()=>'moonbay-foliage-sss-v1';
@@ -1190,7 +1209,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     .map(p=>[p.x,p.z,1.17*(p.scale??1)*(p.stretch?.[0]??1)] as const);
   const edges=new Float32Array((WIDTH+1)*(DEPTH+1));
   const pieces=createTerrain(terrainMaterial,edges), water=createWater(art.water,reefs,edges), scarps=createScarps(textures.rock);
-  for(const piece of pieces)ranges.set(piece,{distance:135});
+  // Drawn after whatever stands on it, so hidden ground costs nothing.
+  for(const piece of pieces){ranges.set(piece,{distance:135});piece.renderOrder=5;}
   sky.mesh.layers.enable(REFLECT_LAYER);
   const ridges=distantIsles();
   ridges.layers.enable(REFLECT_LAYER);sky.mesh.add(ridges);
@@ -1560,6 +1580,41 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   type RenderedAsset = { visuals: T.Object3D[]; colliders: IslandCollider[]; vegetation: Vegetation[] };
   const treeLevels=new Map<T.BufferGeometry,ReturnType<typeof groveLevels>>();
   const groves:ReturnType<typeof distributeGrove>[]=[];
+  // On a weak device a house across the bay is one shape in one paint (far-house.ts).
+  const farHouses:{near:T.Object3D[];far:T.Object3D;spots:readonly Placement[];away:boolean}[]=[];
+  const farShapes=new Map<AssetId,T.Mesh|null>();
+  function farShape(id:AssetId,model:T.Object3D){
+    let made=farShapes.get(id);
+    if(made!==undefined)return made;
+    const parts:{geometry:T.BufferGeometry;material:T.Material|T.Material[]}[]=[];
+    model.updateMatrixWorld(true);
+    model.traverse(node=>{if(node instanceof T.Mesh)parts.push({geometry:node.geometry.clone().applyMatrix4(node.matrixWorld),material:node.material});});
+    const geometry=parts.length>=5?farHouse(parts,material=>finishType(material.name)):undefined;
+    for(const part of parts)part.geometry.dispose();
+    if(!geometry)made=null;
+    else {
+      const material=new T.MeshStandardMaterial({name:'Far stucco',vertexColors:true,roughness:.86});
+      material.userData.farHouse=true;
+      made=new T.Mesh(geometry,material);
+      weather(made,ground.maps.grain);housing.dress(made,id);
+    }
+    farShapes.set(id,made);
+    return made;
+  }
+  function pairFar(near:T.Object3D[],far:T.Object3D,spots:readonly Placement[]){
+    far.name='far-house';far.visible=false;far.castShadow=false;far.receiveShadow=true;
+    farHouses.push({near,far,spots,away:false});
+  }
+  function swapFarHouses(x:number,z:number,overview:boolean){
+    for(const house of farHouses){
+      let distance=Infinity;
+      for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z));
+      const away=!overview&&distance>(house.away?54:60);
+      if(away===house.away&&house.far.visible===away)continue;
+      house.away=away;house.far.visible=away;
+      for(const part of house.near)part.visible=!away;
+    }
+  }
   const provisional = new Map<AssetId, RenderedAsset>();
   const foundationGeos:T.BufferGeometry[]=[];
   function fitOfficialPlacements(id: AssetId, anchors: Placement[]) {
@@ -1601,6 +1656,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
+    const farModel=coarseDevice&&replace?.official&&asset.shape==='cottage'&&!/^harbour/.test(id)?farShape(id,model):null;
     const direct=!stoneBatches&&!officialBatches&&replace&&(replace.official||replace.preview||['cottage','observatory','gazebo','moon','basin','boat','cascade','orrery','bridge'].includes(asset.shape));
     const transform=new T.Object3D();
     if(previewGazebo) {
@@ -1700,6 +1756,11 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         pose.position.y+=hub;spinners.push(pose);dynamicRoots.add(pose);
       }
       put(landmarkAssets.has(id)||id==='windmill-sails' ? group : tileFor(p,id), pose);
+      if(farModel){
+        const far=new T.Mesh(farModel.geometry,farModel.material);
+        far.position.copy(pose.position);far.quaternion.copy(pose.quaternion);far.scale.copy(pose.scale);
+        put(landmarkAssets.has(id)?group:tileFor(p,id),far);pairFar([pose],far,[p]);
+      }
       if(id==='crescent')moonBounds.setFromObject(pose);
       const canopy=pose.getObjectByName('canopy');
       if(canopy) {
@@ -1709,10 +1770,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
     }
     else if(officialBatches) {
-      const isClutter=clutterAssets.has(id);
+      const isClutter=clutterAssets.has(id),farOf=new Map<T.Group,{far:T.InstancedMesh;near:T.Object3D[]}>();
+      if(farModel)for(const [tile,local] of buckets){
+        const far=new T.InstancedMesh(farModel.geometry,farModel.material,local.length),near:T.Object3D[]=[];
+        farOf.set(tile,{far,near});put(tile,far);pairFar(near,far,local);
+      }
       for(const [tile,local] of buckets) for(const part of officialBatches) {
         const mesh=new T.InstancedMesh(part.geometry,part.material,local.length);
-        const leafStart=vegetation.length;
+        const leafStart=vegetation.length,pair=farOf.get(tile);
+        pair?.near.push(mesh);
         mesh.name=id+(part.canopy?'-canopy':'');mesh.castShadow=castShadow;mesh.receiveShadow=true;
         if(isClutter)mesh.layers.set(CLUTTER_LAYER);
         for(const [i,p] of local.entries()) {
@@ -1730,7 +1796,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           }
           transform.updateMatrix();
           mesh.setMatrixAt(i,transform.matrix);
-          if(id==='market-salmon' && p.x===64.8)mesh.setColorAt(i,new T.Color(0xffc287));
+          pair?.far.setMatrixAt(i,transform.matrix);
+          if(id==='market-salmon' && p.x===64.8)for(const one of pair?[mesh,pair.far]:[mesh])one.setColorAt(i,new T.Color(0xffc287));
           if(part.canopy && part.fadeMaterial) {
             const near=part.localCenter.clone().applyMatrix4(transform.matrix);
             const scaleMax=Math.max(...(p.stretch??[1,1,1]))*(p.scale??1);
@@ -1738,6 +1805,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           }
         }
         mesh.computeBoundingSphere();put(tile, mesh);
+        pair?.far.computeBoundingSphere();
         if(asset.shape==='leaf'||id==='pine'){
           if(!treeLevels.has(part.geometry))treeLevels.set(part.geometry,groveLevels(part.geometry,part.canopy));
           const levels=treeLevels.get(part.geometry);
@@ -1986,8 +2054,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   /** From high above, small things shrink away sooner: they are specks by then. */
   function showChunks(x:number,z:number,overview:boolean,force=false,height=0) {
     fadeFocus.value.set(x,0,z);
-    const near=Math.max(.22,Math.min(reducedScenery?.46:1,1-(height-14)/46));
-    if(Math.abs(near-reach)>.04||near===1&&reach!==1){reach=near;force=true;}
+    const near=Math.max(.22,Math.min(reducedScenery?.46:coarseDevice?.76:1,1-(height-14)/46));
+    if(Math.abs(near-reach)>.04||near>=.76&&reach!==near){reach=near;force=true;}
     fadeReach.value=overview?1e4:reach;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
     lastChunkX=x; lastChunkZ=z; lastChunkOverview=overview;
@@ -2005,6 +2073,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tile of skylineTiles.values())if(!tile.group.visible){tile.group.visible=true;changed=true;}
     cull(midTiles,midFade.y+2);
     cull(detailTiles,detailFade.y+2);
+    swapFarHouses(x,z,overview);
     for(const distribute of groves)distribute(x,z,overview,coarseDevice||reducedScenery);
     drawNearby(x,z,overview);
     return changed;
@@ -2100,6 +2169,23 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,
     limitScenery,restoreScenery,
+    /** Once the seabed is there, the ground beneath the shelf only hides it: take those triangles out. */
+    trimShelf(){
+      for(const piece of pieces){
+        const {geometry}=piece;
+        const depth=geometry.getAttribute('altitude'),index=geometry.index!,kept:number[]=[];
+        for(let i=0;i<index.count;i+=3){
+          const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+          if(Math.max(depth.getX(a),depth.getX(b),depth.getX(c))>=-1.9)kept.push(a,b,c);
+        }
+        if(kept.length===index.count)continue;
+        // The pets still walk and swim over the whole of it, so only the picture gets the shorter list.
+        const drawn=new T.BufferGeometry();
+        for(const [name,attribute] of Object.entries(geometry.attributes))drawn.setAttribute(name,attribute);
+        drawn.setIndex(kept);drawn.boundingSphere=geometry.boundingSphere;drawn.boundingBox=geometry.boundingBox;
+        structures.push(geometry);piece.geometry=drawn;
+      }
+    },
     frameScenery(eye:T.Vector3,overview:boolean,reduce:boolean,still:boolean){
       // From a balloon keep the complete coastline and skyline.
       reduce=reduce&&eye.y<30;

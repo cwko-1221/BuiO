@@ -64,21 +64,25 @@ export function distributeGrove(meshes:T.InstancedMesh[],slots:Slot[],isFaded:(s
     const matrix=new T.Matrix4();
     full.getMatrixAt(i,matrix);
     const size=Math.min(1.7,Math.max(.8,matrix.getMaxScaleOnAxis()));
-    return {matrix,size,tier:-1};
+    return {matrix,size,tier:-1,away:0};
   });
+  const order=homes.map((_,i)=>i);
   return (x:number,z:number,map:boolean,compact:boolean)=>{
     let changed=false;
-    const near=compact?21:31,far=compact?53:76;
+    const near=compact?14:31,far=compact?40:76;
     for(const tree of homes){
       const m=tree.matrix.elements;
       const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;
       // Hysteresis keeps the same tree from swapping meshes on alternate steps.
+      tree.away=d;
       const level=map?2:d<near+(tree.tier===0?3:0)?0:d<far+(tree.tier===1?5:0)?1:2;
       if(level!==tree.tier){tree.tier=level;changed=true;}
     }
     if(!changed)return;
     for(const mesh of meshes)mesh.count=0;
-    for(let i=0;i<homes.length;i++){
+    // Nearest first: the leaves in front then spare the card the leaves behind them.
+    order.sort((a,b)=>homes[a].away-homes[b].away);
+    for(const i of order){
       const {matrix,tier}=homes[i],mesh=meshes[tier],slot=slots[i];
       if(slot)slot.instance=tier===0?mesh.count:-1;
       mesh.setMatrixAt(mesh.count++,slot&&tier===0&&isFaded(slot)?hidden:matrix);

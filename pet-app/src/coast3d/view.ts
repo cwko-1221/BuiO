@@ -7,7 +7,9 @@ import { createPetWebGLRenderer, PetWebGLUnavailableError } from '../game/pet-we
 import { ASSETS, type AssetId } from './assets';
 import { CoastClassmates } from './classmates';
 import { CLASSMATE_LAYER } from './classmate-models';
-import { detectDeviceTier, type DeviceTier } from './device';
+import { detectDeviceTier, graphicsTrial, wideScreen, type DeviceTier } from './device';
+import { useLiteShading } from './lite-shading';
+import { CoastScene } from './matrix-walk';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, SPAWN, district, dist, fastGround, fastShore, ground, nearestTrail, nodes, onStairTread, route, visibleFoot, type Point } from './island';
 import { CAMERA, FollowCamera } from './follow-camera';
 import { createMovement, WALK_SPEED } from './movement';
@@ -75,7 +77,7 @@ function crownOf(pivot:T.Object3D,height:number) {
 }
 
 export class Coast3dView {
-  private readonly scene=new T.Scene();
+  private readonly scene=new CoastScene();
   private readonly camera=new FollowCamera();
   private readonly abort=new AbortController();
   private readonly modelAbort=new AbortController();
@@ -161,6 +163,9 @@ export class Coast3dView {
   private recoveryDelay=10;
   private frameWorkMs=0;
   private reducedGraphics=false;
+  /** How far a weak device has been eased: 1 fewer pixels, 2 nearer scenery as well, 3 an even 30 pictures a second. */
+  private ease=0;
+  private longFrames=0;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
   private perfOn=new URLSearchParams(location.search).get('perf')==='1';
@@ -361,12 +366,14 @@ export class Coast3dView {
       this.phoneViewport=this.tier==='phone';
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
-        antialias:!this.phoneViewport && !(coarsePointer && (devicePixelRatio||1)>=2),
+        antialias:!coarsePointer,
         alpha:false,
-        powerPreference:coarsePointer?'default':'high-performance',
+        powerPreference:coarsePointer&&!wideScreen()?'default':'high-performance',
       });
       this.renderer=renderer;
+      if(coarsePointer)useLiteShading(renderer.getContext());
       this.root.dataset.graphics=coarsePointer?'compact':'full';
+      if(graphicsTrial.renderer)console.info('[coast graphics]',this.root.dataset.graphics,graphicsTrial.renderer,graphicsTrial.ms.toFixed(1)+' ms');
       renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.phoneViewport?1.75:coarsePointer?1.5:1.5));
       renderer.outputColorSpace=T.SRGBColorSpace;
       renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -783,12 +790,28 @@ export class Coast3dView {
           this.enter(to,{x,y:y??floor+.05,z},{fall});
         };
         const realmState=()=>({id:this.realm?.id??null,...this.walk!.motion(),open:Object.keys(this.layers),balloon:!!this.balloon,near:!!this.nearBalloon,balloonAt:this.links.balloons.map(b=>({place:b.place,at:b.at})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+        // What one picture costs the graphics card, free of the screen's own pace (scripts/measure-pet-coast-gpu.mjs).
+        const cost=(times=60,trim=true)=>{
+          const gl=renderer.getContext(),pixel=new Uint8Array(4),camera=this.camera.camera;
+          const settle=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+          if(trim&&!this.realm)island.limitScenery(camera.position,this.deeds?.town.parts.town);
+          try{
+            for(let i=0;i<Math.min(20,times);i++)renderer.render(this.scene,camera);
+            settle();
+            const from=performance.now();
+            for(let i=0;i<times;i++)renderer.render(this.scene,camera);
+            settle();
+            const {calls,triangles}=renderer.info.render;
+            return {ms:(performance.now()-from)/times,calls,triangles,size:`${renderer.domElement.width}x${renderer.domElement.height}`,graphics:this.root.dataset.graphics};
+          }finally{if(trim)island.restoreScenery();}
+        };
+        Object.assign(window,{__moonbay3dCost:cost,__moonbay3dView:this,__moonbay3dThree:T});
         Object.assign(window,{__moonbay3dClassmates:()=>this.classmates?.seen()??[],__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dMoving:()=>!!this.target,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug,
           __moonbay3dClassDeed:(deed:string,deeds:Record<string,number>)=>this.quests.classDeed({deed,deeds})});
         signal.addEventListener('abort',()=>{
-          for(const name of ['Classmates','Moving','RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
+          for(const name of ['Cost','View','Three','Classmates','Moving','RealmAudit','Put','Realm','Float','Camera'])Reflect.deleteProperty(window,'__moonbay3d'+name);
           Reflect.deleteProperty(window,'__moonbay3dPosition');
           Reflect.deleteProperty(window,'__moonbay3dGo');
           Reflect.deleteProperty(window,'__moonbay3dUnreachable');
@@ -810,6 +833,8 @@ export class Coast3dView {
       this.waterline=new Waterline(this.scene,this.sun);
       if(coarsePointer){
         this.sun.shadow.mapSize.set(512,512);
+        // Coarser shadow squares need a wider berth, or steps and slopes shade themselves in saw teeth.
+        this.sun.shadow.normalBias=.15;
         Object.assign(this.sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:108});
         this.sun.shadow.camera.updateProjectionMatrix();
       }
@@ -1141,7 +1166,7 @@ export class Coast3dView {
       for(const picture of pictures){if(signal.aborted)break;if(!('isRenderTargetTexture' in picture&&picture.isRenderTargetTexture))this.renderer.initTexture(picture);await nextFrame(signal);}
       if(signal.aborted||this.failed){walk.release();realm.release();return;}
       this.layers[id]={realm,walk};
-      if(id==='sea')SEA_VIEW.ready.value=1;
+      if(id==='sea'){SEA_VIEW.ready.value=1;if(this.tier!=='desktop')this.island!.trimShelf();}
       this.mapNeedsRender=true;
     } catch(error) {
       if(!signal.aborted){this.retryLayer.set(id,performance.now()+8000);console.warn('[moonbay layer]',error);}
@@ -1600,9 +1625,9 @@ export class Coast3dView {
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5)
         *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
-      const maxPixels=this.reducedGraphics
-        ? (this.tier==='desktop'?1150000:370000)
-        : this.phoneViewport?510000:this.tier==='tablet'?650000:2073600;
+      const maxPixels=this.tier==='desktop'
+        ? (this.reducedGraphics?1150000:2073600)
+        : (this.phoneViewport?510000:wideScreen()?921600:650000)*[1,.8,.64,.8][this.ease];
       const area=w*h;
       const dpr=area*baseDpr*baseDpr>maxPixels?Math.max(.55,Math.sqrt(maxPixels/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
@@ -1703,6 +1728,36 @@ export class Coast3dView {
       if(texture.image)this.renderer!.initTexture(texture);
     } while(this.warmQueue.length && !coarse && performance.now()<deadline);
   }
+  /**
+   * Keep a weak device smooth. Anything under about 52 pictures a second for three seconds is felt as a stutter, not
+   * only the collapse to 23 that used to be waited for. Fewer pixels help a slow card; a slow processor needs fewer
+   * things to draw, so it skips straight to that. If neither is enough, an even 30 looks far calmer than 25 to 45.
+   */
+  private easeLoad(dt:number) {
+    // A single long frame (a tab coming back, a classmate arriving) is not a slow device.
+    if(dt<.1)this.longFrames=0;
+    else if(++this.longFrames<6){this.sampleSeconds=this.sampleFrames=0;return;}
+    this.sampleSeconds+=dt;this.sampleFrames++;
+    if(this.sampleSeconds<1)return;
+    const rate=this.sampleFrames/this.sampleSeconds;
+    this.sampleSeconds=this.sampleFrames=0;
+    if(this.ease===3)return;
+    this.slowFrames=rate<52?this.slowFrames+1:0;
+    this.steadySeconds=rate>57&&this.frameWorkMs<9?this.steadySeconds+1:0;
+    if(this.slowFrames>=3)this.setEase(this.ease===0&&this.frameWorkMs>13?2:this.ease+1);
+    else if(this.ease&&this.steadySeconds>=this.recoveryDelay*3){
+      this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
+      this.setEase(this.ease-1);
+    }
+  }
+  private setEase(ease:number) {
+    this.ease=ease;this.slowFrames=this.steadySeconds=0;
+    this.reducedGraphics=ease>=2;
+    // Every other refresh of a 60 Hz screen, one in four at 120.
+    if(ease===3)this.minFrameMs=26;
+    this.root.dataset.graphics=ease?'eased-'+ease:'compact';
+    this.fit();
+  }
   private draw=(time:number)=>{
     if(document.hidden||this.failed){this.frame=0;return;}
     if(this.minFrameMs && this.last && time-this.last<this.minFrameMs){
@@ -1718,25 +1773,23 @@ export class Coast3dView {
     const dt=this.last?Math.max(0,Math.min(.10,(time-this.last)/1000)):0;this.last=time;
     if(!this.overview&&dt>0&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
       const desktop=this.tier==='desktop';
-      if(!this.reducedGraphics){
+      if(!desktop)this.easeLoad(dt);
+      else if(!this.reducedGraphics){
         // Alternating 16/33 ms frames are only 40 fps. Count two slow
         // windows instead of requiring a streak of missed refreshes.
-        if(desktop){
-          this.sampleSeconds+=Math.min(.05,dt);
-          this.sampleFrames++;
-          if(this.sampleSeconds>=.45){
-            this.slowFrames=this.sampleFrames<53*this.sampleSeconds?this.slowFrames+1:0;
-            this.sampleSeconds=this.sampleFrames=0;
-          }
-        }else this.slowFrames=dt>.043?this.slowFrames+1:Math.max(0,this.slowFrames-1);
-        if(this.slowFrames>=(desktop?2:12)){
+        this.sampleSeconds+=Math.min(.05,dt);
+        this.sampleFrames++;
+        if(this.sampleSeconds>=.45){
+          this.slowFrames=this.sampleFrames<53*this.sampleSeconds?this.slowFrames+1:0;
+          this.sampleSeconds=this.sampleFrames=0;
+        }
+        if(this.slowFrames>=2){
           this.reducedGraphics=true;
           this.root.dataset.graphics='reduced';
           this.steadySeconds=this.slowFrames=0;
-          if(!desktop)this.sun!.shadow.autoUpdate=false;
           this.fit();
         }
-      }else if(desktop){
+      }else{
         // Don't switch back mid-turn when reduced detail barely made 60 Hz.
         const spare=dt<.019&&this.frameWorkMs<11;
         this.steadySeconds=spare?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.16);
@@ -1925,7 +1978,7 @@ export class Coast3dView {
           const rn=(this.perfRenSum/this.perfFrames).toFixed(1);
           const info=this.renderer!.info;
           const sec=Math.floor((tEnd-this.openedAt)/1000);
-          const tag=this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk';
+          const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}`;
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;

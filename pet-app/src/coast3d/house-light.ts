@@ -14,7 +14,7 @@ const header=`
   varying float housePhase;
   uniform vec3 boxBase, boxStep;
   uniform vec2 attic;
-  uniform float sliceIndex, nightMix, sunsetMix, rainMix, finishType, washReady;
+  uniform float sliceIndex, nightMix, sunsetMix, rainMix, washReady;
   uniform sampler2D skyVolume, pigment;
   vec3 inSlice(vec2 xy,float z) {
     vec2 tile=vec2(mod(z,32.),floor(z/32.));
@@ -23,7 +23,11 @@ const header=`
   vec3 incoming(vec3 pos) {
     vec3 q=clamp((pos-boxBase)/boxStep,vec3(0.),vec3(62.999));
     float z=sliceIndex+floor(q.z);
-    return mix(inSlice(q.xy,z),inSlice(q.xy,z+1.),fract(q.z));
+    #ifdef COAST_LITE
+      return inSlice(q.xy,floor(z+fract(q.z)+.5));
+    #else
+      return mix(inSlice(q.xy,z),inSlice(q.xy,z+1.),fract(q.z));
+    #endif
   }
   float cellHash(vec2 cell) {
     vec3 a=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
@@ -33,6 +37,9 @@ const header=`
 `;
 
 const finish=`
+  #ifdef FAR_HOUSE
+    float finishType=floor(finishOver+.5);
+  #endif
   vec3 n=normalize(wallNormal);
   vec3 eye=normalize(wallEye);
   vec3 p=wallPoint;
@@ -192,7 +199,7 @@ const finish=`
   outgoingLight=max(vec3(.0001),surface);
 `;
 
-function finishType(name:string){
+export function finishType(name:string){
   if(name==='SeafrontJoinery')return 1;
   if(/door|oakvert/i.test(name))return 3;
   if(/timber|clapboard|oakhoriz|navygable|shutter/i.test(name))return 2;
@@ -227,20 +234,20 @@ export function houseLighting(light:Light){
       for(const mat of Array.isArray(node.material)?node.material:[node.material]){
         if(!(mat instanceof T.MeshStandardMaterial)||mat.userData.houseLight)continue;
         mat.userData.houseLight=true;
-        const kind=finishType(mat.name),prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+        const far=!!mat.userData.farHouse,kind=far?'far':finishType(mat.name).toFixed(1),prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
         mat.onBeforeCompile=(shader,renderer)=>{
           prior.call(mat,shader,renderer);
           Object.assign(shader.uniforms,{
             attic:{value:new T.Vector2().fromArray(attic[id]??[0,0])},
             skyVolume:{value:sky},pigment:{value:paper},washReady,
             boxBase:{value:new T.Vector3().fromArray(info.base)},boxStep:{value:new T.Vector3().fromArray(info.step)},
-            sliceIndex:{value:64*info.index},finishType:{value:kind},
+            sliceIndex:{value:64*info.index},
             nightMix:light.dark,sunsetMix:light.dusk,rainMix:light.rain
           });
           shader.vertexShader=shader.vertexShader
-            .replace('#include <common>','#include <common>\nvarying vec3 wallPoint, wallNormal, wallEye; varying float housePhase;')
+            .replace('#include <common>','#include <common>\nvarying vec3 wallPoint, wallNormal, wallEye; varying float housePhase;'+(far?'\nattribute float finishAt; varying float finishOver;':''))
             .replace('#include <begin_vertex>',`
-              #include <begin_vertex>
+              #include <begin_vertex>${far?'\nfinishOver=finishAt;':''}
               wallPoint=position;
               wallNormal=normal;
               mat4 houseMatrix=modelMatrix;
@@ -254,10 +261,11 @@ export function houseLighting(light:Light){
               wallEye=transpose(basis)*(cameraPosition-houseMatrix[3].xyz)/scaleSq-position;
             `);
           shader.fragmentShader=shader.fragmentShader
-            .replace('#include <common>','#include <common>\n'+header)
+            .replace('#include <common>',// The finish is known when the program is built, so a card never works through the other ten.
+              '#include <common>\n'+(far?'#define FAR_HOUSE\nvarying float finishOver;\n':'const float finishType='+kind+';\n')+header)
             .replace('#include <opaque_fragment>',finish+'\n#include <opaque_fragment>');
         };
-        mat.customProgramCacheKey=()=>key+'-moonbay-painted';
+        mat.customProgramCacheKey=()=>key+'-moonbay-painted-'+kind;
       }
     });
   }
