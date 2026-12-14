@@ -18,6 +18,8 @@ function deviceShape(): DeviceTier {
 
 /** Graphics built into the processor, or none at all: what most school computers have. */
 const BUILT_IN = /swiftshader|llvmpipe|softpipe|software|basic render|mali|adreno|powervr|videocore|uhd graphics|hd graphics|iris|intel\(r\) graphics|radeon\(tm\) graphics|radeon graphics|vega \d+ graphics|radeon\(tm\) r\d graphics|geforce (gt |mx|9\d\dm|8\d\dm|[2-7]\d0m?\b)/i;
+/** Cards known to manage the full town. Asleep to save power, even these can fail a short trial, so go by the name. */
+const CAPABLE = /rtx|gtx (9[6-8]0(?!m)|10[5-8]0|16[56]0)|radeon rx|radeon pro|arc\(tm\)|apple m\d|quadro p[2-6]\d{3}/i;
 /** A card that needs longer than this for the trial sum would struggle with the full town. */
 const SLOW_MS = 2.2;
 
@@ -38,12 +40,12 @@ function trial(gl: WebGL2RenderingContext) {
   gl.useProgram(program); gl.viewport(0, 0, 1024, 1024);
   const seed = gl.getUniformLocation(program, 'seed'), pixel = new Uint8Array(4), begin = performance.now();
   let best = Infinity;
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 400; round++) {
     const from = performance.now();
     gl.uniform1f(seed, round * .37); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     if (round) best = Math.min(best, performance.now() - from);
-    if (performance.now() - begin > 220) break;
+    if (best <= SLOW_MS || performance.now() - begin > 450) break;
   }
   return best;
 }
@@ -67,7 +69,8 @@ function weakGraphics(): boolean {
     if (!gl) return weak = true;
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     graphicsTrial.renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
-    weak = BUILT_IN.test(graphicsTrial.renderer) || (graphicsTrial.ms = trial(gl)) > SLOW_MS;
+    weak = !CAPABLE.test(graphicsTrial.renderer)
+      && (BUILT_IN.test(graphicsTrial.renderer) || (graphicsTrial.ms = trial(gl)) > SLOW_MS);
   } catch { weak = true; }
   finally { gl?.getExtension('WEBGL_lose_context')?.loseContext(); }
   return weak;
