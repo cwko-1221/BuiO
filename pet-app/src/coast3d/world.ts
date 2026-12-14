@@ -1104,12 +1104,68 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const tier=detectDeviceTier();
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
-  const group=new T.Group(), litPlots=objects.map(p=>fitOfficialPlacements(p.id,[p])[0]);
+  // Only moving roots need a transform walk between asset installations.
+  const group=new class extends T.Group {
+    override updateMatrixWorld(force=false){
+      if(force||this.matrixWorldNeedsUpdate){super.updateMatrixWorld(true);return;}
+      for(const child of dynamicRoots)if(child.visible)child.updateMatrixWorld();
+    }
+  }(), litPlots=objects.map(p=>fitOfficialPlacements(p.id,[p])[0]);
   const sky=createSkyDome();
   const {textures,terrainMaterial}=groundMaterials(art,ground,litPlots,sky.clock);
   // Scenery never moves after it is placed. Composing ~1,200 static matrices every
   // frame was pure overhead, so they are baked once and skipped by the renderer.
   const dynamicRoots=new Set<T.Object3D>(), spinners:T.Object3D[]=[];
+  group.matrixAutoUpdate=false;
+  const residents:T.Object3D[]=[];
+  type Range={distance:number;fades?:boolean};
+  const ranges=new WeakMap<T.Object3D,Range>();
+  const scenery:{root:T.Object3D;bounds:T.Sphere;range:Range}[]=[];
+  const outside:T.Object3D[]=[];
+  let rangesDirty=true;
+  // Rebuild only when batches or player position change.
+  function updateRanges(){
+    outside.length=0;
+    for(const {root,bounds,range} of scenery){
+      if(root instanceof T.InstancedMesh){
+        if(!root.count){outside.push(root);continue;}
+        // drawNearby already compacts fading props. For the skyline use
+        // placement origins, shared by the roof, walls and windows.
+        if(!reducedScenery||range.fades)continue;
+        const data=root.instanceMatrix.array,limitSq=range.distance**2;
+        let near=false;
+        for(let i=0;i<root.count*16;i+=16){
+          if((data[i+12]-nearX)**2+(data[i+14]-nearZ)**2<=limitSq){near=true;break;}
+        }
+        if(!near)outside.push(root);
+      }else if(range.fades||reducedScenery){
+        const limit=range.fades?range.distance*reach+4:range.distance;
+        if((bounds.center.x-nearX)**2+(bounds.center.z-nearZ)**2>(limit+bounds.radius)**2)outside.push(root);
+      }
+    }
+    rangesDirty=false;
+  }
+  const hidden:T.Object3D[]=[];
+  function hide(node:T.Object3D){
+    if(node.visible){node.visible=false;hidden.push(node);}
+  }
+  function limitScenery(eye:T.Vector3,town?:T.Group){
+    const small=reducedScenery?58:100;
+    // Dynamic town models have local anchors. World-space pooled effects
+    // stay at the origin and manage their own visibility.
+    function trim(o:T.Object3D){
+      const {x,z}=o.position;
+      if((x||z)&&(eye.x-x)**2+(eye.z-z)**2>small*small)hide(o);
+    }
+    if(town?.visible)for(const child of town.children)trim(child);
+    for(const actor of residents)trim(actor);
+    if(rangesDirty)updateRanges();
+    for(const child of outside)hide(child);
+  }
+  function restoreScenery(){
+    for(const child of hidden)child.visible=true;
+    hidden.length=0;
+  }
   let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkOverview=false;
   function freezeStatic() {
     for(const child of group.children){
@@ -1117,6 +1173,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       child.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false;o.matrixWorldNeedsUpdate=true;}});
     }
     group.updateMatrixWorld(true);
+    scenery.length=0;
+    const box=new T.Box3();
+    group.traverse(root=>{
+      const range=ranges.get(root);
+      if(range===undefined)return;
+      const bounds=new T.Sphere();
+      if(!(root instanceof T.InstancedMesh))box.setFromObject(root).getBoundingSphere(bounds);
+      scenery.push({root,bounds,range});
+    });
+    rangesDirty=true;
     for(const store of [skylineTiles,midTiles,detailTiles])for(const tile of store.values())tile.box.setFromObject(tile.group);
     lastChunkX=Infinity;
   }
@@ -1124,6 +1190,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     .map(p=>[p.x,p.z,1.17*(p.scale??1)*(p.stretch?.[0]??1)] as const);
   const edges=new Float32Array((WIDTH+1)*(DEPTH+1));
   const pieces=createTerrain(terrainMaterial,edges), water=createWater(art.water,reefs,edges), scarps=createScarps(textures.rock);
+  for(const piece of pieces)ranges.set(piece,{distance:135});
   sky.mesh.layers.enable(REFLECT_LAYER);
   const ridges=distantIsles();
   ridges.layers.enable(REFLECT_LAYER);sky.mesh.add(ridges);
@@ -1209,7 +1276,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const surround=35, cone=.26;
   let aimX=0, aimZ=0, nearX=SPAWN[0], nearZ=SPAWN[1];
   function drawNearby(x:number,z:number,overview:boolean) {
-    nearX=x;nearZ=z;
+    nearX=x;nearZ=z;rangesDirty=true;
     fadeBatches=fadeBatches.filter(batch=>batch.mesh.parent);
     for(const batch of fadeBatches){
       const {mesh,all}=batch, total=all.length/16, limit=overview?Infinity:batch.range.y*reach+3;
@@ -1307,6 +1374,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const {x,z,yaw,collider}=placement;
     if(!collider)return;
     const actor=placement.source.startsWith('npc_done/');
+    if(actor)residents.push(object);
     const h=size.y;
     const w=size.x*(actor ? .92 : .96),d=size.z*(actor ? .90 : .96);
     const shape=collider==='round'?'round':undefined;
@@ -1512,6 +1580,11 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           object.instanceMatrix.setUsage(T.DynamicDrawUsage);
           fadeBatches.push({mesh:object,range:fadeRange,all:(object.instanceMatrix.array as Float32Array).slice(),shown:object.count});
         }
+      }
+      // Fading props can be skipped even at full quality once the shader
+      // has shrunk them away. Taller navigation landmarks keep a longer range.
+      if(id!=='windmill'&&id!=='windmill-sails'&&id!=='lighthouse'){
+        ranges.set(object,fadeRange?{distance:fadeRange.y,fades:true}:{distance:landmarkAssets.has(id)?108:84});
       }
       parent.add(object);
       capture?.push(object);
@@ -1900,7 +1973,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         const ghost=new T.Mesh(tree.chunk.geometry,tree.fadeMaterial);
         ghost.castShadow=false;ghost.layers.mask=tree.chunk.layers.mask;
         ghost.matrix.copy(tree.home);ghost.matrixAutoUpdate=false;
-        group.add(ghost);faded.set(tree,ghost);
+        group.add(ghost);ghost.updateMatrixWorld(true);faded.set(tree,ghost);
         tree.chunk.setMatrixAt(tree.instance,dynamicMatrix.makeScale(0,0,0));tree.chunk.instanceMatrix.needsUpdate=true;
       } else if(!inside && isFaded) {
         faded.get(tree)!.removeFromParent();faded.delete(tree);
@@ -1913,7 +1986,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   /** From high above, small things shrink away sooner: they are specks by then. */
   function showChunks(x:number,z:number,overview:boolean,force=false,height=0) {
     fadeFocus.value.set(x,0,z);
-    const near=Math.max(.22,Math.min(1,1-(height-14)/46));
+    const near=Math.max(.22,Math.min(reducedScenery?.46:1,1-(height-14)/46));
     if(Math.abs(near-reach)>.04||near===1&&reach!==1){reach=near;force=true;}
     fadeReach.value=overview?1e4:reach;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
@@ -2026,9 +2099,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     });
   }
   return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,
+    limitScenery,restoreScenery,
     frameScenery(eye:T.Vector3,overview:boolean,reduce:boolean,still:boolean){
+      // From a balloon keep the complete coastline and skyline.
+      reduce=reduce&&eye.y<30;
       if(reducedScenery!==reduce){
-        reducedScenery=reduce;
+        reducedScenery=reduce;rangesDirty=true;
         lastChunkX=Infinity;
       }
       halos.visible=!overview&&SEA_VIEW.dark.value+SEA_VIEW.rain.value+SEA_VIEW.dusk.value>.01;

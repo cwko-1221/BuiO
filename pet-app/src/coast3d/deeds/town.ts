@@ -267,14 +267,19 @@ export class DeedTown {
   private plantAll() {
     const pose=new T.Object3D(),m=new T.Matrix4(),plots=this.beds??=[...this.plots(),...Array.from({length:18},(_,k)=>{const x=178.2+k*.70,z=144.5-.45*(k%2)-.5*Math.sin(k*.37);return {x,y:this.town(x,z)-.08,z};})];
     for(const {mesh,base} of this.flowers){
+      let count=0;
       for(let k=0;k<14;k++){
         const i=k*3+mesh.userData.kind,p=plots[i],s=Math.max(.001,this.grown[i]);
+        if(s<=.001)continue;
         pose.position.set(p.x,p.y+.08,p.z);pose.rotation.set(0,i*2.4,0);pose.scale.setScalar(s*1.05*(1+.18*Math.sin(Math.min(1,s)*Math.PI)));pose.updateMatrix();
-        mesh.setMatrixAt(k,m.multiplyMatrices(pose.matrix,base));
+        mesh.setMatrixAt(count++,m.multiplyMatrices(pose.matrix,base));
       }
-      mesh.instanceMatrix.needsUpdate=true;
+      mesh.count=count;
+      mesh.visible=count>0;
+      if(count){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=true;}
     }
     for(let i=0;i<24;i++){const p=plots[i],g=this.shootGrown[i],s=Math.max(.001,g<1?1-(1-g)**3*(1+1.6*Math.sin(g*7)):1);pose.position.set(p.x,p.y+.10,p.z);pose.rotation.set(0,i*1.9,0);pose.scale.set(1.55*Math.min(1,s+.2),1.55*s,1.55*Math.min(1,s+.2));if(g<=.001)pose.scale.setScalar(.001);pose.updateMatrix();this.shoots!.setMatrixAt(i,pose.matrix);}
+    this.shoots!.visible=this.shootGrown.some(value=>value>.001);
     this.shoots!.instanceMatrix.needsUpdate=true;
   }
 
@@ -299,6 +304,7 @@ export class DeedTown {
       const k=Math.max(0,Math.min(1,this.bloom*2.2-l.late*1.2)),e=k<1?1-(1-k)**3*(1+1.1*Math.sin(k*6)):1;
       for(let p=0;p<13;p++){const inner=p<5,a=l.turn+(inner?p*1.2566:(p-5)*.7854+.3);o.rotation.set(inner?.10+.55*e:.16+1.02*e,a,0);const s=l.size*(inner?.7:1)*(.55+.45*e);o.position.set(l.x+Math.sin(a)*.12*s,.02,l.z+Math.cos(a)*.12*s);o.scale.setScalar(s);o.updateMatrix();mesh.setMatrixAt(i*13+p,o.matrix);}
     });mesh.instanceMatrix.needsUpdate=true;
+    mesh.computeBoundingSphere();mesh.frustumCulled=true;
   }
   /** Cuts a word into the top of a stepping stone, to be read on the way out. */
   carveStone(index:number,text:string) {
@@ -421,6 +427,7 @@ export class DeedTown {
     const s=time/1000,still=this.host.reduced,toward=(v:number,goal:number,rate:number)=>v+Math.sign(goal-v)*Math.min(Math.abs(goal-v),rate*dt);
     const eye=camera.position,under=eye.y<-.02&&!overview;
     this.parts.town.visible=!under&&(eye.y<75||overview);this.parts.sky.visible=eye.y>30&&!overview||overview&&pet.place==='sky';this.parts.sea.visible=under||overview&&pet.place==='sea';this.parts.always.visible=!under&&!overview;
+    this.bench.visible=overview||(eye.x-SITES.circuit.x)**2+(eye.z-SITES.circuit.z)**2<85**2;
     // flowers
     let moved=false;for(let i=0;i<42;i++){const n=toward(this.grown[i],this.wanted[i],1.9);if(n!==this.grown[i]){this.grown[i]=n;moved=true;}}
     for(let i=0;i<24;i++){const n=toward(this.shootGrown[i],this.shootWanted[i],2.4);if(n!==this.shootGrown[i]){this.shootGrown[i]=n;moved=true;}}

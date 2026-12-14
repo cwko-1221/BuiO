@@ -154,8 +154,12 @@ export class Coast3dView {
   private phoneViewport=false;
   private minFrameMs=0;
   private slowFrames=0;
+  private sampleSeconds=0;
+  private sampleFrames=0;
+  private viewportHeight=1;
   private steadySeconds=0;
   private recoveryDelay=10;
+  private frameWorkMs=0;
   private reducedGraphics=false;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
@@ -367,6 +371,9 @@ export class Coast3dView {
       renderer.outputColorSpace=T.SRGBColorSpace;
       renderer.toneMapping=T.ACESFilmicToneMapping;
       renderer.toneMappingExposure=1.07;
+      // The scene root stays at identity. Re-composing it forces every static
+      // descendant to multiply its world matrix even when nothing moved.
+      this.scene.matrixAutoUpdate=false;
       renderer.shadowMap.enabled=true;
       renderer.shadowMap.type=coarsePointer?T.PCFShadowMap:T.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate=false;
@@ -1217,7 +1224,7 @@ export class Coast3dView {
     SEA_VIEW.diver.value.set(p.x,p.y,p.z);
     this.island!.group.visible=overview?here!=='sea':!under;
   }
-  private viewSize(){const height=this.renderer!.domElement.height;return {height,ratio:height/Math.max(1,this.root.clientHeight)};}
+  private viewSize(){const height=this.renderer!.domElement.height;return {height,ratio:height/this.viewportHeight};}
   private renderDialoguePage() {
     const profile=this.dialogueNpc;
     const panel=this.root.querySelector<HTMLElement>('.coast3d-dialogue')!;
@@ -1340,7 +1347,7 @@ export class Coast3dView {
       if(e.code==='Space')this.spaceHeld=false;
       this.held.delete(e.code);
     },{signal});
-    const stop=()=>{this.clearInput();this.last=0;this.slowFrames=0;this.steadySeconds=0;};
+    const stop=()=>{this.clearInput();this.last=0;this.sampleFrames=this.sampleSeconds=this.slowFrames=0;this.steadySeconds=0;};
     window.addEventListener('blur',stop,{signal});
     document.addEventListener('visibilitychange',()=>{
       stop();
@@ -1589,6 +1596,7 @@ export class Coast3dView {
     if(!w||!h)return;
     this.mapNeedsRender=true;
     this.mapPinSizes.clear();
+    this.viewportHeight=h;
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5)
         *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
@@ -1702,7 +1710,7 @@ export class Coast3dView {
       return;
     }
     const perf=this.perfOn;
-    const t0=perf?performance.now():0;
+    const t0=performance.now();
     if(perf){
       if(this.perfLastRaf)this.perfRafMax=Math.max(this.perfRafMax,t0-this.perfLastRaf);
       this.perfLastRaf=t0;
@@ -1711,11 +1719,17 @@ export class Coast3dView {
     if(!this.overview&&dt>0&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
       const desktop=this.tier==='desktop';
       if(!this.reducedGraphics){
-        // At 60 Hz a missed refresh is 33 ms, below the former 36 ms cutoff.
-        // Isolated asset uploads should not resize the canvas.
-        const slow=dt>(desktop?.024:.043);
-        this.slowFrames=slow?this.slowFrames+1:Math.max(0,this.slowFrames-1);
-        if(this.slowFrames>=(desktop?16:12)){
+        // Alternating 16/33 ms frames are only 40 fps. Count two slow
+        // windows instead of requiring a streak of missed refreshes.
+        if(desktop){
+          this.sampleSeconds+=Math.min(.05,dt);
+          this.sampleFrames++;
+          if(this.sampleSeconds>=.45){
+            this.slowFrames=this.sampleFrames<53*this.sampleSeconds?this.slowFrames+1:0;
+            this.sampleSeconds=this.sampleFrames=0;
+          }
+        }else this.slowFrames=dt>.043?this.slowFrames+1:Math.max(0,this.slowFrames-1);
+        if(this.slowFrames>=(desktop?2:12)){
           this.reducedGraphics=true;
           this.root.dataset.graphics='reduced';
           this.steadySeconds=this.slowFrames=0;
@@ -1723,7 +1737,9 @@ export class Coast3dView {
           this.fit();
         }
       }else if(desktop){
-        this.steadySeconds=dt<.019?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.16);
+        // Don't switch back mid-turn when reduced detail barely made 60 Hz.
+        const spare=dt<.019&&this.frameWorkMs<11;
+        this.steadySeconds=spare?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.16);
         if(this.steadySeconds>=this.recoveryDelay){
           this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
           this.steadySeconds=0;
@@ -1882,14 +1898,20 @@ export class Coast3dView {
           this.island!.sky.mesh.position.set(activeCamera.position.x,activeCamera.position.y*.82,activeCamera.position.z);
           if(p.y<30&&!this.renderer!.shadowMap.needsUpdate)this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
         }
-        this.renderer!.render(scene,activeCamera);
-        fog.density=haze;
+        const island=this.island!;
+        if(!this.overview&&!wet&&!realm){
+          island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
+          if(this.reducedGraphics&&activeCamera.position.y<30)fog.density=Math.max(haze,.012);
+        }
+        try{this.renderer!.render(scene,activeCamera);}
+        finally{island.restoreScenery();fog.density=haze;}
         // The overview camera is fixed. Its live markers are separate DOM elements.
         this.mapNeedsRender=false;
       }
       if(shouldRender&&!this.overview)this.warmTextures(time,dt);
+      const tEnd=performance.now();
+      if(shouldRender&&!this.overview)this.frameWorkMs+=.08*(tEnd-t0-this.frameWorkMs);
       if(perf){
-        const tEnd=performance.now();
         this.perfFrames++;
         this.perfJsSum+=tEnd-t0;
         this.perfPhysSum+=tPhys-t0;
