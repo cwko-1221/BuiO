@@ -52,7 +52,7 @@ const finish=`
   float shade=smoothstep(.065,.76,lightField.r);
   float crevice=smoothstep(.04,.46,lightField.b);
   float daylight=1.-nightMix;
-  float litRoom=nightMix+sunsetMix*.66+rainMix*.18;
+  float litRoom=clamp(nightMix+sunsetMix*.86+rainMix*.22,0.,1.);
   float stroke=wash.g-.5, pool=wash.r-.5;
   float patina=.17*pool+.085*stroke;
   vec3 paint=vec3(1.);
@@ -133,8 +133,18 @@ const finish=`
   surface+=accent*(.25+.75*daylight)+totalSpecular*(.76+rainMix*.76);
   surface+=totalEmissiveRadiance;
   surface+=mix(vec3(.016,.014,.022),vec3(.008,.016,.039),nightMix)*(1.-.56*crevice);
-  // Terrace highlights stay cool in moonlight. Brass catches the last warm rim.
-  surface+=nightMix*max(0.,n.y)*vec3(.022,.043,.086)*(1.-shade);
+  // Terrace highlights stay cool in moonlight. Unified Genshin warm-sun / cool-shadow rim & terminator bounce.
+  surface+=nightMix*max(0.,n.y)*vec3(.042,.082,.165)*(1.-shade);
+  {
+    vec3 gSun=normalize(vec3(-.63,mix(.73,.24,sunsetMix),.295));
+    float gNdl=dot(n,gSun);
+    float term=exp(-pow((gNdl-.05)*4.2,2.))*clearDay*(1.-shade*.5);
+    surface+=diffuseColor.rgb*mix(vec3(1.,.58,.24),vec3(1.32,.48,.18),sunsetMix)*term*.11;
+    float edgeRim=pow(1.-clamp(abs(dot(eye,n)),0.,1.),2.6)*smoothstep(-.25,.58,gNdl+n.y*.38)*(1.-shade*.55);
+    vec3 rimTint=mix(vec3(1.02,.95,.78),vec3(1.42,.66,.22),sunsetMix);
+    rimTint=mix(rimTint,vec3(.34,.60,1.05),nightMix);
+    surface+=rimTint*edgeRim*mix(.18,.44,sunsetMix)*(1.-rainMix*.7);
+  }
   if(finishType==9.){
     float edge=pow(1.-clamp(abs(dot(eye,n)),0.,1.),2.);
     surface+=vec3(.46,.22,.044)*(.28+.69*edge+.28*max(n.y,0.))*(.42+.58*daylight);

@@ -8,7 +8,11 @@ import type { ModelFetch } from './model-fetch';
 import { createFountainWater } from './fountain-water';
 import { createNpcWanderSystem } from './npc-wander';
 import { createSkyDome } from './sky';
-import { distantIsles, moonLight, wildflowers, drizzle, streetDetails } from './coastal-air';
+import { undergrowth } from './undergrowth';
+import { createMeadow } from './meadow';
+import { distantIsles, moonLight, drizzle, streetDetails, coastalMotes } from './coastal-air';
+import { applyGenshinNPR } from './genshin-npr';
+import { createSeagulls, createFallingPetals, createChimneySmoke, createSunbeams } from './ambient-life';
 import { createWaterfallWater } from './waterfall-water';
 import { dressHarbourModel } from './harbour-material';
 import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
@@ -170,7 +174,7 @@ function plazaStonework(boxes:IslandCollider[], plants:Placement[], phoneDevice=
   stonework.add(blocks);
   // Low curved retaining beds flank the wide southern steps (merged by material to minimize draw calls).
   const top=new T.MeshStandardMaterial({color:0xffe4b9,roughness:.85});
-  const fill=new T.MeshStandardMaterial({color:0x658444,roughness:.98,side:T.DoubleSide});
+  const fill=new T.MeshStandardMaterial({color:0x453827,roughness:.98,side:T.DoubleSide});
   const wallMat=new T.MeshStandardMaterial({color:0xe4b992,side:T.DoubleSide,roughness:.91});
   const soilGeos:T.BufferGeometry[]=[], lipGeos:T.BufferGeometry[]=[], wallGeos:T.BufferGeometry[]=[];
   for(const side of [-1,1]){
@@ -214,6 +218,10 @@ function plazaStonework(boxes:IslandCollider[], plants:Placement[], phoneDevice=
     }
     for(const i of [0,count]) {
       const points=profiles.map(row=>row[i]);
+      for(const p of points){
+        const finial=new T.SphereGeometry(.155,12,8).translate(p.x,p.y,p.z);
+        lipGeos.push(normalizeForMerge(finial));finial.dispose();
+      }
       const cap=new T.BufferGeometry();
       cap.setAttribute('position',new T.Float32BufferAttribute(points.flatMap(p=>[p.x,p.y,p.z,p.x,p.y-.52,p.z]),3));
       cap.setIndex([0,1,2,2,1,3]);cap.computeVertexNormals();
@@ -251,6 +259,47 @@ function solidModelPart(root:T.Object3D, placement:T.Matrix4) {
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setIndex(indices);
   return geometry;
+}
+
+// The imported platform has incomplete risers. Build closed courses after
+// extracting the original walk ramp, so animation and contact stay unchanged.
+function faceGazebo(platform:T.Mesh,grain:T.Texture){
+  const xyz:number[]=[],colors:number[]=[],index:number[]=[],tint=new T.Color();
+  const cuts=96;
+  function course(r:number,h:number,r2:number,h2:number,paint:number,shade:number,joints=false){
+    for(let i=0;i<cuts;i++){
+      const n=xyz.length/3;
+      const a=i*Math.PI*2/cuts,b=(i+1)*Math.PI*2/cuts;
+      const warm=1+.048*Math.sin(Math.floor(i/3)*47.7);
+      function point(t:number,d:number,y:number,value:number){
+        xyz.push(Math.sin(t)*d,y,Math.cos(t)*d);
+        tint.setHex(paint).multiplyScalar(value*warm).toArray(colors,colors.length);
+      }
+      point(a,r,h,joints&&i%3===0?shade*.81:shade);
+      point(b,r,h,shade);point(b,r2,h2,1);point(a,r2,h2,1);
+      index.push(n,n+1,n+2);
+      if(r2>0)index.push(n,n+2,n+3);
+    }
+  }
+  const radii=[2.75,2.60,2.46,2.30];
+  radii.forEach((r,i)=>{
+    const y=(i+1)*.075;
+    course(r,y-(i?.075:.22),r,y-.012,0xe3cba6,.66,true);
+    course(r,y-.012,r-.014,y,0xffebc6,.89);
+    course(r-.014,y,radii[i+1]??2.03,y,0xefdaba,.96,true);
+  });
+  course(2.03,.30,2,.30,0xb88243,1);
+  course(2,.30,1.84,.30,0x488d87,.84,true);
+  course(1.84,.30,1.805,.30,0xd7a35b,1);
+  course(1.805,.30,0,.30,0xf0dfc4,1);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(index);g.computeVertexNormals();
+  platform.geometry.dispose();
+  platform.geometry=g;
+  platform.material=new T.MeshStandardMaterial({name:'Pavilion limestone',roughness:.87,vertexColors:true});
+  weather(platform,grain);
 }
 
 function gazeboFloor(geometry:T.BufferGeometry,x:number,z:number) {
@@ -402,15 +451,17 @@ function cottageWalkways() {
 
 export function lighting(scene:T.Scene) {
   scene.background=new T.Color(0xc2e7ff);
-  scene.fog=new T.FogExp2(0xa2d4fd,.0077);
-  const hemi=new T.HemisphereLight(0xb5d9ff,0xf7d9cc,1.74);
+  scene.fog=new T.FogExp2(0xa4d6ff,.0062);
+  const hemi=new T.HemisphereLight(0x9cc8ff,0x7c90b8,1.48);
   hemi.layers.enable(REFLECT_LAYER);
   scene.add(hemi);
-  const sun=new T.DirectionalLight(0xffebc9,2.75);
+  const sun=new T.DirectionalLight(0xfff0cc,3.05);
   sun.layers.enable(REFLECT_LAYER);
   sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:1,far:152});
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.04;
+  // Tight 42m near-shadow frustum at 2048x2048 delivers ~2.6x sharper Genshin shadow detail around the player;
+  // mid/far occlusion is seamlessly carried by townAtlas.
+  Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:1,far:140});
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00016;sun.shadow.normalBias=.035;
   scene.add(sun,sun.target);
   return sun;
 }
@@ -426,7 +477,7 @@ function lightWindows(model:T.Object3D){
       if(!(mat instanceof T.MeshStandardMaterial)||mat.userData.windowLight)continue;
       const lamp=/opal globe|lanternglow/i.test(mat.name);
       const moon=/satin cast gold|polished gilded lip/i.test(mat.name);
-      if(!lamp&&!moon&&!/glass$/i.test(mat.name))continue;
+      if(!lamp&&!moon&&!/glass|window|pane/i.test(mat.name))continue;
       mat.userData.windowLight=true;
       const base=mat.onBeforeCompile, key=mat.customProgramCacheKey();
       mat.onBeforeCompile=(shader,renderer)=>{
@@ -435,7 +486,11 @@ function lightWindows(model:T.Object3D){
         shader.uniforms.nightDepth=SEA_VIEW.dark;
         shader.fragmentShader=shader.fragmentShader
           .replace('#include <common>','#include <common>\nuniform float evening,nightDepth;')
-          .replace('#include <opaque_fragment>',`outgoingLight+=vec3(1.,.51,.14)*(nightDepth+evening*.45)*${lamp?'2.1':moon?'.35':'.70'};
+          .replace('#include <opaque_fragment>',`${moon
+            ? `float moonRim=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),1.9);
+               float moonSpec=pow(max(0.,dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(-.63,.28,.295)))),14.);
+               outgoingLight+=vec3(1.32,.74,.20)*evening*(.34+.82*moonRim+.55*moonSpec)+vec3(1.05,.66,.24)*nightDepth*(.42+.45*moonRim);`
+            : `outgoingLight+=vec3(1.05,.58,.17)*(nightDepth*1.10+evening*.96)*${lamp?'1.85':'1.08'};`}
             #include <opaque_fragment>`);
       };
       mat.customProgramCacheKey=()=>key+'|window-'+(lamp?'lamp':moon?'moon':'glass');
@@ -458,6 +513,7 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
     prevCompile.call(material,shader,renderer);
     shader.uniforms.treeWind=clock;
     shader.uniforms.nightDepth=SEA_VIEW.dark;
+    shader.uniforms.foliageDusk=SEA_VIEW.dusk;
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float treeWind;\n#ifdef COAST_LITE\nvarying vec3 leafTone;\n#endif')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -470,7 +526,11 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
         #endif
         vFoliageWorld=fwPos.xyz;
         crownHeight=smoothstep(1.25,5.55,position.y);
-        float rustle=sin(fwPos.x*1.74+fwPos.z*1.25+treeWind*1.6);
+        // Break up repeated crown tiers without changing the base of the trunk.
+        float crownWarp=sin(fwPos.x*.82+sin(fwPos.z*1.4))+cos(fwPos.z*1.21+fwPos.x*.38);
+        transformed.y+=crownHeight*(.225*crownWarp+.092*sin(fwPos.z*3.05+fwPos.y*1.8));
+        transformed.xz+=crownHeight*vec2(.14*sin(fwPos.z*.87),.10*cos(fwPos.x));
+        float rustle=sin(fwPos.x*1.74+fwPos.z*1.25-treeWind*1.6);
         transformed.x+=.034*rustle+.024*sin(treeWind*.92+fwPos.y);
         transformed.y+=.018*rustle;
         #ifdef COAST_LITE
@@ -478,39 +538,45 @@ function enhanceFoliageMaterial(material:T.Material, clock:{value:number}) {
           // Leaves are small: light worked out at their corners is all a weak card needs.
           vec3 sun=normalize(vec3(-.63,.73,.295)), away=normalize(vFoliageWorld-cameraPosition);
           float leafPatch=sin(vFoliageWorld.x*2.6+vFoliageWorld.z)*sin(vFoliageWorld.y*3.7-vFoliageWorld.z*.65);
-          leafTone.x=smoothstep(.36,.66,(dot(vFoliageN,sun)*.5+.5)*.28+(vFoliageN.y*.5+.5)*.21+.50*crownHeight+.108*leafPatch);
-          leafTone.y=.10+.13*leafTone.x+.34*pow(clamp(dot(away,sun),0.,1.),2.6);
+          leafTone.x=smoothstep(.34,.66,(dot(vFoliageN,sun)*.5+.5)*.28+(vFoliageN.y*.5+.5)*.22+.50*crownHeight+.108*leafPatch);
+          leafTone.y=.12+.16*leafTone.x+.38*pow(clamp(dot(away,sun),0.,1.),2.4);
           leafTone.z=leafTone.x*.55+crownHeight*.45;
         }
         #endif`);
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float nightDepth;\n#ifdef COAST_LITE\nvarying vec3 leafTone;\n#endif')
+      .replace('#include <common>','#include <common>\nvarying vec3 vFoliageWorld;\nvarying vec3 vFoliageN; varying float crownHeight; uniform float nightDepth,foliageDusk;\n#ifdef COAST_LITE\nvarying vec3 leafTone;\n#endif')
       .replace('#include <opaque_fragment>',`
         #ifdef COAST_LITE
-        vec3 sssCol=diffuseColor.rgb*vec3(1.10,1.04,.96);
-        vec3 pigment=mix(sssCol,vec3(.10,.27,.22),.13*(1.-leafTone.x))*mix(vec3(1.),vec3(.09,.16,.29),nightDepth);
-        outgoingLight=mix(outgoingLight,pigment*mix(vec3(.40,.60,.86),vec3(1.19,1.08,.83),leafTone.x),.47);
-        outgoingLight+=(1.-nightDepth*.95)*sssCol*leafTone.y*vec3(1.,.97,.74);
-        outgoingLight*=mix(vec3(.49,.66,.82),vec3(1.15,1.06,.91),leafTone.z);
+        vec3 sssCol=diffuseColor.rgb*vec3(1.12,1.05,.96);
+        vec3 pigment=mix(sssCol,vec3(.09,.28,.26),.15*(1.-leafTone.x))*mix(vec3(1.),vec3(.11,.19,.34),nightDepth);
+        outgoingLight=mix(outgoingLight,pigment*mix(vec3(.38,.62,.92),vec3(1.24,1.12,.84),leafTone.x),.52);
+        outgoingLight+=(1.-nightDepth*.94)*sssCol*leafTone.y*mix(vec3(1.,.96,.72),vec3(1.32,.74,.32),foliageDusk);
+        outgoingLight*=mix(vec3(.50,.68,.88),vec3(1.18,1.08,.90),leafTone.z);
         #else
-        vec3 sssSun=normalize(vec3(-.63,.73,.295));
+        vec3 sssSun=normalize(vec3(-.63,mix(.73,.26,foliageDusk),.295));
         vec3 sssView=normalize(cameraPosition-vFoliageWorld);
         vec3 sssN=normalize(vFoliageN);
-        float sssBack=pow(clamp(dot(-sssView,sssSun),0.,1.),2.6);
+        float sssBack=pow(clamp(dot(-sssView,sssSun),0.,1.),2.4);
         float sssWrap=clamp(dot(sssN,sssSun)*.5+.5,0.,1.);
         float sssSky=clamp(sssN.y*.5+.5,0.,1.);
-        vec3 sssCol=diffuseColor.rgb*vec3(1.10,1.04,.96);
-        // Broad, cool shadow masses with warm sunlit edges.
+        vec3 sssCol=diffuseColor.rgb*vec3(1.12,1.05,.96);
+        // Genshin spherical-crown anime cel foliage: luminous golden-lit crowns vs cool turquoise-periwinkle bellies.
         float foliagePatch=sin(vFoliageWorld.x*2.6+vFoliageWorld.z)*sin(vFoliageWorld.y*3.7-vFoliageWorld.z*.65);
-        float bank=smoothstep(.36,.66,sssWrap*.28+sssSky*.21+.50*crownHeight+.108*foliagePatch);
-        vec3 pigment=mix(sssCol,vec3(.10,.27,.22),.13*(1.-bank))*mix(vec3(1.),vec3(.09,.16,.29),nightDepth);
-        outgoingLight=mix(outgoingLight,pigment*mix(vec3(.40,.60,.86),vec3(1.19,1.08,.83),bank),.47);
-        outgoingLight+=(1.-nightDepth*.95)*sssCol*(.10+.13*bank+.34*sssBack)*vec3(1.,.97,.74);
-        outgoingLight*=mix(vec3(.49,.66,.82),vec3(1.15,1.06,.91),bank*.55+crownHeight*.45);
+        float rawBand=sssWrap*.28+sssSky*.22+.50*crownHeight+.108*foliagePatch;
+        float bank=smoothstep(.34,.64,rawBand);
+        float celRim=pow(1.-clamp(abs(dot(sssN,sssView)),0.,1.),2.4)*smoothstep(.15,.85,crownHeight+sssWrap*.4);
+        vec3 coolLeaf=mix(vec3(.54,.74,1.02),vec3(.64,.56,.94),foliageDusk);
+        vec3 warmLeaf=mix(vec3(1.20,1.10,.86),vec3(1.26,.92,.66),foliageDusk);
+        vec3 pigment=mix(sssCol,vec3(.12,.30,.28),.11*(1.-bank))*mix(vec3(1.),vec3(.18,.28,.46),nightDepth);
+        outgoingLight=mix(outgoingLight,pigment*mix(coolLeaf,warmLeaf,bank),.50);
+        outgoingLight+=(1.-nightDepth*.92)*sssCol*(.12+.14*bank+.36*sssBack)*mix(vec3(1.,.96,.74),vec3(1.20,.78,.42),foliageDusk);
+        outgoingLight+=mix(vec3(1.02,.95,.72),vec3(1.24,.78,.42),foliageDusk)*celRim*.20*(1.-nightDepth*.75);
+        outgoingLight+=vec3(.18,.32,.60)*celRim*nightDepth*.38;
+        outgoingLight*=mix(vec3(.62,.76,.92),vec3(1.15,1.06,.92),bank*.55+crownHeight*.45);
         #endif
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=>'moonbay-foliage-sss-v1';
+  material.customProgramCacheKey=()=>'moonbay-foliage-sss-v2';
   material.needsUpdate=true;
 }
 function normalizeForMerge(geometry:T.BufferGeometry,keepColour=false) {
@@ -609,6 +675,55 @@ function officialInstanceSources(model:T.Object3D, id:AssetId, clock:{value:numb
   return [...parts,...multiMat];
 }
 
+/** Subdivide coarse rock faces and sculpt horizontal Genshin limestone strata & beveled ledges. */
+function sculptStratifiedRock(src:T.BufferGeometry) {
+  const g=src.index?src.toNonIndexed():src.clone();
+  const pos=g.getAttribute('position'), uv=g.getAttribute('uv');
+  const outP:number[]=[], outUv:number[]=[];
+  const pushV=(x:number,y:number,z:number,u:number,v:number)=>{outP.push(x,y,z);if(uv)outUv.push(u,v);};
+  const vA=new T.Vector3(), vB=new T.Vector3(), vC=new T.Vector3();
+  const mAB=new T.Vector3(), mBC=new T.Vector3(), mCA=new T.Vector3();
+  for(let i=0;i<pos.count;i+=3){
+    vA.fromBufferAttribute(pos,i); vB.fromBufferAttribute(pos,i+1); vC.fromBufferAttribute(pos,i+2);
+    const uA=uv?uv.getX(i):0, vAu=uv?uv.getY(i):0;
+    const uB=uv?uv.getX(i+1):0, vBu=uv?uv.getY(i+1):0;
+    const uC=uv?uv.getX(i+2):0, vCu=uv?uv.getY(i+2):0;
+    const maxEdge=Math.max(vA.distanceTo(vB),vB.distanceTo(vC),vC.distanceTo(vA));
+    if(maxEdge>0.72){
+      mAB.addVectors(vA,vB).multiplyScalar(.5);
+      mBC.addVectors(vB,vC).multiplyScalar(.5);
+      mCA.addVectors(vC,vA).multiplyScalar(.5);
+      const uAB=(uA+uB)*.5, vAB=(vAu+vBu)*.5;
+      const uBC=(uB+uC)*.5, vBC=(vBu+vCu)*.5;
+      const uCA=(uC+uA)*.5, vCA=(vCu+vAu)*.5;
+      pushV(vA.x,vA.y,vA.z,uA,vAu); pushV(mAB.x,mAB.y,mAB.z,uAB,vAB); pushV(mCA.x,mCA.y,mCA.z,uCA,vCA);
+      pushV(mAB.x,mAB.y,mAB.z,uAB,vAB); pushV(vB.x,vB.y,vB.z,uB,vBu); pushV(mBC.x,mBC.y,mBC.z,uBC,vBC);
+      pushV(mCA.x,mCA.y,mCA.z,uCA,vCA); pushV(mBC.x,mBC.y,mBC.z,uBC,vBC); pushV(vC.x,vC.y,vC.z,uC,vCu);
+      pushV(mAB.x,mAB.y,mAB.z,uAB,vAB); pushV(mBC.x,mBC.y,mBC.z,uBC,vBC); pushV(mCA.x,mCA.y,mCA.z,uCA,vCA);
+    }else{
+      pushV(vA.x,vA.y,vA.z,uA,vAu); pushV(vB.x,vB.y,vB.z,uB,vBu); pushV(vC.x,vC.y,vC.z,uC,vCu);
+    }
+  }
+  // Organic stratified sedimentary limestone displacement (deterministic in local coordinates so shared edges stay watertight!).
+  for(let i=0;i<outP.length;i+=3){
+    const x=outP[i], y=outP[i+1], z=outP[i+2];
+    const r=Math.hypot(x,z);
+    if(r<0.05)continue;
+    const strata=Math.sin(y*4.8+Math.sin(x*1.7+z*1.5)*.9)*.052 + Math.cos(y*9.4-x*2.1+z*1.9)*.022;
+    const chisel=Math.sin(x*3.1-z*2.7+y*1.6)*.032;
+    const shelf=(strata+chisel)*Math.min(1,y*.9);
+    outP[i]=x+(x/r)*shelf;
+    outP[i+1]=y+strata*.28;
+    outP[i+2]=z+(z/r)*shelf;
+  }
+  const out=new T.BufferGeometry();
+  out.setAttribute('position',new T.Float32BufferAttribute(outP,3));
+  if(uv)out.setAttribute('uv',new T.Float32BufferAttribute(outUv,2));
+  out.computeVertexNormals();
+  g.dispose();
+  return out;
+}
+
 function rockInstanceSources(model:T.Object3D,id:AssetId) {
   const parts:T.Mesh[]=[];
   model.updateMatrixWorld(true);
@@ -616,7 +731,52 @@ function rockInstanceSources(model:T.Object3D,id:AssetId) {
   if(!parts.length || !parts.every(part=>part.name.startsWith(id+'-')))return;
   const material=parts[0].material;
   if(!(material instanceof T.MeshStandardMaterial) || parts.some(part=>part.material!==material))return;
-  return parts.map(part=>({name:part.name,geometry:part.geometry.clone().applyMatrix4(part.matrixWorld),material}));
+  if(!material.userData.genshinRock){
+    material.userData.genshinRock=true;
+    const base=material.onBeforeCompile, key=material.customProgramCacheKey();
+    material.onBeforeCompile=(shader,renderer)=>{
+      base.call(material,shader,renderer);
+      shader.uniforms.rockDusk=SEA_VIEW.dusk;
+      shader.uniforms.rockDark=SEA_VIEW.dark;
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\nvarying vec3 rkWorld; varying vec3 rkNormal;')
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            rkWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+            rkNormal=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
+          #else
+            rkWorld=(modelMatrix*vec4(transformed,1.)).xyz;
+            rkNormal=normalize(mat3(modelMatrix)*objectNormal);
+          #endif`);
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\nvarying vec3 rkWorld; varying vec3 rkNormal; uniform float rockDusk,rockDark;')
+        .replace('#include <color_fragment>',`#include <color_fragment>
+          vec3 rN=normalize(rkNormal);
+          float rStrata=.5+.5*sin(rkWorld.y*3.2+sin(rkWorld.x*.46+rkWorld.z*.42)*1.5);
+          float rCrack=smoothstep(.12,.38,abs(sin(rkWorld.y*6.4+sin(rkWorld.x*.9-rkWorld.z*.7)*1.4)));
+          float rNoise=.5+.5*sin(rkWorld.x*1.7+sin(rkWorld.z*1.9))*cos(rkWorld.z*1.5+rkWorld.y*1.1);
+          float rNdl=dot(rN,normalize(vec3(-.63,mix(.73,.24,rockDusk),.295)));
+          float rCel=smoothstep(-.18,.38,rNdl);
+          // Hand-painted Genshin Mondstadt/Fontaine stratified coastal limestone with crisp strata crevices & moss ledges.
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.80,.82),.60);
+          diffuseColor.rgb*=(.88+.12*rCrack);
+          diffuseColor.rgb*=mix(vec3(.96,1.02,1.12),vec3(1.24,1.18,1.08),rCel*.68+rStrata*.32);
+          float moss=smoothstep(.66,.90,rN.y+(rNoise-.5)*.28)*smoothstep(.65,2.4,rkWorld.y);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.52,.19)*(.82+.34*rNoise),moss*.48);`)
+        .replace('#include <opaque_fragment>',`
+          // Airy Genshin cel sky-bounce & crisp sunlit/dusk/moonlight rim on sculpted limestone edges.
+          vec3 rN2=normalize(rkNormal);
+          float rFace=clamp(abs(dot(normalize(normal),normalize(vViewPosition))),0.,1.);
+          float rRim=pow(1.-rFace,2.8)*smoothstep(-.25,.60,dot(rN2,normalize(vec3(-.63,mix(.73,.24,rockDusk),.295)))+rN2.y*.4);
+          outgoingLight+=diffuseColor.rgb*vec3(.17,.21,.28)*(1.-rockDark*.88);
+          outgoingLight+=mix(vec3(.98,.94,.82),vec3(1.22,.76,.40),rockDusk)*rRim*.20*(1.-rockDark);
+          if(rockDark>.01)outgoingLight+=vec3(.14,.26,.48)*rRim*rockDark+vec3(.03,.06,.14)*max(0.,rN2.y)*rockDark;
+          #include <opaque_fragment>`);
+    };
+    material.customProgramCacheKey=()=>key+'|genshin-rock-v2';
+    material.needsUpdate=true;
+  }
+  return parts.map(part=>({name:part.name,geometry:sculptStratifiedRock(part.geometry.clone().applyMatrix4(part.matrixWorld)),material}));
 }
 
 function shoreRockBase(p:Placement) {
@@ -660,6 +820,7 @@ const placementFits: Partial<Record<AssetId,readonly PlacementFit[]>>={
   'green-tree':[{from:[121.56,123.74],to:[113.8,126],scale:.86}],
   'gold-tree':[
     {from:[108.43,119.16],to:[100.9,131.2],scale:1.05},
+    {from:[126.1,122.1],to:[130.2,124.8],scale:1.42},
     {from:[137.87,114.6],to:[143.9,109.1],scale:.84},
     {from:[149.07,91.01],to:[160.1,83.5],scale:1.08},
   ],
@@ -1131,7 +1292,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
   }(), litPlots=objects.map(p=>fitOfficialPlacements(p.id,[p])[0]);
   const sky=createSkyDome();
-  const {textures,terrainMaterial}=groundMaterials(art,ground,litPlots,sky.clock);
+  const {textures,terrainMaterial,atlas}=groundMaterials(art,ground,litPlots,sky.clock);
   // Scenery never moves after it is placed. Composing ~1,200 static matrices every
   // frame was pure overhead, so they are baked once and skipped by the renderer.
   const dynamicRoots=new Set<T.Object3D>(), spinners:T.Object3D[]=[];
@@ -1213,15 +1374,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   for(const piece of pieces){ranges.set(piece,{distance:135});piece.renderOrder=5;}
   sky.mesh.layers.enable(REFLECT_LAYER);
   const ridges=distantIsles();
-  ridges.layers.enable(REFLECT_LAYER);sky.mesh.add(ridges);
-  const meadow=wildflowers(pieces,sky.clock,coarseDevice), orrery=moonLight(sky.clock);
+  ridges.layers.enable(REFLECT_LAYER);
+  const grass=createMeadow(pieces,sky.clock,coarseDevice,litPlots,atlas), meadow=grass.group, orrery=moonLight(sky.clock);
+  meadow.add(undergrowth(litPlots,coarseDevice,grass.canPlant,SEA_VIEW.dark));
   meadow.traverse(o=>o.layers.set(CLUTTER_LAYER));
   orrery.traverse(o=>o.layers.enable(REFLECT_LAYER));
-  const rain=drizzle(sky.clock,coarseDevice), details=streetDetails();
+  const rain=drizzle(sky.clock,coarseDevice), details=streetDetails(), motes=coastalMotes(sky.clock,coarseDevice);
+  const seagulls=createSeagulls(sky.clock,coarseDevice), petals=createFallingPetals(sky.clock,coarseDevice);
+  const smoke=createChimneySmoke(sky.clock), sunbeams=createSunbeams(sky.clock,coarseDevice);
   details.layers.set(CLUTTER_LAYER);
+  applyGenshinNPR(details,'prop');
   const housing=houseLighting(SEA_VIEW);
   const halos=lampHaze(SEA_VIEW,litPlots);
-  group.add(meadow,orrery,rain,details,halos);
+  group.add(ridges,meadow,orrery,rain,details,halos,motes,seagulls,petals,smoke,sunbeams);
   const pool=fountainPlacement, basinSize=ASSETS.fountain.size;
   const fountain=createFountainWater(pool.x,terrain(pool.x,pool.z).y,pool.z,basinSize[0]*pool.scale,basinSize[2]*pool.scale*pool.stretch[1],{
     reflectLayer:REFLECT_LAYER,
@@ -1233,7 +1398,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const boxes:IslandCollider[]=[], planterPlants:Placement[]=[], structures=scarps.map(scarp=>scarp.geometry), vegetation:Vegetation[]=[];
   const gazeboFloors:ReturnType<typeof gazeboFloor>[]=[];
   const lagoon=lagoonBotanics(), walkways=cottageWalkways(), stonework=plazaStonework(boxes,planterPlants,phoneDevice), banners=islandBanners();
-  for(const made of [stonework,walkways,banners])weather(made,ground.maps.grain);
+  for(const made of [stonework,walkways,banners]){weather(made,ground.maps.grain);applyGenshinNPR(made,'arch');}
   if(coarseDevice)walkways.castShadow=false;
   water.layers.set(CLUTTER_LAYER);
   lagoon.traverse(o=>{if(o instanceof T.Mesh)o.layers.set(CLUTTER_LAYER);});
@@ -1256,6 +1421,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const midFade=new T.Vector2(...(phoneDevice?[80,98]:coarseDevice?[100,125]:[103,128]) as [number,number]);
   const detailFade=new T.Vector2(...(phoneDevice?[56,70]:coarseDevice?[72,90]:[69,86]) as [number,number]);
   const fadeFocus={value:new T.Vector3(SPAWN[0],0,SPAWN[1])}, fadeReach={value:1};
+  const petSight={value:new T.Vector3(0,-1e4,0)};
+  const flowering=detailFade.clone();
   const fadeVariants=new Map<T.Material,Map<T.Vector2,T.Material>>();
   function fadeVariant(source:T.Material, range:T.Vector2) {
     let byRange=fadeVariants.get(source);
@@ -1265,8 +1432,10 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const material=source.clone(), base=source.onBeforeCompile, baseKey=source.customProgramCacheKey();
     material.onBeforeCompile=(shader,renderer)=>{
       base.call(material,shader,renderer);
+      shader.uniforms.petSight=petSight;
       shader.uniforms.fadeFocus=fadeFocus;shader.uniforms.fadeReach=fadeReach;shader.uniforms.fadeRange={value:range};
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;')
+      if(range===flowering){shader.uniforms.flowerNight=SEA_VIEW.dark;shader.uniforms.flowerDusk=SEA_VIEW.dusk;}
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 petSight; uniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;')
         .replace('#include <begin_vertex>',`#include <begin_vertex>
         {
           #ifdef USE_INSTANCING
@@ -1274,10 +1443,28 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           #else
             vec3 fadeOrigin=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;
           #endif
+          ${range===flowering?`
+          vec3 sight=petSight-cameraPosition;
+          vec3 delta=fadeOrigin+vec3(0.,.45,0.)-cameraPosition;
+          float u=clamp(dot(delta,sight)/max(dot(sight,sight),.01),0.,1.);
+          float proximity=length(delta-sight*u);
+          transformed.y*=mix(.24,1.,smoothstep(.45,1.18,proximity));`:''}
           transformed*=1.-smoothstep(fadeRange.x*fadeReach,fadeRange.y*fadeReach,distance(fadeOrigin.xz,fadeFocus.xz));
         }`);
+      if(range===flowering){
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <common>','#include <common>\nuniform float flowerNight,flowerDusk;')
+          .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(normal*.48+mat3(viewMatrix)*vec3(0.,1.,0.)*.52);')
+          .replace('#include <opaque_fragment>',`
+            float fLuma=dot(outgoingLight,vec3(.3,.59,.11));
+            outgoingLight=mix(outgoingLight,vec3(fLuma)*vec3(.82,.92,1.12),flowerNight*.42);
+            outgoingLight*=mix(vec3(1.),vec3(.50,.60,.78),flowerNight);
+            outgoingLight+=diffuseColor.rgb*vec3(.04,.08,.15)*flowerNight;
+            outgoingLight+=diffuseColor.rgb*vec3(.14,.08,.03)*flowerDusk;
+            #include <opaque_fragment>`);
+      }
     };
-    material.customProgramCacheKey=()=>baseKey+'|distance-fade';
+    material.customProgramCacheKey=()=>baseKey+'|distance-fade'+(range===flowering?'|flowers':'');
     byRange.set(range,material);
     return material;
   }
@@ -1386,10 +1573,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       add({id:j%2?'shrub':j===2?'hydrangea':'daisy',x:o.x+Math.cos(angle)*r,z:o.z+Math.sin(angle)*r,yaw:angle,scale:.83+.17*Math.cos(angle)});
     }
   }
+  // Painterly official GLB flower pots & coastal herb/hydrangea clusters bordering Tangerine Market & Starsail Harbour.
+  for(const [i,[px,pz]] of [[60.2,67.6],[67.4,67.4],[75.8,67.2],[53.2,60.2],[138.8,236.8],[153.2,236.8],[138.4,254.2],[153.6,254.2]].entries()){
+    add({id:'flower-pot',x:px,z:pz,yaw:i*1.3,scale:1.18});
+    add({id:i%2?'hydrangea':'lavender',x:px+(i%2?.48:-.48),z:pz+.25,yaw:i*2.1,scale:.95});
+  }
   planterPlants.forEach(add);
   function registerTrial({id:trialId,placement,object,size}:TrialModel){
     if(trialId==='wooden-signpost' && usesOfficialMarketSign)return;
     object.traverse(child=>{if(child instanceof T.Mesh){child.layers.set(CLUTTER_LAYER);if(coarseDevice && size.y<=1.45)child.castShadow=false;}});
+    applyGenshinNPR(object,placement.source.startsWith('npc_done/')?'actor':'prop');
     group.add(object);dynamicRoots.add(object);
     const {x,z,yaw,collider}=placement;
     if(!collider)return;
@@ -1498,9 +1691,10 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   const landingStone=new T.MeshStandardMaterial({name:'Landing stone',color:0xf4e2c8,roughness:.86,map:ground.maps.slab[0].clone()});
   const railStone=new T.MeshStandardMaterial({color:0xf4d6b2,roughness:.83});
+  // Smooth 16-sided sculpted limestone balusters + rounded finial spheres on rail ends.
   const balusterGeometry=new T.LatheGeometry([
     [.153,0],[.153,.10],[.082,.23],[.122,.37],[.083,.50],[.168,.66],[.168,.72]
-  ].map(([r,y])=>new T.Vector2(r,y)),7);
+  ].map(([r,y])=>new T.Vector2(r,y)),16);
   const landings=new Set<TerrainNode>();
   const balusterOffsets:[number,number,number][]=[];
   const curbMat=new T.MeshStandardMaterial({color:0xd7b69a,side:T.DoubleSide,roughness:.93});
@@ -1542,18 +1736,23 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         railPoints.push(new T.Vector3(x,y+.77,z));
         balusterOffsets.push([x,y+.035,z]);
       }
-      const railG=new T.TubeGeometry(new T.CatmullRomCurve3(railPoints),count*2,.105,8);
+      const railG=new T.TubeGeometry(new T.CatmullRomCurve3(railPoints),count*2,.105,12);
       railGeos.push(normalizeForMerge(railG));railG.dispose();
+      // Smooth carved limestone finial spheres capping each staircase rail end.
+      for(const endPt of [railPoints[0],railPoints[railPoints.length-1]]){
+        const cap=new T.SphereGeometry(.145,12,10).translate(endPt.x,endPt.y+.04,endPt.z);
+        railGeos.push(normalizeForMerge(cap));cap.dispose();
+      }
     }
     landings.add(a);landings.add(b);
   }
   if(curbGeos.length){
     const mergedCurbs=mergeGeometries(curbGeos,false);curbGeos.forEach(g=>g.dispose());
-    if(mergedCurbs){const m=new T.Mesh(mergedCurbs,curbMat);m.name='stair-curbs';m.receiveShadow=true;group.add(m);}
+    if(mergedCurbs){const m=new T.Mesh(mergedCurbs,curbMat);m.name='stair-curbs';m.receiveShadow=true;applyGenshinNPR(m,'arch');group.add(m);}
   }
   if(railGeos.length){
     const mergedRails=mergeGeometries(railGeos,false);railGeos.forEach(g=>g.dispose());
-    if(mergedRails){const m=new T.Mesh(mergedRails,railStone);m.name='stair-rails';m.castShadow=!coarseDevice;m.receiveShadow=true;group.add(m);}
+    if(mergedRails){const m=new T.Mesh(mergedRails,railStone);m.name='stair-rails';m.castShadow=!coarseDevice;m.receiveShadow=true;applyGenshinNPR(m,'arch');group.add(m);}
   }
   if(balusterOffsets.length){
     const balusters=new T.InstancedMesh(balusterGeometry,railStone,balusterOffsets.length);
@@ -1561,20 +1760,22 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const bp=new T.Object3D();
     balusterOffsets.forEach(([x,y,z],i)=>{bp.position.set(x,y,z);bp.updateMatrix();balusters.setMatrixAt(i,bp.matrix);});
     balusters.receiveShadow=true;balusters.castShadow=false;balusters.computeBoundingSphere();
+    applyGenshinNPR(balusters,'arch');
     group.add(balusters);
   }
   const landingGeos:T.BufferGeometry[]=[];
-  const baseLanding=new T.CylinderGeometry(STAIR_LANDING_RADIUS,STAIR_LANDING_RADIUS+.08,.39,12);
+  // Grounded 24-sided carved limestone plinth extending smoothly into the hillside so stair landings never float.
+  const baseLanding=new T.CylinderGeometry(STAIR_LANDING_RADIUS,STAIR_LANDING_RADIUS+.32,2.4,24);
   for(const node of landings){
     const lg=normalizeForMerge(baseLanding);
-    lg.translate(node.at[0],node.y-.186,node.at[1]);
+    lg.translate(node.at[0],node.y-1.19,node.at[1]);
     landingGeos.push(lg);
-    structures.push(new T.CircleGeometry(STAIR_LANDING_RADIUS,12).rotateX(-Math.PI/2).translate(node.at[0],node.y+.012,node.at[1]));
+    structures.push(new T.CircleGeometry(STAIR_LANDING_RADIUS,16).rotateX(-Math.PI/2).translate(node.at[0],node.y+.012,node.at[1]));
   }
   baseLanding.dispose();
   if(landingGeos.length){
     const mergedLandings=mergeGeometries(landingGeos,false);landingGeos.forEach(g=>g.dispose());
-    if(mergedLandings){const m=new T.Mesh(mergedLandings,landingStone);m.name='stair-landings';m.receiveShadow=true;m.castShadow=false;group.add(m);}
+    if(mergedLandings){const m=new T.Mesh(mergedLandings,landingStone);m.name='stair-landings';m.receiveShadow=true;m.castShadow=false;applyGenshinNPR(m,'arch');group.add(m);}
   }
   // Record only the procedural scenery that will be upgraded after entry.
   type RenderedAsset = { visuals: T.Object3D[]; colliders: IslandCollider[]; vegetation: Vegetation[] };
@@ -1630,7 +1831,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const fadeRange = landmarkAssets.has(id)||skylineAssets.has(id) ? undefined : midRangeAssets.has(id) ? midFade : detailFade;
     const put = (parent: T.Group, object: T.Object3D) => {
       if(fadeRange && parent!==group){
-        fadeWithDistance(object,fadeRange);
+        fadeWithDistance(object,['shrub','hydrangea','lavender','daisy'].includes(id)?flowering:fadeRange);
         if(object instanceof T.InstancedMesh){
           object.instanceMatrix.setUsage(T.DynamicDrawUsage);
           fadeBatches.push({mesh:object,range:fadeRange,all:(object.instanceMatrix.array as Float32Array).slice(),shown:object.count});
@@ -1650,7 +1851,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const model=replace?.model ?? makeModel(id);
     if(replace?.official){
       if(asset.shape==='cottage')housing.dress(model,id);
-      else {lightWindows(model);dressArchitecture(model,id,SEA_VIEW);}
+      else {
+        lightWindows(model);dressArchitecture(model,id,SEA_VIEW);
+        if(!treeFoliageAssets.has(id)&&id!=='shore-rock'&&id!=='cliff-rock'&&!['shrub','hydrangea','lavender','daisy'].includes(id)){
+          applyGenshinNPR(model,['observatory','gazebo','moon','basin','bridge','arch','steps','rail'].includes(asset.shape)?'arch':'prop');
+        }
+      }
     }
     const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
@@ -1693,6 +1899,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           }else structures.push(solid);
         }
       }
+      const platform=model.getObjectByName('gazebo-platform');
+      if(replace?.official&&platform instanceof T.Mesh)faceGazebo(platform,ground.maps.grain);
       if(reference!==model)reference.traverse(node=>{if(node instanceof T.Mesh)node.geometry.dispose();});
     }
     const buckets=new Map<T.Group,Placement[]>();
@@ -1740,6 +1948,34 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           if(isReflectLandmark)child.layers.enable(REFLECT_LAYER);
         }
       });
+      if(id==='gazebo'&&replace.official){
+        // Use the centre of each of the ten posts for the whole shaft and
+        // its trim. The floor, roof, shadow and physical collider stay solid.
+        pose.getObjectByName('gazebo-columns')?.traverse(node=>{
+          if(!(node instanceof T.Mesh))return;
+          const source=node.material as T.Material;
+          const m=node.material=source.clone();
+          m.transparent=true;m.forceSinglePass=true;
+          const key=source.customProgramCacheKey();
+          m.customProgramCacheKey=()=>key+'|pavilion-sight';
+          m.onBeforeCompile=(shader,renderer)=>{
+            source.onBeforeCompile.call(m,shader,renderer);
+            shader.uniforms.petSight=petSight;
+            shader.vertexShader='uniform vec3 petSight; varying float columnAlpha;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+              float spacing=.62831853;
+              float a=spacing*floor(atan(position.x,position.z)/spacing+.5);
+              vec3 post=(modelMatrix*vec4(sin(a)*2.35,1.4,cos(a)*2.35,1.)).xyz;
+              vec2 ray=petSight.xz-cameraPosition.xz;
+              vec2 offset=post.xz-cameraPosition.xz;
+              float u=clamp(dot(offset,ray)/max(dot(ray,ray),.001),0.,1.);
+              float r=length(offset-u*ray);
+              float altitude=abs(mix(cameraPosition.y,petSight.y,u)-post.y);
+              columnAlpha=max(smoothstep(3.,3.6,altitude),smoothstep(.96,1.69,r));`);
+            shader.fragmentShader='varying float columnAlpha;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+              'if(columnAlpha<.01) discard; diffuseColor.a*=columnAlpha;\n#include <opaque_fragment>');
+          };
+        });
+      }
       if(id==='waterfall'&&replace.official){
         waterfall.dress(pose);
         if(isReflectLandmark)pose.traverse(child=>{if(child instanceof T.Mesh)child.layers.enable(REFLECT_LAYER);});
@@ -2186,7 +2422,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         structures.push(geometry);piece.geometry=drawn;
       }
     },
-    frameScenery(eye:T.Vector3,overview:boolean,reduce:boolean,still:boolean){
+    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,reduce:boolean,still:boolean){
+      const eye=camera.position;
       // From a balloon keep the complete coastline and skyline.
       reduce=reduce&&eye.y<30;
       if(reducedScenery!==reduce){
@@ -2195,10 +2432,13 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
       halos.visible=!overview&&SEA_VIEW.dark.value+SEA_VIEW.rain.value+SEA_VIEW.dusk.value>.01;
       rain.visible=!overview&&!still&&rain.material.uniforms.rain.value>.01;
-      meadow.visible=!overview&&eye.y<42;
-      if(meadow.visible)for(const patch of meadow.children){
-        patch.visible=(patch as T.Mesh).geometry.boundingBox!.distanceToPoint(eye)<(reduce?14:coarseDevice?27:40);
-      }
+      motes.visible=!overview&&!still&&eye.y<36&&eye.y>.15;
+      seagulls.visible=!still;
+      petals.visible=!overview&&!still&&eye.y<45&&eye.y>.15;
+      smoke.visible=!overview&&!still&&eye.y>.15;
+      sunbeams.visible=!overview&&!still&&eye.y<46&&eye.y>.15;
+      petSight.value.set(pet.x,overview?-1e4:pet.y+.51,pet.z);
+      grass.update(camera,pet,overview,reduce,still);
       orrery.visible=!overview&&eye.distanceTo(orrery.position)<85;
     },gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {

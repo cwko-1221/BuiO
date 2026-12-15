@@ -107,14 +107,24 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
   const {kinds,mirror,lamp}=finishes, model=await loadRealmModel(modelUrl,load,SKY_ORIGIN);
   const group=new T.Group();group.name='olympus';
   const plain=painted(new T.MeshStandardMaterial({roughness:.72,side:T.DoubleSide}),{clock},{head:'uniform float clock;',glow:'1.3+.12*sin(clock*7.+vWorld.x*3.)'},'olympus-plain');
-  const fall=painted(new T.MeshStandardMaterial({roughness:.18,transparent:true,depthWrite:false,side:T.DoubleSide}),{clock},{head:`uniform float clock;
+  const fall=painted(new T.MeshStandardMaterial({roughness:.18,transparent:true,depthWrite:false,side:T.DoubleSide}),{clock,fDark:SEA_VIEW.dark,fDusk:SEA_VIEW.dusk,fRain:SEA_VIEW.rain},{head:`uniform float clock,fDark,fDusk,fRain;
     float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}`,albedo:`
     float run=vColor.r, travel=9.*sqrt(run+.02), side=vWorld.x*.8+vWorld.z*.9;
     float strands=n(vec2(side*3.1,travel*1.3-clock*2.6))*.5+n(vec2(side*8.3,travel*3.-clock*5.1))*.3+n(vec2(side*19.,travel*6.-clock*9.))*.2;
     float white=smoothstep(.34,.72,strands+run*.22);
-    diffuseColor.rgb=mix(vec3(.16,.36,.40),vec3(.94,.98,1.),white);
-    diffuseColor.a=(.50+.45*white)*(1.-smoothstep(.45,1.,run+.12*strands))*smoothstep(0.,.02,run+.012);`},'olympus-fall');
+    float fromTown=1.-smoothstep(24.,48.,cameraPosition.y);
+    vec3 mistCol=vec3(.88,.95,1.02);
+    mistCol=mix(mistCol,vec3(1.15,.78,.68),fDusk);
+    mistCol=mix(mistCol,vec3(.42,.52,.66),fRain);
+    mistCol=mix(mistCol,vec3(.09,.15,.30),fDark);
+    diffuseColor.rgb=mix(mix(vec3(.16,.36,.40),vec3(.94,.98,1.),white),mistCol,fromTown*.86);
+    float bottomFade=smoothstep(42.,62.,vWorld.y);
+    diffuseColor.a=(.50+.45*white)*(1.-smoothstep(.45,1.,run+.12*strands))*smoothstep(0.,.02,run+.012)*mix(1.,.26*bottomFade,fromTown);`,surface:`
+    float fromTownS=1.-smoothstep(24.,48.,cameraPosition.y);
+    vec3 mistS=mix(vec3(.78,.92,1.10),vec3(1.18,.72,.58),fDusk);
+    mistS=mix(mistS,vec3(.08,.14,.28),fDark);
+    outgoingLight=mix(outgoingLight,mistS,fromTownS*.78);`},'olympus-fall');
   const pool=painted(new T.MeshStandardMaterial({color:0x2d7f88,roughness:.08,metalness:.1,envMap:mirror,envMapIntensity:.9}),{clock},{head:'uniform float clock;',albedo:`
     vec2 q=vWorld.xz*3.1; float w=sin(q.x+clock+sin(q.y*1.3-clock*.7))*sin(q.y*1.1-clock*.9+sin(q.x*.9)); diffuseColor.rgb=vec3(.10,.36,.40)+vec3(.16,.22,.20)*smoothstep(.55,.95,w);`},'olympus-pool');
   const dress=(mesh:T.Mesh,name:string)=>{

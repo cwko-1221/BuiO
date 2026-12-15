@@ -237,7 +237,8 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
       float a=sin(p.x*.42+clock*.7+sin(p.y*.31+clock*.4)*1.7),b=sin(p.y*.50-clock*.6+sin(p.x*.36-clock*.3)*1.9),c=sin((p.x+p.y)*1.3+clock*1.3+a*2.)*sin((p.x-p.y)*1.1-clock+b*2.);
       float net=pow(1.-abs(a*b),5.)+.5*pow(max(0.,c),4.); float window=1.-smoothstep(3.,46.,far);
       vec3 col=mix(vec3(.02,.22,.46),vec3(.34,.84,.90),window)+vec3(.55,.80,.78)*net*(.10+.55*window);
-      gl_FragColor=linearToOutputTexel(vec4(col,(.35+.55*window)*(1.-smoothstep(60.,140.,far))));}`}));
+      float grazingFade=smoothstep(.04,.18,abs(normalize(cameraPosition-at).y));
+      gl_FragColor=linearToOutputTexel(vec4(col,(.35+.55*window)*(1.-smoothstep(60.,140.,far))*grazingFade));}`}));
   roof.position.y=-.03;roof.renderOrder=1;group.add(roof);
   for(const m of [...made.values(),plain,sheet,soft,frond,crystal,fish,whale,manta,turtle,jelly])m.toneMapped=false;
 

@@ -23,6 +23,7 @@ import { HarbourLanterns, LANTERN_PLACES, REACH } from './harbour-lanterns';
 import { PACE, SKY_ORIGIN, WORLD, type Realm, type RealmId } from './realms/realm';
 import { SkyLinks, Waterline, type Balloon } from './realms/links';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
+import { GenshinPost } from './post-bloom';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
 import { Deeds } from './deeds/deeds';
@@ -109,6 +110,7 @@ export class Coast3dView {
   private areaOf?:Realm;
   private moveHold=0;
   private renderer?:T.WebGLRenderer;
+  private post?:GenshinPost;
   private sun?:T.DirectionalLight;
   private petShadow?:ReturnType<typeof contactShadow>;
   private island?: ReturnType<typeof createIsland>;
@@ -149,6 +151,7 @@ export class Coast3dView {
   private locked=false;
   private stall=0;
   private shadowX=Infinity;
+  private shadowDusk=0;
   private shadowY=Infinity;
   private shadowZ=Infinity;
   private lightMode='day';
@@ -378,6 +381,8 @@ export class Coast3dView {
       renderer.outputColorSpace=T.SRGBColorSpace;
       renderer.toneMapping=T.ACESFilmicToneMapping;
       renderer.toneMappingExposure=1.07;
+      // Enable lightweight 4-level Selective HDR Bloom + Anime Color Grading on desktop GPUs (iPad stays zero-overhead single pass).
+      if(!coarsePointer&&renderer.capabilities.isWebGL2)this.post=new GenshinPost(renderer);
       // The scene root stays at identity. Re-composing it forces every static
       // descendant to multiply its world matrix even when nothing moved.
       this.scene.matrixAutoUpdate=false;
@@ -796,10 +801,10 @@ export class Coast3dView {
           const settle=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
           if(trim&&!this.realm)island.limitScenery(camera.position,this.deeds?.town.parts.town);
           try{
-            for(let i=0;i<Math.min(20,times);i++)renderer.render(this.scene,camera);
+            for(let i=0;i<Math.min(20,times);i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):renderer.render(this.scene,camera);
             settle();
             const from=performance.now();
-            for(let i=0;i<times;i++)renderer.render(this.scene,camera);
+            for(let i=0;i<times;i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):renderer.render(this.scene,camera);
             settle();
             const {calls,triangles}=renderer.info.render;
             return {ms:(performance.now()-from)/times,calls,triangles,size:`${renderer.domElement.width}x${renderer.domElement.height}`,graphics:this.root.dataset.graphics};
@@ -1193,6 +1198,7 @@ export class Coast3dView {
     if(this.balloon){walk.setBalloon(true);this.balloon.place=id;}
     else for(const b of this.links.balloons)if(b.place!==b.home.place&&id===b.home.place)b.sendHome();
     if(realm)this.root.dataset.realm=realm.id;else delete this.root.dataset.realm;
+    if(!realm&&this.status?.dataset.mode==='notice'){this.status.hidden=true;if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}}
     this.camera.settle(realm?.3:undefined);
     this.listDestinations();this.fit();
     if(moved){this.footY=undefined;this.camera.shift(at.x-before.x,at.y-before.y,at.z-before.z);this.updateShadowBox(at.x,at.y,at.z,true);}
@@ -1236,10 +1242,12 @@ export class Coast3dView {
     SEA_VIEW.dusk.value=blend(SEA_VIEW.dusk.value,this.lightMode==='dusk'?day:0);
     SEA_VIEW.rain.value=blend(SEA_VIEW.rain.value,this.lightMode==='rain'&&!here?day:0);
     this.waterline!.set(under,SEA_VIEW.dusk.value,SEA_VIEW.rain.value);
-    // Near enough to make out the carving, the city itself stands where its likeness did.
-    const close=!!sky&&(overview?here==='sky':Math.max(eye.y,p.y)>(this.tier==='desktop'?22:30));
-    if(sky){sky.group.visible=!under&&(overview?here==='sky':true);sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
-    this.links.city.visible=!close&&!under&&!overview;
+    // Keep Moonbay Coast & night skies unobstructed from town level; reveal the Sky City as you rise by balloon or explore above the clouds.
+    const showSkyRealm=here==='sky'||!!this.balloon||p.y>22;
+    const close=!!sky&&(overview?here==='sky':showSkyRealm&&Math.max(eye.y,p.y)>(this.tier==='desktop'?22:30));
+    if(sky){sky.group.visible=!under&&showSkyRealm;sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
+    this.links.city.visible=showSkyRealm&&!close&&!under&&!overview;
+    if(this.links.balloons[1]?.object)this.links.balloons[1].object.visible=showSkyRealm&&!under&&!overview;
     const diving=here==='sea'||!this.realm&&this.walk!.motion().floating;
     if(sea){
       sea.group.visible=overview?here==='sea':under||diving||p.y<.6&&fastShore(p.x,p.z)<4;
@@ -1683,13 +1691,16 @@ export class Coast3dView {
     // The sun and the town stay still while orbiting. Keep the shadow map
     // centred on the player so a mouse turn never triggers a shadow pass.
     const coarse=this.tier!=='desktop';
+    const dusk=SEA_VIEW.dusk.value;
     const threshold=coarse?18:14;
-    if(!force && Math.hypot(x-this.shadowX,z-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<4)return;
+    if(!force && Math.abs(dusk-this.shadowDusk)<.04 && Math.hypot(x-this.shadowX,z-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<4)return;
     const sx=Math.round(x), sy=Math.round(y), sz=Math.round(z);
-    this.shadowX=sx;this.shadowY=sy;this.shadowZ=sz;
+    this.shadowX=sx;this.shadowY=sy;this.shadowZ=sz;this.shadowDusk=dusk;
     const sun=this.sun!;
     sun.target.position.set(sx,sy,sz);
-    sun.position.set(sx-(coarse?38:49),sy+(coarse?44:57),sz+(coarse?18:23));
+    const ox=coarse?38:49, oy=coarse?44:57, oz=coarse?18:23;
+    // Lower sun elevation during golden-hour dusk for dramatic long sunset shadows.
+    sun.position.set(sx-ox*(1+.28*dusk),sy+oy*(1-.54*dusk),sz+oz*(1+.16*dusk));
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     this.renderer!.shadowMap.needsUpdate=true;
@@ -1944,7 +1955,7 @@ export class Coast3dView {
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
         this.island!.sky.mesh.visible=!this.overview&&!wet;
-        this.island!.frameScenery(activeCamera.position,this.overview,this.reducedGraphics,this.prefersReduced||!!realm);
+        this.island!.frameScenery(activeCamera,p,this.overview,this.reducedGraphics,this.prefersReduced||!!realm);
         // Haze thinned to nothing, not taken away: without any, every shader would have to be built anew.
         if(this.overview)fog.density=0;
         else if(!wet){
@@ -1956,7 +1967,10 @@ export class Coast3dView {
           island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
           if(this.reducedGraphics&&activeCamera.position.y<30)fog.density=Math.max(haze,.012);
         }
-        try{this.renderer!.render(scene,activeCamera);}
+        try{
+          if(this.post&&!this.reducedGraphics&&!this.overview&&!wet)this.post.render(scene,activeCamera,true);
+          else this.renderer!.render(scene,activeCamera);
+        }
         finally{island.restoreScenery();fog.density=haze;}
         // The overview camera is fixed. Its live markers are separate DOM elements.
         this.mapNeedsRender=false;
@@ -2002,6 +2016,7 @@ export class Coast3dView {
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();
+    this.post?.dispose();this.post=undefined;
     this.renderer?.dispose();this.renderer?.forceContextLoss();
     this.scene.clear();this.root.replaceChildren();
     for(const key of Object.keys(this.root.dataset))delete this.root.dataset[key];

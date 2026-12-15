@@ -27,7 +27,7 @@ export function townAtlas(phone:boolean,objects:Placement[]){
       spot(x+.38*h,z-.17*h,w*.77,d*.53,.44,cast,.84,.14);
       for(let j=0;j<6;j++)spot(x+.39*h+Math.cos(j)*w*.4,z-.17*h+Math.sin(j)*d*.29,w*.26,d*.25,.44,cast,.37);
     }else if(a.shape==='lamp'){
-      spot(x,z,.68*s,.66*s,0,shade,1,.28);spot(x,z,h*1.46,h*1.46,0,glow,.96);
+      spot(x,z,.68*s,.66*s,0,shade,.85,.28);spot(x,z,h*2.15,h*2.15,0,glow,1.0,.12);
     }else if(a.shape==='cottage'||a.shape==='steps'||a.shape==='stall'||a.shape==='bed'){
       const house=a.shape==='cottage';
       const hw=w*(house?.423:.49),hd=d*(house?.435:.49),c=Math.cos(yaw),sn=Math.sin(yaw);
@@ -36,14 +36,20 @@ export function townAtlas(phone:boolean,objects:Placement[]){
         spot(x+side*hw*c,z-side*hw*sn,house?1.7:.68,hd*1.14,yaw,shade,.77,.25);
       }
       if(house){
-        spot(x+hd*sn,z+hd*c,3,3.3,yaw,glow,.62);
+        // Warm window & doorway glow pools around cottages at dusk and night.
+        spot(x+hd*sn*1.15,z+hd*c*1.15,4.2,4.4,yaw,glow,.88,.15);
+        spot(x-hw*c*1.05,z+hw*sn*1.05,2.8,3.2,yaw,glow,.55);
+        spot(x+hw*c*1.05,z-hw*sn*1.05,2.8,3.2,yaw,glow,.55);
         spot(x+h*.3,z-h*.16,w*.85,d*.85,yaw,cast,.96,.42);
       }
     }else if(a.shape==='basin'){
       spot(x,z,w*.557,d*.557,0,shade,.92,.87);spot(x,z,w*.76,d*.76,0,glow,.66,.48);
-    }else if(['bench','shrub','pot','cart','orrery','post','flowers','sign'].includes(a.shape)){
-      spot(x,z,w*.79+.16,d*.83+.14,yaw,shade,.92,.27);
-      spot(x+.37*h,z-.15*h,w*.83,d*.84,yaw,cast,.58);
+    }else if(['shrub','flowers'].includes(a.shape)){
+      // Keep flower & shrub grounding delicate so aerial meadows stay lush with zero dark measles spots.
+      spot(x,z,w*.56+.08,d*.56+.08,yaw,shade,.26,.18);
+    }else if(['bench','pot','cart','orrery','post','sign'].includes(a.shape)){
+      spot(x,z,w*.79+.16,d*.83+.14,yaw,shade,.86,.27);
+      spot(x+.37*h,z-.15*h,w*.83,d*.84,yaw,cast,.52);
     }
   }
   for(const side of [-1,1]){
@@ -107,15 +113,16 @@ export function lampHaze(light:Light,objects:Placement[]){
     vertexShader:`attribute vec3 corner;varying vec2 v;varying float haze;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
-        v=corner.xy;haze=1.-smoothstep(19.,68.,-p.z);
-        p.xy+=v*corner.z*1.16;p.z+=corner.z*.21;
+        v=corner.xy;haze=1.-smoothstep(22.,78.,-p.z);
+        p.xy+=v*corner.z*.96;p.z+=corner.z*.21;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`uniform float dark,dusk,rain; varying vec2 v;varying float haze;
       void main(){
         float d=dot(v,v);
-        float weight=.41*exp(-d*5.)+.43*exp(-d*30.);
-        gl_FragColor=vec4(1.,.64,.23,haze*(dark+dusk*.56+rain*.16)*weight);
+        float weight=.34*exp(-d*4.6)+.42*exp(-d*24.);
+        vec3 col=mix(vec3(1.,.64,.22),vec3(1.,.88,.54),exp(-d*24.));
+        gl_FragColor=vec4(col,haze*(dark*.74+dusk*.42+rain*.14)*weight);
       }`});
   const mesh=new T.Mesh(g,mat);mesh.name='lantern-haze';mesh.renderOrder=4;return mesh;
 }

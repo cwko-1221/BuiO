@@ -36,6 +36,7 @@ export class Stage {
   readonly earth=new Bits(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({roughness:.95,flatShading:true}),70,'clod');
   readonly coins=new Bits(new T.CylinderGeometry(1,1,.22,18),new T.MeshStandardMaterial({roughness:.28,metalness:.35,emissive:0x6a3c00,emissiveIntensity:.5}),60,'coin');
   private readonly cloths:T.Material[]=[];
+  private readonly petAt=new T.Vector3();
   private flame?:T.ShaderMaterial;
   private readonly discs=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   private readonly discPaint=new Map<number,T.ShaderMaterial>();
@@ -244,13 +245,41 @@ export class Stage {
           vec3 objectNormal=normalize(vec3(-cos(beat)*.42*run,0.,1.));`)
         .replace('#include <begin_vertex>',`vec3 transformed=position;transformed.z+=sin(beat)*.13*run*${wide.toFixed(2)};transformed.y-=.10*run*run*${wide.toFixed(2)};transformed.x*=1.-.04*run*abs(sin(beat));`);
     };
-    // Close to the camera it thins out, rather than flap across the view.
-    const bend=paint.onBeforeCompile;paint.onBeforeCompile=(shader,renderer)=>{bend.call(paint,shader,renderer);shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n      if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>smoothstep(2.6,5.,length(vViewPosition)))discard;');};
-    paint.customProgramCacheKey=()=>'cloth-'+wide;
+    // Dock pennants retain the general close-up effect.
+    const bend=paint.onBeforeCompile;if(taper)paint.onBeforeCompile=(shader,renderer)=>{bend.call(paint,shader,renderer);shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n      if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>smoothstep(2.6,5.,length(vViewPosition)))discard;');};
+    paint.customProgramCacheKey=()=>'cloth-'+wide+'-'+taper;
     const mesh=new T.Mesh(shape,paint);mesh.castShadow=true;return mesh;
   }
   /** A flag on its staff. */
-  flag(colour=0xd63a2e) {const group=this.model('flag'),cloth=this.cloth(colour,.95,.56);cloth.position.set(.03,2.06,0);group.add(cloth);return group;}
+  flag(colour=0xd63a2e) {
+    const group=this.model('flag'),cloth=this.cloth(colour,.95,.56);
+    cloth.position.set(.03,2.06,0);group.add(cloth);
+    // All parts use the same sight line. Keep the marker visible beside the
+    // player, but clear the complete silhouette when it crosses the camera.
+    const at=new T.Vector3(),ray=new T.Vector3(),offset=new T.Vector3();
+    group.traverse(node=>{
+      if(!(node instanceof T.Mesh))return;
+      if(node!==cloth){
+        // The standard quest prop shader dithers independently per fragment.
+        // Alpha stores glow in this GLB. Decode it before blending opacity.
+        node.material=painted(node.material.clone(),{},{},'flag-staff');
+        this.cloths.push(node.material);
+      }
+      const paint=node.material as T.Material;
+      paint.transparent=true;paint.depthWrite=false;paint.forceSinglePass=true;
+      node.onBeforeRender=(_renderer,_scene,camera)=>{
+        at.setFromMatrixPosition(group.matrixWorld);
+        ray.subVectors(this.petAt,camera.position);ray.y=0;
+        offset.subVectors(at,camera.position);offset.y=0;
+        const length=ray.length();ray.divideScalar(Math.max(.001,length));
+        const along=offset.dot(ray),side=offset.addScaledVector(ray,-along).length();
+        const inFront=1-T.MathUtils.smoothstep(along-length,.04,.62);
+        const across=1-T.MathUtils.smoothstep(side,.46,.93);
+        paint.opacity=T.MathUtils.smoothstep(camera.position.distanceTo(at),2.8,4.6)*(1-inFront*across);
+      };
+    });
+    return group;
+  }
   /** What was not needed goes away before the finale. */
   tidy() {for(const item of this.items)if(!item.placed&&!item.held){this.burst({x:item.rest.x,y:item.rest.y+.4,z:item.rest.z},5,[0xffffff,0xffe9a8],.8,1.6);item.object.visible=false;}}
   /** Set down just here, to be fetched again. */
@@ -313,6 +342,7 @@ export class Stage {
   private readonly ndc=new T.Vector3();
   update(time:number,dt:number,pet:PetState,camera:T.PerspectiveCamera,view:{height:number;ratio:number},near:Usable|undefined) {
     const s=time/1000,high=view.height;this.clock.value=s;
+    this.petAt.set(pet.x,pet.y,pet.z);
     for(const tween of [...this.tweens]){
       tween.left-=dt;tween.step(Math.min(1,1-tween.left/tween.span));
       if(tween.left<=0){this.tweens.delete(tween);tween.done?.();}

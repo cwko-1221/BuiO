@@ -218,7 +218,7 @@ export function createFountainWater(
         uniform sampler2D tDiffuse;
         uniform sampler2D tNormal;
         uniform sampler2D tCaustic;
-        uniform float clock,impact,radius,nightPool;
+        uniform float clock,impact,radius,nightPool,duskPool;
         varying vec2 poolPoint;
         varying vec4 reflection;
         varying vec3 worldPoint;
@@ -356,6 +356,10 @@ export function createFountainWater(
           float alpha=clamp(mix(mix(depthAlpha,.94,tint.a),.95,reflWeight)+foamAmt*.52+min(.35,sparkle*.22),.36,.97);
           float shimmer=sin(p.y*19.+clock*2.+sin(p.x*7.+clock));
           float trail=1.-smoothstep(.08,2.35,abs(p.x+shimmer*.31));
+          if(duskPool>.005){
+            vec3 sunsetWater=mix(vec3(.78,.42,.48),vec3(1.42,.78,.36),reflWeight*.75+.25*smoothstep(.0,.85,shimmer));
+            col=mix(col,col*vec3(.88,.66,.70)+sunsetWater*.48+vec3(1.4,.72,.28)*trail*.35,duskPool*(1.-tint.a*.7));
+          }
           col=mix(col,col*vec3(.21,.35,.56)+vec3(1.,.51,.13)*trail*(.3+.5*smoothstep(.18,.97,shimmer)),nightPool*(1.-tint.a));
           gl_FragColor=vec4(col,alpha);
           #include <tonemapping_fragment>
@@ -370,6 +374,7 @@ export function createFountainWater(
   surfaceMaterial.depthWrite=false;
   const dye={value:new T.Vector4()};
   surfaceMaterial.uniforms.nightPool=SEA_VIEW.dark;
+  surfaceMaterial.uniforms.duskPool=SEA_VIEW.dusk;
   surfaceMaterial.uniforms.clock=clock;const pool={base:{value:new T.Vector4()},bloom:{value:new T.Vector4()},front:{value:new T.Vector4()},paint:{value:new T.Vector4()}};
   surfaceMaterial.uniforms.dye=pool.base;surfaceMaterial.uniforms.bloom=pool.bloom;surfaceMaterial.uniforms.front=pool.front;surfaceMaterial.uniforms.paint=pool.paint;
   const reflect=basin.onBeforeRender.bind(basin);

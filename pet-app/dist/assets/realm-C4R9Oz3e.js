@@ -1,4 +1,4 @@
-import{$n as e,M as t,W as n,Wa as r,Xn as i,er as a,in as o,j as s,lr as c,t as l,wr as u}from"./GLTFLoader-FUflprEU.js";import{t as d}from"./terrain-Dlam66gQ.js";function f(e,t={},n={},r=``){return e.vertexColors=!0,e.onBeforeCompile=e=>{Object.assign(e.uniforms,t),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>\nvarying vec3 vWorld; varying float vGlow;\n${n.vertexHead??``}`).replace(`#include <color_vertex>`,`vColor=vec4(color.rgb*color.rgb,1.); vGlow=color.a;
+import{$n as e,M as t,W as n,Wa as r,Xn as i,er as a,in as o,j as s,lr as c,t as l,wr as u}from"./GLTFLoader-FUflprEU.js";import{t as d}from"./terrain-Bl9etQOx.js";function f(e,t={},n={},r=``){return e.vertexColors=!0,e.onBeforeCompile=e=>{Object.assign(e.uniforms,t),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>\nvarying vec3 vWorld; varying float vGlow;\n${n.vertexHead??``}`).replace(`#include <color_vertex>`,`vColor=vec4(color.rgb*color.rgb,1.); vGlow=color.a;
         #ifdef USE_INSTANCING_COLOR
           vColor.rgb*=instanceColor.rgb;
         #endif`).replace(`#include <begin_vertex>`,`#include <begin_vertex>\n${n.vertex??``}`).replace(`#include <project_vertex>`,`#include <project_vertex>
@@ -6,16 +6,27 @@ import{$n as e,M as t,W as n,Wa as r,Xn as i,er as a,in as o,j as s,lr as c,t as
         #ifdef USE_INSTANCING
           worldAt=instanceMatrix*worldAt;
         #endif
-        vWorld=(modelMatrix*worldAt).xyz;`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>\nvarying vec3 vWorld; varying float vGlow;\n${n.head??``}`).replace(`#include <color_fragment>`,`diffuseColor.rgb*=vColor.rgb;\n${n.albedo??``}`).replace(`#include <emissivemap_fragment>`,`totalEmissiveRadiance+=vColor.rgb*vGlow*(${n.glow??`1.`});`).replace(`#include <opaque_fragment>`,`${n.surface??``}\n#include <opaque_fragment>`)},e.customProgramCacheKey=()=>`realm-`+r,e}var p={value:0};function m(e){e.traverse(e=>{if(e instanceof a)for(let t of Array.isArray(e.material)?e.material:[e.material]){if(!(t instanceof c)||t.userData.diverLamp)continue;t.userData.diverLamp=!0;let e=t.onBeforeCompile,n=t.customProgramCacheKey();t.onBeforeCompile=(n,r)=>{e.call(t,n,r),n.uniforms.diverLamp=p,n.uniforms.nightDepth=d.dark,n.fragmentShader=n.fragmentShader.replace(`#include <common>`,`#include <common>
-uniform float diverLamp,nightDepth;`).replace(`#include <opaque_fragment>`,`
-            vec3 skyNormal=inverseTransformDirection(normal,viewMatrix);
-            float facing=max(0.,dot(normal,normalize(vViewPosition)));
-            float lit=smoothstep(.02,.22,dot(skyNormal,vec3(-.63,.73,.295)));
-            vec3 ink=mix(vec3(.72,.87,1.08),vec3(1.09,1.04,.94),lit);
-            float rim=pow(1.-facing,3.)*smoothstep(-.38,.65,skyNormal.y-.48*skyNormal.x);
-            outgoingLight*=mix(vec3(1.),ink,.6);
-            outgoingLight+=diffuseColor.rgb*vec3(.25,.27,.35)*nightDepth;
-            outgoingLight+=vec3(1.,.81,.47)*rim*.33;
+        vWorld=(modelMatrix*worldAt).xyz;`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>\nvarying vec3 vWorld; varying float vGlow;\n${n.head??``}`).replace(`#include <color_fragment>`,`diffuseColor.rgb*=vColor.rgb;\n${n.albedo??``}`).replace(`#include <emissivemap_fragment>`,`totalEmissiveRadiance+=vColor.rgb*vGlow*(${n.glow??`1.`});`).replace(`#include <opaque_fragment>`,`${n.surface??``}\n#include <opaque_fragment>`)},e.customProgramCacheKey=()=>`realm-`+r,e}var p={value:0};function m(e){e.traverse(e=>{if(e instanceof a)for(let t of Array.isArray(e.material)?e.material:[e.material]){if(!(t instanceof c)||t.userData.diverLamp)continue;t.userData.diverLamp=!0;let e=t.onBeforeCompile,n=t.customProgramCacheKey();t.onBeforeCompile=(n,r)=>{e.call(t,n,r),n.uniforms.diverLamp=p,n.uniforms.nightDepth=d.dark,n.uniforms.petDusk=d.dusk,n.uniforms.petRain=d.rain,n.fragmentShader=n.fragmentShader.replace(`#include <common>`,`#include <common>
+uniform float diverLamp,nightDepth,petDusk,petRain;`).replace(`#include <opaque_fragment>`,`
+            vec3 skyNormal=normalize(inverseTransformDirection(normal,viewMatrix));
+            vec3 sunKey=normalize(vec3(-.63,mix(.73,.24,petDusk),.295));
+            float facing=clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.);
+            float ndl=dot(skyNormal,sunKey);
+            // High-key Genshin character NPR cel-ramp + gentle peach terminator SSS + dynamic rim!
+            float lit=smoothstep(-.14,.32,ndl);
+            vec3 coolSh=mix(vec3(.90,.98,1.12),vec3(.90,.82,1.10),petDusk);
+            coolSh=mix(coolSh,vec3(.82,.92,1.18),nightDepth);
+            vec3 warmHi=mix(vec3(1.07,1.03,.95),vec3(1.12,.96,.84),petDusk);
+            warmHi=mix(warmHi,vec3(.92,.98,1.14),nightDepth);
+            outgoingLight*=mix(vec3(1.),mix(coolSh,warmHi,lit),.46);
+            outgoingLight+=diffuseColor.rgb*mix(vec3(.09,.13,.20),vec3(.13,.09,.18),petDusk)*(1.-lit)*(1.-nightDepth);
+            float termBand=exp(-pow((ndl-.05)*4.2,2.))*(1.-nightDepth)*(1.-petRain*.72);
+            outgoingLight+=diffuseColor.rgb*mix(vec3(1.,.68,.38),vec3(1.08,.62,.36),petDusk)*termBand*.09;
+            float rim=pow(1.-facing,3.0)*smoothstep(-.30,.62,ndl+skyNormal.y*.45);
+            vec3 rimCol=mix(vec3(1.02,.96,.82),vec3(1.20,.78,.46),petDusk);
+            rimCol=mix(rimCol,vec3(.40,.68,1.15),nightDepth);
+            outgoingLight+=rimCol*rim*mix(.30,.38,max(petDusk,nightDepth))*(1.-petRain*.65);
+            outgoingLight+=diffuseColor.rgb*vec3(.18,.24,.38)*nightDepth;
             outgoingLight+=diffuseColor.rgb*vec3(1.,.89,.74)*diverLamp*(.35+.65*facing);
             #include <opaque_fragment>`)},t.customProgramCacheKey=()=>n+`|diver`}})}function h(e,t,n=0){let r=e.onBeforeCompile,i=e.customProgramCacheKey();e.onBeforeCompile=(i,a)=>{r.call(e,i,a),i.uniforms.petAt=t,i.fragmentShader=i.fragmentShader.replace(`#include <common>`,`#include <common>
 uniform vec3 petAt;`).replace(`#include <clipping_planes_fragment>`,`#include <clipping_planes_fragment>

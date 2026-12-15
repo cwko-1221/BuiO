@@ -239,7 +239,7 @@ export function terrain(x:number,z:number, material=false) {
       if (w===0) continue;
       y+=(pad.y-y)*w;
       if (pad.material==='stone') {
-        const cap=pad.y>=13 ? 1-smooth(pad.radius-1.5,pad.radius+.28,d) : w;
+        const cap=pad.y>=13 ? 1-smooth(pad.radius-4.0,pad.radius-2.0,d) : w;
         stone=Math.max(stone,cap);
       }
     }
@@ -248,7 +248,8 @@ export function terrain(x:number,z:number, material=false) {
     const bed=(1-smooth(radius+.2,radius+3.5,hit.distance))*smooth(0,2.2,edge);
     y+=(trailHeight(hit.trail,hit.t)-y)*bed;
     if (material) {
-      const line=1-smooth(radius-.27,radius+.62,hit.distance+.13*Math.sin(x*2+z));
+      const isStair=staircase.some(st=>st.a===hit.trail.a&&st.b===hit.trail.b);
+      const line=1-smooth(radius-(isStair?.45:.27),radius+(isStair?.15:.62),hit.distance+.13*Math.sin(x*2+z));
       if (hit.trail.surface==='stone') stone=Math.max(stone,line); else if(hit.trail.surface!=='sand') soil=line;
     }
     // The five stair flights have a rendered tread above the continuous

@@ -7,128 +7,186 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 type Clock={value:number};
 function sequence(seed:number){return ()=> (seed=seed*16807%2147483647)/2147483647;}
 
-/** Receding windward ridges, outside the navigable islands. The sky carries
- * them horizontally. Keep the waterline fixed when the pet takes flight. */
+/** Multi-tiered Genshin-style misty alpine ridges encircling the twin islands.
+ * Anchored in world space around the island midpoint so aerial panoramas never clip them. */
 export function distantIsles(){
-  const vertices:number[]=[], shades:number[]=[], indices:number[]=[];
-  const random=sequence(512);
-  for(let band=0;band<2;band++){
-    const count=1536, radius=band?292:364;
+  const vertices:number[]=[], normals:number[]=[], bands:number[]=[], heights:number[]=[], indices:number[]=[];
+  const cx=120, cz=144;
+  function ridgeNoise(a:number, seed:number){
+    const s1=1-Math.abs(Math.sin(a*3+seed*.7)), s2=1-Math.abs(Math.sin(a*7-seed*1.3));
+    const s3=1-Math.abs(Math.cos(a*13+seed*2.1)), s4=.5+.5*Math.sin(a*23+seed*3.7);
+    const s5=.5+.5*Math.cos(a*41-seed*1.9);
+    // Broad sweeping coastal ranges with natural rounded alpine saddles, not spiky cones.
+    return Math.pow(s1,1.35)*.46 + Math.pow(s2,1.6)*.26 + Math.pow(s3,1.8)*.16 + s4*.08 + s5*.04;
+  }
+  const tiers=[
+    {radius:475, baseH:22, amp:72, seed:1.2, width:48}, // Far snow-dusted alpine summits
+    {radius:395, baseH:10, amp:44, seed:4.7, width:36}, // Mid Mondstadt periwinkle ridges
+    {radius:330, baseH:3,  amp:24, seed:8.3, width:26}, // Near mist-veiled coastal headlands
+  ];
+  const rows=[0,.18,.38,.58,.77,.91,1];
+  for(let band=0;band<tiers.length;band++){
+    const {radius,baseH,amp,seed,width}=tiers[band];
+    const count=720;
+    const baseVertex=vertices.length/3;
     for(let i=0;i<=count;i++){
-      const a=i/count*Math.PI*2, s=Math.sin(a),c=Math.cos(a);
-      const peaks=.45*Math.sin(a*7+band*3)+.29*Math.cos(a*13-2*band)+.17*Math.sin(a*23)+.09*Math.cos(a*42+band);
-      const high=Math.max(0,(band?7:26)+peaks*(band?25:39)+Math.sin(a*103)*1.7+(random()-.5)*2.1);
-      // Open the northern saddle behind the crescent. Offset the distant summits.
-      const gap=T.MathUtils.smoothstep(1-c,.003,.043);
-      const crags=5*Math.sin(a*35+band)+2.8*Math.cos(a*85)+1.4*Math.sin(a*177);
-      const top=Math.max(0,(high+crags)*(.95+.08*Math.sin(a*56))*(.11+.89*gap));
-      for(let j=0;j<4;j++){
-        const t=[0,.38,.73,1][j], r=radius-(1-t)*(14+8*Math.cos(a*17));
-        const twist=(1-t)*(.054*Math.sin(a*19)+.028*Math.cos(a*6));
-        const x=(s+c*twist)*r,y=j===0?-4:top*t,z=(-c+s*twist)*r;
+      const a=i/count*Math.PI*2, s=Math.sin(a), c=Math.cos(a);
+      // Open a wide graceful ocean channel north behind the Crescent & south behind Starsail Harbour.
+      const northGap=T.MathUtils.smoothstep(1-c,.015,.14);
+      const southGap=T.MathUtils.smoothstep(1+c,.03,.24);
+      const archipelago=Math.max(0,Math.sin(a*2.0+band*1.25+0.4)*.35+.78);
+      const envelope=northGap*(.35+.65*southGap)*archipelago;
+      const profile=ridgeNoise(a,seed);
+      const top=Math.max(0,(baseH+profile*amp)*envelope - (band===2?5:0));
+      const slopeA=ridgeNoise(a+.012,seed)-ridgeNoise(a-.012,seed);
+      for(let j=0;j<rows.length;j++){
+        const t=rows[j];
+        // Bell-shaped mountain shoulder cross-section so ridges read volumetric, never paper-thin.
+        const shoulder=Math.pow(1-t,1.18)*width*(.85+.25*Math.sin(a*9+band*2));
+        const r=radius-shoulder;
+        const twist=(1-t)*(.022*Math.sin(a*11+band)+.014*Math.cos(a*5));
+        const x=cx+(s+c*twist)*r;
+        const y=j===0?-8:top*Math.pow(t,.88);
+        const z=cz+(-c+s*twist)*r;
         vertices.push(x,y,z);
-        const fold=a+(1-t)*(.057*Math.sin(a*18)+.076);
-        const shade=(.056*Math.sin(fold*75+band)+.12*Math.cos(fold*26)+.045*Math.sin(fold*152))*(.3+t);
-        const light=1/(1+Math.exp(-(shade-.018)*45));
-        const base=new T.Color(band?0x427fa2:0x779bd1);
-        base.lerp(new T.Color(band?0xc4ebdf:0xe3f3ff),T.MathUtils.clamp((1-t)*.85+.21*light+shade*.45,0,1));
-        if(!band&&y>40+Math.sin(a*73)*6)base.lerp(new T.Color(0xeaf5ff),.19+.55*light);
-        shades.push(base.r,base.g,base.b);
-        const n=vertices.length/3-1;
-        if(i&&j)indices.push(n-5,n-4,n,n-5,n,n-1);
+        // Smooth stylized ridge normal tilted inward + along ridge facet.
+        const nx=-s*.55+c*slopeA*4.2, ny=.72, nz=c*.55+s*slopeA*4.2;
+        const nLen=Math.hypot(nx,ny,nz)||1;
+        normals.push(nx/nLen,ny/nLen,nz/nLen);
+        bands.push(band/2);
+        heights.push(top>1?y/Math.max(1,top):0);
+        if(i&&j){
+          const cur=baseVertex+i*rows.length+j;
+          const prev=cur-rows.length;
+          indices.push(prev-1,prev,cur,prev-1,cur,cur-1);
+        }
       }
     }
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(shades,3));g.setIndex(indices);
-  const m=new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,uniforms:{dark:SEA_VIEW.dark,dusk:SEA_VIEW.dusk,rain:SEA_VIEW.rain},
-    vertexShader:`varying vec3 tint;
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('band',new T.Float32BufferAttribute(bands,1));
+  g.setAttribute('ridgeT',new T.Float32BufferAttribute(heights,1));
+  g.setIndex(indices);
+  const m=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{dark:SEA_VIEW.dark,dusk:SEA_VIEW.dusk,rain:SEA_VIEW.rain},
+    vertexShader:`
+      attribute float band, ridgeT;
+      varying vec3 vWorldPos, vN;
+      varying float vBand, vRidgeT;
       void main(){
-        tint=color;
-        vec3 p=position+vec3(cameraPosition.x,0.,cameraPosition.z);
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        vBand=band; vRidgeT=ridgeT;
+        vWorldPos=position;
+        vN=normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`varying vec3 tint; uniform float dark,dusk,rain;
+    fragmentShader:`
+      varying vec3 vWorldPos, vN;
+      varying float vBand, vRidgeT;
+      uniform float dark,dusk,rain;
       void main(){
-        vec3 mist=mix(tint,tint*vec3(.94,.54,.56)+vec3(.108,.043,.064),dusk);
-        mist=mix(mist,vec3(.19,.28,.38)+.12*tint,rain);
-        gl_FragColor=vec4(mist*mix(vec3(1.),vec3(.055,.093,.21),dark),1.);
+        vec3 n=normalize(vN);
+        vec3 sunDir=normalize(vec3(-.63,mix(.73,.22,dusk),.295));
+        // Subtle world-space painterly crag modulation (no straight vertical paper creases!).
+        float crag=sin(vWorldPos.x*.052+vWorldPos.y*.095)*cos(vWorldPos.z*.048-vWorldPos.y*.075);
+        float lit=smoothstep(-.22,.48,dot(n,sunDir)+crag*.16);
+
+        // Three-tier Genshin aerial perspective palette: near dusty coastal teal -> mid Mondstadt periwinkle -> far pale alpine lavender-azure.
+        vec3 nearSh=vec3(.09,.31,.46), nearHi=vec3(.24,.56,.68);
+        vec3 midSh =vec3(.16,.33,.66), midHi =vec3(.44,.65,.94);
+        vec3 farSh =vec3(.30,.46,.84), farHi =vec3(.68,.82,1.08);
+        vec3 sh=mix(farSh,mix(midSh,nearSh,smoothstep(.45,1.,vBand)),smoothstep(0.,.55,vBand));
+        vec3 hi=mix(farHi,mix(midHi,nearHi,smoothstep(.45,1.,vBand)),smoothstep(0.,.55,vBand));
+        vec3 col=mix(sh,hi,lit);
+
+        // Soft sunlit snow-shelf dusting on the highest far alpine summits.
+        float snow=(1.-smoothstep(.05,.38,vBand))*smoothstep(44.,66.,vWorldPos.y+crag*5.)*smoothstep(.50,.92,vRidgeT);
+        col=mix(col,mix(vec3(.88,.95,1.12),vec3(1.30,1.26,1.20),lit),snow*.72);
+
+        // Height-based sea-level mist ONLY near water so the layered blue/teal/lavender ridges stay unmistakably readable!
+        vec3 horizonCol=vec3(.74,1.06,1.48);
+        if(dusk>.001){
+          vec3 dSh=mix(vec3(.26,.18,.48),vec3(.42,.24,.50),1.-vBand);
+          vec3 dHi=mix(vec3(1.02,.56,.42),vec3(1.52,.78,.46),lit);
+          col=mix(col,mix(dSh,dHi,lit),dusk);
+          horizonCol=mix(horizonCol,vec3(1.85,.72,.38),dusk);
+        }
+        if(rain>.001){
+          col=mix(col,vec3(.20,.29,.40)+col*.22,rain*.72);
+          horizonCol=mix(horizonCol,vec3(.30,.40,.54),rain);
+        }
+        if(dark>.001){
+          vec3 nSh=vec3(.022,.042,.115), nHi=vec3(.072,.125,.26);
+          col=mix(col,mix(nSh,nHi,lit*.72),dark);
+          horizonCol=mix(horizonCol,vec3(.036,.072,.175),dark);
+        }
+
+        // Sea-level valley mist keeping distinct teal -> periwinkle -> lavender atmospheric tiers above the water.
+        float baseMist=exp(-max(0.,vWorldPos.y+1.0)*mix(.10,.16,vBand));
+        float tierHaze=mix(.14,.03,vBand);
+        col=mix(col,horizonCol,clamp(baseMist*.68+tierHaze*(1.-vRidgeT*.65),0.,.78));
+        gl_FragColor=vec4(col,1.);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
   const mesh=new T.Mesh(g,m);mesh.name='misty-isles';mesh.frustumCulled=false;
   return mesh;
 }
 
-/** Batch meadow strokes per existing terrain tile. Match the height interpolation
- * of the actual ground triangles and leave all roads, paving and beaches free. */
-export function wildflowers(pieces:T.Mesh[],clock:Clock,compact:boolean){
-  const meadow=new T.Group(), random=sequence(1601);
-  const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.breeze=clock;
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',
-      '#include <common>\nattribute float bend; uniform float breeze;')
-      .replace('#include <begin_vertex>',`#include <begin_vertex>
-        float wind=sin(position.x*.87+position.z*.52+breeze*1.8);
-        float fade=1.-smoothstep(${compact?'16.,26.':'23.,39.'},distance(cameraPosition,position));
-        transformed.y-=bend*(1.-fade)*1.35;
-        transformed.x+=wind*bend*.19;
-      `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
-        normal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));`);
-  };
-  mat.customProgramCacheKey=()=>'coast-blossoms-'+compact;
-  const colours=[0xfffaf1,0xffc342,0xcab0ff,0xff91b0,0x91e6ff].map(c=>new T.Color(c));
-  const base=new T.Color(0x368053), tip=new T.Color(0xb1d85b),cool=new T.Color(0x70bc8b);
-  for(const tile of pieces){
-    if(!tile.visible)continue;
-    const pos=tile.geometry.getAttribute('position'), blend=tile.geometry.getAttribute('blend');
-    let stride=1;while(stride<pos.count&&pos.getZ(stride)===pos.getZ(0))stride++;
-    const xyz:number[]=[], tint:number[]=[], bend:number[]=[];
-    function vertex(x:number,y:number,z:number,h:number,c:T.Color){
-      xyz.push(x,y+h,z);tint.push(c.r,c.g,c.b);bend.push(h);
-    }
-    for(let i=0;i<pos.count-stride;i++){
-      if((i+1)%stride===0||pos.getY(i)<.8||random()>(compact?.38:.68))continue;
-      if([i,i+1,i+stride,i+stride+1].some(k=>Math.max(blend.getX(k),blend.getY(k),blend.getZ(k),blend.getW(k))>.32))continue;
-      const x=pos.getX(i),z=pos.getZ(i), patch=Math.sin(x*.7+Math.sin(z*.8))+Math.cos(z*.51+x*.23);
-      const bloom=patch>1.05, petal=colours[Math.floor(random()*colours.length)];
-      const count=bloom?10:patch>-.2?6:3;
-      const leaf=tip.clone().lerp(cool,.47-.23*patch);
-      const left=pos.getY(i),right=pos.getY(i+1),rear=pos.getY(i+stride),corner=pos.getY(i+stride+1);
-      for(let j=0;j<count;j++){
-        const u=random(),v=random(),a=random()*6.283,h=(.10+random()*.16)*(bloom?1.3:1);
-        const y=(u+v<1?left+(right-left)*u+(rear-left)*v:corner+(rear-corner)*(1-u)+(right-corner)*(1-v))-.025;
-        const px=x+u,pz=z+v;
-        for(let k=0;k<(compact?4:6);k++){
-          const turn=a+k*2.4, dx=Math.cos(turn),dz=Math.sin(turn),w=.018+random()*.018;
-          const spread=.024+random()*.068,reach=.06+random()*.099;
-          vertex(px+dx*spread-dz*w,y,pz+dz*spread+dx*w,0,base);
-          vertex(px+dx*spread+dz*w,y,pz+dz*spread-dx*w,0,base);
-          vertex(px+dx*reach,y,pz+dz*reach,h*(.46+.52*random()),leaf);
-        }
-        if(bloom&&j%2===0){
-          vertex(px-.009,y,pz,0,base);vertex(px+.009,y,pz,0,base);vertex(px,y,pz,h,leaf);
-          for(let l=0;l<5;l++){
-            const theta=a+l*1.256637;
-            vertex(px,y,pz,h-.02,colours[1]);
-            for(const side of [-.54,.54])vertex(px+.054*Math.cos(theta+side),y,pz+.054*Math.sin(theta+side),h+.014+.031*Math.sin(theta+side),petal);
-          }
-        }
-      }
-    }
-    if(!xyz.length)continue;
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
-    g.setAttribute('color',new T.Float32BufferAttribute(tint,3));
-    g.setAttribute('bend',new T.Float32BufferAttribute(bend,1));
-    const normals=new Float32Array(xyz.length);for(let i=1;i<normals.length;i+=3)normals[i]=1;
-    g.setAttribute('normal',new T.BufferAttribute(normals,3));
-    const mesh=new T.Mesh(g,mat);mesh.receiveShadow=true;mesh.name='coastal-meadow';
-    g.computeBoundingBox();meadow.add(mesh);
+/** Sunlit drifting dandelion pollen by day, warm amber motes at dusk, and glowing fireflies at night. */
+export function coastalMotes(clock:Clock,compact:boolean){
+  const count=compact?110:240;
+  const random=sequence(941);
+  const pos:number[]=[], seed:number[]=[];
+  for(let i=0;i<count;i++){
+    pos.push(random()*30,random()*6.5,random()*30);
+    seed.push(random()*6.283,random(),random());
   }
-  return meadow;
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('mote',new T.Float32BufferAttribute(seed,3));
+  const m=new T.ShaderMaterial({
+    uniforms:{clock,dark:SEA_VIEW.dark,dusk:SEA_VIEW.dusk,rain:SEA_VIEW.rain},
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      uniform float clock,dark,dusk;
+      attribute vec3 mote;
+      varying float vAlpha, vKind;
+      void main(){
+        vec3 span=vec3(30.,6.5,30.);
+        vec3 drift=vec3(sin(clock*.32+mote.x)*1.8+clock*.26,sin(clock*.75+mote.x*2.1)*.62,cos(clock*.28+mote.x*1.4)*1.7);
+        vec3 rel=mod(position+drift-cameraPosition,span)-span*.5;
+        vec3 world=cameraPosition+rel;
+        world.y=clamp(world.y,0.8,9.5);
+        vec4 mv=viewMatrix*vec4(world,1.);
+        float d=length(rel);
+        float pulse=.48+.52*sin(clock*(1.5+mote.y*2.4)+mote.x*3.7);
+        float edge=smoothstep(1.2,4.5,d)*(1.-smoothstep(11.,15.,d));
+        float modeBoost=mix(.48,1.55,max(dark,dusk*.82));
+        vAlpha=edge*pulse*modeBoost;
+        vKind=mote.z;
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((mix(36.,115.,max(dark,dusk*.55))*(.72+.75*mote.y))/max(1.4,-mv.z),4.,34.);
+      }`,
+    fragmentShader:`
+      uniform float dark,dusk,rain;
+      varying float vAlpha, vKind;
+      void main(){
+        float r=length(gl_PointCoord-.5)*2.;
+        if(r>1.)discard;
+        float core=exp(-r*r*9.5);
+        float halo=pow(1.-r,2.2)*.65;
+        vec3 dayCol=vec3(1.0,.97,.78);
+        vec3 duskCol=vec3(1.0,.78,.36);
+        vec3 nightCol=mix(vec3(1.0,.84,.28),vec3(.42,1.0,.86),step(.76,vKind));
+        vec3 col=mix(dayCol,duskCol,dusk);
+        col=mix(col,nightCol,dark);
+        col+=vec3(.6,.55,.35)*core;
+        gl_FragColor=vec4(col,min(1.,vAlpha*(core+halo))*(1.-rain*.88));
+      }`});
+  const pts=new T.Points(g,m);
+  pts.name='coastal-motes';pts.frustumCulled=false;pts.renderOrder=6;
+  return pts;
 }
 
 /** Rain sheets wrap around the moving camera in world space. One batch,
@@ -179,7 +237,7 @@ export function streetDetails(){
     add(new T.BoxGeometry(3.31,.46,1.09),0xc79c74,0,-.17,0);
     add(new T.BoxGeometry(3.37,.05,1.15),0x99714a,0,.034,0);
     add(new T.BoxGeometry(3.41,.108,1.19),0xf4d4a3,0,.103,0);
-    add(new T.BoxGeometry(3.18,.035,.96),0x4f6438,0,.158,0);
+    add(new T.BoxGeometry(3.18,.035,.96),0x513c26,0,.158,0);
     for(const sign of [-1,1]){
       add(new T.BoxGeometry(3.24,.11,.026),0x236572,0,-.055,.55*sign);
       for(const x of [-1.47,-.72,0,.72,1.47])add(new T.BoxGeometry(.103,.103,.023),0xfcd483,x,-.056,.564*sign,Math.PI/4);
@@ -246,9 +304,128 @@ export function streetDetails(){
       add(new T.IcosahedronGeometry(.111),fruit,(i%4-1.5)*.18,.37+random()*.09,(Math.floor(i/4)-1)*.17);
     }
   }
+  // Festive Mondstadt/Fontaine pennant garlands arching between Tangerine Market poles.
+  const marketPoles:readonly [number,number][]=[[52.6,57.4],[54.4,68.4],[73,68.2],[74.6,57.2],[63.6,44]];
+  const pennantCols=[0xe85a47,0xf7c148,0x3ca0a8,0xfff3d4,0xe88844,0x58a66e];
+  const spans=[[0,1],[1,2],[2,3],[3,4],[4,0],[0,3],[1,4]] as const;
+  place.position.set(0,0,0);place.rotation.set(0,0,0);place.scale.setScalar(1);place.updateMatrix();
+  for(const [si,[ia,ib]] of spans.entries()){
+    const [ax,az]=marketPoles[ia],[bx,bz]=marketPoles[ib];
+    const ay=terrain(ax,az).y+4.25, by=terrain(bx,bz).y+4.25;
+    const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz),ang=Math.atan2(dx,dz);
+    const flags=Math.max(8,Math.floor(len/1.12));
+    for(let k=1;k<flags;k++){
+      const t=k/flags, sag=4*t*(1-t)*Math.min(1.35,len*.075);
+      const fx=ax+dx*t, fz=az+dz*t, fy=ay+(by-ay)*t-sag;
+      place.position.set(fx,fy,fz);place.rotation.set(0,ang+Math.PI/2,0);place.scale.setScalar(1);place.updateMatrix();
+      // Cord segment + triangular festive pennant flag
+      add(new T.BoxGeometry(len/flags+.05,.028,.028),0x6b4a32,0,.17,0);
+      add(new T.ConeGeometry(.17,.36,3),pennantCols[(k+si*2)%pennantCols.length],0,-.02,0,Math.PI);
+    }
+  }
+  // Cozy barrels, terracotta amphorae, café tables, and potted olive/citrus trees framing Tangerine Market & Starsail Harbour plazas.
+  const barrelSpots:readonly [number,number,number][]=[
+    [54.2,52.8,.4],[76.2,52.2,-.3],[79.4,58.6,.8],[51.8,63.2,-.6],[68.6,43.8,.2],[58.4,45.2,-.4],
+    [136.4,234.5,.2],[155.8,234.5,-.4],[135.2,250.8,.7],[156.6,251.2,-.5],[140.4,256.8,.3],[151.6,256.8,-.3],
+  ];
+  for(const [bi,[bx,bz,yaw]] of barrelSpots.entries()){
+    const by=terrain(bx,bz).y;
+    place.position.set(bx,by,bz);place.rotation.set(0,yaw,0);place.scale.setScalar(1);place.updateMatrix();
+    // Main oak cask with iron hoops
+    add(new T.CylinderGeometry(.31,.29,.82,10),0x8f5630,0,.41,0);
+    for(const hy of [.18,.64])add(new T.CylinderGeometry(.325,.325,.055,10),0x48434a,0,hy,0);
+    // Companion crate or terracotta amphora beside it
+    if(bi%2===0){
+      add(new T.BoxGeometry(.64,.46,.52),0xb87640,.52,.23,.14);
+      add(new T.BoxGeometry(.68,.07,.56),0x7c4928,.52,.45,.14);
+      for(let f=0;f<5;f++)add(new T.IcosahedronGeometry(.11),bi%4===0?0xf59d28:0xd94832,.36+f*.08,.50,.06+(f%2)*.14);
+    }else{
+      add(new T.CylinderGeometry(.17,.26,.68,10),0xc96d44,-.44,.34,.18);
+      add(new T.CylinderGeometry(.21,.15,.16,10),0xb05836,-.44,.72,.18);
+      add(new T.CylinderGeometry(.16,.16,.05,10),0x5a3622,-.44,.78,.18);
+    }
+  }
+  // Striped coastal café umbrella tables framing Tangerine Market & Starsail Harbour plazas.
+  const cafeSpots:readonly [number,number,number][]=[
+    [71.8,63.2,0xdd6b45],[57.2,65.6,0x2f8e99],[80.2,64.2,0xe6a13c],
+    [138.2,248.8,0x2f8e99],[153.8,248.8,0xdd6b45],
+  ];
+  for(const [cx,cz,canopyCol] of cafeSpots){
+    const cy=terrain(cx,cz).y;
+    place.position.set(cx,cy,cz);place.rotation.set(0,cx*.7,0);place.scale.setScalar(1);place.updateMatrix();
+    // Round timber café table & base
+    add(new T.CylinderGeometry(.08,.11,.76,8),0x6b4125,0,.38,0);
+    add(new T.CylinderGeometry(.68,.64,.08,12),0xc48b52,0,.78,0);
+    // Two cozy wooden stools flanking the table
+    for(const s of [-1,1]){
+      add(new T.CylinderGeometry(.22,.20,.07,8),0xb57b42,s*.92,.48,.12*s);
+      add(new T.CylinderGeometry(.06,.09,.46,6),0x6b4125,s*.92,.23,.12*s);
+    }
+    // Parasol pole & scalloped coastal canopy
+    add(new T.CylinderGeometry(.045,.045,2.45,8),0x7c4e2d,0,1.25,0);
+    add(new T.ConeGeometry(1.48,.52,10),canopyCol,0,2.52,0);
+    add(new T.ConeGeometry(1.52,.14,10),0xfff4dc,0,2.24,0);
+    // Small woven citrus bowl on the tabletop
+    add(new T.CylinderGeometry(.19,.13,.10,8),0x9e5f34,.18,.87,.10);
+    add(new T.IcosahedronGeometry(.085),0xf7a42a,.15,.94,.08);
+    add(new T.IcosahedronGeometry(.08),0xe05838,.23,.94,.13);
+  }
+  // Monumental Mondstadt-style stone arch abutments, water piers, and warm coastal lantern posts along the Starsail Harbour bridge.
+  for(const [bi,bz] of [183.5,189.5,195.5,201.5,206.5].entries()){
+    const by=Math.max(1.8,terrain(146,bz).y);
+    const isEnd=bi===0||bi===4;
+    for(const side of [-1,1]){
+      place.position.set(146+side*2.72,by,bz);place.rotation.set(0,0,0);place.scale.setScalar(1);place.updateMatrix();
+      // Carved stone masonry pier descending cleanly into the sea & land abutment
+      add(new T.BoxGeometry(isEnd?.78:.56,isEnd?2.6:3.2,isEnd?1.15:.68),0xcab99e,0,-1.05,0);
+      add(new T.BoxGeometry(isEnd?.90:.66,.18,isEnd?1.26:.78),0xeadbc2,0,.22,0);
+      if(isEnd){
+        // Grand stone bridgehead plinth & carved capstone
+        add(new T.BoxGeometry(.64,1.15,.64),0xdccbb0,0,.85,0);
+        add(new T.BoxGeometry(.76,.14,.76),0xf2e3c8,0,1.46,0);
+        add(new T.CylinderGeometry(.22,.16,.36,6),0xffe7a4,0,1.74,0);
+        add(new T.ConeGeometry(.32,.28,6),0x265c66,0,2.04,0);
+      }else{
+        add(new T.CylinderGeometry(.11,.13,1.45,8),0x6e4327,0,1.02,0);
+        add(new T.CylinderGeometry(.20,.14,.28,6),0xfce29a,0,1.86,0);
+        add(new T.ConeGeometry(.27,.22,6),0x295962,0,2.08,0);
+      }
+    }
+  }
+  // Ivy-draped coastal timber & stone garden archways / pergolas framing Tangerine Market & Starsail Harbour approaches.
+  const archways:readonly [number,number,number][]=[
+    [76.4,69.2,.42], // Tangerine Market south-east approach
+    [146.0,231.2,0], // Starsail Harbour north promenade into Compass Square
+  ];
+  for(const [ax,az,ayaw] of archways){
+    const ay=terrain(ax,az).y;
+    place.position.set(ax,ay,az);place.rotation.set(0,ayaw,0);place.scale.setScalar(1);place.updateMatrix();
+    for(const s of [-1,1]){
+      // Carved stone column plinths & warm oak archway posts (clear wide 4.8m passage!)
+      add(new T.BoxGeometry(.52,.62,.52),0xdccab0,s*2.65,.31,0);
+      add(new T.BoxGeometry(.60,.10,.60),0xf2e3c8,s*2.65,.64,0);
+      add(new T.BoxGeometry(.22,3.15,.22),0x6f4326,s*2.65,2.20,0);
+      // Diagonal timber knee-braces
+      add(new T.BoxGeometry(.14,1.05,.16),0x7c4c2c,s*2.22,3.38,0,s*.72);
+    }
+    // Arched overhead pergola lintel + cross rafters + trailing ivy leaf clusters & blossom tufts
+    add(new T.BoxGeometry(5.95,.22,.26),0x653b22,0,3.84,0);
+    add(new T.BoxGeometry(5.65,.12,.16),0x8c5732,0,4.04,0);
+    for(let r=-4;r<=4;r++){
+      add(new T.BoxGeometry(.10,.12,.92),0x7a4a2a,r*.64,4.08,0);
+      if(Math.abs(r)%2===0){
+        // Draped stylized foliage & pastel blossoms along the pergola eaves
+        const leafCol=r%4===0?0x4c9a4e:0x6ab346;
+        add(new T.BoxGeometry(.52,.22,.46),leafCol,r*.64,4.16,(r%3-1)*.18,.22);
+        add(new T.BoxGeometry(.30,.36,.26),0x3b844c,r*.64+.15,3.88,r%2?.22:-.22,-.18);
+        if(r!==0)add(new T.IcosahedronGeometry(.13),r%4===0?0xffaec4:0xffe48a,r*.64-.12,4.12,.22);
+      }
+    }
+  }
   const g=mergeGeometries(geos,false)!;
   for(const geo of geos)geo.dispose();
-  const mesh=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}));
+  const mat=new T.MeshLambertMaterial({vertexColors:true});
+  const mesh=new T.Mesh(g,mat);
   mesh.name='mail-and-market';mesh.castShadow=mesh.receiveShadow=true;
   return mesh;
 }

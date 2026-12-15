@@ -164,24 +164,28 @@ export function createSkyDome() {
       void main() {
         vec3 dir = normalize(vDir);
         float y = max(dir.y, 0.0);
-        // Align sun with scene DirectionalLight (-0.45, 0.78, 0.43)
-        vec3 sunDir = normalize(vec3(-.63, .73, .295));
+        // Align sun with scene DirectionalLight; drops toward the horizon during golden-hour dusk.
+        vec3 sunDir = normalize(vec3(-.63, mix(.73, .22, dusk), .295));
         float sunCos = max(dot(dir, sunDir), 0.0);
 
-        // Bright horizon fading to a cobalt zenith.
+        // Bright luminous horizon fading to rich Mondstadt/Fontaine azure zenith.
         vec3 horizonLin = vec3(.74, 1.06, 1.48);
-        vec3 midSkyLin  = vec3(.044, .37, 1.19);
-        vec3 zenithLin  = vec3(.025, .105, .56);
+        vec3 midSkyLin  = vec3(.055, .40, 1.24);
+        vec3 zenithLin  = vec3(.022, .115, .60);
 
-        vec3 sky = mix(horizonLin, midSkyLin, smoothstep(-.045, .19, y));
-        sky = mix(sky, zenithLin, smoothstep(.13, .64, y));
+        vec3 sky = mix(horizonLin, midSkyLin, smoothstep(-.045, .20, y));
+        sky = mix(sky, zenithLin, smoothstep(.14, .66, y));
 
-        // Warm golden Mie solar scatter + crisp sunlit halo
-        float horizonGlow = pow(sunCos, 2.8) * (1.0 - smoothstep(0.0, 0.40, y));
-        sky += vec3(0.30, 0.22, 0.11) * horizonGlow * 0.52;
-        float sunHalo = pow(sunCos, 10.0) * 0.26 + pow(sunCos, 90.0) * 0.55;
-        float sunDisc = smoothstep(0.9985, 0.9994, sunCos);
-        sky += vec3(1.0, 0.92, 0.72) * sunHalo + vec3(1.45, 1.35, 1.10) * sunDisc;
+        // Warm golden Mie solar scatter + crisp sunlit halo.
+        float horizonGlow = pow(sunCos, 2.5) * (1.0 - smoothstep(0.0, 0.42, y));
+        sky += vec3(0.36, 0.25, 0.12) * horizonGlow * 0.56;
+        float sunHalo = pow(sunCos, 9.0) * 0.28 + pow(sunCos, 80.0) * 0.62;
+        float sunDisc = smoothstep(0.9984, 0.9994, sunCos);
+        sky += vec3(1.05, 0.94, 0.72) * sunHalo + vec3(1.55, 1.42, 1.12) * sunDisc;
+
+        // Track cloud opacity so stars shine only through clear night sky.
+        float cloudMask = 0.0;
+        float cloudLitVal = 0.0;
 
         // 2. High-altitude cirrus wisps + adaptive 3D Volumetric Cumulus Cloud Deck
         if (dir.y > 0.015) {
@@ -190,39 +194,42 @@ export function createSkyDome() {
             vec2 cirrusP = shellProject(dir, 2.25) * 0.055 + vec2(clock * 0.0014, -clock * 0.0005);
             float c1 = texture2D(tNoise, cirrusP).a;
             float c2 = texture2D(tNoise, cirrusP * 2.1 + vec2(0.41, 0.19)).a;
-            float cirrus = smoothstep(0.66, 0.93, c1 * 0.65 + c2 * 0.45) * smoothstep(0.08, 0.30, y) * 0.12;
-            sky = mix(sky, mix(vec3(0.86, 0.94, 1.0), vec3(1.0, 0.97, 0.89), pow(sunCos, 2.0)), cirrus);
+            float cirrus = smoothstep(0.64, 0.92, c1 * 0.65 + c2 * 0.45) * smoothstep(0.08, 0.32, y) * 0.14;
+            sky = mix(sky, mix(vec3(0.88, 0.95, 1.04), vec3(1.05, 0.98, 0.88), pow(sunCos, 2.0)), cirrus);
           }
 
           vec3 accumLight = vec3(0.0);
           float transmittance = 1.0;
           vec2 sunOff = normalize(sunDir.xz + vec2(0.0001)) * 0.26;
-          float hg = pow(sunCos, 6.0) * 0.52 + pow(sunCos, 2.0) * 0.12;
+          float hg = pow(sunCos, 6.0) * 0.62 + pow(sunCos, 2.0) * 0.15;
           float denom = reflectPass ? 3.0 : float(${cloudSteps});
-          float alphaGain = reflectPass ? 0.92 : (0.70 * 8.0 / float(${cloudSteps}));
+          float alphaGain = reflectPass ? 0.92 : (0.72 * 8.0 / float(${cloudSteps}));
 
           for (int i = 0; i < ${cloudSteps}; i++) {
             if (reflectPass && i >= 3) break;
             float h = (float(i) + 0.5) / denom;
-            float alt = mix(0.86, 1.88, h);
-            vec2 uv = shellProject(dir, alt) * 0.30;
+            float alt = mix(0.86, 1.92, h);
+            vec2 uv = shellProject(dir, alt) * 0.29;
             float d = sampleCumulus(uv, h, clock);
             if (d > 0.005) {
               float dSun = sampleCumulusShadow(uv + sunOff, min(0.98, h + 0.20), clock);
-              float sunTrans = exp(-dSun * 2.35);
-              float heightLit = smoothstep(0.05, 0.84, h);
-              float lit = clamp(sunTrans * (0.44 + 0.56 * heightLit) + heightLit * 0.22, 0.0, 1.0);
+              float sunTrans = exp(-dSun * 2.25);
+              float heightLit = smoothstep(0.04, 0.84, h);
+              float lit = clamp(sunTrans * (0.46 + 0.54 * heightLit) + heightLit * 0.24, 0.0, 1.0);
 
-              vec3 bellyCol = mix(vec3(0.21, 0.39, 0.61), vec3(0.35, 0.54, 0.74), smoothstep(0.0, 0.36, y));
-              vec3 crownCol = vec3(2.1, 2.04, 1.93);
-              float crest=texture2D(tNoise,uv*.71+vec2(.12,-.28)+clock*.0009).g;
-              float facets=lit+.25*(crest-.46)+.085*(1.-d);
-              vec3 sampleCol=mix(bellyCol*.83,vec3(.83,1.07,1.51),smoothstep(.29,.54,facets));
-              sampleCol=mix(sampleCol,crownCol,smoothstep(.53,.74,facets));
-              sampleCol += vec3(1.0, 0.94, 0.80) * hg * sunTrans * (1.0 - d * 0.42);
+              // Luminous anime cumulus palette: soft sky-periwinkle bellies, creamy-gold crowns.
+              vec3 bellyCol = mix(vec3(0.32, 0.50, 0.78), vec3(0.44, 0.62, 0.88), smoothstep(0.0, 0.38, y));
+              vec3 midCloud = vec3(0.92, 1.12, 1.48);
+              vec3 crownCol = vec3(2.22, 2.14, 1.96);
+              float crest = texture2D(tNoise, uv * 0.71 + vec2(0.12, -0.28) + clock * 0.0009).g;
+              float facets = lit + 0.22 * (crest - 0.46) + 0.09 * (1.0 - d);
+              vec3 sampleCol = mix(bellyCol, midCloud, smoothstep(0.24, 0.52, facets));
+              sampleCol = mix(sampleCol, crownCol, smoothstep(0.50, 0.76, facets));
+              sampleCol += vec3(1.12, 0.98, 0.78) * hg * sunTrans * (1.0 - d * 0.36);
 
               float stepAlpha = clamp(d * alphaGain, 0.0, 0.95);
               accumLight += transmittance * sampleCol * stepAlpha;
+              cloudLitVal += transmittance * facets * stepAlpha;
               transmittance *= (1.0 - stepAlpha);
               if (transmittance < 0.03) break;
             }
@@ -231,31 +238,89 @@ export function createSkyDome() {
           float cloudAlpha = 1.0 - transmittance;
           if (cloudAlpha > 0.002) {
             vec3 cloudRgb = accumLight / max(cloudAlpha, 0.001);
-            float horizonFade = smoothstep(0.015, 0.14, y);
-            cloudRgb = mix(horizonLin * 1.04, cloudRgb, 0.42 + 0.58 * horizonFade);
-            sky = mix(sky, cloudRgb, smoothstep(.03,.91,cloudAlpha) * horizonFade);
+            cloudLitVal /= max(cloudAlpha, 0.001);
+            float horizonFade = smoothstep(0.015, 0.16, y);
+            cloudRgb = mix(horizonLin * 1.04, cloudRgb, 0.36 + 0.64 * horizonFade);
+            cloudMask = smoothstep(.03, .90, cloudAlpha) * horizonFade;
+            sky = mix(sky, cloudRgb, cloudMask);
           }
         } else {
-          sky = mix(horizonLin, vec3(0.32, 0.56, 0.58), (1.-smoothstep(-.25,0.,dir.y)));
+          sky = mix(horizonLin, vec3(0.32, 0.56, 0.58), (1.0 - smoothstep(-0.25, 0.0, dir.y)));
         }
 
-        if(dusk>.001){
-          float cloud=smoothstep(.55,1.44,sky.r);
-          vec3 sunset=mix(vec3(2.1,.609,.23),vec3(.20,.13,.45),smoothstep(-.05,.39,y));
-          sunset+=vec3(1.1,.45,.12)*pow(sunCos,4.)+vec3(1.2,.52,.33)*cloud;
-          sky=mix(sky,sunset,dusk);
+        if (dusk > 0.001) {
+          // Dramatic Genshin golden-hour dusk: blazing amber horizon -> peach-coral -> twilight violet zenith.
+          vec3 dHoriz = vec3(2.05, 0.76, 0.34);
+          vec3 dMid   = vec3(1.18, 0.42, 0.46);
+          vec3 dZen   = vec3(0.14, 0.11, 0.36);
+          vec3 sunsetSky = mix(dHoriz, dMid, smoothstep(-0.04, 0.20, y));
+          sunsetSky = mix(sunsetSky, dZen, smoothstep(0.16, 0.62, y));
+          sunsetSky += vec3(2.2, 0.96, 0.32) * pow(sunCos, 4.5) * (1.0 - smoothstep(0.0, 0.55, y));
+          sunsetSky += vec3(2.8, 1.75, 0.75) * pow(sunCos, 48.0);
+          // Rim-lit golden clouds over soft rose-violet cloud bellies.
+          vec3 duskCloudBelly = mix(vec3(0.36, 0.23, 0.48), vec3(0.86, 0.42, 0.48), smoothstep(0.15, 0.65, cloudLitVal));
+          vec3 duskCloudRim = vec3(2.45, 1.28, 0.58) * (0.62 + 0.55 * pow(sunCos, 2.0));
+          vec3 duskCloud = mix(duskCloudBelly, duskCloudRim, smoothstep(0.45, 0.78, cloudLitVal));
+          sunsetSky = mix(sunsetSky, duskCloud, cloudMask);
+          sky = mix(sky, sunsetSky, dusk);
         }
-        if(rain>.001){
-          float overcast=dot(sky,vec3(.27,.51,.22));
-          sky=mix(sky,vec3(.24,.34,.52)*(.42+.72*overcast),rain);
+
+        if (rain > 0.001) {
+          float overcast = dot(sky, vec3(0.27, 0.51, 0.22));
+          sky = mix(sky, vec3(0.24, 0.34, 0.52) * (0.42 + 0.72 * overcast), rain);
         }
+
         if (dark > 0.002) {
-          // Night: the same clouds, dim and blue, over a sky that the stars can show in.
-          float glow = dot(sky, vec3(0.3, 0.5, 0.2));
-          vec3 night = mix(vec3(0.030, 0.060, 0.150), vec3(0.004, 0.010, 0.045), smoothstep(0.0, 0.6, y));
-          night += vec3(0.05, 0.07, 0.13) * smoothstep(0.45, 1.1, glow) * 0.6;
+          // Enchanting starry Genshin night: deep sapphire zenith, glowing horizon, Milky Way + twinkling stars + silver moon halo.
+          vec3 nHoriz = vec3(0.036, 0.072, 0.175);
+          vec3 nMid   = vec3(0.012, 0.028, 0.095);
+          vec3 nZen   = vec3(0.005, 0.010, 0.044);
+          vec3 night = mix(nHoriz, nMid, smoothstep(-0.02, 0.24, y));
+          night = mix(night, nZen, smoothstep(0.22, 0.72, y));
+
+          // Soft silvery-cyan moon aura high in the northern sky.
+          vec3 moonDir = normalize(vec3(0.28, 0.46, -0.84));
+          float moonCos = max(dot(dir, moonDir), 0.0);
+          night += vec3(0.14, 0.24, 0.44) * pow(moonCos, 6.0) + vec3(0.55, 0.74, 1.05) * pow(moonCos, 64.0) + vec3(1.6, 1.8, 2.1) * smoothstep(0.9986, 0.9994, moonCos);
+
+          // Delicate diagonal Milky Way stardust ribbon.
+          float galactic = exp(-pow(dot(dir, normalize(vec3(0.62, -0.35, 0.70))) * 3.4, 2.0)) * smoothstep(0.06, 0.32, y);
+          vec2 mwUv = vec2(atan(dir.z, dir.x) * 1.1, dir.y * 2.8);
+          float mwNoise = texture2D(tNoise, mwUv * 0.45).r * texture2D(tNoise, mwUv * 1.15 + vec2(0.3, 0.7)).g;
+          night += vec3(0.08, 0.14, 0.28) * galactic * (0.45 + 1.1 * mwNoise) * (1.0 - cloudMask * 0.85);
+
+          // Procedural multi-scale twinkling starfield (visible in clear gaps between night clouds).
+          float clearSky = (1.0 - cloudMask * 0.92) * smoothstep(0.03, 0.18, y);
+          if (clearSky > 0.02) {
+            vec2 skyUv = vec2(atan(dir.z, dir.x) / 6.283185 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) / 3.141592 + 0.5);
+            // Bright anchor stars + fine stardust layer.
+            for (int layer = 0; layer < 2; layer++) {
+              float scale = layer == 0 ? 115.0 : 210.0;
+              vec2 g = skyUv * vec2(scale * 2.0, scale);
+              vec2 id = floor(g);
+              vec2 f = fract(g) - 0.5;
+              float h1 = fract(sin(dot(id, vec2(127.1, 311.7)) + float(layer) * 43.0) * 43758.5453);
+              float h2 = fract(sin(dot(id, vec2(269.5, 183.3)) + float(layer) * 19.0) * 43758.5453);
+              float thresh = layer == 0 ? 0.968 : 0.955;
+              if (h1 > thresh) {
+                vec2 starPos = (vec2(h2, fract(h1 * 37.3)) - 0.5) * 0.62;
+                float dStar = length(f - starPos);
+                float core = smoothstep(layer == 0 ? 0.17 : 0.13, 0.0, dStar);
+                float twinkle = 0.62 + 0.38 * sin(clock * (1.8 + h2 * 2.6) + h1 * 62.8);
+                vec3 sCol = mix(vec3(0.75, 0.88, 1.15), vec3(1.15, 0.96, 0.72), fract(h2 * 13.7));
+                night += sCol * core * twinkle * (layer == 0 ? 1.55 : 0.82) * clearSky;
+              }
+            }
+          }
+
+          // Moonlit silver-rimmed indigo night clouds.
+          vec3 nCloudBelly = vec3(0.022, 0.044, 0.115);
+          vec3 nCloudRim   = vec3(0.11, 0.19, 0.36) + vec3(0.16, 0.25, 0.42) * pow(moonCos, 3.0);
+          vec3 nCloud = mix(nCloudBelly, nCloudRim, smoothstep(0.35, 0.78, cloudLitVal));
+          night = mix(night, nCloud, cloudMask * 0.84);
           sky = mix(sky, night, dark);
         }
+
         gl_FragColor = vec4(sky, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

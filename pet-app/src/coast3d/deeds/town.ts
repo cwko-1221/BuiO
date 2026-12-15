@@ -201,12 +201,12 @@ export class DeedTown {
   readonly nodes:T.Vector3[]=[];private readonly wiring:T.Mesh[]=[];private bench=new T.Group();
   private buildCircuit(put:(part:T.Group,object:T.Object3D,x:number,y:number,z:number,yaw?:number)=>T.Object3D) {
     const {x,z}=SITES.circuit,y=this.town(x,z);
-    put(this.parts.town,this.stage.model('battery'),x-4.6,y,z);put(this.parts.town,this.stage.model('bulb',1.25),x+4.6,y,z);
-    this.glass=this.own(new T.MeshStandardMaterial({color:0xfff6dd,transparent:true,opacity:.60,roughness:.19,side:T.DoubleSide,emissive:0xffc24a,emissiveIntensity:0,depthWrite:false}));
-    // The transparent shell can be stripped by GLB optimisation. Match the cap profile.
-    const profile=[[.12,.53],[.14,.60],[.24,.78],[.265,.92],[.24,1.06],[.15,1.16],[0,1.19]];
-    const glass=new T.Mesh(this.own(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),28)),this.glass);
-    glass.scale.setScalar(1.25);glass.renderOrder=3;put(this.parts.town,glass,x+4.6,y,z);
+    put(this.parts.town,this.stage.model('battery'),x-4.6,y,z);put(this.parts.town,this.stage.model('bulb',.88),x+4.6,y,z);
+    this.glass=this.own(new T.MeshStandardMaterial({color:0xffdc90,transparent:true,opacity:.72,roughness:.14,metalness:.12,side:T.DoubleSide,emissive:0xffb236,emissiveIntensity:.18,depthWrite:false}));
+    // Faceted 6-sided Fontaine crystal lantern housing replacing the rounded modern bulb silhouette.
+    const profile=[[.11,.50],[.22,.64],[.23,.94],[.14,1.12],[0,1.22]];
+    const glass=new T.Mesh(this.own(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),6)),this.glass);
+    glass.scale.setScalar(1.02);glass.renderOrder=3;put(this.parts.town,glass,x+4.6,y,z);
     this.parts.town.add(this.bench);
     this.current=new T.InstancedMesh(this.own(new T.SphereGeometry(.075,10,8)),this.own(new T.MeshBasicMaterial({color:0xfff2a0,toneMapped:false})),34);
     this.owned.push(this.current);this.current.frustumCulled=false;this.current.visible=false;this.parts.town.add(this.current);
@@ -218,7 +218,7 @@ export class DeedTown {
     this.wiring.length=0;this.bench.clear();this.nodes.length=0;
     const {x,z}=SITES.circuit,y=this.town(x,z)+.06,at=(dx:number,dy=0,dz=0)=>new T.Vector3(x+dx,y+dy,z+dz);
     this.loop=[];
-    const wire=(points:T.Vector3[])=>{const curve=new T.CatmullRomCurve3(points,false,'centripetal');this.loop.push(...curve.getSpacedPoints(Math.max(4,Math.round(curve.getLength()/.22))));const m=new T.Mesh(new T.TubeGeometry(curve,Math.max(30,Math.ceil(curve.getLength()*12)),.030,8),new T.MeshStandardMaterial({color:0xb8452f,roughness:.45,emissive:0xffc040,emissiveIntensity:0}));m.castShadow=true;this.bench.add(m);this.wiring.push(m);};
+    const wire=(points:T.Vector3[])=>{const curve=new T.CatmullRomCurve3(points,false,'centripetal');this.loop.push(...curve.getSpacedPoints(Math.max(4,Math.round(curve.getLength()/.22))));const m=new T.Mesh(new T.TubeGeometry(curve,Math.max(30,Math.ceil(curve.getLength()*12)),.028,8),new T.MeshStandardMaterial({color:0x9e6c3a,roughness:.42,metalness:.46,emissive:0xffc040,emissiveIntensity:0}));m.castShadow=true;this.bench.add(m);this.wiring.push(m);};
     let from=-4.35;
     for(let i=0;i<gaps;i++){
       const mid=-3.6+7.2*(i+1)/(gaps+1),half=.34;

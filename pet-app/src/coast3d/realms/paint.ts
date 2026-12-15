@@ -46,16 +46,29 @@ export function carryLamp(root:T.Object3D) {
         base.call(material,shader,renderer);
         shader.uniforms.diverLamp=DIVER_LAMP;
         shader.uniforms.nightDepth=SEA_VIEW.dark;
-        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float diverLamp,nightDepth;')
+        shader.uniforms.petDusk=SEA_VIEW.dusk;
+        shader.uniforms.petRain=SEA_VIEW.rain;
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float diverLamp,nightDepth,petDusk,petRain;')
           .replace('#include <opaque_fragment>', `
-            vec3 skyNormal=inverseTransformDirection(normal,viewMatrix);
-            float facing=max(0.,dot(normal,normalize(vViewPosition)));
-            float lit=smoothstep(.02,.22,dot(skyNormal,vec3(-.63,.73,.295)));
-            vec3 ink=mix(vec3(.72,.87,1.08),vec3(1.09,1.04,.94),lit);
-            float rim=pow(1.-facing,3.)*smoothstep(-.38,.65,skyNormal.y-.48*skyNormal.x);
-            outgoingLight*=mix(vec3(1.),ink,.6);
-            outgoingLight+=diffuseColor.rgb*vec3(.25,.27,.35)*nightDepth;
-            outgoingLight+=vec3(1.,.81,.47)*rim*.33;
+            vec3 skyNormal=normalize(inverseTransformDirection(normal,viewMatrix));
+            vec3 sunKey=normalize(vec3(-.63,mix(.73,.24,petDusk),.295));
+            float facing=clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.);
+            float ndl=dot(skyNormal,sunKey);
+            // High-key Genshin character NPR cel-ramp + gentle peach terminator SSS + dynamic rim!
+            float lit=smoothstep(-.14,.32,ndl);
+            vec3 coolSh=mix(vec3(.90,.98,1.12),vec3(.90,.82,1.10),petDusk);
+            coolSh=mix(coolSh,vec3(.82,.92,1.18),nightDepth);
+            vec3 warmHi=mix(vec3(1.07,1.03,.95),vec3(1.12,.96,.84),petDusk);
+            warmHi=mix(warmHi,vec3(.92,.98,1.14),nightDepth);
+            outgoingLight*=mix(vec3(1.),mix(coolSh,warmHi,lit),.46);
+            outgoingLight+=diffuseColor.rgb*mix(vec3(.09,.13,.20),vec3(.13,.09,.18),petDusk)*(1.-lit)*(1.-nightDepth);
+            float termBand=exp(-pow((ndl-.05)*4.2,2.))*(1.-nightDepth)*(1.-petRain*.72);
+            outgoingLight+=diffuseColor.rgb*mix(vec3(1.,.68,.38),vec3(1.08,.62,.36),petDusk)*termBand*.09;
+            float rim=pow(1.-facing,3.0)*smoothstep(-.30,.62,ndl+skyNormal.y*.45);
+            vec3 rimCol=mix(vec3(1.02,.96,.82),vec3(1.20,.78,.46),petDusk);
+            rimCol=mix(rimCol,vec3(.40,.68,1.15),nightDepth);
+            outgoingLight+=rimCol*rim*mix(.30,.38,max(petDusk,nightDepth))*(1.-petRain*.65);
+            outgoingLight+=diffuseColor.rgb*vec3(.18,.24,.38)*nightDepth;
             outgoingLight+=diffuseColor.rgb*vec3(1.,.89,.74)*diverLamp*(.35+.65*facing);
             #include <opaque_fragment>`);
       };

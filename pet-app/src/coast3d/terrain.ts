@@ -48,8 +48,8 @@ export function groundMaterials(art:ArtMaterials, ground:GroundSet,plots:Placeme
   const phone=detectDeviceTier()==='phone';
   const textures=Object.fromEntries((['stone','wood','rock'] as const).map(k=>[k,art[k]??surfaceTexture(k)])) as Record<'stone'|'wood'|'rock',T.Texture>;
   const terrainMaterial=new T.MeshStandardMaterial({roughness:.93});
-  dressGround(terrainMaterial,ground.maps,ground.sand,ground.cliff,SEA_VIEW.ready,phone,SEA_VIEW,plots,clock);
-  return {terrainMaterial,textures};
+  const atlas=dressGround(terrainMaterial,ground.maps,ground.sand,ground.cliff,SEA_VIEW.ready,phone,SEA_VIEW,plots,clock);
+  return {terrainMaterial,textures,atlas};
 }
 
 export function createTerrain(material:T.Material, edgesOut?:Float32Array) {
@@ -176,45 +176,118 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
     vertexShader:`varying vec3 world; void main(){ world=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0); }`,
     fragmentShader:`
       uniform float clock,clear,dark,dusk,rain;uniform vec3 diver;uniform sampler2D foam;uniform sampler2D caustics; varying vec3 world;
+      // Non-repeating multi-octave rotated wave field (zero aerial grid tiling).
+      float waveField(vec2 p, float t){
+        mat2 r1=mat2(.7986,-.6018,.6018,.7986);
+        mat2 r2=mat2(.9205,.3907,-.3907,.9205);
+        vec2 a=r1*p*.17+vec2(t*.26,-t*.18);
+        vec2 b=r2*p*.29+vec2(-t*.21,t*.31);
+        float w1=sin(a.x+sin(a.y*.83+t*.22))*cos(a.y*.91-sin(a.x*.67));
+        float w2=sin(b.x*1.17-b.y*.74+w1*.85)*cos(b.y*1.09+b.x*.61-t*.19);
+        return w1*.56+w2*.44;
+      }
       void main(){
         vec2 p=world.xz;
         vec2 uv=(p+vec2(.5))/vec2(${WIDTH+1}.0,${DEPTH+1}.0);
-        vec3 coast=texture2D(foam,uv).rgb;
+        // Clamp mask cleanly outside island map so open ocean stays deep & uniform.
+        float inMap=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+        vec3 coast=mix(vec3(1.,0.,0.),texture2D(foam,clamp(uv,vec2(.002),vec2(.998))).rgb,inMap);
         float depth=(coast.r-.5)*20.0;
-        float cove=max(1.-smoothstep(8.,30.,length(p-vec2(60.,132.))),.67*(1.-smoothstep(7.,27.,length(p-vec2(163.,120.)))));
-        float shallows=smoothstep(-.2,13.,depth)*(1.-.81*cove);
-        vec3 c=mix(vec3(.03,.69,.57),vec3(.014,.235,.565),shallows);
-        vec3 eye=normalize(cameraPosition-world);
-        float grazing=pow(1.-abs(eye.y),4.);
-        float offshore=smoothstep(14.,145.,length(cameraPosition.xz-p));
-        c=mix(c,vec3(.36,.75,.96),grazing*.44+offshore*.38);
-        float warp=sin(p.x*.19-p.y*.17+clock*.18)+sin(p.y*.09+p.x*.08+clock*.29);
-        float rip=sin(p.x*.87+p.y*1.6+warp*2.1+clock*1.25)
-          *sin(p.y*.76-p.x*.92+.77*warp-clock*.68);
-        float ripple=pow(max(0.,rip),5.)*(.48+.52*sin(p.y*.84+warp*2.));
-        ${phone?'':'float fine=(sin(p.x*5.43+p.y*.74+warp*.88-clock*.74)*sin(p.y*3.34+p.x*.70+warp*.91+clock*.39));'}
-        float line=abs(depth-.30-.25*sin(clock*1.35+p.x*.85+p.y*.58));
-        float surge=sin(p.x*.76+p.y*.67+sin(p.y*1.53-p.x*.42)+clock*.55);
-        float front=1.-smoothstep(.09,.40,line);
-        float wash=1.-smoothstep(.10,.36,abs(depth-1.18-.33*surge));
-        float crest=front*(.34+.66*smoothstep(-.73,.68,surge))+.24*wash*smoothstep(.15,.9,surge);
-        crest=max(crest,coast.g*(.37+.29*sin(clock*2.1+warp*2.3)));
-        c+=vec3(.029,.138,.176)*ripple+${phone?'':'vec3(.041,.057,.052)*pow(max(0.,fine),9.)+'}vec3(.58,.70,.62)*crest;
-        ${detail?'vec3 pattern=texture2D(caustics,p*.104+vec2(clock*.009,clock*.006)+warp*.037).rgb; c+=vec3(.18,.36,.33)*(dot(pattern,vec3(.14,.66,.20))-.40)*(.30+.70*(1.-shallows));':''}
-        float hull=coast.b;
-        float wake=(1.-smoothstep(.035,.145,abs(hull-.76+.045*sin(warp*9.+clock))))*smoothstep(-.6,.68,rip+surge);
-        c*=mix(vec3(1.),vec3(.072,.18,.37),hull);
-        c+=vec3(.55,.80,.76)*wake+vec3(.67,.85,.82)*smoothstep(.08,.35,hull)*(1.-smoothstep(.42,.63,hull))*smoothstep(-.65,.38,surge+.61*rip);
-        // Thin broken sky reflections and glints across the crests.
-        float stroke=sin(p.y*5.8+warp*3.+p.x*.92+clock*.87);
-        float glitter=smoothstep(.91,.99,stroke)*smoothstep(.48,.92,rip);
-        c+=vec3(.87,1.,.97)*(glitter*(.36+grazing)+.22*wash*front)*(1.-offshore);
+        float cove=inMap*max(1.-smoothstep(8.,30.,length(p-vec2(60.,132.))),.67*(1.-smoothstep(7.,27.,length(p-vec2(163.,120.)))));
+        float shallows=smoothstep(-.25,11.5,depth)*(1.-.78*cove);
+        float deepBand=smoothstep(6.5,24.,depth)*(1.-.65*cove);
+
+        // Genshin coastal water palette: luminous emerald-turquoise shallows -> vibrant cerulean -> deep jewel sapphire.
+        vec3 shallowCol=vec3(.042,.75,.66);
+        vec3 midCol=vec3(.018,.30,.67);
+        vec3 deepCol=vec3(.009,.125,.42);
+        vec3 c=mix(shallowCol,midCol,shallows);
+        c=mix(c,deepCol,deepBand);
+
+        vec3 toEye=cameraPosition-world;
+        float camDist=length(toEye);
+        vec3 eye=toEye/max(camDist,.001);
+        float grazing=pow(1.-clamp(abs(eye.y),0.,1.),3.6);
+        float nearDetail=1.-smoothstep(38.,175.,camDist);
+        float aerialDamp=1.-smoothstep(28.,95.,cameraPosition.y);
+        float detailFade=nearDetail*(.35+.65*aerialDamp);
+
+        // Subtle anisotropic directional wind-wave sheen (silky elongated ribbons, ZERO cow-spot camo or polka dots!).
+        float swell=waveField(p*.42,clock*.38);
+        float midWave=waveField(p*.96,clock*.60);
+        float warp=waveField(p*1.65,clock*.75);
+        // Elongated horizontal wind-ripples across 2 rotated directions (smooth silky streaks, never round ovals!).
+        float streak1=1.-abs(sin(p.y*1.25+p.x*.22+swell*1.4+clock*.55));
+        float streak2=1.-abs(sin(p.y*1.78-p.x*.31+midWave*1.2-clock*.44));
+        float silkyWave=pow(clamp(streak1*.58+streak2*.42,0.,1.),3.2);
+        // Keep aerial sea smooth & rich with delicate directional sheen (no blurry dark/light camo patches).
+        c+=vec3(.026,.115,.175)*silkyWave*(.22+.55*detailFade)*(1.-deepBand*.30);
+        c+=vec3(.012,.048,.082)*(swell*.5+.5)*.35;
+
+        // Crisp Azure Fresnel sky reflection (never washing out deep jewel ocean into baby-blue!).
+        vec3 skyRef=mix(vec3(.14,.52,.88),vec3(.58,.90,1.28),grazing*.60);
+        c=mix(c,skyRef,grazing*.36);
+
+        // Crisp stylized 2-3 layered white shoreline surf ribbons hugging beaches & rocky headlands.
+        float shoreWobble=.26*sin(p.x*.52-p.y*.41+clock*1.05+swell*1.9)+.14*cos(p.x*1.19+p.y*.87-clock*.82);
+        float surge=sin(p.x*.43+p.y*.51+swell*2.1+clock*.68);
+        float frontLine=abs(depth-.22-shoreWobble*.85);
+        float front=(1.-smoothstep(.04,.30,frontLine))*smoothstep(-.58,.58,surge+warp*.55);
+        float secondLine=abs(depth-1.25-shoreWobble*1.35-.28*surge);
+        float secondWave=(1.-smoothstep(.05,.32,secondLine))*smoothstep(-.05,.76,surge+warp*.48);
+        float thirdLine=abs(depth-2.45-shoreWobble*1.6+.22*surge);
+        float thirdWave=(1.-smoothstep(.06,.34,thirdLine))*smoothstep(.22,.88,surge+midWave*.55);
+        float lace=smoothstep(.08,.64,warp*.5+.5);
+        float crest=inMap*(front*(.62+.38*lace)+.52*secondWave*lace+.30*thirdWave*lace);
+        crest=max(crest,inMap*coast.g*(.42+.38*sin(clock*1.85+warp*2.1)));
+        // Crisp sunlit shoreline foam lip right where water kisses sand/rocks.
+        float beachKiss=inMap*(1.-smoothstep(-.12,.40,depth))*(.32+.28*lace);
+        c+=vec3(.84,.96,.98)*(crest*.92+beachKiss*.44);
+
+        // Soft interconnected shallow underwater caustic threads (subtle teal shimmer, NEVER white polka dots!).
+        ${detail?'vec3 pattern=texture2D(caustics,p*.076+vec2(clock*.007,clock*.005)+vec2(swell,warp)*.020).rgb; float caustAmt=smoothstep(.42,.74,dot(pattern,vec3(.14,.66,.20)))*(.22+.78*(1.-shallows))*detailFade; c+=vec3(.09,.30,.32)*caustAmt*.72;':''}
+
+        // Boat hull shadows and crisp concentric waterline ripple rings.
+        float hull=inMap*coast.b;
+        float hullRing1=1.-smoothstep(.02,.10,abs(hull-.58+.04*sin(warp*6.+clock*1.3)));
+        float hullRing2=1.-smoothstep(.02,.09,abs(hull-.26+.035*sin(swell*5.-clock*1.1)));
+        c*=mix(vec3(1.),vec3(.075,.19,.38),hull*.88);
+        c+=vec3(.78,.94,.96)*(hullRing1*.62+hullRing2*.34);
+
+        // Directional sun-path specular shimmer (silky elongated wave reflections, ZERO polka-dot grid!).
+        vec3 sunDir=normalize(vec3(-.63,mix(.73,.22,dusk),.295));
+        vec3 waveN=normalize(vec3((swell-midWave)*.09*detailFade+.03*swell,1.,(midWave+swell)*.12*detailFade-.04*silkyWave));
+        vec3 halfV=normalize(sunDir+eye);
+        float specBroad=pow(max(0.,dot(waveN,halfV)),mix(38.,18.,dusk))*(.32+.68*dusk);
+        ${phone?'float specFine=0.;':'float ribbonGlint=pow(silkyWave,2.2)*pow(max(0.,dot(waveN,halfV)),16.)*detailFade*.85; float specFine=ribbonGlint;'}
+        vec3 sunTint=mix(vec3(1.20,1.12,.92),vec3(1.95,.92,.36),dusk);
+        sunTint=mix(sunTint,vec3(.58,.82,1.25),dark);
+        c+=sunTint*(specBroad+specFine)*(1.-rain*.85);
+
+        // Weather & mood tinting matching the sky dome.
+        if(dusk>.001){
+          vec3 duskSea=mix(vec3(.14,.14,.38),vec3(1.38,.56,.34),grazing*.68+pow(max(0.,dot(-eye,sunDir)),2.)*.40);
+          c=mix(c,c*vec3(.74,.56,.74)+duskSea*.64,dusk*.82);
+        }
+        if(rain>.001){
+          c=mix(c,vec3(.14,.25,.37)+.10*silkyWave,rain*.65);
+        }
+        if(dark>.001){
+          c=mix(c,c*vec3(.16,.24,.46)+vec3(.032,.070,.18)*grazing,dark);
+        }
+
+        // Seamless far horizon haze melt BEFORE the sea edge (zero curved cutoff in aerial panoramas!).
+        vec3 horizonCol=vec3(.74,1.06,1.48);
+        horizonCol=mix(horizonCol,vec3(1.85,.72,.38),dusk);
+        horizonCol=mix(horizonCol,vec3(.30,.40,.54),rain);
+        horizonCol=mix(horizonCol,vec3(.036,.072,.175),dark);
+        float horizonMelt=smoothstep(175.,445.,camDist);
+        c=mix(c,horizonCol,pow(horizonMelt,1.85));
+
         // Looking down on someone who has gone under, the water clears round them.
-        float lens=clear*(1.-smoothstep(5.,24.,distance(p,diver.xz)))*smoothstep(.12,.5,normalize(cameraPosition-world).y+.12);
-        c=mix(c,vec3(.67,.30,.32)*(.5+grazing)+vec3(.07,.12,.3),dusk*.75);
-        c=mix(c,vec3(.17,.32,.42)+.19*ripple,rain*.6);
-        c*=mix(vec3(1.),vec3(.14,.20,.36),dark);
+        float lens=clear*(1.-smoothstep(5.,24.,distance(p,diver.xz)))*smoothstep(.12,.5,eye.y+.12);
         gl_FragColor=vec4(c,1.-.74*lens);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
@@ -244,7 +317,7 @@ export function createWater(detail:T.Texture|undefined, reefs:readonly (readonly
   }
   const foam=new T.DataTexture(d,w,h);
   foam.minFilter=foam.magFilter=T.LinearFilter;foam.needsUpdate=true;material.uniforms.foam.value=foam;
-  const span=phone?760:1800;
+  const span=phone?1000:2400;
   const surface=new T.Mesh(new T.PlaneGeometry(span,span).rotateX(-Math.PI/2),material);
   surface.position.set(WIDTH/2,.018,DEPTH/2);
   return surface;
