@@ -36,12 +36,16 @@ const COURSE=new T.CatmullRomCurve3([[217.4,91.2],[212.6,94.6],[208.2,101],[206.
 function softDisc(){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d')!,r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.35,'rgba(255,255,255,.42)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,128,128);return new T.CanvasTexture(c);}
 const line=(a:T.Vector3,b:T.Vector3,sag:number)=>new T.QuadraticBezierCurve3(a,a.clone().lerp(b,.5).setY((a.y+b.y)/2-sag*2),b);
 
+/** How long each completed deed's celebration effect remains visible before smoothly fading away. */
+const DEED_EFFECT_SECONDS=60;
+
 /** What the class has done for the town, and everything that looks different because of it. */
 export class DeedTown {
   /** 0 by day, 1 when the stars are out. */
   night=0;
   ambientNight=0;
   readonly done=new Set<DeedId>();
+  private readonly until=new Map<DeedId,number>();
   readonly parts:Record<'town'|'sky'|'sea'|'always',T.Group>={town:new T.Group(),sky:new T.Group(),sea:new T.Group(),always:new T.Group()};
   readonly bulb={lit:0};
   readonly boat=new T.Group();private readonly hull=new Set<T.Material>();
@@ -384,16 +388,17 @@ export class DeedTown {
   settleChest(at:{x:number;y:number;z:number},yaw:number){this.chest.position.set(at.x,at.y,at.z);this.chest.rotation.y=yaw;}
   showChest(on:boolean){this.chest.visible=on;}
 
-  /** Puts the town as the day's work has left it. `fresh` when it has just been done in front of the player. */
+  /** Activates or clears a deed's visual effect. Completed deed effects last 60s and then fade out smoothly. */
   apply(id:DeedId,on:boolean,fresh=false) {
-    if(on)this.done.add(id);else this.done.delete(id);
-    if(id==='paint'&&!fresh)this.dyeFountain(undefined);
+    if(on){this.done.add(id);this.until.set(id,DEED_EFFECT_SECONDS);}
+    else {this.done.delete(id);this.until.delete(id);}
+    if(id==='paint'&&(!fresh||!on)){this.dyeFountain(undefined);if(!on)this.bow=0;}
     if(id==='treasure')this.showChest(on);
     if(id==='planting')for(let i=0;i<24;i++)if(!fresh||on)this.grow(i,on);
     if(id==='stones'&&!fresh){if(on)this.layStones(6,true);else this.layStones(0,false);}
     if(id==='stones')this.openLotus(on);
-    if(id==='circuit'&&!fresh){if(on&&!this.bridges.children.length)this.bridge(['key','spoon']);else if(!on)this.bridge([]);this.power(on);}
-    if(id==='cargo'&&!fresh){this.berth();if(on){this.sail.away=true;this.sail.t=1;}}
+    if(id==='circuit'&&(!fresh||!on)){if(on&&!this.bridges.children.length)this.bridge(['key','spoon']);else if(!on)this.bridge([]);this.power(on);}
+    if(id==='cargo'&&(!fresh||!on)){this.berth();if(on){this.sail.away=true;this.sail.t=1;}}
     if(id==='cargo')this.flagsUp=on;
     if(id==='recycle'){for(const l of this.litter)l.visible=!on;for(let i=24;i<42;i++)this.wanted[i]=on?1:0;}
   }
@@ -425,6 +430,15 @@ export class DeedTown {
 
   update(time:number,dt:number,pet:{x:number;y:number;z:number;place:Place},camera:T.Camera,view:{ratio:number;height:number},overview:boolean) {
     const s=time/1000,still=this.host.reduced,toward=(v:number,goal:number,rate:number)=>v+Math.sign(goal-v)*Math.min(Math.abs(goal-v),rate*dt);
+    // Expire active deed visual effects cleanly after 60 seconds so the coastal town stays calm and uncluttered.
+    for(const [id,left] of [...this.until]){
+      const next=left-dt;
+      if(next<=0){
+        this.until.delete(id);
+        if(id==='stones'){this.done.delete(id);this.openLotus(false);for(const stone of this.steps)stone.goal=0;}
+        else this.apply(id,false);
+      } else this.until.set(id,next);
+    }
     const eye=camera.position,under=eye.y<-.02&&!overview;
     this.parts.town.visible=!under&&(eye.y<75||overview);this.parts.sky.visible=eye.y>30&&!overview||overview&&pet.place==='sky';this.parts.sea.visible=under||overview&&pet.place==='sea';this.parts.always.visible=!under&&!overview;
     this.bench.visible=overview||(eye.x-SITES.circuit.x)**2+(eye.z-SITES.circuit.z)**2<85**2;
@@ -546,6 +560,7 @@ export class DeedTown {
   }
   forceLights=false;private lotusSolid=false;
   release() {
+    this.until.clear();
     this.clearStones();this.layCircuit(0);
     for(const wire of this.wiring){wire.geometry.dispose();(wire.material as T.Material).dispose();}
     this.owned.forEach(o=>o.dispose());this.borrowed.forEach(disposeGroup);SEA_VIEW.dark.value=0;

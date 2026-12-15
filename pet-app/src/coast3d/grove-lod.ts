@@ -32,8 +32,8 @@ export function groveLevels(source:T.BufferGeometry, foliage:boolean){
         grid(medium,1,1);
         grid(distant,2,2);
       }else{
-        // Retain a fringe of bent leaf tips, without all the overlapping layers.
-        if(fan%2===0)grid(medium,width-1,1);
+        // Retain a full silhouette of bent leaf tips in medium LOD so 70m transitions are imperceptible.
+        if(fan%3!==2)grid(medium,width-1,1);
         if(width===4&&fan%3===0)grid(distant,width-1,rows);
         fan++;
       }
@@ -69,13 +69,13 @@ export function distributeGrove(meshes:T.InstancedMesh[],slots:Slot[],isFaded:(s
   const order=homes.map((_,i)=>i);
   return (x:number,z:number,map:boolean,compact:boolean)=>{
     let changed=false;
-    const near=compact?14:31,far=compact?40:76;
+    const near=compact?22:70,far=compact?56:138;
     for(const tree of homes){
       const m=tree.matrix.elements;
       const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;
-      // Hysteresis keeps the same tree from swapping meshes on alternate steps.
+      // Generous hysteresis keeps the same tree from swapping meshes on alternate steps.
       tree.away=d;
-      const level=map?2:d<near+(tree.tier===0?3:0)?0:d<far+(tree.tier===1?5:0)?1:2;
+      const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;
       if(level!==tree.tier){tree.tier=level;changed=true;}
     }
     if(!changed)return;

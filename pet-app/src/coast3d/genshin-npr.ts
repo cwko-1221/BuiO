@@ -3,6 +3,62 @@ import { SEA_VIEW } from './terrain';
 
 export type NprKind = 'arch' | 'prop' | 'actor';
 
+let shadowFadeInstalled = false;
+
+/**
+ * Patches Three.js's global `getShadow` shader chunk once so orthographic
+ * directional shadows fade smoothly in a soft circle near the frustum perimeter
+ * (just like Genshin Impact's cascade-to-AO horizon fade), eliminating any sharp
+ * rectangular shadow-box cutoff or sudden shadow pop-in while walking.
+ */
+export function installGenshinShadowFade() {
+  if (shadowFadeInstalled) return;
+  const chunk = T.ShaderChunk.shadowmap_pars_fragment;
+  const needle = 'return mix( 1.0, shadow, shadowIntensity );';
+  if (!chunk.includes(needle) || chunk.includes('genshinRadialShadow')) {
+    shadowFadeInstalled = true;
+    return;
+  }
+  // Replace only the first occurrence (inside getShadow, NOT getPointShadow).
+  T.ShaderChunk.shadowmap_pars_fragment = chunk.replace(
+    needle,
+    `// genshinRadialShadow: smooth circular fade near shadow frustum perimeter (zero box cutoff!)
+		float gShadowEdge = length( shadowCoord.xy - vec2( 0.5 ) ) * 2.0;
+		float gRadialFade = 1.0 - smoothstep( 0.72, 0.99, gShadowEdge );
+		return mix( 1.0, shadow, shadowIntensity * gRadialFade );`
+  );
+  shadowFadeInstalled = true;
+}
+
+/**
+ * Shared 4x4 Bayer screen-door dithering helper (GLSL) matching Genshin Impact's
+ * smooth distance dissolve for props, foliage, and undergrowth without shrinking objects.
+ */
+export const BAYER_DITHER_GLSL = `
+float genshinBayer4(vec2 p) {
+  vec2 c = mod(floor(p), 4.0);
+  int x = int(c.x);
+  int y = int(c.y);
+  int idx = y * 4 + x;
+  if (idx == 0) return 0.03125;
+  if (idx == 1) return 0.53125;
+  if (idx == 2) return 0.15625;
+  if (idx == 3) return 0.65625;
+  if (idx == 4) return 0.78125;
+  if (idx == 5) return 0.28125;
+  if (idx == 6) return 0.90625;
+  if (idx == 7) return 0.40625;
+  if (idx == 8) return 0.21875;
+  if (idx == 9) return 0.71875;
+  if (idx == 10) return 0.09375;
+  if (idx == 11) return 0.59375;
+  if (idx == 12) return 0.96875;
+  if (idx == 13) return 0.46875;
+  if (idx == 14) return 0.84375;
+  return 0.34375;
+}
+`;
+
 /**
  * Unified Genshin Impact NPR (Non-Photorealistic Rendering) shader upgrade.
  * Replaces grey/brown PBR shadow roll-off with:

@@ -160,7 +160,6 @@ export class CoastQuestController {
 
   private setDeeds(counts?: Record<string, number>) {
     if (counts) for (const [id, n] of Object.entries(counts)) this.deedCounts[id] = Math.max(n, this.deedCounts[id] ?? 0);
-    for (const { id } of DEEDS) if (this.deedCounts[id] > 0 && this.deeds && !this.deeds.town.done.has(id) && this.deeds.active?.card.id !== id) this.deeds.town.apply(id, true);
   }
 
   /** The quest under way has something new to show: its task, and how far it has come. */
@@ -206,10 +205,13 @@ export class CoastQuestController {
     this.hudEl.querySelector('[data-qhud="deed-hint"]')?.classList.toggle('nudge', on);
   }
 
-  /** A classmate has just changed the town for everyone. */
+  /** A classmate has just completed a deed: play its 60-second celebration effect live. */
   public classDeed(detail: { deed: string; deeds: Record<string, number>; by?: string }) {
     const card = DEEDS.find((d) => d.id === detail.deed);
     this.setDeeds(detail.deeds);
+    if (card && this.deeds && this.deeds.active?.card.id !== card.id) {
+      this.deeds.town.apply(card.id, true, false);
+    }
     if (card && detail.by) this.host.onNotice(this.t(`${card.icon} ${detail.by} 完成了「${card.title.zh.split(' · ')[0]}」！${card.effect.zh}`, `${card.icon} ${detail.by} finished “${card.title.en.split(' · ')[0]}”! ${card.effect.en}`), 4200);
   }
 

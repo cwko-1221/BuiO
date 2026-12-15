@@ -67,7 +67,7 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         #ifndef COAST_LITE
           if(seabedReady>.5&&tideHeight<-1.9)discard;
         #endif
-        float away=length(vViewPosition), far=smoothstep(14.,48.,away);
+        float away=length(vViewPosition), far=smoothstep(24.,98.,away);
         vec2 tilt=vec2(0.),lay; vec3 steep=vec3(0.); float height=.5,rough=.95,rise;
         // Meadow: broad drifts of sun-bleached and deeper green over the blades themselves.
         vec3 turf=texture2D(meadowC,metres*.56).rgb;
@@ -86,7 +86,7 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         float patchTone=smoothstep(.26,.76,fbmA*.56+fbmB*.32+fbmC*.12);
         vec3 field=mix(vec3(.068,.335,.145),vec3(.275,.525,.088),patchTone);
         field=mix(field,vec3(.36,.58,.115),smoothstep(.54,.84,fbmA*.65+fbmB*.35)*.38);
-        float bladeTex=mix(turf.g,fbmC*.56+fbmB*.44,smoothstep(14.,58.,away));
+        float bladeTex=mix(turf.g,fbmC*.56+fbmB*.44,smoothstep(24.,108.,away));
         vec3 groundColor=field*(.88+.24*drift)*(.80+.72*bladeTex);
         tilt=lean(turfR)*mix(.28,.36,far);
         height=.25+.62*turfR.b;
@@ -280,7 +280,7 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         }
         #include <opaque_fragment>`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        normal=normalize(normal+(viewMatrix*vec4(vec3(tilt.x,0.,tilt.y)+steep,0.)).xyz*(.62-.47*smoothstep(24.,90.,away)));`);
+        normal=normalize(normal+(viewMatrix*vec4(vec3(tilt.x,0.,tilt.y)+steep,0.)).xyz*(.62-.47*smoothstep(36.,145.,away)));`);
   };
   material.customProgramCacheKey=()=>'moonbay-ground-'+phone;
   return atlas;
@@ -338,7 +338,7 @@ export function weather(root:T.Object3D, grain:T.Texture, mirror?:T.Texture) {
           .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
             roughnessFactor=clamp(roughnessFactor+(.5-aged.b)*${n(.35*wear.age)},.05,1.);`)
           .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-            vec2 agedLean=(aged.rg*2.-1.)*${n(wear.grain*.34)}*(1.-smoothstep(12.,55.,length(vViewPosition)));
+            vec2 agedLean=(aged.rg*2.-1.)*${n(wear.grain*.34)}*(1.-smoothstep(28.,98.,length(vViewPosition)));
             normal=normalize(normal+(viewMatrix*vec4(agedFlat?vec3(agedLean.x,0.,agedLean.y):agedAcross?vec3(0.,agedLean.y,agedLean.x):vec3(agedLean.x,agedLean.y,0.),0.)).xyz);`);
       };
       material.customProgramCacheKey=()=>key+'|aged-'+name;

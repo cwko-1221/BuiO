@@ -177,7 +177,8 @@ float y=soilAt(heights,local);
 float hedge=soilAt(shelter,local);
 float edge=soilAt(coverage,local);
 float depth=distance(cameraPosition,vec3(p.x,y,p.y));
-float visibleGrass=(1.-smoothstep(span.x,span.y,depth))*smoothstep(.55,1.35,depth);
+float farGrass=smoothstep(span.x,span.y,depth);
+float visibleGrass=(1.-farGrass)*smoothstep(.55,1.35,depth);
 float brush=sin(p.x*3.72+p.y*1.74)*cos(p.y*4.3-p.x*1.18);
 float margin=1.-smoothstep(.22,.66,edge+.092*brush);
 float bank=sin(p.x*.62+sin(p.y*.83))*cos(p.y*.79+p.x*.32);
@@ -211,6 +212,10 @@ vec3 foot=mix(vec3(.042,.182,.102),vec3(.115,.295,.068),sunPool);
 vec3 lamp=mix(vec3(.215,.60,.225),vec3(.62,.80,.130),sunPool);
 float tilt=clamp(.44*t+.52*t*t+.10*gust+.08*brush+.08*side.x,.0,1.);
 vec3 paint=mix(foot,lamp,tilt)*(.96-.22*hedge+.12*bank);
+// Genshin grass-to-terrain continuity: as blades fade out toward span.y, blend their tint into the
+// underlying meadow ground so no popping grass ring is visible while running across hillsides.
+vec3 soilBlend=mix(vec3(.075,.335,.148),vec3(.285,.535,.095),sunPool);
+paint=mix(paint,soilBlend,farGrass*.72);
 if(sprig.w>4.5)paint=mix(vec3(.72,.60,.16),vec3(1.,.96,.55),smoothstep(.74,1.,t));
 else if(sprig.w>1.5&&sprig.w<3.5){
   vec3 blossom=mix(vec3(1.,.95,.68),vec3(.59,.50,1.),smoothstep(.3,.66,hill));
@@ -224,7 +229,7 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
   const group=new T.Group(),grid=meadowGrid(pieces,plots);
   const prints=Array.from({length:4},()=>new T.Vector4(0,0,0,0));
   let stamp=-1;
-  const layers=(compact?[12,21,34]:[15,29,49]).map((radius,i)=>{
+  const layers=(compact?[12,22,36]:[22,40,66]).map((radius,i)=>{
     const geometry=tuft(i,compact);
     const capacity=(2*radius+13)**2;
     const cells=new T.InstancedInterleavedBuffer(new Float32Array(capacity*stride),stride);
@@ -233,7 +238,7 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
       geometry.setAttribute(key,new T.InterleavedBufferAttribute(cells,4,j*4));
     }
     geometry.instanceCount=0;
-    const span=new T.Vector2(radius*.69,radius);
+    const span=new T.Vector2(radius*.50,radius);
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     if(i<2)Object.assign(material,{defines:{NEAR_GRASS:1}});
     material.customProgramCacheKey=()=>'coast-grass-'+i;
@@ -289,7 +294,7 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     // The padding exceeds the distance to the next refresh, including diagonals.
     for(const {span,mesh,cells,geometry,radius} of layers){
       const end=radius*budget,r=Math.ceil(end)+4;
-      span.set(end*.69,end);
+      span.set(end*.50,end);
       let count=0;
       for(let z=Math.max(0,oz-r);z<=Math.min(DEPTH-1,oz+r);z++){
         const dz=z+.5-eye.z;

@@ -39,7 +39,7 @@ function surfaceTexture(key:Surface) {
   const {data,width,height}=surfacePixels(key);
   const t=new T.DataTexture(data,width,height);
   t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;
-  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
+  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;
   return t;
 }
 /** Shared with the water and the seabed: whether the deep is there, and how clear the surface is round a diver. */

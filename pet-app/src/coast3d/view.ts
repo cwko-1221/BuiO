@@ -24,6 +24,7 @@ import { PACE, SKY_ORIGIN, WORLD, type Realm, type RealmId } from './realms/real
 import { SkyLinks, Waterline, type Balloon } from './realms/links';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
+import { installGenshinShadowFade } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
 import { Deeds } from './deeds/deeds';
@@ -163,10 +164,10 @@ export class Coast3dView {
   private sampleFrames=0;
   private viewportHeight=1;
   private steadySeconds=0;
-  private recoveryDelay=10;
+  private recoveryDelay=6;
   private frameWorkMs=0;
   private reducedGraphics=false;
-  /** How far a weak device has been eased: 1 fewer pixels, 2 nearer scenery as well, 3 an even 30 pictures a second. */
+  /** How far a weak device has been eased: 1 fewer pixels, 2 nearer scenery as well (never locks framerate to 30 fps). */
   private ease=0;
   private longFrames=0;
   private lastDataset:Record<string,string>={};
@@ -366,6 +367,7 @@ export class Coast3dView {
     try {
       this.tier=detectDeviceTier();
       const coarsePointer=this.tier!=='desktop';
+      installGenshinShadowFade();
       this.phoneViewport=this.tier==='phone';
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
@@ -458,7 +460,7 @@ export class Coast3dView {
       this.root.dataset.blenderModels=String(new Set([...assets.value.keys(),...sculpted.value.keys()]).size);
       this.root.dataset.previewModels=String([...sculpted.value].filter(([id,asset])=>asset.preview&&!assets.value.has(id)).length);
       this.root.dataset.joints=String(walker.value.joints);
-      const maxAniso=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+      const maxAniso=Math.min(coarsePointer?4:8,renderer.capabilities.getMaxAnisotropy());
       walker.value.pivot.traverse(node=>{
         if(!(node instanceof T.Mesh))return;
         for(const mat of Array.isArray(node.material)?node.material:[node.material]){
@@ -468,9 +470,9 @@ export class Coast3dView {
       });
       const maxTextureDim=this.phoneViewport?256:coarsePointer?384:1024;
       const stripSecondary=coarsePointer;
-      for(const item of assets.value.values())capModelTextures(item.model,maxTextureDim,stripSecondary);
-      for(const item of sculpted.value.values())capModelTextures(item.model,maxTextureDim,stripSecondary);
-      for(const item of additions.value)capModelTextures(item.object,maxTextureDim,stripSecondary);
+      for(const item of assets.value.values())capModelTextures(item.model,maxTextureDim,stripSecondary,maxAniso);
+      for(const item of sculpted.value.values())capModelTextures(item.model,maxTextureDim,stripSecondary,maxAniso);
+      for(const item of additions.value)capModelTextures(item.object,maxTextureDim,stripSecondary,maxAniso);
       if(coarsePointer)capArtTextures(surfaces.value,384);
       releaseTextureScratch();
       this.setProgress(75,this.t('正在建立島嶼地形與場景…','Building island & terrain…'));
@@ -581,7 +583,7 @@ export class Coast3dView {
               disposeGroup(appearance.model);
               return;
             }
-            capModelTextures(appearance.model,maxTextureDim,stripSecondary);
+            capModelTextures(appearance.model,maxTextureDim,stripSecondary,maxAniso);
             age(appearance.model);
             releaseTextureScratch();
             // Pre-upload textures in tiny 2-texture batches across frames so dressAsset never stalls WebGL.
@@ -620,7 +622,7 @@ export class Coast3dView {
           const models=await module.loadTrialModels(undefined,fetchResidents,
             placement=>!!placement.wander&&placement.area===area);
           if(this.residentAbort.signal.aborted){models.forEach(model=>disposeGroup(model.object));return;}
-          for(const model of models)capModelTextures(model.object,maxTextureDim,stripSecondary);
+          for(const model of models)capModelTextures(model.object,maxTextureDim,stripSecondary,maxAniso);
           releaseTextureScratch();
           await prepare(models.map(model=>model.object));
           if(this.residentAbort.signal.aborted){models.forEach(model=>disposeGroup(model.object));return;}
@@ -840,7 +842,7 @@ export class Coast3dView {
         this.sun.shadow.mapSize.set(512,512);
         // Coarser shadow squares need a wider berth, or steps and slopes shade themselves in saw teeth.
         this.sun.shadow.normalBias=.15;
-        Object.assign(this.sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:108});
+        Object.assign(this.sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:132});
         this.sun.shadow.camera.updateProjectionMatrix();
       }
       if(walker.value.companion) {
@@ -1105,6 +1107,7 @@ export class Coast3dView {
     this.preloading=true;PACE.budget=40;
     try {
       const jobs=[
+        this.island!.ready,
         ...areas.map(area=>this.residentLoader!(area).then(()=>{this.residentAreas.add(area);extra++;})),
         ...(['sky','sea'] as const).map(id=>this.openLayer(id).then(()=>{extra+=5;})),
       ];
@@ -1635,7 +1638,7 @@ export class Coast3dView {
         *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
       const maxPixels=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
-        : (this.phoneViewport?510000:wideScreen()?921600:650000)*[1,.8,.64,.8][this.ease];
+        : (this.phoneViewport?510000:wideScreen()?921600:650000)*[1,.8,.64][this.ease];
       const area=w*h;
       const dpr=area*baseDpr*baseDpr>maxPixels?Math.max(.55,Math.sqrt(maxPixels/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
@@ -1688,19 +1691,34 @@ export class Coast3dView {
     this.root.dataset[key]=value;
   }
   private updateShadowBox(x:number,y:number,z:number,force=false) {
-    // The sun and the town stay still while orbiting. Keep the shadow map
-    // centred on the player so a mouse turn never triggers a shadow pass.
+    // Genshin-style continuous shadow tracking: update in small texel-snapped steps
+    // around the player so camera turns never trigger a shadow pass and static shadow
+    // edges never swim, shimmer, or pop in across a sudden 14m jump.
     const coarse=this.tier!=='desktop';
     const dusk=SEA_VIEW.dusk.value;
-    const threshold=coarse?18:14;
-    if(!force && Math.abs(dusk-this.shadowDusk)<.04 && Math.hypot(x-this.shadowX,z-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<4)return;
-    const sx=Math.round(x), sy=Math.round(y), sz=Math.round(z);
-    this.shadowX=sx;this.shadowY=sy;this.shadowZ=sz;this.shadowDusk=dusk;
+    const threshold=coarse?10:5;
+    if(!force && Math.abs(dusk-this.shadowDusk)<.03 && Math.hypot(x-this.shadowX,z-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<3.5)return;
+    this.shadowX=x;this.shadowY=y;this.shadowZ=z;this.shadowDusk=dusk;
     const sun=this.sun!;
-    sun.target.position.set(sx,sy,sz);
-    const ox=coarse?38:49, oy=coarse?44:57, oz=coarse?18:23;
+    const ox=coarse?44:56, oy=coarse?51:65, oz=coarse?21:26;
     // Lower sun elevation during golden-hour dusk for dramatic long sunset shadows.
-    sun.position.set(sx-ox*(1+.28*dusk),sy+oy*(1-.54*dusk),sz+oz*(1+.16*dusk));
+    const lx=-ox*(1+.28*dusk), ly=oy*(1-.54*dusk), lz=oz*(1+.16*dusk);
+    const sunDist=Math.hypot(lx,ly,lz);
+    const dx=lx/sunDist, dy=ly/sunDist, dz=lz/sunDist;
+    // Orthonormal light basis for exact shadow-map texel snapping (zero shadow crawl!).
+    const rx=dz, rz=-dx, rLen=Math.hypot(rx,rz)||1;
+    const rightX=rx/rLen, rightZ=rz/rLen;
+    const upX=-dy*rightZ, upY=dx*rightZ-dz*rightX, upZ=dy*rightX;
+    const cam=sun.shadow.camera;
+    const texelWorld=(cam.right-cam.left)/Math.max(1,sun.shadow.mapSize.x);
+    const u=Math.round((x*rightX+z*rightZ)/texelWorld)*texelWorld;
+    const v=Math.round((x*upX+y*upY+z*upZ)/texelWorld)*texelWorld;
+    const w=x*dx+y*dy+z*dz;
+    const sx=rightX*u+upX*v+dx*w;
+    const sy=upY*v+dy*w;
+    const sz=rightZ*u+upZ*v+dz*w;
+    sun.target.position.set(sx,sy,sz);
+    sun.position.set(sx+lx,sy+ly,sz+lz);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     this.renderer!.shadowMap.needsUpdate=true;
@@ -1740,9 +1758,9 @@ export class Coast3dView {
     } while(this.warmQueue.length && !coarse && performance.now()<deadline);
   }
   /**
-   * Keep a weak device smooth. Anything under about 52 pictures a second for three seconds is felt as a stutter, not
-   * only the collapse to 23 that used to be waited for. Fewer pixels help a slow card; a slow processor needs fewer
-   * things to draw, so it skips straight to that. If neither is enough, an even 30 looks far calmer than 25 to 45.
+   * Keep a weak device smooth without ever locking the framerate to 30 fps.
+   * Eases pixel budget (level 1) and draw distance (level 2) under sustained lag,
+   * and automatically recovers as soon as frame work drops back down.
    */
   private easeLoad(dt:number) {
     // A single long frame (a tab coming back, a classmate arriving) is not a slow device.
@@ -1752,21 +1770,19 @@ export class Coast3dView {
     if(this.sampleSeconds<1)return;
     const rate=this.sampleFrames/this.sampleSeconds;
     this.sampleSeconds=this.sampleFrames=0;
-    if(this.ease===3)return;
-    this.slowFrames=rate<52?this.slowFrames+1:0;
-    this.steadySeconds=rate>57&&this.frameWorkMs<9?this.steadySeconds+1:0;
-    if(this.slowFrames>=3)this.setEase(this.ease===0&&this.frameWorkMs>13?2:this.ease+1);
-    else if(this.ease&&this.steadySeconds>=this.recoveryDelay*3){
-      this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
+    this.slowFrames=rate<44?this.slowFrames+1:0;
+    this.steadySeconds=(rate>54||this.frameWorkMs<10)?this.steadySeconds+1:0;
+    if(this.ease<2&&this.slowFrames>=3)this.setEase(this.ease===0&&this.frameWorkMs>14?2:this.ease+1);
+    else if(this.ease>0&&this.steadySeconds>=this.recoveryDelay){
+      this.recoveryDelay=Math.min(30,this.recoveryDelay+4);
       this.setEase(this.ease-1);
     }
   }
   private setEase(ease:number) {
-    this.ease=ease;this.slowFrames=this.steadySeconds=0;
-    this.reducedGraphics=ease>=2;
-    // Every other refresh of a 60 Hz screen, one in four at 120.
-    if(ease===3)this.minFrameMs=26;
-    this.root.dataset.graphics=ease?'eased-'+ease:'compact';
+    this.ease=Math.max(0,Math.min(2,ease));this.slowFrames=this.steadySeconds=0;
+    this.reducedGraphics=this.ease>=2;
+    this.minFrameMs=this.phoneViewport?11:0;
+    this.root.dataset.graphics=this.ease?'eased-'+this.ease:'compact';
     this.fit();
   }
   private draw=(time:number)=>{
@@ -1786,26 +1802,26 @@ export class Coast3dView {
       const desktop=this.tier==='desktop';
       if(!desktop)this.easeLoad(dt);
       else if(!this.reducedGraphics){
-        // Alternating 16/33 ms frames are only 40 fps. Count two slow
-        // windows instead of requiring a streak of missed refreshes.
+        // Only drop desktop quality on genuinely sustained slow performance (< 38 fps for ~2s),
+        // preventing momentary shadow/GC hitches from snapping bloom, fog, or prop ranges mid-walk.
         this.sampleSeconds+=Math.min(.05,dt);
         this.sampleFrames++;
-        if(this.sampleSeconds>=.45){
-          this.slowFrames=this.sampleFrames<53*this.sampleSeconds?this.slowFrames+1:0;
+        if(this.sampleSeconds>=.55){
+          this.slowFrames=this.sampleFrames<38*this.sampleSeconds?this.slowFrames+1:0;
           this.sampleSeconds=this.sampleFrames=0;
         }
-        if(this.slowFrames>=2){
+        if(this.slowFrames>=4){
           this.reducedGraphics=true;
           this.root.dataset.graphics='reduced';
           this.steadySeconds=this.slowFrames=0;
           this.fit();
         }
       }else{
-        // Don't switch back mid-turn when reduced detail barely made 60 Hz.
-        const spare=dt<.019&&this.frameWorkMs<11;
-        this.steadySeconds=spare?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.16);
+        // Recover cleanly as soon as actual frame work is light (never deadlocked by a temporary VSync dip).
+        const spare=this.frameWorkMs<11&&(dt<.022||this.frameWorkMs<7);
+        this.steadySeconds=spare?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.12);
         if(this.steadySeconds>=this.recoveryDelay){
-          this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
+          this.recoveryDelay=Math.min(30,this.recoveryDelay+4);
           this.steadySeconds=0;
           this.reducedGraphics=false;
           this.root.dataset.graphics='full';

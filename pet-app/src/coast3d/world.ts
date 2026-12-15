@@ -11,7 +11,7 @@ import { createSkyDome } from './sky';
 import { undergrowth } from './undergrowth';
 import { createMeadow } from './meadow';
 import { distantIsles, moonLight, drizzle, streetDetails, coastalMotes } from './coastal-air';
-import { applyGenshinNPR } from './genshin-npr';
+import { applyGenshinNPR, BAYER_DITHER_GLSL } from './genshin-npr';
 import { createSeagulls, createFallingPetals, createChimneySmoke, createSunbeams } from './ambient-life';
 import { createWaterfallWater } from './waterfall-water';
 import { dressHarbourModel } from './harbour-material';
@@ -60,16 +60,15 @@ const landmarkAssets = new Set<AssetId>([
   'crescent','fountain','observatory','waterfall','west-bridge','east-bridge',
 ]);
 const skylineAssets = new Set<AssetId>([
-  'pine','green-tree','gold-tree','pink-tree','palm','cliff-rock','parasol',
+  'pine','green-tree','gold-tree','pink-tree','palm','cliff-rock','shore-rock','parasol',
   'market-stall','market-coral','market-salmon','market-canopy','gazebo','flower-arch','orrery','boathouse','sailboat',
   'cottage-moss','cottage-clay','cottage-clay-annex','cottage-teal',
   'harbour-house-a','harbour-house-b','harbour-house-c','harbour-hall','lighthouse','windmill','windmill-sails','harbour-gate','ship-wheel',
+  // Structural stonework, bridges, stairs, docks, and lamp posts stay full silhouette island-wide (never shrink/pop).
+  'lamp','plaza-railing','summit-rail','plaza-steps','summit-steps','west-rail','east-rail','west-post','east-post','dock-deck',
 ]);
 const midRangeAssets = new Set<AssetId>([
-  'wish-lantern',
-  'shore-rock','lamp','bench','market-cart','village-cart','market-sign',
-  'plaza-railing','summit-rail','plaza-steps','summit-steps','village-fence',
-  'west-rail','east-rail','west-post','east-post','dock-deck','flower-bed',
+  'wish-lantern','bench','market-cart','village-cart','market-sign','village-fence','flower-bed',
 ]);
 // Localized multi-material clusters: keep all placements in one centroid tile so a 13-material building set isn't split across tile borders.
 const unifiedClusterAssets = new Set<AssetId>([
@@ -124,7 +123,7 @@ function resizeTextureToImageData(tex:T.Texture, maxDim:number) {
 export function releaseTextureScratch() {
   if(scratchCanvas){scratchCanvas.width=0;scratchCanvas.height=0;scratchCanvas=undefined;}
 }
-export function capModelTextures(root:T.Object3D, maxDim:number, stripSecondary=false) {
+export function capModelTextures(root:T.Object3D, maxDim:number, stripSecondary=false, anisotropy=4) {
   const seen=new Set<T.Texture>();
   root.traverse(node=>{
     if(!(node instanceof T.Mesh))return;
@@ -146,6 +145,11 @@ export function capModelTextures(root:T.Object3D, maxDim:number, stripSecondary=
         if(!(val instanceof T.Texture)||seen.has(val))continue;
         seen.add(val);
         resizeTextureToImageData(val,maxDim);
+        if(val.generateMipmaps!==false){
+          val.anisotropy=Math.max(val.anisotropy||1,anisotropy);
+          val.minFilter=T.LinearMipmapLinearFilter;
+          val.needsUpdate=true;
+        }
       }
     }
   });
@@ -458,10 +462,10 @@ export function lighting(scene:T.Scene) {
   const sun=new T.DirectionalLight(0xfff0cc,3.05);
   sun.layers.enable(REFLECT_LAYER);
   sun.castShadow=true;
-  // Tight 42m near-shadow frustum at 2048x2048 delivers ~2.6x sharper Genshin shadow detail around the player;
-  // mid/far occlusion is seamlessly carried by townAtlas.
-  Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:1,far:140});
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00016;sun.shadow.normalBias=.035;
+  // Wide 62m near-shadow frustum (124m coverage) at 2048x2048 paired with circular radial feathering
+  // (45m..61m) and light-space texel snapping delivers Genshin-grade crispness with ZERO hard box edge!
+  Object.assign(sun.shadow.camera,{left:-62,right:62,top:62,bottom:-62,near:1,far:180});
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.042;
   scene.add(sun,sun.target);
   return sun;
 }
@@ -1232,6 +1236,7 @@ function createLimestoneMasonryTexture() {
   tex.magFilter=T.LinearFilter;
   tex.minFilter=T.LinearMipmapLinearFilter;
   tex.generateMipmaps=true;
+  tex.anisotropy=8;
   tex.needsUpdate=true;
   return tex;
 }
@@ -1330,7 +1335,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(node.visible){node.visible=false;hidden.push(node);}
   }
   function limitScenery(eye:T.Vector3,town?:T.Group){
-    const small=reducedScenery?58:100;
+    const small=reducedScenery?78:coarseDevice?115:175;
     // Dynamic town models have local anchors. World-space pooled effects
     // stay at the origin and manage their own visibility.
     function trim(o:T.Object3D){
@@ -1414,15 +1419,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     return cached;
   };
   type Tile = { group:T.Group; x:number; z:number; box:T.Box3 };
-  // Small props never pop in. Beyond the old visibility distance they shrink
-  // smoothly to nothing in the vertex shader (no discard, so Apple GPUs keep
-  // hidden-surface removal), and a tile is culled only once every prop in it is
-  // already fully faded. Houses, trees and other skyline shapes are always drawn.
-  const midFade=new T.Vector2(...(phoneDevice?[80,98]:coarseDevice?[100,125]:[103,128]) as [number,number]);
-  const detailFade=new T.Vector2(...(phoneDevice?[56,70]:coarseDevice?[72,90]:[69,86]) as [number,number]);
+  // On Desktop, distant small props dissolve smoothly using Genshin Impact's 4x4 Bayer screen-door
+  // dither (objects keep 100% real scale — NEVER shrinking/inflating out of the ground!).
+  // On compact/Apple GPUs we keep TBDR-friendly no-discard shrink pushed far into the distance mist.
+  const midFade=new T.Vector2(...(phoneDevice?[88,112]:coarseDevice?[112,144]:[128,172]) as [number,number]);
+  const detailFade=new T.Vector2(...(phoneDevice?[62,82]:coarseDevice?[78,102]:[92,130]) as [number,number]);
   const fadeFocus={value:new T.Vector3(SPAWN[0],0,SPAWN[1])}, fadeReach={value:1};
   const petSight={value:new T.Vector3(0,-1e4,0)};
   const flowering=detailFade.clone();
+  const useDitherFade=!coarseDevice;
   const fadeVariants=new Map<T.Material,Map<T.Vector2,T.Material>>();
   function fadeVariant(source:T.Material, range:T.Vector2) {
     let byRange=fadeVariants.get(source);
@@ -1435,7 +1440,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       shader.uniforms.petSight=petSight;
       shader.uniforms.fadeFocus=fadeFocus;shader.uniforms.fadeReach=fadeReach;shader.uniforms.fadeRange={value:range};
       if(range===flowering){shader.uniforms.flowerNight=SEA_VIEW.dark;shader.uniforms.flowerDusk=SEA_VIEW.dusk;}
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 petSight; uniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;')
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 petSight; uniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;'+(useDitherFade?'\nvarying float vFadeVis;':''))
         .replace('#include <begin_vertex>',`#include <begin_vertex>
         {
           #ifdef USE_INSTANCING
@@ -1449,8 +1454,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           float u=clamp(dot(delta,sight)/max(dot(sight,sight),.01),0.,1.);
           float proximity=length(delta-sight*u);
           transformed.y*=mix(.24,1.,smoothstep(.45,1.18,proximity));`:''}
-          transformed*=1.-smoothstep(fadeRange.x*fadeReach,fadeRange.y*fadeReach,distance(fadeOrigin.xz,fadeFocus.xz));
+          float fadeVis=1.-smoothstep(fadeRange.x*fadeReach,fadeRange.y*fadeReach,distance(fadeOrigin.xz,fadeFocus.xz));
+          ${useDitherFade?'vFadeVis=fadeVis;':'transformed*=fadeVis;'}
         }`);
+      if(useDitherFade){
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <common>','#include <common>\nvarying float vFadeVis;\n'+BAYER_DITHER_GLSL)
+          .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+            if(vFadeVis<0.995 && vFadeVis<genshinBayer4(gl_FragCoord.xy)) discard;`);
+      }
       if(range===flowering){
         shader.fragmentShader=shader.fragmentShader
           .replace('#include <common>','#include <common>\nuniform float flowerNight,flowerDusk;')
@@ -1464,7 +1476,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
             #include <opaque_fragment>`);
       }
     };
-    material.customProgramCacheKey=()=>baseKey+'|distance-fade'+(range===flowering?'|flowers':'');
+    material.customProgramCacheKey=()=>baseKey+'|'+(useDitherFade?'dither-fade':'distance-fade')+(range===flowering?'|flowers':'');
     byRange.set(range,material);
     return material;
   }
@@ -1479,8 +1491,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   type FadeBatch = { mesh:T.InstancedMesh; range:T.Vector2; all:Float32Array; shown:number };
   let fadeBatches:FadeBatch[]=[];
   // Props well outside the view are skipped too, except around the player, where shadows and
-  // a quick turn need them. The cone is wide: a turn refreshes it long before its edge shows.
-  const surround=35, cone=.26;
+  // a quick turn need them. Wide >180° front hemisphere on desktop guarantees zero edge pop-in on fast turns.
+  const surround=coarseDevice?42:62, cone=coarseDevice?.12:-.08;
   let aimX=0, aimZ=0, nearX=SPAWN[0], nearZ=SPAWN[1];
   function drawNearby(x:number,z:number,overview:boolean) {
     nearX=x;nearZ=z;rangesDirty=true;
@@ -1810,7 +1822,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const house of farHouses){
       let distance=Infinity;
       for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z));
-      const away=!overview&&distance>(house.away?54:60);
+      const away=!overview&&distance>(house.away?82:92);
       if(away===house.away&&house.far.visible===away)continue;
       house.away=away;house.far.visible=away;
       for(const part of house.near)part.visible=!away;
@@ -2403,7 +2415,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       shown();
     });
   }
-  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,
+  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,ready:housing.ready,
     limitScenery,restoreScenery,
     /** Once the seabed is there, the ground beneath the shelf only hides it: take those triangles out. */
     trimShelf(){
@@ -2439,7 +2451,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       sunbeams.visible=!overview&&!still&&eye.y<46&&eye.y>.15;
       petSight.value.set(pet.x,overview?-1e4:pet.y+.51,pet.z);
       grass.update(camera,pet,overview,reduce,still);
-      orrery.visible=!overview&&eye.distanceTo(orrery.position)<85;
+      orrery.visible=!overview&&eye.distanceTo(orrery.position)<220;
     },gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
       for(const model of models) {

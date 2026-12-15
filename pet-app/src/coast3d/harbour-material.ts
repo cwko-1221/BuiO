@@ -11,7 +11,7 @@ export function harbourMaterial() {
     const loader=new T.TextureLoader();
     const [map,surface,glow]=await Promise.all([colorUrl,surfaceUrl,glowUrl].map(url=>loader.loadAsync(url)));
     for(const texture of [map,surface,glow]){
-      texture.flipY=false;texture.anisotropy=4;texture.userData.sharedAtlas=true;
+      texture.flipY=false;texture.anisotropy=8;texture.minFilter=T.LinearMipmapLinearFilter;texture.userData.sharedAtlas=true;
     }
     map.colorSpace=glow.colorSpace=T.SRGBColorSpace;
     const material=new T.MeshStandardMaterial({name:'HarbourAtlas',map,vertexColors:true,roughness:1,metalness:1,

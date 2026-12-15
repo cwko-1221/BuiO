@@ -228,10 +228,15 @@ export function houseLighting(light:Light){
     'cottage-clay-annex':[0,3.38],'cottage-teal':[0,3.30],'cottage-moss':[.64,3.60],'cottage-clay':[0,3.88]
   };
   const loader=new T.TextureLoader(),washReady={value:0};
-  const sky=loader.load(volumeUrl);
+  let resolveSky!:()=>void, resolvePaper!:()=>void;
+  const ready=Promise.all([
+    new Promise<void>(r=>{resolveSky=r;}),
+    new Promise<void>(r=>{resolvePaper=r;}),
+  ]).then(()=>{});
+  const sky=loader.load(volumeUrl,()=>resolveSky(),undefined,()=>resolveSky());
   sky.flipY=false;sky.generateMipmaps=false;sky.minFilter=T.LinearFilter;
-  const paper=loader.load(pigmentUrl,()=>{washReady.value=1;});
-  paper.wrapS=paper.wrapT=T.RepeatWrapping;
+  const paper=loader.load(pigmentUrl,()=>{washReady.value=1;resolvePaper();},undefined,()=>resolvePaper());
+  paper.wrapS=paper.wrapT=T.RepeatWrapping;paper.anisotropy=8;
   function dress(model:T.Object3D,id:AssetId){
     const info:Bounds|undefined=volumes[id as keyof typeof volumes];
     if(!info)return;
@@ -279,5 +284,5 @@ export function houseLighting(light:Light){
       }
     });
   }
-  return {dress,dispose(){sky.dispose();paper.dispose();}};
+  return {dress,ready,dispose(){sky.dispose();paper.dispose();}};
 }

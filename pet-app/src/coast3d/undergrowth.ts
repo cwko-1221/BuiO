@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { ASSETS, type Placement } from './assets';
 import { WIDTH, DEPTH, fastTerrainY } from './island';
+import { BAYER_DITHER_GLSL } from './genshin-npr';
 
 // Hand-shaped leaf fans, fallen petals and trailing greenery in one batch.
 // Use the same triangle interpolation as the turf to pin small details down.
@@ -94,14 +95,28 @@ export function undergrowth(plots:Placement[],compact:boolean,canPlant:(x:number
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   mat.onBeforeCompile=shader=>{
     shader.uniforms.night=night;
-    shader.vertexShader='attribute float lamp; varying float warmth;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      warmth=lamp;
-      vec3 transformed=position;
-      transformed.y-=1.1*smoothstep(27.,39.,distance(cameraPosition,position));`);
-    shader.fragmentShader='uniform float night; varying float warmth;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight+=vec3(.17,.18,.035)*warmth*night;\n#include <opaque_fragment>').replace('#include <normal_fragment_begin>',
-      '#include <normal_fragment_begin>\nnormal=normalize(normal*.38+mat3(viewMatrix)*vec3(0.,1.,0.));');
+    if(!compact){
+      // Genshin screen-door Bayer 4x4 dither dissolve on desktop: ferns stay grounded & dissolve cleanly across 42..68m!
+      shader.vertexShader='attribute float lamp; varying float warmth; varying float underVis;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        warmth=lamp;
+        vec3 transformed=position;
+        underVis=1.-smoothstep(42.,68.,distance(cameraPosition,position));`);
+      shader.fragmentShader='uniform float night; varying float warmth; varying float underVis;\n'+BAYER_DITHER_GLSL+'\n'+shader.fragmentShader
+        .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+          if(underVis<0.995 && underVis<genshinBayer4(gl_FragCoord.xy)) discard;`)
+        .replace('#include <opaque_fragment>','outgoingLight+=vec3(.17,.18,.035)*warmth*night;\n#include <opaque_fragment>')
+        .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(normal*.38+mat3(viewMatrix)*vec3(0.,1.,0.));');
+    } else {
+      shader.vertexShader='attribute float lamp; varying float warmth;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        warmth=lamp;
+        vec3 transformed=position;
+        transformed.y-=1.1*smoothstep(34.,52.,distance(cameraPosition,position));`);
+      shader.fragmentShader='uniform float night; varying float warmth;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight+=vec3(.17,.18,.035)*warmth*night;\n#include <opaque_fragment>').replace('#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nnormal=normalize(normal*.38+mat3(viewMatrix)*vec3(0.,1.,0.));');
+    }
   };
+  mat.customProgramCacheKey=()=>'coastal-understory-'+(compact?'compact':'dither');
   const mesh=new T.Mesh(geo,mat);
   mesh.name='coastal-understory';mesh.receiveShadow=true;
   return mesh;

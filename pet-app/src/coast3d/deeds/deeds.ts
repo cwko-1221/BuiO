@@ -11,16 +11,16 @@ const w=(zh:string,en:string):Words=>({zh,en});
 export const DEEDS:readonly DeedCard[]=[
   {id:'paint',npc:'fox-painter',district:'square',place:null,icon:'🎨',title:w('七彩噴泉 · 調色任務','Rainbow Fountain · Mixing Paint'),pin:w('🎨 七彩噴泉','🎨 Paint the fountain'),
     lead:w('廣場放了五桶顏料。把顏料桶搬到噴泉倒下去，看看混合後會變成甚麼顏色！','There are five buckets of paint round the square. Carry them to the fountain, pour them in, and see what colour you make!'),
-    levels:[w('初級 · 兩次調色','Easy · mix two colours'),w('中級 · English','Medium · with white'),w('高級 · 三種顏料','Hard · three paints')],effect:w('噴泉會真的變色，今天全班都看得見七彩噴泉。','The fountain really changes colour, and the whole class will see it run in every colour today.')},
+    levels:[w('初級 · 兩次調色','Easy · mix two colours'),w('中級 · English','Medium · with white'),w('高級 · 三種顏料','Hard · three paints')],effect:w('噴泉會變色並綻放七彩水光 60 秒！','The fountain changes colour in a 60-second rainbow display!')},
   {id:'treasure',npc:'bear-explorer',district:'square',place:null,icon:'🧭',title:w('尋寶指令 · 方向任務','Treasure Trail · Directions'),pin:w('🧭 尋寶指令','🧭 Treasure trail'),
     lead:w('我在松影村西邊的草地插了一支紅旗。看懂英文指示，數着地上的白點走，每支旗下都藏着下一個指示，最後一支就是寶箱！','I planted a red flag in the meadow west of Pineshade Village. Read the directions, count the white dots, and dig. Each flag leads to the next, and the last to the chest!'),
-    levels:[w('初級 · 一個方向','Easy · one direction'),w('中級 · 兩個方向','Medium · two directions'),w('高級 · 計算加三段路','Hard · three legs, with sums')],effect:w('寶箱會從地下升起，留在草地上。','A treasure chest rises from the ground and stays in the meadow.')},
+    levels:[w('初級 · 一個方向','Easy · one direction'),w('中級 · 兩個方向','Medium · two directions'),w('高級 · 計算加三段路','Hard · three legs, with sums')],effect:w('寶箱會從地下升起，草地慶典彩旗會展示 60 秒。','A treasure chest rises with meadow festival banners for 60 seconds.')},
   {id:'planting',npc:'frog-gardener',district:'garden',place:null,icon:'🌷',title:w('花田數陣 · 乘除分數','Flower Field · Multiply and Divide'),pin:w('🌷 花田數陣','🌷 Plant the field'),
     lead:w('花圃東北面有一塊 24 格的花田。按「種花」種下一棵，沿着同一行走就會一路種下去；轉行時再按一次。種好後敲一下金鐘，我就來檢查！','There is a field of 24 plots north-east of the gardens. Plant one, then walk along the row to go on planting; press again for a new row. Ring the golden bell when you are ready!'),
-    levels:[w('初級 · 乘法排列','Easy · rows'),w('中級 · 除法','Medium · division'),w('高級 · 分數','Hard · fractions')],effect:w('你種的花會留下，全塊花田今天都會盛開。','What you plant stays, and the whole field will bloom today.')},
+    levels:[w('初級 · 乘法排列','Easy · rows'),w('中級 · 除法','Medium · division'),w('高級 · 分數','Hard · fractions')],effect:w('全塊花田會盛開並引來蝴蝶飛舞 60 秒！','The whole flower field blooms with fluttering butterflies for 60 seconds!')},
   {id:'stones',npc:'garden-deer',district:'garden',place:null,icon:'🪷',title:w('句子踏石 · 重組句子','Sentence Stones · Word Order'),pin:w('🪷 句子踏石','🪷 Sentence stones'),
     lead:w('湖心有一朵睡着的蓮花。按正確次序讀出岸邊荷葉上的詞語，每讀對一個，荷葉就會飛過湖面，升起一塊踏石。走到湖心叫醒蓮花吧！','A lotus sleeps in the middle of the lagoon. Read the words on the lotus leaves in the right order. Each leaf flies out over the water and raises a stepping stone. Walk out and wake the lotus!'),
-    levels:[w('初級 · 短句','Easy · short'),w('中級 · 關聯詞','Medium · linking words'),w('高級 · 長句','Hard · long')],effect:w('湖上會多了一條石路，全班今天都可以走到湖心。','A path of stones crosses the water, and everyone in class can walk to the lotus today.'),language:true},
+    levels:[w('初級 · 短句','Easy · short'),w('中級 · 關聯詞','Medium · linking words'),w('高級 · 長句','Hard · long')],effect:w('湖面會升起石路並盛開蓮花 60 秒！','A stone path rises across the lagoon and the lotuses bloom for 60 seconds!'),language:true},
   {id:'circuit',npc:'raccoon-tinker',district:'market',place:null,icon:'💡',title:w('市集燈串 · 電路任務','Market Lights · Circuits'),pin:w('💡 市集燈串','💡 Light the market'),
     lead:w('市集的燈串不亮了，因為電路有缺口！試試地上的物件，看看哪些能讓電流通過。','The market lights are out because the circuit is broken! Try the things on the ground and find out which let the current through.'),
     levels:[w('初級 · 兩個缺口','Easy · two gaps'),w('中級 · 加安全手柄','Medium · and a safe handle'),w('高級 · 四個位置','Hard · four places')],effect:w('整個市集會亮起彩色燈串。','Strings of coloured lights come on all over the market.')},
@@ -32,7 +32,7 @@ export const DEEDS:readonly DeedCard[]=[
     levels:[w('初級 · 三色桶','Easy · three bins'),w('中級 · 加玻璃','Medium · and glass'),w('高級 · 哪些不能回收','Hard · what cannot be recycled')],effect:w('村莊會變得乾淨，蝴蝶也會飛回來。','The village is clean again, and the butterflies come back.')},
   {id:'planets',npc:'owl-astronomer',district:'observatory',place:null,icon:'🪐',title:w('行星歸位 · 太陽系任務','Planets in Order · Solar System'),pin:w('🪐 行星歸位','🪐 Planets in order'),
     lead:w('咕！行星從石台上滾走了。找回它們，按照與太陽的距離放回去，我就讓大家看看真正的星空。','Hoo! The planets have rolled off their stands. Find them and put them back in order from the Sun, and I will show you the real night sky.'),
-    levels:[w('初級 · 找三個','Easy · three missing'),w('中級 · 找四個','Medium · four missing'),w('高級 · 六個英文名','Hard · six, in English')],effect:w('天會黑下來，星座出現，行星在觀星台上空運行。','Night falls, the constellations appear, and the planets circle above the observatory.')},
+    levels:[w('初級 · 找三個','Easy · three missing'),w('中級 · 找四個','Medium · four missing'),w('高級 · 六個英文名','Hard · six, in English')],effect:w('夜空、星座與八大行星會在觀星台上空運行 60 秒！','Night falls as constellations and the eight planets orbit above the observatory for 60 seconds!')},
   {id:'braziers',npc:'hedgehog-scout',district:'observatory',place:'sky',icon:'🔥',title:w('神殿聖火 · 倍數因數','Temple Fires · Multiples and Factors'),pin:w('🔥 神殿聖火','🔥 Temple fires'),
     lead:w('坐旁邊的熱氣球到天空之城，去海浪廣場找八個刻有數字的火盆。兩輪都只點燃正確的數字，太陽神殿就會甦醒！','Ride the balloon beside us up to the Sky City. In the Wave Court there are eight braziers with numbers. Light only the right ones, twice over, and the Temple of the Sun will wake!'),
     levels:[w('初級 · 2、3、5 的倍數','Easy · multiples of 2, 3, 5'),w('中級 · 4 至 9 的倍數','Medium · multiples of 4 to 9'),w('高級 · 因數','Hard · factors')],effect:w('神殿會射出一道光柱，在小鎮抬頭也看得見。','A beam of light rises from the temple. You can see it from the town.')},
@@ -540,7 +540,7 @@ export class Deeds {
         resting=true;audio.sfx('happy');
         stage.after(1.6,()=>{flames.splice(0).forEach(f=>f.removeFromParent());lit.clear();round=1;resting=false;task().numbers.forEach((m,k)=>stage.relabel(tags[k],String(m),'paper'));for(let k=0;k<8;k++)stage.wave({x:spot(k).x,y:spot(k).y,z:spot(k).z},0xffb24a,1.6);show();this.host.say(this.t(w('第二輪：'+task().clue.zh,'Round two: '+task().clue.en)),4600);});return;
       }
-      audio.sfx('evolve');stage.after(1.5,()=>this.host.look({x:121,z:28},-.10,1.15));stage.after(1.4,()=>{this.show(w('太陽神殿甦醒了！','The Temple of the Sun is awake!'),w('全部聖火整天燃燒','Its fires will burn all day'),8,8);tags.splice(0).forEach(t=>stage.unlabel(t));flames.splice(0).forEach(f=>f.removeFromParent());town.apply('braziers',true,true);});
+      audio.sfx('evolve');stage.after(1.5,()=>this.host.look({x:121,z:28},-.10,1.15));stage.after(1.4,()=>{this.show(w('太陽神殿甦醒了！','The Temple of the Sun is awake!'),w('神殿聖火與光柱綻放 60 秒','Its fires and light beam shine for 60 seconds'),8,8);tags.splice(0).forEach(t=>stage.unlabel(t));flames.splice(0).forEach(f=>f.removeFromParent());town.apply('braziers',true,true);});
       for(let k=0;k<8;k++)stage.after(k*.2,()=>stage.burst({x:121+Math.cos(k*.8)*4,y:SKY_ORIGIN.y+12,z:SITES.fires.z+Math.sin(k*.8)*4},26,[0xffd24a,0xffffff],2.5,5));
       const line=(k:'zh'|'en')=>rounds.map(r=>r.clue[k].replace(/只點燃 |！|Light only the |!/g,'')+(k==='zh'?'：':': ')+r.numbers.filter(r.right).sort((a,b)=>a-b).join(k==='zh'?'、':', ')).join(k==='zh'?'；':'; ');
       done(w(line('zh'),line('en')),4.6);
