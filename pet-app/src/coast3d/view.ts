@@ -85,6 +85,8 @@ function crownOf(pivot:T.Object3D,height:number) {
  * walking, classmates and a warm device.
  */
 const SHARPNESS_ROOM_MS=8.5;
+/** Enlarge only a picture shaded at less than this share of what the screen could show. */
+const UPSCALE_BELOW=.6;
 export class Coast3dView {
   private readonly scene=new CoastScene();
   private readonly camera=new FollowCamera();
@@ -1739,8 +1741,11 @@ export class Coast3dView {
       const shaded=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
         : (this.pixelBudget||this.sharpnessSteps()[0])*[1,.8,.64][this.ease];
-      const steps=this.sharpnessSteps(),shown=this.upscaler?steps[steps.length-1]:shaded;
-      const area=w*h;
+      const area=w*h,steps=this.sharpnessSteps();
+      // Enlarging has a cost of its own (a second picture and a full-screen pass). An iPhone at 96 of 125 thousand
+      // pixels ran at 35 fps with it and 60 without. Use it only where it does real work: well under the screen.
+      const screenMost=Math.min(steps[steps.length-1],area*baseDpr*baseDpr);
+      const shown=this.upscaler&&shaded<screenMost*UPSCALE_BELOW?steps[steps.length-1]:shaded;
       const dpr=area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w,h,false);
