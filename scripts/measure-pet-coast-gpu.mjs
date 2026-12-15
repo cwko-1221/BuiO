@@ -1,7 +1,8 @@
 // How heavy is one picture of Moonbay Coast for the graphics card? A fast card hides this: it shows 60 fps whatever
 // the scene costs. Here every view is drawn many times without waiting for the screen, so the figure is the work itself.
 // BUIO_GPU_DEVICE=tablet|desktop (default both), BUIO_GPU_DIST reuses a preview build, BUIO_GPU_SOFT=1 draws on the CPU
-// (no graphics card at all) and reports the frames a pupil would get, BUIO_GPU_SHOTS=dir keeps a picture of each view.
+// (no graphics card at all) and reports the frames a pupil would get, BUIO_GPU_SHOTS=dir keeps a picture of each view,
+// BUIO_GPU_QUERY=?graphics=lite opens the page with that query.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
@@ -34,7 +35,7 @@ try {
     await ctx.request.post('/api/auth/login', { data: { studentId: 'R1', password: 'fixture' } });
     await ctx.request.post('/api/pet/starter-egg/hatch', { headers: { 'Idempotency-Key': 'hatch-R1' }, data: {} });
     const page = await ctx.newPage(); page.on('pageerror', e => console.log('ERR', e.message)); page.on('console', m => { if (/coast graphics/.test(m.text())) console.log(m.text()); if (m.type() === 'error') console.log('ERR', m.text().slice(0, 600)); });
-    await page.goto('/pet'); await page.getByRole('button', { name: '海岸小鎮', exact: true }).click();
+    await page.goto('/pet' + (process.env.BUIO_GPU_QUERY || '')); await page.getByRole('button', { name: '海岸小鎮', exact: true }).click();
     const t0 = Date.now(); await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 600000 });
     console.log(`\n## ${device} ready in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     if (process.env.BUIO_GPU_EVAL) { console.log(JSON.stringify(await page.evaluate(await readFile(process.env.BUIO_GPU_EVAL, 'utf8')), null, 1)); continue; }

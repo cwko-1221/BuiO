@@ -29,9 +29,27 @@ varying vec3 masonry; uniform float townDark,townDusk,wetStone;`).replace(`#incl
         vec3 col=mix(vec3(1.,.64,.22),vec3(1.,.88,.54),exp(-d*24.));
         gl_FragColor=vec4(col,haze*(dark*.74+dusk*.42+rain*.14)*weight);
       }`}),c=new f(o,s);return c.name=`lantern-haze`,c.renderOrder=4,c}var bt=Object.assign({"./ground/cobble-color-512.webp":et,"./ground/cobble-color.webp":tt,"./ground/cobble-relief-512.webp":nt,"./ground/cobble-relief.webp":rt,"./ground/earth-color-512.webp":it,"./ground/earth-color.webp":at,"./ground/earth-relief-512.webp":ot,"./ground/earth-relief.webp":st,"./ground/grain-relief.webp":ct,"./ground/meadow-color-512.webp":lt,"./ground/meadow-color.webp":ut,"./ground/meadow-relief-512.webp":dt,"./ground/meadow-relief.webp":ft,"./ground/slab-color-512.webp":pt,"./ground/slab-color.webp":mt,"./ground/slab-relief-512.webp":ht,"./ground/slab-relief.webp":gt});async function xt(e){let t=new h,r=async r=>{let i=await t.loadAsync((e?bt[`./ground/`+r+`-512.webp`]:void 0)??bt[`./ground/`+r+`.webp`]);return i.wrapS=i.wrapT=n,i.flipY=!1,i.anisotropy=e?4:8,r.endsWith(`color`)&&(i.colorSpace=s),i},i=e=>Promise.all([r(e+`-color`),r(e+`-relief`)]),[a,o,c,l,u]=await Promise.all([i(`meadow`),i(`earth`),i(`cobble`),i(`slab`),r(`grain-relief`)]);return{meadow:a,earth:o,cobble:c,slab:l,grain:u}}function St(e){for(let t of Object.values(e))for(let e of Array.isArray(t)?t:[t])e.dispose()}function Ct(e,t,n,r,i,a,o,s,c){let l=_t(a,s);return e.addEventListener(`dispose`,()=>l.dispose()),e.map=null,e.onBeforeCompile=e=>{e.uniforms.townTime=c,e.uniforms.townDark=o.dark,e.uniforms.townRain=o.rain,e.uniforms.townDusk=o.dusk;let a={atlas:l,meadowC:t.meadow[0],meadowR:t.meadow[1],earthC:t.earth[0],earthR:t.earth[1],cobbleC:t.cobble[0],cobbleR:t.cobble[1],slabC:t.slab[0],slabR:t.slab[1],sandC:n[0],sandN:n[1],cliffC:r[0],cliffN:r[1]};for(let[t,n]of Object.entries(a))e.uniforms[t]={value:n};e.uniforms.seabedReady=i,e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
-attribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp;`).replace(`#include <begin_vertex>`,`#include <begin_vertex>
-vBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
+      attribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp;
+      #ifdef COAST_LITE
+        uniform sampler2D meadowC; varying vec3 broadDrift; varying vec2 skyBands;
+      #endif`).replace(`#include <begin_vertex>`,`#include <begin_vertex>
+      vBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;
+      #ifdef COAST_LITE
+      {
+        float across=float(textureSize(meadowC,0).x);
+        vec2 at=position.xz;
+        float a=textureLod(meadowC,mat2(.80,-.60,.60,.80)*at*.042,log2(across*.042)).g;
+        float b=textureLod(meadowC,mat2(.93,.37,-.37,.93)*at*.115+vec2(a*.24,-a*.18),log2(across*.115)).g;
+        float c=textureLod(meadowC,mat2(.80,-.60,.60,.80)*at*.29+vec2(b*.12),log2(across*.29)).g;
+        broadDrift=vec3(a,b,c);
+        float patch_=sin(at.x*.32+sin(at.y*.13))*sin(at.y*.23);
+        skyBands=vec2(patch_,smoothstep(.24,.7,sin(at.x*.091+sin(at.y*.19))*cos(at.y*.124)+.24*patch_));
+      }
+      #endif`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
       varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp; uniform float seabedReady,townDark,townRain,townDusk,townTime;
+      #ifdef COAST_LITE
+        varying vec3 broadDrift; varying vec2 skyBands;
+      #endif
       uniform sampler2D ${Object.keys(a).join(`, `)};
       float chance(float n){return fract(sin(n*91.345)*47453.5453);}
       vec2 lean(vec3 relief){return relief.rg*2.-1.;}
@@ -71,9 +89,17 @@ vBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;`),e.fragme
         // Organic multi-octave rotated FBM meadow pooling (ZERO wavy checkerboard stripes at aerial altitude!).
         mat2 mRot1=mat2(.80,-.60,.60,.80), mRot2=mat2(.93,.37,-.37,.93);
         vec2 pA=mRot1*metres*.042, pB=mRot2*metres*.115, pC=mRot1*metres*.29;
-        float fbmA=texture2D(meadowC,pA).g;
-        float fbmB=texture2D(meadowC,pB+vec2(fbmA*.24,-fbmA*.18)).g;
-        float fbmC=texture2D(meadowC,pC+vec2(fbmB*.12)).g;
+        #ifdef COAST_LITE
+          float fbmA=broadDrift.x, fbmB=broadDrift.y;
+        #else
+          float fbmA=texture2D(meadowC,pA).g;
+          float fbmB=texture2D(meadowC,pB+vec2(fbmA*.24,-fbmA*.18)).g;
+        #endif
+        #ifdef COAST_LITE
+          float fbmC=broadDrift.z;
+        #else
+          float fbmC=texture2D(meadowC,pC+vec2(fbmB*.12)).g;
+        #endif
         float drift=.32+.36*fbmA+.22*fbmB+.10*fbmC;
         float patchTone=smoothstep(.26,.76,fbmA*.56+fbmB*.32+fbmC*.12);
         vec3 field=mix(vec3(.068,.335,.145),vec3(.275,.525,.088),patchTone);
@@ -230,9 +256,13 @@ vBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;`),e.fragme
         }
         // The hollows between blades, stones and grains keep a little shade.
         groundColor*=mix(1.,.70+.46*height,.50*(1.-.5*far));
-        float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
-        // Broken bands of sun and skylight read across the whole slope.
-        float cloudShade=smoothstep(.24,.7,sin(metres.x*.091+sin(metres.y*.19))*cos(metres.y*.124)+.24*lightPatch);
+        #ifdef COAST_LITE
+          float lightPatch=skyBands.x, cloudShade=skyBands.y;
+        #else
+          float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
+          // Broken bands of sun and skylight read across the whole slope.
+          float cloudShade=smoothstep(.24,.7,sin(metres.x*.091+sin(metres.y*.19))*cos(metres.y*.124)+.24*lightPatch);
+        #endif
         diffuseColor.rgb*=groundColor*mix(vec3(1.02,1.,1.02),vec3(.65,.82,1.04),cloudShade);
         vec3 neighbourhood=texture2D(atlas,metres/vec2(240.,288.)).rgb;
         float occlusion=max(neighbourhood.r,neighbourhood.b*.56*(1.-townRain*.64));

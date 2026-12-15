@@ -24,6 +24,7 @@ import { PACE, SKY_ORIGIN, WORLD, type Realm, type RealmId } from './realms/real
 import { SkyLinks, Waterline, type Balloon } from './realms/links';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
+import { Upscaler } from './upscale';
 import { installGenshinShadowFade, setShadowFade, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
@@ -177,6 +178,18 @@ export class Coast3dView {
   private ease=0;
   /** Pixels a tablet or phone draws at ease 0, chosen while loading by measureSharpness. 0 until then. */
   private pixelBudget=0;
+  /** Tablets and phones: the town is shaded smaller and enlarged sharply to the full screen. */
+  private upscaler?:Upscaler;
+  /** Draw the scene to the screen, through the upscaler when there is one. */
+  private present(scene:T.Object3D,camera:T.Camera) {
+    if(this.upscaler)this.upscaler.render(scene,camera);
+    else this.renderer!.render(scene,camera);
+  }
+  /** How many pixels the town itself is shaded at, whatever the screen shows. */
+  private shadedPixels() {
+    const u=this.upscaler,c=this.renderer!.domElement;
+    return u?.active?u.target.width*u.target.height:c.width*c.height;
+  }
   private longFrames=0;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
@@ -385,6 +398,7 @@ export class Coast3dView {
       });
       this.renderer=renderer;
       if(coarsePointer)useLiteShading(renderer.getContext());
+      if(coarsePointer&&renderer.capabilities.isWebGL2)this.upscaler=new Upscaler(renderer);
       this.root.dataset.graphics=coarsePointer?'compact':'full';
       if(graphicsTrial.renderer)console.info('[coast graphics]',this.root.dataset.graphics,graphicsTrial.renderer,graphicsTrial.ms.toFixed(1)+' ms');
       renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.phoneViewport?1.75:coarsePointer?1.5:1.5));
@@ -811,10 +825,10 @@ export class Coast3dView {
           const settle=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
           if(trim&&!this.realm)island.limitScenery(camera.position,this.deeds?.town.parts.town);
           try{
-            for(let i=0;i<Math.min(20,times);i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):renderer.render(this.scene,camera);
+            for(let i=0;i<Math.min(20,times);i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):this.present(this.scene,camera);
             settle();
             const from=performance.now();
-            for(let i=0;i<times;i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):renderer.render(this.scene,camera);
+            for(let i=0;i<times;i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):this.present(this.scene,camera);
             settle();
             const {calls,triangles}=renderer.info.render;
             return {ms:(performance.now()-from)/times,calls,triangles,size:`${renderer.domElement.width}x${renderer.domElement.height}`,graphics:this.root.dataset.graphics};
@@ -862,7 +876,7 @@ export class Coast3dView {
         // Resizing clears the WebGL drawing buffer. Redraw before the browser
         // presents the new layout, including during a touch menu transition.
         if(this.root.dataset.ready&&!this.failed&&this.renderer){
-          this.renderer.render(this.scene,this.overview?this.mapCamera:this.camera.camera);
+          this.present(this.scene,this.overview?this.mapCamera:this.camera.camera);
         }
       });
       this.resize.observe(this.root);this.fit();
@@ -1154,7 +1168,7 @@ export class Coast3dView {
       this.scene.traverse(node=>{if(!node.visible){hidden.push(node);node.visible=true;}if(node.frustumCulled){culled.push(node);node.frustumCulled=false;}});
       renderer.shadowMap.needsUpdate=true;
       try{
-        renderer.render(this.scene,this.camera.camera);
+        this.present(this.scene,this.camera.camera);
         // ANGLE can defer input layouts and multisample pipeline creation until
         // the first actual draw. Exercise the same HDR target as gameplay while
         // all districts and transparent canopy variants are still in the list.
@@ -1676,9 +1690,9 @@ export class Coast3dView {
     const time=()=>{
       island.limitScenery(camera.position,this.deeds?.town.parts.town);
       try{
-        renderer.render(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        this.present(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
         const from=performance.now();
-        for(let i=0;i<3;i++)renderer.render(this.scene,camera);
+        for(let i=0;i<3;i++)this.present(this.scene,camera);
         gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
         return (performance.now()-from)/3;
       }finally{island.restoreScenery();}
@@ -1688,7 +1702,7 @@ export class Coast3dView {
     const tried:string[]=[];
     for(const budget of steps){
       this.pixelBudget=budget;this.fit();
-      const size=renderer.domElement.width*renderer.domElement.height;
+      const size=this.shadedPixels();
       // The screen's own sharpness is the ceiling: past it a larger budget changes nothing.
       if(size<=drawn)break;
       await nextFrame(signal);
@@ -1720,13 +1734,21 @@ export class Coast3dView {
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5)
         *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
-      const maxPixels=this.tier==='desktop'
+      // What the town is shaded at; on a tablet or phone with an upscaler, the screen itself is always given the
+      // sharpest step and the upscaler fills the difference.
+      const shaded=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
         : (this.pixelBudget||this.sharpnessSteps()[0])*[1,.8,.64][this.ease];
+      const steps=this.sharpnessSteps(),shown=this.upscaler?steps[steps.length-1]:shaded;
       const area=w*h;
-      const dpr=area*baseDpr*baseDpr>maxPixels?Math.max(.55,Math.sqrt(maxPixels/area)):baseDpr;
+      const dpr=area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w,h,false);
+      if(this.upscaler){
+        const cw=this.renderer.domElement.width,ch=this.renderer.domElement.height;
+        const scale=Math.min(1,Math.sqrt(shaded/(cw*ch)));
+        this.upscaler.setSize(Math.max(1,Math.round(cw*scale)),Math.max(1,Math.round(ch*scale)),cw,ch);
+      }
     }
     this.camera.resize(w/h);this.mapCamera=this.realm?.mapCamera(w/h)??overviewCamera(w/h);
     this.mapCamera.layers.enable(CLUTTER_LAYER);
@@ -2141,7 +2163,7 @@ export class Coast3dView {
         }
         try{
           if(this.post&&!this.reducedGraphics&&!this.overview&&!wet)this.post.render(scene,activeCamera,true);
-          else this.renderer!.render(scene,activeCamera);
+          else this.present(scene,activeCamera);
         }
         finally{island.restoreScenery();fog.density=haze;}
         if(this.post&&!this.overview){
@@ -2171,7 +2193,8 @@ export class Coast3dView {
           const sec=Math.floor((tEnd-this.openedAt)/1000);
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
-          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease} | sharp ${this.root.dataset.sharpness}`:''}`;
+          const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease} | sharp ${this.root.dataset.sharpness}`:''}`;
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
       }
@@ -2196,6 +2219,7 @@ export class Coast3dView {
     if(this.renderer)for(const fence of this.pendingFrames)(this.renderer.getContext() as WebGL2RenderingContext).deleteSync(fence);
     this.pendingFrames.length=0;
     this.post?.dispose();this.post=undefined;
+    this.upscaler?.dispose();this.upscaler=undefined;
     this.renderer?.dispose();this.renderer?.forceContextLoss();
     this.scene.clear();this.root.replaceChildren();
     for(const key of Object.keys(this.root.dataset))delete this.root.dataset[key];

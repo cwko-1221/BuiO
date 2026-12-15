@@ -36,10 +36,34 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
     const images={atlas,meadowC:maps.meadow[0],meadowR:maps.meadow[1],earthC:maps.earth[0],earthR:maps.earth[1],cobbleC:maps.cobble[0],cobbleR:maps.cobble[1],slabC:maps.slab[0],slabR:maps.slab[1],sandC:sand[0],sandN:sand[1],cliffC:cliff[0],cliffN:cliff[1]};
     for(const [name,value] of Object.entries(images))shader.uniforms[name]={value};
     shader.uniforms.seabedReady=seabedReady;
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;');
+    // A weak card (COAST_LITE) works out the slow tones once a corner instead of once a pixel. The ground has a
+    // corner every metre, and these change over 8 to 70 metres: the two broad grass drifts are read from the
+    // grass picture at about one sample a metre, which is all a corner can carry, and the sun and cloud bands are
+    // smooth waves. The finest drift, a 3 m wave, is softened a little by this; side by side the ground reads the same.
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+      attribute vec4 blend; attribute float altitude; varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp;
+      #ifdef COAST_LITE
+        uniform sampler2D meadowC; varying vec3 broadDrift; varying vec2 skyBands;
+      #endif`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      vBlend=blend; metres=position.xz; tideHeight=altitude; landUp=normal;
+      #ifdef COAST_LITE
+      {
+        float across=float(textureSize(meadowC,0).x);
+        vec2 at=position.xz;
+        float a=textureLod(meadowC,mat2(.80,-.60,.60,.80)*at*.042,log2(across*.042)).g;
+        float b=textureLod(meadowC,mat2(.93,.37,-.37,.93)*at*.115+vec2(a*.24,-a*.18),log2(across*.115)).g;
+        float c=textureLod(meadowC,mat2(.80,-.60,.60,.80)*at*.29+vec2(b*.12),log2(across*.29)).g;
+        broadDrift=vec3(a,b,c);
+        float patch_=sin(at.x*.32+sin(at.y*.13))*sin(at.y*.23);
+        skyBands=vec2(patch_,smoothstep(.24,.7,sin(at.x*.091+sin(at.y*.19))*cos(at.y*.124)+.24*patch_));
+      }
+      #endif`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       varying vec4 vBlend; varying vec2 metres; varying float tideHeight; varying vec3 landUp; uniform float seabedReady,townDark,townRain,townDusk,townTime;
+      #ifdef COAST_LITE
+        varying vec3 broadDrift; varying vec2 skyBands;
+      #endif
       uniform sampler2D ${Object.keys(images).join(', ')};
       float chance(float n){return fract(sin(n*91.345)*47453.5453);}
       vec2 lean(vec3 relief){return relief.rg*2.-1.;}
@@ -79,9 +103,17 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         // Organic multi-octave rotated FBM meadow pooling (ZERO wavy checkerboard stripes at aerial altitude!).
         mat2 mRot1=mat2(.80,-.60,.60,.80), mRot2=mat2(.93,.37,-.37,.93);
         vec2 pA=mRot1*metres*.042, pB=mRot2*metres*.115, pC=mRot1*metres*.29;
-        float fbmA=texture2D(meadowC,pA).g;
-        float fbmB=texture2D(meadowC,pB+vec2(fbmA*.24,-fbmA*.18)).g;
-        float fbmC=texture2D(meadowC,pC+vec2(fbmB*.12)).g;
+        #ifdef COAST_LITE
+          float fbmA=broadDrift.x, fbmB=broadDrift.y;
+        #else
+          float fbmA=texture2D(meadowC,pA).g;
+          float fbmB=texture2D(meadowC,pB+vec2(fbmA*.24,-fbmA*.18)).g;
+        #endif
+        #ifdef COAST_LITE
+          float fbmC=broadDrift.z;
+        #else
+          float fbmC=texture2D(meadowC,pC+vec2(fbmB*.12)).g;
+        #endif
         float drift=.32+.36*fbmA+.22*fbmB+.10*fbmC;
         float patchTone=smoothstep(.26,.76,fbmA*.56+fbmB*.32+fbmC*.12);
         vec3 field=mix(vec3(.068,.335,.145),vec3(.275,.525,.088),patchTone);
@@ -238,9 +270,13 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
         }
         // The hollows between blades, stones and grains keep a little shade.
         groundColor*=mix(1.,.70+.46*height,.50*(1.-.5*far));
-        float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
-        // Broken bands of sun and skylight read across the whole slope.
-        float cloudShade=smoothstep(.24,.7,sin(metres.x*.091+sin(metres.y*.19))*cos(metres.y*.124)+.24*lightPatch);
+        #ifdef COAST_LITE
+          float lightPatch=skyBands.x, cloudShade=skyBands.y;
+        #else
+          float lightPatch=sin(metres.x*.32+sin(metres.y*.13))*sin(metres.y*.23);
+          // Broken bands of sun and skylight read across the whole slope.
+          float cloudShade=smoothstep(.24,.7,sin(metres.x*.091+sin(metres.y*.19))*cos(metres.y*.124)+.24*lightPatch);
+        #endif
         diffuseColor.rgb*=groundColor*mix(vec3(1.02,1.,1.02),vec3(.65,.82,1.04),cloudShade);
         vec3 neighbourhood=texture2D(atlas,metres/vec2(${WIDTH}.,${DEPTH}.)).rgb;
         float occlusion=max(neighbourhood.r,neighbourhood.b*.56*(1.-townRain*.64));
