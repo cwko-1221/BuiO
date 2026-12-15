@@ -42,6 +42,8 @@ export class FollowCamera {
   private readonly look=new T.Vector3();
   private readonly boom=new T.Vector3();
   private readonly intended=new T.Vector3();
+  private readonly probeFrom=new T.Vector3();
+  private readonly probeTo=new T.Vector3();
   private initialized=false;
 
   get yaw(){return wrap(this.angle);}
@@ -109,16 +111,22 @@ export class FollowCamera {
     const immediate=reduced||!this.initialized;
     const horizontal=immediate?1:damp(dt,CAMERA.followSeconds);
     this.focus.x+=(x-this.focus.x)*horizontal;
-    this.focus.y+=(y-this.focus.y)*(immediate?1:damp(dt,CAMERA.heightSeconds));
+    // Track climbs faster than drops so walking up stairs/hills never leaves focus buried inside steps.
+    const yRate=y>this.focus.y?CAMERA.heightSeconds*.55:CAMERA.heightSeconds;
+    this.focus.y+=(y-this.focus.y)*(immediate?1:damp(dt,yRate));
+    if(!immediate&&this.focus.y<y-.16)this.focus.y=y-.16;
     this.focus.z+=(z-this.focus.z)*horizontal;
     const sin=Math.sin(this.angle),cos=Math.cos(this.angle),low=Math.max(CAMERA.minPitch,this.elevation),flat=Math.cos(low);
     this.reached+=(this.reach*this.closer-this.reached)*(immediate?1:damp(dt,.5));
     this.look.copy(this.focus).add(this.intended.set(-sin*.32,.43,-cos*.32));
     this.boom.set(sin*flat,Math.sin(low),cos*flat);
     const desired=(this.camera.aspect<1?CAMERA.compactDistance:CAMERA.distance)*this.reached;
-    this.intended.copy(this.look).addScaledVector(this.boom,desired);
-    const available=desired*clear(this.look,this.intended);
-    const pullRate=available<this.distance?.065:.24;
+    // Cast the collision probe from the pet's real elevated centre (never from the forward-shifted/lagging look
+    // point, which dips into rising stairs and uphill slopes and caused sudden forward camera flashes).
+    this.probeFrom.set(x,Math.max(y,this.focus.y)+.82,z);
+    this.probeTo.copy(this.probeFrom).addScaledVector(this.boom,desired);
+    const available=desired*clear(this.probeFrom,this.probeTo);
+    const pullRate=available<this.distance?.095:.24;
     this.distance=immediate?available:this.distance+(available-this.distance)*damp(dt,pullRate);
     this.camera.position.copy(this.look).addScaledVector(this.boom,this.distance);
     // Gentle eye-height lift when compressed close against a real wall/cliff so camera never buries in pet fur.

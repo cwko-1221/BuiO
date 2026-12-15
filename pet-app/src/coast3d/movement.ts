@@ -92,7 +92,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   let snapEnabled=true;
   const position=()=>{const p=body.translation();return {x:p.x,y:p.y-CENTER,z:p.z};};
   let previous=position();
-  const cameraProbe=new RAPIER.Ball(.20), rotation={x:0,y:0,z:0,w:1};
+  const cameraProbe=new RAPIER.Ball(.16), rotation={x:0,y:0,z:0,w:1};
   const supportRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
   const footPatch:readonly [number,number,number][]=[[0,0,2],[.14,0,1],[-.14,0,1],[0,.14,1],[0,-.14,1]];
   let cachedSupportX=Infinity, cachedSupportY=Infinity, cachedSupportZ=Infinity;
@@ -362,9 +362,20 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       const dx=eye.x-subject.x,dy=eye.y-subject.y,dz=eye.z-subject.z,length=Math.hypot(dx,dy,dz);
       if(length<.1)return 1;
       const direction={x:dx/length,y:dy/length,z:dz/length};
-      const isCameraBlocker=(c:RAPIER.Collider)=>!noCamera.has(c.handle);
-      const hit=world.castShape(subject,rotation,direction,cameraProbe,.06,length,false,undefined,undefined,avatar,body,isCameraBlocker);
-      return hit ? Math.max(.28,(hit.time_of_impact-.08)/length) : 1;
+      // Buildings/walls block camera at any distance; floor/stair/terrain trimeshes only block
+      // once clear of the pet's immediate step zone so climbing stairs or slopes never flashes forward.
+      const isWallBlocker=(c:RAPIER.Collider)=>!noCamera.has(c.handle)&&!supports.has(c.handle);
+      const isFloorBlocker=(c:RAPIER.Collider)=>!noCamera.has(c.handle)&&supports.has(c.handle);
+      const wallHit=world.castShape(subject,rotation,direction,cameraProbe,.06,length,false,undefined,undefined,avatar,body,isWallBlocker);
+      const skip=Math.min(length*.30,.80);
+      const floorStart={x:subject.x+direction.x*skip,y:subject.y+direction.y*skip,z:subject.z+direction.z*skip};
+      const floorHit=length>skip+.15
+        ? world.castShape(floorStart,rotation,direction,cameraProbe,.06,length-skip,false,undefined,undefined,avatar,body,isFloorBlocker)
+        : null;
+      const wallDist=wallHit&&wallHit.time_of_impact>.02?wallHit.time_of_impact:Infinity;
+      const floorDist=floorHit&&floorHit.time_of_impact>.02?skip+floorHit.time_of_impact:Infinity;
+      const nearest=Math.min(wallDist,floorDist);
+      return Number.isFinite(nearest) ? Math.max(.32,(nearest-.10)/length) : 1;
     },
     addObstacle(box: IslandCollider) {
       cachedSupportX=Infinity;

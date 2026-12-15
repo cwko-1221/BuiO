@@ -51,11 +51,11 @@ function meadowGrid(pieces:T.Mesh[],plots:Placement[]){
         const clear=blocked[index]||h<.76||
           Math.abs(px-71.2)<3.9&&Math.abs(pz-90.4)<2.9||
           Math.hypot(px-121,pz-117.1)<3.1||Math.hypot(px-52,pz-82)<6.7;
-        const cover=clear?1:Math.min(1,Math.max(blend.getX(k),blend.getY(k)*1.36,blend.getZ(k)*1.5,blend.getW(k)*.52));
+        const cover=clear?1:Math.min(1,Math.max(blend.getX(k),blend.getY(k)*1.26,blend.getZ(k)*1.38,blend.getW(k)*.46));
         grid[id+4+j]=h;
         grid[id+8+j]=cover;
         grid[id+12+j]=shade[index];
-        if(cover<.64)open=true;
+        if(cover<.72)open=true;
       }
       if(!open)continue;
       grid[id]=x;grid[id+1]=z;
@@ -76,13 +76,13 @@ function tuft(layer:number,compact:boolean){
   const point=(x:number,y:number,z:number,u:number,v:number,t:number,kind:number,r:number,g:number,b:number)=>{
     pos.push(x,y,z);roots.push(u,v,t,kind);colors.push(r,g,b);normals.push(0,1,0);
   };
-  const count=(compact?[11,7,3]:[18,10,4])[layer];
+  const count=(compact?[11,7,4]:[18,11,6])[layer];
   const leaves=(compact?[4,4,3]:[6,5,3])[layer];
   for(let i=0;i<count;i++){
     const u=rng(),v=rng(),phase=rng()*6.28,size=.64+rng()*.70;
     for(let j=0;j<leaves;j++){
-      const a=phase+j*2.4,dx=Math.cos(a),dz=Math.sin(a),w=(.011+rng()*.017)*(1+layer*.28);
-      const h=(.145+rng()*.224)*size*(1+layer*.075),lean=.05+rng()*.14;
+      const a=phase+j*2.4,dx=Math.cos(a),dz=Math.sin(a),w=(.011+rng()*.017)*(1+layer*.34);
+      const h=(.15+rng()*.23)*size*(1+layer*.11),lean=.05+rng()*.14;
       const reach=.012+rng()*.049,bright=.69+rng()*.48,n=pos.length/3;
       const edge=(t:number,f:number)=>{
         const dist=reach+lean*(.095*t+.905*t*t);
@@ -180,7 +180,7 @@ float depth=distance(cameraPosition,vec3(p.x,y,p.y));
 float farGrass=smoothstep(span.x,span.y,depth);
 float visibleGrass=(1.-farGrass)*smoothstep(.55,1.35,depth);
 float brush=sin(p.x*3.72+p.y*1.74)*cos(p.y*4.3-p.x*1.18);
-float margin=1.-smoothstep(.22,.66,edge+.092*brush);
+float margin=1.-smoothstep(.28,.74,edge+.095*brush);
 float bank=sin(p.x*.62+sin(p.y*.83))*cos(p.y*.79+p.x*.32);
 float hill=.45+.42*sin(p.x*.23+sin(p.y*.20))*cos(p.y*.24)+.105*sin(p.x*.84+p.y*.27);
 float lightMeadow=sin(p.x*.176+sin(p.y*.18))*cos(p.y*.192);
@@ -227,18 +227,22 @@ vColor.rgb*=paint*mix(vec3(1.),vec3(.60,.76,.81),shower);
 
 export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:Placement[],atlas:T.Texture){
   const group=new T.Group(),grid=meadowGrid(pieces,plots);
+  let openCells=0;
+  for(let id=0;id<grid.length;id+=stride)if(grid[id+3]>0)openCells++;
   const prints=Array.from({length:4},()=>new T.Vector4(0,0,0,0));
   let stamp=-1;
-  const layers=(compact?[12,22,36]:[22,40,66]).map((radius,i)=>{
+  // Wide Mondstadt-style grass coverage: lush 3D blades reach across distant hillsides (~98m desktop, ~48m compact)
+  // while keeping a smooth ground-blended outer fade band.
+  const layers=(compact?[15,28,48]:[30,56,98]).map((radius,i)=>{
     const geometry=tuft(i,compact);
-    const capacity=(2*radius+13)**2;
+    const capacity=Math.max(1,Math.min((2*radius+13)**2,openCells));
     const cells=new T.InstancedInterleavedBuffer(new Float32Array(capacity*stride),stride);
     cells.setUsage(T.DynamicDrawUsage);
     for(const [j,key] of ['cell','heights','coverage','shelter'].entries()){
       geometry.setAttribute(key,new T.InterleavedBufferAttribute(cells,4,j*4));
     }
     geometry.instanceCount=0;
-    const span=new T.Vector2(radius*.50,radius);
+    const span=new T.Vector2(radius*(compact?.55:.58),radius);
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     if(i<2)Object.assign(material,{defines:{NEAR_GRASS:1}});
     material.customProgramCacheKey=()=>'coast-grass-'+i;
@@ -266,13 +270,13 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     const mesh=new T.Mesh(geometry,material);
     mesh.name='coastal-meadow';mesh.receiveShadow=true;mesh.frustumCulled=false;
     group.add(mesh);
-    return {geometry,mesh,span,cells,radius};
+    return {geometry,mesh,span,cells,radius,capacity};
   });
   const previous=new T.Vector3(Infinity,0,0),heading=new T.Vector3(),forward=new T.Vector3();
   let lastBudget=0;
   function update(camera:T.Camera,pet:Point,overview:boolean,reduce:boolean,still:boolean){
     const eye=camera.position;
-    group.visible=!overview&&eye.y<42&&eye.y>-.2;
+    group.visible=!overview&&eye.y<58&&eye.y>-.2;
     if(!group.visible){stamp=-1;return;}
     if(stamp<0||clock.value<stamp||clock.value-stamp>.35||
       (prints[0].x-pet.x)**2+(prints[0].z-pet.z)**2>9){
@@ -292,13 +296,13 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     const ox=Math.floor(eye.x),oz=Math.floor(eye.z);
     // Refresh three contiguous instance lists only on travel or a substantial turn.
     // The padding exceeds the distance to the next refresh, including diagonals.
-    for(const {span,mesh,cells,geometry,radius} of layers){
+    for(const {span,mesh,cells,geometry,radius,capacity} of layers){
       const end=radius*budget,r=Math.ceil(end)+4;
-      span.set(end*.50,end);
+      span.set(end*(compact?.55:.58),end);
       let count=0;
-      for(let z=Math.max(0,oz-r);z<=Math.min(DEPTH-1,oz+r);z++){
+      for(let z=Math.max(0,oz-r);z<=Math.min(DEPTH-1,oz+r)&&count<capacity;z++){
         const dz=z+.5-eye.z;
-        for(let x=Math.max(0,ox-r);x<=Math.min(WIDTH-1,ox+r);x++){
+        for(let x=Math.max(0,ox-r);x<=Math.min(WIDTH-1,ox+r)&&count<capacity;x++){
           const id=(z*WIDTH+x)*stride;
           if(grid[id+3]===0)continue;
           const dx=x+.5-eye.x,d2=dx*dx+dz*dz;
