@@ -46,6 +46,7 @@ export class GenshinPost {
     this.sceneRT = new T.WebGLRenderTarget(1, 1, {
       ...rtOpts(isWebGL2 ? 4 : 0),
       depthBuffer: true,
+      resolveDepthBuffer: false, // Bloom samples colour only. Keep full multisample depth during the scene pass.
     });
 
     for (let i = 0; i < 4; i++) {
@@ -212,6 +213,19 @@ export class GenshinPost {
     }
   }
 
+  // Rendering to linear HDR selects different shader programs from the canvas.
+  // Queue them before the player turns towards a previously hidden district.
+  compileScene(scene: T.Scene, camera: T.Camera) {
+    this.ensureSize();
+    const previous = this.renderer.getRenderTarget();
+    try {
+      this.renderer.setRenderTarget(this.sceneRT);
+      this.renderer.compile(scene, camera);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+    }
+  }
+
   render(scene: T.Scene, camera: T.Camera, active = true) {
     if (!active) {
       this.renderer.setRenderTarget(null);
@@ -227,43 +241,52 @@ export class GenshinPost {
     r.setRenderTarget(this.sceneRT);
     r.render(scene, camera);
 
-    // 2. Selective bright-pass extraction into mip 0 (1/2 res).
-    this.brightMat.uniforms.tScene.value = this.sceneRT.texture;
-    this.quadMesh.material = this.brightMat;
-    r.setRenderTarget(this.mips[0]);
-    r.render(this.quadScene, this.quadCam);
-
-    // 3. Downsample pyramid (1/4 -> 1/8 -> 1/16).
-    this.quadMesh.material = this.downMat;
-    for (let i = 1; i < this.mips.length; i++) {
-      const prev = this.mips[i - 1];
-      this.downMat.uniforms.tSrc.value = prev.texture;
-      this.downMat.uniforms.texel.value.set(1 / prev.width, 1 / prev.height);
-      r.setRenderTarget(this.mips[i]);
+    // Each fullscreen triangle overwrites its target. Keep the scene statistics
+    // through the composite instead of reporting only its single triangle.
+    const autoReset = r.info.autoReset;
+    r.info.autoReset = false;
+    r.autoClear = false;
+    try {
+      // 2. Selective bright-pass extraction into mip 0 (1/2 res).
+      this.brightMat.uniforms.tScene.value = this.sceneRT.texture;
+      this.quadMesh.material = this.brightMat;
+      r.setRenderTarget(this.mips[0]);
       r.render(this.quadScene, this.quadCam);
-    }
 
-    // 4. Upsample pyramid with tent accumulation back to mip 0.
-    this.quadMesh.material = this.upMat;
-    let current = this.mips[this.mips.length - 1];
-    for (let i = this.mips.length - 2; i >= 0; i--) {
-      const high = this.mips[i];
-      this.upMat.uniforms.tLow.value = current.texture;
-      this.upMat.uniforms.tHigh.value = high.texture;
-      this.upMat.uniforms.texel.value.set(1 / current.width, 1 / current.height);
-      this.upMat.uniforms.blend.value = i === 0 ? 0.65 : 0.78;
-      r.setRenderTarget(this.upMips[i]);
+      // 3. Downsample pyramid (1/4 -> 1/8 -> 1/16).
+      this.quadMesh.material = this.downMat;
+      for (let i = 1; i < this.mips.length; i++) {
+        const prev = this.mips[i - 1];
+        this.downMat.uniforms.tSrc.value = prev.texture;
+        this.downMat.uniforms.texel.value.set(1 / prev.width, 1 / prev.height);
+        r.setRenderTarget(this.mips[i]);
+        r.render(this.quadScene, this.quadCam);
+      }
+
+      // 4. Upsample pyramid with tent accumulation back to mip 0.
+      this.quadMesh.material = this.upMat;
+      let current = this.mips[this.mips.length - 1];
+      for (let i = this.mips.length - 2; i >= 0; i--) {
+        const high = this.mips[i];
+        this.upMat.uniforms.tLow.value = current.texture;
+        this.upMat.uniforms.tHigh.value = high.texture;
+        this.upMat.uniforms.texel.value.set(1 / current.width, 1 / current.height);
+        this.upMat.uniforms.blend.value = i === 0 ? 0.65 : 0.78;
+        r.setRenderTarget(this.upMips[i]);
+        r.render(this.quadScene, this.quadCam);
+        current = this.upMips[i];
+      }
+
+      // 5. Final anime composite directly to screen.
+      this.compMat.uniforms.tScene.value = this.sceneRT.texture;
+      this.compMat.uniforms.tBloom.value = current.texture;
+      this.quadMesh.material = this.compMat;
+      r.setRenderTarget(null);
       r.render(this.quadScene, this.quadCam);
-      current = this.upMips[i];
+    } finally {
+      r.info.autoReset = autoReset;
+      r.autoClear = prevAutoClear;
     }
-
-    // 5. Final anime composite directly to screen.
-    this.compMat.uniforms.tScene.value = this.sceneRT.texture;
-    this.compMat.uniforms.tBloom.value = current.texture;
-    this.quadMesh.material = this.compMat;
-    r.setRenderTarget(null);
-    r.render(this.quadScene, this.quadCam);
-    r.autoClear = prevAutoClear;
   }
 
   dispose() {

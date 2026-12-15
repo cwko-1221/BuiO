@@ -14,7 +14,7 @@ export const DEED_IDS:readonly DeedId[]=['paint','treasure','planting','stones',
 export const SITES={
   fountain:{x:121,z:88,reach:13,buckets:[[110.5,98.6],[115.6,102.2],[121,103.6],[126.4,102.2],[131.5,98.6]]},
   field:{x:71.2,z:90.4,step:1.16},bell:{x:66.4,z:94.6},
-  lagoon:{from:[44.1,126.4],to:[56.4,129.5],slabs:[[39.2,119.4],[42.6,116.9],[46.4,116.2],[40.2,124.8],[43.6,121.2],[46.8,119.4],[37.4,122.4],[40.9,121.9]]},
+  lagoon:{from:[46.1,126.9],to:[56.4,129.5],slabs:[[39.2,119.4],[42.6,116.9],[46.4,116.2],[40.2,124.8],[43.6,121.2],[46.8,119.4],[37.4,122.4],[40.9,121.9]]},
   circuit:{x:63,z:58.6,bits:[[56.4,60.8],[59,62.6],[61.8,63.6],[64.8,63.6],[67.6,62.6],[70,60.8],[55.2,58]],poles:[[52.6,57.4],[54.4,68.4],[73,68.2],[74.6,57.2],[63.6,44]]},
   quay:{x:218.6,z:87.3,boat:[217.4,91.2],crates:[[212.6,84],[214.4,83.4],[216.4,83.4],[218.4,83.8],[222.4,86.2],[223.8,88.8],[224.8,91.6]],flags:[[207.2,82.4],[224.6,104.2],[220.6,106],[216.6,107.2],[212.8,109]]},
   bins:[[179.6,146.4],[181.8,146.1],[184,146],[186.2,146.1],[188.4,146.4]],
@@ -316,8 +316,14 @@ export class DeedTown {
     const [ax,az]=SITES.lagoon.from,[bx,bz]=SITES.lagoon.to,word=this.stage.carve(text,1.16,.58);word.rotation.order='YXZ';word.rotation.set(-Math.PI/2,Math.atan2(-(bx-ax),-(bz-az))-s.object.rotation.y,0);word.position.y=.024;s.object.add(word);
   }
   stoneSpots(count:number):{x:number;z:number}[] {
-    const [ax,az]=SITES.lagoon.from,[bx,bz]=SITES.lagoon.to,d=Math.hypot(bx-ax,bz-az),end=d-2.9;
-    return Array.from({length:count},(_,i)=>{const s=end*(count===1?1:i/(count-1));return {x:ax+(bx-ax)*s/d+(i?.2*Math.sin(i*2.1):0),z:az+(bz-az)*s/d+(i?.3*Math.sin(i*1.7+.6):0)};});
+    const [ax,az]=SITES.lagoon.from,[bx,bz]=SITES.lagoon.to,d=Math.hypot(bx-ax,bz-az),end=d-3.38;
+    // Bow out into the lagoon so the shorter shore-to-lotus run still has room for the words.
+    return Array.from({length:count},(_,i)=>{
+      const fraction=count===1?1:i/(count-1);
+      const t=fraction-.027*Math.sin(2*Math.PI*fraction),along=end*t;
+      const bend=(count<6?1.65:count===6?2.45:3.05)*Math.sin(Math.PI*t);
+      return {x:ax+((bx-ax)*along-(bz-az)*bend)/d,z:az+((bz-az)*along+(bx-ax)*bend)/d};
+    });
   }
   layStones(count:number,up:boolean) {
     // A short sentence has fewer stones, so they are broader: the steps between them stay short enough to walk.

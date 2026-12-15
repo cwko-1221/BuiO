@@ -10,14 +10,15 @@ function sequence(seed:number){return ()=> (seed=seed*16807%2147483647)/21474836
 /** Multi-tiered Genshin-style misty alpine ridges encircling the twin islands.
  * Anchored in world space around the island midpoint so aerial panoramas never clip them. */
 export function distantIsles(){
-  const vertices:number[]=[], normals:number[]=[], bands:number[]=[], heights:number[]=[], indices:number[]=[];
+  const vertices:number[]=[], bands:number[]=[], heights:number[]=[], indices:number[]=[];
   const cx=120, cz=144;
   function ridgeNoise(a:number, seed:number){
     const s1=1-Math.abs(Math.sin(a*3+seed*.7)), s2=1-Math.abs(Math.sin(a*7-seed*1.3));
     const s3=1-Math.abs(Math.cos(a*13+seed*2.1)), s4=.5+.5*Math.sin(a*23+seed*3.7);
     const s5=.5+.5*Math.cos(a*41-seed*1.9);
     // Broad sweeping coastal ranges with natural rounded alpine saddles, not spiky cones.
-    return Math.pow(s1,1.35)*.46 + Math.pow(s2,1.6)*.26 + Math.pow(s3,1.8)*.16 + s4*.08 + s5*.04;
+    return Math.pow(s1,1.35)*.46 + Math.pow(s2,1.6)*.26 + Math.pow(s3,1.8)*.16 + s4*.08 + s5*.04
+      +.032*Math.sin(67*a+seed+2*s4)+.017*Math.cos(113*a-seed+3*s3);
   }
   const tiers=[
     {radius:475, baseH:22, amp:72, seed:1.2, width:48}, // Far snow-dusted alpine summits
@@ -38,21 +39,20 @@ export function distantIsles(){
       const envelope=northGap*(.35+.65*southGap)*archipelago;
       const profile=ridgeNoise(a,seed);
       const top=Math.max(0,(baseH+profile*amp)*envelope - (band===2?5:0));
-      const slopeA=ridgeNoise(a+.012,seed)-ridgeNoise(a-.012,seed);
+      // Submerge the entire channel, including the crest. A flat shelf at y=0
+      // competes with the sea at y=.018 in the distant depth buffer.
+      const submerged=4*(1-T.MathUtils.smoothstep(top,0,3));
       for(let j=0;j<rows.length;j++){
         const t=rows[j];
         // Bell-shaped mountain shoulder cross-section so ridges read volumetric, never paper-thin.
         const shoulder=Math.pow(1-t,1.18)*width*(.85+.25*Math.sin(a*9+band*2));
-        const r=radius-shoulder;
+        const spur=Math.sin(37*a+seed+1.5*t)+.46*Math.cos(79*a-seed-2*t);
+        const r=radius-shoulder-width*.09*spur*Math.sin(Math.PI*t);
         const twist=(1-t)*(.022*Math.sin(a*11+band)+.014*Math.cos(a*5));
         const x=cx+(s+c*twist)*r;
-        const y=j===0?-8:top*Math.pow(t,.88);
+        const y=j===0?-8:top*Math.pow(t,.88)-submerged;
         const z=cz+(-c+s*twist)*r;
         vertices.push(x,y,z);
-        // Smooth stylized ridge normal tilted inward + along ridge facet.
-        const nx=-s*.55+c*slopeA*4.2, ny=.72, nz=c*.55+s*slopeA*4.2;
-        const nLen=Math.hypot(nx,ny,nz)||1;
-        normals.push(nx/nLen,ny/nLen,nz/nLen);
         bands.push(band/2);
         heights.push(top>1?y/Math.max(1,top):0);
         if(i&&j){
@@ -65,10 +65,10 @@ export function distantIsles(){
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
   g.setAttribute('band',new T.Float32BufferAttribute(bands,1));
   g.setAttribute('ridgeT',new T.Float32BufferAttribute(heights,1));
   g.setIndex(indices);
+  g.computeVertexNormals();
   const m=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{dark:SEA_VIEW.dark,dusk:SEA_VIEW.dusk,rain:SEA_VIEW.rain},
     vertexShader:`
       attribute float band, ridgeT;
@@ -89,7 +89,8 @@ export function distantIsles(){
         vec3 sunDir=normalize(vec3(-.63,mix(.73,.22,dusk),.295));
         // Subtle world-space painterly crag modulation (no straight vertical paper creases!).
         float crag=sin(vWorldPos.x*.052+vWorldPos.y*.095)*cos(vWorldPos.z*.048-vWorldPos.y*.075);
-        float lit=smoothstep(-.22,.48,dot(n,sunDir)+crag*.16);
+        float fold=sin(vWorldPos.x*.38+vWorldPos.z*.31+vWorldPos.y*.22+crag*3.);
+        float lit=smoothstep(-.24,.94,dot(n,sunDir)+crag*.18+fold*.065);
 
         // Three-tier Genshin aerial perspective palette: near dusty coastal teal -> mid Mondstadt periwinkle -> far pale alpine lavender-azure.
         vec3 nearSh=vec3(.09,.31,.46), nearHi=vec3(.24,.56,.68);
@@ -97,11 +98,18 @@ export function distantIsles(){
         vec3 farSh =vec3(.30,.46,.84), farHi =vec3(.68,.82,1.08);
         vec3 sh=mix(farSh,mix(midSh,nearSh,smoothstep(.45,1.,vBand)),smoothstep(0.,.55,vBand));
         vec3 hi=mix(farHi,mix(midHi,nearHi,smoothstep(.45,1.,vBand)),smoothstep(0.,.55,vBand));
-        vec3 col=mix(sh,hi,lit);
+        // Use slope breaks to separate sunlit spurs from the gullies below them.
+        float face=dot(n,sunDir)+.16*crag+.04*fold;
+        float shelf=smoothstep(.48,.58,face);
+        vec3 col=mix(sh,hi,.72*lit+.28*shelf);
+        col*=.78+.22*smoothstep(.16,.76,face);
+        float forest=smoothstep(.35,.85,vBand)*(1.-smoothstep(.26,.86,vRidgeT+.08*fold));
+        col*=mix(vec3(1.),vec3(.48,.78,.79),forest);
+        col*=.84+.16*smoothstep(.1,.94,vRidgeT+crag*.15);
 
         // Soft sunlit snow-shelf dusting on the highest far alpine summits.
-        float snow=(1.-smoothstep(.05,.38,vBand))*smoothstep(44.,66.,vWorldPos.y+crag*5.)*smoothstep(.50,.92,vRidgeT);
-        col=mix(col,mix(vec3(.88,.95,1.12),vec3(1.30,1.26,1.20),lit),snow*.72);
+        float snow=(1.-smoothstep(.05,.38,vBand))*smoothstep(37.,59.,vWorldPos.y+crag*7.+fold*3.+n.y*5.)*smoothstep(.50,.92,vRidgeT);
+        col=mix(col,mix(vec3(.88,.95,1.12),vec3(1.30,1.26,1.20),lit),snow*(.38+.54*smoothstep(.32,.68,n.y+.15*crag)));
 
         // Height-based sea-level mist ONLY near water so the layered blue/teal/lavender ridges stay unmistakably readable!
         vec3 horizonCol=vec3(.74,1.06,1.48);
@@ -124,7 +132,7 @@ export function distantIsles(){
         // Sea-level valley mist keeping distinct teal -> periwinkle -> lavender atmospheric tiers above the water.
         float baseMist=exp(-max(0.,vWorldPos.y+1.0)*mix(.10,.16,vBand));
         float tierHaze=mix(.14,.03,vBand);
-        col=mix(col,horizonCol,clamp(baseMist*.68+tierHaze*(1.-vRidgeT*.65),0.,.78));
+        col=mix(col,horizonCol,clamp(baseMist*.42+tierHaze*(1.-vRidgeT*.65),0.,.78));
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

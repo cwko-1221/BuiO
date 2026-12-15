@@ -273,7 +273,8 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     return {geometry,mesh,span,cells,radius,capacity};
   });
   const previous=new T.Vector3(Infinity,0,0),heading=new T.Vector3(),forward=new T.Vector3();
-  let lastBudget=0;
+  const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),center=new T.Vector3();
+  let lastBudget=0,lastZoom=0,lastAspect=0;
   function update(camera:T.Camera,pet:Point,overview:boolean,reduce:boolean,still:boolean){
     const eye=camera.position;
     group.visible=!overview&&eye.y<58&&eye.y>-.2;
@@ -291,7 +292,10 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     for(let k=1;k<4;k++)prints[k].w=still?0:Math.max(0,1-k*.26-(clock.value-stamp)*4);
     camera.getWorldDirection(forward);
     const budget=reduce?.8:1;
-    if(budget===lastBudget&&eye.distanceToSquared(previous)<4&&heading.dot(forward)>.982)return;
+    const projection=camera.projectionMatrix.elements;
+    if(lastZoom===projection[5]&&lastAspect===projection[0]&&budget===lastBudget&&eye.distanceToSquared(previous)<4&&heading.dot(forward)>.982)return;
+    lastZoom=projection[5];lastAspect=projection[0];
+    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     previous.copy(eye);heading.copy(forward);lastBudget=budget;
     const ox=Math.floor(eye.x),oz=Math.floor(eye.z);
     // Refresh three contiguous instance lists only on travel or a substantial turn.
@@ -307,8 +311,14 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
           if(grid[id+3]===0)continue;
           const dx=x+.5-eye.x,d2=dx*dx+dz*dz;
           if(d2>r*r)continue;
-          const dy=grid[id+4]-eye.y;
-          if(dx*forward.x+dz*forward.z+dy*forward.y < -4-.21*Math.sqrt(d2))continue;
+          // Bound all four terrain corners, wind and the full motion allowed before refresh.
+          const h0=grid[id+4],h1=grid[id+5],h2=grid[id+6],h3=grid[id+7];
+          const low=Math.min(h0,h1,h2,h3),high=Math.max(h0,h1,h2,h3);
+          center.set(x+.5,(low+high)*.5+.4,z+.5);
+          const pad=4+(high-low)*.5+.20*eye.distanceTo(center);
+          let outside=false;
+          for(const plane of frustum.planes)if(plane.distanceToPoint(center)<-pad){outside=true;break;}
+          if(outside)continue;
           const at=count++*stride;
           for(let k=0;k<stride;k++)cells.array[at+k]=grid[id+k];
         }

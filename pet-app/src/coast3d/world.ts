@@ -1526,8 +1526,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const prefix=isSky?'s:':isMid?'m:':'d:';
     // Tiles only bound frustum and fade culling now. Larger tiles keep Safari's
     // per-draw cost down: each repeated prop is a few instanced draws island-wide.
-    const step=isSky?CHUNK*5:CHUNK*16;
-    const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=prefix+x+':'+z;
+    const grove=ASSETS[id].shape==='leaf'||id==='pine';
+    const step=grove&&!coarseDevice?CHUNK*2:isSky?CHUNK*5:CHUNK*16;
+    const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=prefix+step+':'+x+':'+z;
     if(!store.has(key)){const tile=new T.Group();tile.name='objects-'+key;store.set(key,{group:tile,x:x+step*.5,z:z+step*.5,box:new T.Box3()});group.add(tile);}
     return store.get(key)!.group;
   };

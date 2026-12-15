@@ -1126,6 +1126,7 @@ export class Coast3dView {
       this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
       await nextFrame(signal);
       const ghosts=this.island!.ghosts();this.scene.add(ghosts);
+      this.post?.compileScene(this.scene,this.camera.camera);
       await renderer.compileAsync(this.scene,this.camera.camera);await programsReady(renderer,signal);
       const pictures=new Set<T.Texture>();
       this.scene.traverse(node=>{
@@ -1785,9 +1786,23 @@ export class Coast3dView {
     this.root.dataset.graphics=this.ease?'eased-'+this.ease:'compact';
     this.fit();
   }
+  // Back pressure for drivers that accept many frames before blocking a draw.
+  // Never wait on the CPU. Leave the simulation timestamp untouched on a retry.
+  private readonly pendingFrames:WebGLSync[]=[];
+  private gpuBusy(){
+    if(!this.post||!this.renderer)return false;
+    const gl=this.renderer.getContext() as WebGL2RenderingContext;
+    while(this.pendingFrames.length){
+      const fence=this.pendingFrames[0];
+      if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)break;
+      gl.deleteSync(fence);
+      this.pendingFrames.shift();
+    }
+    return this.pendingFrames.length>=2;
+  }
   private draw=(time:number)=>{
     if(document.hidden||this.failed){this.frame=0;return;}
-    if(this.minFrameMs && this.last && time-this.last<this.minFrameMs){
+    if((this.minFrameMs && this.last && time-this.last<this.minFrameMs)||(!this.overview&&this.gpuBusy())){
       this.frame=requestAnimationFrame(this.draw);
       return;
     }
@@ -1988,6 +2003,11 @@ export class Coast3dView {
           else this.renderer!.render(scene,activeCamera);
         }
         finally{island.restoreScenery();fog.density=haze;}
+        if(this.post&&!this.overview){
+          const gl=this.renderer!.getContext() as WebGL2RenderingContext;
+          const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+          if(fence)this.pendingFrames.push(fence);
+        }
         // The overview camera is fixed. Its live markers are separate DOM elements.
         this.mapNeedsRender=false;
       }
@@ -2032,6 +2052,8 @@ export class Coast3dView {
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();
+    if(this.renderer)for(const fence of this.pendingFrames)(this.renderer.getContext() as WebGL2RenderingContext).deleteSync(fence);
+    this.pendingFrames.length=0;
     this.post?.dispose();this.post=undefined;
     this.renderer?.dispose();this.renderer?.forceContextLoss();
     this.scene.clear();this.root.replaceChildren();
