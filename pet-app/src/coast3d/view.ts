@@ -2114,7 +2114,7 @@ export class Coast3dView {
           const sec=Math.floor((tEnd-this.openedAt)/1000);
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
-          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?' | sharp '+this.root.dataset.sharpness:''}`;
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
       }
