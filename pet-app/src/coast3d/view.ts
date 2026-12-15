@@ -1699,7 +1699,16 @@ export class Coast3dView {
       if(ms>SHARPNESS_ROOM_MS)break;
       chosen=budget;drawn=size;
     }
-    this.pixelBudget=chosen;this.fit();
+    // A short trial flatters a phone whose graphics card has not yet warmed to full speed, or that will soon heat
+    // up. The trial is only a ceiling. A first visit starts one step below it; later visits start where play has
+    // proved smooth before (easeLoad stores that).
+    this.sharpCeiling=Math.max(0,steps.indexOf(chosen));
+    const stored=this.storedSharpness();
+    this.sharpIndex=stored!==undefined&&Number.isFinite(stored)
+      ?Math.max(0,Math.min(this.sharpCeiling,Math.round(stored)))
+      :Math.max(0,this.sharpCeiling-1);
+    this.pixelBudget=steps[this.sharpIndex];this.fit();
+    this.root.dataset.sharpStep=String(this.sharpIndex);
     this.root.dataset.sharpness=tried.join(' ')+' in '+Math.round(performance.now()-began)+'ms';
   }
   private fit() {
@@ -1855,13 +1864,61 @@ export class Coast3dView {
     if(this.sampleSeconds<1)return;
     const rate=this.sampleFrames/this.sampleSeconds;
     this.sampleSeconds=this.sampleFrames=0;
-    this.slowFrames=rate<44?this.slowFrames+1:0;
-    this.steadySeconds=(rate>54||this.frameWorkMs<10)?this.steadySeconds+1:0;
-    if(this.ease<2&&this.slowFrames>=3)this.setEase(this.ease===0&&this.frameWorkMs>14?2:this.ease+1);
-    else if(this.ease>0&&this.steadySeconds>=this.recoveryDelay){
-      this.recoveryDelay=Math.min(30,this.recoveryDelay+4);
-      this.setEase(this.ease-1);
+    // Judge by the pictures actually shown. The processor's own share (frameWorkMs) says nothing about a busy
+    // graphics card: an iPhone at 29 fps spends only 6 ms of it, and used to be "recovered" back into the same lag.
+    this.slowFrames=rate<50?this.slowFrames+1:0;
+    this.steadySeconds=rate>57?this.steadySeconds+1:0;
+    // Did the last step down help? Fewer pixels must bring more pictures. If they did not, the slowness was never
+    // the pixels (Low Power Mode holds Safari at 30, a burst of loading, a hot device): put the sharpness back,
+    // remember nothing, and leave it alone for this visit.
+    if(this.stepCheck){
+      if(++this.stepCheck.seconds<2)return;
+      const {from,before}=this.stepCheck;this.stepCheck=undefined;
+      if(rate<before*1.15){
+        this.sharpIndex=from;this.pixelBudget=this.sharpnessSteps()[from];this.sharpFrozen=true;
+        this.root.dataset.sharpStep=from+' held';this.slowFrames=0;this.fit();
+      }else this.storeSharpness(this.sharpIndex);
+      return;
     }
+    const settled=performance.now()-this.openedAt>8000;
+    if(this.slowFrames>=2&&settled){
+      this.slowFrames=0;
+      if(this.sharpIndex>0&&!this.sharpFrozen){
+        // A sharper step proved too much: one step down now, remembered once the gain is confirmed.
+        this.stepCheck={from:this.sharpIndex,before:rate,seconds:0};
+        this.sharpIndex--;this.pixelBudget=this.sharpnessSteps()[this.sharpIndex];this.highSeconds=0;
+        this.root.dataset.sharpStep=String(this.sharpIndex);
+        this.fit();
+      }else if(this.ease<2&&!this.sharpFrozen)this.setEase(this.ease===0&&this.frameWorkMs>14?2:this.ease+1);
+      return;
+    }
+    // Below the gentlest step, the old easing applies; it comes back only after real, lasting 60 fps.
+    if(this.ease>0&&this.steadySeconds>=this.recoveryDelay){
+      this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
+      this.setEase(this.ease-1);
+      return;
+    }
+    // Never sharpen mid-play: a picture that changes under the player reads as a fault. Two calm minutes at full
+    // rate earn the next step for the next visit instead, up to what the loading trial allowed.
+    this.highSeconds=rate>=58&&!this.ease?this.highSeconds+1:0;
+    if(this.highSeconds>=120&&this.sharpIndex<this.sharpCeiling&&!this.sharpRaised){
+      this.sharpRaised=true;this.storeSharpness(this.sharpIndex+1);
+    }
+  }
+  private sharpIndex=0;
+  private sharpCeiling=0;
+  private highSeconds=0;
+  private sharpRaised=false;
+  private sharpFrozen=false;
+  private stepCheck?:{from:number;before:number;seconds:number};
+  private sharpnessKey() {
+    return 'moonbay-sharpness-v1:'+(this.phoneViewport?'ph':wideScreen()?'wide':'tb')+':'+screen.width+'x'+screen.height;
+  }
+  private storedSharpness():number|undefined {
+    try{const v=localStorage.getItem(this.sharpnessKey());return v===null?undefined:Number(v);}catch{return undefined;}
+  }
+  private storeSharpness(index:number) {
+    try{localStorage.setItem(this.sharpnessKey(),String(index));}catch{/* private browsing: next visit measures again */}
   }
   private setEase(ease:number) {
     this.ease=Math.max(0,Math.min(2,ease));this.slowFrames=this.steadySeconds=0;
@@ -2114,7 +2171,7 @@ export class Coast3dView {
           const sec=Math.floor((tEnd-this.openedAt)/1000);
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
-          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?' | sharp '+this.root.dataset.sharpness:''}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease} | sharp ${this.root.dataset.sharpness}`:''}`;
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
       }
