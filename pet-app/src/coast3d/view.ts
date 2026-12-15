@@ -1142,9 +1142,27 @@ export class Coast3dView {
       const hidden:T.Object3D[]=[],culled:T.Object3D[]=[];
       this.scene.traverse(node=>{if(!node.visible){hidden.push(node);node.visible=true;}if(node.frustumCulled){culled.push(node);node.frustumCulled=false;}});
       renderer.shadowMap.needsUpdate=true;
-      try{renderer.render(this.scene,this.camera.camera);}
+      try{
+        renderer.render(this.scene,this.camera.camera);
+        // ANGLE can defer input layouts and multisample pipeline creation until
+        // the first actual draw. Exercise the same HDR target as gameplay while
+        // all districts and transparent canopy variants are still in the list.
+        if(this.post&&!this.reducedGraphics)this.post.render(this.scene,this.camera.camera);
+      }
       finally{for(const node of hidden)node.visible=false;for(const node of culled)node.frustumCulled=true;ghosts.removeFromParent();}
       renderer.shadowMap.needsUpdate=true;this.warmDirty=false;
+      if(this.post){
+        const gl=renderer.getContext() as WebGL2RenderingContext;
+        const ready=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        if(ready){
+          try{
+            gl.flush();
+            const until=performance.now()+5000;
+            while(!signal.aborted&&performance.now()<until&&gl.clientWaitSync(ready,0,0)===gl.TIMEOUT_EXPIRED)
+              await nextFrame(signal);
+          }finally{gl.deleteSync(ready);}
+        }
+      }
       await nextFrame(signal);
     } finally {this.preloading=false;PACE.budget=5;}
   }
