@@ -24,7 +24,7 @@ import { PACE, SKY_ORIGIN, WORLD, type Realm, type RealmId } from './realms/real
 import { SkyLinks, Waterline, type Balloon } from './realms/links';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
-import { installGenshinShadowFade } from './genshin-npr';
+import { installGenshinShadowFade, setShadowFade, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
 import { Deeds } from './deeds/deeds';
@@ -78,6 +78,12 @@ function crownOf(pivot:T.Object3D,height:number) {
   return best;
 }
 
+/**
+ * One loading-time trial picture (scene and shadows, processor and graphics card together) may take this long at a
+ * chosen sharpness. Half a 60 Hz frame: the busiest districts cost about half as much again, and the rest is for
+ * walking, classmates and a warm device.
+ */
+const SHARPNESS_ROOM_MS=8.5;
 export class Coast3dView {
   private readonly scene=new CoastScene();
   private readonly camera=new FollowCamera();
@@ -169,6 +175,8 @@ export class Coast3dView {
   private reducedGraphics=false;
   /** How far a weak device has been eased: 1 fewer pixels, 2 nearer scenery as well (never locks framerate to 30 fps). */
   private ease=0;
+  /** Pixels a tablet or phone draws at ease 0, chosen while loading by measureSharpness. 0 until then. */
+  private pixelBudget=0;
   private longFrames=0;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
@@ -367,7 +375,7 @@ export class Coast3dView {
     try {
       this.tier=detectDeviceTier();
       const coarsePointer=this.tier!=='desktop';
-      installGenshinShadowFade();
+      installGenshinShadowFade();setShadowFade(coarsePointer);shadowFocus[2]=0;
       this.phoneViewport=this.tier==='phone';
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
@@ -842,7 +850,7 @@ export class Coast3dView {
         this.sun.shadow.mapSize.set(512,512);
         // Coarser shadow squares need a wider berth, or steps and slopes shade themselves in saw teeth.
         this.sun.shadow.normalBias=.15;
-        Object.assign(this.sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:132});
+        Object.assign(this.sun.shadow.camera,{left:-54,right:54,top:54,bottom:-54,near:1,far:132});
         this.sun.shadow.camera.updateProjectionMatrix();
       }
       if(walker.value.companion) {
@@ -883,6 +891,9 @@ export class Coast3dView {
       // The first pictures send everything to the graphics card; let that happen behind the loading card.
       this.draw(performance.now());
       for(let i=0;i<3;i++)await nextFrame(signal);
+      if(signal.aborted||this.failed)return;
+      if(this.tier!=='desktop')this.setProgress(99,this.t('正在按裝置調校畫質…','Tuning sharpness for this device…'));
+      await this.measureSharpness(signal);
       if(signal.aborted||this.failed)return;
       this.setProgress(100,this.t('載入完成！','Ready!'));
       renderer.domElement.style.visibility='';
@@ -1646,6 +1657,51 @@ export class Coast3dView {
       this.compassLabelEl.textContent=this.t(zh,en);
     }
   }
+  /** Pixels a tablet or phone may draw, from the safe start upwards. The first is what every such device used to get. */
+  private sharpnessSteps() {
+    return this.phoneViewport?[510000,720000,960000,1250000]
+      :wideScreen()?[921600,1300000,1700000,2073600]
+      :[650000,900000,1200000,1550000,1900000];
+  }
+  /**
+   * A 2019 iPad and an iPad Air differ several times over in power, and both used to get the same blurred picture.
+   * Behind the loading card, draw the real town at each step and keep the sharpest one this device still draws with
+   * half a frame to spare. The runtime easing (easeLoad) still steps down from there if the device later heats up.
+   */
+  private async measureSharpness(signal:AbortSignal) {
+    if(this.tier==='desktop'||!this.renderer||!this.island)return;
+    if(new URLSearchParams(location.search).get('graphics')==='lite')return;
+    const renderer=this.renderer,island=this.island,camera=this.camera.camera;
+    const gl=renderer.getContext(),pixel=new Uint8Array(4),steps=this.sharpnessSteps();
+    const time=()=>{
+      island.limitScenery(camera.position,this.deeds?.town.parts.town);
+      try{
+        renderer.render(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        const from=performance.now();
+        for(let i=0;i<3;i++)renderer.render(this.scene,camera);
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        return (performance.now()-from)/3;
+      }finally{island.restoreScenery();}
+    };
+    let chosen=steps[0],drawn=0;
+    const began=performance.now();
+    const tried:string[]=[];
+    for(const budget of steps){
+      this.pixelBudget=budget;this.fit();
+      const size=renderer.domElement.width*renderer.domElement.height;
+      // The screen's own sharpness is the ceiling: past it a larger budget changes nothing.
+      if(size<=drawn)break;
+      await nextFrame(signal);
+      if(signal.aborted||this.failed)return;
+      // A device far past the limit needs no second look: a weak tablet should not wait for a verdict.
+      const first=time(),ms=first>SHARPNESS_ROOM_MS*1.5?first:Math.min(first,time());
+      tried.push(`${budget}:${ms.toFixed(1)}`);
+      if(ms>SHARPNESS_ROOM_MS)break;
+      chosen=budget;drawn=size;
+    }
+    this.pixelBudget=chosen;this.fit();
+    this.root.dataset.sharpness=tried.join(' ')+' in '+Math.round(performance.now()-began)+'ms';
+  }
   private fit() {
     const {clientWidth:w,clientHeight:h}=this.root;
     if(!w||!h)return;
@@ -1657,7 +1713,7 @@ export class Coast3dView {
         *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
       const maxPixels=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
-        : (this.phoneViewport?510000:wideScreen()?921600:650000)*[1,.8,.64][this.ease];
+        : (this.pixelBudget||this.sharpnessSteps()[0])*[1,.8,.64][this.ease];
       const area=w*h;
       const dpr=area*baseDpr*baseDpr>maxPixels?Math.max(.55,Math.sqrt(maxPixels/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
@@ -1715,8 +1771,16 @@ export class Coast3dView {
     // edges never swim, shimmer, or pop in across a sudden 14m jump.
     const coarse=this.tier!=='desktop';
     const dusk=SEA_VIEW.dusk.value;
-    const threshold=coarse?10:5;
-    if(!force && Math.abs(dusk-this.shadowDusk)<.03 && Math.hypot(x-this.shadowX,z-this.shadowZ)<threshold && Math.abs(y-this.shadowY)<3.5)return;
+    // The fade circle follows the pet every frame (genshin-npr.ts). Between redraws the pet may stray this far from
+    // the map's centre, and the fade must still end inside the map: 4 m + 3 m of climb against 64 m and a .92 fade
+    // on a computer, 6 m + 3 m against 54 m and .87 on a tablet.
+    const threshold=coarse?6:4;
+    if(force || Math.abs(dusk-this.shadowDusk)>=.03 || Math.hypot(x-this.shadowX,z-this.shadowZ)>=threshold || Math.abs(y-this.shadowY)>=3)this.moveShadowBox(x,y,z,coarse,dusk);
+    const focus=this.shadowPoint.set(x,y,z).applyMatrix4(this.sun!.shadow.matrix);
+    shadowFocus[0]=focus.x;shadowFocus[1]=focus.y;shadowFocus[2]=1;
+  }
+  private readonly shadowPoint=new T.Vector3();
+  private moveShadowBox(x:number,y:number,z:number,coarse:boolean,dusk:number) {
     this.shadowX=x;this.shadowY=y;this.shadowZ=z;this.shadowDusk=dusk;
     const sun=this.sun!;
     const ox=coarse?44:56, oy=coarse?51:65, oz=coarse?21:26;
@@ -1740,6 +1804,8 @@ export class Coast3dView {
     sun.position.set(sx+lx,sy+ly,sz+lz);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
+    // three.js would refresh this matrix only while drawing the map; the fade needs it now, in the same frame.
+    sun.shadow.updateMatrices(sun);
     this.renderer!.shadowMap.needsUpdate=true;
     if(this.perfOn)this.perfShd++;
   }

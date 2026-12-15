@@ -462,9 +462,9 @@ export function lighting(scene:T.Scene) {
   const sun=new T.DirectionalLight(0xfff0cc,3.05);
   sun.layers.enable(REFLECT_LAYER);
   sun.castShadow=true;
-  // Wide 62m near-shadow frustum (124m coverage) at 2048x2048 paired with circular radial feathering
-  // (45m..61m) and light-space texel snapping delivers Genshin-grade crispness with ZERO hard box edge!
-  Object.assign(sun.shadow.camera,{left:-62,right:62,top:62,bottom:-62,near:1,far:180});
+  // Wide 64m near-shadow frustum (128m coverage) at 2048x2048 paired with circular radial feathering
+  // (45m..59m round the pet, see genshin-npr.ts) and light-space texel snapping delivers Genshin-grade crispness with ZERO hard box edge!
+  Object.assign(sun.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:1,far:180});
   sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.042;
   scene.add(sun,sun.target);
   return sun;
@@ -2263,6 +2263,23 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   dynamicRoots.add(sky.mesh);dynamicRoots.add(fountain.group);
   scene.add(group);
   const faded = new Map<Vegetation,T.Mesh>();
+  // A tree turned see-through for the camera must still shade the ground, or its whole shadow vanishes the next
+  // time the shadow map is drawn. The sun gets the solid tree, drawn invisibly: no colour and no depth on screen,
+  // but the shadow pass takes its leaf cut-out (map and alpha test) from these same settings.
+  const unseen=new Map<T.Material,T.Material>();
+  const unseenCopy=(m:T.Material)=>{
+    let copy=unseen.get(m);
+    if(!copy){copy=m.clone();copy.colorWrite=false;copy.depthWrite=false;unseen.set(m,copy);}
+    return copy;
+  };
+  const shadeOf=(geometry:T.BufferGeometry,material:T.Material|T.Material[],source:T.Object3D)=>{
+    const shade=new T.Mesh(geometry,Array.isArray(material)?material.map(unseenCopy):unseenCopy(material));
+    shade.castShadow=true;shade.receiveShadow=false;shade.layers.mask=source.layers.mask;
+    shade.customDepthMaterial=source.customDepthMaterial;shade.renderOrder=-1;
+    return shade;
+  };
+  const fadedShade = new Map<Vegetation,T.Mesh>();
+  const officialShade = new Map<T.Mesh,T.Mesh>();
   const ray=new T.Line3(), closest=new T.Vector3(), canopyRay=new T.Ray(), hit=new T.Vector3();
   const fadedOfficial = new Set<(typeof officialCanopies)[number]>();
   function softenCanopies(eye:T.Vector3,subject:T.Vector3) {
@@ -2279,7 +2296,18 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         (canopyRay.intersectBox(tree.bounds,hit)!==null && eye.distanceToSquared(hit)<distance);
       if(hidden!==wasFaded){
         if(hidden)fadedOfficial.add(tree); else fadedOfficial.delete(tree);
-        for(const leaf of tree.meshes)leaf.mesh.material=hidden?leaf.fade:leaf.solid;
+        for(const leaf of tree.meshes){
+          leaf.mesh.material=hidden?leaf.fade:leaf.solid;
+          if(hidden&&leaf.mesh.castShadow){
+            // Same place as the leaves: a child at rest. The leaves stop casting; the copy casts the solid shadow.
+            const shade=shadeOf(leaf.mesh.geometry,leaf.solid,leaf.mesh);
+            shade.matrixAutoUpdate=false;leaf.mesh.add(shade);shade.updateMatrixWorld(true);
+            leaf.mesh.castShadow=false;officialShade.set(leaf.mesh,shade);
+          }else if(!hidden&&officialShade.has(leaf.mesh)){
+            officialShade.get(leaf.mesh)!.removeFromParent();officialShade.delete(leaf.mesh);
+            leaf.mesh.castShadow=true;
+          }
+        }
       }
     }
     for(const tree of vegetation) {
@@ -2291,9 +2319,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         ghost.castShadow=false;ghost.layers.mask=tree.chunk.layers.mask;
         ghost.matrix.copy(tree.home);ghost.matrixAutoUpdate=false;
         group.add(ghost);ghost.updateMatrixWorld(true);faded.set(tree,ghost);
+        if(tree.chunk.castShadow){
+          const shade=shadeOf(tree.chunk.geometry,tree.chunk.material,tree.chunk);
+          shade.matrix.copy(tree.home);shade.matrixAutoUpdate=false;
+          group.add(shade);shade.updateMatrixWorld(true);fadedShade.set(tree,shade);
+        }
         tree.chunk.setMatrixAt(tree.instance,dynamicMatrix.makeScale(0,0,0));tree.chunk.instanceMatrix.needsUpdate=true;
       } else if(!inside && isFaded) {
         faded.get(tree)!.removeFromParent();faded.delete(tree);
+        fadedShade.get(tree)?.removeFromParent();fadedShade.delete(tree);
         if(tree.instance>=0){tree.chunk.setMatrixAt(tree.instance,tree.home);tree.chunk.instanceMatrix.needsUpdate=true;}
       }
     }
@@ -2350,8 +2384,17 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       for(const m of list)met.add(m);
       all.add(new T.Mesh(geometry,material));
     };
-    for(const tree of vegetation)add(tree.chunk.geometry,tree.fadeMaterial);
-    for(const tree of officialCanopies)for(const leaf of tree.meshes)add(leaf.mesh.geometry,leaf.fade);
+    const unseenOf=(m:T.Material|T.Material[])=>Array.isArray(m)?m.map(unseenCopy):unseenCopy(m);
+    for(const tree of vegetation){
+      add(tree.chunk.geometry,tree.fadeMaterial);
+      if(tree.chunk.castShadow)add(tree.chunk.geometry,unseenOf(tree.chunk.material));
+    }
+    for(const tree of officialCanopies)for(const leaf of tree.meshes){
+      add(leaf.mesh.geometry,leaf.fade);
+      if(leaf.mesh.castShadow)add(leaf.mesh.geometry,unseenOf(leaf.solid));
+    }
+    // The shadow pass of the solid copies, too: the warm-up draws shadows with these in the scene.
+    for(const mesh of all.children as T.Mesh[])if((Array.isArray(mesh.material)?mesh.material:[mesh.material]).some(m=>!m.colorWrite))mesh.castShadow=true;
     return all;
   }
   function canDressAsset(id: AssetId, actors: readonly { x: number; z: number; radius: number }[]) {

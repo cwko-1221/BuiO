@@ -6,8 +6,22 @@ export type NprKind = 'arch' | 'prop' | 'actor';
 let shadowFadeInstalled = false;
 
 /**
+ * Where the pet stands in the sun's shadow map (x, y in 0..1) and whether that is known (z = 1).
+ * The shadow map is redrawn only every few metres, but the circle where shadows fade out
+ * follows the pet every frame, so distant shadows never jump in when the map catches up.
+ * One array shared by every lit material: three.js passes plain typed arrays by reference.
+ */
+export const shadowFocus = new Float32Array(3);
+/** Where the fade circle starts and ends, as a share of the shadow box's half width. */
+export const SHADOW_FADE = { desktop: [.70, .92], compact: [.64, .87] } as const;
+const shadowFadeRange = new Float32Array([.70, .92]);
+export function setShadowFade(compact: boolean) {
+  shadowFadeRange.set(compact ? SHADOW_FADE.compact : SHADOW_FADE.desktop);
+}
+
+/**
  * Patches Three.js's global `getShadow` shader chunk once so orthographic
- * directional shadows fade smoothly in a soft circle near the frustum perimeter
+ * directional shadows fade smoothly in a soft circle around the pet
  * (just like Genshin Impact's cascade-to-AO horizon fade), eliminating any sharp
  * rectangular shadow-box cutoff or sudden shadow pop-in while walking.
  */
@@ -19,12 +33,19 @@ export function installGenshinShadowFade() {
     shadowFadeInstalled = true;
     return;
   }
+  for (const id of ['lambert', 'phong', 'standard', 'physical', 'toon', 'shadow'] as const) {
+    const lib = T.ShaderLib[id];
+    if (lib) Object.assign(lib.uniforms, { gShadowFocus: { value: shadowFocus }, gShadowFade: { value: shadowFadeRange } });
+  }
   // Replace only the first occurrence (inside getShadow, NOT getPointShadow).
-  T.ShaderChunk.shadowmap_pars_fragment = chunk.replace(
+  // A shader material that was not given the focus sees z = 0 and fades round the map's centre instead.
+  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec3 gShadowFocus;\nuniform vec2 gShadowFade;\n' + chunk.replace(
     needle,
-    `// genshinRadialShadow: smooth circular fade near shadow frustum perimeter (zero box cutoff!)
-		float gShadowEdge = length( shadowCoord.xy - vec2( 0.5 ) ) * 2.0;
-		float gRadialFade = 1.0 - smoothstep( 0.72, 0.99, gShadowEdge );
+    `// genshinRadialShadow: smooth circular fade round the pet (zero box cutoff, no jump when the map moves)
+		vec2 gShadowCentre = gShadowFocus.z > 0.5 ? gShadowFocus.xy : vec2( 0.5 );
+		vec2 gShadowEnds = gShadowFade.y > 0.0 ? gShadowFade : vec2( 0.72, 0.99 );
+		float gShadowEdge = length( shadowCoord.xy - gShadowCentre ) * 2.0;
+		float gRadialFade = 1.0 - smoothstep( gShadowEnds.x, gShadowEnds.y, gShadowEdge );
 		return mix( 1.0, shadow, shadowIntensity * gRadialFade );`
   );
   shadowFadeInstalled = true;
