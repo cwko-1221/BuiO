@@ -1719,6 +1719,16 @@ export class Coast3dView {
     };
     let chosen=steps[0],drawn=0;
     const began=performance.now();
+    // A built-in graphics chip idles at a low clock and takes a moment of steady work to wake. Timed cold, a school
+    // computer that plays at 60 fps read 22 ms for the same picture. Keep it busy for half a second first.
+    this.pixelBudget=steps[0];this.fit();
+    for(let tick=0;tick<4&&!signal.aborted;tick++){
+      const until=performance.now()+120;
+      island.limitScenery(camera.position,this.deeds?.town.parts.town);
+      try{while(performance.now()<until){this.present(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);}}
+      finally{island.restoreScenery();}
+      await nextFrame(signal);
+    }
     const tried:string[]=[];
     for(const budget of steps){
       this.pixelBudget=budget;this.fit();
