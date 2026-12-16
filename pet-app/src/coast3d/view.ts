@@ -85,8 +85,11 @@ function crownOf(pivot:T.Object3D,height:number) {
  * walking, classmates and a warm device.
  */
 const SHARPNESS_ROOM_MS=8.5;
-/** Enlarge only a picture shaded at less than this share of what the screen could show. */
-const UPSCALE_BELOW=.6;
+/**
+ * With an upscaler the screen is always drawn at its own sharpness (up to SHOW_MOST pixels) and the town is shaded at
+ * what the device can afford. Shaded within UPSCALE_BELOW of the screen, enlarging buys too little to be worth a pass.
+ */
+const UPSCALE_BELOW=.8, SHOW_MOST=3700000;
 export class Coast3dView {
   private readonly scene=new CoastScene();
   private readonly camera=new FollowCamera();
@@ -195,7 +198,8 @@ export class Coast3dView {
   private longFrames=0;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
-  private perfOn=new URLSearchParams(location.search).get('perf')==='1';
+  private perfOn=['1','cost'].includes(new URLSearchParams(location.search).get('perf')??'');
+  private costsOn=new URLSearchParams(location.search).get('perf')==='cost';
   private perfEl?:HTMLElement;
   private perfFrames=0;
   private perfLastReport=0;
@@ -915,6 +919,10 @@ export class Coast3dView {
       renderer.domElement.style.visibility='';
       this.status.hidden=true;
       this.root.dataset.ready='true';
+      if(this.costsOn){
+        const again=()=>{if(!signal.aborted){if(!document.hidden&&!this.overview)this.measureCosts();setTimeout(again,40000);}};
+        setTimeout(again,6000);
+      }
       const prepareRig=async(model:T.Object3D)=>{
         model.updateMatrixWorld(true);carryLamp(model);
         await renderer.compileAsync(model,this.camera.camera,this.scene);await programsReady(renderer,this.abort.signal);
@@ -1675,7 +1683,7 @@ export class Coast3dView {
   }
   /** Pixels a tablet or phone may draw, from the safe start upwards. The first is what every such device used to get. */
   private sharpnessSteps() {
-    return this.phoneViewport?[510000,720000,960000,1250000]
+    return this.phoneViewport?[510000,720000,960000,1250000,1600000,2000000]
       :wideScreen()?[921600,1300000,1700000,2073600]
       :[650000,900000,1200000,1550000,1900000];
   }
@@ -1686,6 +1694,16 @@ export class Coast3dView {
    */
   private async measureSharpness(signal:AbortSignal) {
     if(this.tier==='desktop'||!this.renderer||!this.island)return;
+    // Low Power Mode holds Safari at 30 pictures a second whatever the page costs. Count a few empty frames: if even
+    // those come no faster, no sharpness given up can buy frames back, so easeLoad gives none up.
+    const gaps:number[]=[];
+    for(let i=0,prev=0;i<14&&!signal.aborted&&!document.hidden;i++){
+      const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),250);});
+      if(t<0)break;
+      if(prev)gaps.push(t-prev);prev=t;
+    }
+    gaps.sort((a,b)=>a-b);
+    this.frameCap=gaps.length>=8&&gaps[Math.floor(gaps.length/4)]>26?30:0;
     if(new URLSearchParams(location.search).get('graphics')==='lite')return;
     const renderer=this.renderer,island=this.island,camera=this.camera.camera;
     const gl=renderer.getContext(),pixel=new Uint8Array(4),steps=this.sharpnessSteps();
@@ -1709,8 +1727,11 @@ export class Coast3dView {
       if(size<=drawn)break;
       await nextFrame(signal);
       if(signal.aborted||this.failed)return;
-      // A device far past the limit needs no second look: a weak tablet should not wait for a verdict.
-      const first=time(),ms=first>SHARPNESS_ROOM_MS*1.5?first:Math.min(first,time());
+      // The first readings still carry work queued while loading (pictures sent to the card, programs finishing):
+      // a school computer that plays at 60 fps once read 22.9 ms here and was held at the blurriest step. Keep
+      // reading while the figure is still falling, and take the lowest.
+      let ms=time();
+      for(let i=0,last=ms;i<5;i++){const next=time();ms=Math.min(ms,next);if(next>last*.85)break;last=next;}
       tried.push(`${budget}:${ms.toFixed(1)}`);
       if(ms>SHARPNESS_ROOM_MS)break;
       chosen=budget;drawn=size;
@@ -1721,11 +1742,49 @@ export class Coast3dView {
     this.sharpCeiling=Math.max(0,steps.indexOf(chosen));
     const stored=this.storedSharpness();
     this.sharpIndex=stored!==undefined&&Number.isFinite(stored)
-      ?Math.max(0,Math.min(this.sharpCeiling,Math.round(stored)))
+      ?Math.max(0,Math.min(this.sharpCeiling+1,steps.length-1,Math.round(stored)))
       :Math.max(0,this.sharpCeiling-1);
     this.pixelBudget=steps[this.sharpIndex];this.fit();
     this.root.dataset.sharpStep=String(this.sharpIndex);
     this.root.dataset.sharpness=tried.join(' ')+' in '+Math.round(performance.now()-began)+'ms';
+  }
+  /**
+   * ?perf=cost: what each material costs on this very device, where the pet stands. A phone's graphics chip hides
+   * surfaces behind others for free and pays dearly for cut-out leaves; a desktop card is the other way about, so only
+   * the device itself can say. Each material is drawn flat in turn and the time it saves is its cost.
+   */
+  private measureCosts() {
+    if(!this.renderer||!this.island)return;
+    const renderer=this.renderer,island=this.island,camera=this.camera.camera;
+    const gl=renderer.getContext(),pixel=new Uint8Array(4),plain=new T.MeshBasicMaterial({color:0x8a8a8a});
+    const time=()=>{
+      this.present(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      const from=performance.now();
+      for(let i=0;i<3;i++)this.present(this.scene,camera);
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      return (performance.now()-from)/3;
+    };
+    const steady=()=>{const a=[time(),time(),time()].sort((x,y)=>x-y);return a[1];};
+    const began=performance.now();
+    island.limitScenery(camera.position,this.deeds?.town.parts.town);
+    try{
+      const groups=new Map<string,T.Mesh[]>();
+      this.scene.traverse(o=>{
+        if(!(o instanceof T.Mesh)||!o.visible||Array.isArray(o.material)||!o.layers.test(camera.layers))return;
+        for(let p=o.parent;p;p=p.parent)if(!p.visible)return;
+        const m=o.material as T.Material,key=(m.name||o.name||o.parent?.name||m.type).slice(0,16);
+        const list=groups.get(key);if(list)list.push(o);else groups.set(key,[o]);
+      });
+      const base=steady(),rows:[string,number][]=[];
+      for(const [key,list] of groups){
+        const saved=list.map(o=>o.material);
+        for(const o of list)o.material=plain;
+        try{rows.push([key,base-steady()]);}finally{list.forEach((o,i)=>{o.material=saved[i];});}
+      }
+      rows.sort((a,b)=>b[1]-a[1]);
+      this.root.dataset.costs=`all ${base.toFixed(1)}ms (${groups.size} kinds, ${((performance.now()-began)/1000).toFixed(0)}s): `
+        +rows.slice(0,9).map(([k,ms])=>k+' '+ms.toFixed(1)).join(' · ');
+    }finally{island.restoreScenery();plain.dispose();}
   }
   private fit() {
     const {clientWidth:w,clientHeight:h}=this.root;
@@ -1736,17 +1795,18 @@ export class Coast3dView {
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,this.phoneViewport?1.65:1.5)
         *(this.reducedGraphics&&this.tier==='desktop'?.83:1);
-      // What the town is shaded at; on a tablet or phone with an upscaler, the screen itself is always given the
-      // sharpest step and the upscaler fills the difference.
+      // What the town is shaded at. On a tablet or phone with an upscaler the screen itself is drawn at its own
+      // sharpness and the upscaler fills the difference.
       const shaded=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
         : (this.pixelBudget||this.sharpnessSteps()[0])*[1,.8,.64][this.ease];
       const area=w*h,steps=this.sharpnessSteps();
-      // Enlarging has a cost of its own (a second picture and a full-screen pass). An iPhone at 96 of 125 thousand
-      // pixels ran at 35 fps with it and 60 without. Use it only where it does real work: well under the screen.
-      const screenMost=Math.min(steps[steps.length-1],area*baseDpr*baseDpr);
-      const shown=this.upscaler&&shaded<screenMost*UPSCALE_BELOW?steps[steps.length-1]:shaded;
-      const dpr=area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
+      // A phone's screen has three pixels to the point. Capped at 1.65 it was shown at barely half its sharpness,
+      // and the browser's own stretch blurred the rest. The 30 fps once blamed on enlarging came with or without it.
+      // Past half as wide again, enlarging adds no detail, only a dearer pass: the screen gets up to that.
+      const native=Math.min(SHOW_MOST,area*Math.min(3,devicePixelRatio||1)**2,Math.max(steps[steps.length-1],shaded*2.25));
+      const shown=this.upscaler?(shaded<native*UPSCALE_BELOW?native:Math.min(shaded,native)):Math.min(shaded,steps[steps.length-1]);
+      const dpr=this.upscaler?Math.sqrt(shown/area):area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w,h,false);
       if(this.upscaler){
@@ -1893,8 +1953,9 @@ export class Coast3dView {
     this.sampleSeconds=this.sampleFrames=0;
     // Judge by the pictures actually shown. The processor's own share (frameWorkMs) says nothing about a busy
     // graphics card: an iPhone at 29 fps spends only 6 ms of it, and used to be "recovered" back into the same lag.
-    this.slowFrames=rate<50?this.slowFrames+1:0;
-    this.steadySeconds=rate>57?this.steadySeconds+1:0;
+    // Held at 30 by the browser, 28 a second is the most there is to have.
+    this.slowFrames=rate<(this.frameCap?26:50)?this.slowFrames+1:0;
+    this.steadySeconds=rate>(this.frameCap?28:57)?this.steadySeconds+1:0;
     // Did the last step down help? Fewer pixels must bring more pictures. If they did not, the slowness was never
     // the pixels (Low Power Mode holds Safari at 30, a burst of loading, a hot device): put the sharpness back,
     // remember nothing, and leave it alone for this visit.
@@ -1928,11 +1989,13 @@ export class Coast3dView {
     // Never sharpen mid-play: a picture that changes under the player reads as a fault. Two calm minutes at full
     // rate earn the next step for the next visit instead, up to what the loading trial allowed.
     this.highSeconds=rate>=58&&!this.ease?this.highSeconds+1:0;
-    if(this.highSeconds>=120&&this.sharpIndex<this.sharpCeiling&&!this.sharpRaised){
+    // Play outranks the trial: a step proven smooth may earn one past the trial's ceiling.
+    if(this.highSeconds>=120&&this.sharpIndex<Math.min(this.sharpCeiling+1,this.sharpnessSteps().length-1)&&!this.sharpRaised){
       this.sharpRaised=true;this.storeSharpness(this.sharpIndex+1);
     }
   }
   private sharpIndex=0;
+  private frameCap=0;
   private sharpCeiling=0;
   private highSeconds=0;
   private sharpRaised=false;
@@ -2199,7 +2262,8 @@ export class Coast3dView {
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
-          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease} | sharp ${this.root.dataset.sharpness}`:''}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease}${this.frameCap?' cap'+this.frameCap:''} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
+          if(this.root.dataset.costs)this.perfEl.style.whiteSpace='pre';
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
       }

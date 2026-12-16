@@ -157,12 +157,18 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
           clay*=1.-.28*(1.-t);groundColor=mix(groundColor,clay,t);tilt=mix(tilt,lean(clayR)*.68,t);height=mix(height,clayR.b,t);rough=mix(rough,.88,t);
         }
         if(vBlend.y>.004&&share.y>.004){
-          vec3 paving=texture2D(cobbleC,metres*.333).rgb, pavingR=texture2D(cobbleR,metres*.333).rgb;
-          float stoneVar=.86+.26*sin(floor(metres.x*1.6)*17.3+floor(metres.y*1.6)*31.7);
-          paving=mix(paving*vec3(1.10,1.12,1.20)*stoneVar,vec3(.62,.59,.54),.36)*(.86+.24*drift);
-          lay=lean(pavingR)*.74; float stand=pavingR.b+.18, worn=.76;
-          // Crescent Square: courses of cut stone round the moon, with bands and an inlaid ring.
+          // Crescent Square and the market lay their own stones over the setts. Well inside them the setts are never
+          // seen, so they are not read (the edges, where a quad may straddle, stay under the laid stones).
           vec2 plaza=metres-vec2(121.,88.); float plazaRadius=length(plaza);
+          vec2 market=metres-vec2(66.,50.6); float marketEllip=length(market*vec2(.77,1.23));
+          vec3 paving=vec3(.62,.59,.54); lay=vec2(0.); float stand=.84, worn=.76;
+          if(plazaRadius>23.&&marketEllip>22.){
+            vec3 pavingR=texture2D(cobbleR,metres*.333).rgb;
+            float stoneVar=.86+.26*sin(floor(metres.x*1.6)*17.3+floor(metres.y*1.6)*31.7);
+            paving=mix(texture2D(cobbleC,metres*.333).rgb*vec3(1.10,1.12,1.20)*stoneVar,vec3(.62,.59,.54),.36)*(.86+.24*drift);
+            lay=lean(pavingR)*.74; stand=pavingR.b+.18;
+          }
+          // Crescent Square: courses of cut stone round the moon, with bands and an inlaid ring.
           if(plazaRadius<24.4){
             float course=floor(plazaRadius/.72), middle=(course+.5)*.72, count=max(6.,floor(6.2832*middle/1.02));
             float bearing=(atan(plaza.y,plaza.x)/6.2832+.5)*count+mod(course,2.)*.5, cell=mod(floor(bearing),count);
@@ -175,7 +181,6 @@ export function dressGround(material:T.MeshStandardMaterial, maps:GroundMaps, sa
             paving=mix(paving,stones,t);lay=mix(lay,slant,t);stand=mix(stand,top,t);worn=mix(worn,.70,t);
           }
           // Tangerine Market: fired brick in a basket of twos, and a pale ring where the crier stands.
-          vec2 market=metres-vec2(66.,50.6); float marketEllip=length(market*vec2(.77,1.23));
           if(marketEllip<29.2){
             float marketRadius=length(market); vec2 block=floor(market/.60), inside=fract(market/.60); bool turned=mod(block.x+block.y,2.)>.5;
             vec2 b=turned?inside.yx:inside; float half_=floor(b.y*2.); vec2 f=vec2(b.x,fract(b.y*2.))-.5, slant; float top, id=block.x*13.7+block.y*57.3+half_*5.1;

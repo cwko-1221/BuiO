@@ -8,6 +8,11 @@ import * as T from 'three';
  * picture with a Catmull-Rom curve through the 4x4 nearest pixels, adds a touch of sharpening, and clamps the result
  * to the 2x2 pixels it lies between, so edges come out crisp without bright or dark halos.
  *
+ * Tablets and phones draw without multisampling, so every slanting edge is a staircase, and enlarging and sharpening
+ * a staircase only makes it plainer (a school computer at 1368 of 1920 looked blurred and rough at once). Where the
+ * 2x2 pixels differ sharply this pass reads along the edge instead, in the manner of FXAA, and smooths the steps;
+ * the stones, leaves and plaster between edges keep the sharpened curve.
+ *
  * The smaller picture holds exactly what the screen would: tone-mapped and sRGB-encoded by the same shaders. Three.js
  * applies its screen output (ACES and sRGB) to a render target only when that target is marked as an XR target, so
  * this one is; its storage is plain RGBA8, so the encoding happens once, in the shader, as on screen. No program is
@@ -32,13 +37,14 @@ export class Upscaler {
     geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
     const material=new T.ShaderMaterial({
       glslVersion:T.GLSL3,depthTest:false,depthWrite:false,toneMapped:false,
-      uniforms:{source:{value:this.target.texture},sourceSize:{value:new T.Vector2(1,1)},sharpen:{value:1}},
+      uniforms:{source:{value:this.target.texture},sourceSize:{value:new T.Vector2(1,1)},sharpen:{value:1},edges:{value:1}},
       vertexShader:`
         out vec2 at;
         void main(){ at=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader:`
         precision highp float;
-        uniform sampler2D source; uniform vec2 sourceSize; uniform float sharpen;
+        uniform sampler2D source; uniform vec2 sourceSize; uniform float sharpen, edges;
+        float luma(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
         in vec2 at; layout(location=0) out highp vec4 colour;
         // Catmull-Rom through the 4x4 nearest pixels, in five filtered reads (the bilinear filter does the rest).
         vec3 curve(vec2 uv){
@@ -58,7 +64,20 @@ export class Upscaler {
           vec3 c=texelFetch(source,min(near+ivec2(0,1),last),0).rgb, d=texelFetch(source,min(near+ivec2(1,1),last),0).rgb;
           vec3 smooth_=curve(at), plain=texture(source,at).rgb;
           vec3 sharp=smooth_+(smooth_-plain)*sharpen;
-          colour=vec4(clamp(sharp,min(min(a,b),min(c,d)),max(max(a,b),max(c,d))),1.);
+          vec3 result=clamp(sharp,min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
+          float la=luma(a), lb=luma(b), lc=luma(c), ld=luma(d);
+          float lowest=min(min(la,lb),min(lc,ld)), highest=max(max(la,lb),max(lc,ld)), range=highest-lowest;
+          float edge=edges*smoothstep(.5,1.,range/max(.07,highest*.16));
+          if(edge>0.){
+            // Along the edge: across it the 2x2 pixels change most, so their differences point the other way.
+            vec2 dir=vec2((lc+ld)-(la+lb),(la+lc)-(lb+ld));
+            dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+max((la+lb+lc+ld)*.03125,1./128.)),-4.,4.)/sourceSize;
+            vec3 near_=.5*(textureLod(source,at-dir/6.,0.).rgb+textureLod(source,at+dir/6.,0.).rgb);
+            vec3 wide=near_*.5+.25*(textureLod(source,at-dir*.5,0.).rgb+textureLod(source,at+dir*.5,0.).rgb);
+            float lw=luma(wide);
+            result=mix(result,lw<lowest||lw>highest?near_:wide,edge);
+          }
+          colour=vec4(result,1.);
         }`,
     });
     this.quad=new T.Mesh(geometry,material);
