@@ -85,8 +85,9 @@ export class Upscaler {
     this.quadScene.add(this.quad);
   }
   /** The smaller picture's size. Equal to the screen's, or nearly, means no enlarging. */
-  setSize(width:number,height:number,screenWidth:number,screenHeight:number) {
-    this.active=width*height<screenWidth*screenHeight*.97;
+  setSize(width:number,height:number,screenWidth:number,screenHeight:number,force=false) {
+    // force: the sharpness trial draws more pixels than the screen holds, to see that a step has room to spare.
+    this.active=force||width*height<screenWidth*screenHeight*.97;
     if(!this.active)return;
     if(this.target.width!==width||this.target.height!==height)this.target.setSize(width,height);
     this.quad.material.uniforms.sourceSize.value.set(width,height);

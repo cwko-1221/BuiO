@@ -1722,7 +1722,7 @@ export class Coast3dView {
     // is shown for a moment at half as many pixels again, the room the busiest districts need, and passes if the
     // frames keep coming at 60.
     const frames=async(budget:number)=>{
-      this.pixelBudget=budget*1.5;this.fit();this.probing=true;
+      this.probing=true;this.pixelBudget=budget*1.5;this.fit();
       try{
       let first=0,last=0,shown=0,late=0;
       for(let i=0;i<44&&!signal.aborted&&!document.hidden;i++){
@@ -1736,7 +1736,7 @@ export class Coast3dView {
         if(late>3)break;
       }
       return {rate:shown&&last>first?shown*1000/(last-first):0,late};
-      }finally{this.probing=false;}
+      }finally{this.probing=false;this.fit();}
     };
     let chosen=steps[0],drawn=0;
     const began=performance.now();
@@ -1850,8 +1850,11 @@ export class Coast3dView {
       this.renderer.setSize(w,h,false);
       if(this.upscaler){
         const cw=this.renderer.domElement.width,ch=this.renderer.domElement.height;
-        const scale=Math.min(1,Math.sqrt(shaded/(cw*ch)));
-        this.upscaler.setSize(Math.max(1,Math.round(cw*scale)),Math.max(1,Math.round(ch*scale)),cw,ch);
+        // During the trial a step near the screen's own size is still drawn at half as many pixels again, beyond the
+        // screen if need be: passing at the screen's size alone left nothing for a busy district, and play fell to 30.
+        const over=this.probing&&shaded>cw*ch*1.05;
+        const scale=over?Math.sqrt(shaded/(cw*ch)):Math.min(1,Math.sqrt(shaded/(cw*ch)));
+        this.upscaler.setSize(Math.max(1,Math.round(cw*scale)),Math.max(1,Math.round(ch*scale)),cw,ch,over);
       }
     }
     this.camera.resize(w/h);this.mapCamera=this.realm?.mapCamera(w/h)??overviewCamera(w/h);
@@ -1990,6 +1993,12 @@ export class Coast3dView {
     if(this.sampleSeconds<1)return;
     const rate=this.sampleFrames/this.sampleSeconds;
     this.sampleSeconds=this.sampleFrames=0;
+    // ?perf=1: the slowest second of the last minute, and where it was, for reports from a pupil's device.
+    if(this.perfOn&&(rate<this.lowRate||performance.now()-this.lowAt>60000)){
+      const at=this.walk?.position();
+      this.lowRate=rate;this.lowAt=performance.now();
+      this.lowWhere=`${this.root.dataset.district??''}@${at?Math.round(at.x)+','+Math.round(at.z):''} c${this.renderer?.info.render.calls??0}`;
+    }
     // Judge by the pictures actually shown. The processor's own share (frameWorkMs) says nothing about a busy
     // graphics card: an iPhone at 29 fps spends only 6 ms of it, and used to be "recovered" back into the same lag.
     // Held at 30 by the browser, 28 a second is the most there is to have.
@@ -2035,6 +2044,9 @@ export class Coast3dView {
   }
   private sharpIndex=0;
   private frameCap=0;
+  private lowRate=99;
+  private lowAt=0;
+  private lowWhere='';
   private probing=false;
   private sharpCeiling=0;
   private highSeconds=0;
@@ -2304,7 +2316,7 @@ export class Coast3dView {
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
-          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease}${this.frameCap?' cap'+this.frameCap:''} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease}${this.frameCap?' cap'+this.frameCap:''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
           if(this.root.dataset.costs)this.perfEl.style.whiteSpace='pre';
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
