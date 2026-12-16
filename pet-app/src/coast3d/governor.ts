@@ -8,8 +8,10 @@
  * pixels at once, and make the level that failed the ceiling for a while. A few late frames scattered over six
  * seconds (a view only just too heavy, felt as a stutter each time the turning camera passes it) take a smaller
  * step down. A lone late frame every few seconds (a shadow redraw, the browser tidying memory) changes nothing.
- * Pixels come back slowly, a little at a time, only after long calm, and never straight back to a level that just
- * failed; the ceiling itself creeps up again after three quiet minutes.
+ * Pixels come back a little at a time after calm: every 3 s until the first slow view of a visit (the start may well
+ * be too careful), every 10 s after it. A raise that proves too much is undone, never retried until the ceiling
+ * creeps up again after three quiet minutes. A level kept a minute without trouble is "proven": the caller stores it
+ * and the next visit starts there.
  */
 export interface GovernorSettings {
   /** Fewest pixels the town may be shaded at. */
@@ -23,7 +25,7 @@ export interface GovernorSettings {
 }
 
 const WINDOW=30, LATE_IN_WINDOW=4, DROP=.82, LONG_WINDOW=360, LATE_IN_LONG=3, NUDGE=.9, CEILING_BELOW_FAILURE=.85, RAISE=1.12;
-const RAISE_TRIAL_MS=30000, CALM_BEFORE_RAISE_MS=10000, SPACING_MS=400, CEILING_CREEP_MS=180000, CEILING_CREEP=1.05;
+const RAISE_TRIAL_MS=30000, CALM_BEFORE_RAISE_MS=10000, QUICK_CALM_MS=3000, PROVEN_MS=60000, SPACING_MS=400, CEILING_CREEP_MS=180000, CEILING_CREEP=1.05;
 /** A gap this long is a tab coming back or a page-wide pause, not the town's cost. */
 const IGNORE_GAP_MS=250;
 
@@ -41,6 +43,9 @@ export class FrameGovernor {
   private lastCreep=-Infinity;
   /** The level before the last raise, while that raise is still on trial. */
   private beforeRaise?:{budget:number;at:number};
+  private provenSince=0;
+  /** The sharpest level held a full minute without a slow view this visit, if any. */
+  proven?:number;
   private readonly lateMs:number;
   private readonly settings:GovernorSettings;
 
@@ -49,11 +54,14 @@ export class FrameGovernor {
     this.budget=Math.min(settings.most,Math.max(settings.least,settings.start));
     this.ceiling=settings.most;
     this.lateMs=settings.capped?40:21;
+    this.provenSince=-Infinity;
   }
 
   /** One shown frame, gapMs after the one before it. Returns the new budget when it changes. */
   tick(gapMs:number,now:number):number|undefined {
     if(gapMs>IGNORE_GAP_MS||gapMs<=0){this.late.length=0;return undefined;}
+    if(this.provenSince<0)this.provenSince=now;
+    if(now-this.provenSince>=PROVEN_MS&&now-this.lastChange>=PROVEN_MS&&(this.proven??0)<this.budget)this.proven=this.budget;
     const isLate=gapMs>this.lateMs;
     this.late.push(isLate);
     if(this.late.length>LONG_WINDOW)this.late.shift();
@@ -63,7 +71,7 @@ export class FrameGovernor {
     const burst=recent>=LATE_IN_WINDOW, scattered=all>=LATE_IN_LONG;
 
     if((burst||scattered)&&now-this.lastChange>=SPACING_MS){
-      this.late.length=0;
+      this.late.length=0;this.provenSince=now;
       this.lastChange=this.lastDrop=now;this.drops++;
       if(this.budget<=this.settings.least*1.001){this.starved=true;return undefined;}
       // A raise that proves too much is simply undone, and the level that was fine becomes the ceiling.
@@ -79,7 +87,8 @@ export class FrameGovernor {
       this.lastCreep=now;
       this.ceiling=Math.min(this.settings.most,this.ceiling*CEILING_CREEP);
     }
-    if(this.late.length>=WINDOW&&now-this.lastLate>=CALM_BEFORE_RAISE_MS&&now-this.lastChange>=CALM_BEFORE_RAISE_MS){
+    const calm=this.drops?CALM_BEFORE_RAISE_MS:QUICK_CALM_MS;
+    if(this.late.length>=WINDOW&&now-this.lastLate>=calm&&now-this.lastChange>=calm){
       if(this.starved){this.starved=false;this.lastChange=now;return undefined;}
       if(this.budget<this.ceiling*.999){
         this.lastChange=now;

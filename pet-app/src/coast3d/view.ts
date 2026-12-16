@@ -34,7 +34,7 @@ import { Stage } from './deeds/stage';
 import { DeedTown } from './deeds/town';
 import { SEA_VIEW } from './terrain';
 import type { ArtMaterials } from './terrain';
-import { capArtTextures, capModelTextures, CLUTTER_LAYER, createIsland, DEFERRED_ISLAND_ASSETS, islandAssetDistance,
+import { capArtTextures, capModelTextures, CLUTTER_LAYER, SHARP_LAYER, createIsland, DEFERRED_ISLAND_ASSETS, islandAssetDistance,
   lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
 import '../coast/coast.css';
 import './view.css';
@@ -182,6 +182,20 @@ export class Coast3dView {
   private present(scene:T.Object3D,camera:T.Camera) {
     if(this.upscaler)this.upscaler.render(scene,camera);
     else this.renderer!.render(scene,camera);
+  }
+  /**
+   * Put the pet's own shapes (body, gear, anything added to it since) on the sharp layer, or back on the town's.
+   * Its lights stay where they are; the camera sees both layers either way.
+   */
+  private sharpenPet(on:boolean) {
+    const pivot=this.walker?.pivot;
+    if(!pivot)return false;
+    pivot.traverse(node=>{
+      if(!(node as T.Mesh).isMesh&&!(node as T.Points).isPoints&&!(node as T.Sprite).isSprite)return;
+      const own=node.userData.townLayers??=node.layers.mask===1<<SHARP_LAYER?1:node.layers.mask;
+      node.layers.mask=on?1<<SHARP_LAYER:own;
+    });
+    return on;
   }
   /** How many pixels the town itself is shaded at, whatever the screen shows. */
   private shadedPixels() {
@@ -396,7 +410,7 @@ export class Coast3dView {
       });
       this.renderer=renderer;
       if(coarsePointer)useLiteShading(renderer.getContext());
-      if(coarsePointer&&renderer.capabilities.isWebGL2)this.upscaler=new Upscaler(renderer);
+      if(coarsePointer&&renderer.capabilities.isWebGL2){this.upscaler=new Upscaler(renderer);this.upscaler.sharpLayer=SHARP_LAYER;}
       this.root.dataset.graphics=coarsePointer?'compact':'full';
       if(graphicsTrial.renderer)console.info('[coast graphics]',this.root.dataset.graphics,graphicsTrial.renderer,graphicsTrial.ms.toFixed(1)+' ms');
       renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.phoneViewport?1.75:coarsePointer?1.5:1.5));
@@ -413,6 +427,7 @@ export class Coast3dView {
       renderer.shadowMap.autoUpdate=false;
       this.camera.camera.layers.enable(CLUTTER_LAYER);
       this.camera.camera.layers.enable(CLASSMATE_LAYER);
+      this.camera.camera.layers.enable(SHARP_LAYER);this.mapCamera.layers.enable(SHARP_LAYER);
       this.mapCamera.layers.enable(CLUTTER_LAYER);
       renderer.domElement.setAttribute('aria-label',this.t('完整 3D 海岸小鎮','Full 3D Moonbay Coast'));
       this.root.querySelector('.moonbay-world')!.append(renderer.domElement);
@@ -1681,8 +1696,9 @@ export class Coast3dView {
   }
   /**
    * Where a tablet, phone or weak computer begins: behind the loading card, each sharpness step is shown for about
-   * 0.6 s of real frames while the camera turns a full circle round the pet, at half as many pixels again (the room a
-   * busier district needs). The sharpest step that keeps 60 fps is the start; the FrameGovernor runs from there.
+   * 0.6 s of real frames while the camera turns a full circle round the pet, at a fifth more pixels again (the
+   * FrameGovernor catches the rest). The sharpest step that keeps 60 fps is the start, or the level play proved on
+   * this device last time if that is sharper; the governor runs from there.
    * Real frames, because a figure read back on the processor adds its sending to the card's drawing, which overlap in
    * play (a school computer playing at 60 fps read 25.8 ms). A full turn, because one view misses the heavier ones.
    */
@@ -1705,13 +1721,16 @@ export class Coast3dView {
       const pivot=this.walker!.pivot.position.clone(),eye=camera.position.clone(),facing=camera.quaternion.clone();
       const offset=new T.Vector3(),turn=new T.Quaternion(),up=new T.Vector3(0,1,0),pet=this.walk!.position();
       const show=async(budget:number)=>{
-        this.probing=true;this.pixelBudget=budget*1.5;this.fit();
+        this.probing=true;this.pixelBudget=budget*1.2;this.fit();
         let first=0,last=0,shown=0,slow=0;
         try{
-          for(let i=0;i<44&&!signal.aborted&&!document.hidden;i++){
+          // Six headings round the pet, seven frames each. The first frame at a heading also sets out the nearby
+          // scenery for it; play turns far slower than this, so the gap after that frame is not judged.
+          for(let i=0;i<50&&!signal.aborted&&!document.hidden;i++){
             const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
             if(t<0)break;
-            const angle=i/44*Math.PI*2;
+            const heading=Math.max(0,Math.floor((i-8)/7)),settling=i>=8&&(i-8)%7===1;
+            const angle=heading/6*Math.PI*2;
             turn.setFromAxisAngle(up,angle);
             camera.position.copy(pivot).add(offset.copy(eye).sub(pivot).applyQuaternion(turn));
             camera.quaternion.copy(facing).premultiply(turn);camera.updateMatrixWorld();
@@ -1720,7 +1739,7 @@ export class Coast3dView {
             island.limitScenery(camera.position,this.deeds?.town.parts.town);
             try{this.present(this.scene,camera);}finally{island.restoreScenery();}
             if(i<8){last=t;continue;}
-            if(!first)first=t;else{shown++;if(t-last>late)slow++;}
+            if(!first)first=t;else{shown++;if(t-last>late&&!settling)slow++;}
             last=t;
             if(slow>3)break;
           }
@@ -1743,7 +1762,8 @@ export class Coast3dView {
         chosen=budget;drawn=size;
       }
     }
-    this.governor=new FrameGovernor({least:steps[0]*.64,most:steps[steps.length-1],start:chosen,capped:!!this.frameCap});
+    const proven=this.storedSharpness();
+    this.governor=new FrameGovernor({least:steps[0]*.64,most:steps[steps.length-1],start:Math.max(chosen,proven??0),capped:!!this.frameCap});
     this.pixelBudget=this.governor.budget;this.fit();
     this.root.dataset.sharpness=(tried.join(' ')||'lite')+' in '+Math.round(performance.now()-began)+'ms';
   }
@@ -1818,7 +1838,7 @@ export class Coast3dView {
       }
     }
     this.camera.resize(w/h);this.mapCamera=this.realm?.mapCamera(w/h)??overviewCamera(w/h);
-    this.mapCamera.layers.enable(CLUTTER_LAYER);
+    this.mapCamera.layers.enable(CLUTTER_LAYER);this.mapCamera.layers.enable(SHARP_LAYER);
   }
   private manualDirection():Point {
     let x=0,z=0;
@@ -1949,6 +1969,7 @@ export class Coast3dView {
     if(!governor)return;
     const starved=governor.starved,next=governor.tick(gapMs,now);
     if(next!==undefined){this.pixelBudget=next;this.fit();}
+    if(governor.proven&&governor.proven!==this.storedProven){this.storedProven=governor.proven;this.storeSharpness(governor.proven);}
     if(governor.starved!==starved){
       this.reducedGraphics=governor.starved;
       this.root.dataset.graphics=governor.starved?'eased':'compact';
@@ -1967,6 +1988,17 @@ export class Coast3dView {
     }
   }
   private governor?:FrameGovernor;
+  private storedProven=0;
+  /** The level play held a full minute without a slow view, kept per screen for the next visit. */
+  private sharpnessKey() {
+    return 'moonbay-sharpness-v3:'+this.tier+':'+screen.width+'x'+screen.height;
+  }
+  private storedSharpness():number|undefined {
+    try{const v=Number(localStorage.getItem(this.sharpnessKey()));return v>0&&Number.isFinite(v)?v:undefined;}catch{return undefined;}
+  }
+  private storeSharpness(pixels:number) {
+    try{localStorage.setItem(this.sharpnessKey(),String(Math.round(pixels)));}catch{/* private browsing: the trial decides again */}
+  }
   private frameCap=0;
   private probing=false;
   private lowRate=99;
@@ -2189,6 +2221,8 @@ export class Coast3dView {
           island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
           if(this.reducedGraphics&&activeCamera.position.y<30)fog.density=Math.max(haze,.012);
         }
+        // The pet at the screen's own sharpness over the enlarged town: only in town, above water and off the map.
+        if(this.upscaler)this.upscaler.sharp=this.sharpenPet(!this.overview&&!wet&&!realm);
         try{
           if(this.post&&!this.reducedGraphics&&!this.overview&&!wet)this.post.render(scene,activeCamera,true);
           else this.present(scene,activeCamera);

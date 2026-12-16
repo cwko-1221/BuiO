@@ -29,6 +29,8 @@ export type IslandCollider = { x:number; y:number; z:number; w:number; h:number;
 export type Appearance = { model: T.Object3D; official:boolean; preview?:boolean };
 export const CLUTTER_LAYER = 1;
 export const REFLECT_LAYER = 2;
+/** The player's pet on a tablet or phone: drawn after the enlarged town at the screen's own sharpness. */
+export const SHARP_LAYER = 5;
 const officialGlbUrls=import.meta.glob<string>('./models/*.glb',{eager:true,query:'?url',import:'default'});
 export const OFFICIAL_ASSET_IDS: ReadonlySet<AssetId> = new Set(
   Object.keys(officialGlbUrls).map(file=>file.slice('./models/'.length,-4) as AssetId)
@@ -457,10 +459,10 @@ export function lighting(scene:T.Scene) {
   scene.background=new T.Color(0xc2e7ff);
   scene.fog=new T.FogExp2(0xa4d6ff,.0062);
   const hemi=new T.HemisphereLight(0x9cc8ff,0x7c90b8,1.48);
-  hemi.layers.enable(REFLECT_LAYER);
+  hemi.layers.enable(REFLECT_LAYER);hemi.layers.enable(SHARP_LAYER);
   scene.add(hemi);
   const sun=new T.DirectionalLight(0xfff0cc,3.05);
-  sun.layers.enable(REFLECT_LAYER);
+  sun.layers.enable(REFLECT_LAYER);sun.layers.enable(SHARP_LAYER);
   sun.castShadow=true;
   // Wide 64m near-shadow frustum (128m coverage) at 2048x2048 paired with circular radial feathering
   // (45m..59m round the pet, see genshin-npr.ts) and light-space texel snapping delivers Genshin-grade crispness with ZERO hard box edge!

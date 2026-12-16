@@ -13,6 +13,10 @@ import * as T from 'three';
  * 2x2 pixels differ sharply this pass reads along the edge instead, in the manner of FXAA, and smooths the steps;
  * the stones, leaves and plaster between edges keep the sharpened curve.
  *
+ * The pet itself need not share the town's lower sharpness: it covers a few hundredths of the screen. With
+ * sharpLayer set and sharp on, the town is drawn without it, the enlarging pass also writes the town's depth to the
+ * screen, and then the pet alone is drawn at the screen's own sharpness, hidden where the town stands in front of it.
+ *
  * The smaller picture holds exactly what the screen would: tone-mapped and sRGB-encoded by the same shaders. Three.js
  * applies its screen output (ACES and sRGB) to a render target only when that target is marked as an XR target, so
  * this one is; its storage is plain RGBA8, so the encoding happens once, in the shader, as on screen. No program is
@@ -25,6 +29,9 @@ export class Upscaler {
   private readonly quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   /** Whether the last fit asked for a smaller picture at all; at full size the town is drawn straight to the screen. */
   active=false;
+  /** The layer drawn at the screen's sharpness after the enlarged town, and whether to do so this frame. */
+  sharpLayer?:number;
+  sharp=false;
 
   constructor(private readonly renderer:T.WebGLRenderer) {
     this.target=new T.WebGLRenderTarget(1,1,{
@@ -32,18 +39,19 @@ export class Upscaler {
       minFilter:T.LinearFilter,magFilter:T.LinearFilter,colorSpace:T.SRGBColorSpace,
     });
     this.target.texture.internalFormat='RGBA8';
+    this.target.depthTexture=new T.DepthTexture(1,1);
     (this.target as T.WebGLRenderTarget&{isXRRenderTarget:boolean}).isXRRenderTarget=true;
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
     const material=new T.ShaderMaterial({
-      glslVersion:T.GLSL3,depthTest:false,depthWrite:false,toneMapped:false,
-      uniforms:{source:{value:this.target.texture},sourceSize:{value:new T.Vector2(1,1)},sharpen:{value:1},edges:{value:1}},
+      glslVersion:T.GLSL3,depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth,toneMapped:false,
+      uniforms:{depthSource:{value:this.target.depthTexture},source:{value:this.target.texture},sourceSize:{value:new T.Vector2(1,1)},sharpen:{value:1},edges:{value:1}},
       vertexShader:`
         out vec2 at;
         void main(){ at=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader:`
         precision highp float;
-        uniform sampler2D source; uniform vec2 sourceSize; uniform float sharpen, edges;
+        uniform sampler2D source; uniform highp sampler2D depthSource; uniform vec2 sourceSize; uniform float sharpen, edges;
         float luma(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
         in vec2 at; layout(location=0) out highp vec4 colour;
         // Catmull-Rom through the 4x4 nearest pixels, in five filtered reads (the bilinear filter does the rest).
@@ -78,6 +86,8 @@ export class Upscaler {
             result=mix(result,lw<lowest||lw>highest?near_:wide,edge);
           }
           colour=vec4(result,1.);
+          // The town's depth, nearest picture pixel, so the sharp pet drawn next is hidden behind what stands before it.
+          gl_FragDepth=texelFetch(depthSource,clamp(ivec2(at*sourceSize),ivec2(0),last),0).r;
         }`,
     });
     this.quad=new T.Mesh(geometry,material);
@@ -96,15 +106,29 @@ export class Upscaler {
   render(scene:T.Object3D,camera:T.Camera) {
     const renderer=this.renderer;
     if(!this.active){renderer.render(scene,camera);return;}
-    const previous=renderer.getRenderTarget(),autoReset=renderer.info.autoReset;
-    renderer.setRenderTarget(this.target);
-    renderer.render(scene,camera);
+    const previous=renderer.getRenderTarget(),autoReset=renderer.info.autoReset,mask=camera.layers.mask;
+    const sharp=this.sharp&&this.sharpLayer!==undefined;
+    if(sharp)camera.layers.disable(this.sharpLayer!);
+    try{
+      renderer.setRenderTarget(this.target);
+      renderer.render(scene,camera);
+    }finally{camera.layers.mask=mask;}
     // Keep the town's draw counts for the readout instead of the one triangle that follows.
     renderer.info.autoReset=false;
+    const autoClear=renderer.autoClear;
     try{
       renderer.setRenderTarget(null);
       renderer.render(this.quadScene,this.quadCamera);
+      if(sharp){
+        // A colour background is cleared to whatever autoClear says; the town is already on the screen.
+        const town=scene as T.Scene,background=town.background;
+        renderer.autoClear=false;town.background=null;
+        camera.layers.set(this.sharpLayer!);
+        try{renderer.render(scene,camera);}finally{town.background=background;}
+      }
     }finally{
+      camera.layers.mask=mask;
+      renderer.autoClear=autoClear;
       renderer.info.autoReset=autoReset;
       renderer.setRenderTarget(previous);
     }
@@ -114,6 +138,6 @@ export class Upscaler {
     this.renderer.compile(this.quadScene,this.quadCamera);
   }
   dispose() {
-    this.target.dispose();this.quad.geometry.dispose();this.quad.material.dispose();
+    this.target.depthTexture?.dispose();this.target.dispose();this.quad.geometry.dispose();this.quad.material.dispose();
   }
 }
