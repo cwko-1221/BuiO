@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { ASSETS, type Placement, type AssetId } from './assets';
 import { WIDTH, DEPTH, terrain } from './island';
+import { detectDeviceTier } from './device';
 
 type Light={dark:{value:number},dusk:{value:number},rain:{value:number}};
 
@@ -70,6 +71,9 @@ export function dressArchitecture(model:T.Object3D,id:AssetId,light:Light){
     for(const mat of Array.isArray(node.material)?node.material:[node.material]){
       if(!(mat instanceof T.MeshStandardMaterial)||mat.userData.coastalStone||mat.name==='HarbourAtlas')continue;
       mat.userData.coastalStone=true;
+      // The steps are a closed solid seen from outside. Drawn two-sided, every hidden riser and tread underside is
+      // shaded as well: on a weak card that was a quarter of the steps' cost, and the steps fill half the screen there.
+      if(steps&&detectDeviceTier()!=='desktop')mat.side=T.FrontSide;
       const previous=mat.onBeforeCompile, key=mat.customProgramCacheKey();
       mat.onBeforeCompile=(shader,renderer)=>{
         previous.call(mat,shader,renderer);

@@ -39,7 +39,15 @@ export function installGenshinShadowFade() {
   }
   // Replace only the first occurrence (inside getShadow, NOT getPointShadow).
   // A shader material that was not given the focus sees z = 0 and fades round the map's centre instead.
+  // On a weak card (COAST_LITE) the map is not read at all past the end of the fade, where it would not show: the far
+  // half of a wide view pays nothing for shadows it never had.
   T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec3 gShadowFocus;\nuniform vec2 gShadowFade;\n' + chunk.replace(
+    'bool frustumTest = inFrustum && shadowCoord.z <= 1.0;',
+    `bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
+		#ifdef COAST_LITE
+			frustumTest = frustumTest && length( shadowCoord.xy - ( gShadowFocus.z > 0.5 ? gShadowFocus.xy : vec2( 0.5 ) ) ) * 2.0 < ( gShadowFade.y > 0.0 ? gShadowFade.y : 0.99 );
+		#endif`
+  ).replace(
     needle,
     `// genshinRadialShadow: smooth circular fade round the pet (zero box cutoff, no jump when the map moves)
 		vec2 gShadowCentre = gShadowFocus.z > 0.5 ? gShadowFocus.xy : vec2( 0.5 );

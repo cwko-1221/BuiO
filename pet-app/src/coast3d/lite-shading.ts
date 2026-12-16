@@ -42,11 +42,15 @@ float geometryRoughness = max( max( dxy.x, dxy.y ), dxy.z );
 void RE_Direct_Lite( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
 
 	vec3 irradiance = saturate( dot( geometryNormal, directLight.direction ) ) * RECIPROCAL_PI * directLight.color;
-	vec3 halfDir = normalize( directLight.direction + geometryViewDir );
-	float dotNH = saturate( dot( geometryNormal, halfDir ) ), dotLH = saturate( dot( directLight.direction, halfDir ) );
-	float a = material.roughness * material.roughness, a2 = a * a, d = dotNH * dotNH * ( a2 - 1.0 ) + 1.00001;
-	reflectedLight.directSpecular += irradiance * material.specularColor * min( 40.0, a2 / ( d * d * max( 0.1, dotLH * dotLH ) * ( a * 4.0 + 2.0 ) ) );
 	reflectedLight.directDiffuse += irradiance * material.diffuseColor;
+	// Ground, plaster, timber and stone are rough: their highlight is a broad haze of about 2 % of the light, not seen
+	// beside the colour. Only smooth and wet surfaces (puddles, glass, brass) work it out.
+	if ( material.roughness < 0.6 ) {
+		vec3 halfDir = normalize( directLight.direction + geometryViewDir );
+		float dotNH = saturate( dot( geometryNormal, halfDir ) ), dotLH = saturate( dot( directLight.direction, halfDir ) );
+		float a = material.roughness * material.roughness, a2 = a * a, d = dotNH * dotNH * ( a2 - 1.0 ) + 1.00001;
+		reflectedLight.directSpecular += irradiance * material.specularColor * min( 40.0, a2 / ( d * d * max( 0.1, dotLH * dotLH ) * ( a * 4.0 + 2.0 ) ) );
+	}
 
 }
 
