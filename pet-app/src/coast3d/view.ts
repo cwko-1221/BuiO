@@ -268,7 +268,6 @@ export class Coast3dView {
     root.innerHTML=`
       <div class="moonbay-world"></div>
       <div class="coast3d-classmate-labels" aria-hidden="true"></div>
-      <div class="coast3d-classmate-map" aria-hidden="true" hidden></div>
       <div class="moonbay-hud">
         <div class="moonbay-area" aria-live="polite"><strong>${t('月灣廣場','Crescent Square')}</strong><small class="coast3d-classmate-count" hidden></small><small class="coast3d-guide" hidden></small><small class="coast3d-perf" hidden></small></div>
         <div class="moonbay-actions">
@@ -301,6 +300,7 @@ export class Coast3dView {
         <span class="coast3d-map-me-dot">🐾</span>
       </div>
       <div class="coast3d-map-quests" hidden aria-label="${t('地圖任務標記','Quest markers on map')}"></div>
+      <div class="coast3d-classmate-map" aria-hidden="true" hidden></div>
       <div class="coast3d-destinations" aria-label="${t('選擇目的地','Choose a destination')}" hidden>
       </div>
       <div class="coast3d-joystick" aria-label="${t('移動搖桿','Movement joystick')}" role="group" aria-hidden="true"><span></span></div>
@@ -944,6 +944,7 @@ export class Coast3dView {
       this.classmates.onLights=detail=>this.quests.classLit(detail);
       this.classmates.onDeed=detail=>this.quests.classDeed(detail);
       this.classmates.floor=(x,y,z)=>y>SKY_FLOOR&&this.layers.sky?Math.max(-100,this.layers.sky.realm.ground(x,z)):y<-.5&&this.layers.sea?this.layers.sea.realm.ground(x,z):Math.max(fastGround(x,z),.02);
+      this.classmates.place=y=>y>SKY_FLOOR?'sky':y<-.5?'sea':null;
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){
@@ -2204,7 +2205,7 @@ export class Coast3dView {
       if(!realm&&!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
       this.syncDeeds(time,dt,p,activeCamera,canMove&&!this.balloon);
       const maxClassmates=this.reducedGraphics||this.tier==='phone'?6:this.tier==='tablet'?8:12;
-      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z},activeCamera,this.overview,maxClassmates);
+      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z},activeCamera,this.overview,maxClassmates,this.realm?.id??null);
       const tRen=perf?performance.now():0;
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;

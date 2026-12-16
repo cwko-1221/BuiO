@@ -63,7 +63,6 @@ type Peer = {
   crowdX: number;
   crowdZ: number;
   animAcc: number;
-  dot?: HTMLSpanElement;
 };
 type Avatar = {
   rig: ClassmateModel;
@@ -78,6 +77,15 @@ type Avatar = {
 const fastGround3 = (x: number, _y: number, z: number) => fastGround(x, z);
 const SEND_INTERVAL_MS = 100;
 const INTERP_DELAY_MS = 125;
+/** Classmates closer than this on the map, in CSS pixels, share one dot. */
+const GATHER_PX = 24;
+/** Each classmate keeps one colour on the map. None is the orange of your own marker. */
+const MATE_COLOURS = ['#1f7fd1', '#8656d6', '#d63f7a', '#0d8f83', '#3f5fd8', '#b8459f'];
+const PLACE_NAMES: Record<string, [zh: string, en: string]> = {
+  town: ['月灣小鎮', 'Moonbay'], sky: ['天空之城', 'Sky City'], sea: ['海底世界', 'Undersea World'],
+};
+type Box = { x: number; y: number; w: number; h: number };
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export class CoastClassmates {
   private readonly peers = new Map<number, Peer>();
@@ -86,6 +94,9 @@ export class CoastClassmates {
   private readonly shadowTemplate: ReturnType<typeof contactShadow>;
   private readonly layer: HTMLElement;
   private readonly map: HTMLElement;
+  private readonly pins: HTMLElement[] = [];
+  private elsewhere = '';
+  private readonly sizes = new Map<string, [number, number]>();
   private readonly count: HTMLElement;
   private readonly marker = new T.Vector3();
   private readonly group = new T.Group();
@@ -113,6 +124,8 @@ export class CoastClassmates {
   private unavailable = false;
   /** The floor under a classmate, whether that is an island in the sky, the town or the seabed. */
   floor: (x: number, y: number, z: number) => number = fastGround3;
+  /** Which part of the world a height is in: null for the town, or the sky or the sea. */
+  place: (y: number) => string | null = () => null;
 
   constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale,
     local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], private readonly mobile: boolean, prepare?: PrepareRig) {
@@ -304,7 +317,8 @@ export class CoastClassmates {
 
   private syncCount() {
     const n = this.peers.size;
-    this.count.textContent = this.locale === 'zh-HK' ? '同班同場 ' + n : n + (n === 1 ? ' classmate here' : ' classmates here');
+    const zh = this.locale === 'zh-HK', elsewhere = this.elsewhere ? (zh ? '（' + this.elsewhere + '）' : ' (' + this.elsewhere + ')') : '';
+    this.count.textContent = (zh ? '同班同場 ' + n : n + (n === 1 ? ' classmate here' : ' classmates here')) + elsewhere;
     this.count.hidden = this.unavailable;
   }
 
@@ -343,7 +357,6 @@ export class CoastClassmates {
   }
 
   private remove(id: number) {
-    this.peers.get(id)?.dot?.remove();
     this.peers.delete(id);
     this.dropAvatar(id);
     this.nextChoice = this.nextMap = 0;
@@ -429,7 +442,8 @@ export class CoastClassmates {
     }
   }
 
-  tick(time: number, dt: number, local: { x: number; y: number; z: number }, camera: T.Camera, overview: boolean, max: number) {
+  /** `here` is the part of the world the map shows: null for the town. */
+  tick(time: number, dt: number, local: { x: number; y: number; z: number }, camera: T.Camera, overview: boolean, max: number, here: string | null = null) {
     if (this.socket?.connected && time >= this.nextSend) {
       this.nextSend = time + SEND_INTERVAL_MS;
       const position = [local.x, local.y, local.z].map(n => Math.round(n * 100) / 100) as Position;
@@ -461,8 +475,12 @@ export class CoastClassmates {
       this.group.visible = !overview;
       this.layer.hidden = overview;
       this.map.hidden = !overview;
+      if (!overview) this.setElsewhere('');
     }
-    if (!this.peers.size) return;
+    if (!this.peers.size) {
+      if (overview && time >= this.nextMap) { this.nextMap = time + 100; this.drawMap(camera, local, here); }
+      return;
+    }
 
     const now = performance.now();
     const renderTime = now - INTERP_DELAY_MS;
@@ -527,15 +545,7 @@ export class CoastClassmates {
     if (overview) {
       if (time < this.nextMap) return;
       this.nextMap = time + 100;
-      for (const peer of this.peers.values()) {
-        if (!peer.dot) {
-          peer.dot = document.createElement('span');
-          peer.dot.className = 'coast3d-classmate-dot';
-          this.map.append(peer.dot);
-        }
-        this.marker.copy(peer.position);
-        this.project(peer.dot, camera);
-      }
+      this.drawMap(camera, local, here);
       return;
     }
     if (time >= this.nextChoice || max !== this.limit) {
@@ -590,6 +600,81 @@ export class CoastClassmates {
       this.marker.set(px, py + labelHeight, pz);
       this.project(label, camera);
     }
+  }
+
+  /** Every classmate on the map: a coloured dot with a name, those standing close together under one dot. Those in other parts of the world are counted on the classmate line. */
+  private drawMap(camera: T.Camera, local: { x: number; y: number; z: number }, here: string | null) {
+    const wide = this.map.clientWidth, tall = this.map.clientHeight, zh = this.locale === 'zh-HK';
+    const away = new Map<string, number>();
+    const groups: { x: number; y: number; peers: Peer[] }[] = [];
+    for (const peer of [...this.peers.values()].sort((a, b) => a.presence.id - b.presence.id)) {
+      const where = this.place(peer.position.y);
+      if (where !== here) { away.set(where ?? 'town', (away.get(where ?? 'town') ?? 0) + 1); continue; }
+      const p = this.marker.copy(peer.position).project(camera);
+      if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue;
+      const x = (.5 + p.x * .5) * wide, y = (.5 - p.y * .5) * tall;
+      const group = groups.find(g => (g.x - x) ** 2 + (g.y - y) ** 2 < GATHER_PX ** 2);
+      if (group) group.peers.push(peer);
+      else groups.push({ x, y, peers: [peer] });
+    }
+    // A name sits beside its dot where it covers no dot, no other name and not your own marker, and where it can, no quest sign either.
+    const me = this.marker.set(local.x, local.y || 0, local.z).project(camera);
+    const taken: Box[] = [{ x: (.5 + me.x * .5) * wide - 24, y: (.5 - me.y * .5) * tall - 24, w: 48, h: 48 }];
+    const radius = (g: { peers: Peer[] }) => g.peers.length > 1 ? 12 : 9;
+    for (const g of groups) { const r = radius(g); taken.push({ x: g.x - r, y: g.y - r, w: r * 2, h: r * 2 }); }
+    const origin = this.map.getBoundingClientRect(), signs: Box[] = [];
+    if (groups.length) for (const sign of this.map.parentElement?.querySelectorAll('.coast3d-map-qpin') ?? []) {
+      const r = sign.getBoundingClientRect();
+      if (r.width) signs.push({ x: r.x - origin.x, y: r.y - origin.y, w: r.width, h: r.height });
+    }
+    groups.sort((a, b) => b.peers.length - a.peers.length || a.peers[0].presence.id - b.peers[0].presence.id);
+    groups.forEach((group, i) => {
+      let pin = this.pins[i];
+      if (!pin) {
+        pin = document.createElement('span');
+        pin.className = 'coast3d-classmate-pin';
+        pin.append(document.createElement('i'), document.createElement('b'));
+        this.map.append(pin);
+        this.pins.push(pin);
+      }
+      const [dot, label] = pin.children as unknown as [HTMLElement, HTMLElement];
+      const first = group.peers[0], many = group.peers.length > 1;
+      const name = (first.presence.name || (zh ? '同班同學' : 'Classmate')) + (many ? ' +' + (group.peers.length - 1) : '');
+      pin.hidden = false;
+      pin.style.left = group.x.toFixed(1) + 'px';
+      pin.style.top = group.y.toFixed(1) + 'px';
+      pin.style.setProperty('--mate', many ? '#17473e' : MATE_COLOURS[first.presence.id % MATE_COLOURS.length]);
+      pin.toggleAttribute('data-many', many);
+      dot.textContent = many ? String(group.peers.length) : '';
+      if (label.textContent !== name) label.textContent = name;
+      label.hidden = false;
+      let size = this.sizes.get(name);
+      if (!size) { size = [label.offsetWidth, label.offsetHeight]; if (size[0]) this.sizes.set(name, size); }
+      const [w, h] = size, gap = radius(group) + 3, { x, y } = group;
+      const sides: Box[] = [
+        { x: x + gap, y: y - h / 2, w, h }, { x: x - gap - w, y: y - h / 2, w, h },
+        { x: x - w / 2, y: y - gap - h, w, h }, { x: x - w / 2, y: y + gap, w, h },
+      ];
+      const inside = (box: Box) => box.x >= 0 && box.x + box.w <= wide && box.y >= 0 && box.y + box.h <= tall;
+      const free = (box: Box, others: Box[]) => inside(box) && !others.some(t => overlaps(box, t));
+      const side = sides.find(box => free(box, taken) && free(box, signs)) ?? sides.find(box => free(box, taken));
+      if (side) {
+        taken.push(side);
+        label.style.left = (side.x - x).toFixed(1) + 'px';
+        label.style.top = (side.y - y).toFixed(1) + 'px';
+      }
+      label.hidden = !side;
+    });
+    for (let i = groups.length; i < this.pins.length; i++) this.pins[i].hidden = true;
+    const elsewhere = ['town', 'sky', 'sea'].filter(id => away.has(id)).map(id => (zh ? PLACE_NAMES[id][0] : PLACE_NAMES[id][1]) + ' ' + away.get(id));
+    this.setElsewhere(elsewhere.join(zh ? '・' : ' · '));
+  }
+
+  /** While the map is open, the classmate line also says how many are in the other parts of the world. */
+  private setElsewhere(text: string) {
+    if (text === this.elsewhere) return;
+    this.elsewhere = text;
+    if (!this.unavailable) this.syncCount();
   }
 
   /** Who is being drawn, and in what, as it really hangs on them. */

@@ -29,7 +29,8 @@
 .coast3d-classmate-labels[hidden],
 .coast3d-classmate-map[hidden],
 .coast3d-classmate-label[hidden],
-.coast3d-classmate-dot[hidden] { display: none; }
+.coast3d-classmate-pin[hidden],
+.coast3d-classmate-pin b[hidden] { display: none; }
 .coast3d-classmate-labels,
 .coast3d-classmate-map {
   position: absolute;
@@ -37,6 +38,8 @@
   z-index: 1;
   pointer-events: none;
 }
+/* Above the quest signs (which come before it), below your own marker. */
+.coast3d-classmate-map { z-index: 3; }
 .coast3d-classmate-label {
   position: absolute;
   translate: -50% -100%;
@@ -53,15 +56,49 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.coast3d-classmate-dot {
+/* Classmates on the island map: a dot in their own colour and their name beside it. */
+.coast3d-classmate-pin {
   position: absolute;
+  width: 0;
+  height: 0;
+}
+.coast3d-classmate-pin i {
+  position: absolute;
+  left: 0;
+  top: 0;
   translate: -50% -50%;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid #eaffee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid #fffdf5;
   border-radius: 50%;
-  background: #077368;
-  box-shadow: 0 1px 2px #183d53a0;
+  background: var(--mate);
+  box-shadow: 0 2px 6px #0b2429a6;
+  color: #fffdf5;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 1;
+}
+.coast3d-classmate-pin[data-many] i { width: 24px; height: 24px; }
+/* Placed beside the dot by the script, wherever it covers least. */
+.coast3d-classmate-pin b {
+  position: absolute;
+  max-width: 8em;
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fffdf5f2;
+  box-shadow: 0 2px 6px #0b24296b, inset 0 0 0 1.5px var(--mate);
+  color: #17473e;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .coast3d-controls {
   position: absolute;
