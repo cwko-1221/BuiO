@@ -2350,7 +2350,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const glassOf=(material:T.Material|T.Material[])=>(Array.isArray(material)?material:[material]).map(m=>{const glass=m.clone();glass.opacity=0;return glass;});
   /** Official canopies: their own leaves go through a door (FADES), the see-through copies beside them. */
   const officialThin=new Map<(typeof officialCanopies)[number],{ghosts:T.Mesh[];glass:T.Material[][];clear:number[][]}>();
-  let thinnedAt=0;
+  let thinnedAt=0,pace=0;
+  const lastEye=new T.Vector3(Infinity,0,0), wider=new T.Box3();
   function softenCanopies(eye:T.Vector3,subject:T.Vector3) {
     ray.set(eye,subject);
     const distance=eye.distanceToSquared(subject);
@@ -2359,11 +2360,18 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     canopyRay.origin.copy(eye);
     canopyRay.direction.subVectors(subject,eye).normalize();
     const time=performance.now(),dt=Math.min(.1,Math.max(0,(time-thinnedAt)/1000));thinnedAt=time;
+    // A canopy starts thinning before the camera reaches it, by as far as the camera goes while it thins and a little
+    // more, so that the camera never finds itself inside solid leaves (a screen full of them for a frame or two). It
+    // thickens again only once it is that far and a metre more out of the way.
+    if(lastEye.x!==Infinity&&dt>0)pace+=(Math.min(30,eye.distanceTo(lastEye)/dt)-pace)*Math.min(1,dt*6);
+    lastEye.copy(eye);
+    const margin=1.5+pace*CANOPY_SECONDS*1.3;
     for(const tree of officialCanopies) {
       const wasFaded=fadedOfficial.has(tree);
       if(!wasFaded && (tree.bounds.max.x<midX-reach||tree.bounds.min.x>midX+reach||tree.bounds.max.z<midZ-reach||tree.bounds.min.z>midZ+reach))continue;
-      const hidden=tree.bounds.containsPoint(eye) ||
-        (canopyRay.intersectBox(tree.bounds,hit)!==null && eye.distanceToSquared(hit)<distance);
+      wider.copy(tree.bounds).expandByScalar(margin+(wasFaded?1:0));
+      const hidden=wider.containsPoint(eye) ||
+        (canopyRay.intersectBox(wider,hit)!==null && eye.distanceToSquared(hit)<distance);
       if(hidden&&!wasFaded){
         fadedOfficial.add(tree);
         let thin=officialThin.get(tree);
@@ -2410,7 +2418,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tree of vegetation) {
       const isFaded=faded.has(tree);
       if(!isFaded && (Math.abs(tree.near.x-midX)>reach || Math.abs(tree.near.z-midZ)>reach || !tree.chunk.parent!.visible))continue;
-      const inside=tree.instance>=0 && tree.chunk.parent!.visible && ray.closestPointToPoint(tree.near,true,closest).distanceToSquared(tree.near)<tree.radiusSq;
+      const inside=tree.instance>=0 && tree.chunk.parent!.visible && ray.closestPointToPoint(tree.near,true,closest).distanceTo(tree.near)<Math.sqrt(tree.radiusSq)+(margin+(isFaded?1:0))*(1-ray.closestPointToPointParameter(tree.near,true));
       if(inside && !isFaded) {
         const glass=glassOf(tree.fadeMaterial);
         const ghost=new T.Mesh(tree.chunk.geometry,Array.isArray(tree.fadeMaterial)?glass:glass[0]);
@@ -2618,11 +2626,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       const lift=Math.round((1+Math.max(0,eye.y-12)/10)*4)/4;
       if(lift!==rangeLift){rangeLift=lift;rangesDirty=true;}
       if(reducedScenery!==reduce){
-        reducedScenery=reduce;rangesDirty=true;
+        // A change of quality changes ranges all over the island at once: done at once, under the easing haze, rather
+        // than as hundreds of fades on a device that is already short of time.
+        reducedScenery=reduce;rangesDirty=true;lookJump=true;
         lastChunkX=Infinity;
       }
       const time=performance.now();
-      for(const grove of groves)grove.step(time);
+      // A tree that settles at a level can fill a batch that was empty, and an empty batch is left out of the draw until
+      // the ranges are looked at again: without that look the tree would be missing until the pet next moves.
+      for(const grove of groves)if(grove.step(time))rangesDirty=true;
       // The props' drawn reach follows the height and the quality over about half a second, never in a step.
       if(!overview&&fadeReach.value<1e3)fadeReach.value+=(reach-fadeReach.value)*Math.min(1,(time-reachAt)/400);
       reachAt=time;

@@ -65,6 +65,9 @@ export class SkyLinks {
         #endif`);
     };
     material.customProgramCacheKey=()=>baseKey+'|afar-'+key;
+    // Drawn a hair nearer than the city where the two coincide, so that while it melts away over the city the two never
+    // fight for the same pixels.
+    material.polygonOffset=true;material.polygonOffsetFactor=-2;material.polygonOffsetUnits=-8;
     return material;
   }
   /** Plain colours stand in until the city's own marble, rock and tile have been fetched. */

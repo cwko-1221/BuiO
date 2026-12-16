@@ -33,8 +33,8 @@ export function groveLevels(source:T.BufferGeometry, foliage:boolean){
         grid(medium,1,1);
         grid(distant,2,2);
       }else{
-        // Retain a full silhouette of bent leaf tips in medium LOD so 70m transitions are imperceptible.
-        if(fan%3!==2)grid(medium,width-1,1);
+        // Every leaf fan stays at the middle level, so the swap from the near level cannot be seen.
+        grid(medium,width-1,1);
         if(width===4&&fan%3===0)grid(distant,width-1,rows);
         fan++;
       }
@@ -74,7 +74,7 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
     return {matrix,size,tier:-1,from:-1,t:1,away:0};
   });
   const order=homes.map((_,i)=>i), moving=new Set<number>();
-  let last=0;
+  let last=0,lastCompact:boolean|undefined;
   /** Settled trees into the ordinary batches, nearest first: the leaves in front then spare the card the leaves behind them. */
   function settle(){
     for(const mesh of meshes)mesh.count=0;
@@ -116,6 +116,8 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
   return {
     /** Choose each tree's level from where the pet is; `now` after a jump, when there is nothing to fade from. */
     place(x:number,z:number,map:boolean,compact:boolean,now=false){
+      // A change of quality moves many trees at once: they change at once (see showChunks).
+      if(compact!==lastCompact){now=lastCompact!==undefined||now;lastCompact=compact;}
       let changed=false,doorsChanged=false;
       const near=compact?22:70,far=compact?56:138;
       for(const [i,tree] of homes.entries()){
@@ -126,7 +128,8 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
         const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;
         if(level===tree.tier)continue;
         changed=true;
-        if(now||map||tree.tier<0){
+        // Near and middle crowns are alike (groveLevels): only a swap to or from the far level is worth a door.
+        if(now||map||tree.tier<0||Math.max(level,tree.tier)<=1&&tree.from<0){
           tree.tier=level;tree.from=-1;tree.t=1;
           if(moving.delete(i))doorsChanged=true;
           continue;
@@ -139,10 +142,13 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
       if(changed)settle();
       if(doorsChanged)open();
     },
-    /** Move the fades on; called every frame with the time in milliseconds. */
+    /**
+     * Move the fades on; called every frame with the time in milliseconds. True when a tree has settled at its new
+     * level, which can fill a batch that was empty: the caller must then look at which batches to draw again.
+     */
     step(time:number){
       const dt=Math.min(.1,Math.max(0,(time-last)/1000));last=time;
-      if(!moving.size)return;
+      if(!moving.size)return false;
       let done=false;
       for(const i of moving){
         const tree=homes[i];
@@ -151,6 +157,7 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
       }
       if(done)settle();
       open();
+      return done;
     },
   };
 }

@@ -1340,20 +1340,23 @@ export class Coast3dView {
     this.waterline!.set(under,SEA_VIEW.dusk.value,SEA_VIEW.rain.value);
     FADES.update(dt);
     // The city hangs over the town for everyone to see, from the ground up: its light likeness until close enough for
-    // the city itself. One gives way to the other through a door, never in one frame, with room either side of the
-    // height so that hovering there does not swap them back and forth. The map and the water's surface change at once.
+    // the city itself, with room either side of the height so that hovering there does not swap them back and forth.
+    // Only the light likeness goes through a door: the city itself stays opaque, so its million triangles never pay
+    // for a dissolve (a tablet's GPU loses its hidden-surface savings on anything that can discard). Going up, the
+    // city is there at once behind the likeness, which melts away; coming down, the likeness forms over the city,
+    // which goes once it is whole. The map and the water's surface change at once.
     const near=this.tier==='desktop'?22:30,rise=Math.max(eye.y,p.y);
     const close=this.skyClose=!!sky&&(overview?here==='sky':rise>(this.skyClose?near-3:near+1));
     const was=this.skyComposed,now=!was||was.overview!==overview||was.under!==under;
     if(sky){
       sky.group.visible=!under&&(overview?here==='sky':true);
-      FADES.set(sky.detail!,close,0,now);
+      sky.detail!.visible=close||!now&&FADES.share(this.links.city)<1;
       if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});
       // Its own shadows come and go with it; the town below never takes them (SKY_SPLIT).
       if(was&&was.detail!==sky.detail!.visible)this.renderer!.shadowMap.needsUpdate=true;
       this.skyComposed={overview,under,detail:sky.detail!.visible};
     }
-    FADES.set(this.links.city,!close&&!under&&!overview,1,now);
+    FADES.set(this.links.city,!close&&!under&&!overview,0,now);
     if(this.deeds)this.deeds.town.skyShown=!!sky?.detail?.visible;
     this.links.haze.value=.4+.6*T.MathUtils.smoothstep(rise,8,near);
     if(this.links.balloons[1]?.object)this.links.balloons[1].object.visible=!under&&!overview;

@@ -279,15 +279,16 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
   const reach=layers[layers.length-1].radius;
   function update(camera:T.Camera,pet:Point,overview:boolean,reduce:boolean,still:boolean){
     const eye=camera.position;
-    // Blades are listed only within reach of the eye in all three directions and shrink away towards that reach, so
-    // the meadow thins out as one climbs and has gone by itself before it is put away.
-    group.visible=!overview&&eye.y>-.2&&eye.y-top<reach+2;
+    // Climbing from 34 m to 58 m the blades shrink away to nothing, so above that the meadow costs nothing at all and
+    // never stops all at once. Blades are listed only within reach of the eye in all three directions.
+    const lift=1-T.MathUtils.smoothstep(eye.y,34,58);
+    group.visible=!overview&&eye.y>-.2&&lift>0&&eye.y-top<reach+2;
     if(!group.visible){stamp=-1;return;}
     // A weak device's shorter reach comes and goes over a second and a half; the lists keep the wider of the two meanwhile.
     const goal=reduce?.8:1,time=performance.now();
     const rate=(time-easedAt)/1500*.2;eased+=Math.max(-rate,Math.min(rate,goal-eased));
     easedAt=time;
-    for(const layer of layers)layer.span.set(layer.radius*eased*(compact?.55:.58),layer.radius*eased);
+    for(const layer of layers)layer.span.set(layer.radius*eased*lift*(compact?.55:.58),layer.radius*eased*lift);
     if(stamp<0||clock.value<stamp||clock.value-stamp>.35||
       (prints[0].x-pet.x)**2+(prints[0].z-pet.z)**2>9){
       for(const mark of prints)mark.set(pet.x,pet.y,pet.z,0);
@@ -300,7 +301,7 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     prints[0].set(pet.x,pet.y,pet.z,1);
     for(let k=1;k<4;k++)prints[k].w=still?0:Math.max(0,1-k*.26-(clock.value-stamp)*4);
     camera.getWorldDirection(forward);
-    const budget=eased>goal+.001?1:goal;
+    const budget=(eased>goal+.001?1:goal)*Math.ceil(lift*20)/20;
     const projection=camera.projectionMatrix.elements;
     if(lastZoom===projection[5]&&lastAspect===projection[0]&&budget===lastBudget&&eye.distanceToSquared(previous)<4&&heading.dot(forward)>.982)return;
     lastZoom=projection[5];lastAspect=projection[0];
