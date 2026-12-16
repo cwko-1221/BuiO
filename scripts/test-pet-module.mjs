@@ -41,6 +41,7 @@ const EXPECTED_PET_IDS = [
   'crescent-rabbit', 'bubble-otter', 'mossback-turtle', 'spark-hamster',
   'leaftail-fox', 'snowfeather-penguin', 'thunderhorn-goat', 'coral-seal',
   'sunny-golden-retriever', 'rosy-pig', 'butterfly-fairy', 'demon-warrior', 'fantasy-dragon', 'ice-dragon', 'executive-suit', 'circus-clown',
+  'angelic-warrior', 'anime-fox-girl', 'wooden-humanoid', 'skeleton-warrior', 'mystic-hooded',
   ...PREMIUM_PET_IDS,
 ];
 
@@ -54,7 +55,7 @@ for(const petId of PREMIUM_PET_IDS) {
   assert.equal(catalog.pets.find((pet)=>pet.id===petId).directPrice,9999,`${petId} premium price`);
   assert.equal(catalog.wearablePetIds.includes(petId),false,`${petId} outfit system stays closed`);
 }
-for(const petId of ['butterfly-fairy','demon-warrior','fantasy-dragon','ice-dragon','executive-suit','circus-clown']) {
+for(const petId of ['butterfly-fairy','demon-warrior','fantasy-dragon','ice-dragon','executive-suit','circus-clown','angelic-warrior','anime-fox-girl','wooden-humanoid','skeleton-warrior','mystic-hooded']) {
   const pet=catalog.pets.find((item)=>item.id===petId);
   assert.deepEqual([pet.rarity,pet.directPrice],['epic',4800],petId);
 }

@@ -149,8 +149,9 @@ function scaleSwing(clip: T.AnimationClip, joints: RegExp, gain: number) {
 }
 
 /** Fits a pet's walk to the pace it keeps by the coast. `strideSpeed` is how fast its feet travel when the clip plays at its own speed. */
-export function fitCoastWalk(clip: T.AnimationClip, strideSpeed: number, petId: string) {
-  const maxRate = Math.min(2.5, WALK_CYCLES * clip.duration), legs = clip.tracks.some(track => LEG.test(track.name));
+export function fitCoastWalk(clip: T.AnimationClip, strideSpeed: number, petId: string, preserveAuthoredIK = false) {
+  const maxRate = Math.min(2.5, WALK_CYCLES * clip.duration);
+  const legs = !preserveAuthoredIK && clip.tracks.some(track => LEG.test(track.name));
   const gain = legs ? Math.max(1, Math.min(1.45, paceOf(petId).walk / (strideSpeed * maxRate))) : 1;
   if (gain > 1.02) scaleSwing(clip, LEG, gain);
   return { strideSpeed: strideSpeed * gain, maxRate };
@@ -185,11 +186,14 @@ export function fitWalkerModel(scene: T.Group, height: number) {
   return { size, scale };
 }
 
-/** The fairy does not run but glide. Played at a run's pace her gentle sway became a wobble: she holds steady, and her wings keep their own time. */
+/** Winged hover-gliders hold steady at run pace; graceful anime runners keep a poised cadence instead of cartoon 1.9x scurry. */
 export function fitRun(clip: T.AnimationClip | undefined, modelId: string) {
-  if (!clip || modelId !== 'butterfly-fairy') return;
-  scaleSwing(clip, /(Hips|Head)\.quaternion$/, .12);
-  return 1.05;
+  if (!clip) return;
+  if (modelId === 'butterfly-fairy' || modelId === 'angelic-warrior') {
+    scaleSwing(clip, /(Hips|Head)\.quaternion$/, .12);
+    return 1.05;
+  }
+  if (modelId === 'anime-fox-girl') return 1.35;
 }
 
 /** The walk of a pet just loaded: its clip, and how fast its feet travel. `scene` already stands in `pivot`, at its final size. */
@@ -197,8 +201,9 @@ export function coastWalkOf({ animations, parser }: Pick<GLTF, 'animations' | 'p
   const clip = animations.find(clip => clip.name === 'CoastWalk') ?? animations.find(clip => clip.name === 'Walk');
   if (!clip) return;
   const stride = (parser.json.animations as { name: string; extras?: { contactStrideLength?: number } }[] | undefined)?.find(a => a.name === clip.name)?.extras?.contactStrideLength;
+  const preserveIK = Boolean((parser.json.extras as { quadrupedRig?: { preserveIK?: boolean } } | undefined)?.quadrupedRig?.preserveIK);
   if (!stride) boostWalkClip(clip);
-  return fitCoastWalk(clip, stride && clip.duration > 0 ? stride * scale / clip.duration : measureStrideSpeed(pivot, scene, clip, height), petId);
+  return fitCoastWalk(clip, stride && clip.duration > 0 ? stride * scale / clip.duration : measureStrideSpeed(pivot, scene, clip, height), petId, preserveIK);
 }
 
 export async function loadWalker(
@@ -234,12 +239,12 @@ export async function loadWalker(
       ? stride * scale / clip.duration : undefined;
   };
   const runMax = fitRun(runClip, id);
+  const rig: { coastWalkRate?: number; coastRunRate?: number; preserveIK?: boolean } | undefined = parser.json.extras?.quadrupedRig;
   const authoredWalkSpeed = authoredSpeed(walkClip);
   // The authored contact path already matches the stride. Amplifying it would break paw planting.
   if (!authoredWalkSpeed) boostWalkClip(walkClip);
   const ownStride = authoredWalkSpeed ?? measureStrideSpeed(pivot, scene, walkClip, height);
-  const coastWalk = preferredWalk === 'CoastWalk' ? fitCoastWalk(walkClip, ownStride, petId) : undefined, strideSpeed = coastWalk?.strideSpeed ?? ownStride;
-  const rig: { coastWalkRate?: number; coastRunRate?: number } | undefined = parser.json.extras?.quadrupedRig;
+  const coastWalk = preferredWalk === 'CoastWalk' ? fitCoastWalk(walkClip, ownStride, petId, Boolean(rig?.preserveIK)) : undefined, strideSpeed = coastWalk?.strideSpeed ?? ownStride;
   const runStrideSpeed = authoredSpeed(runClip);
   const coastPace = walkClip.name === 'CoastWalk' && typeof rig?.coastWalkRate === 'number' && rig.coastWalkRate > 0
     ? { walkRate: rig.coastWalkRate,
@@ -310,7 +315,9 @@ export async function loadWalker(
         landTimer = 0;
         if (actions.jumpAir) {
           transitionTo('jumpAir', .14);
-          actions.jumpAir.setEffectiveTimeScale(flapping ? 1.32 : .84);
+          actions.jumpAir.setEffectiveTimeScale(
+            id === 'angelic-warrior' ? (flapping ? 1.10 : .58) : (flapping ? 1.32 : .84)
+          );
         }
       } else if (isJump) {
         landTimer = 0;
@@ -353,8 +360,9 @@ export async function loadWalker(
 
       const blend = 1 - Math.exp(-dt * 10);
       if (isFly) {
-        flyPhase += dt * (flapping ? 11.5 : 4.2);
-        const targetHover = Math.sin(flyPhase) * (flapping ? .085 : .045);
+        const angelFly = id === 'angelic-warrior';
+        flyPhase += dt * (angelFly ? (flapping ? 5.2 : 2.6) : (flapping ? 11.5 : 4.2));
+        const targetHover = Math.sin(flyPhase) * (angelFly ? (flapping ? .042 : .026) : (flapping ? .085 : .045));
         const speedRatio = Math.min(1, horizSpeed / 3.8);
         const climbTilt = Math.max(-.16, Math.min(.14, -vy * .035));
         const targetPitch = speedRatio * .18 + climbTilt;
@@ -381,7 +389,8 @@ export async function loadWalker(
       mixer.update(dt);
       gear?.update(dt);
       // Extra lively wingbeat overlay on explicit butterfly wings during flight.
-      if (isFly && wingL && wingR) {
+      // Angelic Warrior drives her own 2-bone articulated feathered wings (Wing -> WingTip) in JumpAir directly.
+      if (isFly && wingL && wingR && id !== 'angelic-warrior') {
         const flapSweep = Math.sin(flyPhase * (flapping ? 1.35 : 1.0)) * (flapping ? .42 : .16);
         wingL.rotation.y -= flapSweep;
         wingR.rotation.y += flapSweep;

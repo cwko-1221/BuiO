@@ -129,7 +129,9 @@ export class ClassmateModels {
         }
         if (current) {
           if (isFly) {
-            current.timeScale = speed > 1.2 ? 1.18 : 0.92;
+            current.timeScale = template.id === 'angelic-warrior'
+              ? (speed > 1.2 ? 1.05 : 0.62)
+              : (speed > 1.2 ? 1.18 : 0.92);
           } else if (gait === 'walk' && speed > 0.05) {
             current.timeScale = Math.max(0.65, Math.min(template.walk?.maxRate ?? 2.1, speed / (template.walk?.strideSpeed ?? 1.85)));
           } else if (gait === 'run' && speed > 0.05) {
@@ -140,8 +142,9 @@ export class ClassmateModels {
         }
         const blend = 1 - Math.exp(-dt * 10);
         if (isFly) {
-          flyPhase += dt * (speed > 1.2 ? 7.2 : 4.6);
-          flyHover += (Math.sin(flyPhase) * 0.06 - flyHover) * blend;
+          const angelPeer = template.id === 'angelic-warrior';
+          flyPhase += dt * (angelPeer ? (speed > 1.2 ? 4.8 : 2.6) : (speed > 1.2 ? 7.2 : 4.6));
+          flyHover += (Math.sin(flyPhase) * (angelPeer ? 0.036 : 0.06) - flyHover) * blend;
           flyPitch += (Math.min(1, speed / 3.8) * 0.16 - flyPitch) * blend;
         } else {
           flyHover += (0 - flyHover) * blend;
@@ -151,7 +154,7 @@ export class ClassmateModels {
         model.rotation.x = Math.abs(flyPitch) < 0.001 ? 0 : flyPitch;
         mixer.update(dt);
         circle?.(dt);
-        if (isFly && wingL && wingR) {
+        if (isFly && wingL && wingR && template.id !== 'angelic-warrior') {
           const flapSweep = Math.sin(flyPhase * 1.2) * 0.28;
           wingL.rotation.y -= flapSweep;
           wingR.rotation.y += flapSweep;

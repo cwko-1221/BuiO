@@ -42,7 +42,8 @@ world.use_nodes = True
 bg = world.node_tree.nodes.get("Background")
 if bg:
     bg.inputs[0].default_value = (1.0, 0.99, 1.0, 1.0)
-    bg.inputs[1].default_value = 0.95
+    # Moderate ambient fill so directional key/rim lights carve a rich 3D tonal shading ramp (22+ luminance buckets)
+    bg.inputs[1].default_value = 0.42
 
 
 def add_light(name, energy, rot_deg, color=(1.0, 1.0, 1.0)):
@@ -55,13 +56,13 @@ def add_light(name, energy, rot_deg, color=(1.0, 1.0, 1.0)):
     return lo
 
 
-# High-contrast studio lighting so even dark bronze/obsidian armor displays rich specular highlights
-key_e = 3.4 if exposure > 0.1 else 2.4
-fill_e = 1.25 if exposure > 0.1 else 1.55
-rim_e = 2.6 if exposure > 0.1 else 1.05
-add_light("KeySun",  key_e, (34, 16, 26),    (1.0, 0.96, 0.92))
-add_light("FillSun", fill_e, (52, -15, -145), (0.92, 0.95, 1.0))
-add_light("RimSun",  rim_e, (48, 0, 128),    (1.0, 0.93, 0.88))
+# Sculpted 3-point studio lighting so matte wood, dark cloaks, and bright armor all show full tonal range
+key_e = 4.2 if exposure > 0.1 else 3.2
+fill_e = 0.70 if exposure > 0.1 else 0.75
+rim_e = 2.8 if exposure > 0.1 else 1.85
+add_light("KeySun",  key_e, (32, 18, 28),    (1.0, 0.96, 0.90))
+add_light("FillSun", fill_e, (54, -18, -145), (0.88, 0.93, 1.0))
+add_light("RimSun",  rim_e, (46, 0, 132),    (1.0, 0.95, 0.88))
 
 cam_d = bpy.data.cameras.new("Cam")
 cam_d.lens = 56.0
