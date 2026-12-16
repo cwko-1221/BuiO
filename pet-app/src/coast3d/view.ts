@@ -1717,6 +1717,27 @@ export class Coast3dView {
         return (performance.now()-from)/3;
       }finally{island.restoreScenery();}
     };
+    // Real frames, as play draws them: the processor's sending and the card's drawing overlap there, and any figure
+    // read back on the processor adds them up instead (a school computer that plays at 60 fps read 25.8 ms). Each step
+    // is shown for a moment at half as many pixels again, the room the busiest districts need, and passes if the
+    // frames keep coming at 60.
+    const frames=async(budget:number)=>{
+      this.pixelBudget=budget*1.5;this.fit();this.probing=true;
+      try{
+      let first=0,last=0,shown=0,late=0;
+      for(let i=0;i<44&&!signal.aborted&&!document.hidden;i++){
+        const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
+        if(t<0)break;
+        island.limitScenery(camera.position,this.deeds?.town.parts.town);
+        try{this.present(this.scene,camera);}finally{island.restoreScenery();}
+        if(i<8){last=t;continue;}
+        if(!first)first=t;else{shown++;if(t-last>21)late++;}
+        last=t;
+        if(late>3)break;
+      }
+      return {rate:shown&&last>first?shown*1000/(last-first):0,late};
+      }finally{this.probing=false;}
+    };
     let chosen=steps[0],drawn=0;
     const began=performance.now();
     // A built-in graphics chip idles at a low clock and takes a moment of steady work to wake. Timed cold, a school
@@ -1740,10 +1761,18 @@ export class Coast3dView {
       // The first readings still carry work queued while loading (pictures sent to the card, programs finishing):
       // a school computer that plays at 60 fps once read 22.9 ms here and was held at the blurriest step. Keep
       // reading while the figure is still falling, and take the lowest.
-      let ms=time();
-      for(let i=0,last=ms;i<5;i++){const next=time();ms=Math.min(ms,next);if(next>last*.85)break;last=next;}
-      tried.push(`${budget}:${ms.toFixed(1)}`);
-      if(ms>SHARPNESS_ROOM_MS)break;
+      // Low Power Mode holds every frame to 30, so there the card's time is read back instead.
+      if(!this.frameCap){
+        const {rate,late}=await frames(budget);
+        if(signal.aborted||this.failed)return;
+        tried.push(`${budget}:${Math.round(rate)}fps${late?'/'+late:''}`);
+        if(rate<54||late>2)break;
+      }else{
+        let ms=time();
+        for(let i=0,last=ms;i<5;i++){const next=time();ms=Math.min(ms,next);if(next>last*.85)break;last=next;}
+        tried.push(`${budget}:${ms.toFixed(1)}`);
+        if(ms>SHARPNESS_ROOM_MS)break;
+      }
       chosen=budget;drawn=size;
     }
     // A short trial flatters a phone whose graphics card has not yet warmed to full speed, or that will soon heat
@@ -2006,6 +2035,7 @@ export class Coast3dView {
   }
   private sharpIndex=0;
   private frameCap=0;
+  private probing=false;
   private sharpCeiling=0;
   private highSeconds=0;
   private sharpRaised=false;
@@ -2043,6 +2073,8 @@ export class Coast3dView {
   }
   private draw=(time:number)=>{
     if(document.hidden||this.failed){this.frame=0;return;}
+    // The sharpness trial draws its own frames; one picture a frame, not two.
+    if(this.probing){this.frame=requestAnimationFrame(this.draw);return;}
     if((this.minFrameMs && this.last && time-this.last<this.minFrameMs)||(!this.overview&&this.gpuBusy())){
       this.frame=requestAnimationFrame(this.draw);
       return;
