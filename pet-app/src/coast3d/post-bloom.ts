@@ -148,14 +148,16 @@ export class GenshinPost {
         dusk: SEA_VIEW.dusk,
         dark: SEA_VIEW.dark,
         rain: SEA_VIEW.rain,
+        amount: { value: 1 },
       },
       fragmentShader: `
         uniform sampler2D tScene, tBloom;
-        uniform float dusk, dark, rain;
+        uniform float dusk, dark, rain, amount;
         varying vec2 vUv;
         void main() {
           // Input sceneRT is ALREADY ACES-tonemapped linear RGB (zero double-gamma!).
           vec3 lin = max(texture2D(tScene, vUv).rgb, vec3(0.0));
+          vec3 plain = lin;
           vec3 bloom = texture2D(tBloom, vUv).rgb;
 
           // Refined selective Genshin bloom: feather-light daylight sheen, silky golden glow at dusk/night.
@@ -184,6 +186,8 @@ export class GenshinPost {
           vec2 p = vUv * 2.0 - 1.0;
           float vig = 1.0 - dot(p * vec2(0.72, 0.90), p * vec2(0.72, 0.90)) * mix(0.045, 0.10, dark);
           lin *= vig;
+          // Partly there while quality changes: the plain scene is what the canvas shows without this pass.
+          lin = mix(plain, lin, amount);
 
           gl_FragColor = vec4(clamp(lin, 0.0, 1.0), 1.0);
           #include <colorspace_fragment>
@@ -225,6 +229,9 @@ export class GenshinPost {
       this.renderer.setRenderTarget(previous);
     }
   }
+
+  /** How much of the glow and grading is laid on, 0 to 1: eased by the view when quality changes, never switched. */
+  set amount(value: number) { this.compMat.uniforms.amount.value = value; }
 
   render(scene: T.Scene, camera: T.Camera, active = true) {
     if (!active) {

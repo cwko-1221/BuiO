@@ -174,7 +174,7 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
   const outline=([[70,142,7],[90,142,7],[8,71,14],[150,82,10],[81,9,20],[80,56,32],[40,14,24],[122,19,24],[134,113,8]] as const).map(([x,z,up])=>[x+SKY_ORIGIN.x,up+y,z+SKY_ORIGIN.z] as const);
   let sorted=-Infinity; const eye=new T.Vector3();
   return {
-    id:'sky',group,surfaces:floors,boxes:graph.boxes,ground,spawn:graph.spawn,water:false,gate:y-30,ceiling:y+42,isles:graph.isles!,detail,
+    id:'sky',group,surfaces:floors,boxes:graph.boxes,ground,spawn:graph.spawn,water:false,gate:y-30,ceiling:y+42,isles:graph.isles!,detail,fades:[detail],
     places:([['arrival','眾神之門','Gate of the Gods','#d8a648'],['plaza','海浪廣場','Wave Court','#4d86b4'],['palace','太陽神殿','Temple of the Sun','#f0c04f'],['tree','金蘋果園','Garden of Hesperides','#c9a227'],['port','三列槳船埠','Trireme Mole','#b5573c'],
       ['rings','天球環','Armillary of Heaven','#8a7350'],['garden','泉水圓殿','Tholos of the Spring','#6aa5b8'],['rest','勝利女神像','Winged Victory','#e6dcc8']] as const).map(([id,zh,en,tint])=>({id,zh,en,tint,at:place[id]})),
     route:pathFinder(graph),

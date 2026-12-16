@@ -274,11 +274,20 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
   });
   const previous=new T.Vector3(Infinity,0,0),heading=new T.Vector3(),forward=new T.Vector3();
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),center=new T.Vector3();
-  let lastBudget=0,lastZoom=0,lastAspect=0;
+  let lastBudget=0,lastZoom=0,lastAspect=0,eased=1,easedAt=0,top=-Infinity;
+  for(let id=0;id<grid.length;id+=stride)if(grid[id+3]>0)top=Math.max(top,grid[id+4],grid[id+5],grid[id+6],grid[id+7]);
+  const reach=layers[layers.length-1].radius;
   function update(camera:T.Camera,pet:Point,overview:boolean,reduce:boolean,still:boolean){
     const eye=camera.position;
-    group.visible=!overview&&eye.y<58&&eye.y>-.2;
+    // Blades are listed only within reach of the eye in all three directions and shrink away towards that reach, so
+    // the meadow thins out as one climbs and has gone by itself before it is put away.
+    group.visible=!overview&&eye.y>-.2&&eye.y-top<reach+2;
     if(!group.visible){stamp=-1;return;}
+    // A weak device's shorter reach comes and goes over a second and a half; the lists keep the wider of the two meanwhile.
+    const goal=reduce?.8:1,time=performance.now();
+    const rate=(time-easedAt)/1500*.2;eased+=Math.max(-rate,Math.min(rate,goal-eased));
+    easedAt=time;
+    for(const layer of layers)layer.span.set(layer.radius*eased*(compact?.55:.58),layer.radius*eased);
     if(stamp<0||clock.value<stamp||clock.value-stamp>.35||
       (prints[0].x-pet.x)**2+(prints[0].z-pet.z)**2>9){
       for(const mark of prints)mark.set(pet.x,pet.y,pet.z,0);
@@ -291,7 +300,7 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     prints[0].set(pet.x,pet.y,pet.z,1);
     for(let k=1;k<4;k++)prints[k].w=still?0:Math.max(0,1-k*.26-(clock.value-stamp)*4);
     camera.getWorldDirection(forward);
-    const budget=reduce?.8:1;
+    const budget=eased>goal+.001?1:goal;
     const projection=camera.projectionMatrix.elements;
     if(lastZoom===projection[5]&&lastAspect===projection[0]&&budget===lastBudget&&eye.distanceToSquared(previous)<4&&heading.dot(forward)>.982)return;
     lastZoom=projection[5];lastAspect=projection[0];
@@ -300,9 +309,8 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     const ox=Math.floor(eye.x),oz=Math.floor(eye.z);
     // Refresh three contiguous instance lists only on travel or a substantial turn.
     // The padding exceeds the distance to the next refresh, including diagonals.
-    for(const {span,mesh,cells,geometry,radius,capacity} of layers){
+    for(const {mesh,cells,geometry,radius,capacity} of layers){
       const end=radius*budget,r=Math.ceil(end)+4;
-      span.set(end*(compact?.55:.58),end);
       let count=0;
       for(let z=Math.max(0,oz-r);z<=Math.min(DEPTH-1,oz+r)&&count<capacity;z++){
         const dz=z+.5-eye.z;
@@ -314,6 +322,8 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
           // Bound all four terrain corners, wind and the full motion allowed before refresh.
           const h0=grid[id+4],h1=grid[id+5],h2=grid[id+6],h3=grid[id+7];
           const low=Math.min(h0,h1,h2,h3),high=Math.max(h0,h1,h2,h3);
+          const above=eye.y-high;
+          if(above>0&&d2+above*above>r*r)continue;
           center.set(x+.5,(low+high)*.5+.4,z+.5);
           const pad=4+(high-low)*.5+.20*eye.distanceTo(center);
           let outside=false;

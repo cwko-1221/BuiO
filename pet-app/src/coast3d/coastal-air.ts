@@ -440,12 +440,13 @@ export function streetDetails(){
 
 /** An illuminated brass orrery and floating stars around the town's moon. */
 export function moonLight(clock:Clock){
-  const group=new T.Group(),random=sequence(723);
+  // fade: 1 close by, 0 far off; the view sets it, so the glow thins out with distance instead of vanishing.
+  const group=new T.Group(),random=sequence(723),fade={value:1};group.userData.fade=fade;
   group.position.set(moonPlacement.x,moonPlacement.y+3.02,moonPlacement.z);
   const orbit=new T.Mesh(new T.PlaneGeometry(11.5,11.5),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{clock},
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{clock,fade},
     vertexShader:`varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 p;uniform float clock;
+    fragmentShader:`varying vec2 p;uniform float clock,fade;
       void main(){
         float r=length(p),angle=atan(p.y,p.x);
         float arc=1.-smoothstep(.003,.011,abs(r-.796));
@@ -454,7 +455,7 @@ export function moonLight(clock:Clock){
         float stars=smoothstep(.994,.999,cos(angle*8.))*(1.-smoothstep(.02,.069,abs(r-.796)));
         float line=stars+(arc*.56+inner*.31+ticks*.7*(1.-smoothstep(.01,.047,abs(r-.778))))*smoothstep(-.18,.24,cos(angle*4.+.5));
         float aura=(1.-smoothstep(.20,.96,r))*.33;
-        gl_FragColor=vec4(1.,.83,.35,min(1.,line+aura));
+        gl_FragColor=vec4(1.,.83,.35,min(1.,line+aura)*fade);
         #include <colorspace_fragment>
       }`}));
   orbit.position.z=-.92;group.add(orbit);
@@ -465,7 +466,7 @@ export function moonLight(clock:Clock){
   }
   g.setAttribute('position',new T.Float32BufferAttribute(points,3));
   const sparks=new T.Points(g,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{clock},
+    transparent:true,depthWrite:false,uniforms:{clock,fade},
     vertexShader:`uniform float clock;varying float pulse;
       void main(){
         float phase=position.x*8.+clock*1.4;
@@ -473,10 +474,10 @@ export function moonLight(clock:Clock){
         vec4 mv=modelViewMatrix*vec4(position+vec3(.11*cos(phase),.24*sin(phase*.7),0.),1.);
         gl_Position=projectionMatrix*mv;gl_PointSize=clamp((65.+310.*pulse)/max(1.,-mv.z),1.,28.);
       }`,
-    fragmentShader:`varying float pulse; void main(){
+    fragmentShader:`uniform float fade;varying float pulse; void main(){
       vec2 p=abs(gl_PointCoord-.5);
       float r=sqrt(p.x)+sqrt(p.y);
-      gl_FragColor=vec4(1.,.93,.55,(1.-smoothstep(.25,.74,r))*(.34+.66*pulse));
+      gl_FragColor=vec4(1.,.93,.55,(1.-smoothstep(.25,.74,r))*(.34+.66*pulse)*fade);
       #include <colorspace_fragment>
     }`}));
   group.add(sparks);return group;

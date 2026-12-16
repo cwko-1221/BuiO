@@ -100,7 +100,7 @@ export class SkyLinks {
       if(!worn){
         // The turf is brightened in the city itself; so it is here.
         const albedo=kind==='grass'?'diffuseColor.rgb*=vec3(1.55,1.62,1.08);':'';
-        worn=this.afar(painted(new T.MeshLambertMaterial({map:src.map,side:src.side}),{},{glow:'.9',albedo},'sky-far-'+kind),kind);
+        worn=this.afar(painted(new T.MeshLambertMaterial({map:src.map,normalMap:src.normalMap,normalScale:src.normalScale,side:src.side}),{},{glow:'.9',albedo},'sky-far-'+kind),kind);
         cache.set(kind,worn);this.wornFinishes.push(worn);
       }
       node.material=worn;

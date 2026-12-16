@@ -3,6 +3,7 @@ import { detectDeviceTier } from '../device';
 import type { ModelFetch } from '../model-fetch';
 import type { Finishes, Seaware } from './finishes';
 import { painted, parted } from './paint';
+import { FADES } from '../fade';
 import { disposeGroup } from '../../coast/scenery';
 import { shore, terrain } from '../island';
 import { groundGrid, inMetres, inSmallSteps, loadRealmModel, pathFinder, realmMapCamera, SEA_ORIGIN, shiftGraph, tiled, WORLD, worldSurface, type Realm } from './realm';
@@ -329,9 +330,10 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
   const homes=[[80,92,7,6.2],[122,52,8,4.2],[120,92,9,6.5],[78,62,15,8],[40,92,9,6],[98,110,8,5],[60,76,9,6.5],[84,118,7,5.5],
     // and along the island: off the pier, in the two coves and by the west shore
     ...([[146,292,7,-5.5],[60,128,6,-2.2],[214,122,7,-4.5],[-8,112,8,-6.5]] as const).map(([a,b,r,h])=>[a-SEA_ORIGIN.x,b-SEA_ORIGIN.z,r,h-SEA_ORIGIN.y-2.2])];
+  let lastOverview=false,lastTime=-1e9;
   const outline=([[22,9,80],[138,9,80],[80,9,22],[80,5,140],[80,26,50]] as const).map(([x,y,z])=>[x+SEA_ORIGIN.x,y+SEA_ORIGIN.y,z+SEA_ORIGIN.z] as const);
   return {
-    id:'sea',group,surfaces,boxes:graph.boxes,ground,spawn:graph.spawn,water:true,gate:-90,ceiling:2,
+    id:'sea',group,surfaces,boxes:graph.boxes,ground,spawn:graph.spawn,water:true,gate:-90,ceiling:2,fades:statics,
     places:[
       {id:'arrival',zh:'潛水鐘灣',en:'Diving Bell Bay',tint:'#f2b04a',at:at.arrival},
       {id:'plaza',zh:'巨貝廣場',en:'Giant Clam Plaza',tint:'#ffb3d4',at:at.plaza},
@@ -349,9 +351,15 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
       roof.position.x=camera.position.x;roof.position.z=camera.position.z;
       dome.position.copy(camera.position);focus.value.set(x-scene.position.x,y-scene.position.y,z-scene.position.z);
       pixel.value=view.ratio;high.value=view.height;petAt.value.set(x,y+.5,z);
-      if(overview)for(const tile of statics)tile.visible=true;
-      // Past this distance everything has dissolved into the blue.
-      else for(const tile of statics){const s=tile.boundingSphere!;v.copy(s.center).applyMatrix4(tile.matrixWorld);tile.visible=Math.hypot(v.x-camera.position.x,v.z-camera.position.z)-s.radius<(tile.name==='kelp'?95:tile.name.startsWith('rock')?90:tier==='desktop'?70:54);}
+      // Past this distance everything has dissolved into the blue. Tiles come and go through a door (fade.ts), with a few
+      // metres' grace so that one hovering at the edge does not flicker; at once on the map or on coming back down.
+      const jump=overview!==lastOverview||time-lastTime>500;lastOverview=overview;lastTime=time;
+      for(const tile of statics){
+        if(overview){FADES.set(tile,true,0,true);continue;}
+        const s=tile.boundingSphere!;v.copy(s.center).applyMatrix4(tile.matrixWorld);
+        const reach=(tile.name==='kelp'?95:tile.name.startsWith('rock')?90:tier==='desktop'?70:54)-(FADES.shows(tile)?0:4);
+        FADES.set(tile,Math.hypot(v.x-camera.position.x,v.z-camera.position.z)-s.radius<reach,0,jump);
+      }
       lid.rotation.x=-.62-.13*Math.sin(t*.7);
       const a=t*.045+2.2;
       circle(big,a,80,78,44,40,20+Math.sin(t*.12)*2.4,.10);circle(calf,a-.2,80,78,39,35,16.5+Math.sin(t*.3)*1.2,.10);

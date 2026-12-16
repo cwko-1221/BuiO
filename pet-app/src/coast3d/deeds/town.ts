@@ -4,6 +4,7 @@ import { SEA_VIEW } from '../terrain';
 import type { ModelFetch } from '../model-fetch';
 import { createIslandModelLoader } from '../world';
 import { painted } from '../realms/paint';
+import { FADES } from '../fade';
 import { disposeGroup } from '../../coast/scenery';
 import type { Place, Spot, Stage } from './stage';
 
@@ -44,6 +45,11 @@ export class DeedTown {
   /** 0 by day, 1 when the stars are out. */
   night=0;
   ambientNight=0;
+  /** The sky city is drawn in its own stone (or on its way to it), so its braziers are worth drawing too. */
+  skyShown=false;
+  private benchOverview=false;
+  /** What comes and goes through a door (fade.ts), so that its shaders are built behind the loading screen. */
+  fadeable():T.Object3D[]{return [this.bench];}
   readonly done=new Set<DeedId>();
   private readonly until=new Map<DeedId,number>();
   readonly parts:Record<'town'|'sky'|'sea'|'always',T.Group>={town:new T.Group(),sky:new T.Group(),sea:new T.Group(),always:new T.Group()};
@@ -446,8 +452,11 @@ export class DeedTown {
       } else this.until.set(id,next);
     }
     const eye=camera.position,under=eye.y<-.02&&!overview;
-    this.parts.town.visible=!under&&(eye.y<75||overview);this.parts.sky.visible=eye.y>30&&!overview||overview&&pet.place==='sky';this.parts.sea.visible=under||overview&&pet.place==='sea';this.parts.always.visible=!under&&!overview;
-    this.bench.visible=overview||(eye.x-SITES.circuit.x)**2+(eye.z-SITES.circuit.z)**2<85**2;
+    this.parts.town.visible=!under;this.parts.sky.visible=this.skyShown&&!overview||overview&&pet.place==='sky';this.parts.sea.visible=under||overview&&pet.place==='sea';this.parts.always.visible=!under&&!overview;
+    {
+      const near=(eye.x-SITES.circuit.x)**2+(eye.z-SITES.circuit.z)**2<(FADES.shows(this.bench)?90:85)**2;
+      FADES.set(this.bench,overview||near,0,overview!==this.benchOverview);this.benchOverview=overview;
+    }
     // flowers
     let moved=false;for(let i=0;i<42;i++){const n=toward(this.grown[i],this.wanted[i],1.9);if(n!==this.grown[i]){this.grown[i]=n;moved=true;}}
     for(let i=0;i<24;i++){const n=toward(this.shootGrown[i],this.shootWanted[i],2.4);if(n!==this.shootGrown[i]){this.shootGrown[i]=n;moved=true;}}

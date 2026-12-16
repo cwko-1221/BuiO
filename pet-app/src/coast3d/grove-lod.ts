@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { SWAP_SECONDS } from './fade';
 
 // The Moonbay generator emits independent rectangular grids: tapered stems,
 // curved crowns and little fans. Re-index the original vertices to preserve
@@ -58,32 +59,30 @@ export function groveLevels(source:T.BufferGeometry, foliage:boolean){
 
 type Slot={instance:number};
 const hidden=new T.Matrix4().makeScale(0,0,0);
-export function distributeGrove(meshes:T.InstancedMesh[],slots:Slot[],isFaded:(slot:Slot)=>boolean){
+/**
+ * Trees at three levels of detail by distance, with room either side of each line. A tree moving from one level to the
+ * next is drawn at both for SWAP_SECONDS, each through its own side of a screen door (fade.ts), so that no tree changes
+ * in one frame. `doors` holds one batch per level for those trees; when none is moving they draw nothing.
+ */
+export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[],slots:Slot[],isFaded:(slot:Slot)=>boolean){
   const full=meshes[0];
   const homes=Array.from({length:full.count},(_,i)=>{
     const matrix=new T.Matrix4();
     full.getMatrixAt(i,matrix);
     const size=Math.min(1.7,Math.max(.8,matrix.getMaxScaleOnAxis()));
-    return {matrix,size,tier:-1,away:0};
+    // tier: the level it is at or moving to; from: the level it is leaving (-1 when settled); t: how far.
+    return {matrix,size,tier:-1,from:-1,t:1,away:0};
   });
-  const order=homes.map((_,i)=>i);
-  return (x:number,z:number,map:boolean,compact:boolean)=>{
-    let changed=false;
-    const near=compact?22:70,far=compact?56:138;
-    for(const tree of homes){
-      const m=tree.matrix.elements;
-      const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;
-      // Generous hysteresis keeps the same tree from swapping meshes on alternate steps.
-      tree.away=d;
-      const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;
-      if(level!==tree.tier){tree.tier=level;changed=true;}
-    }
-    if(!changed)return;
+  const order=homes.map((_,i)=>i), moving=new Set<number>();
+  let last=0;
+  /** Settled trees into the ordinary batches, nearest first: the leaves in front then spare the card the leaves behind them. */
+  function settle(){
     for(const mesh of meshes)mesh.count=0;
-    // Nearest first: the leaves in front then spare the card the leaves behind them.
     order.sort((a,b)=>homes[a].away-homes[b].away);
     for(const i of order){
-      const {matrix,tier}=homes[i],mesh=meshes[tier],slot=slots[i];
+      const {matrix,tier,from}=homes[i],slot=slots[i];
+      if(from>=0){if(slot)slot.instance=-1;continue;}
+      const mesh=meshes[tier];
       if(slot)slot.instance=tier===0?mesh.count:-1;
       mesh.setMatrixAt(mesh.count++,slot&&tier===0&&isFaded(slot)?hidden:matrix);
     }
@@ -93,5 +92,65 @@ export function distributeGrove(meshes:T.InstancedMesh[],slots:Slot[],isFaded:(s
         mesh.computeBoundingSphere();
       }
     }
+  }
+  /** Moving trees into the door batches: the level it moves to on side 0, the one it leaves on side 1, shares adding to one. */
+  function open(){
+    for(const door of doors)door.count=0;
+    const put=(door:T.InstancedMesh,matrix:T.Matrix4,share:number,side:number)=>{
+      const k=door.count++;door.setMatrixAt(k,matrix);
+      (door.geometry.getAttribute('door') as T.InstancedBufferAttribute).setXY(k,share,side);
+    };
+    for(const i of moving){
+      const {matrix,tier,from,t}=homes[i],s=t*t*(3-2*t);
+      put(doors[tier],matrix,s,0);put(doors[from],matrix,1-s,1);
+    }
+    for(const door of doors){
+      door.visible=door.count>0;
+      if(!door.count)continue;
+      door.instanceMatrix.needsUpdate=true;
+      const share=door.geometry.getAttribute('door') as T.InstancedBufferAttribute;
+      share.clearUpdateRanges();share.addUpdateRange(0,door.count*2);share.needsUpdate=true;
+      door.computeBoundingSphere();
+    }
+  }
+  return {
+    /** Choose each tree's level from where the pet is; `now` after a jump, when there is nothing to fade from. */
+    place(x:number,z:number,map:boolean,compact:boolean,now=false){
+      let changed=false,doorsChanged=false;
+      const near=compact?22:70,far=compact?56:138;
+      for(const [i,tree] of homes.entries()){
+        const m=tree.matrix.elements;
+        const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;
+        tree.away=d;
+        // Generous hysteresis keeps the same tree from swapping meshes on alternate steps.
+        const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;
+        if(level===tree.tier)continue;
+        changed=true;
+        if(now||map||tree.tier<0){
+          tree.tier=level;tree.from=-1;tree.t=1;
+          if(moving.delete(i))doorsChanged=true;
+          continue;
+        }
+        // Turning back part way goes back the way it came; otherwise it sets out from the level it was heading for.
+        if(tree.from===level){tree.from=tree.tier;tree.t=1-tree.t;}
+        else{tree.from=tree.tier;tree.t=0;}
+        tree.tier=level;moving.add(i);doorsChanged=true;
+      }
+      if(changed)settle();
+      if(doorsChanged)open();
+    },
+    /** Move the fades on; called every frame with the time in milliseconds. */
+    step(time:number){
+      const dt=Math.min(.1,Math.max(0,(time-last)/1000));last=time;
+      if(!moving.size)return;
+      let done=false;
+      for(const i of moving){
+        const tree=homes[i];
+        tree.t=Math.min(1,tree.t+dt/SWAP_SECONDS);
+        if(tree.t>=1){tree.from=-1;moving.delete(i);done=true;}
+      }
+      if(done)settle();
+      open();
+    },
   };
 }

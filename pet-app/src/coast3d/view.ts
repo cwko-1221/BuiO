@@ -26,7 +26,7 @@ import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
 import { Upscaler } from './upscale';
 import { FrameGovernor } from './governor';
-import { installGenshinShadowFade, setShadowFade, shadowFocus } from './genshin-npr';
+import { installGenshinShadowFade, setShadowFade, setShadowLift, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
 import { Deeds } from './deeds/deeds';
@@ -38,6 +38,7 @@ import { capArtTextures, capModelTextures, CLUTTER_LAYER, SHARP_LAYER, createIsl
   lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
 import '../coast/coast.css';
 import './view.css';
+import { dressInDoors, FADES, unprepared } from './fade';
 import './coastal-hud.css';
 
 const moves:Record<string,Point>={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
@@ -127,6 +128,13 @@ export class Coast3dView {
   private walk?: ReturnType<typeof createMovement>;
   /** The layer the pet is in: the sky, the sea, or undefined for the town between them. */
   private realm?:Realm;
+  /** The sky city drawn in its own stone rather than its likeness, and how things stood when last drawn. */
+  private skyClose=false;
+  /** How far the weak-device haze has come in, 0 to 1. */
+  private hazeEase=0;
+  /** How much of the glow pass is laid on, 0 to 1. */
+  private glowEase=1;
+  private skyComposed:{overview:boolean;under:boolean;detail:boolean}|null=null;
   private townWalk?: ReturnType<typeof createMovement>;
   private makeWalk?:(realm:Realm,start?:Point,girth?:number)=>ReturnType<typeof createMovement>;
   private readonly layers:Partial<Record<RealmId,{realm:Realm;walk:ReturnType<typeof createMovement>}>>={};
@@ -545,6 +553,9 @@ export class Coast3dView {
       let nextArtScan = 0, dressing = 0;
       const prepare = async (roots:T.Object3D[]) => {
         for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene);
+        // And the doors it will come and go through (fade.ts): a compile takes its materials at once.
+        const undress = dressInDoors(roots);
+        try { for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene); } finally { undress(); }
         await programsReady(renderer,signal);
         await nextFrame(signal);
       };
@@ -847,7 +858,7 @@ export class Coast3dView {
             return {ms:(performance.now()-from)/times,calls,triangles,size:`${renderer.domElement.width}x${renderer.domElement.height}`,graphics:this.root.dataset.graphics};
           }finally{if(trim)island.restoreScenery();}
         };
-        Object.assign(window,{__moonbay3dCost:cost,__moonbay3dView:this,__moonbay3dThree:T});
+        Object.assign(window,{__moonbay3dCost:cost,__moonbay3dView:this,__moonbay3dThree:T,__moonbay3dUnprepared:unprepared,__moonbay3dFades:FADES});
         Object.assign(window,{__moonbay3dClassmates:()=>this.classmates?.seen()??[],__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dMoving:()=>!!this.target,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug,
@@ -1170,7 +1181,13 @@ export class Coast3dView {
       await nextFrame(signal);
       const ghosts=this.island!.ghosts();this.scene.add(ghosts);
       this.post?.compileScene(this.scene,this.camera.camera);
-      await renderer.compileAsync(this.scene,this.camera.camera);await programsReady(renderer,signal);
+      // The doors things fade through (fade.ts), built with everything else: no fade may build a shader during play.
+      // The sky city and the seabed too: drawn through their doors once here, as Windows and Apple drivers finish a shader only when it first draws.
+      const fading=[...this.island!.fadeable(),...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
+      const undress=dressInDoors(fading);
+      const doorsBuilt=renderer.compileAsync(this.scene,this.camera.camera);
+      undress();
+      await renderer.compileAsync(this.scene,this.camera.camera);await doorsBuilt;await programsReady(renderer,signal);
       const pictures=new Set<T.Texture>();
       this.scene.traverse(node=>{
         if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])
@@ -1191,6 +1208,9 @@ export class Coast3dView {
         // the first actual draw. Exercise the same HDR target as gameplay while
         // all districts and transparent canopy variants are still in the list.
         if(this.post&&!this.reducedGraphics)this.post.render(this.scene,this.camera.camera);
+        const undressed=dressInDoors(fading);
+        // Drawn both ways the game draws: to the screen and, on a computer, into the glow pass's picture, whose shaders differ.
+        try{this.present(this.scene,this.camera.camera);if(this.post&&!this.reducedGraphics)this.post.render(this.scene,this.camera.camera);}finally{undressed();}
       }
       finally{for(const node of hidden)node.visible=false;for(const node of culled)node.frustumCulled=true;ghosts.removeFromParent();}
       renderer.shadowMap.needsUpdate=true;this.warmDirty=false;
@@ -1231,6 +1251,17 @@ export class Coast3dView {
       const compiled=this.renderer.compileAsync(realm.group,this.camera.camera,this.scene);
       realm.group.visible=false;
       await compiled;await programsReady(this.renderer,signal);
+      // The doors things fade through, built now rather than on the way up: the city and its likeness, the seabed's tiles.
+      const fading=[...realm.fades??[],...id==='sky'?[this.links.city]:[]];
+      if(fading.length&&!signal.aborted){
+        const undress=dressInDoors(fading);
+        try{
+          realm.group.visible=true;
+          const doors=Promise.all(fading.map(root=>this.renderer!.compileAsync(root,this.camera.camera,this.scene)));
+          realm.group.visible=false;
+          await doors;await programsReady(this.renderer,signal);
+        }finally{undress();}
+      }
       const pictures=new Set<T.Texture>();
       realm.group.traverse(node=>{if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])for(const v of Object.values(m))if(v instanceof T.Texture&&v.image)pictures.add(v);});
       for(const picture of pictures){if(signal.aborted)break;if(!('isRenderTargetTexture' in picture&&picture.isRenderTargetTexture))this.renderer.initTexture(picture);await nextFrame(signal);}
@@ -1307,11 +1338,23 @@ export class Coast3dView {
     SEA_VIEW.dusk.value=blend(SEA_VIEW.dusk.value,this.lightMode==='dusk'?day:0);
     SEA_VIEW.rain.value=blend(SEA_VIEW.rain.value,this.lightMode==='rain'&&!here?day:0);
     this.waterline!.set(under,SEA_VIEW.dusk.value,SEA_VIEW.rain.value);
-    // The city hangs over the town for everyone to see, from the ground up: its light likeness until close enough for the city itself.
+    FADES.update(dt);
+    // The city hangs over the town for everyone to see, from the ground up: its light likeness until close enough for
+    // the city itself. One gives way to the other through a door, never in one frame, with room either side of the
+    // height so that hovering there does not swap them back and forth. The map and the water's surface change at once.
     const near=this.tier==='desktop'?22:30,rise=Math.max(eye.y,p.y);
-    const close=!!sky&&(overview?here==='sky':rise>near);
-    if(sky){sky.group.visible=!under&&(overview?here==='sky':true);sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
-    this.links.city.visible=!close&&!under&&!overview;
+    const close=this.skyClose=!!sky&&(overview?here==='sky':rise>(this.skyClose?near-3:near+1));
+    const was=this.skyComposed,now=!was||was.overview!==overview||was.under!==under;
+    if(sky){
+      sky.group.visible=!under&&(overview?here==='sky':true);
+      FADES.set(sky.detail!,close,0,now);
+      if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});
+      // Its own shadows come and go with it; the town below never takes them (SKY_SPLIT).
+      if(was&&was.detail!==sky.detail!.visible)this.renderer!.shadowMap.needsUpdate=true;
+      this.skyComposed={overview,under,detail:sky.detail!.visible};
+    }
+    FADES.set(this.links.city,!close&&!under&&!overview,1,now);
+    if(this.deeds)this.deeds.town.skyShown=!!sky?.detail?.visible;
     this.links.haze.value=.4+.6*T.MathUtils.smoothstep(rise,8,near);
     if(this.links.balloons[1]?.object)this.links.balloons[1].object.visible=!under&&!overview;
     const diving=here==='sea'||!this.realm&&this.walk!.motion().floating;
@@ -1926,6 +1969,7 @@ export class Coast3dView {
     sun.updateMatrixWorld();
     // three.js would refresh this matrix only while drawing the map; the fade needs it now, in the same frame.
     sun.shadow.updateMatrices(sun);
+    setShadowLift(sun.shadow.matrix);
     this.renderer!.shadowMap.needsUpdate=true;
     if(this.perfOn)this.perfShd++;
   }
@@ -2211,7 +2255,7 @@ export class Coast3dView {
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
         this.island!.sky.mesh.visible=!this.overview&&!wet;
-        this.island!.frameScenery(activeCamera,p,this.overview,this.reducedGraphics,this.prefersReduced||!!realm);
+        this.island!.frameScenery(activeCamera,p,this.overview,this.reducedGraphics,this.prefersReduced);
         // Haze thinned to nothing, not taken away: without any, every shader would have to be built anew.
         if(this.overview)fog.density=0;
         else if(!wet){
@@ -2219,14 +2263,19 @@ export class Coast3dView {
           if(p.y<30&&!this.renderer!.shadowMap.needsUpdate)this.island!.fountain.update(this.renderer!,this.scene,activeCamera);
         }
         const island=this.island!;
-        if(!this.overview&&!wet&&!realm){
+        // A weak device thins the town with a little more haze near the ground. It comes and goes over a second or two
+        // and gives way with the height, so that no height and no change of quality shows as a jump.
+        this.hazeEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?1:0)-this.hazeEase));
+        if(!this.overview&&!wet&&realm?.id!=='sea'){
           island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
-          if(this.reducedGraphics&&activeCamera.position.y<30)fog.density=Math.max(haze,.012);
+          fog.density=haze+Math.max(0,.012-haze)*this.hazeEase*(1-T.MathUtils.smoothstep(activeCamera.position.y,22,40));
         }
         // The pet at the screen's own sharpness over the enlarged town: only in town, above water and off the map.
         if(this.upscaler)this.upscaler.sharp=this.sharpenPet(!this.overview&&!wet&&!realm);
         try{
-          if(this.post&&!this.reducedGraphics&&!this.overview&&!wet)this.post.render(scene,activeCamera,true);
+          // A computer's glow and grading come and go over a second or two when quality changes, never in one frame.
+          this.glowEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?0:1)-this.glowEase));
+          if(this.post&&this.glowEase>0&&!this.overview&&!wet){this.post.amount=this.glowEase;this.post.render(scene,activeCamera,true);}
           else this.present(scene,activeCamera);
         }
         finally{island.restoreScenery();fog.density=haze;}

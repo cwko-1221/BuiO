@@ -20,6 +20,23 @@ export function setShadowFade(compact: boolean) {
 }
 
 /**
+ * The sky city never shadows the town, as a floating island in an open world never darkens the land far below, while
+ * the city still shadows itself and the town's things the town, from the ground to the top of the observatory. A
+ * shadow is left out where what casts it stands above SKY_SPLIT and what it falls on stands below. The town's tallest
+ * caster (the observatory) tops out at 30.2 m; the city's lowest rock hangs at 32.6 m. Across the 1.8 m between, the
+ * shadow thins out rather than stops.
+ */
+export const SKY_SPLIT = [30.6, 32.4] as const;
+/** The row of the shadow map's inverse that gives world height from a point in it: (u, v, depth, 1) · lift = y. */
+const shadowLift = new Float32Array(4);
+const inverse = new T.Matrix4();
+/** Called whenever the sun's shadow box moves. */
+export function setShadowLift(shadowMatrix: T.Matrix4) {
+  const e = inverse.copy(shadowMatrix).invert().elements;
+  shadowLift.set([e[1], e[5], e[9], e[13]]);
+}
+
+/**
  * Patches Three.js's global `getShadow` shader chunk once so orthographic
  * directional shadows fade smoothly in a soft circle around the pet
  * (just like Genshin Impact's cascade-to-AO horizon fade), eliminating any sharp
@@ -35,15 +52,29 @@ export function installGenshinShadowFade() {
   }
   for (const id of ['lambert', 'phong', 'standard', 'physical', 'toon', 'shadow'] as const) {
     const lib = T.ShaderLib[id];
-    if (lib) Object.assign(lib.uniforms, { gShadowFocus: { value: shadowFocus }, gShadowFade: { value: shadowFadeRange } });
+    if (lib) Object.assign(lib.uniforms, { gShadowFocus: { value: shadowFocus }, gShadowFade: { value: shadowFadeRange }, gShadowLift: { value: shadowLift } });
   }
   // Replace only the first occurrence (inside getShadow, NOT getPointShadow).
   // A shader material that was not given the focus sees z = 0 and fades round the map's centre instead.
   // On a weak card (COAST_LITE) the map is not read at all past the end of the fade, where it would not show: the far
   // half of a wide view pays nothing for shadows it never had.
-  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec3 gShadowFocus;\nuniform vec2 gShadowFade;\n' + chunk.replace(
+  // The sky split: gShadowLow says how far below SKY_SPLIT the surface being shaded stands, worked out once in
+  // getShadow; each reading of the map then leaves out what stands above. A material that was not given the lift sees
+  // every height as 0 and keeps every shadow, as before.
+  const compare = 'return step( compare, depth );';
+  if (!chunk.includes(compare)) console.warn('[moonbay] Three.js changed texture2DCompare');
+  // The readings of one pixel lie within a texel or two of each other, so the height of what each finds is worked out
+  // as gShadowSlope * depth + gShadowFrom (one multiply-add, in shares of the split's width) from the pixel's own place.
+  const [low, width] = [SKY_SPLIT[0].toFixed(2), (1 / (SKY_SPLIT[1] - SKY_SPLIT[0])).toFixed(4)];
+  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec3 gShadowFocus;\nuniform vec2 gShadowFade;\nuniform vec4 gShadowLift;\nfloat gShadowLow = 0.0, gShadowSlope = 0.0, gShadowFrom = -1.0;\n' + chunk.replace(
+    compare,
+    'return max( step( compare, depth ), gShadowLow * clamp( depth * gShadowSlope + gShadowFrom, 0.0, 1.0 ) );'
+  ).replace(
     'bool frustumTest = inFrustum && shadowCoord.z <= 1.0;',
     `bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
+		gShadowSlope = gShadowLift.z * ${width};
+		gShadowFrom = ( dot( vec3( shadowCoord.xy, 1.0 ), gShadowLift.xyw ) - ${low} ) * ${width};
+		gShadowLow = 1.0 - clamp( shadowCoord.z * gShadowSlope + gShadowFrom, 0.0, 1.0 );
 		#ifdef COAST_LITE
 			frustumTest = frustumTest && length( shadowCoord.xy - ( gShadowFocus.z > 0.5 ? gShadowFocus.xy : vec2( 0.5 ) ) ) * 2.0 < ( gShadowFade.y > 0.0 ? gShadowFade.y : 0.99 );
 		#endif`
