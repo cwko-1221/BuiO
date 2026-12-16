@@ -25,6 +25,7 @@ import { SkyLinks, Waterline, type Balloon } from './realms/links';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
 import { Upscaler } from './upscale';
+import { FrameGovernor } from './governor';
 import { installGenshinShadowFade, setShadowFade, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
@@ -79,12 +80,6 @@ function crownOf(pivot:T.Object3D,height:number) {
   return best;
 }
 
-/**
- * One loading-time trial picture (scene and shadows, processor and graphics card together) may take this long at a
- * chosen sharpness. Half a 60 Hz frame: the busiest districts cost about half as much again, and the rest is for
- * walking, classmates and a warm device.
- */
-const SHARPNESS_ROOM_MS=8.5;
 /**
  * With an upscaler the screen is always drawn at its own sharpness (up to SHOW_MOST pixels) and the town is shaded at
  * what the device can afford. Shaded within UPSCALE_BELOW of the screen, enlarging buys too little to be worth a pass.
@@ -179,9 +174,7 @@ export class Coast3dView {
   private recoveryDelay=6;
   private frameWorkMs=0;
   private reducedGraphics=false;
-  /** How far a weak device has been eased: 1 fewer pixels, 2 nearer scenery as well (never locks framerate to 30 fps). */
-  private ease=0;
-  /** Pixels a tablet or phone draws at ease 0, chosen while loading by measureSharpness. 0 until then. */
+  /** Pixels a tablet or phone shades the town at: chosen while loading, then kept by the FrameGovernor. */
   private pixelBudget=0;
   /** Tablets and phones: the town is shaded smaller and enlarged sharply to the full screen. */
   private upscaler?:Upscaler;
@@ -195,7 +188,6 @@ export class Coast3dView {
     const u=this.upscaler,c=this.renderer!.domElement;
     return u?.active?u.target.width*u.target.height:c.width*c.height;
   }
-  private longFrames=0;
   private lastDataset:Record<string,string>={};
   private openedAt=0;
   private perfOn=['1','cost'].includes(new URLSearchParams(location.search).get('perf')??'');
@@ -913,7 +905,7 @@ export class Coast3dView {
       for(let i=0;i<3;i++)await nextFrame(signal);
       if(signal.aborted||this.failed)return;
       if(this.tier!=='desktop')this.setProgress(99,this.t('正在按裝置調校畫質…','Tuning sharpness for this device…'));
-      await this.measureSharpness(signal);
+      await this.chooseSharpness(signal);
       if(signal.aborted||this.failed)return;
       this.setProgress(100,this.t('載入完成！','Ready!'));
       renderer.domElement.style.visibility='';
@@ -1688,14 +1680,16 @@ export class Coast3dView {
       :[650000,900000,1200000,1550000,1900000];
   }
   /**
-   * A 2019 iPad and an iPad Air differ several times over in power, and both used to get the same blurred picture.
-   * Behind the loading card, draw the real town at each step and keep the sharpest one this device still draws with
-   * half a frame to spare. The runtime easing (easeLoad) still steps down from there if the device later heats up.
+   * Where a tablet, phone or weak computer begins: behind the loading card, each sharpness step is shown for about
+   * 0.6 s of real frames while the camera turns a full circle round the pet, at half as many pixels again (the room a
+   * busier district needs). The sharpest step that keeps 60 fps is the start; the FrameGovernor runs from there.
+   * Real frames, because a figure read back on the processor adds its sending to the card's drawing, which overlap in
+   * play (a school computer playing at 60 fps read 25.8 ms). A full turn, because one view misses the heavier ones.
    */
-  private async measureSharpness(signal:AbortSignal) {
+  private async chooseSharpness(signal:AbortSignal) {
     if(this.tier==='desktop'||!this.renderer||!this.island)return;
-    // Low Power Mode holds Safari at 30 pictures a second whatever the page costs. Count a few empty frames: if even
-    // those come no faster, no sharpness given up can buy frames back, so easeLoad gives none up.
+    const island=this.island,camera=this.camera.camera,steps=this.sharpnessSteps();
+    // Low Power Mode holds Safari at 30 frames a second whatever the page costs; count a few empty frames.
     const gaps:number[]=[];
     for(let i=0,prev=0;i<14&&!signal.aborted&&!document.hidden;i++){
       const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),250);});
@@ -1704,88 +1698,54 @@ export class Coast3dView {
     }
     gaps.sort((a,b)=>a-b);
     this.frameCap=gaps.length>=8&&gaps[Math.floor(gaps.length/4)]>26?30:0;
-    if(new URLSearchParams(location.search).get('graphics')==='lite')return;
-    const renderer=this.renderer,island=this.island,camera=this.camera.camera;
-    const gl=renderer.getContext(),pixel=new Uint8Array(4),steps=this.sharpnessSteps();
-    const time=()=>{
-      island.limitScenery(camera.position,this.deeds?.town.parts.town);
-      try{
-        this.present(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-        const from=performance.now();
-        for(let i=0;i<3;i++)this.present(this.scene,camera);
-        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-        return (performance.now()-from)/3;
-      }finally{island.restoreScenery();}
-    };
-    // Real frames, as play draws them: the processor's sending and the card's drawing overlap there, and any figure
-    // read back on the processor adds them up instead (a school computer that plays at 60 fps read 25.8 ms). Each step
-    // is shown for a moment at half as many pixels again, the room the busiest districts need, and passes if the
-    // frames keep coming at 60.
-    const frames=async(budget:number)=>{
-      this.probing=true;this.pixelBudget=budget*1.5;this.fit();
-      try{
-      let first=0,last=0,shown=0,late=0;
-      for(let i=0;i<44&&!signal.aborted&&!document.hidden;i++){
-        const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
-        if(t<0)break;
-        island.limitScenery(camera.position,this.deeds?.town.parts.town);
-        try{this.present(this.scene,camera);}finally{island.restoreScenery();}
-        if(i<8){last=t;continue;}
-        if(!first)first=t;else{shown++;if(t-last>21)late++;}
-        last=t;
-        if(late>3)break;
-      }
-      return {rate:shown&&last>first?shown*1000/(last-first):0,late};
-      }finally{this.probing=false;this.fit();}
-    };
-    let chosen=steps[0],drawn=0;
-    const began=performance.now();
-    // A built-in graphics chip idles at a low clock and takes a moment of steady work to wake. Timed cold, a school
-    // computer that plays at 60 fps read 22 ms for the same picture. Keep it busy for half a second first.
-    this.pixelBudget=steps[0];this.fit();
-    for(let tick=0;tick<4&&!signal.aborted;tick++){
-      const until=performance.now()+120;
-      island.limitScenery(camera.position,this.deeds?.town.parts.town);
-      try{while(performance.now()<until){this.present(this.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);}}
-      finally{island.restoreScenery();}
-      await nextFrame(signal);
-    }
-    const tried:string[]=[];
-    for(const budget of steps){
-      this.pixelBudget=budget;this.fit();
-      const size=this.shadedPixels();
-      // The screen's own sharpness is the ceiling: past it a larger budget changes nothing.
-      if(size<=drawn)break;
-      await nextFrame(signal);
-      if(signal.aborted||this.failed)return;
-      // The first readings still carry work queued while loading (pictures sent to the card, programs finishing):
-      // a school computer that plays at 60 fps once read 22.9 ms here and was held at the blurriest step. Keep
-      // reading while the figure is still falling, and take the lowest.
-      // Low Power Mode holds every frame to 30, so there the card's time is read back instead.
-      if(!this.frameCap){
-        const {rate,late}=await frames(budget);
+    const late=this.frameCap?40:21,enough=this.frameCap?27:54;
+    let chosen=steps[0];
+    const tried:string[]=[],began=performance.now();
+    if(new URLSearchParams(location.search).get('graphics')!=='lite'){
+      const pivot=this.walker!.pivot.position.clone(),eye=camera.position.clone(),facing=camera.quaternion.clone();
+      const offset=new T.Vector3(),turn=new T.Quaternion(),up=new T.Vector3(0,1,0),pet=this.walk!.position();
+      const show=async(budget:number)=>{
+        this.probing=true;this.pixelBudget=budget*1.5;this.fit();
+        let first=0,last=0,shown=0,slow=0;
+        try{
+          for(let i=0;i<44&&!signal.aborted&&!document.hidden;i++){
+            const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
+            if(t<0)break;
+            const angle=i/44*Math.PI*2;
+            turn.setFromAxisAngle(up,angle);
+            camera.position.copy(pivot).add(offset.copy(eye).sub(pivot).applyQuaternion(turn));
+            camera.quaternion.copy(facing).premultiply(turn);camera.updateMatrixWorld();
+            island.aim(this.camera.yaw+angle);
+            island.frameScenery(camera,pet,false,this.reducedGraphics,this.prefersReduced);
+            island.limitScenery(camera.position,this.deeds?.town.parts.town);
+            try{this.present(this.scene,camera);}finally{island.restoreScenery();}
+            if(i<8){last=t;continue;}
+            if(!first)first=t;else{shown++;if(t-last>late)slow++;}
+            last=t;
+            if(slow>3)break;
+          }
+        }finally{
+          this.probing=false;
+          camera.position.copy(eye);camera.quaternion.copy(facing);camera.updateMatrixWorld();island.aim(this.camera.yaw);
+        }
+        return {rate:shown&&last>first?shown*1000/(last-first):0,slow};
+      };
+      let drawn=0;
+      for(const budget of steps){
+        this.pixelBudget=budget;this.fit();
+        const size=this.shadedPixels();
+        // Past the screen's own sharpness a larger step changes nothing.
+        if(size<=drawn)break;
+        const {rate,slow}=await show(budget);
         if(signal.aborted||this.failed)return;
-        tried.push(`${budget}:${Math.round(rate)}fps${late?'/'+late:''}`);
-        if(rate<54||late>2)break;
-      }else{
-        let ms=time();
-        for(let i=0,last=ms;i<5;i++){const next=time();ms=Math.min(ms,next);if(next>last*.85)break;last=next;}
-        tried.push(`${budget}:${ms.toFixed(1)}`);
-        if(ms>SHARPNESS_ROOM_MS)break;
+        tried.push(`${budget}:${Math.round(rate)}fps${slow?'/'+slow:''}`);
+        if(rate<enough||slow>2)break;
+        chosen=budget;drawn=size;
       }
-      chosen=budget;drawn=size;
     }
-    // Real frames at half as many pixels again already hold the room a busy district needs, so a first visit starts
-    // at the sharpest step that passed. A read-back figure (Low Power Mode) flatters a cold phone: one step below it.
-    // Later visits start where play has proved smooth before (easeLoad stores that).
-    this.sharpCeiling=Math.max(0,steps.indexOf(chosen));
-    const stored=this.storedSharpness();
-    this.sharpIndex=stored!==undefined&&Number.isFinite(stored)
-      ?Math.max(0,Math.min(this.sharpCeiling+1,steps.length-1,Math.round(stored)))
-      :Math.max(0,this.sharpCeiling-(this.frameCap?1:0));
-    this.pixelBudget=steps[this.sharpIndex];this.fit();
-    this.root.dataset.sharpStep=String(this.sharpIndex);
-    this.root.dataset.sharpness=tried.join(' ')+' in '+Math.round(performance.now()-began)+'ms';
+    this.governor=new FrameGovernor({least:steps[0]*.64,most:steps[steps.length-1],start:chosen,capped:!!this.frameCap});
+    this.pixelBudget=this.governor.budget;this.fit();
+    this.root.dataset.sharpness=(tried.join(' ')||'lite')+' in '+Math.round(performance.now()-began)+'ms';
   }
   /**
    * ?perf=cost: what each material costs on this very device, where the pet stands. A phone's graphics chip hides
@@ -1838,7 +1798,7 @@ export class Coast3dView {
       // sharpness and the upscaler fills the difference.
       const shaded=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
-        : (this.pixelBudget||this.sharpnessSteps()[0])*[1,.8,.64][this.ease];
+        : (this.pixelBudget||this.sharpnessSteps()[0]);
       const area=w*h,steps=this.sharpnessSteps();
       // A phone's screen has three pixels to the point. Capped at 1.65 it was shown at barely half its sharpness,
       // and the browser's own stretch blurred the rest. The 30 fps once blamed on enlarging came with or without it.
@@ -1981,94 +1941,39 @@ export class Coast3dView {
     } while(this.warmQueue.length && !coarse && performance.now()<deadline);
   }
   /**
-   * Keep a weak device smooth without ever locking the framerate to 30 fps.
-   * Eases pixel budget (level 1) and draw distance (level 2) under sustained lag,
-   * and automatically recovers as soon as frame work drops back down.
+   * Tablets, phones and weak computers: the FrameGovernor sets the pixels from the gaps between shown frames. Still
+   * too slow at its fewest pixels, the nearer scenery is thinned as well, until a calm spell brings it back.
    */
-  private easeLoad(dt:number) {
-    // A single long frame (a tab coming back, a classmate arriving) is not a slow device.
-    if(dt<.1)this.longFrames=0;
-    else if(++this.longFrames<6){this.sampleSeconds=this.sampleFrames=0;return;}
-    this.sampleSeconds+=dt;this.sampleFrames++;
-    if(this.sampleSeconds<1)return;
-    const rate=this.sampleFrames/this.sampleSeconds;
-    this.sampleSeconds=this.sampleFrames=0;
+  private govern(gapMs:number,now:number) {
+    const governor=this.governor;
+    if(!governor)return;
+    const starved=governor.starved,next=governor.tick(gapMs,now);
+    if(next!==undefined){this.pixelBudget=next;this.fit();}
+    if(governor.starved!==starved){
+      this.reducedGraphics=governor.starved;
+      this.root.dataset.graphics=governor.starved?'eased':'compact';
+      this.fit();
+    }
     // ?perf=1: the slowest second of the last minute, and where it was, for reports from a pupil's device.
-    if(this.perfOn&&(rate<this.lowRate||performance.now()-this.lowAt>60000)){
+    if(!this.perfOn||gapMs>250)return;
+    this.lowSpan+=gapMs;this.lowFrames++;
+    if(this.lowSpan<1000)return;
+    const rate=this.lowFrames*1000/this.lowSpan;
+    this.lowSpan=this.lowFrames=0;
+    if(rate<this.lowRate||now-this.lowAt>60000){
       const at=this.walk?.position();
-      this.lowRate=rate;this.lowAt=performance.now();
+      this.lowRate=rate;this.lowAt=now;
       this.lowWhere=`${this.root.dataset.district??''}@${at?Math.round(at.x)+','+Math.round(at.z):''} c${this.renderer?.info.render.calls??0}`;
     }
-    // Judge by the pictures actually shown. The processor's own share (frameWorkMs) says nothing about a busy
-    // graphics card: an iPhone at 29 fps spends only 6 ms of it, and used to be "recovered" back into the same lag.
-    // Held at 30 by the browser, 28 a second is the most there is to have.
-    this.slowFrames=rate<(this.frameCap?26:50)?this.slowFrames+1:0;
-    this.steadySeconds=rate>(this.frameCap?28:57)?this.steadySeconds+1:0;
-    // Did the last step down help? Fewer pixels must bring more pictures. If they did not, the slowness was never
-    // the pixels (Low Power Mode holds Safari at 30, a burst of loading, a hot device): put the sharpness back,
-    // remember nothing, and leave it alone for this visit.
-    if(this.stepCheck){
-      if(++this.stepCheck.seconds<2)return;
-      const {from,before}=this.stepCheck;this.stepCheck=undefined;
-      if(rate<before*1.15){
-        this.sharpIndex=from;this.pixelBudget=this.sharpnessSteps()[from];this.sharpFrozen=true;
-        this.root.dataset.sharpStep=from+' held';this.slowFrames=0;this.fit();
-      }else this.storeSharpness(this.sharpIndex);
-      return;
-    }
-    const settled=performance.now()-this.openedAt>8000;
-    if(this.slowFrames>=2&&settled){
-      this.slowFrames=0;
-      if(this.sharpIndex>0&&!this.sharpFrozen){
-        // A sharper step proved too much: one step down now, remembered once the gain is confirmed.
-        this.stepCheck={from:this.sharpIndex,before:rate,seconds:0};
-        this.sharpIndex--;this.pixelBudget=this.sharpnessSteps()[this.sharpIndex];this.highSeconds=0;
-        this.root.dataset.sharpStep=String(this.sharpIndex);
-        this.fit();
-      }else if(this.ease<2&&!this.sharpFrozen)this.setEase(this.ease===0&&this.frameWorkMs>14?2:this.ease+1);
-      return;
-    }
-    // Below the gentlest step, the old easing applies; it comes back only after real, lasting 60 fps.
-    if(this.ease>0&&this.steadySeconds>=this.recoveryDelay){
-      this.recoveryDelay=Math.min(90,this.recoveryDelay*2);
-      this.setEase(this.ease-1);
-      return;
-    }
-    // Never sharpen mid-play: a picture that changes under the player reads as a fault. Two calm minutes at full
-    // rate earn the next step for the next visit instead, up to what the loading trial allowed.
-    this.highSeconds=rate>=58&&!this.ease?this.highSeconds+1:0;
-    // Play outranks the trial: a step proven smooth may earn one past the trial's ceiling.
-    if(this.highSeconds>=120&&this.sharpIndex<Math.min(this.sharpCeiling+1,this.sharpnessSteps().length-1)&&!this.sharpRaised){
-      this.sharpRaised=true;this.storeSharpness(this.sharpIndex+1);
-    }
   }
-  private sharpIndex=0;
+  private governor?:FrameGovernor;
   private frameCap=0;
+  private probing=false;
   private lowRate=99;
   private lowAt=0;
   private lowWhere='';
-  private probing=false;
-  private sharpCeiling=0;
-  private highSeconds=0;
-  private sharpRaised=false;
-  private sharpFrozen=false;
-  private stepCheck?:{from:number;before:number;seconds:number};
-  private sharpnessKey() {
-    return 'moonbay-sharpness-v2:'+(this.phoneViewport?'ph':wideScreen()?'wide':'tb')+':'+screen.width+'x'+screen.height;
-  }
-  private storedSharpness():number|undefined {
-    try{const v=localStorage.getItem(this.sharpnessKey());return v===null?undefined:Number(v);}catch{return undefined;}
-  }
-  private storeSharpness(index:number) {
-    try{localStorage.setItem(this.sharpnessKey(),String(index));}catch{/* private browsing: next visit measures again */}
-  }
-  private setEase(ease:number) {
-    this.ease=Math.max(0,Math.min(2,ease));this.slowFrames=this.steadySeconds=0;
-    this.reducedGraphics=this.ease>=2;
-    this.minFrameMs=this.phoneViewport?11:0;
-    this.root.dataset.graphics=this.ease?'eased-'+this.ease:'compact';
-    this.fit();
-  }
+  private lowSpan=0;
+  private lowFrames=0;
   // Back pressure for drivers that accept many frames before blocking a draw.
   // Never wait on the CPU. Leave the simulation timestamp untouched on a retry.
   private readonly pendingFrames:WebGLSync[]=[];
@@ -2097,10 +2002,11 @@ export class Coast3dView {
       if(this.perfLastRaf)this.perfRafMax=Math.max(this.perfRafMax,t0-this.perfLastRaf);
       this.perfLastRaf=t0;
     }
-    const dt=this.last?Math.max(0,Math.min(.10,(time-this.last)/1000)):0;this.last=time;
+    const gapMs=this.last?time-this.last:0;
+    const dt=this.last?Math.max(0,Math.min(.10,gapMs/1000)):0;this.last=time;
     if(!this.overview&&dt>0&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
       const desktop=this.tier==='desktop';
-      if(!desktop)this.easeLoad(dt);
+      if(!desktop)this.govern(gapMs,time);
       else if(!this.reducedGraphics){
         // Only drop desktop quality on genuinely sustained slow performance (< 38 fps for ~2s),
         // preventing momentary shadow/GC hitches from snapping bloom, fog, or prop ranges mid-walk.
@@ -2313,10 +2219,10 @@ export class Coast3dView {
           const rn=(this.perfRenSum/this.perfFrames).toFixed(1);
           const info=this.renderer!.info;
           const sec=Math.floor((tEnd-this.openedAt)/1000);
-          const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.ease||'');
+          const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.reducedGraphics&&this.tier!=='desktop'?'r':'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
-          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | step ${this.root.dataset.sharpStep}/${this.sharpCeiling} e${this.ease}${this.frameCap?' cap'+this.frameCap:''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k max ${Math.round((this.governor?.ceiling??0)/1000)}k drops ${this.governor?.drops??0}${this.frameCap?' cap'+this.frameCap:''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
           if(this.root.dataset.costs)this.perfEl.style.whiteSpace='pre';
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
