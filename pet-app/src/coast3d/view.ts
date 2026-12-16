@@ -1775,14 +1775,14 @@ export class Coast3dView {
       }
       chosen=budget;drawn=size;
     }
-    // A short trial flatters a phone whose graphics card has not yet warmed to full speed, or that will soon heat
-    // up. The trial is only a ceiling. A first visit starts one step below it; later visits start where play has
-    // proved smooth before (easeLoad stores that).
+    // Real frames at half as many pixels again already hold the room a busy district needs, so a first visit starts
+    // at the sharpest step that passed. A read-back figure (Low Power Mode) flatters a cold phone: one step below it.
+    // Later visits start where play has proved smooth before (easeLoad stores that).
     this.sharpCeiling=Math.max(0,steps.indexOf(chosen));
     const stored=this.storedSharpness();
     this.sharpIndex=stored!==undefined&&Number.isFinite(stored)
       ?Math.max(0,Math.min(this.sharpCeiling+1,steps.length-1,Math.round(stored)))
-      :Math.max(0,this.sharpCeiling-1);
+      :Math.max(0,this.sharpCeiling-(this.frameCap?1:0));
     this.pixelBudget=steps[this.sharpIndex];this.fit();
     this.root.dataset.sharpStep=String(this.sharpIndex);
     this.root.dataset.sharpness=tried.join(' ')+' in '+Math.round(performance.now()-began)+'ms';
@@ -2042,7 +2042,7 @@ export class Coast3dView {
   private sharpFrozen=false;
   private stepCheck?:{from:number;before:number;seconds:number};
   private sharpnessKey() {
-    return 'moonbay-sharpness-v1:'+(this.phoneViewport?'ph':wideScreen()?'wide':'tb')+':'+screen.width+'x'+screen.height;
+    return 'moonbay-sharpness-v2:'+(this.phoneViewport?'ph':wideScreen()?'wide':'tb')+':'+screen.width+'x'+screen.height;
   }
   private storedSharpness():number|undefined {
     try{const v=localStorage.getItem(this.sharpnessKey());return v===null?undefined:Number(v);}catch{return undefined;}
