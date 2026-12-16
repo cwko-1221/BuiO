@@ -1307,12 +1307,13 @@ export class Coast3dView {
     SEA_VIEW.dusk.value=blend(SEA_VIEW.dusk.value,this.lightMode==='dusk'?day:0);
     SEA_VIEW.rain.value=blend(SEA_VIEW.rain.value,this.lightMode==='rain'&&!here?day:0);
     this.waterline!.set(under,SEA_VIEW.dusk.value,SEA_VIEW.rain.value);
-    // Keep Moonbay Coast & night skies unobstructed from town level; reveal the Sky City as you rise by balloon or explore above the clouds.
-    const showSkyRealm=here==='sky'||!!this.balloon||p.y>22;
-    const close=!!sky&&(overview?here==='sky':showSkyRealm&&Math.max(eye.y,p.y)>(this.tier==='desktop'?22:30));
-    if(sky){sky.group.visible=!under&&showSkyRealm;sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
-    this.links.city.visible=showSkyRealm&&!close&&!under&&!overview;
-    if(this.links.balloons[1]?.object)this.links.balloons[1].object.visible=showSkyRealm&&!under&&!overview;
+    // The city hangs over the town for everyone to see, from the ground up: its light likeness until close enough for the city itself.
+    const near=this.tier==='desktop'?22:30,rise=Math.max(eye.y,p.y);
+    const close=!!sky&&(overview?here==='sky':rise>near);
+    if(sky){sky.group.visible=!under&&(overview?here==='sky':true);sky.detail!.visible=close;if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});}
+    this.links.city.visible=!close&&!under&&!overview;
+    this.links.haze.value=.4+.6*T.MathUtils.smoothstep(rise,8,near);
+    if(this.links.balloons[1]?.object)this.links.balloons[1].object.visible=!under&&!overview;
     const diving=here==='sea'||!this.realm&&this.walk!.motion().floating;
     if(sea){
       sea.group.visible=overview?here==='sea':under||diving||p.y<.6&&fastShore(p.x,p.z)<4;

@@ -5,7 +5,6 @@ import type { Point } from '../island';
 import type { ModelFetch } from '../model-fetch';
 import { DIVER_LAMP, painted } from './paint';
 import { SKY_ORIGIN, type RealmId } from './realm';
-import { SEA_VIEW } from '../terrain';
 import { UNDER } from './undersea';
 import balloonUrl from './models/sky-balloon.glb?url';
 import farUrl from './models/olympus-far.glb?url';
@@ -47,41 +46,31 @@ export class SkyLinks {
     }
     this.veil.value+=(wanted-this.veil.value)*(1-Math.exp(-dt*5));if(!wanted&&this.veil.value<.01)this.veil.value=0;
   }
-  /** Ethereal Genshin Celestia sky-veil: softens dark underside cliffs into luminous atmospheric haze when seen from town. */
-  private ethereal(mat:T.Material, key:string) {
-    const m=mat.clone();
-    const base=m.onBeforeCompile, baseKey=m.customProgramCacheKey();
-    m.onBeforeCompile=(shader,renderer)=>{
-      base.call(m,shader,renderer);
-      shader.uniforms.skyDark=SEA_VIEW.dark;
-      shader.uniforms.skyDusk=SEA_VIEW.dusk;
-      shader.uniforms.skyRain=SEA_VIEW.rain;
-      shader.vertexShader=shader.vertexShader
-        .replace('#include <common>','#include <common>\nvarying vec3 skyAt; varying vec3 skyUp;')
-        .replace('#include <begin_vertex>',`#include <begin_vertex>
-          skyAt=(modelMatrix*vec4(transformed,1.)).xyz;
-          skyUp=normalize(mat3(modelMatrix)*objectNormal);`);
+  /**
+   * How much of the town's haze lies over the city, from 0 to 1: a light veil seen from the ground, the town's full
+   * haze by the time the city itself takes over, so that the change cannot be seen.
+   */
+  readonly haze={value:1};
+  /** The town's haze lies over the likeness only as far as `haze` says. */
+  private afar(material:T.Material, key:string) {
+    const base=material.onBeforeCompile, baseKey=material.customProgramCacheKey();
+    material.onBeforeCompile=(shader,renderer)=>{
+      base.call(material,shader,renderer);
+      shader.uniforms.farHaze=this.haze;
       shader.fragmentShader=shader.fragmentShader
-        .replace('#include <common>','#include <common>\nvarying vec3 skyAt; varying vec3 skyUp; uniform float skyDark,skyDusk,skyRain;')
-        .replace('#include <opaque_fragment>',`
-          // Softly blend the floating sanctuary's dark underside into luminous pastel sky-mist so it feels ethereal, never ominous.
-          float underside=smoothstep(.28,-.45,skyUp.y);
-          float lowTip=1.-smoothstep(49.,65.,skyAt.y);
-          vec3 veilCol=vec3(.70,.86,1.18);
-          veilCol=mix(veilCol,vec3(1.22,.64,.56),skyDusk);
-          veilCol=mix(veilCol,vec3(.34,.44,.58),skyRain);
-          veilCol=mix(veilCol,vec3(.07,.13,.28),skyDark);
-          float veil=clamp(.32+.44*underside+.36*lowTip,0.,.88);
-          outgoingLight=mix(outgoingLight,veilCol,veil);
-          #include <opaque_fragment>`);
+        .replace('#include <common>','#include <common>\nuniform float farHaze;')
+        .replace('#include <fog_fragment>',`#ifdef USE_FOG
+          float fogFactor=farHaze*(1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
+        #endif`);
     };
-    m.customProgramCacheKey=()=>baseKey+'|celestia-'+key;
-    return m;
+    material.customProgramCacheKey=()=>baseKey+'|afar-'+key;
+    return material;
   }
   /** Plain colours stand in until the city's own marble, rock and tile have been fetched. */
   private readonly plain=new Map(Object.entries({'':0xffffff,marble:0xf2ece1,ashlar:0xe6dcc8,cliff:0xb8c4d8,gold:0xf2c66a,bronze:0x9c8668,roof:0xc67858,key:0xc4cfd6,grass:0x96b468,mosaic:0xf2ead8})
-    .map(([kind,color])=>[kind,this.ethereal(painted(new T.MeshStandardMaterial({color,roughness:.8,side:T.DoubleSide}),{},{glow:'.9'},'sky-far'),kind||'base')]));
-  private readonly veiledFinishes:T.Material[]=[];
+    .map(([kind,color])=>[kind,this.afar(painted(new T.MeshLambertMaterial({color,side:T.DoubleSide}),{},{glow:'.9'},'sky-far'),kind||'base')]));
+  private readonly wornFinishes:T.Material[]=[];
   constructor(townBalloon:{at:Point;y:number}) {
     this.balloons=[new Balloon({place:null,...townBalloon}),new Balloon({place:'sky',at:[SKY_ORIGIN.x+87.4,SKY_ORIGIN.z+136.2],y:SKY_ORIGIN.y+7})];
     this.city.position.set(SKY_ORIGIN.x,SKY_ORIGIN.y,SKY_ORIGIN.z);this.city.name='sky-city-afar';
@@ -97,21 +86,29 @@ export class SkyLinks {
     this.city.add(far);scene.add(this.city);
     for(const [i,item] of this.balloons.entries()){item.object=i?balloon.clone(true):balloon;scene.add(item.object);item.sendHome();}
   }
-  /** From then on the likeness wears the same surfaces, softly veiled in sky-haze when viewed from town. */
-  wear(finishes:ReadonlyMap<string,T.Material>) {
-    const cache=new Map<T.Material,T.Material>();
+  /**
+   * From then on the likeness wears the city's own stone, tile, gold and turf, in plain light: without the city's sheen,
+   * relief and reflections, which cannot be told apart from below and afar, it costs a weak device next to nothing.
+   */
+  wear(finishes:ReadonlyMap<string,T.MeshStandardMaterial>) {
+    const cache=new Map<string,T.Material>();
     this.city.traverse(node=>{
       if(!(node instanceof T.Mesh))return;
-      const src=finishes.get(node.parent!.name.split('@')[1]??'');
+      const kind=node.parent!.name.split('@')[1]??'', src=finishes.get(kind);
       if(!src)return;
-      let veiled=cache.get(src);
-      if(!veiled){veiled=this.ethereal(src,node.parent!.name.split('@')[1]??'wear');cache.set(src,veiled);this.veiledFinishes.push(veiled);}
-      node.material=veiled;
+      let worn=cache.get(kind);
+      if(!worn){
+        // The turf is brightened in the city itself; so it is here.
+        const albedo=kind==='grass'?'diffuseColor.rgb*=vec3(1.55,1.62,1.08);':'';
+        worn=this.afar(painted(new T.MeshLambertMaterial({map:src.map,side:src.side}),{},{glow:'.9',albedo},'sky-far-'+kind),kind);
+        cache.set(kind,worn);this.wornFinishes.push(worn);
+      }
+      node.material=worn;
     });
   }
   release(){
     for(const {object} of this.balloons)if(object){object.removeFromParent();disposeGroup(object);}
-    this.city.removeFromParent();this.city.traverse(node=>{if(node instanceof T.Mesh)node.geometry.dispose();});this.paint.dispose();for(const m of this.plain.values())m.dispose();for(const m of this.veiledFinishes)m.dispose();
+    this.city.removeFromParent();this.city.traverse(node=>{if(node instanceof T.Mesh)node.geometry.dispose();});this.paint.dispose();for(const m of this.plain.values())m.dispose();for(const m of this.wornFinishes)m.dispose();
   }
 }
 
