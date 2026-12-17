@@ -119,8 +119,8 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
      * `now` after a jump, when there is nothing to fade from.
      */
     place(x:number,z:number,map:boolean,levels:readonly [number,number],now=false){
-      // A change of quality moves many trees at once: they change at once (see showChunks).
-      if(levels!==lastLevels){now=lastLevels!==undefined||now;lastLevels=levels;}
+      // A change of quality moves many trees at once: they cross over like any other (only a jump changes them at once).
+      if(levels!==lastLevels)lastLevels=levels;
       let changed=false,doorsChanged=false;
       const [near,far]=levels;
       for(const [i,tree] of homes.entries()){
@@ -131,8 +131,9 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
         const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;
         if(level===tree.tier)continue;
         changed=true;
-        // Near and middle crowns are alike (groveLevels): only a swap to or from the far level is worth a door.
-        if(now||map||tree.tier<0||Math.max(level,tree.tier)<=1&&tree.from<0){
+        // Every change of level crosses over through the door: near and middle crowns are alike, but their trunks and
+        // boughs are not, and a swap in one frame showed.
+        if(now||map||tree.tier<0){
           tree.tier=level;tree.from=-1;tree.t=1;
           if(moving.delete(i))doorsChanged=true;
           continue;

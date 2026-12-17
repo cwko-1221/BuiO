@@ -600,6 +600,10 @@ export class StudentApp {
         onQuestReward: () => { void this.reload().then(() => this.updatePetStatusBar()).catch(() => {}); },
         close: () => this.openTab('home'),
         retry: () => this.openTab('park', true),
+        replaced: () => {
+          this.openTab('home');
+          this.toast(this.locale === 'zh-HK' ? '你已在另一部裝置進入海岸小鎮，所以這裡的海岸小鎮已關閉。' : 'You opened Moonbay Coast on another device, so it closed here.');
+        },
       });
       this.moonbay.setLocked(this.accessLocked);
       this.updatePetStatusBar();

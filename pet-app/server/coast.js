@@ -28,6 +28,9 @@ function readPosition(value) {
 module.exports = function registerCoast(io) {
   const ns = io.of('/pet-coast');
   const students = new Map(), rooms = new Map(), pendingProfiles = new Map();
+  // One account, one coast: the latest entry (a visit to the coast on one device) of each student. Opening the coast
+  // again elsewhere replaces it; the replaced device is told and leaves, and its reconnections are refused.
+  const entries = new Map();
   let nextPeerId = 0, profileTimer, disposed = false, checking = false, permissionsDirty = false, permissionFailures = 0;
 
   function scheduleProfiles() {
@@ -143,7 +146,10 @@ module.exports = function registerCoast(io) {
       const latest = await access.assertAllowed(studentId);
       const key = roomFor(latest);
       if (!key || !profile) return next(new Error('Class or pet unavailable'));
-      socket.data.coast = { studentId, key, name: String(profile.name || '').trim().slice(0, 64), speciesId: profile.speciesId, outfit: profile.outfit ?? [] };
+      const auth = socket.handshake.auth || {};
+      const entry = typeof auth.entry === 'string' && /^[\w-]{8,64}$/.test(auth.entry) ? auth.entry : null;
+      socket.data.coast = { studentId, key, name: String(profile.name || '').trim().slice(0, 64), speciesId: profile.speciesId, outfit: profile.outfit ?? [],
+        entry, fresh: auth.fresh === true };
       next();
     } catch (error) {
       const rejected = new Error('Classmates unavailable');
@@ -153,10 +159,20 @@ module.exports = function registerCoast(io) {
   });
 
   ns.on('connection', socket => {
-    const { studentId, key, name, speciesId, outfit } = socket.data.coast;
+    const { studentId, key, name, speciesId, outfit, entry, fresh } = socket.data.coast;
+    const owner = entries.get(studentId);
+    // A reconnection from a visit that has since been replaced (or a page from before entries) is turned away; it
+    // must not take the account back from the device that opened the coast last.
+    if (owner && entry !== owner && !(fresh && entry)) {
+      socket.emit(entry ? 'coast:replaced' : 'coast:unavailable');
+      socket.disconnect();
+      return;
+    }
+    if (entry) entries.set(studentId, entry);
     const previous = students.get(studentId);
     if (previous) {
-      previous.socket.emit('coast:unavailable');
+      // Another device opened the coast: that one leaves. The same visit reconnecting just drops its stale socket.
+      if (previous.entry !== entry) previous.socket.emit('coast:replaced');
       previous.socket.disconnect();
     }
     let room = rooms.get(key);
@@ -168,7 +184,7 @@ module.exports = function registerCoast(io) {
       socket.disconnect();
       return;
     }
-    const player = { id: ++nextPeerId, studentId, name, speciesId, outfit, room, socket, position: null,
+    const player = { id: ++nextPeerId, studentId, entry, name, speciesId, outfit, room, socket, position: null,
       seenAt: Date.now(), expiresAt: Date.now() + config.session.maxAge, sampledAt: 0 };
     students.set(studentId, player);
     room.players.set(player.id, player);

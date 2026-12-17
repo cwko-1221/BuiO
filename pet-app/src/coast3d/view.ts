@@ -40,6 +40,7 @@ import '../coast/coast.css';
 import './view.css';
 import { dressInDoors, FADES, unprepared } from './fade';
 import { mayReopen, memoryLevel, releasePictures, shrinkPictures, spareMore } from './memory';
+import { ShadowFade } from './shadow-fade';
 import './coastal-hud.css';
 
 const moves:Record<string,Point>={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
@@ -284,6 +285,8 @@ export class Coast3dView {
    * the sparest devices (memory level 3 and below) go without, and swap those at once.
    */
   private sceneryDoors=true;
+  /** The sun's last shadow map, fading out under each new one (shadow-fade.ts). */
+  private shadowFade?:ShadowFade;
   /** How sparing this device must be with memory (memory.ts): 0 a computer, 1 a phone, 2 an iPad, 3 and 4 the weakest and those that lost the 3D. */
   private memory=0;
   private sweptAt=0;private sweptTextures=-1;
@@ -335,6 +338,8 @@ export class Coast3dView {
       definition:PetDefinition;
       close:()=>void;
       retry?:()=>void;
+      /** The same account opened the coast on another device: leave, and say why. */
+      replaced?:()=>void;
       requireFinal?:boolean;
       className?:string;
       petId?:string;
@@ -658,7 +663,7 @@ export class Coast3dView {
         if (this.pendingShadowRefresh && (time - this.lastStreamShadowAt >= 700 || (!deferredArt.size && !downloadedArt.size && !inFlightArt.size))) {
           this.pendingShadowRefresh = false;
           this.lastStreamShadowAt = time;
-          renderer.shadowMap.needsUpdate = true;
+          this.redrawShadows();
         }
         if (time < nextArtScan || this.locked || this.realm || document.hidden || (!deferredArt.size && !downloadedArt.size)) {
           if (!deferredArt.size && !downloadedArt.size && !inFlightArt.size) this.allArtLoaded = true;
@@ -977,6 +982,7 @@ export class Coast3dView {
         Object.assign(this.sun.shadow.camera,{left:-54,right:54,top:54,bottom:-54,near:1,far:132});
         this.sun.shadow.camera.updateProjectionMatrix();
       }
+      this.shadowFade=new ShadowFade(this.scene,this.sun);
       if(walker.value.companion) {
         const guide=this.root.querySelector<HTMLElement>('.coast3d-guide')!;
         guide.textContent=this.t('同行嚮導・金毛幼犬','Trail guide · Golden Pup');guide.hidden=false;
@@ -1041,6 +1047,7 @@ export class Coast3dView {
       this.classmates=new CoastClassmates(this.root,this.scene,this.options.locale,walker.value.peerSource,coarsePointer,prepareRig);
       this.classmates.onLights=detail=>this.quests.classLit(detail);
       this.classmates.onDeed=detail=>this.quests.classDeed(detail);
+      this.classmates.onReplaced=()=>{if(!this.abort.signal.aborted)(this.options.replaced??this.options.close)();};
       this.classmates.floor=(x,y,z)=>y>SKY_FLOOR&&this.layers.sky?Math.max(-100,this.layers.sky.realm.ground(x,z)):y<-.5&&this.layers.sea?this.layers.sea.realm.ground(x,z):Math.max(fastGround(x,z),.02);
       this.classmates.place=y=>y>SKY_FLOOR?'sky':y<-.5?'sea':null;
       this.classmates.setLocked(this.locked);
@@ -1505,7 +1512,7 @@ export class Coast3dView {
       sky.detail!.visible=close||!now&&FADES.share(this.links.city)<1;
       if(sky.group.visible)sky.update({time,dt,...p,camera,overview,view:this.viewSize()});
       // Its own shadows come and go with it; the town below never takes them (SKY_SPLIT).
-      if(was&&was.detail!==sky.detail!.visible)this.renderer!.shadowMap.needsUpdate=true;
+      if(was&&was.detail!==sky.detail!.visible)this.redrawShadows();
       this.skyComposed={overview,under,detail:sky.detail!.visible};
     }
     FADES.set(this.links.city,!close&&!under&&!overview,0,now);
@@ -2103,9 +2110,17 @@ export class Coast3dView {
     if(force || Math.abs(dusk-this.shadowDusk)>=.03 || Math.hypot(x-this.shadowX,z-this.shadowZ)>=threshold || Math.abs(y-this.shadowY)>=3)this.moveShadowBox(x,y,z,coarse,dusk);
     const focus=this.shadowPoint.set(x,y,z).applyMatrix4(this.sun!.shadow.matrix);
     shadowFocus[0]=focus.x;shadowFocus[1]=focus.y;shadowFocus[2]=1;
+    this.shadowFade?.step(performance.now(),x,y,z);
   }
   private readonly shadowPoint=new T.Vector3();
+  /** Draw the sun's shadows anew during play: the map they replace fades out under them (shadow-fade.ts). */
+  private redrawShadows() {
+    this.shadowFade?.hold(this.renderer!);
+    this.renderer!.shadowMap.needsUpdate=true;
+  }
   private moveShadowBox(x:number,y:number,z:number,coarse:boolean,dusk:number) {
+    // Kept before the box moves: the old map must keep the matrix it was drawn with.
+    this.shadowFade?.hold(this.renderer!);
     this.shadowX=x;this.shadowY=y;this.shadowZ=z;this.shadowDusk=dusk;
     const sun=this.sun!;
     const ox=coarse?44:56, oy=coarse?51:65, oz=coarse?21:26;
@@ -2501,7 +2516,7 @@ export class Coast3dView {
     this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=SEA_VIEW.dusk.value=SEA_VIEW.rain.value=SEA_VIEW.dark.value=0;
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
-    this.sun?.shadow.dispose();
+    this.sun?.shadow.dispose();this.shadowFade?.dispose();this.shadowFade=undefined;
     if(this.renderer)for(const fence of this.pendingFrames)(this.renderer.getContext() as WebGL2RenderingContext).deleteSync(fence);
     this.pendingFrames.length=0;
     this.post?.dispose();this.post=undefined;

@@ -22,6 +22,7 @@ type Events = {
   'coast:lights': { count: number; goal: number; by?: string };
   'coast:deed': { deed: string; deeds: Record<string, number>; by?: string };
   'coast:unavailable': { locked?: boolean } | null | undefined;
+  'coast:replaced': undefined;
 };
 interface Socket {
   connected: boolean;
@@ -109,6 +110,14 @@ export class CoastClassmates {
   private retryDelay = 2000;
   onLights?: (detail: { count: number; goal: number; by?: string }) => void;
   onDeed?: (detail: { deed: string; deeds: Record<string, number>; by?: string }) => void;
+  /** The same account opened the coast on another device: this one must leave (server/coast.js). */
+  onReplaced?: () => void;
+  /** This visit to the coast, so that the server can tell it from a newer one on another device. */
+  private readonly entry = typeof crypto.randomUUID === 'function' ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  /** Connected once already: later connections are this visit coming back, not a new one. */
+  private joined = false;
+  private replaced = false;
   private selfId?: number;
   private welcomed = false;
   private last?: Position;
@@ -168,7 +177,7 @@ export class CoastClassmates {
   }
 
   private scheduleReconnect() {
-    if (this.abort.signal.aborted || !this.active || this.locked || document.hidden) return;
+    if (this.abort.signal.aborted || this.replaced || !this.active || this.locked || document.hidden) return;
     if (this.retry !== undefined) return;
     const delay = this.retryDelay;
     this.retryDelay = Math.min(10000, Math.round(this.retryDelay * 1.6));
@@ -181,7 +190,7 @@ export class CoastClassmates {
   }
 
   private syncConnection() {
-    if (this.abort.signal.aborted) return;
+    if (this.abort.signal.aborted || this.replaced) return;
     if (!this.active || this.locked || document.hidden) {
       this.suspend();
       return;
@@ -211,10 +220,13 @@ export class CoastClassmates {
     // and attach all listeners before explicitly opening the connection.
     const socket = this.socket = browser.io!('/pet-coast', {
       forceNew: true, autoConnect: false,
+      // Read at every connection: only the first of this visit is a new arrival that may replace another device.
+      auth: (send: (data: { entry: string; fresh: boolean }) => void) => send({ entry: this.entry, fresh: !this.joined }),
       withCredentials: true, transports: ['polling', 'websocket'], tryAllTransports: true, timeout: 6000,
     });
     trackAccessSocket(socket, this.abort.signal);
     socket.on('connect', () => {
+      this.joined = true;
       window.clearTimeout(this.retry);
       this.retry = undefined;
       this.retryDelay = 2000;
@@ -238,6 +250,15 @@ export class CoastClassmates {
         if (error.data.access.locked) return;
       }
       this.scheduleReconnect();
+    });
+    socket.on('coast:replaced', () => {
+      this.replaced = true;
+      window.clearTimeout(this.retry);
+      this.retry = undefined;
+      this.socket?.disconnect();
+      this.clearPeers();
+      this.count.hidden = true;
+      this.onReplaced?.();
     });
     socket.on('coast:unavailable', detail => {
       this.showUnavailable();
@@ -323,6 +344,7 @@ export class CoastClassmates {
   }
 
   private showUnavailable() {
+    if (this.replaced) return;
     this.unavailable = true;
     this.count.textContent = this.locale === 'zh-HK' ? '同班連線暫停' : 'Classmate connection paused';
     this.count.hidden = this.locked || document.hidden || this.abort.signal.aborted;

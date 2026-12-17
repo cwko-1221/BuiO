@@ -122,4 +122,44 @@ test('coast shares live positions only with currently enrolled classmates', { ti
   await access.update('T001', { action: 'lock', classes: ['5A'] });
   assert.equal((await locked).locked, true);
   assert.equal(changed.socket.connected, true);
+
+  // One account, one coast: opening it on a second device sends the first away, and the first cannot take it back.
+  async function visit(id, entry, fresh) {
+    const socket = connect('http://127.0.0.1:' + http.address().port + '/pet-coast', {
+      forceNew: true, transports: ['websocket'], autoConnect: false, reconnection: false,
+      extraHeaders: { 'x-fixture-user': id }, auth: { entry, fresh },
+    });
+    opened.push(socket);
+    const welcome = wait(socket, 'coast:welcome');
+    socket.connect();
+    await welcome;
+    return socket;
+  }
+  const ipad = await visit('A002', 'entry-ipad-0001', true);
+  const sent = wait(ipad, 'coast:replaced'), dropped = wait(ipad, 'disconnect');
+  const laptop = await visit('A002', 'entry-laptop-001', true);
+  await sent; await dropped;
+  assert.equal(laptop.connected, true, 'the newer device keeps the coast');
+  const back = connect('http://127.0.0.1:' + http.address().port + '/pet-coast', {
+    forceNew: true, transports: ['websocket'], autoConnect: false, reconnection: false,
+    extraHeaders: { 'x-fixture-user': 'A002' }, auth: { entry: 'entry-ipad-0001', fresh: false },
+  });
+  opened.push(back);
+  const refused = wait(back, 'coast:replaced');
+  back.connect();
+  await refused;
+  await delay(60);
+  assert.equal(laptop.connected, true, 'a replaced device reconnecting does not take the coast back');
+  const stale = wait(laptop, 'disconnect');
+  let laptopReplaced = false; laptop.on('coast:replaced', () => { laptopReplaced = true; });
+  const again2 = await visit('A002', 'entry-laptop-001', false);
+  await stale;
+  assert.equal(laptopReplaced, false, 'the same visit reconnecting is not told it was replaced');
+  assert.equal(again2.connected, true);
+  const old = socketFor('A002');
+  const oldTurned = wait(old, 'coast:unavailable');
+  old.connect();
+  await oldTurned;
+  await delay(60);
+  assert.equal(again2.connected, true, 'a page from before entries cannot take the coast either');
 });

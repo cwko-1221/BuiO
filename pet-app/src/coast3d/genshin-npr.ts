@@ -37,6 +37,15 @@ export function setShadowLift(shadowMatrix: T.Matrix4) {
 }
 
 /**
+ * The map the sun's shadows are fading from (shadow-fade.ts): where the pet stands in it (x, y), whether that is known
+ * (z), and how much of it still shows (w, 0 once the new map has taken over); and its own lift.
+ */
+export const shadowPrevFocus = new Float32Array(4);
+export const shadowPrevLift = new Float32Array(4);
+/** The current map is about to be kept as the previous one: so is its lift. */
+export function keepShadowLift() { shadowPrevLift.set(shadowLift); }
+
+/**
  * Patches Three.js's global `getShadow` shader chunk once so orthographic
  * directional shadows fade smoothly in a soft circle around the pet
  * (just like Genshin Impact's cascade-to-AO horizon fade), eliminating any sharp
@@ -52,7 +61,8 @@ export function installGenshinShadowFade() {
   }
   for (const id of ['lambert', 'phong', 'standard', 'physical', 'toon', 'shadow'] as const) {
     const lib = T.ShaderLib[id];
-    if (lib) Object.assign(lib.uniforms, { gShadowFocus: { value: shadowFocus }, gShadowFade: { value: shadowFadeRange }, gShadowLift: { value: shadowLift } });
+    if (lib) Object.assign(lib.uniforms, { gShadowFocus: { value: shadowFocus }, gShadowFade: { value: shadowFadeRange }, gShadowLift: { value: shadowLift },
+      gShadowPrevFocus: { value: shadowPrevFocus }, gShadowPrevLift: { value: shadowPrevLift } });
   }
   // Replace only the first occurrence (inside getShadow, NOT getPointShadow).
   // A shader material that was not given the focus sees z = 0 and fades round the map's centre instead.
@@ -87,7 +97,59 @@ export function installGenshinShadowFade() {
 		float gRadialFade = 1.0 - smoothstep( gShadowEnds.x, gShadowEnds.y, gShadowEdge );
 		return mix( 1.0, shadow, shadowIntensity * gRadialFade );`
   );
+  installShadowCrossfade(low, width);
   shadowFadeInstalled = true;
+}
+
+/**
+ * Every shadow fades in and out: the sun's map is drawn anew only every few metres (and when what stands in it
+ * changes), so the map it replaces is kept on a second, unlit sun (shadow-fade.ts) and the shading reads both for half
+ * a second, the old one giving way. The old map is read with four taps, and only while it still shows. The second
+ * sun adds no light: its own shadow and lighting are skipped.
+ */
+function installShadowCrossfade(low: string, width: string) {
+  const pars = T.ShaderChunk.shadowmap_pars_fragment, end = pars.lastIndexOf('#endif');
+  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec4 gShadowPrevFocus;\nuniform vec4 gShadowPrevLift;\n' + pars.slice(0, end) + `
+	#if NUM_DIR_LIGHT_SHADOWS > 1
+	float gPreviousShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+		shadowCoord.xyz /= shadowCoord.w;
+		shadowCoord.z += shadowBias;
+		if ( shadowCoord.x < 0.0 || shadowCoord.x > 1.0 || shadowCoord.y < 0.0 || shadowCoord.y > 1.0 || shadowCoord.z > 1.0 ) return 1.0;
+		gShadowSlope = gShadowPrevLift.z * ${width};
+		gShadowFrom = ( dot( vec3( shadowCoord.xy, 1.0 ), gShadowPrevLift.xyw ) - ${low} ) * ${width};
+		gShadowLow = 1.0 - clamp( shadowCoord.z * gShadowSlope + gShadowFrom, 0.0, 1.0 );
+		vec2 d = shadowRadius * 0.5 / shadowMapSize;
+		float shadow = 0.25 * (
+			texture2DCompare( shadowMap, shadowCoord.xy + vec2( - d.x, - d.y ), shadowCoord.z ) +
+			texture2DCompare( shadowMap, shadowCoord.xy + vec2( d.x, - d.y ), shadowCoord.z ) +
+			texture2DCompare( shadowMap, shadowCoord.xy + vec2( - d.x, d.y ), shadowCoord.z ) +
+			texture2DCompare( shadowMap, shadowCoord.xy + vec2( d.x, d.y ), shadowCoord.z ) );
+		vec2 centre = gShadowPrevFocus.z > 0.5 ? gShadowPrevFocus.xy : vec2( 0.5 );
+		vec2 ends = gShadowFade.y > 0.0 ? gShadowFade : vec2( 0.72, 0.99 );
+		float fade = 1.0 - smoothstep( ends.x, ends.y, length( shadowCoord.xy - centre ) * 2.0 );
+		return mix( 1.0, shadow, shadowIntensity * fade );
+	}
+	#endif
+` + pars.slice(end);
+  const lights = T.ShaderChunk.lights_fragment_begin;
+  const line = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+  const direct = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  const loop = lights.indexOf('for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ )');
+  const shadowAt = lights.indexOf(line, loop), directAt = lights.indexOf(direct, loop);
+  if (loop < 0 || shadowAt < 0 || directAt < 0) { console.warn('[moonbay] Three.js changed the directional light loop: shadows will not cross-fade'); return; }
+  const previous = 'directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ]';
+  T.ShaderChunk.lights_fragment_begin = lights.slice(0, shadowAt) + `#if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
+		float gSun = 1.0;
+		if ( directLight.visible && receiveShadow ) {
+			gSun = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+			if ( gShadowPrevFocus.w > 0.0 ) gSun = mix( gSun, gPreviousShadow( ${previous} ), gShadowPrevFocus.w );
+		}
+		directLight.color *= gSun;
+		#elif !( UNROLLED_LOOP_INDEX == 1 && NUM_DIR_LIGHT_SHADOWS > 1 )
+		${line}
+		#endif` + lights.slice(shadowAt + line.length, directAt) + `#if !( UNROLLED_LOOP_INDEX == 1 && NUM_DIR_LIGHT_SHADOWS > 1 )
+		${direct}
+		#endif` + lights.slice(directAt + direct.length);
 }
 
 /**
