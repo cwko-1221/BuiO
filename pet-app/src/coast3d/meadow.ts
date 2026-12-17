@@ -233,7 +233,8 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
   let stamp=-1;
   // Wide Mondstadt-style grass coverage: lush 3D blades reach across distant hillsides (~98m desktop, ~48m compact)
   // while keeping a smooth ground-blended outer fade band.
-  const layers=(compact?[15,28,48]:[30,56,98]).map((radius,i)=>{
+  // A tablet's blades end nearer (36 m, not 48): the outer ring alone held most of its 145k grass triangles.
+  const layers=(compact?[13,23,36]:[30,56,98]).map((radius,i)=>{
     const geometry=tuft(i,compact);
     const capacity=Math.max(1,Math.min((2*radius+13)**2,openCells));
     const cells=new T.InstancedInterleavedBuffer(new Float32Array(capacity*stride),stride);

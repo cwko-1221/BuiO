@@ -93,7 +93,7 @@ router.post('/coast/incident', requireStudent, (req, res) => {
     message: text(body.message, 300), where: text(body.where, 400), tier: text(body.tier, 12), realm: text(body.realm, 8),
     screen: nums(body.screen), canvas: nums(body.canvas), shaded: nums(body.shaded),
     programs: num(body.programs), geometries: num(body.geometries), textures: num(body.textures), memory: num(body.memory),
-    gpu: text(body.gpu, 80), agent: text(body.agent, 200),
+    level: num(body.level), gpu: text(body.gpu, 80), agent: text(body.agent, 200),
   }));
   res.sendStatus(204);
 });

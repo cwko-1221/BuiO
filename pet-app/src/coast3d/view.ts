@@ -39,6 +39,7 @@ import { capArtTextures, capModelTextures, CLUTTER_LAYER, SHARP_LAYER, createIsl
 import '../coast/coast.css';
 import './view.css';
 import { dressInDoors, FADES, unprepared } from './fade';
+import { mayReopen, memoryLevel, releasePictures, shrinkPictures, spareMore } from './memory';
 import './coastal-hud.css';
 
 const moves:Record<string,Point>={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
@@ -281,6 +282,9 @@ export class Coast3dView {
    * compiled while loading, and with them weak iPads ran out of memory and lost the 3D. Those swap at once there.
    */
   private fewDoors=false;
+  /** How sparing this device must be with memory (memory.ts): 0 a computer, 1 a phone, 2 an iPad, 3 and 4 the weakest and those that lost the 3D. */
+  private memory=0;
+  private sweptAt=0;private sweptTextures=-1;
   private perfOn=['1','cost'].includes(new URLSearchParams(location.search).get('perf')??'');
   private costsOn=new URLSearchParams(location.search).get('perf')==='cost';
   private perfEl?:HTMLElement;
@@ -480,6 +484,8 @@ export class Coast3dView {
       installGenshinShadowFade();setShadowFade(coarsePointer);shadowFocus[2]=0;
       this.phoneViewport=this.tier==='phone';
       this.fewDoors=coarsePointer&&!wideScreen();
+      this.memory=memoryLevel(this.tier);
+      this.root.dataset.memory=String(this.memory);
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
         antialias:!coarsePointer,
@@ -513,10 +519,9 @@ export class Coast3dView {
       this.root.querySelector('.moonbay-world')!.append(renderer.domElement);
       renderer.domElement.addEventListener('webglcontextlost', e=>{
         e.preventDefault();
-        this.report('lost');
-        // Safari stops a page's 3D after it has lost it, and keeps it stopped through a reload: only closing Safari
-        // itself clears that, so say so rather than offer a retry that cannot work.
-        this.fail(this.t('3D 畫面已中斷。請完全關閉 Safari（在多工畫面把它向上掃走），再重新開啟。','3D graphics were interrupted. Close Safari completely (swipe it away in the app switcher) and open it again.'));
+        if(this.reopen('lost'))return;
+        // Reached only after three quiet reopenings in five minutes.
+        this.fail(this.t('這部裝置的記憶體暫時不足以顯示海岸小鎮。請關閉其他分頁或 App，再按「再試一次」。','This device is short of memory for Moonbay Coast right now. Close other tabs or apps, then try again.'));
       },{signal});
       const preview=import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1';
       const sources=preview&&!this.options.requireFinal?import('./trial-models'):undefined;
@@ -622,11 +627,12 @@ export class Coast3dView {
       this.makeWalk=(realm,start=realm.spawn,girth=radius)=>createMovement(realm.surfaces,realm.boxes,{start,radius:girth,walkSpeed,runSpeed,canFly:this.canFly||realm.water,
         ground:realm.ground,gate:realm.gate,water:realm.water,ceiling:realm.ceiling,air:AIR,isles:realm.isles});
       const island = this.island, walk = this.walk;
-      const bgConcurrency = coarsePointer ? 4 : 6;
+      const bgConcurrency = this.memory ? 2 : coarsePointer ? 4 : 6;
       const loadBackground = createModelFetch(this.residentAbort,bgConcurrency,{failFast:false,compact:coarsePointer});
       const inFlightArt = new Set<AssetId>();
       let nextArtScan = 0, dressing = 0;
       const prepare = async (roots:T.Object3D[]) => {
+        if (this.memory >= 2) shrinkPictures(roots,renderer,this.memory);
         for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene);
         // And the doors it will come and go through (fade.ts): a compile takes its materials at once.
         if (!this.fewDoors) {
@@ -1020,6 +1026,7 @@ export class Coast3dView {
       }
       const prepareRig=async(model:T.Object3D)=>{
         model.updateMatrixWorld(true);carryLamp(model);
+        if(this.memory>=2)shrinkPictures([model],renderer,this.memory);
         await renderer.compileAsync(model,this.camera.camera,this.scene);await programsReady(renderer,this.abort.signal);
         if(this.abort.signal.aborted)return;
         model.traverse(node=>{
@@ -1037,12 +1044,51 @@ export class Coast3dView {
       this.classmates.start();
     }catch(error){
       if(!signal.aborted&&!this.failed){
+        // A shader the graphics card refuses mid-load ("must be an instance of WebGLShader") is the 3D lost under it.
+        const lost=!!this.renderer?.getContext().isContextLost()||/WebGL(Shader|Program)|context lost/i.test(String((error as Error)?.message??error));
+        if(!(error instanceof PetWebGLUnavailableError)&&this.reopen(lost?'lost':'error',error))return;
         this.report(error instanceof PetWebGLUnavailableError?'unavailable':'error',error);
         if(error instanceof PetWebGLUnavailableError){
           this.fail(this.t('這部裝置暫時無法開啟海岸小鎮的 3D 畫面。','3D graphics for Moonbay Coast are unavailable on this device.'));
         }else{console.error('[moonbay 3d]',error);this.fail();}
       }
     }finally{window.clearTimeout(downloadDeadline);}
+  }
+  /**
+   * The 3D lost or loading broken: open the coast again by itself, one memory level more sparing on an iPad, with the
+   * loading card and no message. After three times in five minutes it stops and says what happened.
+   */
+  private reopen(kind:'lost'|'error',error?:unknown) {
+    if(this.failed||this.abort.signal.aborted)return true;
+    this.report(kind,error);
+    if(kind==='lost'&&this.tier!=='desktop')this.memory=spareMore(this.memory);
+    if(!this.options.retry||!mayReopen())return false;
+    this.failed=true;
+    this.classmates?.destroy();this.classmates=undefined;
+    this.modelAbort.abort();this.residentAbort.abort();
+    cancelAnimationFrame(this.frame);this.frame=0;
+    delete this.root.dataset.ready;
+    const status=this.status;
+    delete status.dataset.mode;
+    status.querySelector('.coast3d-status-text')!.textContent=this.t('正在準備畫面…','Getting the picture ready…');
+    status.querySelector<HTMLButtonElement>('[data-coast="retry"]')!.hidden=true;
+    status.hidden=false;
+    const retry=this.options.retry;
+    window.setTimeout(()=>retry(),350);
+    return true;
+  }
+  /**
+   * Level 2 shrinks pictures not yet on the graphics card; level 1 and above let go of the decoded copies of those
+   * that are. Run before each batch is sent, and during play at most every 1.5 s once the card has taken new ones.
+   */
+  private sweepPictures(now=0) {
+    const renderer=this.renderer;
+    if(!this.memory||!renderer)return;
+    const count=renderer.info.memory.textures;
+    if(now&&(now-this.sweptAt<1500||count===this.sweptTextures))return;
+    this.sweptAt=now||performance.now();this.sweptTextures=count;
+    if(this.memory>=2)shrinkPictures([this.scene],renderer,this.memory);
+    releasePictures(this.scene,renderer);
   }
   /** Tell the server why the coast stopped on this device, so a failure seen only on pupils' iPads can be read later. */
   private reported=0;
@@ -1060,7 +1106,7 @@ export class Coast3dView {
         programs:info?.programs?.length,geometries:info?.memory.geometries,textures:info?.memory.textures,
         memory:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,
         gpu:gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),
-        agent:navigator.userAgent.slice(0,200),realm:this.realm?.id??null,
+        agent:navigator.userAgent.slice(0,200),realm:this.realm?.id??null,level:this.memory,
       };
       void fetch('/api/pet/coast/incident',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(detail)}).catch(()=>{});
     }catch{/* A report must never stop the coast from showing its message. */}
@@ -1257,12 +1303,14 @@ export class Coast3dView {
     const label=this.t('正在佈置全島、天空和海底…','Setting out the island, sky and sea…');
     const models=()=>Number(this.root.dataset.models), first=models(), whole=Math.max(1,Object.keys(ASSETS).length-first)+areas.length+10;
     let extra=0,seen=-1,moved=performance.now();
-    this.preloading=true;PACE.budget=40;
+    this.preloading=true;PACE.budget=this.memory?12:40;
     try {
       const jobs=[
         this.island!.ready,
         ...areas.map(area=>this.residentLoader!(area).then(()=>{this.residentAreas.add(area);extra++;})),
-        ...(['sky','sea'] as const).map(id=>this.openLayer(id).then(()=>{extra+=5;})),
+        ...this.memory
+          ? [(this.memory>=3?[]:['sky','sea'] as RealmId[]).reduce((done,id)=>done.then(()=>this.openLayer(id)).then(()=>{extra+=5;}),Promise.resolve())]
+          : (['sky','sea'] as const).map(id=>this.openLayer(id).then(()=>{extra+=5;})),
       ];
       let settled=false;void Promise.allSettled(jobs).then(()=>{settled=true;});
       while(!signal.aborted&&!this.failed&&performance.now()<limit){
@@ -1287,6 +1335,7 @@ export class Coast3dView {
       const doorsBuilt=renderer.compileAsync(this.scene,this.camera.camera);
       undress();
       await renderer.compileAsync(this.scene,this.camera.camera);await doorsBuilt;await programsReady(renderer,signal);
+      if(this.memory>=2)shrinkPictures([this.scene],renderer,this.memory);
       const pictures=new Set<T.Texture>();
       this.scene.traverse(node=>{
         if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])
@@ -1335,7 +1384,7 @@ export class Coast3dView {
     this.opening.add(id);
     const signal=this.abort.signal;
     try {
-      const load=createModelFetch(this.residentAbort,this.preloading?3:1,{failFast:false});
+      const load=createModelFetch(this.residentAbort,this.preloading&&!this.memory?3:1,{failFast:false});
       if(!this.finishes){
         this.stones??=await loadStones(this.tier!=='desktop');
         this.finishes=createFinishes(this.stones,this.renderer,this.ground!.meadow[0]);this.links.wear(this.finishes.kinds);
@@ -1361,6 +1410,7 @@ export class Coast3dView {
           await doors;await programsReady(this.renderer,signal);
         }finally{undress();}
       }
+      if(this.memory>=2)shrinkPictures([realm.group],this.renderer,this.memory);
       const pictures=new Set<T.Texture>();
       realm.group.traverse(node=>{if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])for(const v of Object.values(m))if(v instanceof T.Texture&&v.image)pictures.add(v);});
       for(const picture of pictures){if(signal.aborted)break;if(!('isRenderTargetTexture' in picture&&picture.isRenderTargetTexture))this.renderer.initTexture(picture);await nextFrame(signal);}
@@ -1376,7 +1426,7 @@ export class Coast3dView {
     const settled=this.allArtLoaded&&time-this.openedAt>5000;
     for(const id of ['sea','sky'] as const){
       if(this.layers[id]||this.opening.has(id)||time<(this.retryLayer.get(id)??0))continue;
-      if(settled&&!this.opening.size||(id==='sky'?y>9||!!this.balloon:overSea))void this.openLayer(id);
+      if(settled&&!this.opening.size&&this.memory<3||(id==='sky'?y>9||!!this.balloon:overSea))void this.openLayer(id);
     }
   }
   /** Stand on the floors of another part of the world. Nothing is seen of this: the place is the same. */
@@ -1973,8 +2023,11 @@ export class Coast3dView {
       // An iPad's own screen (two pixels to the point) cost a weak one 40 MB of screen alone and Safari dropped the 3D:
       // a tablet shows at most half as wide again as its points, which still keeps the pet sharp.
       const most=this.tier==='tablet'&&!wideScreen()?1.5:3;
-      const native=Math.min(SHOW_MOST,area*Math.min(most,devicePixelRatio||1)**2,Math.max(steps[steps.length-1],shaded*2.25));
-      const shown=this.upscaler?(shaded<native*UPSCALE_BELOW?native:Math.min(shaded,native)):Math.min(shaded,steps[steps.length-1]);
+      // An iPad or phone: the screen alone, so that its size never follows the governor.
+      const native=Math.min(SHOW_MOST,area*Math.min(most,devicePixelRatio||1)**2,this.fewDoors?Infinity:Math.max(steps[steps.length-1],shaded*2.25));
+      // An iPad or phone keeps one screen size: with the screen capped near the sharpest step, a step across the
+      // enlarging threshold resized the screen each time the governor moved, a stall and a fresh allocation each time.
+      const shown=this.upscaler?(this.fewDoors||shaded<native*UPSCALE_BELOW?native:Math.min(shaded,native)):Math.min(shaded,steps[steps.length-1]);
       const dpr=this.upscaler?Math.sqrt(shown/area):area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w,h,false);
@@ -2188,6 +2241,7 @@ export class Coast3dView {
     }
     const gapMs=this.last?time-this.last:0;
     const dt=this.last?Math.max(0,Math.min(.10,gapMs/1000)):0;this.last=time;
+    if(this.memory)this.sweepPictures(time);
     if(!this.overview&&dt>0&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
       const desktop=this.tier==='desktop';
       if(!desktop)this.govern(gapMs,time);

@@ -119,7 +119,8 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
       // A change of quality moves many trees at once: they change at once (see showChunks).
       if(compact!==lastCompact){now=lastCompact!==undefined||now;lastCompact=compact;}
       let changed=false,doorsChanged=false;
-      const near=compact?22:70,far=compact?56:138;
+      // A tablet's reach as it was on 15 Dec: 22/56 m drew 50% more leaves and an iPad 9 dropped frames at its fewest pixels.
+      const near=compact?14:70,far=compact?40:138;
       for(const [i,tree] of homes.entries()){
         const m=tree.matrix.elements;
         const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;

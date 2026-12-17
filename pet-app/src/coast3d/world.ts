@@ -73,6 +73,13 @@ const skylineAssets = new Set<AssetId>([
 const midRangeAssets = new Set<AssetId>([
   'wish-lantern','bench','market-cart','village-cart','market-sign','village-fence','flower-bed',
 ]);
+/**
+ * Kept island-wide on a computer, but on a tablet they fade with the middle range as they did on 15 Dec: drawn to
+ * the far shore they were a third of a 9th-generation iPad's triangles at the harbour.
+ */
+const tabletMidAssets = new Set<AssetId>([
+  'shore-rock','lamp','plaza-railing','summit-rail','plaza-steps','summit-steps','west-rail','east-rail','west-post','east-post','dock-deck',
+]);
 // Localized multi-material clusters: keep all placements in one centroid tile so a 13-material building set isn't split across tile borders.
 const unifiedClusterAssets = new Set<AssetId>([
   'market-salmon','market-stall','market-canopy','market-cart','flower-bed',
@@ -683,7 +690,7 @@ function officialInstanceSources(model:T.Object3D, id:AssetId, clock:{value:numb
 }
 
 /** Subdivide coarse rock faces and sculpt horizontal Genshin limestone strata & beveled ledges. */
-function sculptStratifiedRock(src:T.BufferGeometry) {
+function sculptStratifiedRock(src:T.BufferGeometry, split=true) {
   const g=src.index?src.toNonIndexed():src.clone();
   const pos=g.getAttribute('position'), uv=g.getAttribute('uv');
   const outP:number[]=[], outUv:number[]=[];
@@ -696,7 +703,8 @@ function sculptStratifiedRock(src:T.BufferGeometry) {
     const uB=uv?uv.getX(i+1):0, vBu=uv?uv.getY(i+1):0;
     const uC=uv?uv.getX(i+2):0, vCu=uv?uv.getY(i+2):0;
     const maxEdge=Math.max(vA.distanceTo(vB),vB.distanceTo(vC),vC.distanceTo(vA));
-    if(maxEdge>0.72){
+    // A tablet keeps the faces as modelled: splitting every long edge drew 2-3x the rock triangles at the harbour.
+    if(split&&maxEdge>0.72){
       mAB.addVectors(vA,vB).multiplyScalar(.5);
       mBC.addVectors(vB,vC).multiplyScalar(.5);
       mCA.addVectors(vC,vA).multiplyScalar(.5);
@@ -731,7 +739,7 @@ function sculptStratifiedRock(src:T.BufferGeometry) {
   return out;
 }
 
-function rockInstanceSources(model:T.Object3D,id:AssetId) {
+function rockInstanceSources(model:T.Object3D,id:AssetId,split=true) {
   const parts:T.Mesh[]=[];
   model.updateMatrixWorld(true);
   model.traverse(part=>{if(part instanceof T.Mesh)parts.push(part);});
@@ -783,7 +791,7 @@ function rockInstanceSources(model:T.Object3D,id:AssetId) {
     material.customProgramCacheKey=()=>key+'|genshin-rock-v2';
     material.needsUpdate=true;
   }
-  return parts.map(part=>({name:part.name,geometry:sculptStratifiedRock(part.geometry.clone().applyMatrix4(part.matrixWorld)),material}));
+  return parts.map(part=>({name:part.name,geometry:sculptStratifiedRock(part.geometry.clone().applyMatrix4(part.matrixWorld),split),material}));
 }
 
 function shoreRockBase(p:Placement) {
@@ -1445,8 +1453,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   // On Desktop, distant small props dissolve smoothly using Genshin Impact's 4x4 Bayer screen-door
   // dither (objects keep 100% real scale — NEVER shrinking/inflating out of the ground!).
   // On compact/Apple GPUs we keep TBDR-friendly no-discard shrink pushed far into the distance mist.
-  const midFade=new T.Vector2(...(phoneDevice?[88,112]:coarseDevice?[112,144]:[128,172]) as [number,number]);
-  const detailFade=new T.Vector2(...(phoneDevice?[62,82]:coarseDevice?[78,102]:[92,130]) as [number,number]);
+  // Tablets keep the 15 Dec reach: the longer one (112-144 / 78-102 m) drew a third more rocks and props.
+  const midFade=new T.Vector2(...(phoneDevice?[88,112]:coarseDevice?[100,125]:[128,172]) as [number,number]);
+  const detailFade=new T.Vector2(...(phoneDevice?[62,82]:coarseDevice?[72,90]:[92,130]) as [number,number]);
   const fadeFocus={value:new T.Vector3(SPAWN[0],0,SPAWN[1])}, fadeReach={value:1};
   const petSight={value:new T.Vector3(0,-1e4,0)};
   const flowering=detailFade.clone();
@@ -1543,8 +1552,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
   const tileFor=(p:Pick<Placement,'x'|'z'>, id:AssetId)=>{
-    const isSky=skylineAssets.has(id);
-    const isMid=!isSky && midRangeAssets.has(id);
+    const tabletMid=coarseDevice&&tabletMidAssets.has(id);
+    const isSky=!tabletMid&&skylineAssets.has(id);
+    const isMid=!isSky && (tabletMid||midRangeAssets.has(id));
     const store=isSky?skylineTiles:isMid?midTiles:detailTiles;
     const prefix=isSky?'s:':isMid?'m:':'d:';
     // Tiles only bound frustum and fade culling now. Larger tiles keep Safari's
@@ -1867,7 +1877,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   function placeAsset(id: AssetId, anchors: Placement[], replace?: Appearance, capture?: T.Object3D[]) {
     if(id==='windmill-sails'&&!replace)return; // no stand-in while it streams
     const asset:Asset=ASSETS[id];
-    const fadeRange = landmarkAssets.has(id)||skylineAssets.has(id) ? undefined : midRangeAssets.has(id) ? midFade : detailFade;
+    const tabletMid = coarseDevice && tabletMidAssets.has(id);
+    const fadeRange = landmarkAssets.has(id)||skylineAssets.has(id)&&!tabletMid ? undefined : tabletMid||midRangeAssets.has(id) ? midFade : detailFade;
     const put = (parent: T.Group, object: T.Object3D) => {
       if(fadeRange && parent!==group){
         fadeWithDistance(object,['shrub','hydrangea','lavender','daisy'].includes(id)?flowering:fadeRange);
@@ -1897,7 +1908,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         }
       }
     }
-    const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id):undefined;
+    const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id,!coarseDevice):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
