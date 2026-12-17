@@ -127,6 +127,8 @@ export class Fades {
       swaps.push([mesh,mesh.material]);
       mesh.material=Array.isArray(mesh.material)?doors:doors[0];
     }
+    // Nothing of it has a door ready (an iPad builds few): change it at once rather than show both for a while.
+    if(!swaps.length){object.visible=show;return;}
     object.visible=true;
     this.runs.set(object,{object,share:show?0:1,to:show?1:0,seconds,link,swaps,made:[...made].filter(([m,d])=>m!==d).map(([,d])=>d)});
   }

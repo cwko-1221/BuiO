@@ -202,8 +202,71 @@ export class Coast3dView {
       if(!(node as T.Mesh).isMesh&&!(node as T.Points).isPoints&&!(node as T.Sprite).isSprite)return;
       const own=node.userData.townLayers??=node.layers.mask===1<<SHARP_LAYER?1:node.layers.mask;
       node.layers.mask=on?1<<SHARP_LAYER:own;
+      // Where the pet shows, it marks the screen, for sharpenSheer. Only the screen has marks to keep: the smaller
+      // picture has none, so this costs nothing there and needs no shader of its own.
+      const material=(node as T.Mesh).material as T.Material|T.Material[]|undefined;
+      if(material)for(const m of Array.isArray(material)?material:[material])if(!m.stencilWrite){
+        m.stencilWrite=true;m.stencilRef=1;m.stencilFunc=T.AlwaysStencilFunc;m.stencilZPass=T.ReplaceStencilOp;
+      }
     });
     return on;
+  }
+  /**
+   * Up in the sky the pet flies through clouds and past falls and flames that write no depth. Drawn only in the
+   * smaller picture they would be painted over by the sharp pet behind them, so while the pet is sharp up there they
+   * are drawn once more after it, at the screen's sharpness, but only on the pixels the pet marked: elsewhere the
+   * smaller picture already has them, and a cloud over a few hundredths of the screen costs next to nothing. The
+   * smaller picture has no marks to test, so there they are drawn everywhere as before. Collected once per place.
+   */
+  private marksPet=false;
+  private sheer=new Map<T.Object3D,{list:T.Object3D[];on:boolean}>();
+  private sharpenSheer(group:T.Object3D|undefined,on:boolean) {
+    if(!group)return;
+    let entry=this.sheer.get(group);
+    if(!entry){
+      const list:T.Object3D[]=[];
+      group.traverse(node=>{
+        const material=(node as T.Mesh).material as T.Material|T.Material[]|undefined;
+        if(!material||!(node as T.Mesh).isMesh&&!(node as T.Points).isPoints)return;
+        if((Array.isArray(material)?material:[material]).some(m=>m.transparent&&!m.depthWrite))list.push(node);
+      });
+      entry={list,on:false};this.sheer.set(group,entry);
+    }
+    if(entry.on===on)return;
+    entry.on=on;
+    for(const node of entry.list){
+      const own=node.userData.townLayers??=node.layers.mask;
+      node.layers.mask=on?own|1<<SHARP_LAYER:own;
+      const material=(node as T.Mesh).material as T.Material|T.Material[];
+      for(const m of Array.isArray(material)?material:[material]){
+        m.stencilWrite=on;m.stencilRef=1;m.stencilFunc=on?T.EqualStencilFunc:T.AlwaysStencilFunc;
+        m.stencilWriteMask=on?0:0xff;m.stencilZPass=T.KeepStencilOp;
+      }
+    }
+  }
+  private readonly patchBox=new T.Box3();
+  private readonly patchCorner=new T.Vector3();
+  private readonly patch=new T.Vector4();
+  private readonly patchSize=new T.Vector2();
+  /** The pet's patch of the screen in the renderer's pixels from the lower left, a little wide; null if not before the camera. */
+  private petPatch(camera:T.Camera) {
+    const pivot=this.walker?.pivot;
+    if(!pivot)return null;
+    const box=this.patchBox.setFromObject(pivot),corner=this.patchCorner;
+    if(box.isEmpty())return null;
+    // Wide enough for a wing or tail that swings past the shape's resting bounds.
+    box.expandByScalar(.35*Math.max(box.max.x-box.min.x,box.max.y-box.min.y,box.max.z-box.min.z));
+    let x0=1,y0=1,x1=-1,y1=-1;
+    for(let i=0;i<8;i++){
+      corner.set(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z).project(camera);
+      if(corner.z>1||corner.z<-1)return null;
+      x0=Math.min(x0,corner.x);x1=Math.max(x1,corner.x);y0=Math.min(y0,corner.y);y1=Math.max(y1,corner.y);
+    }
+    const size=this.renderer!.getSize(this.patchSize),pad=8;
+    const left=Math.max(0,(x0+1)/2*size.x-pad),bottom=Math.max(0,(y0+1)/2*size.y-pad);
+    const right=Math.min(size.x,(x1+1)/2*size.x+pad),top=Math.min(size.y,(y1+1)/2*size.y+pad);
+    if(right<=left||top<=bottom)return this.patch.set(0,0,0,0);
+    return this.patch.set(left,bottom,right-left,top-bottom);
   }
   /** How many pixels the town itself is shaded at, whatever the screen shows. */
   private shadedPixels() {
@@ -212,6 +275,12 @@ export class Coast3dView {
   }
   private lastDataset:Record<string,string>={};
   private openedAt=0;
+  private startedAt=performance.now();
+  /**
+   * An iPad or phone builds no doors (fade.ts) for the town's houses and scenery: they were 110 of its 440 shaders,
+   * compiled while loading, and with them weak iPads ran out of memory and lost the 3D. Those swap at once there.
+   */
+  private fewDoors=false;
   private perfOn=['1','cost'].includes(new URLSearchParams(location.search).get('perf')??'');
   private costsOn=new URLSearchParams(location.search).get('perf')==='cost';
   private perfEl?:HTMLElement;
@@ -410,13 +479,16 @@ export class Coast3dView {
       const coarsePointer=this.tier!=='desktop';
       installGenshinShadowFade();setShadowFade(coarsePointer);shadowFocus[2]=0;
       this.phoneViewport=this.tier==='phone';
+      this.fewDoors=coarsePointer&&!wideScreen();
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
         antialias:!coarsePointer,
         alpha:false,
+        // Tablets and phones: the sharp pet marks its pixels, so a cloud in front of it can be laid over just those.
+        stencil:coarsePointer,
         powerPreference:coarsePointer&&!wideScreen()?'default':'high-performance',
       });
-      this.renderer=renderer;
+      this.renderer=renderer;this.marksPet=!!renderer.getContext().getContextAttributes()?.stencil;
       if(coarsePointer)useLiteShading(renderer.getContext());
       if(coarsePointer&&renderer.capabilities.isWebGL2){this.upscaler=new Upscaler(renderer);this.upscaler.sharpLayer=SHARP_LAYER;}
       this.root.dataset.graphics=coarsePointer?'compact':'full';
@@ -441,7 +513,10 @@ export class Coast3dView {
       this.root.querySelector('.moonbay-world')!.append(renderer.domElement);
       renderer.domElement.addEventListener('webglcontextlost', e=>{
         e.preventDefault();
-        this.fail(this.t('3D 畫面已中斷。','3D graphics were interrupted.'));
+        this.report('lost');
+        // Safari stops a page's 3D after it has lost it, and keeps it stopped through a reload: only closing Safari
+        // itself clears that, so say so rather than offer a retry that cannot work.
+        this.fail(this.t('3D 畫面已中斷。請完全關閉 Safari（在多工畫面把它向上掃走），再重新開啟。','3D graphics were interrupted. Close Safari completely (swipe it away in the app switcher) and open it again.'));
       },{signal});
       const preview=import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1';
       const sources=preview&&!this.options.requireFinal?import('./trial-models'):undefined;
@@ -554,8 +629,10 @@ export class Coast3dView {
       const prepare = async (roots:T.Object3D[]) => {
         for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene);
         // And the doors it will come and go through (fade.ts): a compile takes its materials at once.
-        const undress = dressInDoors(roots);
-        try { for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene); } finally { undress(); }
+        if (!this.fewDoors) {
+          const undress = dressInDoors(roots);
+          try { for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene); } finally { undress(); }
+        }
         await programsReady(renderer,signal);
         await nextFrame(signal);
       };
@@ -960,11 +1037,33 @@ export class Coast3dView {
       this.classmates.start();
     }catch(error){
       if(!signal.aborted&&!this.failed){
+        this.report(error instanceof PetWebGLUnavailableError?'unavailable':'error',error);
         if(error instanceof PetWebGLUnavailableError){
           this.fail(this.t('這部裝置暫時無法開啟海岸小鎮的 3D 畫面。','3D graphics for Moonbay Coast are unavailable on this device.'));
         }else{console.error('[moonbay 3d]',error);this.fail();}
       }
     }finally{window.clearTimeout(downloadDeadline);}
+  }
+  /** Tell the server why the coast stopped on this device, so a failure seen only on pupils' iPads can be read later. */
+  private reported=0;
+  private report(kind:'lost'|'error'|'unavailable',error?:unknown) {
+    if(this.reported++>=3)return;
+    try{
+      const r=this.renderer,info=r?.info,gl=r?.getContext();
+      const detail={
+        kind,ready:this.root.dataset.ready==='true',progress:this.highestProgress,
+        seconds:Math.round((performance.now()-this.startedAt)/100)/10,
+        message:error instanceof Error?(error.name+': '+error.message).slice(0,300):error?String(error).slice(0,300):undefined,
+        where:error instanceof Error?error.stack?.split('\n').slice(0,4).join(' | ').slice(0,400):undefined,
+        tier:this.tier,screen:[screen.width,screen.height,devicePixelRatio],canvas:r?[r.domElement.width,r.domElement.height]:undefined,
+        shaded:this.upscaler?[this.upscaler.target.width,this.upscaler.target.height]:undefined,
+        programs:info?.programs?.length,geometries:info?.memory.geometries,textures:info?.memory.textures,
+        memory:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,
+        gpu:gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),
+        agent:navigator.userAgent.slice(0,200),realm:this.realm?.id??null,
+      };
+      void fetch('/api/pet/coast/incident',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(detail)}).catch(()=>{});
+    }catch{/* A report must never stop the coast from showing its message. */}
   }
   private fail(message=this.t('海岸小鎮未能載入。','The coast could not load.')) {
     if(this.failed||this.abort.signal.aborted)return;
@@ -1183,7 +1282,7 @@ export class Coast3dView {
       this.post?.compileScene(this.scene,this.camera.camera);
       // The doors things fade through (fade.ts), built with everything else: no fade may build a shader during play.
       // The sky city and the seabed too: drawn through their doors once here, as Windows and Apple drivers finish a shader only when it first draws.
-      const fading=[...this.island!.fadeable(),...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
+      const fading=[...this.fewDoors?[]:this.island!.fadeable(),...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
       const undress=dressInDoors(fading);
       const doorsBuilt=renderer.compileAsync(this.scene,this.camera.camera);
       undress();
@@ -1871,7 +1970,10 @@ export class Coast3dView {
       // A phone's screen has three pixels to the point. Capped at 1.65 it was shown at barely half its sharpness,
       // and the browser's own stretch blurred the rest. The 30 fps once blamed on enlarging came with or without it.
       // Past half as wide again, enlarging adds no detail, only a dearer pass: the screen gets up to that.
-      const native=Math.min(SHOW_MOST,area*Math.min(3,devicePixelRatio||1)**2,Math.max(steps[steps.length-1],shaded*2.25));
+      // An iPad's own screen (two pixels to the point) cost a weak one 40 MB of screen alone and Safari dropped the 3D:
+      // a tablet shows at most half as wide again as its points, which still keeps the pet sharp.
+      const most=this.tier==='tablet'&&!wideScreen()?1.5:3;
+      const native=Math.min(SHOW_MOST,area*Math.min(most,devicePixelRatio||1)**2,Math.max(steps[steps.length-1],shaded*2.25));
       const shown=this.upscaler?(shaded<native*UPSCALE_BELOW?native:Math.min(shaded,native)):Math.min(shaded,steps[steps.length-1]);
       const dpr=this.upscaler?Math.sqrt(shown/area):area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
@@ -1880,7 +1982,8 @@ export class Coast3dView {
         const cw=this.renderer.domElement.width,ch=this.renderer.domElement.height;
         // During the trial a step near the screen's own size is still drawn at half as many pixels again, beyond the
         // screen if need be: passing at the screen's size alone left nothing for a busy district, and play fell to 30.
-        const over=this.probing&&shaded>cw*ch*1.05;
+        // Only a computer's: on an iPad the larger-than-screen pictures cost memory it does not have.
+        const over=this.probing&&shaded>cw*ch*1.05&&wideScreen();
         const scale=over?Math.sqrt(shaded/(cw*ch)):Math.min(1,Math.sqrt(shaded/(cw*ch)));
         this.upscaler.setSize(Math.max(1,Math.round(cw*scale)),Math.max(1,Math.round(ch*scale)),cw,ch,over);
       }
@@ -2273,8 +2376,17 @@ export class Coast3dView {
           island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
           fog.density=haze+Math.max(0,.012-haze)*this.hazeEase*(1-T.MathUtils.smoothstep(activeCamera.position.y,22,40));
         }
-        // The pet at the screen's own sharpness over the enlarged town: only in town, above water and off the map.
-        if(this.upscaler)this.upscaler.sharp=this.sharpenPet(!this.overview&&!wet&&!realm);
+        // The pet at the screen's own sharpness over the enlarged picture: in town and up in the sky, never under water
+        // or on the map. In the sky the clouds, falls and flames are laid over it again, so they still veil it.
+        if(this.upscaler){
+          const sharp=this.sharpenPet(!this.overview&&!wet&&realm?.id!=='sea');
+          const sheer=sharp&&realm?.id==='sky'&&this.upscaler.active&&this.marksPet;
+          this.sharpenSheer(this.layers.sky?.realm.group,sheer);
+          // The clouds laid over the pet are kept to the pet's own patch of the screen, so that a device which shades
+          // before it tests the marks still shades only that patch.
+          this.upscaler.sharpBox=sheer?this.petPatch(activeCamera):null;
+          this.upscaler.sharp=sharp;
+        }
         try{
           // A computer's glow and grading come and go over a second or two when quality changes, never in one frame.
           this.glowEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?0:1)-this.glowEase));

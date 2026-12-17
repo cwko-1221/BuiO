@@ -76,6 +76,28 @@ router.get('/coast/quests', requireStudent, asyncRoute(async (req, res) => {
   sendResult(res, { daily, lights, deeds });
 }));
 
+// Why the coast stopped on a pupil's device (lost 3D, a loading error): logged for reading later, nothing stored.
+const coastIncidentAt = new Map();
+router.post('/coast/incident', requireStudent, (req, res) => {
+  const now = Date.now(), last = coastIncidentAt.get(req.session.studentId) || 0;
+  if (now - last < 5000) return res.sendStatus(429);
+  coastIncidentAt.set(req.session.studentId, now);
+  if (coastIncidentAt.size > 5000) coastIncidentAt.clear();
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : undefined;
+  const num = value => Number.isFinite(value) ? value : undefined;
+  const nums = value => Array.isArray(value) ? value.slice(0, 3).map(num) : undefined;
+  console.warn('[coast-incident]', JSON.stringify({
+    kind: ['lost', 'error', 'unavailable'].includes(body.kind) ? body.kind : 'other',
+    ready: body.ready === true, progress: num(body.progress), seconds: num(body.seconds),
+    message: text(body.message, 300), where: text(body.where, 400), tier: text(body.tier, 12), realm: text(body.realm, 8),
+    screen: nums(body.screen), canvas: nums(body.canvas), shaded: nums(body.shaded),
+    programs: num(body.programs), geometries: num(body.geometries), textures: num(body.textures), memory: num(body.memory),
+    gpu: text(body.gpu, 80), agent: text(body.agent, 200),
+  }));
+  res.sendStatus(204);
+});
+
 router.post('/coast/quests/complete', requireStudent, asyncRoute(async (req, res) => {
   const idempotencyKey = mutationKey(req);
   if (!idempotencyKey) return res.status(400).json({ success: false, message: '缺少防重複提交識別碼。' });

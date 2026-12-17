@@ -32,6 +32,8 @@ export class Upscaler {
   /** The layer drawn at the screen's sharpness after the enlarged town, and whether to do so this frame. */
   sharpLayer?:number;
   sharp=false;
+  /** Where on the screen the sharp pass can touch at all, in the renderer's own pixels from the lower left; none: everywhere. */
+  sharpBox:T.Vector4|null=null;
 
   constructor(private readonly renderer:T.WebGLRenderer) {
     this.target=new T.WebGLRenderTarget(1,1,{
@@ -124,7 +126,9 @@ export class Upscaler {
         const town=scene as T.Scene,background=town.background;
         renderer.autoClear=false;town.background=null;
         camera.layers.set(this.sharpLayer!);
-        try{renderer.render(scene,camera);}finally{town.background=background;}
+        const box=this.sharpBox;
+        if(box){renderer.setScissor(box);renderer.setScissorTest(true);}
+        try{renderer.render(scene,camera);}finally{town.background=background;if(box)renderer.setScissorTest(false);}
       }
     }finally{
       camera.layers.mask=mask;
