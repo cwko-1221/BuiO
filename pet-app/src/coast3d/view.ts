@@ -277,11 +277,13 @@ export class Coast3dView {
   private lastDataset:Record<string,string>={};
   private openedAt=0;
   private startedAt=performance.now();
+  /** An iPad or phone: the screen keeps one size, whatever the governor shades (fit). */
+  private tabletScreen=false;
   /**
-   * An iPad or phone builds no doors (fade.ts) for the town's houses and scenery: they were 110 of its 440 shaders,
-   * compiled while loading, and with them weak iPads ran out of memory and lost the 3D. Those swap at once there.
+   * The doors (fade.ts) the town's houses and scenery cross over through, built while loading: 110 more shaders. Only
+   * the sparest devices (memory level 3 and below) go without, and swap those at once.
    */
-  private fewDoors=false;
+  private sceneryDoors=true;
   /** How sparing this device must be with memory (memory.ts): 0 a computer, 1 a phone, 2 an iPad, 3 and 4 the weakest and those that lost the 3D. */
   private memory=0;
   private sweptAt=0;private sweptTextures=-1;
@@ -483,8 +485,9 @@ export class Coast3dView {
       const coarsePointer=this.tier!=='desktop';
       installGenshinShadowFade();setShadowFade(coarsePointer);shadowFocus[2]=0;
       this.phoneViewport=this.tier==='phone';
-      this.fewDoors=coarsePointer&&!wideScreen();
+      this.tabletScreen=coarsePointer&&!wideScreen();
       this.memory=memoryLevel(this.tier);
+      this.sceneryDoors=this.memory<3;
       this.root.dataset.memory=String(this.memory);
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
@@ -635,7 +638,7 @@ export class Coast3dView {
         if (this.memory >= 2) shrinkPictures(roots,renderer,this.memory);
         for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene);
         // And the doors it will come and go through (fade.ts): a compile takes its materials at once.
-        if (!this.fewDoors) {
+        if (this.sceneryDoors) {
           const undress = dressInDoors(roots);
           try { for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene); } finally { undress(); }
         }
@@ -1330,7 +1333,7 @@ export class Coast3dView {
       this.post?.compileScene(this.scene,this.camera.camera);
       // The doors things fade through (fade.ts), built with everything else: no fade may build a shader during play.
       // The sky city and the seabed too: drawn through their doors once here, as Windows and Apple drivers finish a shader only when it first draws.
-      const fading=[...this.fewDoors?[]:this.island!.fadeable(),...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
+      const fading=[...this.sceneryDoors?this.island!.fadeable():[],...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
       const undress=dressInDoors(fading);
       const doorsBuilt=renderer.compileAsync(this.scene,this.camera.camera);
       undress();
@@ -2024,10 +2027,10 @@ export class Coast3dView {
       // a tablet shows at most half as wide again as its points, which still keeps the pet sharp.
       const most=this.tier==='tablet'&&!wideScreen()?1.5:3;
       // An iPad or phone: the screen alone, so that its size never follows the governor.
-      const native=Math.min(SHOW_MOST,area*Math.min(most,devicePixelRatio||1)**2,this.fewDoors?Infinity:Math.max(steps[steps.length-1],shaded*2.25));
+      const native=Math.min(SHOW_MOST,area*Math.min(most,devicePixelRatio||1)**2,this.tabletScreen?Infinity:Math.max(steps[steps.length-1],shaded*2.25));
       // An iPad or phone keeps one screen size: with the screen capped near the sharpest step, a step across the
       // enlarging threshold resized the screen each time the governor moved, a stall and a fresh allocation each time.
-      const shown=this.upscaler?(this.fewDoors||shaded<native*UPSCALE_BELOW?native:Math.min(shaded,native)):Math.min(shaded,steps[steps.length-1]);
+      const shown=this.upscaler?(this.tabletScreen||shaded<native*UPSCALE_BELOW?native:Math.min(shaded,native)):Math.min(shaded,steps[steps.length-1]);
       const dpr=this.upscaler?Math.sqrt(shown/area):area*baseDpr*baseDpr>shown?Math.max(.55,Math.sqrt(shown/area)):baseDpr;
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w,h,false);

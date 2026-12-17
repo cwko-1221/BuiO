@@ -74,7 +74,7 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
     return {matrix,size,tier:-1,from:-1,t:1,away:0};
   });
   const order=homes.map((_,i)=>i), moving=new Set<number>();
-  let last=0,lastCompact:boolean|undefined;
+  let last=0,lastLevels:readonly [number,number]|undefined;
   /** Settled trees into the ordinary batches, nearest first: the leaves in front then spare the card the leaves behind them. */
   function settle(){
     for(const mesh of meshes)mesh.count=0;
@@ -114,13 +114,15 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
     }
   }
   return {
-    /** Choose each tree's level from where the pet is; `now` after a jump, when there is nothing to fade from. */
-    place(x:number,z:number,map:boolean,compact:boolean,now=false){
+    /**
+     * Choose each tree's level from where the pet is: `levels` is where the near and the middle level end (detail.ts).
+     * `now` after a jump, when there is nothing to fade from.
+     */
+    place(x:number,z:number,map:boolean,levels:readonly [number,number],now=false){
       // A change of quality moves many trees at once: they change at once (see showChunks).
-      if(compact!==lastCompact){now=lastCompact!==undefined||now;lastCompact=compact;}
+      if(levels!==lastLevels){now=lastLevels!==undefined||now;lastLevels=levels;}
       let changed=false,doorsChanged=false;
-      // A tablet's reach as it was on 15 Dec: 22/56 m drew 50% more leaves and an iPad 9 dropped frames at its fewest pixels.
-      const near=compact?14:70,far=compact?40:138;
+      const [near,far]=levels;
       for(const [i,tree] of homes.entries()){
         const m=tree.matrix.elements;
         const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { disposeGroup } from '../coast/scenery';
 import { ASSETS, authoredObjectCount, cottageLocation, cottagePlots, fountainPlacement, moonPlacement, objects, type Asset, type AssetId, type Placement } from './assets';
 import { detectDeviceTier } from './device';
+import { detailFor, SPARE_TREES } from './detail';
 import type { ModelFetch } from './model-fetch';
 import { createFountainWater } from './fountain-water';
 import { createNpcWanderSystem } from './npc-wander';
@@ -74,10 +75,10 @@ const midRangeAssets = new Set<AssetId>([
   'wish-lantern','bench','market-cart','village-cart','market-sign','village-fence','flower-bed',
 ]);
 /**
- * Kept island-wide on a computer, but on a tablet they fade with the middle range as they did on 15 Dec: drawn to
- * the far shore they were a third of a 9th-generation iPad's triangles at the harbour.
+ * Stonework, rocks, rails and lamps: island-wide where the device's profile has no structure band (a computer),
+ * otherwise dissolving over that band (detail.ts). Drawn to the far shore they were a third of an iPad's triangles.
  */
-const tabletMidAssets = new Set<AssetId>([
+const stoneworkAssets = new Set<AssetId>([
   'shore-rock','lamp','plaza-railing','summit-rail','plaza-steps','summit-steps','west-rail','east-rail','west-post','east-post','dock-deck',
 ]);
 // Localized multi-material clusters: keep all placements in one centroid tile so a 13-material building set isn't split across tile borders.
@@ -1300,6 +1301,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const tier=detectDeviceTier();
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
+  const detail=detailFor(tier);
   // Only moving roots need a transform walk between asset installations.
   const group=new class extends T.Group {
     override updateMatrixWorld(force=false){
@@ -1399,7 +1401,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       scenery.push({root,bounds,range});
     });
     rangesDirty=true;
-    for(const store of [skylineTiles,midTiles,detailTiles])for(const tile of store.values())tile.box.setFromObject(tile.group);
+    for(const store of [skylineTiles,midTiles,detailTiles,structureTiles])for(const tile of store.values())tile.box.setFromObject(tile.group);
     lastChunkX=Infinity;
   }
   const reefs=objects.filter(p=>p.id==='shore-rock' && (p.y??0)<=.13 && shore(p.x,p.z)<1.3)
@@ -1411,7 +1413,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   sky.mesh.layers.enable(REFLECT_LAYER);
   const ridges=distantIsles();
   ridges.layers.enable(REFLECT_LAYER);
-  const grass=createMeadow(pieces,sky.clock,coarseDevice,litPlots,atlas), meadow=grass.group, orrery=moonLight(sky.clock);
+  const grass=createMeadow(pieces,sky.clock,coarseDevice,litPlots,atlas,detail.grass), meadow=grass.group, orrery=moonLight(sky.clock);
   meadow.add(undergrowth(litPlots,coarseDevice,grass.canPlant,SEA_VIEW.dark));
   meadow.traverse(o=>o.layers.set(CLUTTER_LAYER));
   orrery.traverse(o=>o.layers.enable(REFLECT_LAYER));
@@ -1450,21 +1452,27 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     return cached;
   };
   type Tile = { group:T.Group; x:number; z:number; box:T.Box3 };
-  // On Desktop, distant small props dissolve smoothly using Genshin Impact's 4x4 Bayer screen-door
-  // dither (objects keep 100% real scale — NEVER shrinking/inflating out of the ground!).
-  // On compact/Apple GPUs we keep TBDR-friendly no-discard shrink pushed far into the distance mist.
-  // Tablets keep the 15 Dec reach: the longer one (112-144 / 78-102 m) drew a third more rocks and props.
-  const midFade=new T.Vector2(...(phoneDevice?[88,112]:coarseDevice?[100,125]:[128,172]) as [number,number]);
-  const detailFade=new T.Vector2(...(phoneDevice?[62,82]:coarseDevice?[72,90]:[92,130]) as [number,number]);
+  // Distant props dissolve through a 4x4 Bayer screen door over their band and keep their real size (never shrinking
+  // into or growing out of the ground). Only the props inside the band are drawn with the door (drawNearby), so a
+  // tile GPU keeps its hidden-surface savings on everything nearer.
+  const midFade=new T.Vector2(...detail.middle), detailFade=new T.Vector2(...detail.small);
+  const structureFade=detail.structure?new T.Vector2(...detail.structure):null;
+  const bandOf=(id:AssetId)=>landmarkAssets.has(id)?undefined:structureFade&&stoneworkAssets.has(id)?structureFade
+    :skylineAssets.has(id)?undefined:midRangeAssets.has(id)?midFade:detailFade;
   const fadeFocus={value:new T.Vector3(SPAWN[0],0,SPAWN[1])}, fadeReach={value:1};
   const petSight={value:new T.Vector3(0,-1e4,0)};
   const flowering=detailFade.clone();
-  const useDitherFade=!coarseDevice;
-  const fadeVariants=new Map<T.Material,Map<T.Vector2,T.Material>>();
-  function fadeVariant(source:T.Material, range:T.Vector2) {
+  const fadeVariants=new Map<T.Material,Map<string,T.Material>>();
+  /**
+   * `source` drawn for a prop with the `range` band: `door` dissolves it by distance through the screen door; without
+   * it the material is the prop's own, but for flowers, which still bow out of the line between camera and pet.
+   */
+  function fadeVariant(source:T.Material, range:T.Vector2, door:boolean) {
+    if(!door&&range!==flowering)return source;
     let byRange=fadeVariants.get(source);
     if(!byRange){byRange=new Map();fadeVariants.set(source,byRange);}
-    let variant=byRange.get(range);
+    const kind=(range===flowering?'f':range===midFade?'m':range===detailFade?'d':'s')+(door?'+':'');
+    let variant=byRange.get(kind);
     if(variant)return variant;
     const material=source.clone(), base=source.onBeforeCompile, baseKey=source.customProgramCacheKey();
     material.onBeforeCompile=(shader,renderer)=>{
@@ -1472,7 +1480,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       shader.uniforms.petSight=petSight;
       shader.uniforms.fadeFocus=fadeFocus;shader.uniforms.fadeReach=fadeReach;shader.uniforms.fadeRange={value:range};
       if(range===flowering){shader.uniforms.flowerNight=SEA_VIEW.dark;shader.uniforms.flowerDusk=SEA_VIEW.dusk;}
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 petSight; uniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;'+(useDitherFade?'\nvarying float vFadeVis;':''))
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 petSight; uniform vec3 fadeFocus; uniform float fadeReach; uniform vec2 fadeRange;'+(door?'\nvarying float vFadeVis;':''))
         .replace('#include <begin_vertex>',`#include <begin_vertex>
         {
           #ifdef USE_INSTANCING
@@ -1487,9 +1495,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           float proximity=length(delta-sight*u);
           transformed.y*=mix(.24,1.,smoothstep(.45,1.18,proximity));`:''}
           float fadeVis=1.-smoothstep(fadeRange.x*fadeReach,fadeRange.y*fadeReach,distance(fadeOrigin.xz,fadeFocus.xz));
-          ${useDitherFade?'vFadeVis=fadeVis;':'transformed*=fadeVis;'}
+          ${door?'vFadeVis=fadeVis;':''}
         }`);
-      if(useDitherFade){
+      if(door){
         shader.fragmentShader=shader.fragmentShader
           .replace('#include <common>','#include <common>\nvarying float vFadeVis;\n'+BAYER_DITHER_GLSL)
           .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
@@ -1508,19 +1516,21 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
             #include <opaque_fragment>`);
       }
     };
-    material.customProgramCacheKey=()=>baseKey+'|'+(useDitherFade?'dither-fade':'distance-fade')+(range===flowering?'|flowers':'');
-    byRange.set(range,material);
+    material.customProgramCacheKey=()=>baseKey+(door?'|dither-fade':'')+(range===flowering?'|flowers':'');
+    byRange.set(kind,material);
     return material;
   }
-  function fadeWithDistance(object:T.Object3D, range:T.Vector2) {
+  /** A non-instanced prop is drawn through the door throughout; batches get a separate band (drawNearby). */
+  function fadeWithDistance(object:T.Object3D, range:T.Vector2, door:boolean) {
     object.traverse(node=>{
       if(!(node instanceof T.Mesh))return;
-      node.material=Array.isArray(node.material)?node.material.map(m=>fadeVariant(m,range)):fadeVariant(node.material,range);
+      node.material=Array.isArray(node.material)?node.material.map(m=>fadeVariant(m,range,door)):fadeVariant(node.material,range,door);
     });
   }
-  // One batch spans the whole map, so its faraway props are left out of the draw: past the
-  // end of their fade they have already shrunk to nothing and would only cost vertices.
-  type FadeBatch = { mesh:T.InstancedMesh; range:T.Vector2; all:Float32Array; shown:number };
+  // One batch spans the whole map, so its faraway props are left out of the draw: past the end of their band they
+  // have dissolved and would only cost vertices. Those inside the band are moved to `band`, drawn through the door;
+  // the rest stay in `mesh` with their own opaque material.
+  type FadeBatch = { mesh:T.InstancedMesh; band:T.InstancedMesh; range:T.Vector2; all:Float32Array; colors:Float32Array|null; shown:number; banded:number };
   let fadeBatches:FadeBatch[]=[];
   // Props well outside the view are skipped too, except around the player, where shadows and
   // a quick turn need them. Wide >180° front hemisphere on desktop guarantees zero edge pop-in on fast turns.
@@ -1529,34 +1539,39 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   function drawNearby(x:number,z:number,overview:boolean) {
     nearX=x;nearZ=z;rangesDirty=true;
     fadeBatches=fadeBatches.filter(batch=>batch.mesh.parent);
+    // The door starts 4 m before the band, as the pet moves up to 2 m between lists and the band eases with height.
+    const solidReach=Math.min(reach,fadeReach.value);
     for(const batch of fadeBatches){
-      const {mesh,all}=batch, total=all.length/16, limit=overview?Infinity:batch.range.y*cullReach()+3;
-      const target=mesh.instanceMatrix.array as Float32Array;
-      let count=0;
+      const {mesh,band,all,colors}=batch, total=all.length/16, limit=overview?Infinity:batch.range.y*cullReach()+3;
+      const solid=overview?Infinity:Math.max(0,batch.range.x*solidReach-4);
+      const near=mesh.instanceMatrix.array as Float32Array, far=band.instanceMatrix.array as Float32Array;
+      let count=0,banded=0;
       for(let i=0;i<total;i++){
         const at=i*16;
         const dx=all[at+12]-x,dz=all[at+14]-z,away=dx*dx+dz*dz;
         if(away>limit*limit||!overview&&away>surround*surround&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
-        target.set(all.subarray(at,at+16),count++*16);
+        const inBand=away>solid*solid, k=inBand?banded++:count++;
+        (inBand?far:near).set(all.subarray(at,at+16),k*16);
+        if(colors)((inBand?band:mesh).instanceColor!.array as Float32Array).set(colors.subarray(i*3,i*3+3),k*3);
       }
       // A full set after a full set is already in place.
-      if(count!==total||batch.shown!==total){
-        mesh.instanceMatrix.clearUpdateRanges();
-        mesh.instanceMatrix.addUpdateRange(0,count*16);
-        mesh.instanceMatrix.needsUpdate=true;
-      }
       const refresh=count!==total||batch.shown!==total;
-      mesh.count=batch.shown=count;
-      if(refresh&&count)mesh.computeBoundingSphere();
+      for(const [m,n,changed] of [[mesh,count,refresh],[band,banded,banded||batch.banded]] as const){
+        if(!changed)continue;
+        m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,n*16);m.instanceMatrix.needsUpdate=true;
+        if(m.instanceColor){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,n*3);m.instanceColor.needsUpdate=true;}
+        m.count=n;
+        if(n)m.computeBoundingSphere();
+      }
+      batch.shown=count;batch.banded=banded;
     }
   }
-  const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>();
+  const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>(), structureTiles=new Map<string,Tile>();
   const tileFor=(p:Pick<Placement,'x'|'z'>, id:AssetId)=>{
-    const tabletMid=coarseDevice&&tabletMidAssets.has(id);
-    const isSky=!tabletMid&&skylineAssets.has(id);
-    const isMid=!isSky && (tabletMid||midRangeAssets.has(id));
-    const store=isSky?skylineTiles:isMid?midTiles:detailTiles;
-    const prefix=isSky?'s:':isMid?'m:':'d:';
+    const range=bandOf(id);
+    const isSky=!range;
+    const store=isSky?skylineTiles:range===structureFade?structureTiles:range===midFade?midTiles:detailTiles;
+    const prefix=isSky?'s:':range===structureFade?'r:':range===midFade?'m:':'d:';
     // Tiles only bound frustum and fade culling now. Larger tiles keep Safari's
     // per-draw cost down: each repeated prop is a few instanced draws island-wide.
     const grove=ASSETS[id].shape==='leaf'||id==='pine';
@@ -1877,23 +1892,32 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   function placeAsset(id: AssetId, anchors: Placement[], replace?: Appearance, capture?: T.Object3D[]) {
     if(id==='windmill-sails'&&!replace)return; // no stand-in while it streams
     const asset:Asset=ASSETS[id];
-    const tabletMid = coarseDevice && tabletMidAssets.has(id);
-    const fadeRange = landmarkAssets.has(id)||skylineAssets.has(id)&&!tabletMid ? undefined : tabletMid||midRangeAssets.has(id) ? midFade : detailFade;
+    const fadeRange = bandOf(id);
     const put = (parent: T.Group, object: T.Object3D) => {
+      let band:T.InstancedMesh|undefined;
       if(fadeRange && parent!==group){
-        fadeWithDistance(object,['shrub','hydrangea','lavender','daisy'].includes(id)?flowering:fadeRange);
+        const range=['shrub','hydrangea','lavender','daisy'].includes(id)?flowering:fadeRange;
         if(object instanceof T.InstancedMesh){
-          object.instanceMatrix.setUsage(T.DynamicDrawUsage);
-          fadeBatches.push({mesh:object,range:fadeRange,all:(object.instanceMatrix.array as Float32Array).slice(),shown:object.count});
-        }
+          // Its own material near; a twin batch sharing the shape carries the props inside the band, through the door.
+          band=new T.InstancedMesh(object.geometry,Array.isArray(object.material)?object.material.map(m=>fadeVariant(m,range,true)):fadeVariant(object.material,range,true),object.count);
+          band.name=object.name+'-band';band.layers.mask=object.layers.mask;band.renderOrder=object.renderOrder;
+          band.castShadow=object.castShadow;band.receiveShadow=object.receiveShadow;band.count=0;
+          band.instanceMatrix.setUsage(T.DynamicDrawUsage);object.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          if(object.instanceColor){band.instanceColor=new T.InstancedBufferAttribute(new Float32Array(object.instanceColor.array.length),3).setUsage(T.DynamicDrawUsage);object.instanceColor.setUsage(T.DynamicDrawUsage);}
+          fadeWithDistance(object,range,false);
+          fadeBatches.push({mesh:object,band,range:fadeRange,all:(object.instanceMatrix.array as Float32Array).slice(),
+            colors:object.instanceColor?(object.instanceColor.array as Float32Array).slice():null,shown:object.count,banded:0});
+        }else fadeWithDistance(object,range,true);
       }
       // Fading props can be skipped even at full quality once the shader
       // has shrunk them away. Taller navigation landmarks keep a longer range.
       if(id!=='windmill'&&id!=='windmill-sails'&&id!=='lighthouse'){
         ranges.set(object,fadeRange?{distance:fadeRange.y,fades:true}:{distance:landmarkAssets.has(id)?108:84});
+        if(band)ranges.set(band,{distance:fadeRange!.y,fades:true});
       }
       parent.add(object);
       capture?.push(object);
+      if(band){parent.add(band);capture?.push(band);}
     };
     const fitted=replace?.official ? fitOfficialPlacements(id,anchors) : anchors;
     const previewGazebo=id==='gazebo'&&replace?.preview;
@@ -1908,7 +1932,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         }
       }
     }
-    const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id,!coarseDevice):undefined;
+    const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id,detail.rockRelief):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
@@ -2100,7 +2124,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
               const lod=new T.InstancedMesh(geometry,part.material,local.length);
               lod.name=mesh.name+'-lod'+(level+1);
               lod.layers.mask=mesh.layers.mask;lod.count=0;
-              lod.castShadow=castShadow&&level===0;lod.receiveShadow=true;
+              // Every level casts: a change of level must never change a shadow (detail.ts).
+              lod.castShadow=castShadow;lod.receiveShadow=true;
               put(tile,lod);
               return lod;
             });
@@ -2475,8 +2500,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const jump=force||overview!==lastChunkOverview||(x-lastChunkX)**2+(z-lastChunkZ)**2>400&&lastChunkX!==Infinity;
     if(jump){lookJump=true;rangesDirty=true;}
     fadeFocus.value.set(x,0,z);
-    const near=Math.max(.22,Math.min(reducedScenery?.46:coarseDevice?.76:1,1-(height-14)/46));
-    if(Math.abs(near-reach)>.04||near>=.76&&reach!==near){reach=near;force=true;}
+    const near=Math.max(.22,Math.min(reducedScenery?.46:detail.reach,1-(height-14)/46));
+    if(Math.abs(near-reach)>.04||near>=detail.reach&&reach!==near){reach=near;force=true;}
     if(overview||jump)fadeReach.value=overview?1e4:reach;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
     lastChunkX=x; lastChunkZ=z; lastChunkOverview=overview;
@@ -2494,8 +2519,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const tile of skylineTiles.values())if(!tile.group.visible){tile.group.visible=true;changed=true;}
     cull(midTiles,midFade.y+2);
     cull(detailTiles,detailFade.y+2);
+    if(structureFade)cull(structureTiles,structureFade.y+2);
     if(swapFarHouses(x,z,overview))rangesDirty=true;
-    for(const grove of groves)grove.place(x,z,overview,coarseDevice||reducedScenery,jump);
+    for(const grove of groves)grove.place(x,z,overview,reducedScenery?SPARE_TREES:detail.trees,jump);
     drawNearby(x,z,overview);
     return changed;
   }
