@@ -76,61 +76,42 @@ export function installGenshinShadowFade() {
   // The readings of one pixel lie within a texel or two of each other, so the height of what each finds is worked out
   // as gShadowSlope * depth + gShadowFrom (one multiply-add, in shares of the split's width) from the pixel's own place.
   const [low, width] = [SKY_SPLIT[0].toFixed(2), (1 / (SKY_SPLIT[1] - SKY_SPLIT[0])).toFixed(4)];
-  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec3 gShadowFocus;\nuniform vec2 gShadowFade;\nuniform vec4 gShadowLift;\nfloat gShadowLow = 0.0, gShadowSlope = 0.0, gShadowFrom = -1.0;\n' + chunk.replace(
+  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec3 gShadowFocus;\nuniform vec2 gShadowFade;\nuniform vec4 gShadowLift;\nuniform vec4 gShadowPrevFocus;\nuniform vec4 gShadowPrevLift;\nbool gShadowPrevious = false;\nfloat gShadowLow = 0.0, gShadowSlope = 0.0, gShadowFrom = -1.0;\n' + chunk.replace(
     compare,
     'return max( step( compare, depth ), gShadowLow * clamp( depth * gShadowSlope + gShadowFrom, 0.0, 1.0 ) );'
   ).replace(
     'bool frustumTest = inFrustum && shadowCoord.z <= 1.0;',
     `bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
-		gShadowSlope = gShadowLift.z * ${width};
-		gShadowFrom = ( dot( vec3( shadowCoord.xy, 1.0 ), gShadowLift.xyw ) - ${low} ) * ${width};
+		// The map read here: the sun's own, or the one it is fading from (installShadowCrossfade).
+		vec3 gFocus = gShadowPrevious ? gShadowPrevFocus.xyz : gShadowFocus;
+		vec4 gLift = gShadowPrevious ? gShadowPrevLift : gShadowLift;
+		vec2 gShadowCentre = gFocus.z > 0.5 ? gFocus.xy : vec2( 0.5 );
+		gShadowSlope = gLift.z * ${width};
+		gShadowFrom = ( dot( vec3( shadowCoord.xy, 1.0 ), gLift.xyw ) - ${low} ) * ${width};
 		gShadowLow = 1.0 - clamp( shadowCoord.z * gShadowSlope + gShadowFrom, 0.0, 1.0 );
 		#ifdef COAST_LITE
-			frustumTest = frustumTest && length( shadowCoord.xy - ( gShadowFocus.z > 0.5 ? gShadowFocus.xy : vec2( 0.5 ) ) ) * 2.0 < ( gShadowFade.y > 0.0 ? gShadowFade.y : 0.99 );
+			frustumTest = frustumTest && length( shadowCoord.xy - gShadowCentre ) * 2.0 < ( gShadowFade.y > 0.0 ? gShadowFade.y : 0.99 );
 		#endif`
   ).replace(
     needle,
     `// genshinRadialShadow: smooth circular fade round the pet (zero box cutoff, no jump when the map moves)
-		vec2 gShadowCentre = gShadowFocus.z > 0.5 ? gShadowFocus.xy : vec2( 0.5 );
 		vec2 gShadowEnds = gShadowFade.y > 0.0 ? gShadowFade : vec2( 0.72, 0.99 );
 		float gShadowEdge = length( shadowCoord.xy - gShadowCentre ) * 2.0;
 		float gRadialFade = 1.0 - smoothstep( gShadowEnds.x, gShadowEnds.y, gShadowEdge );
 		return mix( 1.0, shadow, shadowIntensity * gRadialFade );`
   );
-  installShadowCrossfade(low, width);
+  installShadowCrossfade();
   shadowFadeInstalled = true;
 }
 
 /**
  * Every shadow fades in and out: the sun's map is drawn anew only every few metres (and when what stands in it
  * changes), so the map it replaces is kept on a second, unlit sun (shadow-fade.ts) and the shading reads both for half
- * a second, the old one giving way. The old map is read with four taps, and only while it still shows. The second
- * sun adds no light: its own shadow and lighting are skipped.
+ * a second, the old one giving way. Both are read by the same getShadow. They must be: in flight one map follows
+ * another all the time, and an old map read with any other filter makes every shadow's edge flicker. The old map is
+ * read only while it still shows. The second sun adds no light: its own shadow and lighting are skipped.
  */
-function installShadowCrossfade(low: string, width: string) {
-  const pars = T.ShaderChunk.shadowmap_pars_fragment, end = pars.lastIndexOf('#endif');
-  T.ShaderChunk.shadowmap_pars_fragment = 'uniform vec4 gShadowPrevFocus;\nuniform vec4 gShadowPrevLift;\n' + pars.slice(0, end) + `
-	#if NUM_DIR_LIGHT_SHADOWS > 1
-	float gPreviousShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
-		shadowCoord.xyz /= shadowCoord.w;
-		shadowCoord.z += shadowBias;
-		if ( shadowCoord.x < 0.0 || shadowCoord.x > 1.0 || shadowCoord.y < 0.0 || shadowCoord.y > 1.0 || shadowCoord.z > 1.0 ) return 1.0;
-		gShadowSlope = gShadowPrevLift.z * ${width};
-		gShadowFrom = ( dot( vec3( shadowCoord.xy, 1.0 ), gShadowPrevLift.xyw ) - ${low} ) * ${width};
-		gShadowLow = 1.0 - clamp( shadowCoord.z * gShadowSlope + gShadowFrom, 0.0, 1.0 );
-		vec2 d = shadowRadius * 0.5 / shadowMapSize;
-		float shadow = 0.25 * (
-			texture2DCompare( shadowMap, shadowCoord.xy + vec2( - d.x, - d.y ), shadowCoord.z ) +
-			texture2DCompare( shadowMap, shadowCoord.xy + vec2( d.x, - d.y ), shadowCoord.z ) +
-			texture2DCompare( shadowMap, shadowCoord.xy + vec2( - d.x, d.y ), shadowCoord.z ) +
-			texture2DCompare( shadowMap, shadowCoord.xy + vec2( d.x, d.y ), shadowCoord.z ) );
-		vec2 centre = gShadowPrevFocus.z > 0.5 ? gShadowPrevFocus.xy : vec2( 0.5 );
-		vec2 ends = gShadowFade.y > 0.0 ? gShadowFade : vec2( 0.72, 0.99 );
-		float fade = 1.0 - smoothstep( ends.x, ends.y, length( shadowCoord.xy - centre ) * 2.0 );
-		return mix( 1.0, shadow, shadowIntensity * fade );
-	}
-	#endif
-` + pars.slice(end);
+function installShadowCrossfade() {
   const lights = T.ShaderChunk.lights_fragment_begin;
   const line = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
   const direct = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
@@ -142,7 +123,11 @@ function installShadowCrossfade(low: string, width: string) {
 		float gSun = 1.0;
 		if ( directLight.visible && receiveShadow ) {
 			gSun = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
-			if ( gShadowPrevFocus.w > 0.0 ) gSun = mix( gSun, gPreviousShadow( ${previous} ), gShadowPrevFocus.w );
+			if ( gShadowPrevFocus.w > 0.0 ) {
+				gShadowPrevious = true;
+				gSun = mix( gSun, getShadow( ${previous} ), gShadowPrevFocus.w );
+				gShadowPrevious = false;
+			}
 		}
 		directLight.color *= gSun;
 		#elif !( UNROLLED_LOOP_INDEX == 1 && NUM_DIR_LIGHT_SHADOWS > 1 )
