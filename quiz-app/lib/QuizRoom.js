@@ -47,7 +47,7 @@ class QuizRoom {
     if (this.phase === 'ended' && !this.players.has(key)) fail('這個課堂已經結束。');
     let player = this.players.get(key);
     if (!player) {
-      player = { key, name, score: 0, correct: 0, responseMs: 0, joinedAt: now, connected: true, last: null };
+      player = { key, name, score: 0, correct: 0, responseMs: 0, joinedAt: now, connected: true, away: false, last: null };
       this.players.set(key, player);
     }
     player.name = name;
@@ -121,7 +121,7 @@ class QuizRoom {
     const state = this.common(now);
     const jobs = [...this.rewardJobs.values()];
     state.coinDelivery = { pending: jobs.filter(job => job.status === 'pending').length, failed: jobs.filter(job => job.status === 'failed').length };
-    state.roster = [...this.players.values()].map(p => ({ key: p.key, name: p.name, connected: p.connected }));
+    state.roster = [...this.players.values()].map(p => ({ key: p.key, name: p.name, connected: p.connected, away: p.away }));
     if (this.index >= 0) {
       const question = this.questions[this.index];
       state.question = { question: question.question, image: question.image || null, choices: question.choices };

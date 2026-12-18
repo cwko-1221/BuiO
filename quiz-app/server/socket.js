@@ -260,7 +260,7 @@ module.exports = function registerQuiz(io, app, incidents) {
       close(room); return {};
     });
 
-    handle('player:join', ({ code, name, playerToken }) => {
+    handle('player:join', ({ code, name, playerToken, away }) => {
       if (socket.data.role === 'host') throw new Error('老師不能使用同一連線作答。');
       const room = rooms.get(String(code || '').trim());
       if (!room) throw new Error('找不到這個課堂，請檢查房間號碼。');
@@ -280,10 +280,22 @@ module.exports = function registerQuiz(io, app, incidents) {
         previous?.leave(room.code); previous?.emit('quiz:replaced');
       }
       player.socketId = socket.id;
+      player.away = away === true;
       socket.data = { role: 'player', code: room.code, playerKey: key }; socket.join(room.code);
       if (room.phase === 'question' && Date.now() >= room.closesAt) endQuestion(room);
       broadcastPresence(room, player);
       return { state: stateFor(room, socket.id, key) };
+    });
+
+    // Switching tabs keeps the socket open, so the student's page reports it.
+    handle('player:away', ({ away }) => {
+      const room = rooms.get(socket.data.code);
+      const player = room?.players.get(socket.data.playerKey);
+      if (socket.data.role !== 'player' || player?.socketId !== socket.id) throw new Error('請先加入課堂。');
+      if (player.away === (away === true)) return {};
+      player.away = away === true;
+      if (room.hostConnected) nsp.to(room.hostSocket).emit('quiz:presence', { code: room.code, key: player.key, away: player.away });
+      return {};
     });
 
     handle('quiz:sync', () => {

@@ -24,6 +24,7 @@
     "check:homework": "node scripts/test-homework-module.mjs && node --test tests/homework-streak-rewards.test.cjs",
     "check:homework-recovery": "node scripts/test-homework-recovery-live.mjs",
     "check:quiz-navigation": "node scripts/test-quiz-navigation-live.mjs",
+    "check:quiz-presence": "node scripts/test-quiz-presence-live.mjs",
     "check:homework-excel": "node scripts/test-homework-excel.mjs",
     "check:homework-report-postgres": "node scripts/test-homework-report-postgres.mjs",
     "check:phonics": "node scripts/test-phonics-module.mjs",

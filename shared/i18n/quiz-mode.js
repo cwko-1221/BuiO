@@ -48,6 +48,7 @@ BuiI18n.register({
   'qm.confirmClose': { 'zh-HK': '確定關閉這個課堂房間？', 'en-US': 'Close this class room?' },
   'qm.players': { 'zh-HK': '{n} 位學生', 'en-US': '{n} players' },
   'qm.connected': { 'zh-HK': '已連線', 'en-US': 'Connected' },
+  'qm.away': { 'zh-HK': '已離開頁面', 'en-US': 'Left the page' },
   'qm.offline': { 'zh-HK': '離線', 'en-US': 'Offline' },
   'qm.waiting': { 'zh-HK': '等待老師開始', 'en-US': 'Waiting for the teacher' },
   'qm.empty': { 'zh-HK': '等待學生加入…', 'en-US': 'Waiting for players…' },

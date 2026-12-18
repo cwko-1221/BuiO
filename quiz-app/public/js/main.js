@@ -20,6 +20,7 @@ let setupRequest = null;
 let pendingJoin = null, autojoin = directRoom && params.get('autojoin') === '1', autocreate = params.get('autocreate') === '1';
 let recoveryMessage = '', stopped = false, checkedRound = null;
 let reviewQuestion = false, lastCountdown = null;
+let away = document.hidden, reportedAway = null, rosterMarkup = '';
 const audio = createAudioControls();
 const presentation = new QuizPresentation($('main'));
 let saved;
@@ -184,6 +185,7 @@ function applyState(next) {
     }
     updateClock();
   } else render();
+  renderLiveRoster();
   if (!host && state.phase === 'question' && prior?.me?.choice == null && state.me.choice != null) {
     presentation.submitted($('answerPad')?.querySelector(`[data-answer="${state.me.choice}"]`));
   }
@@ -331,10 +333,34 @@ function podium() {
   return `<div class="podium">${[rows[1], rows[0], rows[2]].filter(Boolean).map(row => `<div class="podium-place ${row.rank === 1 ? 'first' : row.rank === 3 ? 'third' : ''}"><span class="podium-name">${escapeHtml(row.name)}</span><div class="podium-step"><strong>${row.rank}</strong><span>${text('qm.points', { n: row.score.toLocaleString() })}</span></div></div>`).join('')}</div>`;
 }
 
+const presenceLabel = p => text(!p.connected ? 'qm.offline' : p.away ? 'qm.away' : 'qm.connected');
+
+function markPresence(node, p) {
+  node.classList.toggle('offline', !p.connected || p.away);
+  node.querySelector('.presence').setAttribute('aria-label', presenceLabel(p));
+}
+
+// The teacher keeps seeing who is on the page from the first question until the final result.
+function renderLiveRoster() {
+  if (!host) return;
+  const panel = $('liveRoster');
+  const roster = state && ['question', 'results', 'leaderboard'].includes(state.phase) ? state.roster : [];
+  panel.hidden = !roster.length;
+  const markup = roster.map(p => `<li data-player-key="${escapeHtml(p.key)}" title="${escapeHtml(p.name)}"><i class="presence" role="img"></i><span>${escapeHtml(p.name)}</span></li>`).join('');
+  if (markup !== rosterMarkup) {
+    rosterMarkup = markup;
+    panel.classList.toggle('is-large', roster.length > 14);
+    panel.innerHTML = `<h2><span>${text('qm.participants')}</span><b id="liveRosterCount"></b></h2><ul>${markup}</ul>`;
+  }
+  if (!roster.length) return;
+  $('liveRosterCount').textContent = `${roster.filter(p => p.connected && !p.away).length}/${roster.length}`;
+  panel.querySelectorAll('li').forEach((node, index) => markPresence(node, roster[index]));
+}
+
 function renderHost() {
   if (state.phase === 'lobby') {
     const connectedCount = state.roster.filter(p => p.connected).length;
-    $('main').innerHTML = `<section class="lobby"><div class="lobby-header"><div><span class="section-eyebrow">${text('qm.classQuiz')}</span><h1>${escapeHtml(state.setTitle)}</h1><p class="lobby-status">${text('qm.waiting')}</p><div class="lobby-facts"><strong>${text('qm.players', { n: connectedCount })}</strong><span>${text('qm.questionCount', { n: state.questionCount })}</span></div></div>${trophyArt('lobby-trophy')}</div><div class="roster-heading"><h2>${text('qm.participants')}</h2><span>${text('qm.connected')}</span></div>${state.roster.length ? `<ul id="roster" class="roster">${state.roster.map(p => `<li class="${p.connected ? '' : 'offline'}" data-player-key="${escapeHtml(p.key)}">${avatar(p.name)}<span class="roster-name">${escapeHtml(p.name)}</span><i class="presence" aria-label="${text(p.connected ? 'qm.connected' : 'qm.offline')}"></i></li>`).join('')}</ul>` : `<div class="waiting-state lobby-empty">${text('qm.empty')}</div>`}</section>`;
+    $('main').innerHTML = `<section class="lobby"><div class="lobby-header"><div><span class="section-eyebrow">${text('qm.classQuiz')}</span><h1>${escapeHtml(state.setTitle)}</h1><p class="lobby-status">${text('qm.waiting')}</p><div class="lobby-facts"><strong>${text('qm.players', { n: connectedCount })}</strong><span>${text('qm.questionCount', { n: state.questionCount })}</span></div></div>${trophyArt('lobby-trophy')}</div><div class="roster-heading"><h2>${text('qm.participants')}</h2><span>${text('qm.connected')}</span></div>${state.roster.length ? `<ul id="roster" class="roster">${state.roster.map(p => `<li class="${p.connected && !p.away ? '' : 'offline'}" data-player-key="${escapeHtml(p.key)}">${avatar(p.name)}<span class="roster-name">${escapeHtml(p.name)}</span><i class="presence" role="img" aria-label="${presenceLabel(p)}"></i></li>`).join('')}</ul>` : `<div class="waiting-state lobby-empty">${text('qm.empty')}</div>`}</section>`;
     controls(`${button('closeBtn', 'qm.close', 'secondary danger')}${button('nextBtn', 'qm.start', 'primary', !connectedCount)}`);
   } else if (state.phase === 'question') {
     const q = state.question;
@@ -526,19 +552,29 @@ function setupStudent() {
   };
 }
 
+function setAway(value) {
+  away = value;
+  if (host || !connected || !state || !socket?.connected || reportedAway === away) return;
+  reportedAway = away;
+  socket.emit('player:away', { away });
+}
+
 async function restoreRoom(connection, target) {
   connected = false;
   updateConnection();
   try {
-    const result = await emit(host ? 'host:resume' : 'player:join', target, roomTimeout);
+    const joinedAway = away;
+    const result = await emit(host ? 'host:resume' : 'player:join', host ? target : { ...target, away }, roomTimeout);
     if (socket !== connection || stopped) return;
     if (host) autocreate = false;
     else {
       pendingJoin = null;
       save({ code: target.code, name: result.state.me.name, playerToken });
     }
+    reportedAway = joinedAway;
     markConnected();
     applyState(result.state);
+    setAway(away);
   } catch (e) {
     if (socket !== connection || stopped) return;
     if (e.retryable) {
@@ -551,6 +587,7 @@ async function restoreRoom(connection, target) {
     renderKey = '';
     $('roomPin').hidden = true;
     $('identity').textContent = '';
+    renderLiveRoster();
     audio.setPhase(null);
     markConnected();
     updateConnection();
@@ -573,7 +610,7 @@ function stopRoom(key) {
   audio.pause(true); audio.setPhase(null); presentation.destroy();
   pendingJoin = null; save(null); state = null;
   updateConnection();
-  $('roomPin').hidden = true; controls();
+  $('roomPin').hidden = true; controls(); renderLiveRoster();
   $('main').innerHTML = `<div class="waiting-state"><h1>${text(key)}</h1><a href="${$('backLink').href}">${text('qm.back')}</a></div>`;
 }
 
@@ -620,6 +657,14 @@ function bindRoomSocket(connection) {
   on('quiz:host-status', ({ code, roundId, hostConnected, serverNow }) => {
     if (connected && state?.code === code && state.roundId === roundId) applyState({ ...state, hostConnected, serverNow });
   });
+  on('quiz:presence', ({ code, key, away: left }) => {
+    const player = connected && host && state?.code === code && state.roster.find(p => p.key === key);
+    if (!player) return;
+    player.away = left;
+    const lobbyCard = [...document.querySelectorAll('#roster li')].find(node => node.dataset.playerKey === key);
+    if (lobbyCard) markPresence(lobbyCard, player);
+    renderLiveRoster();
+  });
   on('quiz:progress', update => {
     if (connected && state?.phase === 'question' && update.roundId === state.roundId) {
       if (host && update.answered > state.answered) audio.play('answer');
@@ -657,8 +702,14 @@ for (const event of ['pointerdown', 'keydown']) document.addEventListener(event,
 $('reconnectQuiz').onclick = reconnectRoom;
 document.addEventListener('visibilitychange', () => {
   audio.pause(document.hidden || !connected || (state && !state.hostConnected));
+  setAway(document.hidden);
   if (!document.hidden) void syncRoom();
 });
+// Another window or split-screen app leaves the page visible; a brief focus change is ignored.
+window.addEventListener('blur', () => {
+  setTimeout(() => { if (!document.hasFocus()) setAway(true); }, 300);
+});
+for (const event of ['focus', 'pointerdown', 'keydown']) window.addEventListener(event, () => setAway(false), { passive: true });
 window.addEventListener('online', () => { void syncRoom(); });
 window.addEventListener('offline', () => { if (!stopped) scheduleReconnect(); });
 window.addEventListener('pageshow', event => { if (event.persisted) void syncRoom(); });
