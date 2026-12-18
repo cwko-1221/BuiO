@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { SEA_VIEW } from './terrain';
 import { moonPlacement, cottagePlots, cottageLocation, ASSETS, objects } from './assets';
-import { terrain } from './island';
+import { nodes, terrain, trails } from './island';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Clock={value:number};
@@ -379,11 +379,20 @@ export function streetDetails(){
     add(new T.IcosahedronGeometry(.08),0xe05838,.23,.94,.13);
   }
   // Monumental Mondstadt-style stone arch abutments, water piers, and warm coastal lantern posts along the Starsail Harbour bridge.
+  // The timber pier bends (island.ts: isle-head, isle-pier-a, isle-pier-b, isle-landing), so each pair is set across it
+  // where it is, just outside its deck, and turned with it: not along a straight line, which put them on the deck and in the sea.
+  const pier=['isle-head','isle-pier-a','isle-pier-b','isle-landing'].map(id=>nodes[id]);
+  const pierAt=(z:number)=>{
+    let i=1;while(i<pier.length-1&&z>pier[i].at[1])i++;
+    const a=pier[i-1],b=pier[i],t=(z-a.at[1])/(b.at[1]-a.at[1]);
+    const width=trails.find(trail=>trail.a===a&&trail.b===b)?.width??5;
+    return {x:a.at[0]+(b.at[0]-a.at[0])*t,yaw:Math.atan2(b.at[0]-a.at[0],b.at[1]-a.at[1]),out:width/2+.22};
+  };
   for(const [bi,bz] of [183.5,189.5,195.5,201.5,206.5].entries()){
-    const by=Math.max(1.8,terrain(146,bz).y);
+    const {x:bx,yaw,out}=pierAt(bz),by=Math.max(1.8,terrain(bx,bz).y);
     const isEnd=bi===0||bi===4;
     for(const side of [-1,1]){
-      place.position.set(146+side*2.72,by,bz);place.rotation.set(0,0,0);place.scale.setScalar(1);place.updateMatrix();
+      place.position.set(bx+side*out*Math.cos(yaw),by,bz-side*out*Math.sin(yaw));place.rotation.set(0,yaw,0);place.scale.setScalar(1);place.updateMatrix();
       // Carved stone masonry pier descending cleanly into the sea & land abutment
       add(new T.BoxGeometry(isEnd?.78:.56,isEnd?2.6:3.2,isEnd?1.15:.68),0xcab99e,0,-1.05,0);
       add(new T.BoxGeometry(isEnd?.90:.66,.18,isEnd?1.26:.78),0xeadbc2,0,.22,0);

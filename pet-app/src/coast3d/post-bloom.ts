@@ -217,14 +217,15 @@ export class GenshinPost {
     }
   }
 
-  // Rendering to linear HDR selects different shader programs from the canvas.
-  // Queue them before the player turns towards a previously hidden district.
-  compileScene(scene: T.Scene, camera: T.Camera) {
+  // Rendering to linear HDR selects different shader programs from the canvas. Started here, they are built in the
+  // background (KHR_parallel_shader_compile); left for a first draw, they are built there one at a time and hold the page.
+  compileAsync(root: T.Object3D, camera: T.Camera, targetScene: T.Scene | null = null) {
     this.ensureSize();
     const previous = this.renderer.getRenderTarget();
     try {
       this.renderer.setRenderTarget(this.sceneRT);
-      this.renderer.compile(scene, camera);
+      // Every program is asked for here, before this returns: the target only has to be set while it runs.
+      return this.renderer.compileAsync(root, camera, targetScene);
     } finally {
       this.renderer.setRenderTarget(previous);
     }

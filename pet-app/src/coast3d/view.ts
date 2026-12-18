@@ -194,6 +194,23 @@ export class Coast3dView {
     else this.renderer!.render(scene,camera);
   }
   /**
+   * Start building every shader `roots` draw with, both ways the game draws them: to the screen and, on a computer,
+   * into the glow pass's picture, whose shaders differ. Given `doors`, it is the doors those fade through (fade.ts)
+   * instead. They are built side by side in the background (KHR_parallel_shader_compile); one left for a first draw is
+   * built there, on its own, holding the page: on Windows a whole district's took seconds.
+   */
+  private buildShaders(roots:readonly T.Object3D[],doors?:Iterable<T.Object3D>):Promise<unknown> {
+    const renderer=this.renderer!,camera=this.camera.camera,building:Promise<unknown>[]=[];
+    const undress=doors?dressInDoors(doors):undefined;
+    try{
+      for(const root of roots){
+        building.push(renderer.compileAsync(root,camera,this.scene));
+        if(this.post)building.push(this.post.compileAsync(root,camera,this.scene));
+      }
+    }finally{undress?.();}
+    return Promise.all(building);
+  }
+  /**
    * Put the pet's own shapes (body, gear, anything added to it since) on the sharp layer, or back on the town's.
    * Its lights stay where they are; the camera sees both layers either way.
    */
@@ -641,12 +658,9 @@ export class Coast3dView {
       let nextArtScan = 0, dressing = 0;
       const prepare = async (roots:T.Object3D[]) => {
         if (this.memory >= 2) shrinkPictures(roots,renderer,this.memory);
-        for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene);
-        // And the doors it will come and go through (fade.ts): a compile takes its materials at once.
-        if (this.sceneryDoors) {
-          const undress = dressInDoors(roots);
-          try { for (const root of roots) void renderer.compileAsync(root,this.camera.camera,this.scene); } finally { undress(); }
-        }
+        void this.buildShaders(roots);
+        // And the doors it will come and go through (fade.ts).
+        if (this.sceneryDoors) void this.buildShaders(roots,roots);
         await programsReady(renderer,signal);
         await nextFrame(signal);
       };
@@ -1036,7 +1050,7 @@ export class Coast3dView {
       const prepareRig=async(model:T.Object3D)=>{
         model.updateMatrixWorld(true);carryLamp(model);
         if(this.memory>=2)shrinkPictures([model],renderer,this.memory);
-        await renderer.compileAsync(model,this.camera.camera,this.scene);await programsReady(renderer,this.abort.signal);
+        await this.buildShaders([model]);await programsReady(renderer,this.abort.signal);
         if(this.abort.signal.aborted)return;
         model.traverse(node=>{
           if(!(node instanceof T.Mesh))return;
@@ -1337,14 +1351,12 @@ export class Coast3dView {
       this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
       await nextFrame(signal);
       const ghosts=this.island!.ghosts();this.scene.add(ghosts);
-      this.post?.compileScene(this.scene,this.camera.camera);
       // The doors things fade through (fade.ts), built with everything else: no fade may build a shader during play.
       // The sky city and the seabed too: drawn through their doors once here, as Windows and Apple drivers finish a shader only when it first draws.
       const fading=[...this.sceneryDoors?this.island!.fadeable():[],...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
-      const undress=dressInDoors(fading);
-      const doorsBuilt=renderer.compileAsync(this.scene,this.camera.camera);
-      undress();
-      await renderer.compileAsync(this.scene,this.camera.camera);await doorsBuilt;await programsReady(renderer,signal);
+      const doorsBuilt=this.buildShaders([this.scene],fading);
+      await nextFrame(signal);
+      await this.buildShaders([this.scene]);await doorsBuilt;await programsReady(renderer,signal);
       if(this.memory>=2)shrinkPictures([this.scene],renderer,this.memory);
       const pictures=new Set<T.Texture>();
       this.scene.traverse(node=>{
@@ -1361,14 +1373,17 @@ export class Coast3dView {
       this.scene.traverse(node=>{if(!node.visible){hidden.push(node);node.visible=true;}if(node.frustumCulled){culled.push(node);node.frustumCulled=false;}});
       renderer.shadowMap.needsUpdate=true;
       try{
-        this.present(this.scene,this.camera.camera);
-        // ANGLE can defer input layouts and multisample pipeline creation until
-        // the first actual draw. Exercise the same HDR target as gameplay while
-        // all districts and transparent canopy variants are still in the list.
-        if(this.post&&!this.reducedGraphics)this.post.render(this.scene,this.camera.camera);
-        const undressed=dressInDoors(fading);
-        // Drawn both ways the game draws: to the screen and, on a computer, into the glow pass's picture, whose shaders differ.
-        try{this.present(this.scene,this.camera.camera);if(this.post&&!this.reducedGraphics)this.post.render(this.scene,this.camera.camera);}finally{undressed();}
+        // ANGLE can defer input layouts and multisample pipeline creation until the first actual draw. Drawn both ways
+        // the game draws, to the screen and, on a computer, into the glow pass's HDR picture, while all districts and
+        // transparent canopy variants are still in the list; then again through the doors. One draw a frame, so the
+        // page still answers in between: drawn at once, the four held it for seconds.
+        const glow=this.post&&!this.reducedGraphics?this.post:undefined;
+        for(const doors of [false,true])for(const pass of glow?[0,1]:[0]){
+          const undress=doors?dressInDoors(fading):undefined;
+          try{pass?glow!.render(this.scene,this.camera.camera):this.present(this.scene,this.camera.camera);}finally{undress?.();}
+          await nextFrame(signal);
+          if(signal.aborted)return;
+        }
       }
       finally{for(const node of hidden)node.visible=false;for(const node of culled)node.frustumCulled=true;ghosts.removeFromParent();}
       renderer.shadowMap.needsUpdate=true;this.warmDirty=false;
@@ -1405,21 +1420,10 @@ export class Coast3dView {
       const walk=this.makeWalk(realm);
       // Compiled and uploaded out of sight, a little at a time, so the first look costs nothing.
       realm.group.visible=false;this.scene.add(realm.group);
-      realm.group.visible=true;
-      const compiled=this.renderer.compileAsync(realm.group,this.camera.camera,this.scene);
-      realm.group.visible=false;
-      await compiled;await programsReady(this.renderer,signal);
+      await this.buildShaders([realm.group]);await programsReady(this.renderer,signal);
       // The doors things fade through, built now rather than on the way up: the city and its likeness, the seabed's tiles.
       const fading=[...realm.fades??[],...id==='sky'?[this.links.city]:[]];
-      if(fading.length&&!signal.aborted){
-        const undress=dressInDoors(fading);
-        try{
-          realm.group.visible=true;
-          const doors=Promise.all(fading.map(root=>this.renderer!.compileAsync(root,this.camera.camera,this.scene)));
-          realm.group.visible=false;
-          await doors;await programsReady(this.renderer,signal);
-        }finally{undress();}
-      }
+      if(fading.length&&!signal.aborted){await this.buildShaders(fading,fading);await programsReady(this.renderer,signal);}
       if(this.memory>=2)shrinkPictures([realm.group],this.renderer,this.memory);
       const pictures=new Set<T.Texture>();
       realm.group.traverse(node=>{if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])for(const v of Object.values(m))if(v instanceof T.Texture&&v.image)pictures.add(v);});
