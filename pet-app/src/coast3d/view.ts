@@ -38,7 +38,7 @@ import { capArtTextures, capModelTextures, CLUTTER_LAYER, SHARP_LAYER, createIsl
   lighting, OFFICIAL_ASSET_IDS, officialModels, overviewCamera, releaseTextureScratch, type Appearance, type LoadProgress } from './world';
 import '../coast/coast.css';
 import './view.css';
-import { dressInDoors, FADES, unprepared } from './fade';
+import { doorPattern, FADES, PET_MARK } from './fade';
 import { mayReopen, memoryLevel, releasePictures, shrinkPictures, spareMore } from './memory';
 import { ShadowFade } from './shadow-fade';
 import './coastal-hud.css';
@@ -62,7 +62,11 @@ const nextFrame=(signal:AbortSignal)=>new Promise<void>(resolve=>{
 });
 /** On the observatory's terrace, beside the orrery: open sky all the way up, a short drift from the Trireme Mole. */
 const BALLOON_STAND:Point=[197.5,45];
-/** compileAsync watches one program for each material; one drawn both singly and in crowds has several. */
+/**
+ * Wait for every shader asked for. Not three.js' own compileAsync: it watches one program for each material, where one
+ * drawn both singly and in crowds has several, and it never finishes if a material is let go while it waits (leaving
+ * the coast as it loads, or a stand-in replaced).
+ */
 const programsReady=async(renderer:T.WebGLRenderer,signal:AbortSignal)=>{
   const building=()=>(renderer.info.programs as unknown as {isReady():boolean}[]|null)?.some(program=>!program.isReady());
   for(const limit=performance.now()+15000;!signal.aborted&&performance.now()<limit&&building();)await new Promise(resolve=>setTimeout(resolve,12));
@@ -188,27 +192,42 @@ export class Coast3dView {
   private pixelBudget=0;
   /** Tablets and phones: the town is shaded smaller and enlarged sharply to the full screen. */
   private upscaler?:Upscaler;
-  /** Draw the scene to the screen, through the upscaler when there is one. */
+  /** The four passes that write the weave things fade through (fade.ts). */
+  private weave?:T.Object3D;
+  /** Draw the scene to the screen: through the glow pass on a computer, through the upscaler on a tablet or phone. */
   private present(scene:T.Object3D,camera:T.Camera) {
-    if(this.upscaler)this.upscaler.render(scene,camera);
+    if(this.weave)this.weave.visible=FADES.busy||this.preloading;
+    if(this.post){
+      if(this.waterline?.under&&!this.overview){this.post.drawPlain(scene as T.Scene,camera);return;}
+      this.post.amount=this.glowEase;
+      this.post.render(scene as T.Scene,camera,this.overview);
+    }else if(this.upscaler)this.upscaler.render(scene,camera);
     else this.renderer!.render(scene,camera);
   }
   /**
-   * Start building every shader `roots` draw with, both ways the game draws them: to the screen and, on a computer,
-   * into the glow pass's picture, whose shaders differ. Given `doors`, it is the doors those fade through (fade.ts)
-   * instead. They are built side by side in the background (KHR_parallel_shader_compile); one left for a first draw is
+   * Start building every shader `roots` draw with, for the one picture this device draws them into: the glow pass's on
+   * a computer (its shaders differ from the screen's), the screen's on a tablet or phone. They are built side by side
+   * in the background (KHR_parallel_shader_compile), and programsReady waits for them; one left for a first draw is
    * built there, on its own, holding the page: on Windows a whole district's took seconds.
    */
-  private buildShaders(roots:readonly T.Object3D[],doors?:Iterable<T.Object3D>):Promise<unknown> {
-    const renderer=this.renderer!,camera=this.camera.camera,building:Promise<unknown>[]=[];
-    const undress=doors?dressInDoors(doors):undefined;
-    try{
-      for(const root of roots){
-        building.push(renderer.compileAsync(root,camera,this.scene));
-        if(this.post)building.push(this.post.compileAsync(root,camera,this.scene));
-      }
-    }finally{undress?.();}
-    return Promise.all(building);
+  private buildShaders(roots:readonly T.Object3D[]) {
+    const through=this.post??this.renderer!,camera=this.camera.camera;
+    // three.js draws a see-through two-sided thing twice, back then front, and sets its material up from scratch for
+    // each, every frame: 6 to 12 a frame by the sky city's falls. Once, with both sides in it, looks the same.
+    for(const root of roots)root.traverse(node=>{
+      const material=(node as T.Mesh).material as T.Material|T.Material[]|undefined;
+      if(material)for(const m of Array.isArray(material)?material:[material])if(m.transparent&&m.side===T.DoubleSide)m.forceSinglePass=true;
+    });
+    for(const root of roots)through.compile(root,camera,this.scene);
+  }
+  private notUnderwater() {
+    return [this.island!.group,this.layers.sky?.realm.group,this.links.city].filter((o):o is NonNullable<typeof o>=>!!o) as T.Object3D[];
+  }
+  /** A computer: the shaders of everything seen under water, where the town and the sky city are not (post-bloom.ts). */
+  private buildUnderwater(roots?:readonly T.Object3D[]) {
+    if(!this.post)return;
+    const away=this.notUnderwater();
+    for(const root of roots??this.scene.children.filter(o=>!away.includes(o)))this.post.compile(root,this.camera.camera,this.scene,true);
   }
   /**
    * Put the pet's own shapes (body, gear, anything added to it since) on the sharp layer, or back on the town's.
@@ -225,7 +244,7 @@ export class Coast3dView {
       // picture has none, so this costs nothing there and needs no shader of its own.
       const material=(node as T.Mesh).material as T.Material|T.Material[]|undefined;
       if(material)for(const m of Array.isArray(material)?material:[material])if(!m.stencilWrite){
-        m.stencilWrite=true;m.stencilRef=1;m.stencilFunc=T.AlwaysStencilFunc;m.stencilZPass=T.ReplaceStencilOp;
+        m.stencilWrite=true;m.stencilRef=m.stencilWriteMask=PET_MARK;m.stencilFunc=T.AlwaysStencilFunc;m.stencilZPass=T.ReplaceStencilOp;
       }
     });
     return on;
@@ -258,7 +277,7 @@ export class Coast3dView {
       node.layers.mask=on?own|1<<SHARP_LAYER:own;
       const material=(node as T.Mesh).material as T.Material|T.Material[];
       for(const m of Array.isArray(material)?material:[material]){
-        m.stencilWrite=on;m.stencilRef=1;m.stencilFunc=on?T.EqualStencilFunc:T.AlwaysStencilFunc;
+        m.stencilWrite=on;m.stencilRef=on?PET_MARK:0;m.stencilFuncMask=on?PET_MARK:0xff;m.stencilFunc=on?T.EqualStencilFunc:T.AlwaysStencilFunc;
         m.stencilWriteMask=on?0:0xff;m.stencilZPass=T.KeepStencilOp;
       }
     }
@@ -297,11 +316,6 @@ export class Coast3dView {
   private startedAt=performance.now();
   /** An iPad or phone: the screen keeps one size, whatever the governor shades (fit). */
   private tabletScreen=false;
-  /**
-   * The doors (fade.ts) the town's houses and scenery cross over through, built while loading: 110 more shaders. Only
-   * the sparest devices (memory level 3 and below) go without, and swap those at once.
-   */
-  private sceneryDoors=true;
   /** The sun's last shadow map, fading out under each new one (shadow-fade.ts). */
   private shadowFade?:ShadowFade;
   /** How sparing this device must be with memory (memory.ts): 0 a computer, 1 a phone, 2 an iPad, 3 and 4 the weakest and those that lost the 3D. */
@@ -509,11 +523,11 @@ export class Coast3dView {
       this.phoneViewport=this.tier==='phone';
       this.tabletScreen=coarsePointer&&!wideScreen();
       this.memory=memoryLevel(this.tier);
-      this.sceneryDoors=this.memory<3;
       this.root.dataset.memory=String(this.memory);
       this.minFrameMs=this.phoneViewport?11:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
-        antialias:!coarsePointer,
+        // A computer draws into the glow pass's own smoothed picture; the screen gets one finished triangle.
+        antialias:false,
         alpha:false,
         // Tablets and phones: the sharp pet marks its pixels, so a cloud in front of it can be laid over just those.
         stencil:coarsePointer,
@@ -658,9 +672,7 @@ export class Coast3dView {
       let nextArtScan = 0, dressing = 0;
       const prepare = async (roots:T.Object3D[]) => {
         if (this.memory >= 2) shrinkPictures(roots,renderer,this.memory);
-        void this.buildShaders(roots);
-        // And the doors it will come and go through (fade.ts).
-        if (this.sceneryDoors) void this.buildShaders(roots,roots);
+        this.buildShaders(roots);
         await programsReady(renderer,signal);
         await nextFrame(signal);
       };
@@ -746,6 +758,8 @@ export class Coast3dView {
                 for (const val of Object.values(mat)) if (val instanceof T.Texture) textures.add(val);
               }
             });
+            // Shrunk before they are sent, not after: sent first, 55 of them stayed at half as wide again on every iPad.
+            if (this.memory >= 2) { textures.clear(); shrinkPictures([appearance.model],renderer,this.memory); appearance.model.traverse(node => { if (node instanceof T.Mesh) for (const mat of Array.isArray(node.material) ? node.material : [node.material]) for (const val of Object.values(mat ?? {})) if (val instanceof T.Texture) textures.add(val); }); }
             let uploaded = 0;
             for (const tex of textures) {
               if (this.residentAbort.signal.aborted) { disposeGroup(appearance.model); return; }
@@ -954,16 +968,16 @@ export class Coast3dView {
           const settle=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
           if(trim&&!this.realm)island.limitScenery(camera.position,this.deeds?.town.parts.town);
           try{
-            for(let i=0;i<Math.min(20,times);i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):this.present(this.scene,camera);
+            for(let i=0;i<Math.min(20,times);i++)this.present(this.scene,camera);
             settle();
             const from=performance.now();
-            for(let i=0;i<times;i++)this.post&&!this.reducedGraphics?this.post.render(this.scene,camera,true):this.present(this.scene,camera);
+            for(let i=0;i<times;i++)this.present(this.scene,camera);
             settle();
             const {calls,triangles}=renderer.info.render;
             return {ms:(performance.now()-from)/times,calls,triangles,size:`${renderer.domElement.width}x${renderer.domElement.height}`,graphics:this.root.dataset.graphics};
           }finally{if(trim)island.restoreScenery();}
         };
-        Object.assign(window,{__moonbay3dCost:cost,__moonbay3dView:this,__moonbay3dThree:T,__moonbay3dUnprepared:unprepared,__moonbay3dFades:FADES});
+        Object.assign(window,{__moonbay3dCost:cost,__moonbay3dView:this,__moonbay3dThree:T,__moonbay3dFades:FADES});
         Object.assign(window,{__moonbay3dClassmates:()=>this.classmates?.seen()??[],__moonbay3dCamera:()=>this.camera.camera.position.clone(),__moonbay3dFloat:()=>this.walk!.float(),__moonbay3dRealmAudit:realmAudit,__moonbay3dPut:put,__moonbay3dRealm:realmState,__moonbay3dPosition:position,__moonbay3dGo:go,__moonbay3dMoving:()=>!!this.target,__moonbay3dUnreachable:unreachable,__moonbay3dAudit:run,__moonbay3dTrialPlacements:trialPlacements,__moonbay3dCaptureArt:captureArt,
           __moonbay3dPhysicsProbe:probe,__moonbay3dFountainFrame:fountainFrame,__moonbay3dDrawBreakdown:drawBreakdown,
           __moonbay3dInteractNpc:interactNpc,__moonbay3dQuestDebug:questDebug,
@@ -983,7 +997,7 @@ export class Coast3dView {
           Reflect.deleteProperty(window,'__moonbay3dQuestDebug');Reflect.deleteProperty(window,'__moonbay3dClassDeed');
         },{once:true});
       }
-      this.scene.add(walker.value.pivot);
+      this.scene.add(this.weave=doorPattern(),walker.value.pivot);
       this.petShadow=contactShadow();
       this.petShadow.scale.setScalar(.24);
       this.scene.add(this.petShadow);
@@ -1050,7 +1064,7 @@ export class Coast3dView {
       const prepareRig=async(model:T.Object3D)=>{
         model.updateMatrixWorld(true);carryLamp(model);
         if(this.memory>=2)shrinkPictures([model],renderer,this.memory);
-        await this.buildShaders([model]);await programsReady(renderer,this.abort.signal);
+        this.buildShaders([model]);this.buildUnderwater([model]);await programsReady(renderer,this.abort.signal);
         if(this.abort.signal.aborted)return;
         model.traverse(node=>{
           if(!(node instanceof T.Mesh))return;
@@ -1351,12 +1365,8 @@ export class Coast3dView {
       this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
       await nextFrame(signal);
       const ghosts=this.island!.ghosts();this.scene.add(ghosts);
-      // The doors things fade through (fade.ts), built with everything else: no fade may build a shader during play.
-      // The sky city and the seabed too: drawn through their doors once here, as Windows and Apple drivers finish a shader only when it first draws.
-      const fading=[...this.sceneryDoors?this.island!.fadeable():[],...this.deeds?.town.fadeable()??[],...this.layers.sky?.realm.fades??[],...this.layers.sea?.realm.fades??[],this.links.city];
-      const doorsBuilt=this.buildShaders([this.scene],fading);
-      await nextFrame(signal);
-      await this.buildShaders([this.scene]);await doorsBuilt;await programsReady(renderer,signal);
+      this.buildShaders([this.scene]);await nextFrame(signal);
+      this.buildUnderwater();await programsReady(renderer,signal);
       if(this.memory>=2)shrinkPictures([this.scene],renderer,this.memory);
       const pictures=new Set<T.Texture>();
       this.scene.traverse(node=>{
@@ -1373,14 +1383,16 @@ export class Coast3dView {
       this.scene.traverse(node=>{if(!node.visible){hidden.push(node);node.visible=true;}if(node.frustumCulled){culled.push(node);node.frustumCulled=false;}});
       renderer.shadowMap.needsUpdate=true;
       try{
-        // ANGLE can defer input layouts and multisample pipeline creation until the first actual draw. Drawn both ways
-        // the game draws, to the screen and, on a computer, into the glow pass's HDR picture, while all districts and
-        // transparent canopy variants are still in the list; then again through the doors. One draw a frame, so the
-        // page still answers in between: drawn at once, the four held it for seconds.
-        const glow=this.post&&!this.reducedGraphics?this.post:undefined;
-        for(const doors of [false,true])for(const pass of glow?[0,1]:[0]){
-          const undress=doors?dressInDoors(fading):undefined;
-          try{pass?glow!.render(this.scene,this.camera.camera):this.present(this.scene,this.camera.camera);}finally{undress?.();}
+        // ANGLE can defer input layouts and multisample pipeline creation until the first actual draw: drawn here while
+        // all districts and transparent canopy variants are still in the list, and the weave things fade through. Then, on
+        // a computer, what is seen under water, or the first dive would finish its shaders one by one.
+        this.present(this.scene,this.camera.camera);
+        await nextFrame(signal);
+        if(signal.aborted)return;
+        if(this.post&&this.layers.sea){
+          const away=this.notUnderwater();
+          for(const root of away)root.visible=false;
+          try{this.post.drawPlain(this.scene,this.camera.camera);}finally{for(const root of away)root.visible=true;}
           await nextFrame(signal);
           if(signal.aborted)return;
         }
@@ -1420,10 +1432,7 @@ export class Coast3dView {
       const walk=this.makeWalk(realm);
       // Compiled and uploaded out of sight, a little at a time, so the first look costs nothing.
       realm.group.visible=false;this.scene.add(realm.group);
-      await this.buildShaders([realm.group]);await programsReady(this.renderer,signal);
-      // The doors things fade through, built now rather than on the way up: the city and its likeness, the seabed's tiles.
-      const fading=[...realm.fades??[],...id==='sky'?[this.links.city]:[]];
-      if(fading.length&&!signal.aborted){await this.buildShaders(fading,fading);await programsReady(this.renderer,signal);}
+      this.buildShaders([realm.group]);await programsReady(this.renderer,signal);
       if(this.memory>=2)shrinkPictures([realm.group],this.renderer,this.memory);
       const pictures=new Set<T.Texture>();
       realm.group.traverse(node=>{if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])for(const v of Object.values(m))if(v instanceof T.Texture&&v.image)pictures.add(v);});
@@ -2466,8 +2475,7 @@ export class Coast3dView {
         try{
           // A computer's glow and grading come and go over a second or two when quality changes, never in one frame.
           this.glowEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?0:1)-this.glowEase));
-          if(this.post&&this.glowEase>0&&!this.overview&&!wet){this.post.amount=this.glowEase;this.post.render(scene,activeCamera,true);}
-          else this.present(scene,activeCamera);
+          this.present(scene,activeCamera);
         }
         finally{island.restoreScenery();fog.density=haze;}
         if(this.post&&!this.overview){

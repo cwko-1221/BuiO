@@ -27,8 +27,6 @@ export interface Realm {
   water:boolean;
   /** What is only worth drawing from close by; the rest of the group is always in view. */
   detail?:T.Object3D;
-  /** Everything that comes and goes through a door (fade.ts): its door shaders are built while the place loads. */
-  fades?:T.Object3D[];
   /** Floors below this are not floors but open sky. */
   gate:number;
   ceiling:number;

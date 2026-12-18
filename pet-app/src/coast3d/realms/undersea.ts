@@ -333,7 +333,7 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
   let lastOverview=false,lastTime=-1e9;
   const outline=([[22,9,80],[138,9,80],[80,9,22],[80,5,140],[80,26,50]] as const).map(([x,y,z])=>[x+SEA_ORIGIN.x,y+SEA_ORIGIN.y,z+SEA_ORIGIN.z] as const);
   return {
-    id:'sea',group,surfaces,boxes:graph.boxes,ground,spawn:graph.spawn,water:true,gate:-90,ceiling:2,fades:statics,
+    id:'sea',group,surfaces,boxes:graph.boxes,ground,spawn:graph.spawn,water:true,gate:-90,ceiling:2,
     places:[
       {id:'arrival',zh:'潛水鐘灣',en:'Diving Bell Bay',tint:'#f2b04a',at:at.arrival},
       {id:'plaza',zh:'巨貝廣場',en:'Giant Clam Plaza',tint:'#ffb3d4',at:at.plaza},

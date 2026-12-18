@@ -270,7 +270,14 @@ test('the compact backboard pusher keeps coins supported through its short strok
       snapshotSource.update(1000 / 60);
       snapshotSource.drainEvents();
     }
-    const serialized = JSON.parse(JSON.stringify(snapshotSource.createSnapshot()));
+    // The store is IndexedDB, which keeps a structured clone.
+    const serialized = structuredClone(snapshotSource.createSnapshot());
+    const savedAsText = JSON.parse(JSON.stringify({ ...serialized, physics: Buffer.from(serialized.physics).toString('base64') }));
+    const fromText = CoinPusherModel.restoreSnapshot(savedAsText);
+    try {
+      assert.deepEqual(replaySnapshot(fromText), replaySnapshot(snapshotSource),
+        'a session saved as base64 text, before the store held bytes, must still open with every coin in place');
+    } finally { fromText.destroy(); }
     snapshotResume = CoinPusherModel.restoreSnapshot(serialized);
     assert.equal(snapshotResume.pusherZ, snapshotSource.pusherZ,
       'a restored model must resume the exact moving-plate phase');

@@ -928,7 +928,9 @@ export class CoinPusherScene {
     const fascia = this.material(0x403951, .48, .29, { clearcoat: .76, clearcoatRoughness: .22 });
     const chrome = this.material(0xb7c7c9, .86, .22, { clearcoat: .82, clearcoatRoughness: .14 });
     const glass = this.material(0xa8c9c9, .08, .18, {
-      transparent: true, opacity: .17, transmission: .04, thickness: .06,
+      // No transmission: three.js draws the whole cabinet once more for it, every frame, and at .04 nobody could see it.
+      // One pass for both sides here and below: drawn in two, the material is set up anew twice in every frame.
+      transparent: true, opacity: .17, forceSinglePass: true,
       clearcoat: .9, clearcoatRoughness: .12, side: THREE.DoubleSide, depthWrite: false,
     });
     const glow = this.material(0x82cfc7, .18, .26, {
@@ -944,7 +946,7 @@ export class CoinPusherScene {
     const shadowGeometry = this.trackGeometry(new THREE.PlaneGeometry(8.2, 9).rotateX(-Math.PI / 2));
     const shadowMaterial = new THREE.MeshBasicMaterial({
       map: this.softShadowTexture(), color: 0x121722, transparent: true,
-      opacity: .56, depthWrite: false, side: THREE.DoubleSide,
+      opacity: .56, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.materials.push(shadowMaterial);
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
@@ -1054,7 +1056,7 @@ export class CoinPusherScene {
     slotSeal.position.set(0, PUSHER_SLOT_BOTTOM_Y - .0175, REAR_CASE_FRONT_Z + .05); this.renderRoot.add(slotSeal);
     const slotShadowMaterial = new THREE.MeshBasicMaterial({
       color: 0x050914, transparent: true, opacity: .58, depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.materials.push(slotShadowMaterial);
     const slotShadow = new THREE.Mesh(
@@ -1180,6 +1182,7 @@ export class CoinPusherScene {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         toneMapped: false,
       });
       this.materials.push(payoutGlowMaterial);

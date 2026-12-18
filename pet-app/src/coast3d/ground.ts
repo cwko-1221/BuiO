@@ -347,7 +347,7 @@ export function weather(root:T.Object3D, grain:T.Texture, mirror?:T.Texture) {
       const kind=KINDS.find(([,name])=>name.test(material.name));
       if(!kind)continue;
       material.userData.weathered=true;
-      const [name,,wear,shine]=kind;
+      const [,,wear,shine]=kind;
       if(shine&&mirror){
         material.envMap=mirror;material.envMapIntensity=shine.mirror*(/iron/i.test(material.name)?.22:/bronze/i.test(material.name)?.45:1)*Math.min(1,.3+material.roughness*1.6);
         if(shine.metal&&!/iron/i.test(material.name))material.metalness=Math.max(material.metalness,shine.metal);
@@ -355,10 +355,13 @@ export function weather(root:T.Object3D, grain:T.Texture, mirror?:T.Texture) {
         material.needsUpdate=true;
       }
       if(!wear)continue;
-      const base=material.onBeforeCompile,key=material.customProgramCacheKey(),n=(v:number)=>v.toFixed(3);
+      const base=material.onBeforeCompile,key=material.customProgramCacheKey();
       material.onBeforeCompile=(shader,renderer)=>{
         base.call(material,shader,renderer);
         shader.uniforms.grainMap={value:grain};
+        // Scale of the grain, age, streaks, depth of the grain: as numbers to set rather than text in the shader, so that
+        // stone, wall, timber, roof and metal share one.
+        shader.uniforms.agedBy={value:new T.Vector4(.5*(wear.tight??1),wear.age,wear.streak,wear.grain)};
         shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 agedAt; varying vec3 agedUp;')
           .replace('#include <begin_vertex>',`#include <begin_vertex>
             #ifdef USE_INSTANCING
@@ -366,23 +369,23 @@ export function weather(root:T.Object3D, grain:T.Texture, mirror?:T.Texture) {
             #else
               agedAt=(modelMatrix*vec4(transformed,1.)).xyz; agedUp=mat3(modelMatrix)*objectNormal;
             #endif`);
-        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 agedAt; varying vec3 agedUp; uniform sampler2D grainMap;')
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 agedAt; varying vec3 agedUp; uniform sampler2D grainMap; uniform vec4 agedBy;')
           .replace('#include <color_fragment>',`#include <color_fragment>
             // Cool reflected light on walls, bright warm eaves and sun-facing stone.
             float sunFace=dot(normalize(agedUp),normalize(vec3(-.63,.73,.295)));
             diffuseColor.rgb*=mix(vec3(.85,.94,1.12),vec3(1.05,1.01,.95),smoothstep(-.16,.24,sunFace));
             vec3 agedSide=abs(normalize(agedUp)); bool agedFlat=agedSide.y>.68, agedAcross=agedSide.x>agedSide.z;
             vec2 agedUv=agedFlat?agedAt.xz:agedAcross?agedAt.zy:agedAt.xy;
-            vec3 aged=texture2D(grainMap,agedUv*${n(.5*(wear.tight??1))}).rgb;
-            diffuseColor.rgb*=mix(1.,.70+.62*aged.b,${n(wear.age*.6)});
-            ${wear.streak?`if(!agedFlat)diffuseColor.rgb*=mix(1.,.74+.50*texture2D(grainMap,vec2(agedUv.x*.42,agedUv.y*.045)).b,${n(wear.streak)});`:''}`)
+            vec3 aged=texture2D(grainMap,agedUv*agedBy.x).rgb;
+            diffuseColor.rgb*=mix(1.,.70+.62*aged.b,agedBy.y*.6);
+            if(agedBy.z>0.&&!agedFlat)diffuseColor.rgb*=mix(1.,.74+.50*texture2D(grainMap,vec2(agedUv.x*.42,agedUv.y*.045)).b,agedBy.z);`)
           .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-            roughnessFactor=clamp(roughnessFactor+(.5-aged.b)*${n(.35*wear.age)},.05,1.);`)
+            roughnessFactor=clamp(roughnessFactor+(.5-aged.b)*.35*agedBy.y,.05,1.);`)
           .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-            vec2 agedLean=(aged.rg*2.-1.)*${n(wear.grain*.34)}*(1.-smoothstep(28.,98.,length(vViewPosition)));
+            vec2 agedLean=(aged.rg*2.-1.)*agedBy.w*.34*(1.-smoothstep(28.,98.,length(vViewPosition)));
             normal=normalize(normal+(viewMatrix*vec4(agedFlat?vec3(agedLean.x,0.,agedLean.y):agedAcross?vec3(0.,agedLean.y,agedLean.x):vec3(agedLean.x,agedLean.y,0.),0.)).xyz);`);
       };
-      material.customProgramCacheKey=()=>key+'|aged-'+name;
+      material.customProgramCacheKey=()=>key+'|aged';
       material.needsUpdate=true;
     }
   });

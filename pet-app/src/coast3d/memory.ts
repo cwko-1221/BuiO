@@ -11,7 +11,7 @@ import { wideScreen, type DeviceTier } from './device';
  * 2  an iPad: pictures are also shrunk before they reach the graphics card (model pictures and stone tiles to 256,
  *    the town's 2048 atlas by half): 100 MB less on the card.
  * 3  a small-screen iPad (the 2 GB ones), or an iPad that lost the 3D at 2: the sky city and the sea come only when
- *    the pet goes there, and the town's houses and scenery are built without their crossover shaders (fade.ts).
+ *    the pet goes there.
  * 4  after a loss at 3: pictures to 192, the atlas to a quarter.
  *
  * Each loss moves this device one level down and the coast opens again by itself, with no message. The level is

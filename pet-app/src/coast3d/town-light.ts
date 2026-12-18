@@ -8,7 +8,7 @@ type Light={dark:{value:number},dusk:{value:number},rain:{value:number}};
 /** Ground-space atlas. R is contact occlusion, G is lamplight, B is soft cast shade.
  * Paint once per visit so the cost per fragment is independent of the number of props. */
 export function townAtlas(phone:boolean,objects:Placement[]){
-  const canvas=document.createElement('canvas'),density=phone?4:7;
+  const canvas=document.createElement('canvas'),density=phone||detectDeviceTier()!=='desktop'?4:7; // soft round shades: four to the metre look the same, and save an iPad 11 MB
   canvas.width=WIDTH*density;canvas.height=DEPTH*density;
   const ctx=canvas.getContext('2d')!;
   ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);

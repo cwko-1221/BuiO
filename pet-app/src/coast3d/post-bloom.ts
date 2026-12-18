@@ -21,6 +21,9 @@ export class GenshinPost {
   private readonly downMat: T.ShaderMaterial;
   private readonly upMat: T.ShaderMaterial;
   private readonly compMat: T.ShaderMaterial;
+  /** The world under water is finished in its own shaders (tone and haze as a screen has them): drawn here, then copied. */
+  private readonly plainRT: T.WebGLRenderTarget;
+  private readonly copyMat: T.ShaderMaterial;
 
   private width = 0;
   private height = 0;
@@ -46,7 +49,9 @@ export class GenshinPost {
     this.sceneRT = new T.WebGLRenderTarget(1, 1, {
       ...rtOpts(isWebGL2 ? 4 : 0),
       depthBuffer: true,
+      stencilBuffer: true, // The weave things fade through (fade.ts).
       resolveDepthBuffer: false, // Bloom samples colour only. Keep full multisample depth during the scene pass.
+      resolveStencilBuffer: false,
     });
 
     for (let i = 0; i < 4; i++) {
@@ -149,14 +154,27 @@ export class GenshinPost {
         dark: SEA_VIEW.dark,
         rain: SEA_VIEW.rain,
         amount: { value: 1 },
+        film: { value: 0 },
       },
       fragmentShader: `
         uniform sampler2D tScene, tBloom;
-        uniform float dusk, dark, rain, amount;
+        uniform float dusk, dark, rain, amount, film;
         varying vec2 vUv;
+        // three.js' own ACES curve (tonemapping_pars_fragment), at the exposure the view sets.
+        vec3 filmCurve(vec3 c) {
+          const mat3 toFilm = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+          const mat3 fromFilm = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+          c = toFilm * (c * ${(renderer.toneMappingExposure / 0.6).toFixed(5)});
+          c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+          return clamp(fromFilm * c, 0.0, 1.0);
+        }
         void main() {
-          // Input sceneRT is ALREADY ACES-tonemapped linear RGB (zero double-gamma!).
+          // sceneRT holds linear light, not tone-mapped. The map is shown through the film curve alone, as it always
+          // was; everywhere else the glow and grading below shape the light.
           vec3 lin = max(texture2D(tScene, vUv).rgb, vec3(0.0));
+          if (film > 0.5) { gl_FragColor = vec4(filmCurve(lin), 1.0);
+            #include <colorspace_fragment>
+            return; }
           vec3 plain = lin;
           vec3 bloom = texture2D(tBloom, vUv).rgb;
 
@@ -194,6 +212,18 @@ export class GenshinPost {
         }`,
     });
 
+    this.plainRT = new T.WebGLRenderTarget(1, 1, {
+      type: T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, colorSpace: T.SRGBColorSpace,
+      depthBuffer: true, stencilBuffer: true, samples: 4, resolveDepthBuffer: false, resolveStencilBuffer: false,
+    });
+    // Marked as an XR target, three.js gives it the screen's own output (see upscale.ts).
+    this.plainRT.texture.internalFormat = 'RGBA8';
+    (this.plainRT as T.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+    this.copyMat = new T.ShaderMaterial({
+      vertexShader: vs, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tScene: { value: this.plainRT.texture } },
+      fragmentShader: 'uniform sampler2D tScene; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tScene, vUv).rgb, 1.0); }',
+    });
+
     this.quadMesh = new T.Mesh(this.quadGeo, this.compMat);
     this.quadMesh.frustumCulled = false;
     this.quadScene.add(this.quadMesh);
@@ -219,13 +249,14 @@ export class GenshinPost {
 
   // Rendering to linear HDR selects different shader programs from the canvas. Started here, they are built in the
   // background (KHR_parallel_shader_compile); left for a first draw, they are built there one at a time and hold the page.
-  compileAsync(root: T.Object3D, camera: T.Camera, targetScene: T.Scene | null = null) {
+  // `plain`: for drawPlain instead.
+  compile(root: T.Object3D, camera: T.Camera, targetScene: T.Scene | null = null, plain = false) {
     this.ensureSize();
     const previous = this.renderer.getRenderTarget();
     try {
-      this.renderer.setRenderTarget(this.sceneRT);
+      this.renderer.setRenderTarget(plain ? this.plainRT : this.sceneRT);
       // Every program is asked for here, before this returns: the target only has to be set while it runs.
-      return this.renderer.compileAsync(root, camera, targetScene);
+      this.renderer.compile(root, camera, targetScene);
     } finally {
       this.renderer.setRenderTarget(previous);
     }
@@ -234,13 +265,15 @@ export class GenshinPost {
   /** How much of the glow and grading is laid on, 0 to 1: eased by the view when quality changes, never switched. */
   set amount(value: number) { this.compMat.uniforms.amount.value = value; }
 
-  render(scene: T.Scene, camera: T.Camera, active = true) {
-    if (!active) {
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(scene, camera);
-      return;
-    }
+  /**
+   * Every picture a computer draws goes through here, with the glow or without, so that each material needs one shader
+   * and not a second one for drawing straight to the screen (that was half of 902). `film`: the map, which takes the
+   * film curve and no glow.
+   */
+  render(scene: T.Scene, camera: T.Camera, film = false) {
     this.ensureSize();
+    const glow = !film && this.compMat.uniforms.amount.value > 0;
+    this.compMat.uniforms.film.value = film ? 1 : 0;
     const r = this.renderer;
     const prevAutoClear = r.autoClear;
     r.autoClear = true;
@@ -255,6 +288,7 @@ export class GenshinPost {
     r.info.autoReset = false;
     r.autoClear = false;
     try {
+      if (!glow) { this.composite(null); return; }
       // 2. Selective bright-pass extraction into mip 0 (1/2 res).
       this.brightMat.uniforms.tScene.value = this.sceneRT.texture;
       this.quadMesh.material = this.brightMat;
@@ -286,19 +320,41 @@ export class GenshinPost {
       }
 
       // 5. Final anime composite directly to screen.
-      this.compMat.uniforms.tScene.value = this.sceneRT.texture;
-      this.compMat.uniforms.tBloom.value = current.texture;
-      this.quadMesh.material = this.compMat;
-      r.setRenderTarget(null);
-      r.render(this.quadScene, this.quadCam);
+      this.composite(current.texture);
     } finally {
       r.info.autoReset = autoReset;
       r.autoClear = prevAutoClear;
     }
   }
 
+  /** Under water: no glow, and the screen's own shaders, which only what is seen there has (view.ts). */
+  drawPlain(scene: T.Scene, camera: T.Camera) {
+    this.ensureSize();
+    const r = this.renderer;
+    if (this.plainRT.width !== this.width || this.plainRT.height !== this.height) this.plainRT.setSize(this.width, this.height);
+    r.setRenderTarget(this.plainRT);
+    r.render(scene, camera);
+    const autoReset = r.info.autoReset;
+    r.info.autoReset = false;
+    try {
+      this.quadMesh.material = this.copyMat;
+      r.setRenderTarget(null);
+      r.render(this.quadScene, this.quadCam);
+    } finally { r.info.autoReset = autoReset; }
+  }
+
+  private composite(bloom: T.Texture | null) {
+    this.compMat.uniforms.tScene.value = this.sceneRT.texture;
+    this.compMat.uniforms.tBloom.value = bloom;
+    this.quadMesh.material = this.compMat;
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.quadScene, this.quadCam);
+  }
+
   dispose() {
     this.sceneRT.dispose();
+    this.plainRT.dispose();
+    this.copyMat.dispose();
     for (const rt of this.mips) rt.dispose();
     for (const rt of this.upMips) rt.dispose();
     this.quadGeo.dispose();

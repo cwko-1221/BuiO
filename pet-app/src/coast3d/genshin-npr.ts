@@ -198,6 +198,8 @@ export function applyGenshinNPR(root: T.Object3D, kind: NprKind = 'prop') {
         shader.uniforms.nprDusk = SEA_VIEW.dusk;
         shader.uniforms.nprDark = SEA_VIEW.dark;
         shader.uniforms.nprRain = SEA_VIEW.rain;
+        // Numbers to set, not text in the shader: buildings, props and residents share one.
+        shader.uniforms.nprBy = { value: new T.Vector3(rampStrength, sssStrength, rimStrength) };
 
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 nprWorldN;')
@@ -209,7 +211,7 @@ export function applyGenshinNPR(root: T.Object3D, kind: NprKind = 'prop') {
             #endif`);
 
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 nprWorldN; uniform float nprDusk, nprDark, nprRain;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 nprWorldN; uniform float nprDusk, nprDark, nprRain; uniform vec3 nprBy;')
           .replace('#include <opaque_fragment>', `
             {
               vec3 gN = normalize(nprWorldN);
@@ -224,7 +226,7 @@ export function applyGenshinNPR(root: T.Object3D, kind: NprKind = 'prop') {
               coolShade = mix(coolShade, vec3(0.84, 0.94, 1.18), nprDark);
               vec3 warmLit = mix(vec3(1.06, 1.03, 0.96), vec3(1.12, 0.98, 0.86), nprDusk);
               warmLit = mix(warmLit, vec3(0.92, 0.98, 1.12), nprDark);
-              outgoingLight *= mix(vec3(1.0), mix(coolShade, warmLit, cel), ${rampStrength.toFixed(2)});
+              outgoingLight *= mix(vec3(1.0), mix(coolShade, warmLit, cel), nprBy.x);
 
               // Airy Mondstadt/Fontaine sky-bounce lift on shaded faces (keeps white sails, stucco, wood & cliffs luminous!).
               vec3 skyBounce = mix(vec3(0.11, 0.16, 0.24), vec3(0.15, 0.11, 0.22), nprDusk);
@@ -234,7 +236,7 @@ export function applyGenshinNPR(root: T.Object3D, kind: NprKind = 'prop') {
               // 2. Delicate Genshin warm peach-apricot terminator subsurface scattering band.
               float termBand = exp(-pow((ndl - 0.04) * 4.2, 2.0)) * clearSky;
               vec3 termCol = mix(vec3(1.0, 0.66, 0.36), vec3(1.10, 0.60, 0.34), nprDusk);
-              outgoingLight += diffuseColor.rgb * termCol * termBand * ${sssStrength.toFixed(2)};
+              outgoingLight += diffuseColor.rgb * termCol * termBand * nprBy.y;
 
               // 3. Crisp view-dependent Fresnel rim light (warm ivory by day, peach-gold at dusk, silvery-cyan at night).
               float facing = clamp(abs(dot(normalize(normal), gView)), 0.0, 1.0);
@@ -242,12 +244,12 @@ export function applyGenshinNPR(root: T.Object3D, kind: NprKind = 'prop') {
               float rimMask = smoothstep(-0.26, 0.56, ndl + gN.y * 0.42);
               vec3 rimCol = mix(vec3(1.0, 0.96, 0.84), vec3(1.22, 0.78, 0.44), nprDusk);
               rimCol = mix(rimCol, vec3(0.36, 0.64, 1.08), nprDark);
-              outgoingLight += rimCol * fresnel * rimMask * ${rimStrength.toFixed(2)} * (1.0 - nprRain * 0.68);
+              outgoingLight += rimCol * fresnel * rimMask * nprBy.z * (1.0 - nprRain * 0.68);
             }
             #include <opaque_fragment>`);
       };
 
-      mat.customProgramCacheKey = () => baseKey + '|gnpr2-' + kind;
+      mat.customProgramCacheKey = () => baseKey + '|gnpr3';
       mat.needsUpdate = true;
     }
   });

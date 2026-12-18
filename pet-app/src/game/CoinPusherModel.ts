@@ -98,7 +98,8 @@ export type CoinPusherDropBeat = 'home-pause' | 'forward' | 'front-pause' | 'ret
 export interface CoinPusherModelSnapshot {
   version: 1;
   geometryRevision?: number;
-  physics: string;
+  /** The physics world as it stands. Sessions saved before December 2026 hold it as base64 text. */
+  physics: Uint8Array | string;
   pusherZ: number;
   elapsed: number;
   accumulator: number;
@@ -240,15 +241,8 @@ const DECK_RAIL_INNER_X = 2.73;
 // Keep the full coin diameter supported by the 5.04-unit plate, even at either edge.
 const MAX_DROP_X = 2.32;
 
-function encodeSnapshotBytes(bytes: Uint8Array) {
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
-  }
-  return btoa(binary);
-}
-
-function decodeSnapshotBytes(encoded: string) {
+function decodeSnapshotBytes(encoded: Uint8Array | string) {
+  if (typeof encoded !== 'string') return encoded;
   const binary = atob(encoded);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
@@ -390,7 +384,9 @@ export class CoinPusherModel {
     return {
       version: 1,
       geometryRevision: GEOMETRY_REVISION,
-      physics: encodeSnapshotBytes(this.world.takeSnapshot()),
+      // Kept as bytes: the store (IndexedDB) takes them as they are. Turned into text, several times for every coin
+      // dropped, they held up the picture each time.
+      physics: this.world.takeSnapshot(),
       pusherZ: this.pusherZ,
       elapsed: this.elapsed,
       accumulator: this.accumulator,

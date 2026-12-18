@@ -48,8 +48,6 @@ export class DeedTown {
   /** The sky city is drawn in its own stone (or on its way to it), so its braziers are worth drawing too. */
   skyShown=false;
   private benchOverview=false;
-  /** What comes and goes through a door (fade.ts), so that its shaders are built behind the loading screen. */
-  fadeable():T.Object3D[]{return [this.bench];}
   readonly done=new Set<DeedId>();
   private readonly until=new Map<DeedId,number>();
   readonly parts:Record<'town'|'sky'|'sea'|'always',T.Group>={town:new T.Group(),sky:new T.Group(),sea:new T.Group(),always:new T.Group()};

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { PET_MARK } from './fade';
 
 /**
  * Sharp pictures for a tablet or phone that cannot shade every pixel of its screen.
@@ -37,11 +38,12 @@ export class Upscaler {
 
   constructor(private readonly renderer:T.WebGLRenderer) {
     this.target=new T.WebGLRenderTarget(1,1,{
-      type:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,generateMipmaps:false,
+      // The stencil holds the weave things fade through (fade.ts).
+      type:T.UnsignedByteType,depthBuffer:true,stencilBuffer:true,generateMipmaps:false,
       minFilter:T.LinearFilter,magFilter:T.LinearFilter,colorSpace:T.SRGBColorSpace,
     });
     this.target.texture.internalFormat='RGBA8';
-    this.target.depthTexture=new T.DepthTexture(1,1);
+    this.target.depthTexture=new T.DepthTexture(1,1,T.UnsignedInt248Type,undefined,undefined,undefined,undefined,undefined,undefined,T.DepthStencilFormat);
     (this.target as T.WebGLRenderTarget&{isXRRenderTarget:boolean}).isXRRenderTarget=true;
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
@@ -111,10 +113,14 @@ export class Upscaler {
     const previous=renderer.getRenderTarget(),autoReset=renderer.info.autoReset,mask=camera.layers.mask;
     const sharp=this.sharp&&this.sharpLayer!==undefined;
     if(sharp)camera.layers.disable(this.sharpLayer!);
+    // The clouds and flames laid over the sharp pet (view.ts) are drawn only on pixels that carry its mark. In the
+    // smaller picture they belong everywhere, so there every pixel starts out marked.
+    const stencil=renderer.state.buffers.stencil;
+    stencil.setClear(PET_MARK);
     try{
       renderer.setRenderTarget(this.target);
       renderer.render(scene,camera);
-    }finally{camera.layers.mask=mask;}
+    }finally{camera.layers.mask=mask;stencil.setClear(0);}
     // Keep the town's draw counts for the readout instead of the one triangle that follows.
     renderer.info.autoReset=false;
     const autoClear=renderer.autoClear;

@@ -3,100 +3,91 @@ import * as T from 'three';
 /**
  * One look giving way to another without a jump, the way open worlds hide their changes of detail: for a moment both
  * are drawn, each through a screen door of the pixels the other leaves out, and the share of pixels moves from one
- * to the other. Outside those moments every material is its usual opaque self, so nothing costs more while nothing
- * changes, and a weak iPad keeps its hidden-surface savings (a shader that can discard loses them).
+ * to the other.
+ *
+ * The door of a whole thing (a house, a tile of houses, the sky city) is a stencil test, not a shader. While anything
+ * is part way, four small passes write a 4x4 Bayer weave into the stencil (doorPattern), and what is fading is drawn
+ * only where the weave lies under its share. The stencil is no part of a shader, so every fade works with the shaders
+ * the town already has: a second copy of each, only to cut holes in it, was 276 of a computer's 902 shaders and 125
+ * of an iPad's 448. A weak iPad also keeps its hidden-surface savings throughout (a shader that can discard loses them).
  */
 export const SWAP_SECONDS=.7;
 
 // A 4x4 Bayer screen door, the fine even weave the town's other dissolves use: a half-open door reads as a soft blend,
 // and enlarged on a tablet it stays a weave rather than turning into streaks.
 const NOISE='float doorB2(vec2 a){return fract(dot(a,vec2(.5,a.y*.75)));}float doorNoise(vec2 p){vec2 a=mod(floor(p),4.);return doorB2(floor(a*.5))*.25+doorB2(a);}';
+
+/** The stencil's lower five bits hold the weave (0 to 15); the top one marks the sharp pet's pixels (view.ts). */
+const WEAVE=0x1f;
+export const PET_MARK=0x80;
+
 /**
- * doorLink.x is the share shown, doorLink.y the side. Side 0 keeps the pixels whose noise lies below the share, side 1
- * the ones above one less the share: two looks on opposite sides with shares adding to one never meet and leave no hole.
+ * Writes the weave before anything else in the picture is drawn, one bit of its sixteen steps at a time, and only while
+ * something is fading. It belongs to the scene, so every way the scene is drawn (straight to the screen, into the
+ * smaller picture of a tablet, into the glow pass's) has it.
  */
-const CUT='{float doorN=doorNoise(gl_FragCoord.xy);if(doorLink.y>.5?doorN<1.-doorLink.x:doorN>=doorLink.x)discard;}';
-
-type Link={value:T.Vector2};
-const usable=(m:T.Material)=>!(m as T.ShaderMaterial).isShaderMaterial&&!(m as T.PointsMaterial).isPointsMaterial&&!(m as T.LineBasicMaterial).isLineBasicMaterial&&!(m as T.SpriteMaterial).isSpriteMaterial;
-
-/** A copy of `source` that is drawn only through its door, the door read from `link` or from each instance. */
-function withDoor(source:T.Material, link:Link|null):T.Material|null {
-  if(!usable(source))return null;
-  let material:T.Material;
-  try{material=source.clone();}catch{return null;}
-  const defines=(source as T.Material&{defines?:Record<string,unknown>}).defines;
-  if(defines)(material as T.Material&{defines?:Record<string,unknown>}).defines={...defines};
-  const base=source.onBeforeCompile, baseKey=source.customProgramCacheKey();
-  material.onBeforeCompile=(shader,renderer)=>{
-    base.call(material,shader,renderer);
-    if(link){
-      shader.uniforms.doorLink=link;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec2 doorLink;\n'+NOISE);
-    } else {
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 door; varying vec2 vDoor;')
-        .replace('#include <begin_vertex>','#include <begin_vertex>\nvDoor=door;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vDoor;\n#define doorLink vDoor\n'+NOISE);
-    }
-    shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+CUT);
-  };
-  material.customProgramCacheKey=()=>baseKey+(link?'|door':'|door-i');
-  return material;
+export function doorPattern() {
+  const group=new T.Group(),geometry=new T.BufferGeometry();
+  group.name='door-weave';
+  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+  for(let bit=0;bit<4;bit++){
+    const material=new T.ShaderMaterial({
+      uniforms:{step_:{value:1<<bit}},depthTest:false,depthWrite:false,colorWrite:false,toneMapped:false,fog:false,
+      vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:'uniform float step_;'+NOISE+'void main(){if(mod(floor(floor(doorNoise(gl_FragCoord.xy)*16.+.5)/step_),2.)<.5)discard;gl_FragColor=vec4(1.);}',
+    });
+    material.stencilWrite=true;material.stencilFunc=T.AlwaysStencilFunc;material.stencilZPass=T.ReplaceStencilOp;
+    material.stencilRef=material.stencilWriteMask=1<<bit;
+    const mesh=new T.Mesh(geometry,material);
+    mesh.name='door-weave';mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=-1000;
+    group.add(mesh);
+  }
+  group.matrixAutoUpdate=false;
+  return group;
 }
 
-/** One copy per material that stays for good: it keeps the door's shader built from the loading screen on. */
-const standing=new WeakMap<T.Material,T.Material|null>();
-function stand(source:T.Material) {
-  let door=standing.get(source);
-  if(door===undefined){door=withDoor(source,{value:new T.Vector2(1,0)});standing.set(source,door);}
-  return door;
-}
-/** Materials whose door was built behind the loading screen; any other one is left as it is rather than built mid-play. */
-const prepared=new WeakSet<T.Material>();
-/** Names of materials a fade met unprepared, for the preview build's checks. */
-export const unprepared=new Set<string>();
-
+/**
+ * Trees fade one by one inside a batch, each by its own share, which a stencil test (one for the whole draw) cannot
+ * do: those few materials keep a shader door. Each instance carries a `door` attribute: x the share shown, y the side.
+ * Side 0 keeps the pixels whose noise lies below the share, side 1 the ones above one less the share: two looks on
+ * opposite sides with shares adding to one never meet and leave no hole.
+ */
+const CUT='{float doorN=doorNoise(gl_FragCoord.xy);if(vDoor.y>.5?doorN<1.-vDoor.x:doorN>=vDoor.x)discard;}';
 const instanced=new WeakMap<T.Material,T.Material>();
 /** The material for instances drawn through their own doors: each instance carries a `door` (share, side) attribute. */
 export function instanceDoor(source:T.Material) {
   let door=instanced.get(source);
-  if(!door){door=withDoor(source,null)??source;instanced.set(source,door);}
+  if(!door){
+    door=source.clone();
+    const defines=(source as T.Material&{defines?:Record<string,unknown>}).defines;
+    if(defines)(door as T.Material&{defines?:Record<string,unknown>}).defines={...defines};
+    const base=source.onBeforeCompile,baseKey=source.customProgramCacheKey(),own=door;
+    door.onBeforeCompile=(shader,renderer)=>{
+      base.call(own,shader,renderer);
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 door; varying vec2 vDoor;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\nvDoor=door;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vDoor;\n'+NOISE)
+        .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+CUT);
+    };
+    door.customProgramCacheKey=()=>baseKey+'|door-i';
+    instanced.set(source,door);
+  }
   return door;
 }
 
-const meshesOf=(root:T.Object3D)=>{
-  const list:T.Mesh[]=[];
-  root.traverse(node=>{if((node as T.Mesh).isMesh)list.push(node as T.Mesh);});
-  return list;
-};
-
-/**
- * Dress everything under `roots` in its door materials until the returned function is called, so that a compile or a
- * drawing behind the loading screen builds those shaders too and no fade has to build one while somebody plays.
- */
-export function dressInDoors(roots:Iterable<T.Object3D>) {
-  const back:[T.Mesh,T.Material|T.Material[]][]=[];
-  for(const root of roots)for(const mesh of meshesOf(root)){
-    const list=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-    const doors=list.map(m=>{const door=stand(m);if(door)prepared.add(m);return door??m;});
-    if(doors.every((d,i)=>d===list[i]))continue;
-    back.push([mesh,mesh.material]);
-    mesh.material=Array.isArray(mesh.material)?doors:doors[0];
-  }
-  return ()=>{for(const [mesh,material] of back)mesh.material=material;};
-}
-
-type Run={object:T.Object3D;share:number;to:0|1;seconds:number;link:Link;swaps:[T.Mesh,T.Material|T.Material[]][];made:T.Material[]};
+type Drawn=T.Object3D&{material?:T.Material|T.Material[]};
+type Hook=T.Object3D['onBeforeRender'];
+type Run={object:T.Object3D;share:number;shown:number;side:0|1;to:0|1;seconds:number;over?:boolean;undo:(()=>void)[]};
 
 /** Whole things (a house, a tile of houses, the sky city) shown and hidden through a door over SWAP_SECONDS. */
 export class Fades {
   private readonly runs=new Map<T.Object3D,Run>();
-  /** Whether anything is part way, so a caller can skip work when nothing moves. */
+  /** Whether anything is part way: the weave (doorPattern) is needed only then. */
   get busy(){return this.runs.size>0;}
   /** Shown, or on the way to being shown. */
   shows(object:T.Object3D){const run=this.runs.get(object);return run?run.to===1:object.visible;}
   /** How much of it shows, 0 to 1, as drawn. */
-  share(object:T.Object3D){const run=this.runs.get(object);return run?run.link.value.x:object.visible?1:0;}
+  share(object:T.Object3D){const run=this.runs.get(object);return run?run.shown:object.visible?1:0;}
   /**
    * Show or hide `object` softly. Two things swapped for one another must use opposite sides and be set in the same
    * frame; `now` changes it at once (the map, a jump to another place).
@@ -110,27 +101,38 @@ export class Fades {
     }
     if(object.visible===show)return;
     if(now){object.visible=show;return;}
-    const link={value:new T.Vector2(show?0:1,side)}, made=new Map<T.Material,T.Material>(), swaps:Run['swaps']=[];
-    for(const mesh of meshesOf(object)){
-      const list=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-      const doors=list.map(m=>{
-        let door=made.get(m);
-        if(door===undefined){
-          // Only once its shader is waiting: otherwise the fade would build one in the middle of play.
-          door=prepared.has(m)?withDoor(m,link)??m:m;
-          if(door===m&&usable(m))unprepared.add(m.name||m.type);
-          made.set(m,door);
-        }
-        return door;
-      });
-      if(doors.every((d,i)=>d===list[i]))continue;
-      swaps.push([mesh,mesh.material]);
-      mesh.material=Array.isArray(mesh.material)?doors:doors[0];
-    }
-    // Nothing of it has a door ready (the sparest devices build none for scenery): change it at once rather than show both.
-    if(!swaps.length){object.visible=show;return;}
+    const made:Run={object,share:show?0:1,shown:show?0:1,side,to:show?1:0,seconds,undo:[]};
+    object.traverse(node=>{if((node as Drawn).material)made.undo.push(this.hang(node,made));});
     object.visible=true;
-    this.runs.set(object,{object,share:show?0:1,to:show?1:0,seconds,link,swaps,made:[...made].filter(([m,d])=>m!==d).map(([,d])=>d)});
+    this.runs.set(object,made);
+  }
+  /**
+   * A thing's materials are shared with things that are not fading, so its door is set just before three.js draws it
+   * and taken off just after.
+   */
+  private hang(node:T.Object3D,run:Run) {
+    const before=node.onBeforeRender,after=node.onAfterRender;
+    const on:Hook=function(this:T.Object3D,...args){
+      before.apply(this,args);
+      const material=args[4];
+      if(run.over)return;
+      // Something that marks or reads the stencil for itself (the sharp pet, the clouds laid over it) keeps its own test.
+      if(material.stencilWrite)return;
+      material.stencilWrite=true;material.stencilWriteMask=0;material.stencilFuncMask=WEAVE;
+      if(run.side){material.stencilFunc=T.LessEqualStencilFunc;material.stencilRef=Math.ceil(16*(1-run.shown)-1e-4);}
+      else{material.stencilFunc=T.GreaterStencilFunc;material.stencilRef=Math.ceil(16*run.shown-1e-4);}
+      material.userData.door=true;
+    };
+    const off:Hook=function(this:T.Object3D,...args){
+      const material=args[4];
+      if(material.userData.door){
+        material.userData.door=false;material.stencilWrite=false;material.stencilWriteMask=0xff;material.stencilFuncMask=0xff;
+        material.stencilFunc=T.AlwaysStencilFunc;material.stencilRef=0;
+      }
+      after.apply(this,args);
+    };
+    node.onBeforeRender=on;node.onAfterRender=off;
+    return ()=>{if(node.onBeforeRender===on)node.onBeforeRender=before;if(node.onAfterRender===off)node.onAfterRender=after;};
   }
   update(dt:number) {
     if(!this.runs.size)return;
@@ -138,15 +140,15 @@ export class Fades {
     for(const run of [...this.runs.values()]){
       const step=time/run.seconds;
       run.share=run.to?Math.min(1,run.share+step):Math.max(0,run.share-step);
-      const s=run.share;run.link.value.x=s*s*(3-2*s);
+      const s=run.share;run.shown=s*s*(3-2*s);
       if(s===run.to)this.end(run,run.to===1);
     }
   }
   /** Finish every fade at once. */
   settle(){for(const run of [...this.runs.values()])this.end(run,run.to===1);}
   private end(run:Run,show:boolean) {
-    for(const [mesh,material] of run.swaps)mesh.material=material;
-    for(const m of run.made)m.dispose();
+    run.over=true;
+    for(const undo of run.undo)undo();
     run.object.visible=show;
     this.runs.delete(run.object);
   }

@@ -23,6 +23,7 @@ import { weather } from './ground';
 import { farHouse } from './far-house';
 import { distributeGrove, groveLevels } from './grove-lod';
 import { FADES, instanceDoor } from './fade';
+import { rockMaterial, weatherRock } from './rock';
 import { finishType, houseLighting } from './house-light';
 import { dressArchitecture, lampHaze } from './town-light';
 import type { TrialModel } from './trial-models';
@@ -690,109 +691,15 @@ function officialInstanceSources(model:T.Object3D, id:AssetId, clock:{value:numb
   return [...parts,...multiMat];
 }
 
-/** Subdivide coarse rock faces and sculpt horizontal Genshin limestone strata & beveled ledges. */
-function sculptStratifiedRock(src:T.BufferGeometry, split=true) {
-  const g=src.index?src.toNonIndexed():src.clone();
-  const pos=g.getAttribute('position'), uv=g.getAttribute('uv');
-  const outP:number[]=[], outUv:number[]=[];
-  const pushV=(x:number,y:number,z:number,u:number,v:number)=>{outP.push(x,y,z);if(uv)outUv.push(u,v);};
-  const vA=new T.Vector3(), vB=new T.Vector3(), vC=new T.Vector3();
-  const mAB=new T.Vector3(), mBC=new T.Vector3(), mCA=new T.Vector3();
-  for(let i=0;i<pos.count;i+=3){
-    vA.fromBufferAttribute(pos,i); vB.fromBufferAttribute(pos,i+1); vC.fromBufferAttribute(pos,i+2);
-    const uA=uv?uv.getX(i):0, vAu=uv?uv.getY(i):0;
-    const uB=uv?uv.getX(i+1):0, vBu=uv?uv.getY(i+1):0;
-    const uC=uv?uv.getX(i+2):0, vCu=uv?uv.getY(i+2):0;
-    const maxEdge=Math.max(vA.distanceTo(vB),vB.distanceTo(vC),vC.distanceTo(vA));
-    // A tablet keeps the faces as modelled: splitting every long edge drew 2-3x the rock triangles at the harbour.
-    if(split&&maxEdge>0.72){
-      mAB.addVectors(vA,vB).multiplyScalar(.5);
-      mBC.addVectors(vB,vC).multiplyScalar(.5);
-      mCA.addVectors(vC,vA).multiplyScalar(.5);
-      const uAB=(uA+uB)*.5, vAB=(vAu+vBu)*.5;
-      const uBC=(uB+uC)*.5, vBC=(vBu+vCu)*.5;
-      const uCA=(uC+uA)*.5, vCA=(vCu+vAu)*.5;
-      pushV(vA.x,vA.y,vA.z,uA,vAu); pushV(mAB.x,mAB.y,mAB.z,uAB,vAB); pushV(mCA.x,mCA.y,mCA.z,uCA,vCA);
-      pushV(mAB.x,mAB.y,mAB.z,uAB,vAB); pushV(vB.x,vB.y,vB.z,uB,vBu); pushV(mBC.x,mBC.y,mBC.z,uBC,vBC);
-      pushV(mCA.x,mCA.y,mCA.z,uCA,vCA); pushV(mBC.x,mBC.y,mBC.z,uBC,vBC); pushV(vC.x,vC.y,vC.z,uC,vCu);
-      pushV(mAB.x,mAB.y,mAB.z,uAB,vAB); pushV(mBC.x,mBC.y,mBC.z,uBC,vBC); pushV(mCA.x,mCA.y,mCA.z,uCA,vCA);
-    }else{
-      pushV(vA.x,vA.y,vA.z,uA,vAu); pushV(vB.x,vB.y,vB.z,uB,vBu); pushV(vC.x,vC.y,vC.z,uC,vCu);
-    }
-  }
-  // Organic stratified sedimentary limestone displacement (deterministic in local coordinates so shared edges stay watertight!).
-  for(let i=0;i<outP.length;i+=3){
-    const x=outP[i], y=outP[i+1], z=outP[i+2];
-    const r=Math.hypot(x,z);
-    if(r<0.05)continue;
-    const strata=Math.sin(y*4.8+Math.sin(x*1.7+z*1.5)*.9)*.052 + Math.cos(y*9.4-x*2.1+z*1.9)*.022;
-    const chisel=Math.sin(x*3.1-z*2.7+y*1.6)*.032;
-    const shelf=(strata+chisel)*Math.min(1,y*.9);
-    outP[i]=x+(x/r)*shelf;
-    outP[i+1]=y+strata*.28;
-    outP[i+2]=z+(z/r)*shelf;
-  }
-  const out=new T.BufferGeometry();
-  out.setAttribute('position',new T.Float32BufferAttribute(outP,3));
-  if(uv)out.setAttribute('uv',new T.Float32BufferAttribute(outUv,2));
-  out.computeVertexNormals();
-  g.dispose();
-  return out;
-}
-
-function rockInstanceSources(model:T.Object3D,id:AssetId,split=true) {
+/** The modelled boulders and ledges, each shape weathered once (rock.ts), all in the island's one rock. */
+function rockInstanceSources(model:T.Object3D,id:AssetId,rock:T.Material,split:boolean) {
   const parts:T.Mesh[]=[];
   model.updateMatrixWorld(true);
   model.traverse(part=>{if(part instanceof T.Mesh)parts.push(part);});
   if(!parts.length || !parts.every(part=>part.name.startsWith(id+'-')))return;
-  const material=parts[0].material;
-  if(!(material instanceof T.MeshStandardMaterial) || parts.some(part=>part.material!==material))return;
-  if(!material.userData.genshinRock){
-    material.userData.genshinRock=true;
-    const base=material.onBeforeCompile, key=material.customProgramCacheKey();
-    material.onBeforeCompile=(shader,renderer)=>{
-      base.call(material,shader,renderer);
-      shader.uniforms.rockDusk=SEA_VIEW.dusk;
-      shader.uniforms.rockDark=SEA_VIEW.dark;
-      shader.vertexShader=shader.vertexShader
-        .replace('#include <common>','#include <common>\nvarying vec3 rkWorld; varying vec3 rkNormal;')
-        .replace('#include <begin_vertex>',`#include <begin_vertex>
-          #ifdef USE_INSTANCING
-            rkWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
-            rkNormal=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
-          #else
-            rkWorld=(modelMatrix*vec4(transformed,1.)).xyz;
-            rkNormal=normalize(mat3(modelMatrix)*objectNormal);
-          #endif`);
-      shader.fragmentShader=shader.fragmentShader
-        .replace('#include <common>','#include <common>\nvarying vec3 rkWorld; varying vec3 rkNormal; uniform float rockDusk,rockDark;')
-        .replace('#include <color_fragment>',`#include <color_fragment>
-          vec3 rN=normalize(rkNormal);
-          float rStrata=.5+.5*sin(rkWorld.y*3.2+sin(rkWorld.x*.46+rkWorld.z*.42)*1.5);
-          float rCrack=smoothstep(.12,.38,abs(sin(rkWorld.y*6.4+sin(rkWorld.x*.9-rkWorld.z*.7)*1.4)));
-          float rNoise=.5+.5*sin(rkWorld.x*1.7+sin(rkWorld.z*1.9))*cos(rkWorld.z*1.5+rkWorld.y*1.1);
-          float rNdl=dot(rN,normalize(vec3(-.63,mix(.73,.24,rockDusk),.295)));
-          float rCel=smoothstep(-.18,.38,rNdl);
-          // Hand-painted Genshin Mondstadt/Fontaine stratified coastal limestone with crisp strata crevices & moss ledges.
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.80,.82),.60);
-          diffuseColor.rgb*=(.88+.12*rCrack);
-          diffuseColor.rgb*=mix(vec3(.96,1.02,1.12),vec3(1.24,1.18,1.08),rCel*.68+rStrata*.32);
-          float moss=smoothstep(.66,.90,rN.y+(rNoise-.5)*.28)*smoothstep(.65,2.4,rkWorld.y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.52,.19)*(.82+.34*rNoise),moss*.48);`)
-        .replace('#include <opaque_fragment>',`
-          // Airy Genshin cel sky-bounce & crisp sunlit/dusk/moonlight rim on sculpted limestone edges.
-          vec3 rN2=normalize(rkNormal);
-          float rFace=clamp(abs(dot(normalize(normal),normalize(vViewPosition))),0.,1.);
-          float rRim=pow(1.-rFace,2.8)*smoothstep(-.25,.60,dot(rN2,normalize(vec3(-.63,mix(.73,.24,rockDusk),.295)))+rN2.y*.4);
-          outgoingLight+=diffuseColor.rgb*vec3(.17,.21,.28)*(1.-rockDark*.88);
-          outgoingLight+=mix(vec3(.98,.94,.82),vec3(1.22,.76,.40),rockDusk)*rRim*.20*(1.-rockDark);
-          if(rockDark>.01)outgoingLight+=vec3(.14,.26,.48)*rRim*rockDark+vec3(.03,.06,.14)*max(0.,rN2.y)*rockDark;
-          #include <opaque_fragment>`);
-    };
-    material.customProgramCacheKey=()=>key+'|genshin-rock-v2';
-    material.needsUpdate=true;
-  }
-  return parts.map(part=>({name:part.name,geometry:sculptStratifiedRock(part.geometry.clone().applyMatrix4(part.matrixWorld),split),material}));
+  // Their own pictures (three each, the relief all but blank) are not needed.
+  for(const material of new Set(parts.flatMap(part=>part.material)))for(const value of Object.values(material))if(value instanceof T.Texture)value.dispose();
+  return parts.map(part=>({name:part.name,geometry:weatherRock(part.geometry.clone().applyMatrix4(part.matrixWorld),split),material:rock}));
 }
 
 function shoreRockBase(p:Placement) {
@@ -1407,7 +1314,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const reefs=objects.filter(p=>p.id==='shore-rock' && (p.y??0)<=.13 && shore(p.x,p.z)<1.3)
     .map(p=>[p.x,p.z,1.17*(p.scale??1)*(p.stretch?.[0]??1)] as const);
   const edges=new Float32Array((WIDTH+1)*(DEPTH+1));
-  const pieces=createTerrain(terrainMaterial,edges), water=createWater(art.water,reefs,edges), scarps=createScarps(textures.rock);
+  const pieces=createTerrain(terrainMaterial,edges), water=createWater(art.water,reefs,edges), rock=rockMaterial(ground.cliff), scarps=createScarps(rock);
   // Drawn after whatever stands on it, so hidden ground costs nothing.
   for(const piece of pieces){ranges.set(piece,{distance:135});piece.renderOrder=5;}
   sky.mesh.layers.enable(REFLECT_LAYER);
@@ -1745,10 +1652,20 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
     }
   }
+  // One mesh for each stretch of the shore: as one for the whole island its 58,000 triangles were drawn in every view.
   for(const [mat,geos] of dockBatches){
-    const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());
-    if(!merged)continue;
-    const mesh=new T.Mesh(merged,mat);mesh.name='dock-spans';mesh.castShadow=!coarseDevice;mesh.receiveShadow=true;group.add(mesh);
+    const stretches=new Map<string,T.BufferGeometry[]>(),middle=new T.Vector3();
+    for(const geo of geos){
+      geo.computeBoundingBox();geo.boundingBox!.getCenter(middle);
+      const key=Math.floor(middle.x/40)+':'+Math.floor(middle.z/40),own=stretches.get(key);
+      if(own)own.push(geo);else stretches.set(key,[geo]);
+    }
+    for(const own of stretches.values()){
+      const merged=mergeGeometries(own,false);
+      if(!merged)continue;
+      const mesh=new T.Mesh(merged,mat);mesh.name='dock-spans';mesh.castShadow=!coarseDevice;mesh.receiveShadow=true;group.add(mesh);
+    }
+    geos.forEach(g=>g.dispose());
   }
   const landingStone=new T.MeshStandardMaterial({name:'Landing stone',color:0xf4e2c8,roughness:.86,map:ground.maps.slab[0].clone()});
   const railStone=new T.MeshStandardMaterial({color:0xf4d6b2,roughness:.83});
@@ -1932,7 +1849,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         }
       }
     }
-    const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id,detail.rockRelief):undefined;
+    const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id,rock,detail.rockRelief):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
@@ -1980,9 +1897,19 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const buckets=new Map<T.Group,Placement[]>();
     if(!direct) {
       if(unifiedClusterAssets.has(id) && placements.length) {
-        let sx=0, sz=0;
-        for(const p of placements){sx+=p.x;sz+=p.z;}
-        buckets.set(tileFor({x:sx/placements.length,z:sz/placements.length},id),placements);
+        // One batch for each place they stand at (the market, the harbour): as one for both, half was always out of sight
+        // and drawn all the same. Places nearer than this to one another stay together, to keep the draws few.
+        const places:Placement[][]=[];
+        for(const p of placements){
+          const near=places.find(own=>own.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<46));
+          if(near)near.push(p);else places.push([p]);
+        }
+        for(const own of places){
+          let sx=0, sz=0;
+          for(const p of own){sx+=p.x;sz+=p.z;}
+          const tile=tileFor({x:sx/own.length,z:sz/own.length},id),there=buckets.get(tile);
+          if(there)there.push(...own);else buckets.set(tile,own);
+        }
       } else {
         for(const p of placements){const tile=tileFor(p,id),own=buckets.get(tile)??[];own.push(p);buckets.set(tile,own);}
       }
@@ -2637,8 +2564,6 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,ready:housing.ready,
     limitScenery,restoreScenery,
-    /** Everything that may come and go through a door (fade.ts), so that its shaders are built behind the loading screen. */
-    fadeable(){return scenery.filter(entry=>!entry.range.fades).map(entry=>entry.root);},
     /** Once the seabed is there, the ground beneath the shelf only hides it: take those triangles out. */
     trimShelf(){
       for(const piece of pieces){
@@ -2700,7 +2625,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     fountain.release();
     sky.release();
     npcs.release();
-    const geometry=new Set<T.BufferGeometry>(), materials=new Set<T.Material>([fadeMaterial,solidMaterial,stoneFaces,board,flagStone,foundationMaterial,terrainMaterial,water.material]);
+    const geometry=new Set<T.BufferGeometry>(), materials=new Set<T.Material>([fadeMaterial,solidMaterial,stoneFaces,rock,board,flagStone,foundationMaterial,terrainMaterial,water.material]);
     group.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points){geometry.add(o.geometry); for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
     for(const tree of officialCanopies)for(const leaf of tree.meshes)
       for(const m of [...(Array.isArray(leaf.solid)?leaf.solid:[leaf.solid]),...(Array.isArray(leaf.fade)?leaf.fade:[leaf.fade])])materials.add(m);

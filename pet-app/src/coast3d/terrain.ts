@@ -101,19 +101,9 @@ const escarpments=[
   {ridge:[[183.5,177.2],[174,178.9],[165,177.8],[157,178.7],[150,180]], depth:3.3, basin:false},
   {ridge:[[209.3,53],[205,57.3],[200.6,60.1],[195.3,62],[189.0,62.8],[183.8,61.6]], depth:2.8, basin:true},
 ];
-export function createScarps(grain:T.Texture) {
-  const material=new T.MeshStandardMaterial({color:0xa9a5ac,vertexColors:true,roughness:.94,side:T.DoubleSide});
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.scarpGrain={value:grain};
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 scarpUv;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nscarpUv=uv;');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 scarpUv; uniform sampler2D scarpGrain;')
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        float mineral=texture2D(scarpGrain,scarpUv).r;
-        diffuseColor.rgb*=.91+.25*mineral;`);
-  };
+export function createScarps(material:T.Material) {
   const geos=escarpments.map(({ridge,depth,basin})=>{
-    const points:number[]=[],uv:number[]=[],color:number[]=[],indices:number[]=[];
+    const points:number[]=[],wear:number[]=[],indices:number[]=[];
     const rows=[0,.16,.38,.70,.92,1];
     const horizontal=[0,.08,.17,.39,.80,1];
     const total=ridge.slice(1).reduce((sum,[x,z],i)=>sum+Math.hypot(x-ridge[i][0],z-ridge[i][1]),0);
@@ -135,9 +125,8 @@ export function createScarps(grain:T.Texture) {
           const offset=width*horizontal[row]+bulge+returnToGrade*1.67*(1-horizontal[row]);
           const y=bottom+height*rows[row];
           points.push(baseX+nx*offset,y,baseZ+nz*offset);
-          uv.push(s*.35,y*.58);
-          const shade=.69+.21*rows[row]+.08*Math.sin(s*1.19)+.033*Math.sin(s*3.1+row);
-          color.push(shade*1.03,shade*.99,shade*.98);
+          // Alternate beds stand out and hang back: edges and hollows for rock.ts, and the height above the foot.
+          wear.push(row===0||row===rows.length-1?0:row%2===0?-.28:.34,height*rows[row]+.12);
           if(column===0||row===rows.length-1)continue;
           const k=column*rows.length+row,p=k-rows.length;
           indices.push(p,k,p+1,p+1,k,k+1);
@@ -148,8 +137,7 @@ export function createScarps(grain:T.Texture) {
     }
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
-    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
+    geometry.setAttribute('rockWear',new T.Float32BufferAttribute(wear,2));
     geometry.setIndex(indices);geometry.computeVertexNormals();
     return geometry;
   });
@@ -158,12 +146,13 @@ export function createScarps(grain:T.Texture) {
     geos.forEach(g=>g.dispose());
     const scarp=new T.Mesh(merged,material);
     scarp.name='island-scarps';
-    scarp.receiveShadow=true;scarp.castShadow=true;
+    // The bank lies close over the ground: casting, it striped itself and the sand with its own shadow.
+    scarp.receiveShadow=true;scarp.castShadow=false;
     return [scarp];
   }
   return geos.map(geometry=>{
     const scarp=new T.Mesh(geometry,material);
-    scarp.receiveShadow=true;scarp.castShadow=true;
+    scarp.receiveShadow=true;scarp.castShadow=false;
     return scarp;
   });
 }
