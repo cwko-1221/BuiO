@@ -28,7 +28,7 @@ import type {
   StoredCoinPusherDrop,
   StoredCoinPusherPayout,
 } from './game/CoinPusherSessionStore';
-import type { Bootstrap, Identity, InventoryStack, Locale, PetDefinition, PetInstance, RoomPlacement, TeacherGrantNotification } from './types';
+import type { Bootstrap, Identity, InventoryStack, Locale, PetDefinition, PetInstance, RoomPlacement, TeacherGrantNotification, WearableDefinition } from './types';
 import { idempotencyKey } from './types';
 import { readPreference, writePreference } from './preferences';
 import rapierWasmUrl from '@dimforge/rapier3d/rapier_wasm3d_bg.wasm?url';
@@ -93,8 +93,8 @@ const UI = {
 /**
  * The equipment board, in the order a player expects to read it down a character sheet.
  *
- * Four of these have no artwork behind them yet — the collection covers head, face, neck, back
- * and aura only. They are still laid out, and marked as not yet open, because a board with holes
+ * Four of these have no artwork behind them yet — the collection covers head, face, neck,
+ * chest, back and aura only. They are still laid out, and marked as not yet open, because a board with holes
  * punched in it reads as a board that is coming rather than one that is broken.
  */
 /** Mirrors lib/catalog.js WEARABLE_PET_IDS; used only when the server omits the list. */
@@ -102,7 +102,8 @@ const WEARABLE_PET_IDS = ['starpatch-cat', 'cloud-ear-dog', 'pudding-pig', 'cres
 const OUTFIT_SLOTS: { key: string; zh: string; en: string; icon: string; side: 'left' | 'right' | 'foot' }[] = [
   { key:'head', zh:'頭飾', en:'Head',  icon:'👑', side:'left' },
   { key:'face', zh:'面飾', en:'Face',  icon:'👓', side:'left' },
-  { key:'neck', zh:'頸胸飾', en:'Neck / chest',  icon:'🧣', side:'left' },
+  { key:'neck', zh:'頸飾', en:'Neck',  icon:'🧣', side:'left' },
+  { key:'chest', zh:'胸飾', en:'Chest',  icon:'🎖️', side:'left' },
   { key:'body', zh:'衣服', en:'Body',  icon:'👕', side:'left' },
   { key:'back', zh:'背部', en:'Back',  icon:'🎒', side:'right' },
   { key:'hand', zh:'手飾', en:'Hands', icon:'🧤', side:'right' },
@@ -912,7 +913,7 @@ export class StudentApp {
           <b>${escapeHtml(this.name(item.name))}</b>
           <small>${OUTFIT_SLOTS.find((slot)=>slot.key===item.slot)?.[zh?'zh':'en']||item.slot}</small>
         </button>`).join('')}</div>`
-      : `<p class="muted">${zh?'到商店收集頭飾、面飾、頸飾、背飾及光環。':'Collect head, face, neck, back and aura accessories in the shop.'}</p>`;
+      : `<p class="muted">${zh?'到商店收集頭飾、面飾、頸飾、胸飾、背飾及光環。':'Collect head, face, neck, chest, back and aura accessories in the shop.'}</p>`;
 
     const sealed=OUTFIT_SLOTS.filter((slot)=>!stocked.has(slot.key)).map((slot)=>zh?slot.zh:slot.en).join('、');
 
@@ -2092,7 +2093,8 @@ export class StudentApp {
   /** Put a piece on. Anything already in that slot comes off, since a slot holds one thing. */
   private async equipWearable(wearableId:string){
     const pet=this.activePet()!; if(!this.canDress(pet)) return; const definition=this.state.catalog.wearables.find((item)=>item.id===wearableId)!;
-    const outfit=pet.equippedWearables.filter((id)=>this.state.catalog.wearables.find((item)=>item.id===id)?.slot!==definition.slot);
+    const places=(item?:WearableDefinition)=>item?[item.slot,...item.covers??[]]:[],taken=new Set(places(definition));
+    const outfit=pet.equippedWearables.filter((id)=>!places(this.state.catalog.wearables.find((item)=>item.id===id)).some((place)=>taken.has(place)));
     if(!pet.equippedWearables.includes(wearableId))outfit.push(wearableId);
     await this.saveOutfit(pet.id,outfit);
   }

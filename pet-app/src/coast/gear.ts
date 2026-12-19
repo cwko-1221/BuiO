@@ -75,20 +75,47 @@ function fitMesh(model:T.Group, fit:Fit) {
     geometry.computeBoundingBox();
   });
   const [x,y,z]=fit.center;
-  model.rotation.x=fit.pitch ?? 0;
+  model.rotation.set(fit.pitch ?? 0,fit.yaw ?? 0,0,'YXZ');
   model.position.set(x,z,-y);
+}
+
+// A closed collar for a pendant, along the line measured round this pet's own neck.
+function addCollar(model:T.Group, fit:Fit) {
+  const points=fit.cord!.map(([x,y,z])=>new T.Vector3(x,y,z)),middle=points.reduce((sum,p)=>sum.add(p),new T.Vector3()).divideScalar(points.length);
+  const up=new T.Vector3();points.forEach((p,i)=>up.add(p.clone().sub(middle).cross(points[(i+1)%points.length].clone().sub(middle))));up.normalize();if(up.y<0)up.negate();
+  const path=new T.CatmullRomCurve3(points,true),[cloth,edge]=fit.band!,steps=72,height=.034,vertices:number[]=[],indices:number[]=[];
+  for(let i=0;i<=steps;i++){
+    const p=path.getPointAt(i%steps/steps),out=p.clone().sub(middle).projectOnPlane(up).normalize();
+    for(const [a,b] of [[.007,1],[.007,-1],[-.006,-1],[-.006,1]]){const v=p.clone().addScaledVector(out,a).addScaledVector(up,b*height/2);vertices.push(v.x,v.y,v.z);}
+    if(i) for(let j=0;j<4;j++){const a=(i-1)*4+j,b=(i-1)*4+(j+1)%4;indices.push(a,b,b+4,a,b+4,a+4);}
+  }
+  const band=new T.BufferGeometry();band.setAttribute('position',new T.Float32BufferAttribute(vertices,3));band.setIndex(indices);band.computeVertexNormals();
+  // Measured where the pet stands, while the pendant itself is moved and turned into place.
+  const collar=new T.Group();model.updateMatrix();collar.matrixAutoUpdate=false;collar.matrix.copy(model.matrix).invert();
+  collar.add(new T.Mesh(band,new T.MeshStandardMaterial({color:cloth,roughness:.75,side:T.DoubleSide})));
+  const metal=new T.MeshStandardMaterial({color:edge,roughness:.5});
+  for(const side of [-1,1]){const trim=new T.CatmullRomCurve3(points.map(p=>p.clone().addScaledVector(p.clone().sub(middle).projectOnPlane(up).normalize(),.004).addScaledVector(up,side*height*.5)),true);collar.add(new T.Mesh(new T.TubeGeometry(trim,72,.0038,5,true),metal));}
+  model.add(collar);
 }
 
 /** One piece as it is worn by one species: fitted, with the straps, pads and bands that hold it. */
 export function dressGear(model:T.Group, fit:Fit, id:string) {
   fitMesh(model,fit);
   if(fit.wrap) addStraps(model,fit,id);
+  if(fit.cord) addCollar(model,fit);
   const [w,d,h]=fit.size;
   if(fit.pad){
     const base=new T.Mesh(new T.SphereGeometry(1,20,12),new T.MeshStandardMaterial({color:0x512662}));
     base.scale.set(w*.155,.075,d*.40);
     base.position.y=-h*.41;
     model.add(base);
+  }
+  if(fit.saddle){
+    // A padded seat between the house and the coat, so that it neither floats nor cuts into a curved back.
+    const seat=new T.Mesh(new T.SphereGeometry(1,24,12),new T.MeshStandardMaterial({color:0x6b3d25,roughness:.85}));
+    seat.scale.set(w*.37,h*.13,d*.37);
+    seat.position.y=-fit.saddle;
+    model.add(seat);
   }
   if(fit.crown){
     const gold=new T.MeshStandardMaterial({color:0xd09a40,roughness:.45});

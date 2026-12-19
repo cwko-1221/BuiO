@@ -15,7 +15,7 @@ import { chromium, devices } from 'playwright';
 const root = path.resolve(import.meta.dirname, '..'), device = process.env.BUIO_GEAR_DEVICE || 'tablet';
 const output = path.resolve(process.env.BUIO_GEAR_SHOTS || path.join(root, 'tmp', 'gear-qa')), dist = path.resolve(process.env.BUIO_GEAR_DIST || path.join(root, 'pet-app', 'dist'));
 await mkdir(output, { recursive: true });
-const { catalog } = createRequire(import.meta.url)('../pet-app/lib/catalog.js'), gear = catalog.wearables, start = 20000;
+const { catalog } = createRequire(import.meta.url)('../pet-app/lib/catalog.js'), gear = catalog.wearables, start = gear.reduce((sum, item) => sum + item.price, 2000);
 const only = (process.env.BUIO_GEAR_PETS ?? '').split(',').filter(Boolean), species = catalog.wearablePetIds.filter(id => !only.length || only.includes(id));
 
 // One of every species that may dress. The first still wears two outfits that have been retired.
@@ -81,14 +81,19 @@ try {
   }
   pass('each accessory can be put on, is seen on the pet, and comes off again');
   // A second piece for the same place takes the place of the first; pieces for different places go together.
-  const bySlot = slot => gear.filter(item => item.slot === slot), slots = [...new Set(gear.map(item => item.slot))];
+  const bySlot = slot => gear.filter(item => item.slot === slot), slots = ['head', 'face', 'chest', 'neck', 'back', 'aura']; assert.deepEqual([...new Set(gear.map(item => item.slot))].sort(), [...slots].sort());
   for (const slot of slots) for (const item of bySlot(slot)) { await tile(item.id).click(); await until(async () => (await account()).worn.includes(item.id), item.id + ' to be worn'); await page.locator(`#modalRoot .gear-tile.worn[data-id="${item.id}"]`).waitFor(); }
   assert.deepEqual([...(await account()).worn].sort(), slots.map(slot => bySlot(slot).at(-1).id).sort()); await portrait(); await shot('wardrobe-full');
+  // A chest guard fills the throat too: the collar comes off for it, and it comes off for the collar.
+  const worn = async () => (await account()).worn, guard = gear.find(item => item.covers.includes('neck')).id, collar = bySlot('neck')[0].id;
+  await tile(guard).click(); await until(async () => (await worn()).includes(guard), 'the chest guard to be worn'); assert.ok(!(await worn()).some(id => bySlot('neck').some(item => item.id === id))); await page.locator(`#modalRoot .gear-tile.worn[data-id="${guard}"]`).waitFor();
+  await tile(collar).click(); await until(async () => (await worn()).includes(collar), 'the collar to be worn'); assert.ok(!(await worn()).includes(guard)); await page.locator(`#modalRoot .gear-tile.worn[data-id="${collar}"]`).waitFor();
   for (const part of ['.modal-card', '.picker-head .round-button']) { const box = await page.locator('#modalRoot ' + part).first().boundingBox(), { width } = page.viewportSize(); assert.ok(box.x >= 0 && box.x + box.width <= width, `${part} stays on the screen: ${JSON.stringify(box)}`); }
-  pass('one accessory to a place: the next one replaces it, and all five places can be filled together');
+  pass('one accessory to a place: the next one replaces it, and all six places can be filled together');
 
   // ---- how they sit, on everyone who may wear them
-  const sets = [[], ['gear-01', 'gear-04', 'gear-05', 'gear-09', 'gear-11'], ['gear-02', 'gear-06', 'gear-10', 'gear-12'], ['gear-07'], ['gear-08']];
+  const sets = [[], ['gear-01', 'gear-04', 'gear-05', 'gear-09', 'gear-11'], ['gear-02', 'gear-06', 'gear-10', 'gear-12'], ['gear-07'], ['gear-08'],
+    ['gear-13', 'gear-15', 'gear-17', 'gear-18', 'gear-19'], ['gear-14', 'gear-16', 'gear-17', 'gear-18', 'gear-20']];
   for (const [i, id] of species.entries()) {
     const pictures = [];
     assert.equal((await ctx.request.post(`/api/pet/pets/pet-${i}/activate`)).status(), 200);
@@ -102,7 +107,7 @@ try {
   }
 
   // ---- by the coast
-  await ctx.request.put(`/api/pet/pets/pet-${species.length - 1}/outfit`, { data: { wearableIds: sets[1] } }); await page.reload();
+  await ctx.request.put(`/api/pet/pets/pet-${species.length - 1}/outfit`, { data: { wearableIds: sets[5] } }); await page.reload();
   await page.locator('[data-tab="park"]').first().click(); await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 150000 }); await page.waitForTimeout(3500); await shot('coast');
   pass('the same outfit is worn by the coast');
   assert.deepEqual(errors, []); pass('nothing failed on the way');

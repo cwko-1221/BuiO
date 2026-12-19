@@ -381,22 +381,30 @@ const CONTENT_METRICS = (() => {
 })();
 
 // A separate namespace keeps retired inventory intact without reusing its entitlements.
-// Chest and collar designs occupy the same space on these rigs.
+// A chest guard fills the throat as well, so it cannot be worn over a collar (`covers`); a brooch can.
 const WEARABLES = [
   ["01","海岸探險帽","Explorer cap","head"],
   ["02","月牙葉冠","Moon tiara","head"],
+  ["13","草莓絲帶","Strawberry bow","head"],
+  ["14","海鹽小王冠","Sea-salt crown","head"],
   ["04","月影半面罩","Moon mask","face"],
   ["05","海岸領巾","Coastal scarf","neck"],
   ["06","月光吊墜項圈","Moon collar","neck"],
-  ["07","海岸雙扣護胸","Chest guard","neck"],
-  ["08","星光背心胸片","Star bib","neck"],
+  ["15","招福鈴","Lucky paw bell","neck"],
+  ["16","深海水滴","Deep-sea drop","neck"],
+  ["07","海岸雙扣護胸","Chest guard","chest",["neck"]],
+  ["08","星光背心胸片","Star bib","chest",["neck"]],
+  ["17","天使之心","Angel heart","chest"],
   ["09","海岸雙側鞍袋","Saddlebags","back"],
   ["10","月光短翼背飾","Fairy wings","back"],
+  ["18","蘑菇小屋","Mushroom house","back"],
   ["11","海玻璃貝殼","Sea shell","aura"],
   ["12","月灣星晶","Star crystal","aura"],
-].map(([model, zh, en, slot]) => {
+  ["19","螢火靈焰","Firefly flame","aura"],
+  ["20","流星糖","Shooting-star candy","aura"],
+].map(([model, zh, en, slot, covers = []]) => {
   const id = 'gear-' + model;
-  return { id, name: { 'zh-HK': zh, 'en-US': en }, category: 'wearable', slot,
+  return { id, name: { 'zh-HK': zh, 'en-US': en }, category: 'wearable', slot, covers,
     rarity: 'common', price: 1200, currency: 'coins', art: artPath('collectibles/gear3d', id) };
 });
 
@@ -427,7 +435,7 @@ const EGG = Object.freeze({
 });
 
 const catalog = Object.freeze({
-  version: CATALOG_VERSION + '-gear3d-1',
+  version: CATALOG_VERSION + '-gear3d-2',
   pets: PETS,
   rooms: ROOMS,
   foods: FOODS,
@@ -445,7 +453,11 @@ const catalog = Object.freeze({
   reactions: ['heart','star','wow','clap','flower','sparkle'],
 });
 
+/** The places a worn piece takes up: its own, and any it covers. */
+const wearablePlaces = (item) => [item.slot, ...item.covers];
+const WEARABLE_SLOTS = [...new Set(WEARABLES.map((item) => item.slot))];
+
 const byId = (items) => new Map(items.map((item) => [item.id, item]));
 const indexes = Object.freeze({ pets: byId(PETS), rooms: byId(ROOMS), foods: byId(FOODS), wearables: byId(WEARABLES), furniture: byId(FURNITURE) });
 
-module.exports = { catalog, indexes, WEARABLE_PET_IDS };
+module.exports = { catalog, indexes, WEARABLE_PET_IDS, WEARABLE_SLOTS, wearablePlaces };

@@ -9,7 +9,7 @@ import bcrypt from 'bcryptjs';
 import { chromium } from 'playwright';
 
 /** Slots on the equipment board, and how many of them have no collection behind them yet. */
-const OUTFIT_SLOT_COUNT=9; const OUTFIT_SEALED_COUNT=5;
+const OUTFIT_SLOT_COUNT=10; const OUTFIT_SEALED_COUNT=4;
 const require=createRequire(import.meta.url); const { catalog }=require('../pet-app/lib/catalog.js');
 
 const reservePort = () => new Promise((resolve,reject)=>{const server=net.createServer();server.once('error',reject);server.listen(0,'127.0.0.1',()=>{const port=server.address().port;server.close(()=>resolve(port));});});

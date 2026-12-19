@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const config = require('../../config');
 const store = require('../../db/jsonStore');
 const { getPool, withTransaction } = require('../../math-app/db/database');
-const { catalog, indexes, WEARABLE_PET_IDS } = require('../lib/catalog');
+const { catalog, indexes, WEARABLE_PET_IDS, WEARABLE_SLOTS, wearablePlaces } = require('../lib/catalog');
 
 const JSON_KEYS = [
   'petProfiles', 'petWallets', 'petCurrencyLedger', 'petInstances',
@@ -725,9 +725,9 @@ async function purchaseItem(studentId, { itemId, quantity = 1, idempotencyKey })
 }
 
 async function setOutfit(studentId, petId, wearableIds) {
-  if (!Array.isArray(wearableIds) || wearableIds.length > 5 || new Set(wearableIds).size !== wearableIds.length) throw Object.assign(new Error('Invalid outfit'), { status: 400 });
+  if (!Array.isArray(wearableIds) || wearableIds.length > WEARABLE_SLOTS.length || new Set(wearableIds).size !== wearableIds.length) throw Object.assign(new Error('Invalid outfit'), { status: 400 });
   const definitions = wearableIds.map((id) => indexes.wearables.get(id));
-  if (definitions.some((item) => !item) || new Set(definitions.map((item) => item.slot)).size !== definitions.length) throw Object.assign(new Error('Outfit slots must be unique'), { status: 400 });
+  if (definitions.some((item) => !item) || new Set(definitions.flatMap(wearablePlaces)).size !== definitions.flatMap(wearablePlaces).length) throw Object.assign(new Error('Outfit slots must be unique'), { status: 400 });
   await ensureStudent(studentId);
   // Only species with baked wearable art may be dressed. Undressing stays open for everyone, so a
   // pet that was dressed before its species was closed can still be cleared.
@@ -855,7 +855,7 @@ async function listVisitableRooms(studentIds) {
 /** The school name and released active species for students joining the coast. */
 /** What a pet is seen in by the coast: only what is still on sale, and only on species it is fitted to. */
 const coastOutfit = (speciesId, worn) => (catalog.wearablesPaused || !WEARABLE_PET_IDS.has(speciesId) || !Array.isArray(worn)
-  ? [] : worn.filter((id) => indexes.wearables.has(id)).slice(0, 5));
+  ? [] : worn.filter((id) => indexes.wearables.has(id)).slice(0, WEARABLE_SLOTS.length));
 
 async function coastProfiles(studentIds) {
   if (!studentIds.length) return new Map();

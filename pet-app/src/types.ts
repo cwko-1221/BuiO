@@ -67,6 +67,8 @@ export type WearableFit = 'crown' | 'hat' | 'clip' | 'headset' | 'goggles' | 'he
 export interface WearableDefinition {
   id: string; name: Localized; category: 'wearable'; slot: string; rarity: string; price: number;
   currency: 'coins'; art?: string; content?: ContentBox | null;
+  /** Other places that have to be empty while it is worn. */
+  covers?: string[];
   /** A helmet encloses the face; a hat, crown, headset and clip each meet the head differently. */
   fit?: WearableFit;
   /** The same piece drawn from the side and from behind. Absent art falls back to the front. */

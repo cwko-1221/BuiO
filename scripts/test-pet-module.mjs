@@ -49,7 +49,7 @@ assert.deepEqual(catalog.pets.map((pet)=>pet.id),EXPECTED_PET_IDS);
 assert.equal(catalog.pets.flatMap((pet)=>pet.art).length,EXPECTED_PET_IDS.length*4);
 assert.equal(catalog.rooms.length,10);
 assert.equal(catalog.foods.length,12);
-assert.deepEqual(catalog.wearables.map((item)=>item.id),['01','02','04','05','06','07','08','09','10','11','12'].map((id)=>`gear-${id}`)); assert.equal(catalog.furniture.length,100);
+assert.deepEqual(catalog.wearables.map((item)=>item.id),['01','02','13','14','04','05','06','15','16','07','08','17','09','10','18','11','12','19','20'].map((id)=>`gear-${id}`)); assert.equal(catalog.furniture.length,100);
 assert.equal(new Set(catalog.pets.map((pet)=>pet.id)).size,EXPECTED_PET_IDS.length);
 for(const petId of PREMIUM_PET_IDS) {
   assert.equal(catalog.pets.find((pet)=>pet.id===petId).directPrice,9999,`${petId} premium price`);
@@ -257,7 +257,7 @@ const {hasWalker,walkerModelId}=await import('../pet-app/src/coast/pet-model-ids
 for(const item of catalog.wearables){
   const model=await fs.readFile(path.join(gearRoot,'wearables',`${item.id.slice(5)}.glb`));
   assert.equal(model.toString('latin1',0,4),'glTF',`${item.id} has no model`);
-  assert.ok(['head','face','neck','back','aura'].includes(item.slot),`${item.id} has no slot`);
+  assert.ok(['head','face','neck','chest','back','aura'].includes(item.slot),`${item.id} has no slot`);
 }
 for(const petId of catalog.wearablePetIds){
   assert.ok(releasedPetIds.has(petId)&&hasWalker(petId),`${petId} may dress but has no 3D model`);
@@ -330,9 +330,10 @@ pass('starter egg, special direct-purchase price and closed Nezuko outfit system
     assert.deepEqual((await repo.setOutfit('S005',petId,[item.id])).equippedWearables,[item.id]);assert.deepEqual(await worn(),[item.id]);
   }
   assert.equal((await repo.getBootstrap('S005')).wallet.balance,0,'each accessory costs its own price once');
-  const full=['head','face','neck','back','aura'].map((slot)=>catalog.wearables.find((item)=>item.slot===slot).id);
+  const full=['head','face','neck','chest','back','aura'].map((slot)=>catalog.wearables.find((item)=>item.slot===slot&&!item.covers.length).id);
   await repo.setOutfit('S005',petId,full);assert.deepEqual(await worn(),full);
   await assert.rejects(()=>repo.setOutfit('S005',petId,['gear-01','gear-02']),/slots must be unique/);
+  await assert.rejects(()=>repo.setOutfit('S005',petId,['gear-05','gear-07']),/slots must be unique/,'a chest guard leaves no room for a collar');
   await assert.rejects(()=>repo.setOutfit('S005',petId,['head-03']),/Outfit/);
   assert.deepEqual(await worn(),full,'a refused outfit changes nothing');
   await repo.setOutfit('S005',petId,[]);assert.deepEqual(await worn(),[]);

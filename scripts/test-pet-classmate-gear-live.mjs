@@ -14,7 +14,8 @@ import { chromium, devices } from 'playwright';
 const root = path.resolve(import.meta.dirname, '..'), require = createRequire(import.meta.url), device = process.env.BUIO_GEAR_DEVICE || 'tablet';
 const { io } = require('../whiteboard-app/client/node_modules/socket.io-client'), { catalog } = require('../pet-app/lib/catalog.js');
 const output = path.resolve(process.env.BUIO_GEAR_SHOTS || path.join(root, 'tmp', 'classmate-gear')), dist = path.resolve(process.env.BUIO_GEAR_DIST || path.join(root, 'pet-app', 'dist')); await mkdir(output, { recursive: true });
-const species = catalog.wearablePetIds, sets = [['gear-01', 'gear-04', 'gear-05', 'gear-09', 'gear-11'], ['gear-02', 'gear-04', 'gear-06', 'gear-10', 'gear-12'], ['gear-01', 'gear-04', 'gear-07', 'gear-09', 'gear-12'], ['gear-02', 'gear-04', 'gear-08', 'gear-10', 'gear-11']];
+const species = catalog.wearablePetIds, sets = [['gear-01', 'gear-04', 'gear-05', 'gear-09', 'gear-11'], ['gear-02', 'gear-04', 'gear-06', 'gear-10', 'gear-12'], ['gear-01', 'gear-04', 'gear-07', 'gear-09', 'gear-12'], ['gear-02', 'gear-04', 'gear-08', 'gear-10', 'gear-11'],
+  ['gear-13', 'gear-04', 'gear-15', 'gear-17', 'gear-18', 'gear-19'], ['gear-14', 'gear-04', 'gear-16', 'gear-17', 'gear-18', 'gear-20']];
 const now = new Date().toISOString(), ids = ['V0', ...species.map((_, i) => 'C' + i)], passwordhash = bcrypt.hashSync('fixture', 4);
 const fixture = path.join(await mkdtemp(path.join(os.tmpdir(), 'buio-classmates-')), 'db.json');
 await writeFile(fixture, JSON.stringify({
