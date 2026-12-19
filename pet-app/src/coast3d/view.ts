@@ -1225,7 +1225,7 @@ export class Coast3dView {
     if(this.driver){
       if(isRobot(this.ride)&&!this.driver.aloft){
         this.driver.launch();this.camera.settle(.2);
-        this.firstHint('jets',this.t('起飛！按住「上升」飛得更高，放手就停在半空。「跑步」是全速推進，按「降落」會自動找地方着陸。','Lift-off! Hold Rise to climb, let go to hover. Run is full thrust, and Land finds a place to set down.'));
+        this.firstHint('jets',this.t('起飛！按住「上升」可以一直升到天空之城之上，放手就停在半空。「跑步」是全速推進，按「降落」會自動找地方着陸。','Lift-off! Hold Rise to climb, right up above the Sky City, and let go to hover. Run is full thrust, and Land finds a place to set down.'));
       }
       return;
     }
@@ -1411,8 +1411,8 @@ export class Coast3dView {
     this.root.dataset.riding=ride.kind;
   }
   private country():Country {
-    const city=this.city!;
-    return {ground:this.floorAt,shore:fastShore,built:(x,z)=>city.ground(x,z)>-100||Math.hypot(x-FUTURE_CITY[0],z-FUTURE_CITY[1])<100,boxes:this.island!.boxes,solid:city.solid,rail:city.rail,
+    const city=this.city!,layers=this.layers;
+    return {get sky(){const s=layers.sky;return s&&{ground:s.realm.ground,boxes:s.realm.boxes,walk:s.walk};},ground:this.floorAt,shore:fastShore,built:(x,z)=>city.ground(x,z)>-100||Math.hypot(x-FUTURE_CITY[0],z-FUTURE_CITY[1])<100,boxes:this.island!.boxes,solid:city.solid,rail:city.rail,
       others:()=>this.fleet!.rides.filter(r=>r!==this.ride&&r.place===null&&!!r.object).map(r=>[...r.at,r.kind==='robot'?6:3.5] as const)};
   }
   /** Step out; `sent` when the server has already taken the ride home, or given it to somebody else. */
@@ -1466,7 +1466,7 @@ export class Coast3dView {
     }
     ride.put(at.x,at.y,at.z,ride.kind==='balloon'?ride.yaw:at.heading);ride.place=at.y>SKY_FLOOR?'sky':null;
     if(isRobot(ride)){
-      const floor=this.floorAt(at.x,at.z);
+      const isle=at.y>60?this.layers.sky?.realm.ground(at.x,at.z)??-200:-200,floor=isle>0&&at.y>isle-3?isle:this.floorAt(at.x,at.z);
       if(ride.aloft&&!at.aloft)ride.landed=true;
       ride.aloft=at.aloft;ride.wet=floor<0;ride.drop=at.aloft?Math.max(0,at.y-Math.max(0,floor)):0;
     }
@@ -1634,8 +1634,8 @@ export class Coast3dView {
   /** Whose floors are underfoot: the town's, the sky's or the sea's. */
   private chooseFloor(time:number) {
     const walk=this.walk!,p=walk.position(),motion=walk.motion(),state={fall:motion.verticalSpeed,flying:motion.flying};
-    // A robot wades or flies below the Sky City, and a car keeps to the road: neither goes into another layer.
-    if(this.driver){this.wantLayers(time,0,false);return;}
+    // A robot flies among the Sky City's islands and a car keeps to the road, but their floors stay the town's.
+    if(this.driver){this.wantLayers(time,p.y,false);return;}
     if(!this.realm){
       this.wantLayers(time,p.y,fastShore(p.x,p.z)<7||motion.floating);
       walk.setCeiling(this.layers.sky?SKY_ORIGIN.y+42:SKY_FLOOR-1);
@@ -2575,8 +2575,9 @@ export class Coast3dView {
         if(isRobot(ride)&&ride.steps!==this.footfalls){this.footfalls=ride.steps;if(!this.prefersReduced)this.quake=1;}
       }
       const tPhys=perf?performance.now():0;
-      const region=realm?realm.places.reduce((a,b)=>dist(a.at,here)<dist(b.at,here)?a:b):district(here);
-      if(this.root.dataset.district!==region.id||this.areaOf!==realm){this.areaOf=realm;this.root.dataset.district=region.id;this.root.querySelector('.moonbay-area strong')!.textContent=this.t(region.zh,region.en);}
+      const area=realm??(driver&&p.y>SKY_FLOOR+1?this.layers.sky?.realm:undefined);
+      const region=area?area.places.reduce((a,b)=>dist(a.at,here)<dist(b.at,here)?a:b):district(here);
+      if(this.root.dataset.district!==region.id||this.areaOf!==area){this.areaOf=area;this.root.dataset.district=region.id;this.root.querySelector('.moonbay-area strong')!.textContent=this.t(region.zh,region.en);}
       if(import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1') {
         this.setData('x',p.x.toFixed(2));
         this.setData('z',p.z.toFixed(2));

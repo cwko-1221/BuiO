@@ -1,7 +1,7 @@
 import type { createMovement } from '../movement';
 import type { Point } from '../island';
 import type { IslandCollider } from '../world';
-import { WORLD } from '../realms/realm';
+import { SKY_ORIGIN, WORLD } from '../realms/realm';
 import { CAR_SIZE, type Car, type Robot } from './vehicles';
 
 type Walk=ReturnType<typeof createMovement>;
@@ -17,15 +17,23 @@ export type Country={
   solid:readonly (readonly [number,number,number,number?])[];
   /** A raised line round the Future City: its middle, radius, height, and whether it runs at this bearing. */
   rail?:{x:number;z:number;r:number;y:number;runs(bearing:number):boolean};
+  /** The Sky City, once it is there: its floors, what stands on them, and what hides them from the camera. */
+  readonly sky?:{ground(x:number,z:number):number;boxes:readonly IslandCollider[];walk:Pick<Walk,'visibility'>};
   /** What else stands about that nobody should land on: x, z, radius. */
   others():(readonly [number,number,number])[];
 };
 const ROBOT={walk:5.6,run:9.6,turn:1.25,gather:5,brake:9,girth:3.1,arms:5.2,step:7.5};
-/** In the air: how fast along and up and down, how near the ground it hovers, and how high its feet may go. */
-const SKY={cruise:13.5,fast:23,gather:7.5,brake:9.5,turn:1.45,rise:7.5,boost:11,sink:8,quicken:8.5,low:2.6,start:7,top:30,search:48};
-/** The undersides of the Sky City's islands (x, z, radius, height): a robot's head stays below them. */
-const ISLES:readonly (readonly [number,number,number,number])[]=[[121,47,31,32],[68,43,17,48],[175,54,16,47],[121,105,11,53],[160,5,13,53],[83,1,14,49],[122,-10,9,55]];
-const TALL=22.5;
+/** In the air: how fast along and up and down, how near the ground it hovers, and how high its feet may go: as high as a winged pet. */
+const SKY={cruise:13.5,fast:23,gather:7.5,brake:9.5,turn:1.45,rise:7.5,boost:11,sink:8,quicken:8.5,low:2.6,start:7,top:SKY_ORIGIN.y+42,search:48,
+  /** Up to here it passes beneath the islands; from here to their tops they bar the way. Less than `step` below a top, it climbs over by itself. */
+  beneath:34,step:14};
+/** The Sky City's islands: x, z, radius, how low their rock hangs in the middle, and their highest floor. */
+const ISLES:readonly (readonly [number,number,number,number,number])[]=[[121,47,31,32,73.5],[68,43,17,48,71.7],[175,54,16,47,69.8],[121,105,11,53,68.4],[160,5,13,53,75],[83,1,14,49,74.3],[122,-10,9,55,75.5],
+  // The landing stage that juts out of the third.
+  [173,73,5,60,69.8]];
+const RIM=58, TALL=22.5;
+/** The underside of an island's rock, this far from its middle. */
+const rock=(r:number,low:number,d:number)=>low+(RIM-low)*Math.max(0,Math.min(1,(d-r*.35)/(r*.65)));
 const CAR={cruise:9.5,fast:15.5,back:4.2,gather:9,brake:20,climb:.62,dry:.22};
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a)), clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 
@@ -75,6 +83,7 @@ export class Driver {
   private speed=0;
   private running=false;
   private readonly blocks:Blocks;
+  private heavens?:Blocks;
   private readonly robot:boolean;
   /** Off the ground, on its jets. */
   aloft=false;
@@ -90,8 +99,9 @@ export class Driver {
   constructor(private readonly walk:Walk,private readonly ride:Robot|Car,private readonly country:Country) {
     [this.x,this.z]=ride.at;this.y=ride.rest;this.yaw=ride.yaw;this.robot=ride.kind==='robot';
     // A robot steps over carts and fences; only houses and halls stop it. A car minds everything it cannot roll over.
-    this.blocks=new Blocks(country.boxes.filter(b=>!b.dynamic&&!b.walkable&&(this.robot?b.h>=2.6&&Math.max(b.w,b.d)>=2.4&&b.y+b.h/2>3:true)));
+    this.blocks=new Blocks(country.boxes.filter(b=>!b.dynamic&&!b.walkable&&(!this.robot||Driver.bars(b)&&b.y+b.h/2>3)));
   }
+  private static bars(b:IslandCollider){return b.h>=2.6&&Math.max(b.w,b.d)>=2.4;}
   position(){return {x:this.x,y:this.y,z:this.z};}
   sample(){return this.position();}
   motion(){return {speed:Math.abs(this.speed),heading:this.yaw,running:this.running,grounded:!this.aloft,verticalSpeed:this.vy,flying:false,flapping:false,floating:false,balloon:false};}
@@ -102,12 +112,18 @@ export class Driver {
     // So far behind a robot the eye would often be inside a tower: it comes in to the near side of it.
     if(this.robot){
       const dx=eye.x-subject.x,dz=eye.z-subject.z,a=dx*dx+dz*dz||1;
-      for(const [x,z,r] of this.country.solid){
-        if(r<=6)continue;
+      for(const [x,z,r,high=1e3] of this.country.solid){
+        if(r<=6||subject.y>high+3)continue;
         const ox=subject.x-x,oz=subject.z-z,b=ox*dx+oz*dz,c=ox*ox+oz*oz-(r+1.6)**2,q=b*b-a*c;
         if(q<=0||c<=0)continue;
         const t=(-b-Math.sqrt(q))/a;if(t>0&&t<free)free=t;
       }
+      // Nor inside the rock of an island.
+      if(this.aloft&&eye.y>30)for(const [x,z,r,low,top] of ISLES)for(let t=.2;t<free;t+=.06){
+        const d=Math.hypot(subject.x+dx*t-x,subject.z+dz*t-z),y=subject.y+(eye.y-subject.y)*t;
+        if(d<r+1&&y<top&&y>rock(r,low,d)-1.5){free=t-.06;break;}
+      }
+      if(this.aloft&&subject.y>60&&this.country.sky)free=Math.min(free,this.country.sky.walk.visibility(subject,eye));
       free=Math.max(.34,free);
     }
     return Math.min(free,Math.max(this.robot?.5:.3,this.walk.visibility(subject,eye)));
@@ -152,19 +168,24 @@ export class Driver {
     return !!this.spot;
   }
   /** The floor beneath, or the water over it, and which of the two. */
-  private beneath(x:number,z:number):[number,boolean]{const floor=this.country.ground(x,z);return floor<0?[0,true]:[floor,false];}
+  private beneath(x:number,z:number,reach=1):[number,boolean] {
+    // Over an island of the Sky City, or nearly level with it, that is the floor.
+    if(this.y>RIM){const isle=this.country.sky?.ground(x,z)??-200;if(isle>0&&this.y>isle-reach)return [isle,false];}
+    const floor=this.country.ground(x,z);return floor<0?[0,true]:[floor,false];
+  }
   private clearing():Point|undefined {
     const {country}=this, others=country.others();
     // Where it would come to a stand if it braked now, then further and further out from there.
     const ahead=this.speed*.45, cx=this.x+Math.sin(this.yaw)*ahead, cz=this.z+Math.cos(this.yaw)*ahead;
-    for(let r=0;r<=SKY.search;r+=3)for(let i=0,n=r?Math.ceil(r*1.6)+4:1;i<n;i++){
+    const high=this.y>SKY.beneath;
+    for(let r=0;r<=(high?SKY.search+27:SKY.search);r+=3)for(let i=0,n=r?Math.ceil(r*1.6)+4:1;i<n;i++){
       const a=this.yaw+i/n*Math.PI*2,x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;
       if(x<WORLD[0]+12||x>WORLD[2]-12||z<WORLD[1]+12||z>WORLD[3]-12||!country.built(x,z)&&country.shore(x,z)<-52)continue;
       const y=country.ground(x,z);
       if([[3.4,0],[-3.4,0],[0,3.4],[0,-3.4]].some(([dx,dz])=>Math.abs(country.ground(x+dx,z+dz)-y)>2.2))continue;
       if(country.solid.some(([sx,sz,sr])=>Math.hypot(x-sx,z-sz)<sr+(sr>3?ROBOT.arms:ROBOT.girth)+.4)||others.some(([ox,oz,or])=>Math.hypot(x-ox,z-oz)<or+ROBOT.girth+1))continue;
       if(this.alongRail(x,z,y)||this.blocks.hit(x,z,ROBOT.girth+.4,y+2.2,y+18))continue;
-      if(this.walledOff(x,z))continue;
+      if(high&&ISLES.some(([ix,iz,ir])=>Math.hypot(x-ix,z-iz)<ir+ROBOT.arms+1)||this.walledOff(x,z))continue;
       return [x,z];
     }
     return undefined;
@@ -173,11 +194,17 @@ export class Driver {
   private walledOff(x:number,z:number):boolean {
     const dx=x-this.x,dz=z-this.z,a=dx*dx+dz*dz,{rail}=this.country;
     if(rail&&(Math.hypot(x-rail.x,z-rail.z)>rail.r)!==(Math.hypot(this.x-rail.x,this.z-rail.z)>rail.r)&&rail.runs(Math.atan2(x-rail.x,z-rail.z)))return true;
-    return a>1&&this.country.solid.some(([sx,sz,r])=>{
-      if(r<=6)return false;
+    if(this.y>SKY.beneath&&ISLES.some(isle=>this.y<isle[4]-1.5&&this.crosses(isle,x,z)))return true;
+    return a>1&&this.country.solid.some(([sx,sz,r,high=1e3])=>{
+      if(r<=6||this.y>high+1)return false;
       const t=clamp(((sx-this.x)*dx+(sz-this.z)*dz)/a,0,1);
       return t>.02&&Math.hypot(this.x+dx*t-sx,this.z+dz*t-sz)<r+ROBOT.arms-.1;
     });
+  }
+  /** Whether the way there leads over, or through, this island. */
+  private crosses([ix,iz,r]:readonly number[],x:number,z:number):boolean {
+    const dx=x-this.x,dz=z-this.z,t=clamp(((ix-this.x)*dx+(iz-this.z)*dz)/(dx*dx+dz*dz||1),0,1);
+    return Math.hypot(this.x+dx*t-ix,this.z+dz*t-iz)<r+ROBOT.arms;
   }
   /** Which way and how far out of the raised line, for a robot whose feet are at y; nothing when clear of it. */
   private alongRail(x:number,z:number,y:number):Point|undefined {
@@ -187,12 +214,27 @@ export class Driver {
     if(Math.abs(off)>=room||!rail.runs(Math.atan2(dx,dz)))return undefined;
     const out=(off<0?-room:room)-off;return [dx/d*out,dz/d*out];
   }
-  /** How high the feet may be here: lower under the islands of the Sky City, with time to come down on the way there. */
+  /**
+   * The bridges between the islands: thin, so they are felt for all round rather than kept in a list. How high the feet
+   * may go beneath one, and which way is out for a robot that has one across its body.
+   */
+  private bridges(x:number,z:number):{cap:number;out:[number,number]} {
+    const found={cap:SKY.top as number,out:[0,0] as [number,number]},{sky}=this.country;
+    if(!sky||this.y<RIM-TALL-6||this.y>78)return found;
+    for(let i=0;i<13;i++){
+      const reach=i<1?0:i<5?2.4:ROBOT.arms,a=i*.7854+(i<5?.39:0),dx=Math.sin(a)*reach,dz=Math.cos(a)*reach,floor=sky.ground(x+dx,z+dz);
+      if(floor<0||this.y>floor-1.2)continue;
+      if(this.y+TALL<floor-1)found.cap=Math.min(found.cap,floor-2-TALL);
+      else{found.out[0]-=dx*(6-reach)*.25;found.out[1]-=dz*(6-reach)*.25;}
+    }
+    return found;
+  }
+  /** How high the feet may be here: lower beneath the islands of the Sky City. */
   private ceiling(x:number,z:number):number {
     let top=SKY.top;
-    for(const [ix,iz,r,under] of ISLES){
-      const low=Math.min(SKY.top,under-TALL-.5),k=clamp((Math.hypot(x-ix,z-iz)-r*.6)/26,0,1);
-      top=Math.min(top,low+(SKY.top-low)*k);
+    if(this.y<=SKY.beneath+2)for(const [ix,iz,r,low] of ISLES){
+      const d=Math.hypot(x-ix,z-iz);
+      if(d<r+ROBOT.arms)top=Math.min(top,rock(r,low,d-ROBOT.arms)-TALL-.5);
     }
     return top;
   }
@@ -216,16 +258,20 @@ export class Driver {
     this.glide(dx,dz,dt);
     // Up, down, or holding its height: never into a hillside, nor into the islands overhead.
     let lowest=floor;
-    for(const reach of [5,11,18])lowest=Math.max(lowest,this.beneath(this.x+sin*reach*Math.min(1,this.speed/6),this.z+cos*reach*Math.min(1,this.speed/6))[0]);
-    const roof=Math.min(this.ceiling(this.x,this.z),this.ceiling(this.x+sin*this.speed*.8,this.z+cos*this.speed*.8));
+    for(const reach of [5,11,18])lowest=Math.max(lowest,this.beneath(this.x+sin*reach*Math.min(1,this.speed/6),this.z+cos*reach*Math.min(1,this.speed/6),SKY.step)[0]);
+    // It starts down in time to pass beneath an island.
+    let roof=this.bridges(this.x,this.z).cap;
+    for(const t of [0,.5,1,1.6,2.3,3])roof=Math.min(roof,this.ceiling(this.x+sin*this.speed*t,this.z+cos*this.speed*t)+9*t);
     let climb=0;
     if(this.starting){climb=SKY.rise*.8;if(this.y>floor+SKY.start)this.starting=false;}
     if(this.hop>0){this.hop-=dt;if(!spot)climb=SKY.rise;}
     if(hold)climb=this.running?SKY.boost:SKY.rise;
     const standing=this.country.ground(this.x,this.z);
     if(spot&&this.over>0){this.over-=dt;climb=SKY.rise;}
-    else if(spot&&far<Math.max(1.4,(this.y-standing)*.8)&&(far<1.4||this.y>lowest+1.2))climb=-clamp((this.y-standing)*.85,1.1,SKY.sink);
-    else if(this.y<lowest+SKY.low&&!this.starting)climb=Math.max(climb,(lowest+SKY.low-this.y)*2.4);
+    else if(spot&&far<Math.max(1.4,(this.y-standing)*.8)&&(far<1.4||this.y>lowest+1.2)&&(this.y<=SKY.beneath||!ISLES.some(isle=>this.crosses(isle,...spot)))){
+      const h=this.y-standing;climb=-clamp(Math.min(h*.85,Math.sqrt(12*Math.max(0,h))),1.1,h>25?15:SKY.sink);
+    }
+    else if(this.y<lowest+SKY.low&&!this.starting)climb=Math.max(climb,Math.min(13,(lowest+SKY.low-this.y)*2.4));
     // No faster up than it can stop before the top.
     climb=Math.min(climb,this.y>roof?clamp((roof-this.y)*1.6,-13,0):Math.sqrt(2*SKY.quicken*.6*(roof-this.y)));
     this.vy+=clamp(climb-this.vy,-SKY.quicken*(climb<-9?2:1)*dt,SKY.quicken*dt);
@@ -247,9 +293,17 @@ export class Driver {
     for(const [sx,sz,r,high=1e3] of this.country.solid){
       if(this.y>high+1)continue;
       const near=r+(r>3?ROBOT.arms:ROBOT.girth),ex=x-sx,ez=z-sz,d=Math.hypot(ex,ez);
-      if(d<near&&d>.01){ox+=ex/d*(near-d);oz+=ez/d*(near-d);if(high>SKY.top)low=false;}
+      if(d<near&&d>.01){ox+=ex/d*(near-d);oz+=ez/d*(near-d);if(high>this.y+SKY.step)low=false;}
     }
-    for(const out of [this.blocks.hit(x+ox,z+oz,ROBOT.girth,Math.max(this.y+1.2,this.country.ground(x,z)+2.2),this.y+18),this.alongRail(x+ox,z+oz,this.y)])if(out){ox+=out[0];oz+=out[1];}
+    for(const [ix,iz,r,under,top] of ISLES){
+      const ex=x-ix,ez=z-iz,d=Math.hypot(ex,ez),near=r+ROBOT.arms;
+      if(d>=near||d<.01||this.y>top-1.5||this.y+TALL-2<rock(r,under,d-ROBOT.arms))continue;
+      ox+=ex/d*(near-d);oz+=ez/d*(near-d);if(top>this.y+SKY.step)low=false;
+    }
+    const [bx,bz]=this.bridges(x,z).out;if(bx||bz){ox+=bx;oz+=bz;}
+    const sky=this.y>RIM?this.country.sky:undefined;
+    if(sky)this.heavens??=new Blocks(sky.boxes.filter(b=>!b.dynamic&&!b.walkable&&Driver.bars(b)));
+    for(const out of [this.blocks.hit(x+ox,z+oz,ROBOT.girth,Math.max(this.y+1.2,this.country.ground(x,z)+2.2),this.y+18),sky?this.heavens!.hit(x+ox,z+oz,ROBOT.girth,this.y+1.2,this.y+18):null,this.alongRail(x+ox,z+oz,this.y)])if(out){ox+=out[0];oz+=out[1];}
     const deep=Math.hypot(ox,oz);
     if(deep>0){
       const most=Math.hypot(dx,dz)+9*dt,k=Math.min(1,most/deep);x+=ox*k;z+=oz*k;

@@ -87,8 +87,7 @@ export class FutureCity {
     this.floor=await groundGrid(this.surfaces,[ORIGIN.x-57,ORIGIN.z-82,ORIGIN.x+68,ORIGIN.z+57]);
     this.robots=extras.robots.map(([x,z,yaw])=>({at:world([x,z]),y:extras.deck+.16,yaw}));
     this.cars=extras.cars.map(([x,z,yaw])=>({at:world([x,z]),y:extras.deck+.06,yaw}));
-    // The gate's posts and hall are low enough to fly over; the towers are not.
-    this.solid=extras.solid.map(([x,z,r])=>[x+ORIGIN.x,z+ORIGIN.z,r,r<2?17:r<6?11:undefined]);
+    this.solid=extras.solid.map(([x,z,r])=>[x+ORIGIN.x,z+ORIGIN.z,r,r<2?17:r<6?11:0]);
     this.track=extras.track;this.gate=extras.gate;
     // A robot is wider than the bridge, so it wades beside it.
     for(let r=54;r<=92;r+=3)this.solid.push([ORIGIN.x+Math.sin(this.gate)*r,ORIGIN.z+Math.cos(this.gate)*r,2.4,r<58?17.5:10]);
@@ -104,6 +103,8 @@ export class FutureCity {
       if(part.startsWith('train-')){trainParts.get(part)?.push(mesh)??trainParts.set(part,[mesh]);continue;}
       const geometry=mesh.geometry, source=geometry.getAttribute('position'), at=new Float32Array(source.count*3), p=new T.Vector3();
       for(let i=0;i<source.count;i++)p.fromBufferAttribute(source,i).applyMatrix4(mesh.matrixWorld).toArray(at,i*3);
+      // How high each tower stands, for whoever flies over it.
+      if(part.startsWith('tower-'))for(const tower of this.solid)if(tower[2]>6)for(let i=0;i<at.length;i+=3)if(at[i+1]>tower[3]!&&Math.hypot(at[i]-tower[0],at[i+2]-tower[1])<tower[2]+1.5)tower[3]=at[i+1];
       geometry.setAttribute('position',new T.BufferAttribute(at,3));
       geometry.computeBoundingSphere();
       const c=geometry.boundingSphere!.center, side=/^(tower|walks)/.test(part)?((c.x-ORIGIN.x)*across[0]+(c.z-ORIGIN.z)*across[1]>0?'a':'b'):'';
