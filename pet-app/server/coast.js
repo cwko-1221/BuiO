@@ -4,6 +4,7 @@ const config = require('../../config');
 const access = require('../repositories/access-lock.repo');
 const pets = require('../repositories/pet.repo');
 const { events } = require('./coast-events');
+const { Rides } = require('./coast-rides');
 
 const MAX_CLASS_SIZE = 150;
 const FRAME_MS = 100;
@@ -17,11 +18,12 @@ const roomFor = status => {
     : null;
 };
 
+/** Where a pupil is; with a fourth number, which way the robot, car or balloon they ride is facing. */
 function readPosition(value) {
-  if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) return null;
-  const [x, y, z] = value;
+  if (!Array.isArray(value) || value.length < 3 || value.length > 4 || !value.every(Number.isFinite)) return null;
+  const [x, y, z, heading = 0] = value;
   // The town with the sea round and below it and the Sky City above (WORLD in realms/realm.ts).
-  if (x < -172 || x > 266 || y < -30 || y > 110 || z < -48 || z > 326) return null;
+  if (x < -172 || x > 266 || y < -30 || y > 110 || z < -48 || z > 326 || Math.abs(heading) > 7) return null;
   return value.map(n => Math.round(n * 100) / 100);
 }
 
@@ -72,16 +74,22 @@ module.exports = function registerCoast(io) {
       id: player.id,
       positioned: Boolean(player.position),
       peers: [...room.players.values()].filter(peer => peer !== player && peer.position).map(appearance),
+      rides: room.rides.rows(),
     };
   }
+
+  const tellRides = (room, ids) => { if (ids.length) ns.to(room.key).emit('coast:rides', ids.map(id => room.rides.row(id))); };
 
   function remove(player) {
     if (students.get(player.studentId) === player) students.delete(player.studentId);
     const { room, socket } = player;
+    // Whoever leaves the coast leaves the ride where it stands, for the next pupil.
+    const left = room.rides.leave(player);
     room.players.delete(player.id);
     room.changed.delete(player.id);
     if (!room.players.size) rooms.delete(room.key);
     else if (player.position) ns.to(room.key).except(socket.id).emit('coast:leave', player.id);
+    if (left && room.players.size) tellRides(room, [left]);
   }
 
   async function checkPermissions() {
@@ -177,7 +185,7 @@ module.exports = function registerCoast(io) {
     }
     let room = rooms.get(key);
     if (!room) {
-      room = { key, players: new Map(), changed: new Set(), lastFullFrame: 0 };
+      room = { key, players: new Map(), changed: new Set(), lastFullFrame: 0, rides: new Rides() };
       rooms.set(key, room);
     }
     if (room.players.size >= MAX_CLASS_SIZE) {
@@ -198,6 +206,20 @@ module.exports = function registerCoast(io) {
       player.seenAt = Date.now();
       socket.emit('coast:welcome', welcomePayload(room, player));
     });
+    // Get in: refused while somebody else has it. The answer says who, or that it is this pupil's now.
+    socket.on('coast:ride', (value, answer) => {
+      const reply = typeof answer === 'function' ? answer : () => {};
+      const now = Date.now();
+      if (now - (player.rodeAt ?? 0) < 150) return reply({ ok: false });
+      player.rodeAt = now;
+      const result = room.rides.take(String(value?.id ?? ''), player, value?.at ? readPosition(value.at) : null, now);
+      reply(result);
+      if (result.ok) tellRides(room, [String(value.id), ...(result.left ? [result.left] : [])]);
+    });
+    socket.on('coast:ride-leave', value => {
+      const left = room.rides.leave(player, readPosition(value));
+      if (left) tellRides(room, [left]);
+    });
     socket.on('coast:position', value => {
       const now = Date.now();
       // Never drop the initial position packet (or packets during a read-only permission check);
@@ -211,9 +233,10 @@ module.exports = function registerCoast(io) {
         player.position = position;
         socket.emit('coast:welcome', welcomePayload(room, player));
         socket.to(key).emit('coast:join', appearance(player));
-      } else if (position.some((n, i) => n !== player.position[i])) {
+      } else if (position.length !== player.position.length || position.some((n, i) => n !== player.position[i])) {
         player.position = position;
         room.changed.add(player.id);
+        if (position.length === 4) room.rides.move(player, position, now);
       }
     });
   });
@@ -238,13 +261,22 @@ module.exports = function registerCoast(io) {
     }
   }, FRAME_MS);
   const permissions = setInterval(() => void checkPermissions(), 3000);
+  const resting = setInterval(() => {
+    for (const room of rooms.values()) {
+      const home = room.rides.rest();
+      for (const [, rider] of home) if (rider) rider.socket.emit('coast:ride-end');
+      tellRides(room, home.map(([id]) => id));
+    }
+  }, 1000);
   frames.unref();
   permissions.unref();
+  resting.unref();
   io.httpServer?.once('close', () => {
     disposed = true;
     clearTimeout(profileTimer);
     clearInterval(frames);
     clearInterval(permissions);
+    clearInterval(resting);
     access.events.off('changed', accessChanged);
     events.off('lights', classLit);
     events.off('deed', classDeed);

@@ -2647,8 +2647,8 @@ export function overviewCamera(aspect:number) {
   // Steep enough that the harbour in front never hides the first island behind it.
   const pitch=.72,distance=400;
   const camera=new T.PerspectiveCamera(40,aspect,60,760), focus=new T.Vector3(WIDTH/2,3,DEPTH/2), point=new T.Vector3();
-  const outline=[...COASTS.flatMap(coast=>coast.map(([x,z])=>[x,0,z] as const)),[184,30,30],[65,14,34],[184,26,238]] as const;
-  // Frame both coastlines whatever the shape of the screen.
+  const outline=[...COASTS.flatMap(coast=>coast.map(([x,z])=>[x,0,z] as const)),[184,30,30],[65,14,34],[184,26,238],[-34,4,238],[22,4,294],[-7,62,272]] as const;
+  // Frame the coastlines and the Future City whatever the shape of the screen.
   for(let pass=0;pass<7;pass++){
     camera.position.set(focus.x,focus.y+Math.sin(pitch)*distance,focus.z+Math.cos(pitch)*distance);
     camera.lookAt(focus);camera.updateMatrixWorld();camera.updateProjectionMatrix();
@@ -2659,9 +2659,9 @@ export function overviewCamera(aspect:number) {
     }
     const half=Math.tan(T.MathUtils.degToRad(camera.fov)/2);
     focus.x+=(left+right)/2*half*aspect*distance;
-    // Sit a little high: the place buttons run along the bottom edge.
-    focus.z-=((low+high)/2-.07)*half*distance/Math.sin(pitch);
-    camera.fov=T.MathUtils.radToDeg(2*Math.atan(half*Math.max((right-left)/1.88,(high-low)/1.66)));
+    // The place buttons run along the bottom edge; the quest signs stand above the town's far end, under the top buttons.
+    focus.z-=((low+high)/2-.01)*half*distance/Math.sin(pitch);
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(half*Math.max((right-left)/1.88,(high-low)/1.45)));
   }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();return camera;
 }

@@ -82,7 +82,8 @@ export function shrinkPictures(roots: Iterable<T.Object3D>, renderer: T.WebGLRen
 }
 function shrinkPicture(texture: T.Texture, renderer: T.WebGLRenderer, most: number, large: number) {
   const image = texture.image as unknown;
-  if (!isPicture(image)) return;
+  // A picture seen from very near (a robot's armour) is already as small as it can well be.
+  if (!isPicture(image) || texture.userData.keepSize && most >= 256) return;
   const props = renderer.properties.get(texture) as { __version?: number };
   if (props.__version === texture.version && texture.version > 0) return;
   const width = (image as HTMLImageElement).naturalWidth || image.width, height = (image as HTMLImageElement).naturalHeight || image.height;

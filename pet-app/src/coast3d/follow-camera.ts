@@ -97,6 +97,12 @@ export class FollowCamera {
     this.requestedAngle=this.angle;
   }
 
+  /** Behind a car or a robot: swing round after it as it turns, unless the player has just looked elsewhere. */
+  chase(dt:number,heading:number,seconds:number) {
+    if(this.autoPause||this.dragging)return;
+    const delta=wrap(heading+Math.PI-this.angle);
+    this.angle+=delta*damp(dt,seconds);this.requestedAngle=this.angle;
+  }
   // The pitch is ignored for locomotion; these axes are the rendered camera's
   // right and forward on the ground plane, including during an orbit.
   groundDirection([x,z]:Point):Point {

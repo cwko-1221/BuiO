@@ -5,6 +5,8 @@ export const DEPTH = 288;
 export const CHUNK = 16;
 export const CELL = 1;
 export const GATE = .13;
+/** The middle of the Future City, on its platform in the bay (future/city.ts). */
+export const FUTURE_CITY = [22,238] as const;
 export const DISTRICTS = [
   { id:'square', zh:'月灣廣場', en:'Crescent Square', at:[121,107], tint:'#f3c973' },
   { id:'market', zh:'橘帆市集', en:'Tangerine Market', at:[67,52], tint:'#ff9976' },
@@ -13,6 +15,7 @@ export const DISTRICTS = [
   { id:'marina', zh:'潮光碼頭', en:'Tideglass Marina', at:[225,92], tint:'#6accec' },
   { id:'village', zh:'松影村', en:'Pineshade Village', at:[142,148], tint:'#e5ae88' },
   { id:'harbour', zh:'星帆港', en:'Starsail Harbour', at:[146,236], tint:'#ffb7a1' },
+  { id:'future', zh:'未來之城', en:'Future City', at:[22,238], tint:'#6fdcff' },
 ] as const;
 
 // Metres at the waterline, clockwise. Two tidal coves meet the wooded centre
@@ -129,7 +132,12 @@ path(3.4,'soil',['isle-plaza-e','lighthouse-road','lighthouse-bend','lighthouse-
 path(3.2,'soil',['isle-plaza-w','windmill-road','windmill-bend','windmill-yard']);
 path(4,'stone',['isle-plaza-s','isle-quay']);
 path(5,'wood',['isle-quay','isle-quay-mid','isle-quay-end'],true);
+// A lane from the village to the Future City's bridge, between the trees; it runs on a little way under the first planks.
+for(const [id,x,z,y] of [['future-bend',87.4,156.4,2.4],['future-road',85.3,160.4,2.4],['future-bridge',83.4,166.5,2.82],['future-quay',80.4,170.0,2.5],['future-gate',54.5,200.2,4],['future',35.2,222.6,4]] as const)node(id,x,z,y);
+path(3.6,'soil',['village-cove','future-bend','future-road','future-bridge','future-quay']);
 for(const trail of trails.slice(homeTrails))trail.isle=true;
+// From there on only a way to go, not a path in the earth: the bridge and the floor come with the city's model.
+for(const [a,b] of [['future-quay','future-gate'],['future-gate','future']]){nodes[a].links.push(b);nodes[b].links.push(a);}
 // While the first island's scenery is authored it must not see the harbour, or every
 // seeded placement after the first changed answer would move.
 export const authoring={homeOnly:false};

@@ -4,21 +4,17 @@ import { disposeGroup } from '../../coast/scenery';
 import type { Point } from '../island';
 import type { ModelFetch } from '../model-fetch';
 import { DIVER_LAMP, painted } from './paint';
-import { SKY_ORIGIN, type RealmId } from './realm';
+import { SKY_ORIGIN } from './realm';
+import { Ride, type Home, type Seat } from '../rides/ride';
 import { UNDER } from './undersea';
 import balloonUrl from './models/sky-balloon.glb?url';
 import farUrl from './models/olympus-far.glb?url';
 
-/** A hot-air balloon to climb into and fly. */
-export class Balloon {
-  object?:T.Object3D;
-  place:RealmId|null;
-  riding=false;
-  rest:number;
-  constructor(readonly home:{place:RealmId|null;at:Point;y:number}) {this.place=home.place;this.rest=home.y;}
-  get at():Point{return this.object?[this.object.position.x,this.object.position.z]:this.home.at;}
-  sendHome(){this.place=this.home.place;this.rest=this.home.y;this.object?.position.set(this.home.at[0],this.home.y,this.home.at[1]);}
-  update(seconds:number) {
+/** A hot-air balloon to climb into and fly. One pupil at a time, like every ride (rides/ride.ts). */
+export class Balloon extends Ride {
+  constructor(id:'balloon-town'|'balloon-sky',home:Omit<Home,'yaw'>) {super(id,'balloon',{...home,yaw:.5},{zh:'熱氣球',en:'Balloon',icon:'🎈'},3.4);}
+  seat(out:Seat){const [x,z]=this.at;out.x=x;out.y=this.rest+.46;out.z=z;out.scale=1;out.label=0;return out;}
+  update({seconds}:{seconds:number}) {
     if(!this.object)return;
     if(!this.riding)this.object.position.y=this.rest+.03+.03*Math.sin(seconds*.9);
     const sway=this.riding?.028:.008;
@@ -35,7 +31,7 @@ export class SkyLinks {
   /** A waiting balloon thins out while it stands between the camera and the pet, or close before a view one is being shown. */
   part(dt:number,eye:T.Vector3,pet:{x:number;y:number;z:number},showing:boolean) {
     let wanted=0;
-    for(const b of this.balloons)if(b.object&&!b.riding){
+    for(const b of this.balloons)if(b.object&&b.rider!=='me'){
       const o=b.object.position,dx=pet.x-eye.x,dy=pet.y+.5-eye.y,dz=pet.z-eye.z;
       if(showing&&Math.hypot(o.x-eye.x,o.z-eye.z)<16&&Math.abs(o.y-eye.y)<16)wanted=1.01;
       // The basket below, the envelope above it.
@@ -75,7 +71,7 @@ export class SkyLinks {
     .map(([kind,color])=>[kind,this.afar(painted(new T.MeshLambertMaterial({color,side:T.DoubleSide}),{},{glow:'.9'},'sky-far'),kind||'base')]));
   private readonly wornFinishes:T.Material[]=[];
   constructor(townBalloon:{at:Point;y:number}) {
-    this.balloons=[new Balloon({place:null,...townBalloon}),new Balloon({place:'sky',at:[SKY_ORIGIN.x+87.4,SKY_ORIGIN.z+136.2],y:SKY_ORIGIN.y+7})];
+    this.balloons=[new Balloon('balloon-town',{place:null,...townBalloon}),new Balloon('balloon-sky',{place:'sky',at:[SKY_ORIGIN.x+87.4,SKY_ORIGIN.z+136.2],y:SKY_ORIGIN.y+7})];
     this.city.position.set(SKY_ORIGIN.x,SKY_ORIGIN.y,SKY_ORIGIN.z);this.city.name='sky-city-afar';
   }
   async load(scene:T.Scene, load:ModelFetch, signal:AbortSignal) {

@@ -78,7 +78,7 @@ export function cloudBank(count:number, clock:{value:number}) {
 }
 
 /** The town's own trees and flowers, set out on the islands. */
-async function planting(spots:[AssetId,number,number,number,number,number][], load:ModelFetch, compact:boolean, pet:{value:T.Vector3}) {
+export async function planting(spots:[AssetId,number,number,number,number,number][], load:ModelFetch, compact:boolean, pet:{value:T.Vector3}) {
   const group=new T.Group(), loader=createIslandModelLoader(), owned:T.Object3D[]=[];
   group.name='olympus-garden';
   for(const id of new Set(spots.map(s=>s[0]))){

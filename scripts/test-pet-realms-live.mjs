@@ -73,7 +73,7 @@ try {
   // The balloon, from the observatory's terrace.
   await put(page, null, 189, 43); await page.evaluate(() => window.__moonbay3dGo(195.7, 44.4));
   await until(async () => (await where(page)).near, 'reaching the balloon', 30000); await page.waitForTimeout(400); await shot(page, 'balloon');
-  await press(page, '[data-coast="interact"]'); assert.equal((await where(page)).balloon, true);
+  await press(page, '[data-coast="interact"]'); await until(async () => (await where(page)).balloon, 'the server to say the balloon is free', 5000);
   await follow(page); const rise = Date.now(); await hold(page, ['Space'], async () => { const s = await where(page); return s.id === 'sky' && s.at.y > 88; }, 'the balloon to climb to the Sky City', 60000); await journey(page, 'observatory to sky');
   await shot(page, 'sky-balloon'); pass(`the balloon carries a pet without wings from the observatory to the Sky City (${Math.round((Date.now() - rise) / 1000)} s)`);
   await until(async () => await peers(friend) === 0, 'the classmate to leave the town', 15000);

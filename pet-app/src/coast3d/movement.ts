@@ -27,10 +27,12 @@ export const RUN_SPEED=6.3;
 type FootPosition={x:number;y:number;z:number};
 export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[], options:{start?:Point;radius?:number;walkSpeed?:number;runSpeed?:number;canFly?:boolean;
   /** Places other than the town bring their own floor, extent and air (or water). */
-  ground?:(x:number,z:number)=>number;gate?:number;water?:boolean;ceiling?:number;
+  ground?:(x:number,z:number)=>number;
+  /** Floors built over the town's own water, such as the Future City's platform. */
+  deck?:(x:number,z:number)=>number;gate?:number;water?:boolean;ceiling?:number;
   /** Where one may fly, as minX, maxX, minZ, maxZ; islands to be steered round from below, as x, z, radius. */
   air?:readonly [number,number,number,number];isles?:readonly (readonly [number,number,number])[]}={}) {
-  const ground=options.ground??townGround,gate=options.gate??GATE,[width,depth]=[WIDTH,DEPTH],water=!!options.water;
+  const deck=options.deck,own=options.ground??townGround,ground=deck?(x:number,z:number)=>Math.max(own(x,z),deck(x,z)):own,gate=options.gate??GATE,[width,depth]=[WIDTH,DEPTH],water=!!options.water;
   const air=options.air??[6,width-6,6,depth-6] as const;
   // A pier counts as ground to walk on, but there is water beneath and round it.
   const bed=options.ground??fastTerrainY;
@@ -98,8 +100,10 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   let cachedSupportX=Infinity, cachedSupportY=Infinity, cachedSupportZ=Infinity;
   let cachedSupport:{y:number;normal:{x:number;y:number;z:number}}={y:startY,normal:{x:0,y:1,z:0}};
   const isFloor=(collider:RAPIER.Collider)=>supports.has(collider.handle);
-  const stones=new Map<string,{x:number;z:number;r:number;box:IslandCollider}>();
+  const stones=new Map<string,{x:number;z:number;r:number;top:number;box:IslandCollider}>();
   const onStone=(px:number,pz:number,slack=0)=>{for(const s of stones.values())if(Math.hypot(px-s.x,pz-s.z)<s.r+slack)return true;return false;};
+  /** The top of the stone a little way ahead, or far below when there is none. */
+  const stoneAhead=(px:number,pz:number,ux:number,uz:number)=>{let top=-Infinity;for(const s of stones.values())if([.6,.9].some(d=>Math.hypot(px+ux*d-s.x,pz+uz*d-s.z)<s.r))top=Math.max(top,s.top);return top;};
   const canStep=(px:number,pz:number)=>{
     const free=px>=air[0]&&px<=air[1]&&pz>=air[2]&&pz<=air[3];
     if(water)return free&&ground(px,pz)<.1;
@@ -258,7 +262,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           flapTimer=Math.max(flapTimer,.12);
         }
         const terrainY=ground(p.x,p.z);
-        const overWater=terrainY<gate&&!(stones.size&&onStone(p.x,p.z,.2));
+        const overWater=terrainY<gate&&!(stones.size&&onStone(p.x,p.z,radius+.05));
         if(floating){
           const reach=Math.hypot(x,z);
           // In the shallows the bed rises to meet the paws: wade up it.
@@ -267,7 +271,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           if(bed(p.x,p.z)>=GATE-.02){floating=false;fall=0;}
           else if(reach){
             // Out of the water where the bank is low enough; a steep one takes a hop.
-            const bank=ground(p.x+x/reach*.9,p.z+z/reach*.9);
+            const bank=Math.max(ground(p.x+x/reach*.9,p.z+z/reach*.9),stoneAhead(p.x,p.z,x/reach,z/reach));
             if(bank>GATE&&bank<2.4){floating=false;hopping=true;grounded=false;fall=Math.sqrt(2*GRAVITY*(bank-footY+.45));airTime=.1;}
           }
         } else if(flying){
@@ -321,8 +325,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
           headway+=((m.x*x+m.z*z)/(wanted*wanted)-headway)*.12;
           if(headway<.35&&!water&&!hopping&&(stones.size&&onStone(p.x,p.z,.5)||steepAhead(p.x,p.z,x/wanted,z/wanted,footY))){
             // A bank too steep to walk takes a hop, from a stepping stone or the foot of it, as it does from the water.
-            const bank=Math.max(ground(p.x+x/wanted*1.1,p.z+z/wanted*1.1),ground(p.x+x/wanted*1.7,p.z+z/wanted*1.7));
-            if(bank>footY+.3&&bank<footY+2.6){hopping=true;grounded=false;fall=Math.sqrt(2*GRAVITY*(bank-footY+.45));airTime=.1;headway=1;m={x:0,y:fall*STEP,z:0};}
+            const stone=stoneAhead(p.x,p.z,x/wanted,z/wanted),bank=Math.max(ground(p.x+x/wanted*1.1,p.z+z/wanted*1.1),ground(p.x+x/wanted*1.7,p.z+z/wanted*1.7),stone);
+            if((bank>footY+.3||stone>footY+.02)&&bank<footY+2.6){hopping=true;grounded=false;fall=Math.sqrt(2*GRAVITY*(bank-footY+.45));airTime=.1;headway=1;m={x:0,y:fall*STEP,z:0};}
           } else if(headway<.2){
             let floorOnly=true;
             for(let i=0;floorOnly&&i<controller.numComputedCollisions();i++){
@@ -394,7 +398,7 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
     addStone(id:string,x:number,z:number,r:number,top:number) {
       this.removeStone(id);
       const box:IslandCollider={x,z,y:top-1,w:r*2,d:r*2,h:2,yaw:0,shape:'round',walkable:true,noCamera:true};
-      stones.set(id,{x,z,r,box});addObstacle(box);cachedSupportX=Infinity;
+      stones.set(id,{x,z,r,top,box});addObstacle(box);cachedSupportX=Infinity;
     },
     removeStone(id:string) {
       const stone=stones.get(id);if(!stone)return;

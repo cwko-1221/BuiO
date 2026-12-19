@@ -100,6 +100,7 @@
     "check:backup-route": "node scripts/test-backup-route-live.mjs",
     "check:site-move": "node scripts/test-site-move-live.mjs",
     "check:pet-harbour": "node --test pet-app/tests/coast-quest.test.cjs pet-app/tests/coast-quest-postgres.test.cjs && node scripts/test-pet-harbour-live.mjs",
+    "check:pet-rides": "node --test pet-app/tests/coast-rides.test.cjs",
     "check:pet-realms": "node scripts/test-pet-realms-live.mjs",
     "check:pet-deeds": "node scripts/test-pet-deed-content.mjs && node scripts/test-pet-deeds-live.mjs",
     "check:tower-resume": "node scripts/test-tower-resume-live.mjs",

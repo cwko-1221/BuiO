@@ -6,24 +6,30 @@ import { contactShadow } from '../coast/scenery';
 import { CLASSMATE_LAYER, ClassmateModels, type ClassmateModel, type PrepareRig } from './classmate-models';
 import { fastGround } from './island';
 import { paceOf } from './pace';
+import type { RideRow } from './rides/fleet';
 
-type Position = [number, number, number];
+/** With a fourth number, which way the ride they are in is facing. */
+type Position = [x: number, y: number, z: number, heading?: number];
+export type Aboard = { seat: { x: number; y: number; z: number; scale: number; label: number }; heading: number };
 type Presence = { id: number; name: string; speciesId: string; position: Position; outfit?: string[] };
-type Frame = [id: number, ...position: Position];
+type Frame = [id: number, x: number, y: number, z: number, facing?: number];
 type AccessError = { data?: { access?: { locked?: boolean } } };
 type Events = {
   connect: undefined;
   disconnect: string;
   connect_error: AccessError;
-  'coast:welcome': { id?: number; positioned?: boolean; peers: Presence[] };
+  'coast:welcome': { id?: number; positioned?: boolean; peers: Presence[]; rides?: RideRow[] };
   'coast:join': Presence;
   'coast:leave': number;
   'coast:frame': Frame[];
+  'coast:rides': RideRow[];
+  'coast:ride-end': undefined;
   'coast:lights': { count: number; goal: number; by?: string };
   'coast:deed': { deed: string; deeds: Record<string, number>; by?: string };
   'coast:unavailable': { locked?: boolean } | null | undefined;
   'coast:replaced': undefined;
 };
+export type RideAnswer = { ok: boolean; by?: string };
 interface Socket {
   connected: boolean;
   connect(): void;
@@ -32,6 +38,8 @@ interface Socket {
   on<Event extends keyof Events>(event: Event, listener: (value: Events[Event]) => void): void;
   emit(event: 'coast:position', value: Position): void;
   emit(event: 'coast:resync'): void;
+  emit(event: 'coast:ride', value: { id: string; at?: Position }, answer: (result: RideAnswer) => void): void;
+  emit(event: 'coast:ride-leave', value: Position): void;
   volatile: { emit(event: 'coast:position', value: Position): void };
 }
 const browser = window as Window & { io?: (namespace: string, options: Record<string, unknown>) => Socket };
@@ -51,6 +59,7 @@ function loadSocket() {
 
 type Gait = 'idle' | 'walk' | 'run' | 'jump' | 'fly';
 type Snapshot = { t: number; x: number; y: number; z: number };
+const rounded = (p: readonly (number | undefined)[]) => p.map(n => Math.round((n ?? 0) * 100) / 100) as unknown as Position;
 type Peer = {
   presence: Presence;
   position: T.Vector3;
@@ -60,7 +69,10 @@ type Peer = {
   vz: number;
   speed: number;
   heading: number;
+  /** As sent, for someone riding: a car that backs up does not turn round. */
+  facing?: number;
   gait: Gait;
+  ride?: Aboard;
   crowdX: number;
   crowdZ: number;
   animAcc: number;
@@ -112,6 +124,13 @@ export class CoastClassmates {
   onDeed?: (detail: { deed: string; deeds: Record<string, number>; by?: string }) => void;
   /** The same account opened the coast on another device: this one must leave (server/coast.js). */
   onReplaced?: () => void;
+  /** Who has which ride, and where those stand that are not at home; `all` when the list is complete. */
+  onRides?: (rows: RideRow[], all: boolean) => void;
+  /** Five minutes without a move: the ride this pupil sat in has gone home. */
+  onRideEnd?: () => void;
+  /** Brings a classmate's ride to where they are now and says where they sit in it; nothing for one on foot. */
+  aboard?: (id: number, at: { x: number; y: number; z: number; heading: number; speed: number }) => Aboard | undefined;
+  onGone?: (id: number) => void;
   /** This visit to the coast, so that the server can tell it from a newer one on another device. */
   private readonly entry = typeof crypto.randomUUID === 'function' ? crypto.randomUUID()
     : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
@@ -152,6 +171,22 @@ export class CoastClassmates {
     window.addEventListener('pageshow', () => this.syncConnection(), { signal });
     window.addEventListener('online', () => this.syncConnection(), { signal });
   }
+
+  /** This pupil's number in the class. */
+  get self() { return this.selfId; }
+  get online() { return !!this.socket?.connected; }
+  /** Ask for a ride. Without a connection there is nobody to share with, so the answer is yes. */
+  claim(id: string, at?: Position): Promise<RideAnswer> {
+    const socket = this.socket;
+    if (!socket?.connected) return Promise.resolve({ ok: true });
+    return new Promise(resolve => {
+      const late = window.setTimeout(() => resolve({ ok: false }), 4000);
+      socket.emit('coast:ride', { id, ...(at ? { at: rounded(at) } : {}) }, result => { window.clearTimeout(late); resolve(result); });
+    });
+  }
+  /** Ask for the whole roll call again: who is here, and who has what. */
+  resync() { if (this.socket?.connected) this.socket.emit('coast:resync'); }
+  giveBack(at: Position) { if (this.socket?.connected) this.socket.emit('coast:ride-leave', rounded(at)); }
 
   start() {
     this.active = true;
@@ -265,7 +300,9 @@ export class CoastClassmates {
       if (detail) this.notifyAccess(detail);
       if (!detail?.locked) this.scheduleReconnect();
     });
-    socket.on('coast:welcome', ({ id, positioned, peers }) => {
+    socket.on('coast:rides', rows => this.onRides?.(rows, false));
+    socket.on('coast:ride-end', () => this.onRideEnd?.());
+    socket.on('coast:welcome', ({ id, positioned, peers, rides }) => {
       if (typeof id === 'number') this.selfId = id;
       if (positioned) this.welcomed = true;
       const incoming = new Set<number>();
@@ -282,6 +319,7 @@ export class CoastClassmates {
       for (const existingId of [...this.peers.keys()]) {
         if (!incoming.has(existingId)) this.remove(existingId);
       }
+      if (rides) this.onRides?.(rides, true);
       this.unavailable = false;
       this.syncCount();
     });
@@ -297,7 +335,7 @@ export class CoastClassmates {
     socket.on('coast:frame', frame => {
       const now = performance.now();
       let unknownPeer = false;
-      for (const [id, x, y, z] of frame) {
+      for (const [id, x, y, z, facing] of frame) {
         if (id === this.selfId) continue;
         const peer = this.peers.get(id);
         if (!peer) { unknownPeer = true; continue; }
@@ -320,6 +358,7 @@ export class CoastClassmates {
             peer.vz = dz / dtSec;
           }
         }
+        peer.facing = facing;
         snaps.push({ t, x, y, z });
         if (snaps.length > 8) snaps.splice(0, snaps.length - 8);
       }
@@ -359,7 +398,8 @@ export class CoastClassmates {
       position,
       snapshots: [{ t: now - INTERP_DELAY_MS, x, y, z }, { t: now, x, y, z }],
       vx: 0, vy: 0, vz: 0, speed: 0,
-      heading: 0,
+      heading: presence.position[3] ?? 0,
+      facing: presence.position[3],
       gait: 'idle',
       crowdX: 0, crowdZ: 0,
       animAcc: 0,
@@ -379,7 +419,7 @@ export class CoastClassmates {
   }
 
   private remove(id: number) {
-    this.peers.delete(id);
+    if (this.peers.delete(id)) this.onGone?.(id);
     this.dropAvatar(id);
     this.nextChoice = this.nextMap = 0;
   }
@@ -393,7 +433,7 @@ export class CoastClassmates {
     for (const peer of this.peers.values()) {
       const { x, y, z } = peer.position;
       const distance = (x - local.x) ** 2 + (z - local.z) ** 2 + (y - local.y) ** 2;
-      if (distance > 35 ** 2) continue;
+      if (distance > (peer.ride ? 60 : 35) ** 2) continue;
       // Keep classmates within 8 m always eligible (even just behind/beside camera at spawn)
       // so their models preload and appear immediately when turning around.
       if (distance > 8 ** 2) {
@@ -465,17 +505,17 @@ export class CoastClassmates {
   }
 
   /** `here` is the part of the world the map shows: null for the town. */
-  tick(time: number, dt: number, local: { x: number; y: number; z: number }, camera: T.Camera, overview: boolean, max: number, here: string | null = null) {
+  tick(time: number, dt: number, local: { x: number; y: number; z: number; heading?: number }, camera: T.Camera, overview: boolean, max: number, here: string | null = null) {
     if (this.socket?.connected && time >= this.nextSend) {
       this.nextSend = time + SEND_INTERVAL_MS;
-      const position = [local.x, local.y, local.z].map(n => Math.round(n * 100) / 100) as Position;
+      const position = rounded(local.heading === undefined ? [local.x, local.y, local.z] : [local.x, local.y, local.z, Math.atan2(Math.sin(local.heading), Math.cos(local.heading))]);
       if (!this.last || (!this.welcomed && time - this.sentAt >= 600)) {
         this.socket.emit('coast:position', position);
         this.last = position;
         this.sentAt = time;
         this.reliableAt = time;
       } else {
-        const changed = position.some((n, i) => n !== this.last![i]);
+        const changed = position.length !== this.last.length || position.some((n, i) => n !== this.last![i]);
         const needReliable = !changed
           ? (this.moving || time - this.sentAt >= 4000)
           : (time - this.reliableAt >= 1500);
@@ -549,7 +589,12 @@ export class CoastClassmates {
       const stepZ = peer.position.z - prevZ;
       const instSpeed = dt > 0.0005 ? Math.hypot(stepX, stepZ) / dt : 0;
       peer.speed += (instSpeed - peer.speed) * speedBlend;
-      if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
+      if (peer.facing !== undefined) {
+        const off = peer.facing - peer.heading;
+        peer.heading += Math.atan2(Math.sin(off), Math.cos(off)) * turnWeight;
+      } else if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
+      peer.ride = this.aboard?.(peer.presence.id, { x: peer.position.x, y: peer.position.y, z: peer.position.z, heading: peer.heading, speed: peer.speed });
+      if (peer.ride) { peer.gait = 'idle'; continue; }
 
       const groundY = this.floor(peer.position.x, peer.position.y, peer.position.z);
       const airHeight = peer.position.y - groundY;
@@ -587,6 +632,19 @@ export class CoastClassmates {
       peer.crowdX += (targetCrowdX - peer.crowdX) * crowdBlend;
       peer.crowdZ += (targetCrowdZ - peer.crowdZ) * crowdBlend;
 
+      if (peer.ride) {
+        // In a ride they sit where it seats them, however high, and cast no shade of their own.
+        const { seat, heading } = peer.ride;
+        pivot.position.set(seat.x, seat.y, seat.z);
+        pivot.rotation.y = heading;
+        pivot.scale.setScalar(seat.scale);
+        shadow.visible = false;
+        rig.update(dt, 'idle', 0);
+        this.marker.set(seat.x, seat.y + labelHeight * seat.scale + seat.label * .25, seat.z);
+        this.project(label, camera);
+        continue;
+      }
+      if (!shadow.visible) { shadow.visible = true; pivot.scale.setScalar(1); }
       const px = peer.position.x + peer.crowdX;
       const pz = peer.position.z + peer.crowdZ;
       const groundY = this.floor(px, peer.position.y, pz);
@@ -630,7 +688,8 @@ export class CoastClassmates {
     const away = new Map<string, number>();
     const groups: { x: number; y: number; peers: Peer[] }[] = [];
     for (const peer of [...this.peers.values()].sort((a, b) => a.presence.id - b.presence.id)) {
-      const where = this.place(peer.position.y);
+      // A robot up to its knees in the bay is still in the town.
+      const where = this.place(peer.ride ? Math.max(0, peer.position.y) : peer.position.y);
       if (where !== here) { away.set(where ?? 'town', (away.get(where ?? 'town') ?? 0) + 1); continue; }
       const p = this.marker.copy(peer.position).project(camera);
       if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue;

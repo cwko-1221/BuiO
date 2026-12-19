@@ -88,8 +88,8 @@ try {
 
   for (let i = 0; i < 19; i++) assert.equal(await classmate.evaluate(key => fetch('/api/pet/coast/quests/complete', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ questType: 'lantern', difficulty: 'low' }) }).then(r => r.status), 'fill-' + i), 200);
   await until(async () => (await state(page)).lanterns.lit, 'the lighthouse', 8000);
-  await page.locator('[data-qact="close"]').first().click(); await page.reload();
-  await page.getByRole('button', { name: '海岸小鎮', exact: true }).click(); await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 120000 });
+  await page.locator('[data-qact="close"]').first().click(); await page.reload(); // a page closed in the town opens there again by itself
+  await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 120000 });
   await until(async () => (await state(page)).lanterns.lit, 'the lighthouse after reload', 10000);
   pass('twenty words light the lighthouse for the class, and it stays lit after reopening');
   assert.deepEqual(errors, []);

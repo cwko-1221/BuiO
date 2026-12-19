@@ -161,10 +161,11 @@ try {
     assert.equal((await page.evaluate(() => fetch('/api/pet/coast/quests').then(r => r.json()))).deeds[id], 1);
     pass(`${id} (${level}): a mistake is explained, the task can be finished, and the class sees the change`);
   }
-  // What was done is still there for a classmate who comes later in the day.
+  // What a quest sets off plays for a minute; that it was done today is remembered for whoever comes later.
   if (!only.length) {
-    await friend.reload(); await friend.getByRole('button', { name: '海岸小鎮', exact: true }).click(); await friend.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 150000 });
-    await until(async () => (await all(friend)).done.length === 10, 'the whole town to be as it was left', 15000); pass('the town stays changed for the day');
+    await friend.reload(); await friend.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 150000 });
+    await until(() => friend.evaluate(() => Object.keys(window.__moonbay3dView.quests.deedCounts).length === 10), 'the quests done today to be marked', 15000);
+    assert.deepEqual((await all(friend)).done, []); await until(async () => !(await all(page)).done.length, 'the last display to end', 75000); pass('every display ends after its minute, and what was done today is remembered');
   }
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ device, level, passed }));
