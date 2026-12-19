@@ -24,6 +24,12 @@ async function skin(name:string,{compact,spare,mirror}:Look) {
   const material=new T.MeshStandardMaterial({map,normalMap,roughnessMap:orm,metalnessMap:orm,emissiveMap,emissive:0xffffff,emissiveIntensity:.2,roughness:spare?.5:car?.82:1,metalness:spare?.2:car?.75:.5,envMap:mirror??null,envMapIntensity:car?.95:.85});
   // Painted for a brighter studio than this town's sun: lifted, so that their plates can be told apart in the shade.
   if(!car)material.color.setScalar(name==='mech-red'?1.75:1.25);
+  // A weak device has no film pass to lift the shade and soften the glare: there dark metal turns black with white
+  // rims. Its robots are painted plates instead, hardly mirroring, in the colours a computer ends up with.
+  if(!car&&compact){
+    material.metalnessMap=null;material.metalness=.12;material.envMapIntensity=.25;material.roughness=spare?.85:1.1;
+    material.color.setRGB(...(name==='mech-red'?[4.3,3.75,3.35]:[4.2,3.7,2.6]) as [number,number,number]);
+  }
   material.name='ride-'+name;
   return {material,release(){for(const t of [map,normalMap,orm,emissiveMap])t?.dispose();material.dispose();}};
 }
@@ -82,7 +88,8 @@ export class Robot extends Ride {
   /** Set for an instant by a landing, for the dust it throws up. */
   landed=false;
   private readonly hull=new T.Group();
-  private readonly limbs:{bone:T.Object3D;x:number;z:number;dash:number}[]=[];
+  /** `rest`: how the clips alone would hold the limb. They write a bone only when its own value changes, so it is put back before they run. */
+  private readonly limbs:{bone:T.Object3D;x:number;z:number;dash:number;rest:T.Quaternion}[]=[];
   private readonly nozzles:T.Object3D[]=[];
   private jets?:Jets;
   private exhaust?:Exhaust;
@@ -157,7 +164,7 @@ export class Robot extends Ride {
       root.add(mouth);root.updateMatrixWorld(true);rig.getObjectByName(bone)?.attach(mouth);
       this.jets.add(mouth,wide,long,share);this.nozzles.push(mouth);
     }
-    for(const {bone,x,z=0,dash=0} of AIRBORNE){const node=rig.getObjectByName(bone);if(node)this.limbs.push({bone:node,x,z,dash});}
+    for(const {bone,x,z=0,dash=0} of AIRBORNE){const node=rig.getObjectByName(bone);if(node)this.limbs.push({bone:node,x,z,dash,rest:node.quaternion.clone()});}
     this.levels=new Levels(sets,look.compact?[38,95]:[46,130]);this.levels.show(0,false);
     const mixer=this.mixer=new T.AnimationMixer(body), clip=(name:string)=>mixer.clipAction(gltf.animations.find(a=>a.name===name)!);
     this.idle=clip('Idle');this.walk=clip('Walk');
@@ -191,7 +198,9 @@ export class Robot extends Ride {
     walk.setEffectiveWeight(this.gait);idle.setEffectiveWeight(1-this.gait);
     walk.timeScale=T.MathUtils.clamp(speed/(this.stride*this.height),.35,1.9);
     idle.timeScale=this.power;
+    for(const {bone,rest} of this.limbs)bone.quaternion.copy(rest);
     this.mixer!.update(dt);
+    for(const {bone,rest} of this.limbs)rest.copy(bone.quaternion);
     if(this.fly>.001)this.spread();
     const half=Math.floor(walk.time/walk.getClip().duration*2+.12);
     if(half!==this.half){this.half=half;if(this.gait>.45)this.steps++;}

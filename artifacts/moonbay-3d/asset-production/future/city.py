@@ -528,5 +528,6 @@ W.extras.update(solid=solid, gate=round(GATE, 5), deck=DECK_Y, star=[round(sx, 3
 
 out = out_dir()
 W.export(out)
-far_copy(W, "future-far", {"tower-": .5, "hull": .12, "walk-deck": .06, "walk-bridge": .5, "span": .10, "walks": .5, "track": .4, "gate": .3, "pads": .14}, out)
+# Thin things, the hoops over the bridge above all, must stay whole: thinned out they fall into loose triangles.
+far_copy(W, "future-far", {"tower-": .5, "hull": .5, "walk-deck": .5, "walk-bridge": 1, "span": 1, "walks": .5, "track": .7, "gate": 1, "pads": .6}, out)
 print("GATE", GATE, "LAND", LAND_R)
