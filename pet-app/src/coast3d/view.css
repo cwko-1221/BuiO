@@ -1103,7 +1103,7 @@
 }
 .coast3d-ride-label[hidden] { display: none; }
 .moonbay-3d .coast3d-btn-interact[data-ride="true"] { background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%); color: #4a2603; }
-.moonbay-3d[data-realm] .coast3d-map-quests { display: none; }
+
 /* A phone on its side leaves the town a thin strip: let a quest card use the whole screen. */
 @media (max-height: 480px) {
   .coast3d-quest-backdrop { position: fixed; z-index: 60; padding-block: 8px; }
@@ -1138,7 +1138,7 @@
 }
 .coast3d-ride-label[hidden] { display: none; }
 .moonbay-3d .coast3d-btn-interact[data-ride="true"] { background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%); color: #4a2603; }
-.moonbay-3d[data-realm] .coast3d-map-quests { display: none; }
+
 .coast3d-veil { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; }
 .coast3d-veil[data-place="sky"] { background: radial-gradient(circle at 50% 42%, #fffaf0 0%, #fdeede 55%, #f8dccb 100%); }
 .coast3d-veil[data-place="sea"] { background: radial-gradient(circle at 50% 40%, #d8fbff 0%, #58c6dd 45%, #17679f 100%); }

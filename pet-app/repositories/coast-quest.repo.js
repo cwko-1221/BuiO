@@ -14,7 +14,7 @@ const REWARD_TABLE = {
   high: { coins: 15, xp: 18 },
 };
 // Hands-on quests that change the town for the whole class until the day is over.
-const DEEDS = new Set(['paint', 'treasure', 'planting', 'stones', 'circuit', 'cargo', 'recycle', 'planets', 'braziers', 'foodchain']);
+const DEEDS = new Set(['paint', 'treasure', 'planting', 'stones', 'circuit', 'cargo', 'recycle', 'planets', 'braziers', 'foodchain', 'bearings', 'sundial', 'orchard', 'diving', 'pearls', 'reef', 'sails', 'silk', 'starChart', 'tides']);
 const VALID_TYPES = new Set(['bakery', 'postman', 'lantern', ...DEEDS]);
 // Words a class must spell in one day to light the harbour lighthouse.
 const CLASS_LIGHT_GOAL = 20;

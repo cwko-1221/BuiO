@@ -1,3 +1,5 @@
+import { lessonStories } from './deeds/lessons';
+
 export interface NpcStoryLine {
   zh: string;
   en: string;
@@ -13,6 +15,7 @@ export interface NpcStoryProfile {
 }
 
 export const NPC_STORIES: Readonly<Record<string, NpcStoryProfile>> = {
+  ...lessonStories,
   'bear-explorer': {
     id: 'bear-explorer',
     name: { zh: '探險家阿熊', en: 'Barnaby the Explorer' },

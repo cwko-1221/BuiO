@@ -16,7 +16,7 @@ export interface TrialModel {
 }
 
 export async function loadTrialModels(progress?:LoadProgress, load:ModelFetch=(loader,url)=>loader.loadAsync(url),
-  include:(placement:TrialPlacement)=>boolean=()=>true):Promise<TrialModel[]> {
+  include:(placement:TrialPlacement)=>boolean=()=>true, realmFloor?:(x:number,z:number)=>number):Promise<TrialModel[]> {
   const files=import.meta.glob<string>('./trial-assets/*.glb',{eager:true,query:'?url',import:'default'});
   const loader=createIslandModelLoader();
   const entries=(Object.entries(TRIAL_MODELS) as [TrialModelId,TrialPlacement][]).filter(([,placement])=>include(placement));
@@ -66,7 +66,7 @@ export async function loadTrialModels(progress?:LoadProgress, load:ModelFetch=(l
   for(const model of models) {
     const {x,z,above,ground:surface}=model.placement;
     const base=above?models.find(item=>item.id===above):undefined;
-    const land=surface==='deck'?ground(x,z):terrain(x,z).y;
+    const land=realmFloor?realmFloor(x,z):surface==='deck'?ground(x,z):terrain(x,z).y;
     let floor=land;
     if(base){
       base.object.updateMatrixWorld(true);

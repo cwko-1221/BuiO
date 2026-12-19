@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { disposeGroup } from '../../coast/scenery';
+import { lessonProp } from './lesson-props';
+import { LESSON_IDS, LESSONS, isLesson, lessonRounds, type LessonId } from './lessons';
 import { audio } from '../../audio';
 import { SKY_ORIGIN } from '../realms/realm';
 import { BINS, CREATURES, MIXES, PAINTS, PLANETS, cargoTask, chainTask, checkPlanting, circuitTask, fireRounds, joinSentence, mixOf, oneMoreRow, paintTask, plantTask, planetTask, recycleTask, sentenceTask, shuffle, treasureTask, type Level, type Paint, type TreasureLeg, type Words } from './content';
@@ -9,6 +12,7 @@ import { Stage, type Item, type PetState, type Place, type Spot, type Usable } f
 export interface DeedCard{id:DeedId;npc:string;district:string;place:Place;icon:string;title:Words;pin:Words;lead:Words;levels:readonly [Words,Words,Words];effect:Words;language?:boolean}
 const w=(zh:string,en:string):Words=>({zh,en});
 export const DEEDS:readonly DeedCard[]=[
+  ...LESSON_IDS.map(id=>({ ...LESSONS[id],id,title:LESSONS[id].topic })),
   {id:'paint',npc:'fox-painter',district:'square',place:null,icon:'🎨',title:w('七彩噴泉 · 調色任務','Rainbow Fountain · Mixing Paint'),pin:w('🎨 七彩噴泉','🎨 Paint the fountain'),
     lead:w('廣場放了五桶顏料。把顏料桶搬到噴泉倒下去，看看混合後會變成甚麼顏色！','There are five buckets of paint round the square. Carry them to the fountain, pour them in, and see what colour you make!'),
     levels:[w('初級 · 兩次調色','Easy · mix two colours'),w('中級 · English','Medium · with white'),w('高級 · 三種顏料','Hard · three paints')],effect:w('噴泉會變色並綻放七彩水光 60 秒！','The fountain changes colour in a 60-second rainbow display!')},
@@ -70,7 +74,7 @@ type Finish=(formula:Words,stars:number)=>void;
 type Done=(f:Words,delay?:number)=>void;
 
 /** Where each quest is played, how near counts as being there, and what to call it. */
-const GROUNDS:Readonly<Record<DeedId,readonly [x:number,z:number,near:number,name:Words]>>={
+const GROUNDS:Readonly<Record<Exclude<DeedId,LessonId>,readonly [x:number,z:number,near:number,name:Words]>>={
   paint:[121,101.5,14,w('噴泉','the fountain')],treasure:[SITES.meadow.x,SITES.meadow.z,17,w('紅旗草地','the red flag')],planting:[SITES.field.x,SITES.field.z+3.4,7,w('花田','the field')],
   stones:[42.6,122.4,11,w('湖邊荷葉','the lotus leaves')],circuit:[SITES.circuit.x,SITES.circuit.z+2,11,w('市集電路','the circuit')],cargo:[217.4,85.4,9,w('帆船','the boat')],
   recycle:[185,144.2,17,w('回收桶','the bins')],planets:[187,46.6,11,w('行星石台','the stands')],braziers:[SITES.fires.x,SITES.fires.z+3,13,w('海浪廣場','the Wave Court')],foodchain:[SITES.chain.x,SITES.chain.z+1.6,11,w('巨貝廣場','Giant Clam Plaza')],
@@ -114,7 +118,7 @@ export class Deeds {
       this.stage.tidy();this.active.finished=true;this.host.way('');this.host.nudge(false);this.stage.lead([]);
       this.stage.after(delay,()=>{const was=this.active;this.active=undefined;this.near=undefined;was?.run.stop();this.stage.clear();this.host.look();finish(formula,stars);});
     };
-    const run=({paint:this.paint,treasure:this.treasure,planting:this.planting,stones:this.stones,circuit:this.circuit,cargo:this.cargo,recycle:this.recycle,planets:this.planets,braziers:this.braziers,foodchain:this.foodchain} as const)[id].call(this,level,done);
+    const run=isLesson(id)?this.lesson(id,level,done):({paint:this.paint,treasure:this.treasure,planting:this.planting,stones:this.stones,circuit:this.circuit,cargo:this.cargo,recycle:this.recycle,planets:this.planets,braziers:this.braziers,foodchain:this.foodchain} as const)[id].call(this,level,done);
     this.active={card,level,run,goal:this.goalText,detail:this.detailText,wrong:0,streak:0,finished:false};this.nextWay=0;
     this.host.goal(this.goalText,this.detailText,this.progress);
   }
@@ -143,7 +147,71 @@ export class Deeds {
     const dx=at.x-this.pet.x,dz=at.z-this.pet.z,c=Math.cos(turn),s=Math.sin(turn);
     this.host.look({x:this.pet.x+dx*c-dz*s,z:this.pet.z+dx*s+dz*c},pitch,reach);this.host.turn(at);
   }
-  private place(id:DeedId,at?:{x:number;z:number},near?:number,name?:Words):Guide{const [x,z,far,words]=GROUNDS[id],place=DEEDS.find(d=>d.id===id)!.place;return {at:this.at(place,at?.x??x,at?.z??z),near:near??far,name:name??words,walk:true};}
+  private place(id:DeedId,at?:{x:number;z:number},near?:number,name?:Words):Guide{
+    if(isLesson(id)){
+      const {place,spots,topic}=LESSONS[id];
+      return {at:this.on(place,spots[1]),near:5.5,name:topic,walk:true};
+    }
+    const [x,z,far,words]=GROUNDS[id],place=DEEDS.find(d=>d.id===id)!.place;
+    return {at:this.at(place,at?.x??x,at?.z??z),near:near??far,name:name??words,walk:true};
+  }
+
+  private lesson(id:LessonId,level:Level,done:Done):Run {
+    const spec=LESSONS[id],task=lessonRounds(id,level),{stage,town}=this;
+    const solved=new Set<number>();
+    const focus=this.on(spec.place,spec.spots[1]);
+    if(!this.host.reduced){
+      // Keep the three choices spread across the screen even when approached from one end.
+      const [left,,right]=spec.spots;
+      const dx=right[0]-left[0],dz=right[1]-left[1],span=Math.hypot(dx,dz);
+      const along=((focus.x-this.pet.x)*dx+(focus.z-this.pet.z)*dz)/span;
+      const across=((focus.z-this.pet.z)*dx-(focus.x-this.pet.x)*dz)/span;
+      const side=Math.sign(across)||1,offset=Math.max(2.5,Math.abs(across))*side;
+      const aim={x:this.pet.x+(.42*along*dx-offset*dz)/span,z:this.pet.z+(.42*along*dz+offset*dx)/span};
+      this.host.look(aim,.5,1.1);
+    }
+    const current=()=>task.questions[solved.size];
+    const show=()=>this.show(current().question,w(`第 ${solved.size+1}/3 題 · 走近物件按互動`,`Round ${solved.size+1}/3 · Approach and interact`),solved.size,3);
+    const items=task.options.map(({key,label},i)=>{
+      const at=this.on(spec.place,spec.spots[i]),display=this.t(label);
+      const item=stage.item(id+'-'+key,lessonProp(id,key,label.en),label,at,{still:true,faces:true,usable:false,size:1.1,glow:0x56ffdb});
+      stage.use({at:()=>at,reach:1.92,verb:w('選 '+label.zh,'Pick '+label.en),icon:spec.icon,
+        ready:()=>this.pet.place===spec.place&&!solved.has(key)&&solved.size<3,
+        act:()=>{
+          if(solved.has(key)||!current()||this.active?.card.id!==id||this.pet.place!==spec.place)return;
+          if(current().answer!==key){
+            this.wrong();item.shake=1.3;
+            stage.pop('×',{...at,y:at.y+1.3},'paper');
+            this.host.say(this.t(current().hint),3500);
+            return;
+          }
+          this.host.hush();this.right(at);solved.add(key);item.placed=true;this.near=undefined;
+          if(item.label)stage.relabel(item.label,'✓ '+display,'green');
+          if(solved.size<3){show();return;}
+          town.apply(id,true,true);
+          this.show(spec.topic,w('三題完成！','All three solved!'),3,3);
+          const answer=(lang:'zh'|'en')=>task.questions.map(q=>task.options.find(o=>o.key===q.answer)!.label[lang]).join(' → ');
+          done(w(answer('zh'),answer('en')),1.1);
+        }});
+      return item;
+    });
+    show();
+    return {
+      step:(_dt,pet)=>{for(const item of items)item.object.visible=pet.place===spec.place;},
+      hint:()=>{
+        if(!current())return;
+        const target=items.find((_,i)=>task.options[i].key===current().answer);
+        this.host.say(this.t(current().hint),4400);
+        if(this.pet.place===spec.place&&target){
+          this.pulse(target);
+          if(!this.host.reduced)this.host.look(target.home,.44,1.08);
+        }
+      },
+      guide:()=>this.place(id),
+      stop:()=>{for(const item of items)disposeGroup(item.object);},
+      debug:()=>({round:solved.size,items:items.map((item,i)=>({...item.home,key:task.options[i].key,label:item.name,placed:item.placed})),answer:current()?.answer})
+    };
+  }
 
   // ---------------------------------------------------------------- the fountain
   private paint(level:Level,done:Done):Run {
@@ -590,14 +658,18 @@ export class Deeds {
     if(place===card.place)return a.run.guide?a.run.guide():this.place(card.id);
     if(card.place==='sky'&&place===null){
       const b=this.host.balloon(null);
-      return b.riding||y>30?{at:this.at('sky',SITES.fires.x,SITES.fires.z),near:9,name:w('海浪廣場','the Wave Court'),walk:false}:{at:{x:b.x,y:this.floor(null,b.x,b.z)+3.2,z:b.z},near:2.6,name:w('熱氣球','the balloon'),walk:true};
+      if(b.riding||y>30)return {...this.place(card.id),walk:false};
+      return {at:{x:b.x,y:this.floor(null,b.x,b.z)+3.2,z:b.z},near:2.6,name:w('熱氣球','the balloon'),walk:true};
     }
     if(place==='sky'){
       const b=this.host.balloon('sky'),home=card.place==='sea'?{at:{...SEA_DOOR,y:0},name:w('西邊海灘','the western beach')}:this.place(card.id);
       return b.riding?{at:home.at,near:3,name:home.name,walk:false}:{at:{x:b.x,y:b.y+3.2,z:b.z},near:2.6,name:w('熱氣球','the balloon'),walk:false};
     }
     // From the beach on, the arrow points out over the waves to the clam.
-    if(card.place==='sea'&&place===null)return this.floor(null,this.pet.x,this.pet.z)<.1?{at:{x:SITES.chain.x,y:-.2,z:SITES.chain.z},near:4,name:w('巨貝廣場','Giant Clam Plaza'),walk:true}:{at:{...SEA_DOOR,y:0},near:1,name:w('西邊海灘','the western beach'),walk:true};
+    if(card.place==='sea'&&place===null){
+      const destination=this.place(card.id);
+      return this.floor(null,this.pet.x,this.pet.z)<.1?{...destination,at:{...destination.at,y:-.2},near:4}:{at:{...SEA_DOOR,y:0},near:1,name:w('西邊海灘','the western beach'),walk:true};
+    }
     return undefined;
   }
   private showWay(dt:number,free:boolean) {

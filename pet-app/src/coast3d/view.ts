@@ -16,7 +16,10 @@ import { createMovement, WALK_SPEED } from './movement';
 import type { IslandCollider } from './world';
 import { paceOf } from './pace';
 import { createModelFetch, type ModelFetch } from './model-fetch';
-import { TRIAL_MODELS, type TrialModelId } from './trial-placements';
+import { isLesson } from './deeds/lessons';
+import { createNpcWanderSystem, type NpcWanderSystem } from './npc-wander';
+import { applyGenshinNPR } from './genshin-npr';
+import { TRIAL_MODELS, residentRealm, type TrialModelId } from './trial-placements';
 import { getNpcStory, type NpcStoryProfile } from './npc-stories';
 import { CoastQuestController } from './quest-ui';
 import { HarbourLanterns, LANTERN_PLACES, REACH } from './harbour-lanterns';
@@ -35,7 +38,7 @@ import { FrameGovernor } from './governor';
 import { installGenshinShadowFade, setShadowFade, setShadowLift, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
-import { Deeds } from './deeds/deeds';
+import { Deeds, deedOf } from './deeds/deeds';
 import { Stage } from './deeds/stage';
 import { DeedTown } from './deeds/town';
 import { SEA_VIEW } from './terrain';
@@ -149,7 +152,8 @@ export class Coast3dView {
   private skyComposed:{overview:boolean;under:boolean;detail:boolean}|null=null;
   private townWalk?: ReturnType<typeof createMovement>;
   private makeWalk?:(realm:Realm,start?:Point,girth?:number)=>ReturnType<typeof createMovement>;
-  private readonly layers:Partial<Record<RealmId,{realm:Realm;walk:ReturnType<typeof createMovement>}>>={};
+  private get residents(){return this.realm?this.layers[this.realm.id]?.npcs:this.island?.npcs;}
+  private readonly layers:Partial<Record<RealmId,{realm:Realm;walk:ReturnType<typeof createMovement>;npcs:NpcWanderSystem}>>={};
   private readonly opening=new Set<RealmId>();
   private readonly retryLayer=new Map<RealmId,number>();
   private art:ArtMaterials={};
@@ -493,10 +497,13 @@ export class Coast3dView {
       locale:options.locale,
       className:options.className,
       petId:options.petId,
-      onMarkersChange:markers=>this.island?.npcs.setQuestMarkers(markers),
+      onMarkersChange:markers=>{
+        this.island?.npcs.setQuestMarkers(markers);
+        for(const layer of Object.values(this.layers))layer.npcs.setQuestMarkers(markers);
+      },
       onModalToggle:(open,npcId)=>{
         if(open){this.closeDialogue();this.clearInput();this.cancelRoute();}
-        this.island?.npcs.setTalking(open?npcId:null);
+        this.residents?.setTalking(open?npcId:null);
       },
       onOpenStory:npcId=>this.openDialogue(npcId),
       onRewardClaimed:reward=>this.options.onQuestReward?.(reward),
@@ -608,7 +615,7 @@ export class Coast3dView {
       const load=createModelFetch(this.modelAbort,coarsePointer?4:6,{compact:coarsePointer});
       const walkerTask=loadWalker(this.options.definition.id,coastWalkerHeight(this.options.definition.id),load,'CoastWalk',this.options.outfit).finally(()=>progress.step());
       const trials=sources?.then(module=>module.loadTrialModels(progress,load,
-        placement=>eagerResidents||!placement.wander||placement.area==='square'))??Promise.resolve([]);
+        placement=>!residentRealm(placement.area)&&(eagerResidents||!placement.wander||placement.area==='square')))??Promise.resolve([]);
       const drafts=sources?.then(module=>module.loadSculptedModels(OFFICIAL_ASSET_IDS,progress,load))??Promise.resolve(new Map());
       const materials:Promise<ArtMaterials>=sources?.then(module=>module.loadArtMaterials(progress))??Promise.resolve({});
       const initialArt = officialModels(progress, load, id => !deferredArt.has(id));
@@ -1314,7 +1321,9 @@ export class Coast3dView {
   private followDeed() {
     const g=this.deeds?.guide;if(!g?.walk||!this.walk||this.locked||this.ride)return;
     const p=this.walk.position(),here:Point=[p.x,p.z];this.cancelRoute();this.target='deed';
-    this.queued=this.realm?.id==='sky'?[...this.realm.route(here,'plaza'),[g.at.x,g.at.z]]:this.realm||this.walk.motion().floating?[[g.at.x,g.at.z]]:this.wayTo(here,[g.at.x,g.at.z]);
+    const card=this.deeds?.active?.card;
+    const stop=card&&isLesson(card.id)?card.district:'plaza';
+    this.queued=this.realm?.id==='sky'?[...this.realm.route(here,stop),[g.at.x,g.at.z]]:this.realm||this.walk.motion().floating?[[g.at.x,g.at.z]]:this.wayTo(here,[g.at.x,g.at.z]);
   }
   private syncDeeds(time:number,dt:number,p:{x:number;y:number;z:number},camera:T.PerspectiveCamera,free:boolean) {
     const deeds=this.deeds;if(!deeds)return;
@@ -1487,7 +1496,7 @@ export class Coast3dView {
    */
   private async loadTheRest(x:number,z:number) {
     const signal=this.abort.signal,renderer=this.renderer!,limit=performance.now()+120000;
-    const areas=this.residentLoader?[...new Set(Object.values(TRIAL_MODELS).flatMap(p=>'wander' in p&&!this.residentAreas.has(p.area)?[p.area]:[]))]:[];
+    const areas=this.residentLoader?[...new Set(Object.values(TRIAL_MODELS).flatMap(p=>'wander' in p&&!residentRealm(p.area)&&!this.residentAreas.has(p.area)?[p.area]:[]))]:[];
     const label=this.t('正在佈置全島、天空和海底…','Setting out the island, sky and sea…');
     const models=()=>Number(this.root.dataset.models), first=models(), whole=Math.max(1,Object.keys(ASSETS).length-first)+areas.length+10;
     let extra=0,seen=-1,moved=performance.now();
@@ -1579,6 +1588,23 @@ export class Coast3dView {
       const realm=id==='sky'?await (await import('./realms/olympus')).openOlympus(load,this.finishes!,this.prefersReduced)
         :await (await import('./realms/undersea')).openUndersea(load,this.finishes!,this.prefersReduced);
       if(signal.aborted||this.failed){realm.release();return;}
+      const npcs=createNpcWanderSystem([],realm.boxes,realm.ground);
+      if((import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1')&&!this.options.requireFinal){
+        try {
+          const module=await import('./trial-models');
+          const models=await module.loadTrialModels(undefined,load,p=>p.area===id,realm.ground);
+          for(const {object} of models){
+            applyGenshinNPR(object,'actor');
+            realm.group.add(object);
+          }
+          npcs.addResidents(models);
+          for(const a of npcs.agents){
+            const h=models.find(m=>m.id===a.id)!.size.y;
+            realm.boxes.push({x:a.x,y:a.y+h/2,z:a.z,w:a.radius*2,d:a.radius*2,h,yaw:0,shape:'round',noCamera:true,dynamic:a.id});
+          }
+        } catch(error){if(!signal.aborted)console.warn('[moonbay residents]',id,error);}
+      }
+      if(signal.aborted||this.failed){npcs.release();realm.release();return;}
       const walk=this.makeWalk(realm);
       // Compiled and uploaded out of sight, a little at a time, so the first look costs nothing.
       realm.group.visible=false;this.scene.add(realm.group);
@@ -1587,9 +1613,9 @@ export class Coast3dView {
       const pictures=new Set<T.Texture>();
       realm.group.traverse(node=>{if(node instanceof T.Mesh)for(const m of Array.isArray(node.material)?node.material:[node.material])for(const v of Object.values(m))if(v instanceof T.Texture&&v.image)pictures.add(v);});
       for(const picture of pictures){if(signal.aborted)break;if(!('isRenderTargetTexture' in picture&&picture.isRenderTargetTexture))this.renderer.initTexture(picture);await nextFrame(signal);}
-      if(signal.aborted||this.failed){walk.release();realm.release();return;}
+      if(signal.aborted||this.failed){npcs.release();walk.release();realm.release();return;}
       if(id==='sea'&&this.city)walk.addObstacle(this.city.foot);
-      this.layers[id]={realm,walk};
+      this.layers[id]={realm,walk,npcs};this.quests.syncMarkers();
       if(id==='sea'){SEA_VIEW.ready.value=1;if(this.tier!=='desktop')this.island!.trimShelf();}
       this.mapNeedsRender=true;
     } catch(error) {
@@ -1732,7 +1758,7 @@ export class Coast3dView {
     this.dialoguePage=0;
     this.clearInput();
     this.cancelRoute();
-    this.island?.npcs.setTalking(npcId);
+    this.residents?.setTalking(npcId);
     this.root.dataset.dialogue=npcId;
     this.renderDialoguePage();
   }
@@ -1758,7 +1784,7 @@ export class Coast3dView {
     this.dialogueNpc=null;
     this.dialogueFullText='';
     this.dialogueShownChars=0;
-    this.island?.npcs.setTalking(null);
+    this.residents?.setTalking(null);
     delete this.root.dataset.dialogue;
     this.root.querySelector<HTMLElement>('.coast3d-dialogue')!.hidden=true;
   }
@@ -1770,8 +1796,7 @@ export class Coast3dView {
     if(this.ride){if(this.driver||this.walk.motion().grounded)this.leaveRide();return;}
     if(this.nearRide&&!(this.nearRide.riding&&this.nearNpcId)){void this.takeRide();return;}
     const p=this.walk.position();
-    if(this.realm)return;
-    const near=this.island.npcs.findNearest(p.x,p.z,3.8);
+    const near=this.residents?.findNearest(p.x,p.z,3.8,p.y);
     if(near){
       if(this.quests.handleNpcInteract(near.id))return;
       this.openDialogue(near.id);
@@ -1910,7 +1935,12 @@ export class Coast3dView {
         if(this.ride){this.setMap(false);return;}
         const p=this.walk.position();
         this.cancelRoute();this.target=destination;
-        this.queued=this.realm?this.realm.route([p.x,p.z],destination):route([p.x,p.z],destination);
+        const card=deedOf(button?.dataset.mapNpc??'');
+        const home=card&&isLesson(card.id)?TRIAL_MODELS[card.npc as TrialModelId]:undefined;
+        if(this.realm){
+          this.queued=this.realm.route([p.x,p.z],destination);
+          if(home)this.queued.push([home.x,home.z]);
+        }else this.queued=home?this.wayTo([p.x,p.z],[home.x,home.z]):route([p.x,p.z],destination);
         this.setMap(false);
       }
     },{signal});
@@ -1994,12 +2024,12 @@ export class Coast3dView {
     this.root.querySelector<HTMLElement>('.coast3d-map-marker')!.hidden=!active;
     this.root.querySelector<HTMLElement>('.coast3d-map-quests')!.hidden=!active;
     this.root.querySelector<HTMLElement>('.coast3d-map-north')!.hidden=!active;
-    if(active&&!this.realm)this.syncMapQuestPins();
+    if(active)this.syncMapQuestPins();
   }
   private syncMapQuestPins() {
     const layer=this.root.querySelector<HTMLElement>('.coast3d-map-quests');
     if(!layer)return;
-    const pins=this.quests.getMapPins();
+    const pins=this.quests.getMapPins().filter(pin=>residentRealm(TRIAL_MODELS[pin.npcId as TrialModelId]?.area)===(this.realm?.id??null));
     const key=pins.map(p=>`${p.npcId}:${p.kind}:${p.glyph}`).join('|');
     if(key!==this.mapQuestKey){
       this.mapQuestKey=key;this.mapPinSizes.clear();
@@ -2014,10 +2044,10 @@ export class Coast3dView {
     const wide=layer.clientWidth,tall=layer.clientHeight,set:{el:HTMLElement;x:number;y:number;w:number;h:number}[]=[];
     for(const el of layer.querySelectorAll<HTMLElement>('[data-map-npc]')){
       const npcId=el.dataset.mapNpc!;
-      const agent=this.island.npcs.agents.find(a=>a.id===npcId);
+      const agent=this.residents?.agents.find(a=>a.id===npcId);
       const placement=TRIAL_MODELS[npcId as TrialModelId];
       if(agent)this.framing.set(agent.x,agent.y+1.2,agent.z);
-      else if(this.residentLoader&&placement)this.framing.set(placement.x,ground(placement.x,placement.z)+1.2,placement.z);
+      else if(placement)this.framing.set(placement.x,(this.realm?.ground??ground)(placement.x,placement.z)+1.2,placement.z);
       else continue;
       this.framing.project(this.mapCamera);
       let size=this.mapPinSizes.get(el);if(!size){size=[el.offsetWidth+6,el.offsetHeight+5];if(el.offsetWidth)this.mapPinSizes.set(el,size);}
@@ -2038,7 +2068,7 @@ export class Coast3dView {
     const backgroundReady=this.allArtLoaded && this.openedAt>0 && time-this.openedAt>2800;
     let area='', nearest=backgroundReady?Infinity:65;
     for(const placement of Object.values(TRIAL_MODELS)){
-      if(!('wander' in placement)||this.residentAreas.has(placement.area)||time<(this.residentRetryAt.get(placement.area)??0))continue;
+      if(!('wander' in placement)||residentRealm(placement.area)||this.residentAreas.has(placement.area)||time<(this.residentRetryAt.get(placement.area)??0))continue;
       const distance=this.target===placement.area?0:Math.hypot(x-placement.x,z-placement.z);
       if(distance<nearest){nearest=distance;area=placement.area;}
     }
@@ -2240,12 +2270,11 @@ export class Coast3dView {
   }
   /** A resident stopping to say hello may be standing on the very spot: near enough will do. */
   private occupied(here:Point,spot:Point) {
-    return !this.realm&&dist(here,spot)<1.7&&this.island!.npcs.agents.some(a=>dist([a.x,a.z],spot)<a.radius+.75&&dist([a.x,a.z],here)<a.radius+.95);
+    return dist(here,spot)<1.7&&!!this.residents?.agents.some(a=>dist([a.x,a.z],spot)<a.radius+.75&&dist([a.x,a.z],here)<a.radius+.95);
   }
   /** Residents stop for a pet that comes near, so on a chosen route it is the pet that walks round them. */
   private roundResidents(here:Point,way:Point,far:number):Point {
-    if(this.realm)return way;
-    for(const a of this.island!.npcs.agents){
+    for(const a of this.residents?.agents??[]){
       const dx=a.x-here[0],dz=a.z-here[1],room=a.radius+.72,ahead=dx*way[0]+dz*way[1],aside=dx*way[1]-dz*way[0];
       if(ahead<-.1||ahead>room+1.1||ahead>far+room||Math.abs(aside)>room)continue;
       // Keep to whichever side is already nearer, more sharply the closer it gets.
@@ -2481,8 +2510,8 @@ export class Coast3dView {
       // A place chosen on the map can be two minutes' stroll away: run until it is close.
       const farToGo=!manual&&!!this.target&&this.queued.length>0&&dist(here,this.queued[this.queued.length-1])>14;
       const wantRun=canMove&&(this.isRunning()||farToGo)&&!!(manual||this.target);
-      if(!realm)this.island!.npcs.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
-      const nearNpc=this.overview||realm||this.ride?null:this.island!.npcs.findNearest(start.x,start.z,3.8);
+      this.residents?.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
+      const nearNpc=this.overview||this.ride?null:this.residents?.findNearest(start.x,start.z,3.8,start.y);
       this.syncInteractButton(nearNpc?.id??null);
       this.syncRide(here,start.y,travel.motion().grounded);
       if(this.unparked.size)for(const ride of [...this.unparked])this.parkRide(ride);
@@ -2614,7 +2643,7 @@ export class Coast3dView {
         this.framing.set(p.x,p.y,p.z).project(this.mapCamera);
         marker.style.left=50+this.framing.x*50+'%';
         marker.style.top=50-this.framing.y*50+'%';
-        if(!realm)this.syncMapQuestPins();
+        this.syncMapQuestPins();
       }
       else {
         if(!realm)this.island!.softenCanopies(this.camera.camera.position,this.walker!.pivot.position);
@@ -2705,7 +2734,7 @@ export class Coast3dView {
     this.classmates?.destroy();this.classmates=undefined;
     this.releaseBrowserLock?.();this.releaseBrowserLock=undefined;
     this.abort.abort();this.modelAbort.abort();this.residentAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
-    for(const layer of Object.values(this.layers)){layer.walk.release();layer.realm.release();}
+    for(const layer of Object.values(this.layers)){layer.npcs.release();layer.walk.release();layer.realm.release();}
     this.realm=undefined;this.walk=this.townWalk;
     this.fleet?.release();this.city?.release();this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=SEA_VIEW.dusk.value=SEA_VIEW.rain.value=SEA_VIEW.dark.value=0;
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);

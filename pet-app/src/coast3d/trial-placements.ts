@@ -42,6 +42,18 @@ export const TRIAL_MODELS = {
   'redpanda-teahouse': {source:'npc_done/redpanda-teahouse.glb',area:'village',x:153.8,z:146.8,yaw:-.28,metres:1.18,collider:'round',wander:{radius:4.5,speed:.64,pause:[2.2,4.6]}},
   'capybara-traveler': {source:'npc_done/capybara-traveler.glb',area:'village',x:191.5,z:149.2,yaw:-1.25,metres:1.24,collider:'round',wander:{radius:4.2,speed:.52,pause:[2.8,5.6]}},
   'penguin-keeper': {source:'npc_done/penguin-keeper.glb',area:'harbour',x:151.6,z:236.4,yaw:-.5,metres:1.3,collider:'round',wander:{radius:2.6,speed:.46,pause:[3.2,6.4]}},
+  'swallow-aeronaut': {source:'npc_done/swallow-aeronaut.glb',area:'sky',x:118.6,z:103,yaw:0.85,metres:1.24,collider:'round',wander:{radius:2.25,speed:0.43,pause:[1.8,3.8]}},
+  'lion-sunwarden': {source:'npc_done/lion-sunwarden.glb',area:'sky',x:123,z:41.8,yaw:-0.6,metres:1.39,collider:'round',wander:{radius:2.1,speed:0.46,pause:[1.8,3.8]}},
+  'chinchilla-orchardist': {source:'npc_done/chinchilla-orchardist.glb',area:'sky',x:74.8,z:45,yaw:0.42,metres:1.19,collider:'round',wander:{radius:2.2,speed:0.39,pause:[1.8,3.8]}},
+  'turtle-mechanic': {source:'npc_done/turtle-mechanic.glb',area:'sea',x:-96,z:162,yaw:0.6,metres:1.28,collider:'round',wander:{radius:2.35,speed:0.42,pause:[1.8,3.8]}},
+  'axolotl-curator': {source:'npc_done/axolotl-curator.glb',area:'sea',x:-92.4,z:102.4,yaw:-0.5,metres:1.18,collider:'round',wander:{radius:2.25,speed:0.39,pause:[1.8,3.8]}},
+  'clownfish-reefkeeper': {source:'npc_done/clownfish-reefkeeper.glb',area:'sea',x:-51,z:89,yaw:0.8,metres:1.16,collider:'round',wander:{radius:2.3,speed:0.44,pause:[1.8,3.8]}},
+  'seal-sailmaker': {source:'npc_done/seal-sailmaker.glb',area:'harbour',x:147.5,z:257,yaw:-2.7,metres:1.21,collider:'round',wander:{radius:2.5,speed:0.46,pause:[1.8,3.8]}},
+  'beaver-lanternmaker': {source:'npc_done/beaver-lanternmaker.glb',area:'harbour',x:144.4,z:225,yaw:0.82,metres:1.19,collider:'round',wander:{radius:2.4,speed:0.44,pause:[1.8,3.8]}},
+  'fennec-cartographer': {source:'npc_done/fennec-cartographer.glb',area:'observatory',x:183.2,z:42.3,yaw:-0.76,metres:1.23,collider:'round',wander:{radius:2.2,speed:0.46,pause:[1.8,3.8]}},
+  'puffin-tidewatcher': {source:'npc_done/puffin-tidewatcher.glb',area:'marina',x:226.7,z:102.9,yaw:-2.7,metres:1.18,ground:'deck',collider:'round',wander:{radius:2.3,speed:0.34,pause:[1.8,3.8]}},
 } as const satisfies Record<string,TrialPlacement>;
+
+export const residentRealm = (area?:string):'sky'|'sea'|null => area==='sky'||area==='sea'?area:null;
 
 export type TrialModelId=keyof typeof TRIAL_MODELS;

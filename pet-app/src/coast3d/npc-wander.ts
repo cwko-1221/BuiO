@@ -21,6 +21,7 @@ export interface WanderAgent {
   speed: number;
   pauseRange: readonly [number, number];
   deckOnly: boolean;
+  realmFloor?: (x:number,z:number)=>number;
   state: 'idle' | 'walk';
   timer: number;
   targetX: number;
@@ -47,7 +48,7 @@ export interface NpcWanderSystem {
   agents: readonly WanderAgent[];
   addResidents(trials:readonly TrialModel[]):void;
   refreshStaticObstacles(): void;
-  findNearest(x: number, z: number, maxRange: number): { id: string; x: number; y: number; z: number; distance: number } | null;
+  findNearest(x: number, z: number, maxRange: number, y?:number): { id: string; x: number; y: number; z: number; distance: number } | null;
   setTalking(id: string | null): void;
   setQuestMarkers(markers: ReadonlyMap<string, QuestMarkerKind>): void;
   update(
@@ -110,8 +111,9 @@ function colliderHits(
   return false;
 }
 
-function surfaceY(x: number, z: number, deckOnly: boolean) {
-  return deckOnly ? fastGround(x, z) : fastTerrainY(x, z);
+function surfaceY(x: number, z: number, agent: WanderAgent) {
+  if(agent.realmFloor)return agent.realmFloor(x,z);
+  return agent.deckOnly ? fastGround(x, z) : fastTerrainY(x, z);
 }
 
 function isWalkablePoint(
@@ -123,9 +125,12 @@ function isWalkablePoint(
   extraPad = 0.24,
 ) {
   if (Math.hypot(x - agent.homeX, z - agent.homeZ) > agent.wanderRadius + 0.1) return false;
-  const y = surfaceY(x, z, agent.deckOnly);
-  if (y < GATE + 0.35) return false;
-  if (agent.deckOnly) {
+  const y = surfaceY(x, z, agent);
+  if (agent.realmFloor) {
+    const floor=agent.realmFloor, r=agent.radius+.2;
+    if(y < -90 || [floor(x+r,z),floor(x-r,z),floor(x,z+r),floor(x,z-r)].some(h=>Math.abs(h-y)>.42))return false;
+  } else if (y < GATE + 0.35) return false;
+  else if (agent.deckOnly) {
     const near = nearestTrail(x, z, true);
     if (!near.trail.deck || near.trail.surface !== 'wood') return false;
     if (near.distance > near.trail.width * 0.5 - 0.55) return false;
@@ -164,13 +169,13 @@ function isSegmentClear(
 ) {
   const dist = Math.hypot(x1 - x0, z1 - z0);
   const steps = Math.max(2, Math.ceil(dist / 0.65));
-  let prevY = surfaceY(x0, z0, agent.deckOnly);
+  let prevY = surfaceY(x0, z0, agent);
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const px = x0 + (x1 - x0) * t;
     const pz = z0 + (z1 - z0) * t;
     if (!isWalkablePoint(px, pz, agent, obstacles, allAgents, 0.22)) return false;
-    const py = surfaceY(px, pz, agent.deckOnly);
+    const py = surfaceY(px, pz, agent);
     if (Math.abs(py - prevY) > 0.34) return false;
     prevY = py;
   }
@@ -238,6 +243,7 @@ function makeQuestMarkerMaterial(kind: QuestMarkerKind): T.SpriteMaterial {
 export function createNpcWanderSystem(
   trials: readonly TrialModel[],
   allBoxes: readonly IslandCollider[],
+  realmFloor?: (x:number,z:number)=>number,
 ): NpcWanderSystem {
   const readStaticObstacles = () => allBoxes.filter(b => !b.walkable && !b.dynamic);
   let staticObstacles = readStaticObstacles();
@@ -304,6 +310,7 @@ export function createNpcWanderSystem(
       wanderRadius: placement.wander.radius,
       speed: (placement.wander.speed ?? 0.68) * 1.35,
       pauseRange,
+      realmFloor,
       deckOnly: placement.ground === 'deck',
       state: 'idle',
       timer: 0.9 + seed * 2.6,
@@ -372,11 +379,11 @@ export function createNpcWanderSystem(
       staticObstacles = readStaticObstacles();
       for (const a of agents) a.localObstacles = filterLocalObstacles(a.homeX, a.homeZ, a.wanderRadius, a.radius);
     },
-    findNearest(x, z, maxRange) {
+    findNearest(x, z, maxRange, y) {
       let best: { id: string; x: number; y: number; z: number; distance: number } | null = null;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i];
-        const d = Math.hypot(a.x - x, a.z - z);
+        const d = Math.hypot(a.x - x, a.z - z, y===undefined?0:a.y-y);
         if (d <= maxRange && (!best || d < best.distance)) {
           best = { id: a.id, x: a.x, y: a.y, z: a.z, distance: d };
         }
@@ -457,7 +464,7 @@ export function createNpcWanderSystem(
             for(const side of [0,.76,-.76,1.46,-1.46]){
               const nx=a.x+Math.sin(away+side)*stride,nz=a.z+Math.cos(away+side)*stride;
               if(!isWalkablePoint(nx,nz,a,a.localObstacles,agents,.12))continue;
-              a.x=nx;a.z=nz;a.y=surfaceY(nx,nz,a.deckOnly);
+              a.x=nx;a.z=nz;a.y=surfaceY(nx,nz,a);
               moving=stride>.001;actualSpeed=moving?a.speed:0;
               break;
             }
@@ -512,7 +519,7 @@ export function createNpcWanderSystem(
             } else if (playerClear && isWalkablePoint(nx, nz, a, a.localObstacles, agents, 0.16)) {
               a.x = nx;
               a.z = nz;
-              const targetY = surfaceY(nx, nz, a.deckOnly);
+              const targetY = surfaceY(nx, nz, a);
               a.y = a.y + (targetY - a.y) * (1 - Math.exp(-stepDt * 14));
               moving = stepDist > 0.001;
               actualSpeed = stepDt > 0 ? stepDist / stepDt : a.speed;

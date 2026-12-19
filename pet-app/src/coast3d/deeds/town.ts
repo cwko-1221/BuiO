@@ -8,8 +8,11 @@ import { FADES } from '../fade';
 import { disposeGroup } from '../../coast/scenery';
 import type { Place, Spot, Stage } from './stage';
 
-export type DeedId='paint'|'treasure'|'planting'|'stones'|'circuit'|'cargo'|'recycle'|'planets'|'braziers'|'foodchain';
-export const DEED_IDS:readonly DeedId[]=['paint','treasure','planting','stones','circuit','cargo','recycle','planets','braziers','foodchain'];
+import { LESSON_IDS, LESSONS, isLesson, type LessonId } from './lessons';
+import { lessonProp } from './lesson-props';
+
+export type DeedId=LessonId|'paint'|'treasure'|'planting'|'stones'|'circuit'|'cargo'|'recycle'|'planets'|'braziers'|'foodchain';
+export const DEED_IDS:readonly DeedId[]=[...LESSON_IDS,'paint','treasure','planting','stones','circuit','cargo','recycle','planets','braziers','foodchain'];
 
 /** Where everything stands, in the town's metres. The sky's plaza and the giant clam are the realms' own. */
 export const SITES={
@@ -399,7 +402,19 @@ export class DeedTown {
   showChest(on:boolean){this.chest.visible=on;}
 
   /** Activates or clears a deed's visual effect. Completed deed effects last 60s and then fade out smoothly. */
+  private readonly awards=new Map<LessonId,T.Group>();
   apply(id:DeedId,on:boolean,fresh=false) {
+    if(isLesson(id)){
+      let ring=this.awards.get(id);
+      if(on&&!ring){
+        const {place,spots}=LESSONS[id],[x,z]=spots[1];
+        ring=lessonProp('award',0,'');
+        ring.position.set(x,this.host.ground(place,x,z)+2.5,z);
+        this.parts[place??'town'].add(ring);
+        this.awards.set(id,ring);
+      }
+      if(ring)ring.visible=on;
+    }
     if(on){this.done.add(id);this.until.set(id,DEED_EFFECT_SECONDS);}
     else {this.done.delete(id);this.until.delete(id);}
     if(id==='paint'&&(!fresh||!on)){this.dyeFountain(undefined);if(!on)this.bow=0;}
@@ -440,6 +455,7 @@ export class DeedTown {
 
   update(time:number,dt:number,pet:{x:number;y:number;z:number;place:Place},camera:T.Camera,view:{ratio:number;height:number},overview:boolean) {
     const s=time/1000,still=this.host.reduced,toward=(v:number,goal:number,rate:number)=>v+Math.sign(goal-v)*Math.min(Math.abs(goal-v),rate*dt);
+    if(!still)for(const ring of this.awards.values())if(ring.visible)ring.rotation.y=s*.82;
     // Expire active deed visual effects cleanly after 60 seconds so the coastal town stays calm and uncluttered.
     for(const [id,left] of [...this.until]){
       const next=left-dt;
@@ -574,6 +590,7 @@ export class DeedTown {
   forceLights=false;private lotusSolid=false;
   release() {
     this.until.clear();
+    this.awards.forEach(disposeGroup);this.awards.clear();
     this.clearStones();this.layCircuit(0);
     for(const wire of this.wiring){wire.geometry.dispose();(wire.material as T.Material).dispose();}
     this.owned.forEach(o=>o.dispose());this.borrowed.forEach(disposeGroup);SEA_VIEW.dark.value=0;
