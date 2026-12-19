@@ -8,7 +8,7 @@ export type RideKind='balloon'|'robot'|'car';
 export type Home={place:RealmId|null;at:Point;y:number;yaw:number};
 /** Where the rider sits, how large they are drawn there, and how high above that their name goes. */
 export type Seat={x:number;y:number;z:number;scale:number;label:number};
-export type RideFrame={dt:number;seconds:number;speed:number;eye:T.Vector3;weak:boolean};
+export type RideFrame={dt:number;seconds:number;speed:number;eye:T.Vector3;weak:boolean;reduced:boolean};
 
 /** Something the class shares to ride in: one pupil at a time, and it stays where it is left. */
 export abstract class Ride {

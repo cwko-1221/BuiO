@@ -25,6 +25,7 @@ import { SkyLinks, Waterline } from './realms/links';
 import { FutureCity } from './future/city';
 import { Fleet } from './rides/fleet';
 import type { Ride, Seat } from './rides/ride';
+import { audio } from '../audio';
 import { Driver, type Country } from './rides/driver';
 import { isRobot, type Car, type Robot } from './rides/vehicles';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
@@ -1204,7 +1205,7 @@ export class Coast3dView {
   private clearInput(){this.held.clear();this.sprintKey=false;this.spaceHeld=false;this.jumpButtonHeld=false;this.syncRunButton();this.analog=STILL;this.releasePointers?.();}
   private isRunning(){return this.runToggle||this.sprintKey;}
   private get floats(){return !this.driver&&(this.canFly||!!this.realm?.water||!!this.balloon);}
-  private isFlyHeld(){return this.floats&&(this.spaceHeld||this.jumpButtonHeld);}
+  private isFlyHeld(){return (this.floats||isRobot(this.ride))&&(this.spaceHeld||this.jumpButtonHeld);}
   private syncRunButton(){
     const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="run"]');
     if(btn)btn.setAttribute('aria-pressed',String(this.isRunning()));
@@ -1212,15 +1213,22 @@ export class Coast3dView {
   private syncFlyButton(flying:boolean,floating:boolean){
     const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="jump"]');
     if(!btn)return;
-    const text=this.balloon?this.t('升起','Rise'):this.realm?.water?this.t('上游','Swim'):floating?this.t('潛水','Dive')
+    const jets=isRobot(this.ride)&&!!this.driver?.aloft;
+    const text=isRobot(this.ride)?jets?this.t('上升','Rise'):this.t('起飛','Take off'):this.balloon?this.t('升起','Rise'):this.realm?.water?this.t('上游','Swim'):floating?this.t('潛水','Dive')
       :!this.canFly?this.t('跳躍','Jump'):flying?this.t('拍翼','Flap'):this.t('飛翔','Fly');
     if(text===this.jumpLabel)return;
-    this.jumpLabel=text;btn.dataset.flying=String(flying&&this.canFly);
+    this.jumpLabel=text;btn.dataset.flying=String(flying&&this.canFly&&!this.driver);btn.dataset.jets=String(isRobot(this.ride));
     btn.querySelector('span')!.textContent=text;btn.setAttribute('aria-label',text);
   }
   private triggerJump(){
     if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk)return;
-    if(this.driver)return;
+    if(this.driver){
+      if(isRobot(this.ride)&&!this.driver.aloft){
+        this.driver.launch();this.camera.settle(.2);
+        this.firstHint('jets',this.t('起飛！按住「上升」飛得更高，放手就停在半空。「跑步」是全速推進，按「降落」會自動找地方着陸。','Lift-off! Hold Rise to climb, let go to hover. Run is full thrust, and Land finds a place to set down.'));
+      }
+      return;
+    }
     if(this.walk.motion().floating){this.plunge();return;}
     this.walk.jump();
   }
@@ -1346,8 +1354,9 @@ export class Coast3dView {
   private rideWords(ride:Ride){const balloon=ride.kind==='balloon',car=ride.kind==='car';return {on:balloon?this.t('上球','Get in'):car?this.t('上車','Get in'):this.t('登上','Climb in'),off:balloon?this.t('下球','Get out'):car?this.t('下車','Get out'):this.t('離開','Climb out')};}
   private syncRide(here:Point,y:number,grounded:boolean) {
     const place=this.realm?.id??null,fleet=this.fleet!,near=this.ride??fleet.near(place,here[0],y,here[1]);
-    const ready=!!near&&(this.ride?grounded:!near.riding),btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
-    const words=near&&this.rideWords(near),text=!words?this.t('互動','Talk'):this.ride?words.off:near!.riding?this.t('使用中','In use'):words.on;
+    const jets=isRobot(this.ride)&&!!this.driver?.aloft;
+    const ready=!!near&&(this.ride?grounded||jets&&!this.driver!.landing:!near.riding),btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
+    const words=near&&this.rideWords(near),text=!words?this.t('互動','Talk'):jets?this.driver!.landing?this.t('降落中','Landing'):this.t('降落','Land'):this.ride?words.off:near!.riding?this.t('使用中','In use'):words.on;
     if(btn.dataset.ride!==String(ready)||near!==this.nearRide||near&&btn.getAttribute('aria-label')!==text){
       btn.dataset.available=ready||this.nearNpcId?'true':'false';btn.dataset.ride=String(ready);
       btn.querySelector('span')!.textContent=text;
@@ -1396,19 +1405,21 @@ export class Coast3dView {
     } else {
       this.driver=new Driver(walk,ride as Robot|Car,this.country());
       this.camera.reach=isRobot(ride)?3.7:1.4;this.camera.settle(isRobot(ride)?.16:.24);
-      this.showStatusNote(isRobot(ride)?this.t('用方向鍵或搖桿行走，按「跑步」大步走。它太大了，過不了橋，但可以涉水走回小鎮！','Steer with the arrows or joystick; Run takes longer strides. Too big for the bridge, but it can wade back to town!')
+      this.showStatusNote(isRobot(ride)?this.t('用方向鍵或搖桿行走，按「跑步」大步走。按「起飛」就會噴火升空，飛去全島任何地方！','Steer with the arrows or joystick; Run takes longer strides. Press Take off to light the jets and fly anywhere on the island!')
         :this.t('用方向鍵或搖桿駕駛，按「跑步」加速，拉後倒車。','Drive with the arrows or joystick, Run to speed up, pull back to reverse.'),6000);
     }
     this.root.dataset.riding=ride.kind;
   }
   private country():Country {
     const city=this.city!;
-    return {ground:this.floorAt,shore:fastShore,built:(x,z)=>city.ground(x,z)>-100||Math.hypot(x-FUTURE_CITY[0],z-FUTURE_CITY[1])<100,boxes:this.island!.boxes,solid:city.solid};
+    return {ground:this.floorAt,shore:fastShore,built:(x,z)=>city.ground(x,z)>-100||Math.hypot(x-FUTURE_CITY[0],z-FUTURE_CITY[1])<100,boxes:this.island!.boxes,solid:city.solid,rail:city.rail,
+      others:()=>this.fleet!.rides.filter(r=>r!==this.ride&&r.place===null&&!!r.object).map(r=>[...r.at,r.kind==='robot'?6:3.5] as const)};
   }
   /** Step out; `sent` when the server has already taken the ride home, or given it to somebody else. */
   private leaveRide(sent:false|'home'|'taken'=false) {
     const ride=this.ride;if(!ride)return;
-    const walk=this.walk!,p=(this.driver??walk).position(),out=this.driver?.stepOff();
+    if(this.driver?.aloft&&!sent){this.landRobot();return;}
+    const walk=this.walk!,p=(this.driver??walk).position(),high=!!this.driver?.aloft,out=this.driver?.stepOff();
     if(this.driver&&!out&&!sent){this.showStatusNote(this.t('這裡沒有落腳的地方，先駛回陸地吧！','Nowhere to stand here. Head back to dry land first!'),2800);return;}
     this.cancelRoute();
     this.ride=undefined;this.driver=undefined;delete this.root.dataset.riding;
@@ -1420,7 +1431,8 @@ export class Coast3dView {
       walk.setBalloon(false);if(spot&&!sent)walk.teleport(...spot);
     } else {
       const [x,z]=out??[p.x,p.z];
-      walk.place(x,Math.max(this.floorAt(x,z)+.06,-.2),z,{});this.camera.settle();this.footY=undefined;
+      // Taken out of it in mid-air, the pet falls from there; its robot stays where the others were told it is.
+      walk.place(x,high?p.y:Math.max(this.floorAt(x,z)+.06,-.2),z,{});this.camera.settle();this.footY=undefined;
       this.camera.shift(x-p.x,0,z-p.z);
     }
     this.walker!.pivot.scale.setScalar(1);
@@ -1429,10 +1441,13 @@ export class Coast3dView {
     if(sent==='home'){this.fleet!.goHome(ride);this.showStatusNote(this.t(`${ride.title.zh}閒置了五分鐘，已經返回原位。`,`The ${ride.title.en.toLowerCase()} stood still for five minutes and has gone home.`),4200);}
     else this.fleet!.hold(ride,null);
   }
+  private landRobot() {
+    if(this.driver&&!this.driver.landing&&!this.driver.land())this.showStatusNote(this.t('附近沒有可以降落的空地，飛近陸地或開闊的地方吧！','No room to set down near here. Fly to land or somewhere more open!'),2800);
+  }
   /** Back after a lost connection, still sitting in it: ask for it again, and step out if somebody has it now. */
   private async keepRide() {
     const ride=this.ride;if(!ride)return;
-    const p=(this.driver??this.walk!).position(),answer=await this.classmates!.claim(ride.id,[p.x,p.y,p.z,ride.yaw]);
+    const p=(this.driver??this.walk!).position(),answer=await this.classmates!.claim(ride.id,[p.x,p.y,p.z,ride.yaw,...(this.driver?.aloft?[1]:[])] as [number,number,number,number]);
     if(answer.ok||this.ride!==ride||!answer.by)return;
     this.leaveRide('taken');
     // Whatever was told of this ride while the pet still sat in it was passed over: hear it again.
@@ -1440,7 +1455,7 @@ export class Coast3dView {
     this.showStatusNote(this.t(`連線中斷時，${answer.by}已經接手${ride.title.zh}了。`,`While you were offline, ${answer.by} took over the ${ride.title.en.toLowerCase()}.`),4200);
   }
   /** A classmate's ride follows them, and says where they sit. */
-  private seatMate(id:number,at:{x:number;y:number;z:number;heading:number;speed:number}) {
+  private seatMate(id:number,at:{x:number;y:number;z:number;heading:number;speed:number;aloft:boolean}) {
     const ride=this.fleet?.ridden(id);
     if(!ride?.object){this.mateSeats.delete(id);return undefined;}
     let mate=this.mateSeats.get(id);
@@ -1450,6 +1465,11 @@ export class Coast3dView {
       (ride as Car).backwards=turned>1.8;
     }
     ride.put(at.x,at.y,at.z,ride.kind==='balloon'?ride.yaw:at.heading);ride.place=at.y>SKY_FLOOR?'sky':null;
+    if(isRobot(ride)){
+      const floor=this.floorAt(at.x,at.z);
+      if(ride.aloft&&!at.aloft)ride.landed=true;
+      ride.aloft=at.aloft;ride.wet=floor<0;ride.drop=at.aloft?Math.max(0,at.y-Math.max(0,floor)):0;
+    }
     mate.heading=at.heading;mate.speed=at.speed;
     ride.seat(mate.seat,1);
     return mate;
@@ -1614,8 +1634,8 @@ export class Coast3dView {
   /** Whose floors are underfoot: the town's, the sky's or the sea's. */
   private chooseFloor(time:number) {
     const walk=this.walk!,p=walk.position(),motion=walk.motion(),state={fall:motion.verticalSpeed,flying:motion.flying};
-    // A robot wades and a car keeps to the road: neither goes under, nor up.
-    if(this.driver){this.wantLayers(time,p.y,false);return;}
+    // A robot wades or flies below the Sky City, and a car keeps to the road: neither goes into another layer.
+    if(this.driver){this.wantLayers(time,0,false);return;}
     if(!this.realm){
       this.wantLayers(time,p.y,fastShore(p.x,p.z)<7||motion.floating);
       walk.setCeiling(this.layers.sky?SKY_ORIGIN.y+42:SKY_FLOOR-1);
@@ -1665,6 +1685,7 @@ export class Coast3dView {
     this.links.haze.value=.4+.6*T.MathUtils.smoothstep(rise,8,near);
     const sights=this.fleet!.rides;
     for(const ride of sights)if(ride.object&&!this.fleet!.leaving(ride))ride.object.visible=!under&&!(overview&&here==='sky'&&ride.place!=='sky')&&(!overview||ride.id!=='balloon-sky'||here==='sky');
+    this.fleet!.clearAir(!under&&!overview);
     if(this.city?.update({time,eye,pet:p,overview,under}))this.redrawShadows();
     if(overview&&here){this.city!.group.visible=this.city!.far.visible=false;}
     const diving=here==='sea'||!this.realm&&this.walk!.motion().floating;
@@ -2395,7 +2416,7 @@ export class Coast3dView {
     return this.pendingFrames.length>=2;
   }
   private draw=(time:number)=>{
-    if(document.hidden||this.failed){this.frame=0;return;}
+    if(document.hidden||this.failed){audio.jet(0);this.frame=0;return;}
     // The sharpness trial draws its own frames; one picture a frame, not two.
     if(this.probing){this.frame=requestAnimationFrame(this.draw);return;}
     if((this.minFrameMs && this.last && time-this.last<this.minFrameMs)||(!this.overview&&this.gpuBusy())){
@@ -2474,7 +2495,10 @@ export class Coast3dView {
           this.root.querySelector('.coast3d-dialogue-text')!.textContent=this.dialogueFullText.slice(0,this.dialogueShownChars);
         }
       }
+      const flew=!!driver?.aloft;
       travel.step(dt,manual?this.camera.groundDirection(input):course,{run:wantRun,flyHold:canMove&&this.isFlyHeld()});
+      if(flew&&!driver!.aloft){if(!this.prefersReduced)this.quake=1.5;this.camera.settle(.16);}
+      audio.jet(isRobot(this.ride)?this.ride.roar:0);if(driver&&isRobot(this.ride))this.camera.reach=driver.aloft?4.2:3.7;
       const p=travel.sample(),{speed,heading,running,grounded,verticalSpeed,flying,flapping,floating}=travel.motion();
       this.syncFlyButton(flying,floating);
       const rawMoved=speed>.06;
@@ -2542,8 +2566,8 @@ export class Coast3dView {
       }
       // Classmates first: their rides are put where they are now, then everything moves on by one frame.
       const maxClassmates=this.reducedGraphics||this.tier==='phone'?6:this.tier==='tablet'?8:12;
-      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z,...(ride?{heading:driver?heading:ride.yaw}:{})},this.overview?this.mapCamera:this.camera.camera,this.overview,maxClassmates,this.realm?.id??null);
-      this.fleet!.update({dt,seconds:this.prefersReduced?0:time/1000,eye:this.overview?this.mapCamera.position:this.camera.camera.position,weak:this.reducedGraphics},
+      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z,...(ride?{heading:driver?heading:ride.yaw,aloft:!!driver?.aloft}:{})},this.overview?this.mapCamera:this.camera.camera,this.overview,maxClassmates,this.realm?.id??null);
+      this.fleet!.update({dt,seconds:this.prefersReduced?0:time/1000,eye:this.overview?this.mapCamera.position:this.camera.camera.position,weak:this.reducedGraphics,reduced:this.prefersReduced},
         r=>r===ride?this.rideSpeed:typeof r.rider==='number'?this.mateSeats.get(r.rider)?.speed??0:0,!this.classmates?.online);
       if(ride){
         ride.seat(this.seat,coastWalkerHeight(this.options.definition.id));
@@ -2671,6 +2695,7 @@ export class Coast3dView {
     this.frame=requestAnimationFrame(this.draw);
   };
   destroy() {
+    audio.jet(0);
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
     this.quests.destroy();

@@ -18,12 +18,12 @@ const roomFor = status => {
     : null;
 };
 
-/** Where a pupil is; with a fourth number, which way the robot, car or balloon they ride is facing. */
+/** Where a pupil is; with a fourth number, which way the robot, car or balloon they ride is facing; with a fifth, whether their robot is in the air. */
 function readPosition(value) {
-  if (!Array.isArray(value) || value.length < 3 || value.length > 4 || !value.every(Number.isFinite)) return null;
-  const [x, y, z, heading = 0] = value;
+  if (!Array.isArray(value) || value.length < 3 || value.length > 5 || !value.every(Number.isFinite)) return null;
+  const [x, y, z, heading = 0, aloft = 0] = value;
   // The town with the sea round and below it and the Sky City above (WORLD in realms/realm.ts).
-  if (x < -172 || x > 266 || y < -30 || y > 110 || z < -48 || z > 326 || Math.abs(heading) > 7) return null;
+  if (x < -172 || x > 266 || y < -30 || y > 110 || z < -48 || z > 326 || Math.abs(heading) > 7 || (aloft !== 0 && aloft !== 1)) return null;
   return value.map(n => Math.round(n * 100) / 100);
 }
 
@@ -236,7 +236,7 @@ module.exports = function registerCoast(io) {
       } else if (position.length !== player.position.length || position.some((n, i) => n !== player.position[i])) {
         player.position = position;
         room.changed.add(player.id);
-        if (position.length === 4) room.rides.move(player, position, now);
+        if (position.length >= 4) room.rides.move(player, position, now);
       }
     });
   });

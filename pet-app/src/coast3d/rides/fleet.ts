@@ -4,6 +4,7 @@ import type { ModelFetch } from '../model-fetch';
 import { FADES } from '../fade';
 import type { RealmId } from '../realms/realm';
 import type { Ride, RideFrame, RideId } from './ride';
+import { Exhaust } from './thrusters';
 import { Car, Robot, type CarId, type Look, type RobotId } from './vehicles';
 
 /** What the server says of one ride: who has it, and where it stands if that is not its own place. */
@@ -16,6 +17,8 @@ export class Fleet {
   readonly rides:Ride[]=[];
   private readonly vehicles:(Robot|Car)[]=[];
   private readonly homing=new Set<Ride>();
+  private exhaust?:Exhaust;
+  private readonly clock={value:0};
   /** A ride came, went or was parked: what stands in the way, and its shadow, must be looked at again. */
   onChange?:(ride:Ride)=>void;
   constructor(balloons:readonly Ride[],private readonly placeOf:(y:number)=>RealmId|null) {this.rides.push(...balloons);}
@@ -26,8 +29,10 @@ export class Fleet {
       ...(['robot-red','robot-blue'] as RobotId[]).map((id,i)=>new Robot(id,home(berths.robots[i]))),
       ...(['car-blue','car-stripe','car-race'] as CarId[]).map((id,i)=>new Car(id,home(berths.cars[i]))),
     ];
-    await Promise.all(made.map(v=>v.load(load,look)));
-    if(signal.aborted){made.forEach(v=>v.release());return;}
+    const exhaust=new Exhaust(look.compact?64:150);
+    await Promise.all(made.map(v=>v instanceof Robot?v.load(load,look,exhaust,this.clock):v.load(load,look)));
+    if(signal.aborted){made.forEach(v=>v.release());exhaust.release();return;}
+    this.exhaust=exhaust;scene.add(exhaust.mesh);
     for(const v of made){this.vehicles.push(v);this.rides.push(v);scene.add(v.object!);}
   }
   /** On its way home, or only just back there: how much of it shows is the fade's business. */
@@ -65,7 +70,7 @@ export class Fleet {
       if(at&&at.length>=3){
         if(this.homing.delete(ride)&&ride.object)FADES.set(ride.object,true,0);
         const [x,y,z,yaw=ride.yaw]=at;
-        if(typeof ride.rider!=='number'||rider===null){ride.put(x,y,z,yaw);ride.place=this.placeOf(y);}
+        if(typeof ride.rider!=='number'||rider===null){ride.put(x,y,z,yaw);ride.place=this.placeOf(y);if(ride instanceof Robot)ride.aloft=!!at[4];}
         this.hold(ride,rider,name??'');
         if(rider===null)this.onChange?.(ride);
       } else if(rider!==null)this.hold(ride,rider,name??'');
@@ -83,7 +88,11 @@ export class Fleet {
   update(frame:Omit<RideFrame,'speed'>,speeds:(ride:Ride)=>number,alone:boolean) {
     for(const ride of [...this.homing])if(ride.object&&FADES.share(ride.object)<=0){this.homing.delete(ride);ride.sendHome();FADES.set(ride.object,true,0);this.onChange?.(ride);}
     if(alone)for(const ride of this.rides)if(ride.rider===null&&!ride.isHome&&performance.now()-ride.usedAt>REST_MS)this.goHome(ride);
+    this.clock.value=frame.seconds%600;
     for(const ride of this.rides)if(ride.object?.visible)ride.update({...frame,speed:speeds(ride)});
+    this.exhaust?.update(frame.dt);
   }
-  release(){for(const v of this.vehicles)v.release();this.vehicles.length=0;}
+  /** Smoke hangs in the town's air: it is not seen from under water, nor on the map. */
+  clearAir(shown:boolean){if(this.exhaust&&!shown)this.exhaust.mesh.visible=false;}
+  release(){for(const v of this.vehicles)v.release();this.vehicles.length=0;this.exhaust?.release();this.exhaust=undefined;}
 }

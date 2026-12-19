@@ -52,8 +52,10 @@ export class FutureCity {
   readonly far=new T.Group();
   readonly surfaces:T.BufferGeometry[]=[];
   boxes:IslandCollider[]=[];
-  /** What a robot cannot walk through: towers, the gate, the bridge. x, z, radius. */
-  solid:[number,number,number][]=[];
+  /** What a robot cannot walk through: towers, the gate, the bridge. x, z, radius, and how high it stands. */
+  solid:[number,number,number,number?][]=[];
+  /** The raised line, for whoever flies (rides/driver.ts). */
+  get rail(){const t=this.track;return t&&{x:ORIGIN.x,z:ORIGIN.z,r:t.r,y:t.y,runs:(bearing:number)=>{const a=T.MathUtils.euclideanModulo(T.MathUtils.radToDeg(this.gate-bearing),360);return a>t.start-4&&a<t.end+4;}};}
   robots:Berth[]=[];
   cars:Berth[]=[];
   private floor:(x:number,z:number)=>number=()=>NO_GROUND;
@@ -85,10 +87,11 @@ export class FutureCity {
     this.floor=await groundGrid(this.surfaces,[ORIGIN.x-57,ORIGIN.z-82,ORIGIN.x+68,ORIGIN.z+57]);
     this.robots=extras.robots.map(([x,z,yaw])=>({at:world([x,z]),y:extras.deck+.16,yaw}));
     this.cars=extras.cars.map(([x,z,yaw])=>({at:world([x,z]),y:extras.deck+.06,yaw}));
-    this.solid=extras.solid.map(([x,z,r])=>[x+ORIGIN.x,z+ORIGIN.z,r]);
+    // The gate's posts and hall are low enough to fly over; the towers are not.
+    this.solid=extras.solid.map(([x,z,r])=>[x+ORIGIN.x,z+ORIGIN.z,r,r<2?17:r<6?11:undefined]);
     this.track=extras.track;this.gate=extras.gate;
     // A robot is wider than the bridge, so it wades beside it.
-    for(let r=54;r<=92;r+=3)this.solid.push([ORIGIN.x+Math.sin(this.gate)*r,ORIGIN.z+Math.cos(this.gate)*r,2.4]);
+    for(let r=54;r<=92;r+=3)this.solid.push([ORIGIN.x+Math.sin(this.gate)*r,ORIGIN.z+Math.cos(this.gate)*r,2.4,r<58?17.5:10]);
     const finishes=this.finishes=new FutureFinishes(surfaces,mirror(),this.clock), dress=(mesh:T.Mesh,name:string)=>{mesh.material=finishes.kinds.get(name.split('@')[1]??'')??finishes.kinds.get('')!;};
 
     // Things that move keep their own shape; the rest is joined, one mesh for each surface and side of the city.
@@ -165,7 +168,7 @@ export class FutureCity {
     const [gx,gz]=[Math.sin(this.gate)*50.6,Math.cos(this.gate)*50.6];
     for(const s of [0,1]){const yaw=this.gate+s*Math.PI;plate(name,8,1.86,gx+Math.sin(yaw)*.2,extras.deck+10.3,gz+Math.cos(yaw)*.2,yaw);}
     const show=make(this.compact?384:768,this.compact?440:880,[
-      {title:zh?'機械人基地':'ROBOT BASE',sub:zh?'走近機械人，按「登上」駕駛':'Walk up to a robot and climb in',icon:'🤖',hue:'#ff8ad6'},
+      {title:zh?'機械人基地':'ROBOT BASE',sub:zh?'登上機械人，一起飛上天空':'Climb in and take to the sky',icon:'🤖',hue:'#ff8ad6'},
       {title:zh?'環城大道':'RING ROAD',sub:zh?'三部跑車，一人一部':'Three cars, one driver each',icon:'🏎️',hue:'#ffd166'},
       {title:zh?'未來之城':'FUTURE CITY',sub:zh?'今天也是探索的好日子':'A fine day to explore',icon:'🐾',hue:'#5fe6ff'}]);
     const [sx,sz,yaw]=extras.screen;

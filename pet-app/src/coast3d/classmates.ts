@@ -8,11 +8,11 @@ import { fastGround } from './island';
 import { paceOf } from './pace';
 import type { RideRow } from './rides/fleet';
 
-/** With a fourth number, which way the ride they are in is facing. */
-type Position = [x: number, y: number, z: number, heading?: number];
+/** With a fourth number, which way the ride they are in is facing; with a fifth, whether it is a robot in the air. */
+type Position = [x: number, y: number, z: number, heading?: number, aloft?: number];
 export type Aboard = { seat: { x: number; y: number; z: number; scale: number; label: number }; heading: number };
 type Presence = { id: number; name: string; speciesId: string; position: Position; outfit?: string[] };
-type Frame = [id: number, x: number, y: number, z: number, facing?: number];
+type Frame = [id: number, x: number, y: number, z: number, facing?: number, aloft?: number];
 type AccessError = { data?: { access?: { locked?: boolean } } };
 type Events = {
   connect: undefined;
@@ -71,6 +71,7 @@ type Peer = {
   heading: number;
   /** As sent, for someone riding: a car that backs up does not turn round. */
   facing?: number;
+  aloft: boolean;
   gait: Gait;
   ride?: Aboard;
   crowdX: number;
@@ -129,7 +130,7 @@ export class CoastClassmates {
   /** Five minutes without a move: the ride this pupil sat in has gone home. */
   onRideEnd?: () => void;
   /** Brings a classmate's ride to where they are now and says where they sit in it; nothing for one on foot. */
-  aboard?: (id: number, at: { x: number; y: number; z: number; heading: number; speed: number }) => Aboard | undefined;
+  aboard?: (id: number, at: { x: number; y: number; z: number; heading: number; speed: number; aloft: boolean }) => Aboard | undefined;
   onGone?: (id: number) => void;
   /** This visit to the coast, so that the server can tell it from a newer one on another device. */
   private readonly entry = typeof crypto.randomUUID === 'function' ? crypto.randomUUID()
@@ -335,7 +336,7 @@ export class CoastClassmates {
     socket.on('coast:frame', frame => {
       const now = performance.now();
       let unknownPeer = false;
-      for (const [id, x, y, z, facing] of frame) {
+      for (const [id, x, y, z, facing, aloft] of frame) {
         if (id === this.selfId) continue;
         const peer = this.peers.get(id);
         if (!peer) { unknownPeer = true; continue; }
@@ -359,6 +360,7 @@ export class CoastClassmates {
           }
         }
         peer.facing = facing;
+        peer.aloft = !!aloft;
         snaps.push({ t, x, y, z });
         if (snaps.length > 8) snaps.splice(0, snaps.length - 8);
       }
@@ -400,6 +402,7 @@ export class CoastClassmates {
       vx: 0, vy: 0, vz: 0, speed: 0,
       heading: presence.position[3] ?? 0,
       facing: presence.position[3],
+      aloft: !!presence.position[4],
       gait: 'idle',
       crowdX: 0, crowdZ: 0,
       animAcc: 0,
@@ -505,10 +508,10 @@ export class CoastClassmates {
   }
 
   /** `here` is the part of the world the map shows: null for the town. */
-  tick(time: number, dt: number, local: { x: number; y: number; z: number; heading?: number }, camera: T.Camera, overview: boolean, max: number, here: string | null = null) {
+  tick(time: number, dt: number, local: { x: number; y: number; z: number; heading?: number; aloft?: boolean }, camera: T.Camera, overview: boolean, max: number, here: string | null = null) {
     if (this.socket?.connected && time >= this.nextSend) {
       this.nextSend = time + SEND_INTERVAL_MS;
-      const position = rounded(local.heading === undefined ? [local.x, local.y, local.z] : [local.x, local.y, local.z, Math.atan2(Math.sin(local.heading), Math.cos(local.heading))]);
+      const position = rounded(local.heading === undefined ? [local.x, local.y, local.z] : [local.x, local.y, local.z, Math.atan2(Math.sin(local.heading), Math.cos(local.heading)), ...(local.aloft ? [1] : [])]);
       if (!this.last || (!this.welcomed && time - this.sentAt >= 600)) {
         this.socket.emit('coast:position', position);
         this.last = position;
@@ -593,7 +596,7 @@ export class CoastClassmates {
         const off = peer.facing - peer.heading;
         peer.heading += Math.atan2(Math.sin(off), Math.cos(off)) * turnWeight;
       } else if (instSpeed > 0.22) peer.heading = Math.atan2(stepX, stepZ);
-      peer.ride = this.aboard?.(peer.presence.id, { x: peer.position.x, y: peer.position.y, z: peer.position.z, heading: peer.heading, speed: peer.speed });
+      peer.ride = this.aboard?.(peer.presence.id, { x: peer.position.x, y: peer.position.y, z: peer.position.z, heading: peer.heading, speed: peer.speed, aloft: peer.aloft });
       if (peer.ride) { peer.gait = 'idle'; continue; }
 
       const groundY = this.floor(peer.position.x, peer.position.y, peer.position.z);

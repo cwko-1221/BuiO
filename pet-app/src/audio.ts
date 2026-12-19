@@ -133,6 +133,29 @@ export class AudioEngine {
     this.updateLevels();
     this.syncMusicLoop();
   }
+  private jetSound?: { source: AudioBufferSourceNode; low: BiquadFilterNode; gain: GainNode };
+  /** The roar of a robot's jets, from 0 (off) to about 1: one sound that swells and dies, not a new one each time. */
+  jet(level: number) {
+    const context = this.context, quiet = level < .02;
+    if (!context || !this.sfxGain || (quiet && !this.jetSound)) return;
+    const now = context.currentTime;
+    if (!this.jetSound) {
+      if (!this.enabled || context.state !== 'running') return;
+      const length = context.sampleRate * 2, buffer = context.createBuffer(1, length, context.sampleRate), data = buffer.getChannelData(0);
+      // Brown noise, its end faded into its beginning so that the loop has no seam.
+      let last = 0; const fade = context.sampleRate * .2, raw = new Float32Array(length + fade);
+      for (let i = 0; i < raw.length; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; raw[i] = last * 3.2; }
+      for (let i = 0; i < length; i++) data[i] = i < fade ? raw[i] * i / fade + raw[length + i] * (1 - i / fade) : raw[i];
+      const source = context.createBufferSource(), low = context.createBiquadFilter(), gain = context.createGain();
+      source.buffer = buffer; source.loop = true; low.type = 'lowpass'; low.frequency.value = 300; gain.gain.value = 0;
+      source.connect(low).connect(gain).connect(this.sfxGain); source.start();
+      this.jetSound = { source, low, gain };
+    }
+    const { source, low, gain } = this.jetSound;
+    gain.gain.setTargetAtTime(quiet ? 0 : Math.min(1.2, level) * .34, now, .12);
+    low.frequency.setTargetAtTime(220 + 620 * Math.min(1.2, level), now, .15);
+    if (quiet) { this.jetSound = undefined; source.stop(now + .7); source.onended = () => { source.disconnect(); low.disconnect(); gain.disconnect(); }; }
+  }
   private updateLevels() {
     if (!this.master || !this.music || !this.sfxGain) return;
     this.master.gain.value = this.enabled && !this.isDocumentHidden() ? .85 : 0;

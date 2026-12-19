@@ -52,6 +52,8 @@ class Rides {
     if (!id) return null;
     const ride = this.out.get(id);
     if (at) ride.at = at;
+    // Whoever vanishes out of a robot in mid-air does not leave it hanging there: it goes home.
+    else if (ride.at?.[4]) ride.at = null;
     ride.rider = null;
     ride.since = now;
     if (!ride.at) this.out.delete(id);

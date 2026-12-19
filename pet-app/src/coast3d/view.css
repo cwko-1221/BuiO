@@ -150,6 +150,13 @@
   border-color: #4da0bf;
   color: #16495c;
 }
+/* On a robot's jets. */
+.coast3d-controls .coast3d-btn-jump[data-jets="true"] {
+  background: linear-gradient(180deg, #ffd27a 0%, #f07a2c 100%);
+  border-color: #a8430f;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #8d3a1066, 0 0 0 3px #ffb45c66, 0 8px 20px #d9601f4a;
+}
 .coast3d-controls .coast3d-btn-jump[data-flying="true"] {
   background: linear-gradient(180deg, #89e5ff 0%, #3fb5e6 100%);
   border-color: #176c91;
@@ -1216,6 +1223,5 @@
 @keyframes coast3d-deed-fresh { 0% { transform: scale(1); } 22% { transform: scale(1.06); border-color: #f0a92c; background: linear-gradient(180deg, #fff8dcf8, #ffe8a6f8); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .coast3d-quest-pill-deed.fresh { animation: none; } }
 
-/* At the wheel of a robot or a car there is nothing to jump with. */
-.moonbay-3d[data-riding="robot"] .coast3d-btn-jump,
+/* At the wheel of a car there is nothing to jump with. */
 .moonbay-3d[data-riding="car"] .coast3d-btn-jump { display: none; }

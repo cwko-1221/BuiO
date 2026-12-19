@@ -38,6 +38,12 @@ test('a ride has one rider at a time and goes home five minutes after its last u
   assert.deepEqual(rides.rest(6 * MINUTES), [], 'a rider who moves keeps it');
   assert.deepEqual(rides.rest(9 * MINUTES), [['balloon-town', ming]], 'one who has not moved for five minutes does not');
 
+  rides.take('robot-blue', ming, null, 0);
+  rides.move(ming, [50, 20, 60, 0, 1], 10);
+  assert.deepEqual(rides.row('robot-blue').at, [50, 20, 60, 0, 1], 'the class is told that a robot is in the air');
+  rides.leave(ming, null, 20);
+  assert.equal(rides.row('robot-blue').at, null, 'a robot whose rider vanishes in mid-air goes home instead of hanging there');
+
   rides.take('car-blue', ming, [5, 4, 5, 0], 0);
   assert.equal(rides.take('car-race', ming, [9, 4, 9, 0], 10).left, 'car-blue', 'one pupil, one ride');
   assert.equal(rides.row('car-blue').rider, null);
