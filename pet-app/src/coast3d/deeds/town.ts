@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { coarser, grain } from '../coarser';
+import { detectDeviceTier } from '../device';
 import { SEA_VIEW } from '../terrain';
 import type { ModelFetch } from '../model-fetch';
 import { createIslandModelLoader } from '../world';
@@ -90,11 +92,11 @@ export class DeedTown {
     const loader=createIslandModelLoader(),files=import.meta.glob<string>('../models/{lavender,hydrangea,daisy,sailboat}.glb',{eager:true,query:'?url',import:'default'});
     const [lavender,hydrangea,daisy,boat]=await Promise.all(['lavender','hydrangea','daisy','sailboat'].map(n=>load(loader,files['../models/'+n+'.glb']).then(g=>g.scene)));
     this.borrowed.push(lavender,hydrangea,daisy,boat);
-    const {stage,parts}=this,put=(part:T.Group,object:T.Object3D,x:number,y:number,z:number,yaw=0)=>{object.position.set(x,y,z);object.rotation.y=yaw;part.add(object);return object;};
+    const light=detectDeviceTier()!=='desktop',{stage,parts}=this,put=(part:T.Group,object:T.Object3D,x:number,y:number,z:number,yaw=0)=>{object.position.set(x,y,z);object.rotation.y=yaw;part.add(object);return object;};
     // ---- the flower field
     const f=SITES.field,pose=new T.Object3D();
     const plots=this.plots();
-    parts.town.add(stage.row('plot',plots.map(p=>({x:p.x,y:p.y-.02,z:p.z})),f.step*.95));
+    parts.town.add(stage.row('plot',plots.map(p=>({x:p.x,y:p.y-.02,z:p.z})),f.step*.95,light?26:0));
     [lavender,hydrangea,daisy].forEach((scene,kind)=>{
       scene.updateMatrixWorld(true);
       scene.traverse(node=>{
@@ -122,7 +124,7 @@ export class DeedTown {
     const wires=[[0,1],[1,2],[2,3],[3,0],[0,4],[4,3],[1,3],[0,2]].map(([a,b])=>line(heads[a],heads[b],.55));
     const cable=new T.Mesh(this.own(mergeGeometries(wires.map(w=>new T.TubeGeometry(w,18,.018,5)))!),this.own(new T.MeshStandardMaterial({color:0x2c2a28,roughness:.8})));parts.town.add(cable);
     const spots=wires.flatMap(w=>{const n=Math.round(w.getLength()/1.25);return Array.from({length:n-1},(_,i)=>w.getPoint((i+1)/n));});
-    const beads=this.beads=new T.InstancedMesh(this.own(new T.SphereGeometry(.115,12,9)),this.beadLight,spots.length);this.owned.push(beads,this.beadLight);
+    const beads=this.beads=new T.InstancedMesh(this.own(new T.SphereGeometry(.115,light?6:12,light?5:9)),this.beadLight,spots.length);this.owned.push(beads,this.beadLight);
     const warm=['#ffd27a','#ff9d6e','#8fe0c8','#ffe9a8','#f7a8c8'].map(c=>new T.Color(c));
     spots.forEach((p,i)=>{pose.position.copy(p).y-=.13;pose.rotation.set(0,0,0);pose.scale.setScalar(1);pose.updateMatrix();beads.setMatrixAt(i,pose.matrix);beads.setColorAt(i,warm[i%5]);});
     beads.frustumCulled=false;parts.town.add(beads);this.beadTones=spots.map((_,i)=>warm[i%5]);
@@ -170,7 +172,8 @@ export class DeedTown {
     this.buildFair(put);
     // ---- fires in the sky
     const r=SITES.fires;
-    for(let i=0;i<8;i++){const a=r.turns[i]*Math.PI/180,x=r.x+Math.cos(a)*r.radius,z=r.z+Math.sin(a)*r.radius;this.fires.push(put(parts.sky,stage.model('brazier'),x,this.host.ground('sky',x,z),z) as T.Group);}
+    for(let i=0;i<8;i++){const a=r.turns[i]*Math.PI/180,x=r.x+Math.cos(a)*r.radius,z=r.z+Math.sin(a)*r.radius;this.fires.push(put(parts.sky,new T.Group(),x,this.host.ground('sky',x,z),z) as T.Group);}
+    this.setOut('sky','brazier',this.fires,1);
     // Once the class has lit them they burn all day.
     for(const f of this.fires){const flame=stage.fire(1.25);flame.position.set(f.position.x,f.position.y+1,f.position.z);flame.visible=false;parts.sky.add(flame);this.flames.push(flame);}
     const shaft=this.own(new T.CylinderGeometry(9,2.2,150,40,1,true).translate(0,75,0));
@@ -184,7 +187,8 @@ export class DeedTown {
     this.beam.position.set(121,78,28);this.beam.visible=false;parts.always.add(this.beam);
     // ---- life round the clam
     const c=SITES.chain;
-    for(let i=0;i<5;i++){const x=c.x+(i-2)*c.step;this.reefStands.push(put(parts.sea,stage.model('stand',.9),x,this.host.ground('sea',x,c.z),c.z));}
+    for(let i=0;i<5;i++){const x=c.x+(i-2)*c.step;this.reefStands.push(put(parts.sea,new T.Group(),x,this.host.ground('sea',x,c.z),c.z));}
+    this.setOut('sea','stand',this.reefStands,.9);
     const body=stage.geometryOf('small-fish')!,fish=this.own(stage.shapeOf('small-fish'));
     this.shoal=new T.InstancedMesh(fish,body.material,70);this.owned.push(this.shoal);this.shoal.frustumCulled=false;this.shoal.visible=false;parts.sea.add(this.shoal);
     this.reefGlow=new T.Mesh(this.own(new T.CylinderGeometry(8.6,9.8,11,48,1,true).translate(0,5,0)),this.own(new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{lit:{value:0},clock:stage.clock},
@@ -259,6 +263,13 @@ export class DeedTown {
   }
 
   private readonly reefStands:T.Object3D[]=[];
+  private readonly sets:Partial<Record<'sky'|'sea',T.Group>>={};
+  /** The eight braziers, the five stands on the reef: one row of shapes wherever the markers now stand. */
+  private setOut(place:'sky'|'sea',name:string,at:readonly T.Object3D[],scale:number) {
+    const old=this.sets[place];
+    old?.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();});old?.removeFromParent();
+    this.parts[place].add(this.sets[place]=this.stage.row(name,at.map(o=>({x:o.position.x,y:o.position.y,z:o.position.z})),scale));
+  }
   /** Deferred realms initially have only an approximate floor. Match their actual walkmesh on arrival. */
   alignRealm(place:'sky'|'sea') {
     const align=(object:T.Object3D)=>{
@@ -266,13 +277,16 @@ export class DeedTown {
       p.y=this.host.ground(place,p.x,p.z);
       object.updateMatrix();
     };
-    if(place==='sky')this.fires.forEach((fire,i)=>{
-      align(fire);
-      this.flames[i].position.y=fire.position.y+1;
-      this.flames[i].updateMatrix();
-    });
+    if(place==='sky'){
+      this.fires.forEach((fire,i)=>{
+        align(fire);
+        this.flames[i].position.y=fire.position.y+1;
+        this.flames[i].updateMatrix();
+      });
+      this.setOut('sky','brazier',this.fires,1);
+    }
     else {
-      this.reefStands.forEach(align);
+      this.reefStands.forEach(align);this.setOut('sea','stand',this.reefStands,.9);
       if(this.reefGlow)this.reefGlow.position.y=this.host.ground('sea',-94,135);
     }
   }
@@ -327,8 +341,8 @@ export class DeedTown {
       if([[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([i,j])=>this.town(x+i,z+j)>-.25)||this.lilyAt.some(l=>Math.hypot(l.x-x,l.z-z)<2)||this.stoneSpots(8).some(p=>Math.hypot(p.x-x,p.z-z)<1.8))continue;
       this.lilyAt.push({x,z,size:.42+random()*.34,turn:random()*6.28,late:r/16});
     }
-    const shape=this.own(this.stage.shapeOf('petal'));
-    const mesh=this.lilies=new T.InstancedMesh(shape,petal.material,this.lilyAt.length*13),tone=new T.Color();this.owned.push(mesh);mesh.frustumCulled=false;mesh.name='deed-lilies';
+    const whole=this.own(this.stage.shapeOf('petal')),shape=detectDeviceTier()==='desktop'?whole:coarser(whole,grain(whole,5));if(shape!==whole)this.own(shape);
+    const mesh=this.lilies=new T.InstancedMesh(shape,petal.material,this.lilyAt.length*13),tone=new T.Color();this.owned.push(mesh);mesh.frustumCulled=false;mesh.name='deed-lilies';mesh.userData.site=[lx,lz,85];
     this.lilyAt.forEach((l,i)=>{for(let k=0;k<13;k++)mesh.setColorAt(i*13+k,tone.set(['#ffffff','#ffd9ec','#fff0c8','#e6d6ff'][i%4]));});this.parts.town.add(mesh);
   }
   private openLilies() {

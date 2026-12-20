@@ -90,6 +90,58 @@ export function tiled(mesh:T.InstancedMesh, tile=44) {
   mesh.parent?.add(...parts);mesh.removeFromParent();mesh.dispose();
   return parts;
 }
+/**
+ * Buildings modelled in many pieces but in few materials, joined so that a material is one order to the graphics card
+ * for each quarter of the place rather than one for every step, wall and roof. For pieces that never move. The pieces
+ * themselves are let go of. Returns what stands in their stead.
+ */
+export function joinStill(root:T.Object3D, pieces:readonly T.Mesh[], cell=80) {
+  root.updateMatrixWorld(true);
+  const back=root.matrixWorld.clone().invert(),groups=new Map<string,T.Mesh[]>(),middle=new T.Vector3(),made:T.Mesh[]=[];
+  for(const mesh of pieces){
+    mesh.geometry.computeBoundingBox();mesh.geometry.boundingBox!.getCenter(middle).applyMatrix4(mesh.matrixWorld);
+    const kinds=Object.entries(mesh.geometry.attributes).map(([name,a])=>name+a.itemSize).sort().join();
+    const key=[(mesh.material as T.Material).uuid,mesh.castShadow,mesh.receiveShadow,mesh.renderOrder,mesh.layers.mask,kinds,Math.floor(middle.x/cell),Math.floor(middle.z/cell)].join('/');
+    groups.get(key)?.push(mesh)??groups.set(key,[mesh]);
+  }
+  const p=new T.Vector3(),matrix=new T.Matrix4(),turn=new T.Matrix3();
+  for(const all of groups.values()){
+    if(all.length<2)continue;
+    const total=all.reduce((n,m)=>n+m.geometry.getAttribute('position').count,0),shape=new T.BufferGeometry(),index:number[]=[];
+    for(const [name,first] of Object.entries(all[0].geometry.attributes)){
+      const size=first.itemSize,at=new Float32Array(total*size);let k=0;
+      for(const mesh of all){
+        const from=mesh.geometry.getAttribute(name);
+        matrix.multiplyMatrices(back,mesh.matrixWorld);turn.getNormalMatrix(matrix);
+        for(let i=0;i<from.count;i++,k++){
+          if(name==='position')p.fromBufferAttribute(from,i).applyMatrix4(matrix).toArray(at,k*size);
+          else if(name==='normal')p.fromBufferAttribute(from,i).applyMatrix3(turn).normalize().toArray(at,k*size);
+          else for(let c=0;c<size;c++)at[k*size+c]=from.getComponent(i,c);
+        }
+      }
+      // Directions and colours need no more than a byte or two each.
+      shape.setAttribute(name,name==='normal'?new T.BufferAttribute(Int16Array.from(at,v=>Math.round(v*32767)),size,true)
+        :name.startsWith('color')&&at.every(v=>v>=0&&v<=1)?new T.BufferAttribute(Uint16Array.from(at,v=>Math.round(v*65535)),size,true):new T.BufferAttribute(at,size));
+    }
+    let base=0;
+    for(const mesh of all){
+      const {index:from}=mesh.geometry,count=mesh.geometry.getAttribute('position').count,flip=mesh.matrixWorld.determinant()<0;
+      for(let i=0;i<(from?from.count:count);i+=3){
+        const [a,b,c]=[i,i+1,i+2].map(n=>base+(from?from.getX(n):n));
+        if(flip)index.push(a,c,b);else index.push(a,b,c);
+      }
+      base+=count;
+    }
+    shape.setIndex(index);shape.computeBoundingSphere();
+    const mesh=new T.Mesh(shape,all[0].material);
+    mesh.name='still';mesh.castShadow=all[0].castShadow;mesh.receiveShadow=all[0].receiveShadow;mesh.renderOrder=all[0].renderOrder;mesh.layers.mask=all[0].layers.mask;
+    const gone=new Set(all.map(m=>m.geometry));
+    for(const piece of all)piece.removeFromParent();
+    for(const geometry of gone)if(!pieces.some(m=>m.parent&&m.geometry===geometry))geometry.dispose();
+    root.add(mesh);made.push(mesh);
+  }
+  return made;
+}
 /** The packed models count in tiny steps; motion written in shaders needs metres. */
 export function inMetres(mesh:T.Mesh) {
   const source=mesh.geometry.getAttribute('position'),at=new Float32Array(source.count*3),p=new T.Vector3();

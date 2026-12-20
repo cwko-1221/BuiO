@@ -21,7 +21,8 @@ import { makeModel } from './models';
 import { SEA_VIEW, createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
 import { weather } from './ground';
 import { farHouse } from './far-house';
-import { distributeGrove, groveLevels } from './grove-lod';
+import { coarser, grain } from './coarser';
+import { distributeGrove, groveDoors, groveLevels } from './grove-lod';
 import { FADES, instanceDoor } from './fade';
 import { markResizedPicture } from './memory';
 import { rockMaterial, weatherRock } from './rock';
@@ -1284,18 +1285,31 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   function hide(node:T.Object3D){
     if(node.visible){node.visible=false;hidden.push(node);}
   }
+  const sizes=new WeakMap<T.Object3D,{size:number;scale:number}>(),extent=new T.Box3(),span=new T.Vector3();
+  /** How large a thing is across; looked at again when it has been made larger or smaller. */
+  function sizeOf(o:T.Object3D){
+    const known=sizes.get(o),scale=o.scale.x;
+    if(known&&Math.abs(scale-known.scale)<=known.scale*.1)return known.size;
+    extent.setFromObject(o);
+    const size=extent.isEmpty()?Infinity:extent.getSize(span).length();
+    if(size<Infinity)sizes.set(o,{size,scale});
+    return size;
+  }
   function limitScenery(eye:T.Vector3,town?:T.Group){
     // Back after a while away (the sea, the map): what changed meanwhile is simply there.
     const time=performance.now();if(time-lookedAt>500){lookJump=true;rangesDirty=true;}lookedAt=time;
     const small=coarseDevice?115:175;
     // Dynamic town models have local anchors. World-space pooled effects
     // stay at the origin and manage their own visibility.
-    function trim(o:T.Object3D){
-      const {x,z}=o.position;
-      if((x||z)&&(eye.x-x)**2+(eye.z-z)**2>small*small)hide(o);
+    function trim(o:T.Object3D,thing=false){
+      const site=o.userData.site as [number,number,number]|undefined,x=site?.[0]??o.position.x,z=site?.[1]??o.position.z;
+      if(!x&&!z)return;
+      // A tin or a litter bin is gone from a phone's screen long before a house is: at five pixels or so.
+      const limit=!thing||!coarseDevice?small:site?site[2]:Math.min(small,Math.max(36,sizeOf(o)*70));
+      if((eye.x-x)**2+(eye.z-z)**2>limit*limit)hide(o);
     }
     if(town?.visible&&eye.x>318)hide(town);
-    if(town?.visible)for(const child of town.children)trim(child);
+    if(town?.visible)for(const child of town.children)if(child.visible)trim(child,true);
     for(const actor of residents)trim(actor);
     if(rangesDirty)updateRanges();
     for(const child of outside)hide(child);
@@ -1304,7 +1318,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const child of hidden)child.visible=true;
     hidden.length=0;
   }
-  let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkOverview=false;
+  let lastChunkX=Infinity, lastChunkZ=Infinity, lastChunkY=0, lastChunkOverview=false;
   function freezeStatic() {
     for(const child of group.children){
       if(dynamicRoots.has(child))continue;
@@ -1497,7 +1511,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     // Tiles only bound frustum and fade culling now. Larger tiles keep Safari's
     // per-draw cost down: each repeated prop is a few instanced draws island-wide.
     const grove=ASSETS[id].shape==='leaf'||id==='pine';
-    const step=grove&&!coarseDevice?CHUNK*2:isSky?CHUNK*5:CHUNK*16;
+    // Trees have three levels of two parts each in every tile they stand in: on a tablet or phone, few and large ones.
+    const step=grove?CHUNK*(coarseDevice?10:2):isSky?CHUNK*5:CHUNK*16;
     const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=prefix+step+':'+x+':'+z;
     if(!store.has(key)){const tile=new T.Group();tile.name='objects-'+key;store.set(key,{group:tile,x:x+step*.5,z:z+step*.5,box:new T.Box3()});group.add(tile);}
     return store.get(key)!.group;
@@ -1775,21 +1790,39 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const treeLevels=new Map<T.BufferGeometry,ReturnType<typeof groveLevels>>();
   const groves:ReturnType<typeof distributeGrove>[]=[];
   // On a weak device a house across the bay is one shape in one paint (far-house.ts).
-  const farHouses:{near:T.Object3D[];far:T.Object3D;spots:readonly Placement[];away:boolean}[]=[];
+  const farHouses:{near:T.Object3D[];far:T.Object3D;spots:readonly Placement[];away:boolean;size:number}[]=[];
+  const spanOf=(id:AssetId)=>Math.max(...ASSETS[id].size);
   const farShapes=new Map<AssetId,T.Mesh|null>();
   function farShape(id:AssetId,model:T.Object3D){
     let made=farShapes.get(id);
     if(made!==undefined)return made;
+    if(/^harbour-house/.test(id)){
+      // Three materials at most, with windows that light up of themselves: the likeness is the house as it is, with less
+      // in it to draw.
+      const all=new T.Mesh();let before=0,after=0;
+      for(const {geometry,material} of officialInstanceSources(model,id,sky.clock)){
+        const less=coarser(geometry,(ASSETS[id].size[2])/64);
+        before+=geometry.index?.count??geometry.getAttribute('position').count;after+=less.index?.count??less.getAttribute('position').count;
+        if(less!==geometry)geometry.dispose();
+        all.add(new T.Mesh(less,material));
+      }
+      made=after<before*.75?all:null;
+      if(!made)all.traverse(o=>{if(o!==all&&o instanceof T.Mesh)o.geometry.dispose();});
+      farShapes.set(id,made);
+      return made;
+    }
     const parts:{geometry:T.BufferGeometry;material:T.Material|T.Material[]}[]=[];
     model.updateMatrixWorld(true);
-    model.traverse(node=>{if(node instanceof T.Mesh)parts.push({geometry:node.geometry.clone().applyMatrix4(node.matrixWorld),material:node.material});});
-    const geometry=parts.length>=5?farHouse(parts,material=>finishType(material.name)):undefined;
+    model.traverse(node=>{if(node instanceof T.Mesh&&!litPart(id,node))parts.push({geometry:node.geometry.clone().applyMatrix4(node.matrixWorld),material:node.material});});
+    const geometry=parts.length>=(farLandmarks.has(id)?3:5)?farHouse(parts,material=>finishType(material.name)):undefined;
     for(const part of parts)part.geometry.dispose();
     if(!geometry)made=null;
     else {
       const material=new T.MeshStandardMaterial({name:'Far stucco',vertexColors:true,roughness:.86});
       material.userData.farHouse=true;
-      made=new T.Mesh(geometry,material);
+      // A landmark is known by its doors and arches, and has little to spare as it is.
+      const less=farLandmarks.has(id)&&spanOf(id)>5?geometry:coarser(geometry,grain(geometry,74));if(less!==geometry)geometry.dispose();
+      made=new T.Mesh(less,material);
       weather(made,ground.maps.grain);housing.dress(made,id);
       if(farLandmarks.has(id))applyGenshinNPR(made,'arch');
     }
@@ -1797,29 +1830,62 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     return made;
   }
   /** Not houses, yet seven to thirteen materials each, and seen from the far side of the bay. */
-  const farLandmarks=new Set<AssetId>(['gazebo','flower-arch','orrery']);
-  function pairFar(near:T.Object3D[],far:T.Object3D,spots:readonly Placement[]){
-    far.name='far-house';far.visible=false;far.castShadow=false;far.receiveShadow=true;
-    farHouses.push({near,far,spots,away:false});
+  const farLandmarks=new Set<AssetId>(['gazebo','flower-arch','orrery','observatory','sailboat','parasol','market-stall','market-canopy']);
+  /** Windows and lamps of those keep their own material, for their light in the evening. */
+  const litPart=(id:AssetId,node:T.Mesh)=>farLandmarks.has(id)&&!Array.isArray(node.material)&&!!node.material.userData.windowLight;
+  /**
+   * A cottage close by: its brass, iron, soil, leaves and plain trim have a colour each and no picture, yet were an
+   * order each. On a tablet or phone they become one shape with those colours in its corners; walls, roof, timber,
+   * windows and lamps keep their own materials.
+   */
+  function joinPlain(id:AssetId,model:T.Object3D){
+    const plain:T.Mesh[]=[];model.updateMatrixWorld(true);
+    model.traverse(node=>{
+      if(!(node instanceof T.Mesh)||node instanceof T.InstancedMesh||Array.isArray(node.material)||litPart(id,node))return;
+      const m=node.material as T.MeshStandardMaterial;
+      if(m.isMeshStandardMaterial&&!m.map&&!m.transparent&&!m.alphaTest&&!m.emissive.getHex()&&!m.emissiveMap&&!/glass|glow/i.test(m.name))plain.push(node);
+    });
+    if(plain.length<3)return;
+    const parts=plain.map(node=>({geometry:node.geometry.clone().applyMatrix4(node.matrixWorld),material:node.material as T.Material}));
+    const geometry=farHouse(parts,material=>finishType(material.name));
+    for(const part of parts)part.geometry.dispose();
+    if(!geometry)return;
+    const material=new T.MeshStandardMaterial({name:'Plain trim',vertexColors:true,roughness:.6,side:T.DoubleSide});
+    material.userData.farHouse=true;
+    const joined=new T.Mesh(geometry,material);joined.name='plain-trim';
+    weather(joined,ground.maps.grain);housing.dress(joined,id);
+    if(farLandmarks.has(id))applyGenshinNPR(joined,'arch');
+    for(const node of plain){node.removeFromParent();node.geometry.dispose();(node.material as T.Material).dispose();}
+    joined.applyMatrix4(model.matrixWorld.clone().invert());
+    model.add(joined);
+  }
+  function pairFar(id:AssetId,near:T.Object3D[],far:T.Object3D,spots:readonly Placement[]){
+    // The likeness has the house's own shape, so its shadow is the same: none changes when they are swapped.
+    const casts=!noShadowAssets.has(id)&&!(coarseDevice&&coarseNoShadowAssets.has(id));
+    far.name='far-house';far.visible=false;far.traverse(o=>{o.castShadow=casts;o.receiveShadow=true;});
+    farHouses.push({near,far,spots,away:false,size:spanOf(id)});
     // Batches of houses join their tile's near list after this; they join `paired` as they do.
     for(const part of near)paired.add(part);paired.add(far);
   }
   /**
    * Which houses are far enough for their likeness; showLooks swaps them. The smaller the screen the nearer that is,
    * and a device late for want of processor time takes it nearer still: a house is eleven to sixteen orders, its
-   * likeness one. Never within the sun's shadows, which the likeness does not cast.
+   * likeness one. A stall or a boat is swapped nearer than a house, and one straight below a pet high up in the air is
+   * as far off as one across the bay.
    */
-  function swapFarHouses(x:number,z:number,overview:boolean){
+  function swapFarHouses(x:number,z:number,overview:boolean,height:number){
     let changed=false;
-    const leave=reducedScenery?56:phoneDevice?64:80;
+    const base=(phoneDevice?56:70)*(reducedScenery?.85:1);
     for(const house of farHouses){
       let distance=Infinity;
-      for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z));
+      for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z,Math.max(0,height-(spot.y??terrain(spot.x,spot.z).y)-6)));
+      const leave=base*Math.max(.65,Math.min(1.3,house.size/8));
       const away=!overview&&distance>(house.away?leave-8:leave);
       if(away!==house.away){house.away=away;changed=true;}
     }
     return changed;
   }
+  const lessTrunks = new WeakSet<object>();
   const provisional = new Map<AssetId, RenderedAsset>();
   const foundationGeos:T.BufferGeometry[]=[];
   function fitOfficialPlacements(id: AssetId, anchors: Placement[]) {
@@ -1872,11 +1938,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         }
       }
     }
+    if(coarseDevice&&replace?.official&&(asset.shape==='cottage'&&!/^harbour/.test(id)||id==='flower-arch'||id==='orrery'))joinPlain(id,model);
     const stoneBatches=(id==='shore-rock'||id==='cliff-rock')&&replace?.official?rockInstanceSources(model,id,rock,detail.rockRelief):undefined;
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
-    const farModel=coarseDevice&&replace?.official&&(asset.shape==='cottage'&&!/^harbour/.test(id)||farLandmarks.has(id))?farShape(id,model):null;
+    const farModel=coarseDevice&&replace?.official&&(asset.shape==='cottage'&&!/^harbour/.test(id)||farLandmarks.has(id)||/^harbour-house/.test(id))?farShape(id,model):null;
     const direct=!stoneBatches&&!officialBatches&&replace&&(replace.official||replace.preview||['cottage','observatory','gazebo','moon','basin','boat','cascade','orrery','bridge'].includes(asset.shape));
     const transform=new T.Object3D();
     if(previewGazebo) {
@@ -2017,9 +2084,14 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
       put(landmarkAssets.has(id)||id==='windmill-sails' ? group : tileFor(p,id), pose);
       if(farModel){
-        const far=new T.Mesh(farModel.geometry,farModel.material);
+        const far=new T.Mesh<T.BufferGeometry,T.Material|T.Material[]>(farModel.geometry,farModel.material);
+        pose.updateMatrixWorld(true);
+        const home=pose.matrixWorld.clone().invert(),lit:T.Mesh[]=[];
+        pose.traverse(node=>{if(node instanceof T.Mesh&&litPart(id,node))lit.push(node);});
+        for(const node of lit){const own=new T.Mesh(node.geometry,node.material);own.applyMatrix4(home.clone().multiply(node.matrixWorld));far.add(own);}
         far.position.copy(pose.position);far.quaternion.copy(pose.quaternion);far.scale.copy(pose.scale);
-        put(landmarkAssets.has(id)?group:tileFor(p,id),far);pairFar([pose],far,[p]);
+        if(isReflectLandmark)far.traverse(o=>o.layers.enable(REFLECT_LAYER));
+        put(landmarkAssets.has(id)?group:tileFor(p,id),far);pairFar(id,[pose],far,[p]);
       }
       if(id==='crescent')moonBounds.setFromObject(pose);
       const canopy=pose.getObjectByName('canopy');
@@ -2030,10 +2102,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }
     }
     else if(officialBatches) {
-      const isClutter=clutterAssets.has(id),farOf=new Map<T.Group,{far:T.InstancedMesh;near:T.Object3D[]}>();
+      const isClutter=clutterAssets.has(id),farOf=new Map<T.Group,{far:T.InstancedMesh[];near:T.Object3D[]}>();
       if(farModel)for(const [tile,local] of buckets){
-        const far=new T.InstancedMesh(farModel.geometry,farModel.material,local.length),near:T.Object3D[]=[];
-        farOf.set(tile,{far,near});put(tile,far);pairFar(near,far,local);
+        const shapes=farModel.children.length?farModel.children as T.Mesh[]:[farModel],near:T.Object3D[]=[];
+        const far=shapes.map(shape=>new T.InstancedMesh(shape.geometry,shape.material,local.length));
+        const one=far.length>1?new T.Group().add(...far):far[0];
+        farOf.set(tile,{far,near});put(tile,one);pairFar(id,near,one,local);
       }
       for(const [tile,local] of buckets) for(const part of officialBatches) {
         const mesh=new T.InstancedMesh(part.geometry,part.material,local.length);
@@ -2056,8 +2130,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           }
           transform.updateMatrix();
           mesh.setMatrixAt(i,transform.matrix);
-          pair?.far.setMatrixAt(i,transform.matrix);
-          if(id==='market-salmon' && p.x===64.8)for(const one of pair?[mesh,pair.far]:[mesh])one.setColorAt(i,new T.Color(0xffc287));
+          pair?.far.forEach(one=>one.setMatrixAt(i,transform.matrix));
+          if(id==='market-salmon' && p.x===64.8)for(const one of pair?[mesh,...pair.far]:[mesh])one.setColorAt(i,new T.Color(0xffc287));
           if(part.canopy && part.fadeMaterial) {
             const near=part.localCenter.clone().applyMatrix4(transform.matrix);
             const scaleMax=Math.max(...(p.stretch??[1,1,1]))*(p.scale??1);
@@ -2065,10 +2139,11 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           }
         }
         mesh.computeBoundingSphere();put(tile, mesh);
-        pair?.far.computeBoundingSphere();
+        pair?.far.forEach(one=>one.computeBoundingSphere());
         if(asset.shape==='leaf'||id==='pine'){
           if(!treeLevels.has(part.geometry))treeLevels.set(part.geometry,groveLevels(part.geometry,part.canopy));
           const levels=treeLevels.get(part.geometry);
+          if(levels&&coarseDevice&&!part.canopy&&!lessTrunks.has(levels)){lessTrunks.add(levels);const far=levels[1];(levels as unknown as T.BufferGeometry[])[1]=coarser(far,grain(far,14));}
           if(levels){
             const copies=levels.map((geometry,level)=>{
               const lod=new T.InstancedMesh(geometry,part.material,local.length);
@@ -2080,20 +2155,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
               return lod;
             });
             const tiers=[mesh,...copies];
-            // A tree between two levels is drawn in both for a moment, each through its own side of a door. These
-            // batches share the shapes' buffers and carry only each tree's door; most of the time they draw nothing.
-            const doors=tiers.map(tier=>{
-              const shape=new T.BufferGeometry();
-              for(const [name,attribute] of Object.entries(tier.geometry.attributes))shape.setAttribute(name,attribute);
-              shape.setIndex(tier.geometry.index);
-              shape.boundingBox=tier.geometry.boundingBox;shape.boundingSphere=tier.geometry.boundingSphere;
-              shape.setAttribute('door',new T.InstancedBufferAttribute(new Float32Array(local.length*2),2).setUsage(T.DynamicDrawUsage));
-              const door=new T.InstancedMesh(shape,instanceDoor(tier.material as T.Material),local.length);
-              door.name=tier.name+'-door';door.layers.mask=mesh.layers.mask;door.count=0;door.visible=false;
-              door.castShadow=tier.castShadow;door.receiveShadow=true;door.instanceMatrix.setUsage(T.DynamicDrawUsage);
-              tile.add(door);
-              return door;
-            });
+            const doors=groveDoors(tiers,local.length);tile.add(...doors);
             groves.push(distributeGrove(tiers,doors,vegetation.slice(leafStart),slot=>faded.has(slot as Vegetation)));
           }
         }
@@ -2453,8 +2515,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const near=Math.max(.22,Math.min(reducedScenery?.46:detail.reach,1-(height-14)/46));
     if(Math.abs(near-reach)>.04||near>=detail.reach&&reach!==near){reach=near;force=true;}
     if(overview||jump)fadeReach.value=overview?1e4:reach;
-    if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2<4))return false;
-    lastChunkX=x; lastChunkZ=z; lastChunkOverview=overview;
+    if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2+(height-lastChunkY)**2<4))return false;
+    lastChunkX=x; lastChunkZ=z; lastChunkY=height; lastChunkOverview=overview;
     let changed=false;
     const cull=(tiles:Map<string,Tile>,limit:number)=>{
       const reach_=limit*cullReach();
@@ -2470,8 +2532,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     cull(midTiles,midFade.y+2);
     cull(detailTiles,detailFade.y+2);
     if(structureFade)cull(structureTiles,structureFade.y+2);
-    if(swapFarHouses(x,z,overview))rangesDirty=true;
-    for(const grove of groves)grove.place(x,z,overview,reducedScenery?SPARE_TREES:detail.trees,jump);
+    if(swapFarHouses(x,z,overview,height))rangesDirty=true;
+    for(const grove of groves)grove.place(x,z,overview,reducedScenery?SPARE_TREES:detail.trees,jump,coarseDevice?height:undefined);
     drawNearby(x,z,overview);
     // The static map skips limitScenery. Resolve both halves of every swap
     // now, including objects hidden by the compact view on the last frame.

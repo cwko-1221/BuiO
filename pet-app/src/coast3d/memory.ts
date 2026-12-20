@@ -16,7 +16,8 @@ import { wideScreen, type DeviceTier } from './device';
  * Each loss moves this device one level down and the coast opens again by itself, with no message. The level is
  * kept on the device for a week.
  */
-const KEY = 'moonbay-memory-level-v1', WEEK = 7 * 86400000;
+/** v2: what a device lost under the heavier loading of before 21 December 2026 says nothing about today's. */
+const KEY = 'moonbay-memory-level-v2', WEEK = 7 * 86400000;
 let fallbackLevel = 0;
 let reopens: number[] | undefined;
 

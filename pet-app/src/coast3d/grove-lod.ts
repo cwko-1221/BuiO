@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { SWAP_SECONDS } from './fade';
+import { instanceDoor, SWAP_SECONDS } from './fade';
 
 // The Moonbay generator emits independent rectangular grids: tapered stems,
 // curved crowns and little fans. Re-index the original vertices to preserve
@@ -55,6 +55,24 @@ export function groveLevels(source:T.BufferGeometry, foliage:boolean){
     return geo;
   }
   return [from(medium),from(distant)] as const;
+}
+
+/**
+ * A tree between two levels is drawn in both for a moment, each through its own side of a door. These batches share the
+ * shapes' buffers and carry only each tree's door; most of the time they draw nothing.
+ */
+export function groveDoors(tiers:readonly T.InstancedMesh[],most:number) {
+  return tiers.map(tier=>{
+    const shape=new T.BufferGeometry();
+    for(const [name,attribute] of Object.entries(tier.geometry.attributes))shape.setAttribute(name,attribute);
+    shape.setIndex(tier.geometry.index);
+    shape.boundingBox=tier.geometry.boundingBox;shape.boundingSphere=tier.geometry.boundingSphere;
+    shape.setAttribute('door',new T.InstancedBufferAttribute(new Float32Array(most*2),2).setUsage(T.DynamicDrawUsage));
+    const door=new T.InstancedMesh(shape,instanceDoor(tier.material as T.Material),most);
+    door.name=tier.name+'-door';door.layers.mask=tier.layers.mask;door.count=0;door.visible=false;
+    door.castShadow=tier.castShadow;door.receiveShadow=true;door.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    return door;
+  });
 }
 
 type Slot={instance:number};
@@ -116,16 +134,17 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
   return {
     /**
      * Choose each tree's level from where the pet is: `levels` is where the near and the middle level end (detail.ts).
-     * `now` after a jump, when there is nothing to fade from.
+     * `now` after a jump, when there is nothing to fade from. `y`: the pet's height. From high above, a tree straight
+     * below is as far off as one across the bay; a few metres up or down change nothing.
      */
-    place(x:number,z:number,map:boolean,levels:readonly [number,number],now=false){
+    place(x:number,z:number,map:boolean,levels:readonly [number,number],now=false,y?:number){
       // A change of quality moves many trees at once: they cross over like any other (only a jump changes them at once).
       if(levels!==lastLevels)lastLevels=levels;
       let changed=false,doorsChanged=false;
       const [near,far]=levels;
       for(const [i,tree] of homes.entries()){
         const m=tree.matrix.elements;
-        const d=Math.hypot(m[12]-x,m[14]-z)/tree.size;
+        const d=Math.hypot(m[12]-x,m[14]-z,y===undefined?0:Math.max(0,Math.abs(y-m[13])-6))/tree.size;
         tree.away=d;
         // Generous hysteresis keeps the same tree from swapping meshes on alternate steps.
         const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;

@@ -1196,11 +1196,14 @@ export class Coast3dView {
     if(!this.reopen('lost',error))
       this.fail(this.t('這部裝置暫時無法顯示海岸小鎮。請關閉其他分頁或 App，再按「再試一次」。','Graphics temporarily unavailable. Close other tabs or apps, then try again.'));
   }
+  private cameBack=-Infinity;
+  private beenAway(){return document.hidden||performance.now()-this.cameBack<5000;}
   private retryTimer=0;
   private reopen(kind:'lost'|'error',error?:unknown) {
     if(this.failed||this.abort.signal.aborted)return true;
     this.report(kind,error);
-    if(kind==='lost'&&this.tier!=='desktop')this.memory=spareMore(this.memory);
+    // Safari takes the 3D from a page left behind another app, however little it uses: that calls for no sparing.
+    if(kind==='lost'&&this.tier!=='desktop'&&!this.beenAway())this.memory=spareMore(this.memory);
     if(!this.options.retry||!mayReopen())return false;
     this.failed=true;
     this.classmates?.destroy();this.classmates=undefined;
@@ -1251,7 +1254,7 @@ export class Coast3dView {
         programs:info?.programs?.length,geometries:info?.memory.geometries,textures:info?.memory.textures,
         memory:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,
         gpu:gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),
-        agent:navigator.userAgent.slice(0,200),realm:this.realm?.id??null,level:this.memory,
+        agent:navigator.userAgent.slice(0,200),realm:this.realm?.id??null,level:this.memory,away:this.beenAway(),
       };
       void fetch('/api/pet/coast/incident',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(detail)}).catch(()=>{});
     }catch{/* A report must never stop the coast from showing its message. */}
@@ -2146,7 +2149,7 @@ export class Coast3dView {
       this.governor?.pause();
       if(document.hidden){
         if(this.frame){cancelAnimationFrame(this.frame);this.frame=0;}
-      } else this.resumeFrames();
+      } else {this.cameBack=performance.now();this.resumeFrames();}
     },{signal});
     let areaTaps=0, areaTapAt=0;
     this.root.querySelector('.moonbay-area')?.addEventListener('click',()=>{
@@ -3017,7 +3020,8 @@ export class Coast3dView {
         // A weak device thins the town with a little more haze near the ground. It comes and goes over a second or two
         // and gives way with the height, so that no height and no change of quality shows as a jump.
         this.hazeEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?1:0)-this.hazeEase));
-        if(!this.overview&&!wet&&realm?.id!=='sea'){
+        // Afloat with the camera above the water the town is in full view, whichever floors are the pet's.
+        if(!this.overview&&!wet){
           island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
           fog.density=haze+Math.max(0,.012-haze)*this.hazeEase*(1-T.MathUtils.smoothstep(activeCamera.position.y,22,40));
         }

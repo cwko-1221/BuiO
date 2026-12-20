@@ -265,6 +265,29 @@ test('a reversal preserves each tree mesh’s mask and a map resolves an unfinis
   assert.ok(doors.every(o => !o.visible));
 });
 
+test('a likeness for afar loses triangles but neither its outline nor its colours', async () => {
+  const { coarser, grain } = await load('coarser');
+  const ball = new T.SphereGeometry(2, 48, 32), count = ball.getAttribute('position').count;
+  const side = new Uint8Array(count * 3);
+  for (let i = 0; i < count; i++) side[i * 3 + (ball.getAttribute('position').getX(i) < 0 ? 0 : 2)] = 255;
+  ball.setAttribute('color', new T.BufferAttribute(side, 3, true));
+  const far = coarser(ball, grain(ball, 10));
+  assert.ok(far.index.count < ball.index.count * .5);
+  assert.equal(ball.index.count, 48 * 31 * 2 * 3 - 0, 'the near shape is left alone');
+  far.computeBoundingBox();
+  for (const axis of ['x', 'y', 'z']) assert.ok(far.boundingBox.max[axis] > 1.8 && far.boundingBox.max[axis] < 2.05);
+  const at = far.getAttribute('position'), colour = far.getAttribute('color'), n = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3();
+  assert.ok(colour.normalized && colour.array instanceof Uint8Array);
+  for (let i = 0; i < far.index.count; i++) assert.ok(far.index.getX(i) < at.count);
+  for (let i = 0; i < far.index.count; i += 3) {
+    const [p, q, r] = [0, 1, 2].map(k => new T.Vector3().fromBufferAttribute(at, far.index.getX(i + k)));
+    n.crossVectors(a.subVectors(q, p), b.subVectors(r, p));
+    assert.ok(n.dot(p.add(q).add(r)) > -1e-3, 'no face is turned inside out');
+  }
+  const flat = new T.PlaneGeometry(1, 1);
+  assert.equal(coarser(flat, .01), flat, 'nothing to gain: the same shape');
+});
+
 test('near and far objects partition all 16 stencil levels during a reversal', () => {
   const fades = new Fades(), a = new T.Mesh(), b = new T.Mesh();
   const before = a.onBeforeRender;

@@ -133,6 +133,8 @@ try {
   console.log('PASS split view restores the display ceiling');
 
   // From here on as an iPad that has lost the 3D once: it fetches the sky and the sea on the way there.
+  // A loss just after coming back from another app is Safari's doing and spares nothing (compare the hiding above).
+  await page.waitForFunction(() => performance.now() - window.__moonbay3dView.cameBack > 5000);
   await lose(); await ready();
   const spared = await alive();
   assert.equal(spared.memory, 3);

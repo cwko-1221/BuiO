@@ -7,7 +7,11 @@ import type { Finishes } from './finishes';
 import { createIslandModelLoader } from '../world';
 import { SEA_VIEW } from '../terrain';
 import { painted, parted } from './paint';
-import { groundGrid, inSmallSteps, loadRealmModel, pathFinder, realmMapCamera, shiftGraph, SKY_ORIGIN, tiled, worldSurface, type Realm } from './realm';
+import { groundGrid, inSmallSteps, loadRealmModel, pathFinder, joinStill, realmMapCamera, shiftGraph, SKY_ORIGIN, tiled, worldSurface, type Realm } from './realm';
+import { distributeGrove, groveDoors, groveLevels } from '../grove-lod';
+import { detailFor } from '../detail';
+import { coarser, grain } from '../coarser';
+import { FADES } from '../fade';
 import modelUrl from './models/olympus.glb?url';
 
 const trees=import.meta.glob<string>('../models/{gold-tree,pink-tree,green-tree,pine,shrub,lavender,hydrangea,daisy}.glb',{eager:true,query:'?url',import:'default'});
@@ -77,8 +81,45 @@ export function cloudBank(count:number, clock:{value:number}) {
     release(){geometry.dispose();quad.dispose();material.dispose();map.dispose();}};
 }
 
+/**
+ * A tablet or phone: things set out by the dozen (trees, columns, railings), each kind in one batch for the whole place
+ * and at three levels of detail by distance, changing over as the town's trees do (grove-lod.ts).
+ */
+export class Crowds {
+  private readonly all:{grove:ReturnType<typeof distributeGrove>;tiers:T.InstancedMesh[];reach:readonly [number,number];vanish:boolean}[]=[];
+  private readonly shapes=new Set<T.BufferGeometry>();
+  private x=Infinity;private y=0;private z=0;private map=false;
+  /** `levels`: the middle and the distant shape. With `vanish` the distant one is nothing at all. */
+  add(near:T.InstancedMesh,levels:readonly T.BufferGeometry[],reach:readonly [number,number],vanish=false) {
+    const most=near.count,tiers=[near,...levels.map((shape,k)=>{
+      if(shape!==near.geometry)this.shapes.add(shape);
+      const lod=new T.InstancedMesh(shape,near.material,most);
+      lod.name=near.name+'-lod'+(k+1);lod.castShadow=near.castShadow;lod.receiveShadow=near.receiveShadow;lod.layers.mask=near.layers.mask;lod.renderOrder=near.renderOrder;
+      lod.count=0;lod.visible=false;near.parent!.add(lod);return lod;
+    })];
+    for(const tier of tiers)tier.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    const doors=groveDoors(tiers,most);near.parent!.add(...doors);
+    this.all.push({grove:distributeGrove(tiers,doors,[],()=>false),tiers,reach,vanish});
+  }
+  private show(){for(const {tiers,vanish} of this.all)tiers.forEach((tier,k)=>{tier.visible=tier.count>0&&!(vanish&&k===2);});}
+  /** Where the pet is, in the place's own metres. */
+  follow(x:number,y:number,z:number,overview:boolean,time:number) {
+    if(!this.all.length)return;
+    const gone=Math.hypot(x-this.x,y-this.y,z-this.z),turned=overview!==this.map;
+    if(gone>2||turned){
+      const now=turned||gone>20;
+      for(const {grove,reach,vanish} of this.all)grove.place(x,z,overview&&!vanish,overview&&vanish?EVERYWHERE:reach,now,y);
+      this.x=x;this.y=y;this.z=z;this.map=overview;this.show();
+    }
+    let settled=false;for(const {grove} of this.all)settled=grove.step(time)||settled;
+    if(settled)this.show();
+  }
+  release(){for(const shape of this.shapes)shape.dispose();}
+}
+const EVERYWHERE=[1e9,1e9] as const;
 /** The town's own trees and flowers, set out on the islands. */
-export async function planting(spots:[AssetId,number,number,number,number,number][], load:ModelFetch, compact:boolean, pet:{value:T.Vector3}) {
+export async function planting(spots:[AssetId,number,number,number,number,number][], load:ModelFetch, compact:boolean, pet:{value:T.Vector3}, crowds=new Crowds()) {
+  const {trees:reach,small}=detailFor(detectDeviceTier()),blooms=[small[0],small[0]] as const;
   const group=new T.Group(), loader=createIslandModelLoader(), owned:T.Object3D[]=[];
   group.name='olympus-garden';
   for(const id of new Set(spots.map(s=>s[0]))){
@@ -96,7 +137,15 @@ export async function planting(spots:[AssetId,number,number,number,number,number
       here.forEach(([,x,y,z,yaw,s],i)=>{pose.position.set(x,y,z);pose.rotation.set(0,yaw,0);pose.scale.setScalar(s);pose.updateMatrix();many.setMatrixAt(i,m.multiplyMatrices(pose.matrix,node.matrixWorld));});
       many.name='olympus-'+id;many.castShadow=!/lavender|daisy|hydrangea/.test(id)&&!compact||/tree|pine/.test(id);many.receiveShadow=true;
       group.add(many);
-      tiled(many,44);
+      if(!compact){tiled(many,44);return;}
+      // A tablet or phone: one batch for the whole garden, as in the town. Trees go down through three levels of
+      // detail, flowers give way to nothing; tile by tile it was a hundred draws and half a million triangles.
+      const flowers=!/tree|pine/.test(id);let canopy=false;
+      for(let up:T.Object3D|null=node;up&&up!==scene;up=up.parent)if(up.name==='canopy')canopy=true;
+      const bare=()=>{const none=new T.BufferGeometry();for(const [name,attribute] of Object.entries(node.geometry.attributes))none.setAttribute(name,attribute as T.BufferAttribute);none.setIndex([]);none.boundingSphere=node.geometry.boundingSphere;none.boundingBox=node.geometry.boundingBox;return none;};
+      const levels=flowers?[node.geometry,bare()]:groveLevels(node.geometry,canopy);
+      if(!levels){tiled(many,88);return;}
+      crowds.add(many,canopy||flowers?levels:[levels[0],coarser(levels[1],grain(levels[1],14))],flowers?blooms:reach,flowers);
     });
   }
   return {group,release(){owned.forEach(disposeGroup);}};
@@ -127,6 +176,7 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
     outgoingLight=mix(outgoingLight,mistS,fromTownS*.78);`},'olympus-fall');
   const pool=painted(new T.MeshStandardMaterial({color:0x2d7f88,roughness:.08,metalness:.1,envMap:mirror,envMapIntensity:.9}),{clock},{head:'uniform float clock;',albedo:`
     vec2 q=vWorld.xz*3.1; float w=sin(q.x+clock+sin(q.y*1.3-clock*.7))*sin(q.y*1.1-clock*.9+sin(q.x*.9)); diffuseColor.rgb=vec3(.10,.36,.40)+vec3(.16,.22,.20)*smoothstep(.55,.95,w);`},'olympus-pool');
+  const crowds=new Crowds();
   const dress=(mesh:T.Mesh,name:string)=>{
     const [part,kind]=name.split('@');
     mesh.material=part.startsWith('fall-')?fall:part==='water-pool'?pool:kinds.get(kind)??plain;
@@ -137,8 +187,11 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
     if(part.startsWith('fall-'))mesh.renderOrder=3;
   };
   for(const mesh of model.solids)dress(mesh,mesh.parent!.name);
-  for(const prop of model.props){await pause();dress(prop,prop.name);prop.castShadow=prop.name!=='baluster@marble'||!compact;tiled(prop,64);}
-  const garden=await planting(model.graph.plants as [AssetId,number,number,number,number,number][],load,compact,pet);
+  for(const prop of model.props){await pause();dress(prop,prop.name);prop.castShadow=prop.name!=='baluster@marble'||!compact;
+    const shape=prop.geometry,tall=/^(ionic|doric)/.test(prop.name);
+    if(compact&&(shape.index?.count??0)>180)crowds.add(prop,[coarser(shape,grain(shape,tall?72:22)),coarser(shape,grain(shape,tall?34:prop.name.startsWith('baluster')?6:15))],tall?[24,64]:[14,36]);
+    else tiled(prop,compact?88:64);}
+  const garden=await planting(model.graph.plants as [AssetId,number,number,number,number,number][],load,compact,pet,crowds);
   model.root.add(garden.group);
   const clouds=cloudBank(compact?170:380,clock);
   model.root.add(clouds.mesh);
@@ -173,6 +226,36 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
   const ground=await groundGrid(floors,[SKY_ORIGIN.x-6,SKY_ORIGIN.z-6,SKY_ORIGIN.x+162,SKY_ORIGIN.z+152],.5,pause);
   const place=graph.places, y=SKY_ORIGIN.y;
   const outline=([[70,142,7],[90,142,7],[8,71,14],[150,82,10],[81,9,20],[80,56,32],[40,14,24],[122,19,24],[134,113,8]] as const).map(([x,z,up])=>[x+SKY_ORIGIN.x,up+y,z+SKY_ORIGIN.z] as const);
+  const quarters:{near:T.Mesh;far:T.Mesh;box:T.Box3}[]=[],stand=new T.Vector3();
+  let stood=new T.Vector3(Infinity,0,0),drawnMap=false;
+  const lookAround=(overview:boolean)=>{
+    const gone=stand.distanceTo(stood);
+    if(gone<2&&overview===drawnMap)return;
+    const now=!(gone<20)||overview!==drawnMap;stood.copy(stand);drawnMap=overview;
+    for(const {near,far,box} of quarters){
+      const away=overview||box.distanceToPoint(stand)>(FADES.shows(far)?30:36);
+      FADES.set(near,!away,0,now);FADES.set(far,away,1,now);
+    }
+  };
+  if(compact){
+    const moves=/^(trireme|ring-|fall-)/,still=model.solids.filter(mesh=>{
+      let top:T.Object3D=mesh;while(top.parent&&top.parent!==detail)top=top.parent;
+      return mesh.visible&&top.parent===detail&&!moves.test(top.name)&&!mesh.name.startsWith('fall-')&&!Array.isArray(mesh.material);
+    });
+    await pause();
+    // A quarter of the city some way off needs none of its steps and mouldings. Never two looks in one frame: fade.ts.
+    // Suns, garlands and meanders are all outline: those stay as they are, and so few that it hardly matters.
+    const stone=new Set(['marble','ashlar','cliff','roof','tile','terracotta'].map(kind=>kinds.get(kind)));
+    for(const near of joinStill(detail,still)){
+      if(!stone.has(near.material as T.MeshStandardMaterial))continue;
+      await pause();
+      const shape=coarser(near.geometry,.2);
+      if(shape===near.geometry)continue;
+      const far=new T.Mesh(shape,near.material);far.name='still-afar';far.castShadow=near.castShadow;far.receiveShadow=near.receiveShadow;far.renderOrder=near.renderOrder;far.layers.mask=near.layers.mask;far.visible=false;
+      near.geometry.computeBoundingBox();detail.add(far);quarters.push({near,far,box:near.geometry.boundingBox!});
+    }
+    group.updateMatrixWorld(true);
+  }
   let sorted=-Infinity; const eye=new T.Vector3();
   return {
     id:'sky',group,surfaces:floors,boxes:graph.boxes,ground,spawn:graph.spawn,water:false,gate:y-30,ceiling:y+42,isles:graph.isles!,detail,
@@ -184,6 +267,10 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
       pet.value.set(overview?1e5:x,height+.7,z);
       const t=clock.value=reduced?0:time/1000;
       clouds.mesh.visible=!overview;
+      if(detail.visible){
+        stand.set(x-SKY_ORIGIN.x,height-SKY_ORIGIN.y,z-SKY_ORIGIN.z);
+        crowds.follow(stand.x,stand.y,stand.z,overview,time);lookAround(overview);
+      }
       hoops.forEach((parts,i)=>{for(const h of parts){h.rotation.y=t*(.20-.07*i);h.rotation.x=Math.sin(t*.13+i)*.28;}});
       for(const s of suns)s.rotation.y=t*.12;
       for(const s of ship){s.position.set(143.2,8.6+Math.sin(t*.5)*.22,103);s.rotation.set(Math.sin(t*.42)*.02,-Math.PI/2+Math.sin(t*.17)*.015,0);}
@@ -191,7 +278,7 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
       if(time-sorted>700){sorted=time;clouds.sort(model.root.worldToLocal(eye.copy(camera.position)));}
     },
     release(){
-      floors.forEach(f=>f.dispose());clouds.release();garden.release();
+      floors.forEach(f=>f.dispose());clouds.release();garden.release();crowds.release();
       group.removeFromParent();disposeGroup(group);plain.dispose();fall.dispose();pool.dispose();
     },
   };

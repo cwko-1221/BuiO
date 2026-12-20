@@ -5,6 +5,7 @@ import { disposeGroup } from '../../coast/scenery';
 import { FADES } from '../fade';
 import { joinSnow, SNOW_ISLE, type Point } from '../island';
 import type { ModelFetch } from '../model-fetch';
+import { coarser, grain } from '../coarser';
 import { groundGrid, loadRealmModel, NO_GROUND, realmMapCamera, shiftGraph, tiled, worldSurface } from '../realms/realm';
 import { SEA_VIEW } from '../terrain';
 import type { IslandCollider } from '../world';
@@ -130,7 +131,7 @@ export class SnowCountry {
       prop.material=name.startsWith('fir')?finishes.boughs:coat(kind,away);prop.name='snow-'+name;prop.castShadow=/^(fir|boulder|lamp)/.test(name)&&!away;prop.receiveShadow=!away&&name!=='floe';
       if(name==='fir-mid'){
         // The same plain firs stand for the wood from out at sea, joined with the isle's likeness.
-        const likeness=new T.InstancedMesh(boughs.get('fir-far')!,finishes.farBoughs,prop.count);likeness.instanceMatrix=prop.instanceMatrix;likeness.instanceColor=prop.instanceColor;likeness.position.set(ORIGIN.x,ORIGIN.y,ORIGIN.z);likeness.name='snow-firs-far';this.far.add(likeness);
+        const plain=boughs.get('fir-far')!,likeness=new T.InstancedMesh(this.compact?coarser(plain,grain(plain,5)):plain,finishes.farBoughs,prop.count);likeness.instanceMatrix=prop.instanceMatrix;likeness.instanceColor=prop.instanceColor;likeness.position.set(ORIGIN.x,ORIGIN.y,ORIGIN.z);likeness.name='snow-firs-far';this.far.add(likeness);
       }
       this.group.attach(prop);
       // What stands all over the isle is drawn in squares; what is small is not worth a thousand draws of one.
