@@ -1875,7 +1875,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
    */
   function swapFarHouses(x:number,z:number,overview:boolean,height:number){
     let changed=false;
-    const base=(phoneDevice?56:70)*(reducedScenery?.85:1);
+    const base=(phoneDevice?56:70)*(reducedScenery?[.85,.68,.56][sparer]:1);
     for(const house of farHouses){
       let distance=Infinity;
       for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z,Math.max(0,height-(spot.y??terrain(spot.x,spot.z).y)-6)));
@@ -2503,7 +2503,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
   }
   freezeStatic();
-  let reach=1,reducedScenery=false,reachAt=0;
+  let reach=1,reducedScenery=false,sparer=0,reachAt=0;
   /** Props are left out past the end of their fade; while the drawn reach eases after a change, the wider of the two. */
   const cullReach=()=>Math.max(reach,fadeReach.value<1e3?fadeReach.value:0);
   /** From high above, small things shrink away sooner: they are specks by then. */
@@ -2512,7 +2512,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const jump=force||overview!==lastChunkOverview||(x-lastChunkX)**2+(z-lastChunkZ)**2>400&&lastChunkX!==Infinity;
     if(jump){lookJump=true;rangesDirty=true;}
     fadeFocus.value.set(x,0,z);
-    const near=Math.max(.22,Math.min(reducedScenery?.46:detail.reach,1-(height-14)/46));
+    const near=Math.max(.22,Math.min(reducedScenery?[.46,.36,.28][sparer]:detail.reach,1-(height-14)/46));
     if(Math.abs(near-reach)>.04||near>=detail.reach&&reach!==near){reach=near;force=true;}
     if(overview||jump)fadeReach.value=overview?1e4:reach;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2+(height-lastChunkY)**2<4))return false;
@@ -2533,7 +2533,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     cull(detailTiles,detailFade.y+2);
     if(structureFade)cull(structureTiles,structureFade.y+2);
     if(swapFarHouses(x,z,overview,height))rangesDirty=true;
-    for(const grove of groves)grove.place(x,z,overview,reducedScenery?SPARE_TREES:detail.trees,jump,coarseDevice?height:undefined);
+    for(const grove of groves)grove.place(x,z,overview,reducedScenery?SPARE_TREES[sparer]:detail.trees,jump,coarseDevice?height:undefined);
     drawNearby(x,z,overview);
     // The static map skips limitScenery. Resolve both halves of every swap
     // now, including objects hidden by the compact view on the last frame.
@@ -2684,15 +2684,15 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         structures.push(geometry);piece.geometry=drawn;
       }
     },
-    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,reduce:boolean,still:boolean){
-      const eye=camera.position;
+    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,level:number,still:boolean){
+      const eye=camera.position,reduce=level>0,spare=Math.max(0,Math.min(2,level-1));
       // From a balloon more of the coastline and skyline is kept: the ranges a weak device keeps grow with the height,
       // a quarter at a time, each step faded in.
       const lift=Math.round((1+Math.max(0,eye.y-12)/10)*4)/4;
       if(lift!==rangeLift){rangeLift=lift;rangesDirty=true;}
-      if(reducedScenery!==reduce){
+      if(reducedScenery!==reduce||sparer!==spare){
         // Use the same transition as walking across the range boundary.
-        reducedScenery=reduce;rangesDirty=true;
+        reducedScenery=reduce;sparer=spare;rangesDirty=true;
         lastChunkX=Infinity;
       }
       const time=performance.now();

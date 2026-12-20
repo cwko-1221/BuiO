@@ -11,7 +11,7 @@ const server = await createServer({
 });
 after(() => server.close());
 const load = file => server.ssrLoadModule('/src/coast3d/' + file + '.ts');
-const { FrameGovernor } = await load('governor');
+const { SceneryGovernor, affordable, startingLevel } = await load('governor');
 const { Fades } = await load('fade');
 const { distributeGrove } = await load('grove-lod');
 const { releasePictures, memoryLevel, spareMore, mayReopen } = await load('memory');
@@ -90,126 +90,118 @@ test('compact height and colour data match the procedural fallback at every grid
   assert.deepEqual(paint,bytes.subarray(points*4));
 });
 
-function replay(start = 1900000, capped = false) {
-  const g = new FrameGovernor({ least: 416000, most: 1900000, start, capped });
+function replay(capped = false) {
+  const g = new SceneryGovernor(capped);
   let t = 0;
-  return { g, run(ms, n = 1) { while (n-- > 0) g.tick(ms, t += ms); } };
+  return { g, now: () => t, run(ms, n = 1) { while (n-- > 0) g.tick(ms, t += ms); } };
 }
+/** The sharpness chosen for a chip that takes `rest` ms a frame and `each` ms a megapixel. */
+const choose = (rest, each, { js = 3, frame = 16.7, least = 330000, most = 1600000 } = {}) => {
+  const at = pixels => ({ pixels, ms: js + rest + each * pixels / 1e6 });
+  return affordable({ low: at(330000), high: at(900000), js, frame, least, most });
+};
+
+test('the sharpness for a visit leaves a third of every frame free', () => {
+  for (const [rest, each] of [[2, 6], [3, 9], [4, 12]]) {
+    const pixels = choose(rest, each), spent = rest + each * pixels / 1e6;
+    assert.ok(pixels === 1600000 || Math.abs(spent - 16.7 * .62) < .1, `${rest}+${each}: ${pixels}`);
+  }
+  assert.equal(choose(1, 1), 1600000, 'a strong chip gets all that is worth shading');
+  assert.equal(choose(9, 30), 330000, 'a weak one never less than can be looked at');
+  assert.equal(choose(12, 1.5, { js: 30 }), 1600000, 'a slow processor is no reason for a blurred picture');
+  assert.ok(choose(3, 9, { frame: 33.3 }) > choose(3, 9), 'thirty frames a second leave twice the time');
+  assert.equal(affordable({ low: { pixels: 3e5, ms: 5 }, high: { pixels: 9e5, ms: 4.8 }, js: 4, frame: 16.7, least: 3e5, most: 1e6 }), 1e6, 'noise is not a cost');
+});
+
+test('a trial that cannot tell the two sizes apart never ends in the sharpest picture on a chip that is plainly too slow', () => {
+  // A computer without a graphics card, timed while other things were being sent to it.
+  const pixels = affordable({ low: { pixels: 330000, ms: 755 }, high: { pixels: 900000, ms: 717 }, js: 4, frame: 16.7, least: 330000, most: 1600000 });
+  assert.equal(pixels, 330000);
+  // The page's own time is not the chip's: an iPad with a slow processor keeps its sharpness.
+  assert.equal(affordable({ low: { pixels: 420000, ms: 36.6 }, high: { pixels: 1008000, ms: 28.1 }, js: 30.3, frame: 16.7, least: 420000, most: 1900000 }), 1900000);
+});
+
+test('a slow processor starts with spare scenery and keeps at least that', () => {
+  assert.deepEqual([3, 8, 14].map(js => startingLevel(js, 16.7)), [0, 1, 2]);
+  assert.equal(startingLevel(8, 33.3), 0);
+  const g = new SceneryGovernor(false, 1);
+  let t = 0;
+  for (let i = 0; i < 9000; i++) g.tick(16.7, t += 16.7);
+  assert.equal(g.level, 1);
+  for (let i = 0; i < 200; i++) g.tick(33.3, t += 33.3);
+  assert.ok(g.level > 1);
+});
 
 test('an occasional double frame is not sustained overload', () => {
   const { g, run } = replay();
-  for (let i = 0; i < 31; i++) { run(1000 / 60, 118); run(1000 / 30); }
-  assert.equal(g.drops, 0);
-  assert.equal(g.proven, 1900000);
+  for (let i = 0; i < 40; i++) { run(1000 / 60, 118); run(1000 / 30); }
+  assert.equal(g.level, 0);
 });
 
-test('real bursts back off, slow frames at the floor trim scenery, calm restores it', () => {
+test('late frames thin the scenery step by step, and calm brings it back', () => {
+  const { g, run, now } = replay();
+  run(33.3, 3);
+  assert.equal(g.level, 0);
+  run(33.3);
+  assert.equal(g.level, 1, 'at once, at the fourth');
+  while (g.level < 3) { run(33.3); assert.ok(now() < 6000); }
+  assert.equal(g.strained, false);
+  run(16.7, 1100);
+  assert.equal(g.level, 3, 'not within eighteen seconds');
+  run(16.7, 4200);
+  assert.equal(g.level, 0);
+  assert.equal(g.worst, 3);
+});
+
+test('relief that proves too soon is given later each time', () => {
+  const { g, run, now } = replay(), relieved = [];
+  let was = 0;
+  while (now() < 900000) {
+    // Smooth only with the scenery thinned.
+    run(g.level ? 16.7 : 33.3);
+    if (g.level < was) relieved.push(now());
+    was = g.level;
+  }
+  const waits = relieved.slice(1).map((t, i) => t - relieved[i]);
+  assert.ok(relieved.length <= 8, 'it does not come and go: ' + relieved.length);
+  assert.ok(waits.at(-1) > waits[0] * 3);
+});
+
+test('a chip that stays late with the sparest scenery is noted for the next visit', () => {
+  const { g, run } = replay();
+  run(50, 400);
+  assert.equal(g.level, 3);
+  assert.ok(g.strained);
+});
+
+test('a display held to thirty is judged by its own beat, and by sixty again once it is free', () => {
+  const { g, run } = replay(true);
+  run(1000 / 30, 1900);
+  assert.equal(g.level, 0);
+  run(16.66, 18);
+  assert.equal(g.held, false);
+  run(33.33, 6);
+  assert.equal(g.level, 1);
+});
+
+test('Low Power Mode begun during play is recognised by a look at undrawn frames', () => {
+  for (const held of [true, false]) {
+    let t = 0, looks = 0;
+    const g = new SceneryGovernor();
+    for (let i = 0; i < 12000; i++) { g.tick(33.33, t += 33.33); if (g.wantsProbe) { looks++; g.settleCap(held); } }
+    assert.ok(looks >= 1 && looks <= 3, 'rarely: ' + looks);
+    assert.equal(g.held, held);
+    assert.equal(g.level, held ? 0 : 3);
+    assert.equal(g.strained, !held);
+  }
+});
+
+test('time away from play proves nothing', () => {
   const { g, run } = replay();
   run(33.3, 3);
-  assert.equal(g.drops, 0);
-  run(33.3);
-  assert.equal(g.drops, 1);
-  // A graphics chip short of time gets faster with every pixel taken away, yet stays late at the fewest.
-  for (let i = 0; i < 200 && !g.starved; i++) run(22 + g.budget / 25000);
-  assert.equal(g.budget, 416000);
-  assert.ok(g.starved);
-  run(16.67, 650);
-  assert.equal(g.starved, false);
-});
-
-test('half the pixels no faster: the sharpness comes back and the scenery is thinned instead', () => {
-  const { g, run } = replay();
-  let least = Infinity;
-  // A late processor: gaps between one refresh and two, whatever the resolution.
-  for (let i = 0; i < 400; i++) { run(i % 3 ? 33.3 : 16.7); least = Math.min(least, g.budget); }
-  assert.ok(least <= 950000, 'the trial really halves the pixels');
-  assert.equal(g.budget, 1900000);
-  assert.ok(g.starved);
-  const drops = g.drops;
-  run(33.3, 600);
-  assert.equal(g.drops, drops, 'and they are left alone for a while');
-});
-
-test('a page that fills the frame thins the scenery before it touches the pixels', () => {
-  let t = 0;
-  const g = new FrameGovernor({ least: 416000, most: 1900000, start: 1900000, capped: false });
-  for (let i = 0; i < 6; i++) g.tick(33.3, t += 33.3, 17);
-  assert.ok(g.starved);
-  assert.equal(g.budget, 1900000);
-});
-
-test('pixels shown not to matter are not tried again while the page is as busy', () => {
-  let t = 0, i = 0;
-  const g = new FrameGovernor({ least: 416000, most: 1900000, start: 1900000, capped: false });
-  const busy = (n, work) => { let least = Infinity; while (n-- > 0) { g.tick(i++ % 3 ? 33.3 : 16.7, t += 27.8, work); least = Math.min(least, g.budget); } return least; };
-  busy(400, 16);
-  assert.equal(g.budget, 1900000);
-  assert.equal(busy(8000, 16), 1900000, 'not once in the next three and a half minutes');
-  // The page has time to spare and the frames are late all the same: now it may well be the graphics chip.
-  assert.ok(busy(9000, 6) < 1900000);
-});
-
-test('a busy page that is late only in crowded places does not creep down to a blur', () => {
-  let t = 0;
-  const g = new FrameGovernor({ least: 326400, most: 1603000, start: 1603000, capped: false });
-  for (let place = 0; place < 30; place++) {
-    for (let i = 0; i < 60; i++) { const gap = i % 3 ? 16.7 : 33.3; g.tick(gap, t += gap, 14.8); }
-    for (let i = 0; i < 200; i++) g.tick(16.7, t += 16.7, 13);
-  }
-  assert.ok(g.budget >= 1600000, String(g.budget));
-});
-
-test('Low Power Mode begun during play is recognised, and costs no sharpness', () => {
-  let t = 0;
-  const g = new FrameGovernor({ least: 416000, most: 1900000, start: 1900000, capped: false });
-  const run = (ms, n) => { while (n-- > 0) g.tick(ms, t += ms, 5); };
-  run(16.7, 300);
-  run(33.3, 900);
-  assert.equal(g.budget, 1900000);
-  assert.equal(g.starved, false);
-  const drops = g.drops;
-  run(33.3, 1800);
-  assert.equal(g.drops, drops);
-});
-
-test('repeated misses at the floor do not keep counting false resolution changes', () => {
-  const { g, run } = replay(416000);
-  run(33.33, 120);
-  assert.ok(g.starved);
-  assert.equal(g.drops, 1);
-});
-
-test('a capped 30 Hz screen is stable and learns when the cap goes away', () => {
-  const { g, run } = replay(1900000, true);
-  run(1000 / 30, 1900);
-  assert.equal(g.drops, 0);
-  run(16.66, 18);
-  run(33.33, 6);
-  assert.equal(g.drops, 1);
-  assert.equal(g.proven, undefined);
-});
-
-test('pause clears history, upscaling waits for calm and can roll back', () => {
-  const { g, run } = replay(650000);
-  run(16.66, 31);
-  assert.equal(g.budget, 650000);
   g.pause();
-  run(71000);
-  assert.equal(g.proven, undefined);
-  run(16.66, 200);
-  assert.ok(g.budget > 650000);
-  run(33.33, 4);
-  assert.equal(g.budget, 650000);
-  assert.equal(g.ceiling, 650000);
-});
-
-test('split screen does not permanently lock the resolution after enlargement', () => {
-  const { g } = replay();
-  g.resize(300000, 300000);
-  assert.equal(g.budget, 300000);
-  g.resize(416000, 1900000);
-  assert.equal(g.budget, 416000);
-  assert.equal(g.ceiling, 1900000);
+  run(33.3, 3);
+  assert.equal(g.level, 0);
 });
 
 test('a fast flight finishes the outgoing shadow without oscillation or a third map', async () => {

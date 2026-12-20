@@ -116,21 +116,20 @@ try {
       return Math.abs(across / down - 1) < .02 && across > 1.3;
     }, null, { timeout: 5000 }).catch(() => assert.fail(label + ': the canvas did not take the new shape'));
   };
-  const old = await page.evaluate(() => window.__moonbay3dView.governor.displayLimit);
+  const old = await page.evaluate(() => window.__moonbay3dView.pixelBudget);
   // Playwright's WebKit on Windows presents nothing after any change of a live canvas's size; Safari does.
   const turnedPicture = label => safari ? alive() : picture(label);
   await page.setViewportSize({ width: 380, height: 810 });
-  await page.waitForFunction(old => window.__moonbay3dView.governor.displayLimit < old, old);
   await even('split');
   await turnedPicture('split');
   await page.setViewportSize({ width: 810, height: 1080 });
   await even('portrait');
   await turnedPicture('portrait');
   await page.setViewportSize({ width: 1080, height: 810 });
-  await page.waitForFunction(old => window.__moonbay3dView.governor.displayLimit === old, old);
   await even('landscape');
   await turnedPicture('landscape');
-  console.log('PASS split view restores the display ceiling');
+  assert.equal(await page.evaluate(() => window.__moonbay3dView.pixelBudget), old, 'the sharpness is settled for the whole visit');
+  console.log('PASS the canvas follows the window, the sharpness stays');
 
   // From here on as an iPad that has lost the 3D once: it fetches the sky and the sea on the way there.
   // A loss just after coming back from another app is Safari's doing and spares nothing (compare the hiding above).

@@ -50,8 +50,10 @@ export function createModelFetch(controller: AbortController, concurrency: numbe
     const lane = next++ % lanes.length;
     const model = lanes[lane].then(async () => {
       const resource = new URL(url, location.href);
-      if (compact && resource.origin === location.origin && /^\/pet\/assets\/[^/]+\.glb$/.test(resource.pathname)) {
-        resource.searchParams.set('quality', 'compact-v1');
+      if (resource.origin === location.origin && /^\/pet\/assets\/[^/]+\.glb$/.test(resource.pathname)) {
+        // The full ones are asked for by a name of their own too: the network in front of the school's server had kept an
+        // unpacked copy of some of them under the plain address, three times the size, for a year.
+        resource.searchParams.set('quality', compact ? 'compact-v1' : 'full-v2');
       }
       const bytes = await fetchModel(resource.href, signal).catch(error => {
         checkAbort(signal);

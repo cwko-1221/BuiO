@@ -15,8 +15,15 @@ export const shadowFocus = new Float32Array(3);
 /** Where the fade circle starts and ends, as a share of the shadow box's half width. */
 export const SHADOW_FADE = { desktop: [.70, .92], compact: [.64, .87] } as const;
 const shadowFadeRange = new Float32Array([.70, .92]);
+let shadowFadeBase: ArrayLike<number> = shadowFadeRange.slice();
+/** How far from the pet the sun's shadows reach, as a share of the usual. Beyond it a light device does not read the map at all. */
+export function setShadowReach(share: number) {
+  shadowFadeRange[0] = shadowFadeBase[0] * share;
+  shadowFadeRange[1] = shadowFadeBase[1] * share;
+}
 export function setShadowFade(compact: boolean) {
-  shadowFadeRange.set(compact ? SHADOW_FADE.compact : SHADOW_FADE.desktop);
+  shadowFadeBase = compact ? SHADOW_FADE.compact : SHADOW_FADE.desktop;
+  shadowFadeRange.set(shadowFadeBase);
 }
 
 /**
@@ -125,7 +132,12 @@ function installShadowCrossfade() {
   const previous = 'directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ]';
   T.ShaderChunk.lights_fragment_begin = lights.slice(0, shadowAt) + `#if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
 		float gSun = 1.0;
+		// What faces away from the sun gets none of its light either way: no need to look for a shadow there.
+		#ifdef COAST_LITE
+		if ( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) {
+		#else
 		if ( directLight.visible && receiveShadow ) {
+		#endif
 			gSun = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
 			if ( gShadowPrevFocus.w > 0.0 ) {
 				gShadowPrevious = true;

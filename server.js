@@ -620,23 +620,26 @@ const compactPetAssets = express.Router().use(assetStatic(path.join(petAssets, '
 app.use('/pet/assets', (req, res, next) => {
   const isHashedBuildFile = /-[A-Za-z0-9_-]{8,}\.(?:js|css|webp|wasm|glb)$/i.test(req.path);
   if (!isHashedBuildFile && !/^\/seabed-[0-9a-f]{16}\.bin$/.test(req.path)) return res.status(404).end();
-  if (req.query.quality === 'compact-v1' && /^\/[^/]+\.glb$/i.test(req.path)) return compactPetAssets(req, res, next);
-  next();
-}, (req, res, next) => {
   const fileName = path.basename(req.path);
-  if (!/rapier_wasm3d_bg.*-[A-Za-z0-9_-]{8,}\.wasm$/i.test(fileName)
+  const compact = req.query.quality === 'compact-v1' && /^\/[^/]+\.glb$/i.test(req.path)
+    && fs.existsSync(path.join(petAssets, 'compact-v1', fileName));
+  const serve = () => (compact ? compactPetAssets(req, res, next) : next());
+  // Physics, models and sampled data were packed when the app was built.
+  const packed = /rapier_wasm3d_bg.*-[A-Za-z0-9_-]{8,}\.wasm$/i.test(fileName) ? 'application/wasm'
+    : /\.glb$/i.test(fileName) ? 'model/gltf-binary' : /\.bin$/i.test(fileName) ? 'application/octet-stream' : '';
+  if (!packed || req.path !== '/' + fileName || req.headers.range
     || !['GET', 'HEAD'].includes(req.method)
-    || req.acceptsEncodings('br') !== 'br') return next();
+    || req.acceptsEncodings('br') !== 'br') return serve();
 
-  const brotliPath = path.join(petDist, 'assets', `${fileName}.br`);
+  const brotliPath = path.join(petAssets, compact ? 'compact-v1' : '', `${fileName}.br`);
   let stat;
   try { stat = fs.statSync(brotliPath); }
-  catch { return next(); }
+  catch { return serve(); }
 
   setPetHeaders(res);
   res.vary('Accept-Encoding');
   res.set({
-    'Content-Type': 'application/wasm',
+    'Content-Type': packed,
     'Content-Encoding': 'br',
     'Content-Length': String(stat.size),
     'Cache-Control': config.isProd ? 'public, max-age=31536000, immutable' : 'no-cache',

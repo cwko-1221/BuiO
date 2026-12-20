@@ -45,6 +45,7 @@ function hazed<M extends T.Material>(material:M,key:string) {
 /** Snow keeps its blue in the shade, glows where the low sun reaches it, and glitters close by. */
 const GLITTER=`
   float flake(vec3 at,vec3 toEye,vec3 sun,float far){
+    if(far>15.)return 0.;
     vec3 cell=floor(at*58.); vec3 h=fract(sin(vec3(dot(cell,vec3(127.1,311.7,74.7)),dot(cell,vec3(269.5,183.3,246.1)),dot(cell,vec3(113.5,271.9,124.6))))*43758.5453);
     return pow(max(0.,dot(normalize(h*2.-1.),normalize(toEye+sun))),110.)*step(.55,h.x)*(1.-smoothstep(5.,15.,far));
   }`;
@@ -100,7 +101,7 @@ export class SnowFinishes {
         outgoingLight=outgoingLight*.80+diffuseColor.rgb*deep*.50+vec3(.55,.78,.95)*flaw*(.34-.2*snowDark)+mix(vec3(.62,.86,1.),vec3(1.,.70,.52),snowDusk)*rim*(.42-.16*snowDark);
         outgoingLight+=vColor.rgb*vec3(.10,.28,.46)*snowDark*(.35+.65*rim); }`},'snow-ice'),'ice'));
     // The castle's ice is cut and polished: clear at its edges, deep blue where one looks into it, with light caught in its flaws.
-    add('crystal',hazed(painted(new T.MeshStandardMaterial({normalMap:ice[1],normalScale:new T.Vector2(.14,.14),roughness:.15,metalness:.04,envMap:mirror??null,envMapIntensity:compact?.9:1.25}),light,{head:head+GLITTER+(compact?'':`
+    add('crystal',hazed(painted(new T.MeshStandardMaterial({...(compact?{}:{normalMap:ice[1],normalScale:new T.Vector2(.14,.14)}),roughness:.15,metalness:.04,envMap:mirror??null,envMapIntensity:compact?.9:1.25}),light,{head:head+GLITTER+(compact?'':`
       float plane(vec3 p){ vec3 c=floor(p),f=fract(p); float a=8.,b=8.; for(int i=0;i<8;i++){ vec3 g=vec3(float(i&1),float((i>>1)&1),float(i>>2)),q=c+g,h=fract(sin(vec3(dot(q,vec3(127.1,311.7,74.7)),dot(q,vec3(269.5,183.3,246.1)),dot(q,vec3(113.5,271.9,124.6))))*43758.5453); float d=length(g+h*.8-.4-f); if(d<a){b=a;a=d;}else b=min(b,d);} return b-a; }`),glow:glow+'+.35',surface:`
       { vec3 toEye=normalize(cameraPosition-vWorld),up=inverseTransformDirection(normal,viewMatrix); float facing=clamp(dot(up,toEye),0.,1.),rim=pow(1.-facing,2.6),far=length(vViewPosition),day=1.-.80*snowDark;
         float close=1.-smoothstep(14.,52.,far),pale=smoothstep(.45,1.,min(diffuseColor.r,diffuseColor.g));

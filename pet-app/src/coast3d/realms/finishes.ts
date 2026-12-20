@@ -1,3 +1,4 @@
+import { detectDeviceTier } from '../device';
 import * as T from 'three';
 import { painted } from './paint';
 
@@ -39,7 +40,9 @@ export function createFinishes(stones:Awaited<ReturnType<typeof loadStones>>, re
   const kinds=new Map<string,T.MeshStandardMaterial>();
   for(const {name,maps:[map,normalMap,orm]} of stones){
     if(!(name in LOOK))continue;
-    const {relief,mirror:shine,both}=LOOK[name as Stone];
+    const {relief,mirror:faint,both}=LOOK[name as Stone];
+    // A tablet or phone does not work out reflections too faint to be seen.
+    const shine=faint&&(faint>=.2||detectDeviceTier()==='desktop')?faint:undefined;
     kinds.set(name,painted(new T.MeshStandardMaterial({map,normalMap,normalScale:new T.Vector2(relief,relief),roughnessMap:orm,metalnessMap:orm,roughness:1,metalness:1,
       ...(shine?{envMap:mirror.texture,envMapIntensity:shine}:{}),...(both?{side:T.DoubleSide}:{})}),{lampAt:lamp.at,lampStrength:lamp.strength},{head:'uniform vec3 lampAt; uniform float lampStrength;',surface:`
       vec3 toLamp=lampAt-vWorld; float lampFar=length(toLamp);

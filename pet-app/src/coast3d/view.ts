@@ -40,8 +40,8 @@ import { isRobot, type Car, type Robot } from './rides/vehicles';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
 import { Upscaler } from './upscale';
-import { FrameGovernor } from './governor';
-import { installGenshinShadowFade, setShadowFade, setShadowLift, shadowFocus } from './genshin-npr';
+import { affordable, SceneryGovernor, startingLevel } from './governor';
+import { installGenshinShadowFade, setShadowFade, setShadowLift, setShadowReach, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
 import { Deeds, deedOf } from './deeds/deeds';
@@ -82,9 +82,9 @@ const BALLOON_STAND:Point=[197.5,45];
  * drawn both singly and in crowds has several, and it never finishes if a material is let go while it waits (leaving
  * the coast as it loads, or a stand-in replaced).
  */
-const programsReady=async(renderer:T.WebGLRenderer,signal:AbortSignal)=>{
+const programsReady=async(renderer:T.WebGLRenderer,signal:AbortSignal,most=15000)=>{
   const building=()=>(renderer.info.programs as unknown as {isReady():boolean}[]|null)?.some(program=>!program.isReady());
-  for(const limit=performance.now()+15000;!signal.aborted&&performance.now()<limit&&building();)await new Promise(resolve=>setTimeout(resolve,12));
+  for(const limit=performance.now()+most;!signal.aborted&&performance.now()<limit&&building();)await new Promise(resolve=>setTimeout(resolve,12));
 };
 const releaseWalker = (walker:Awaited<ReturnType<typeof loadWalker>>|undefined)=>{
   walker?.pivot.removeFromParent();walker?.release();
@@ -108,6 +108,7 @@ export class Coast3dView {
   private readonly camera=new FollowCamera();
   private readonly abort=new AbortController();
   private readonly modelAbort=new AbortController();
+  private readonly farAbort=new AbortController();
   private readonly residentAbort=new AbortController();
   private loadNearbyArt?: (time: number, x: number, z: number) => void;
   private residentLoader?:(area:string)=>Promise<void>;
@@ -719,10 +720,16 @@ export class Coast3dView {
       this.lanterns=new HarbourLanterns(this.scene,this.prefersReduced);
       this.quests.attachLanterns(this.lanterns);
       this.quests.syncMarkers();
+      // Neither country beyond the bay may keep a pupil on a very slow line at the gate: the town opens without them for
+      // this once, says so, and finds what did arrive in the browser's store the next time.
+      const patience=window.setTimeout(()=>this.farAbort.abort(new ModelDownloadError('too slow a line')),Math.max(300,this.startedAt+27000-performance.now()));
+      this.modelAbort.signal.addEventListener('abort',()=>this.farAbort.abort(this.modelAbort.signal.reason),{once:true});
       const cityTask=this.openCity(coarsePointer,signal),snowTask=this.openSnow(coarsePointer,signal);
-      const deedTask=this.prepareDeeds(load,signal);
+      void Promise.allSettled([cityTask,snowTask]).then(()=>window.clearTimeout(patience));
+      const deedTask=this.deedTask=this.prepareDeeds(load,signal);deedTask.catch(()=>{});
       carryLamp(walker.value.pivot);
-      await Promise.all([deedTask,cityTask,snowTask]);
+      // The quests' own things stand on the ground, they are not part of it: on a slow line they come later.
+      await Promise.all([cityTask,snowTask,Promise.race([deedTask,new Promise(resolve=>setTimeout(resolve,Math.max(0,this.startedAt+27000-performance.now())))])]);
       if(signal.aborted||this.failed)return;
       const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures,...this.city?.surfaces??[],...this.snow?.surfaces??[]];
       // Its walls count as the town's: for the pet's walks, the tests' and the robots'.
@@ -834,6 +841,7 @@ export class Coast3dView {
             let uploaded = 0;
             for (const tex of textures) {
               if (this.residentAbort.signal.aborted) { disposeGroup(appearance.model); return; }
+              while(this.probing&&!this.residentAbort.signal.aborted)await nextFrame(this.residentAbort.signal);
               renderer.initTexture(tex);
               if (++uploaded % (this.preloading ? 12 : 2) === 0) await nextFrame(this.residentAbort.signal);
             }
@@ -1418,11 +1426,22 @@ export class Coast3dView {
     const city=this.city!,fleet=this.fleet!;
     try{
       // Their pictures are already made in two sizes, so the models are fetched as they are.
-      const load=createModelFetch(this.modelAbort,compact?2:4,{failFast:false}),trees=createModelFetch(this.modelAbort,2,{compact,failFast:false}),mirror=()=>this.finishes?.mirror;
+      const load=createModelFetch(this.farAbort,compact?2:4,{failFast:false}),trees=createModelFetch(this.farAbort,2,{compact,failFast:false}),mirror=()=>this.finishes?.mirror;
       await city.load(this.scene,load,trees,signal,mirror);
       if(signal.aborted)return;
-      await fleet.load(this.scene,load,{compact,spare:this.memory>=3,mirror:mirror()},city,signal);
       fleet.onChange=ride=>{this.parkRide(ride);if(this.root.dataset.ready)this.redrawShadows();};
+      // Two robots and three cars, six megabytes of them, at the far end of the bay: nobody waits for those at the gate.
+      this.openGarage=async()=>{
+        const before=new Set(fleet.rides);
+        try{
+          await fleet.load(this.scene,load,{compact,spare:this.memory>=3,mirror:mirror()},city,signal);
+          if(signal.aborted||this.failed)return;
+          const come=fleet.rides.filter(ride=>!before.has(ride));
+          for(const ride of come)this.parkRide(ride);
+          if(!this.root.dataset.ready)return;
+          this.buildShaders(come.flatMap(ride=>ride.object?[ride.object]:[]));this.warmDirty=this.mapNeedsRender=true;this.redrawShadows();
+        }catch(error){if(!signal.aborted&&!this.failed)console.warn('[moonbay future]',error);}
+      };
     }catch(error){
       if(signal.aborted||this.failed)return;
       if(!(error instanceof ModelDownloadError))throw error;
@@ -1430,10 +1449,12 @@ export class Coast3dView {
       city.release();this.city=undefined;
     }
   }
+  private openGarage?:()=>Promise<void>;
+  private deedTask?:Promise<void>;
   private async openSnow(compact:boolean,signal:AbortSignal) {
     const snow=this.snow!;
     try{
-      await snow.load(this.scene,createModelFetch(this.modelAbort,compact?2:4,{failFast:false}),signal,()=>this.finishes?.maps,()=>this.finishes?.mirror);
+      await snow.load(this.scene,createModelFetch(this.farAbort,compact?2:4,{failFast:false}),signal,()=>this.finishes?.maps,()=>this.finishes?.mirror);
       if(signal.aborted)return;
       this.fleet!.join(this.scene,SLED_IDS.map((id,i)=>new Sled(id,snow.sleds[i],snow).build()));
     }catch(error){
@@ -1638,17 +1659,18 @@ export class Coast3dView {
    * picture's decoded copy as it goes: all at once is what cost iPads the 3D at 97%.
    */
   private async loadTheRest(x:number,z:number) {
-    const signal=this.abort.signal,renderer=this.renderer!,limit=performance.now()+120000;
+    const signal=this.abort.signal,renderer=this.renderer!,limit=this.startedAt+Coast3dView.ENTER_BY*.66;
     const areas=this.residentLoader?[...new Set(Object.values(TRIAL_MODELS).flatMap(p=>'wander' in p&&!residentRealm(p.area)&&!this.residentAreas.has(p.area)?[p.area]:[]))]:[];
     // Only an iPad that has already lost the 3D, or one of the 2 GB ones, fetches the sky and the sea on the way there.
     const realms:RealmId[]=this.memory>=3?[]:['sky','sea'];
     const label=realms.length?this.t('正在佈置全島、天空和海底…','Setting out the island, sky and sea…'):this.t('正在佈置小鎮…','Setting out the town…');
-    const models=()=>Number(this.root.dataset.models), first=models(), whole=Math.max(1,Object.keys(ASSETS).length-first)+areas.length+realms.length*5;
+    const models=()=>Number(this.root.dataset.models), first=models(), whole=Math.max(1,Object.keys(ASSETS).length-first)+areas.length+realms.length*5+(this.openGarage?3:0);
     let extra=0,seen=-1,moved=performance.now();
     this.preloading=true;PACE.budget=this.memory?12:40;
     try {
       const jobs=[
         this.island!.ready,
+        ...this.openGarage?[this.openGarage().then(()=>{extra+=3;})]:[],
         ...areas.map(area=>this.residentLoader!(area).then(()=>{this.residentAreas.add(area);extra++;})),
         ...this.memory
           ? [realms.reduce((done,id)=>done.then(()=>this.openLayer(id)).then(()=>{extra+=5;}),Promise.resolve())]
@@ -1664,7 +1686,8 @@ export class Coast3dView {
         await new Promise(resolve=>setTimeout(resolve,12));
       }
       if(signal.aborted||this.failed)return;
-      await this.openDeeds();
+      // On a slow line the quests follow once the pupil is in.
+      await Promise.race([Promise.resolve(this.deedTask).then(()=>this.openDeeds()),new Promise(resolve=>setTimeout(resolve,Math.max(1200,this.timeLeft()-9500)))]);
       if(signal.aborted||this.failed)return;
       if(this.allArtLoaded)this.island!.joinFoundations();
       this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
@@ -1673,7 +1696,7 @@ export class Coast3dView {
       const ghosts=this.island!.ghosts();this.scene.add(ghosts);
       this.buildShaders([this.scene]);await nextFrame(signal);
       if(signal.aborted||this.failed)return;
-      this.buildUnderwater();await programsReady(renderer,signal);
+      this.buildUnderwater();await programsReady(renderer,signal,Math.min(15000,Math.max(800,this.timeLeft()-8000)));
       if(signal.aborted||this.failed)return;
       if(this.memory>=2)shrinkPictures([this.scene],renderer,this.memory);
       const pictures=new Set<T.Texture>();
@@ -1683,6 +1706,7 @@ export class Coast3dView {
       });
       let since=performance.now();
       for(const picture of pictures){
+        if(this.timeLeft()<7000){this.warmDirty=true;break;}
         renderer.initTexture(picture);this.warmed.add(picture);
         if(performance.now()-since>(this.memory?10:32)){await nextFrame(signal);since=performance.now();if(signal.aborted||this.failed)return;}
       }
@@ -1690,7 +1714,6 @@ export class Coast3dView {
         releasePictures(this.scene,renderer);
         try{await this.drawEachOnce(signal);}finally{ghosts.removeFromParent();}
         renderer.shadowMap.needsUpdate=true;
-        this.warmDirty=false;
         return;
       }
       // Draw each thing once, wherever it is, so that no shape has to be sent across later.
@@ -1763,7 +1786,7 @@ export class Coast3dView {
           for(const until=performance.now()+3000;!signal.aborted&&!this.failed&&performance.now()<until&&gl.clientWaitSync(sent,0,0)===gl.TIMEOUT_EXPIRED;)await nextFrame(signal);
           gl.deleteSync(sent);
         }
-        if(signal.aborted||this.failed)return;
+        if(signal.aborted||this.failed||this.timeLeft()<5000)return;
       }
     }finally{
       camera.layers.mask=mask;
@@ -1814,7 +1837,7 @@ export class Coast3dView {
     for(const picture of texturesOf(group)){
       if(signal.aborted||this.failed)return;
       if(picture.image&&!picture.isRenderTargetTexture&&!this.warmed.has(picture)){
-        if(pause)await pause(uploads>0&&uploads%(this.memory>=3?1:2)===0);
+        if(pause)await pause(!this.preloading&&uploads>0&&uploads%(this.memory>=3?1:2)===0);
         if(this.memory>=2)shrinkPicture(picture,this.renderer,this.memory);
         this.renderer.initTexture(picture);this.warmed.add(picture);
         uploads++;
@@ -1858,7 +1881,10 @@ export class Coast3dView {
   private async loadLayer(id:RealmId) {
     if(!this.makeWalk||!this.renderer)return;
     const signal=this.residentAbort.signal;
-    const pause=this.preloading?undefined:frameSlices(signal,()=>streamBudget(this.frameWorkMs,this.streamGap,!!this.frameCap,this.memory,this.pendingDive));
+    // Behind the loading card in large slices; should play begin before it is done, in small ones from then on.
+    const slices=this.preloading&&!this.memory?undefined:frameSlices(signal,()=>this.preloading?40:streamBudget(this.frameWorkMs,this.streamGap,!!this.frameCap,this.memory,this.pendingDive));
+    // While the chip is being timed (chooseSharpness) nothing else is sent to it.
+    const pause:YieldWork|undefined=slices&&(async force=>{while(this.probing&&!signal.aborted)await nextFrame(signal);return slices(force);});
     let cleanup:(()=>void)|undefined;
     try {
       const load=createModelFetch(this.residentAbort,this.preloading&&(!this.memory||wideScreen())?3:1,{failFast:false,compact:this.tier!=='desktop'});
@@ -2394,19 +2420,21 @@ export class Coast3dView {
       this.compassLabelEl.textContent=this.t(zh,en);
     }
   }
-  /** Pixels a tablet or phone may draw, from the safe start upwards. The first is what every such device used to get. */
-  private sharpnessSteps() {
-    if(this.memory>=4)return [510000,720000,900000];
-    if(this.memory===3)return [650000,900000,1200000];
-    return this.phoneViewport?[510000,720000,960000,1250000,1600000,2000000]
-      :wideScreen()?[921600,1300000,1700000,2073600]
-      :[650000,900000,1200000,1550000,1900000];
+  /** The fewest and the most pixels worth shading the town at, by what the device is and how careful its memory asks it to be. */
+  private pixelLimits() {
+    const [least,most]=wideScreen()?[600000,2073600]:this.memory>=4?[330000,900000]:this.phoneViewport?[330000,1600000]:this.memory===3?[420000,1200000]:[420000,1900000];
+    const canvas=this.renderer!.domElement,shown=Math.max(1,canvas.width*canvas.height);
+    return {least:Math.min(least,shown),most:Math.min(most,shown)};
   }
-  /** At most two short turns. Pause normal drawing throughout, including the refresh-rate check. */
+  /**
+   * How sharp the picture is for this whole visit, settled behind the loading card: the town is drawn round in a circle
+   * from its busiest places at two sizes, and the chip's own time for each says how many pixels it can shade with room
+   * to spare (governor.ts). During play only the scenery gives way, never the sharpness.
+   */
   private async chooseSharpness(signal:AbortSignal) {
     if(this.tier==='desktop'||!this.renderer||!this.island)return;
     if(this.software){this.root.dataset.sharpness='software';return;}
-    const island=this.island,camera=this.camera.camera,steps=this.sharpnessSteps();
+    const began=performance.now(),{least,most}=this.pixelLimits();
     // Low Power Mode holds Safari at 30 frames a second whatever the page costs; count a few empty frames.
     const gaps:number[]=[];
     for(let i=0,prev=0;i<14&&!signal.aborted&&!document.hidden;i++){
@@ -2417,68 +2445,79 @@ export class Coast3dView {
     gaps.sort((a,b)=>a-b);
     const fast=gaps[Math.floor(gaps.length/4)];
     this.frameCap=gaps.length>=8&&fast>26&&fast<39?30:0;
-    const late=this.frameCap?40:21,enough=this.frameCap?27:54;
-    const canvas=this.renderer.domElement;
-    const most=Math.min(steps[steps.length-1],canvas.width*canvas.height);
-    const least=Math.min(steps[0]*.64,most);
-    let chosen=Math.min(steps[0],most);
-    const tried:string[]=[],began=performance.now();
-    if(this.memory<4&&new URLSearchParams(location.search).get('graphics')!=='lite'){
-      const pivot=this.walker!.pivot.position.clone(),eye=camera.position.clone(),facing=camera.quaternion.clone();
-      const offset=new T.Vector3(),turn=new T.Quaternion(),up=new T.Vector3(0,1,0),pet=this.walk!.position();
-      const show=async(budget:number)=>{
-        this.pixelBudget=Math.min(most,budget*1.15);this.fit();
-        let elapsed=0,last=0,shown=0,slow=0;
-        try{
-          // Six headings round the pet, seven frames each. The first frame at a heading also sets out the nearby
-          // scenery for it; play turns far slower than this, so the gap after that frame is not judged.
-          for(let i=0;i<50&&!signal.aborted&&!this.failed&&!document.hidden;i++){
-            const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
-            if(t<0||signal.aborted||this.failed||document.hidden)break;
-            const heading=Math.max(0,Math.floor((i-8)/7)),settling=i>=8&&(i-8)%7===1;
-            const angle=heading/6*Math.PI*2;
-            turn.setFromAxisAngle(up,angle);
-            camera.position.copy(pivot).add(offset.copy(eye).sub(pivot).applyQuaternion(turn));
-            camera.quaternion.copy(facing).premultiply(turn);camera.updateMatrixWorld();
-            island.aim(this.camera.yaw+angle);
-            island.frameScenery(camera,pet,false,this.reducedGraphics,this.prefersReduced);
-            island.limitScenery(camera.position,this.deeds?.town.parts.town);
-            try{this.present(this.scene,camera);}finally{island.restoreScenery();}
-            if(i<8){last=t;continue;}
-            // Use the same frames for both tests. First-use driver work at
-            // each heading used to count against fps even with zero late frames.
-            if(!settling){shown++;elapsed+=t-last;if(t-last>late)slow++;}
-            last=t;
-            if(slow>3)break;
-          }
-        }finally{
-          camera.position.copy(eye);camera.quaternion.copy(facing);camera.updateMatrixWorld();island.aim(this.camera.yaw);
-        }
-        return {rate:shown>=24&&elapsed>0?shown*1000/elapsed:0,slow};
-      };
-      // Retest the last known level instead of letting an old measurement override a failure.
-      // On recovery, avoid probing beyond the safe starting step.
-      const stored=this.storedSharpness();
-      const middle=Math.min(most,stored??steps[Math.floor(steps.length/2)]);
-      const trials=this.memory>=3?[chosen]:[Math.max(least,middle),most];
-      for(const budget of new Set(trials)){
-        if(signal.aborted||this.failed||document.hidden)break;
-        const {rate,slow}=await show(budget);
-        if(signal.aborted||this.failed)return;
-        tried.push(`${budget}:${Math.round(rate)}fps${slow?'/'+slow:''}`);
-        if(rate<enough||slow>2){
-          chosen=Math.min(chosen,budget);
-          if(stored&&stored>=budget)this.storeSharpness(0);
-          break;
-        }
-        chosen=budget;
+    let pixels=Math.round(Math.min(most,Math.max(least,least*1.6))),note='unmeasured',base=0;
+    if(!document.hidden&&new URLSearchParams(location.search).get('graphics')!=='lite'){
+      const low=Math.max(250000,Math.min(least,most*.5)),high=Math.min(most,Math.max(low*2.4,900000));
+      const trial=await this.timeViews([low,high],signal);
+      if(signal.aborted||this.failed)return;
+      if(trial){
+        pixels=affordable({low:{pixels:low,ms:trial.ms[0]},high:{pixels:high,ms:trial.ms[1]},js:trial.js,frame:this.frameCap?33.3:16.7,least,most});
+        base=startingLevel(trial.js,this.frameCap?33.3:16.7);
+        note=trial.ms.map((ms,i)=>Math.round([low,high][i]/1000)+'k:'+ms.toFixed(1)).join(' ')+' js'+trial.js.toFixed(1);
       }
     }
     if(signal.aborted||this.failed)return;
-    this.governor=new FrameGovernor({least,most,start:chosen,capped:!!this.frameCap});
-    this.pixelBudget=this.governor.budget;this.fit();
-    this.root.dataset.sharpness=(tried.join(' ')||'lite')+' in '+Math.round(performance.now()-began)+'ms';
+    const kept=this.keptShare();
+    this.pixelBudget=Math.round(Math.max(least,pixels*kept));
+    this.governor=new SceneryGovernor(!!this.frameCap,base);
+    this.scenery=base;this.reducedGraphics=base>0;if(base)this.root.dataset.graphics='eased-'+base;
+    this.fit();
+    this.root.dataset.sharpness=note+(kept<1?' x'+kept.toFixed(2):'')+' in '+Math.round(performance.now()-began)+'ms';
   }
+  /** The chip's time for a frame at each size: the mean of the dearer half of twelve views. Null when there was no time to look. */
+  private async timeViews(sizes:readonly number[],signal:AbortSignal) {
+    const island=this.island!,camera=this.camera.camera,gl=this.renderer!.getContext(),done=new Uint8Array(4);
+    const eye=camera.position.clone(),facing=camera.quaternion.clone(),yaw=this.camera.yaw,home=this.walker!.pivot.position.clone();
+    const turn=new T.Quaternion(),up=new T.Vector3(0,1,0),offset=new T.Vector3(),at=new T.Vector3(),from=eye.clone().sub(home);
+    // The square, the harbour front and the market: the most to draw there is.
+    const places=[[home.x,home.z],[146,252],[72,62]] as const,costs:number[][]=sizes.map(()=>[]);
+    const began=performance.now();let js=0,sent=0;
+    try{
+      for(const [x,z] of places){
+        at.set(x,ground(x,z)+.006,z);
+        island.showChunks(x,z,false,true,at.y);
+        for(let k=0;k<4;k++){
+          // However late it is, half a circle is always looked at: a wrong guess would last the whole visit.
+          const seen=costs[sizes.length-1].length;
+          if(document.hidden||seen>=3&&(this.timeLeft()<600||performance.now()-began>3000)||seen>=1&&costs[0][seen-1]>200)return seen?answer():null;
+          const angle=k/4*Math.PI*2;
+          turn.setFromAxisAngle(up,angle);
+          camera.position.copy(at).add(offset.copy(from).applyQuaternion(turn));
+          camera.quaternion.copy(facing).premultiply(turn);camera.updateMatrixWorld();
+          island.aim(yaw+angle);
+          island.frameScenery(camera,at,false,0,this.prefersReduced);
+          island.limitScenery(camera.position,this.deeds?.town.parts.town);
+          try{
+            for(const [i,pixels] of sizes.entries()){
+              this.pixelBudget=pixels;this.fit();
+              // Once to settle what is new in the view, then twice against the clock.
+              if(!i)this.present(this.scene,camera);
+              gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,done);
+              const a=performance.now();
+              this.present(this.scene,camera);
+              const b=performance.now();
+              this.present(this.scene,camera);
+              gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,done);
+              costs[i].push((performance.now()-a)/2);js+=b-a;sent++;
+            }
+          }finally{island.restoreScenery();}
+          await nextFrame(signal);
+          if(signal.aborted||this.failed)return null;
+        }
+      }
+      return answer();
+    }finally{
+      camera.position.copy(eye);camera.quaternion.copy(facing);camera.updateMatrixWorld();
+      island.showChunks(home.x,home.z,false,true,home.y);island.aim(yaw);
+    }
+    function answer(){return {js:js/Math.max(1,sent),ms:costs.map(list=>{const dear=[...list].sort((a,b)=>b-a).slice(0,Math.ceil(list.length/2));return dear.reduce((a,b)=>a+b,0)/dear.length;})};}
+  }
+  /**
+   * Every pupil is to be playing within 45 s of opening the coast, however slow the device or the line. The steps are
+   * planned for 40, since on a slow device each runs over by a second or so; what is not ready by then follows behind.
+   */
+  private static readonly ENTER_BY=40000;
+  private timeLeft(){return this.startedAt+Coast3dView.ENTER_BY-2500-performance.now();}
   /**
    * ?perf=cost: what each material costs on this very device, where the pet stands. A phone's graphics chip hides
    * surfaces behind others for free and pays dearly for cut-out leaves; a desktop card is the other way about, so only
@@ -2527,13 +2566,13 @@ export class Coast3dView {
       const baseDpr=Math.min(devicePixelRatio||1,1.5)*(this.reducedGraphics?.83:1);
       // What the town is shaded at. On a tablet or phone with an upscaler the screen itself is drawn at its own
       // sharpness and the upscaler fills the difference.
-      let shaded=this.tier==='desktop'
+      const shaded=this.tier==='desktop'
         ? (this.reducedGraphics?1150000:2073600)
-        : (this.pixelBudget||this.sharpnessSteps()[0]);
+        : (this.pixelBudget||650000);
       const area=w*h;
       // Keep the drawing buffer stable. In particular, never shrink the WebKit
       // canvas and change render targets in response to frame pressure.
-      const cap=this.software?384000:this.memory>=4?900000:this.memory===3?1200000:this.memory===2?1900000:wideScreen()?2073600:SHOW_MOST;
+      const cap=this.software?384000:this.memory>=4?900000:this.memory===3?1200000:this.memory===2?1900000:wideScreen()?2073600:this.phoneViewport?2000000:SHOW_MOST;
       // A phone's third pixel to the point cannot be told from two and a half at arm's length, and costs a third more
       // screen to fill, keep and cool.
       const dpr=this.upscaler
@@ -2553,11 +2592,6 @@ export class Coast3dView {
         const cw=this.renderer.domElement.width,ch=this.renderer.domElement.height;
         const sw=Math.max(1,Math.floor(w*dpr)),sh=Math.max(1,Math.floor(h*dpr));
         const pixels=Math.min(cw*ch,sw*sh);
-        if(this.governor){
-          const steps=this.sharpnessSteps(),most=Math.min(steps[steps.length-1],pixels);
-          this.governor.resize(Math.min(steps[0]*.64,most),most);
-          shaded=this.pixelBudget=this.governor.budget;
-        }
         const scale=Math.sqrt(Math.min(pixels,shaded)/(sw*sh));
         this.upscaler.setSize(Math.max(1,Math.round(sw*scale)),Math.max(1,Math.round(sh*scale)),cw,ch);
       }
@@ -2705,15 +2739,13 @@ export class Coast3dView {
   private govern(gapMs:number,now:number) {
     const governor=this.governor;
     if(!governor)return;
-    const starved=governor.starved,previous=governor.budget,next=governor.tick(gapMs,now,this.frameWorkMs);
-    if(next!==undefined&&next<previous&&!this.storedProven&&this.storedSharpness())this.storeSharpness(0);
-    if(next!==undefined){this.pixelBudget=next;this.fit();}
-    if((governor.proven??0)!==this.storedProven){this.storedProven=governor.proven??0;this.storeSharpness(this.storedProven);}
-    if(governor.starved!==starved){
-      this.reducedGraphics=governor.starved;
-      this.root.dataset.graphics=governor.starved?'eased':'compact';
-      this.fit();
+    if(governor.tick(gapMs,now)){
+      this.scenery=governor.level;
+      this.reducedGraphics=governor.level>0;
+      this.root.dataset.graphics=governor.level?'eased-'+governor.level:'compact';
     }
+    if(governor.strained&&!this.noted){this.noted=true;this.keepShare(this.keptShare()*.8);}
+    else if(!this.noted&&governor.worst<2&&now-this.openedAt>480000){this.noted=true;this.keepShare(this.keptShare()*1.12);}
     // ?perf=1: the slowest second of the last minute, and where it was, for reports from a pupil's device.
     if(!this.perfOn||gapMs>250)return;
     this.lowSpan+=gapMs;this.lowFrames++;
@@ -2726,20 +2758,33 @@ export class Coast3dView {
       this.lowWhere=`${this.root.dataset.district??''}@${at?Math.round(at.x)+','+Math.round(at.z):''} c${this.renderer?.info.render.calls??0}`;
     }
   }
-  private governor?:FrameGovernor;
-  private storedProven=0;
-  /** The level play held a full minute without a slow view, kept per screen for the next visit. */
-  private sharpnessKey() {
-    return 'moonbay-sharpness-v4:'+this.tier+':'+this.memory+':'+screen.width+'x'+screen.height;
-  }
-  private storedSharpness():number|undefined {
-    try{const v=Number(localStorage.getItem(this.sharpnessKey()));return v>0&&Number.isFinite(v)?v:undefined;}catch{return undefined;}
-  }
-  private storeSharpness(pixels:number) {
-    try{localStorage.setItem(this.sharpnessKey(),String(Math.round(pixels)));}catch{/* private browsing: the trial decides again */}
-  }
-  private frameCap=0;
+  private governor?:SceneryGovernor;
+  /** The page is timing the chip, or looking at undrawn frames: draw() leaves the canvas alone meanwhile. */
   private probing=false;
+  /** 30 when the display itself is held to 30 frames a second (Low Power Mode); 0 otherwise. */
+  private frameCap=0;
+  /** How much of the scenery gives way for now: 0 nothing, 3 the most (governor.ts). */
+  private scenery=0;
+  private shadowReach=1;
+  private noted=false;
+  /** What earlier visits taught: the share of the measured sharpness this device keeps smooth once it is warm. */
+  private shareKey(){return 'moonbay-pixel-share-v1:'+this.tier+':'+screen.width+'x'+screen.height;}
+  private keptShare(){try{const v=Number(localStorage.getItem(this.shareKey()));return v>0?Math.min(1,Math.max(.45,v)):1;}catch{return 1;}}
+  private keepShare(share:number){try{localStorage.setItem(this.shareKey(),String(Math.min(1,Math.max(.45,share))));}catch{/* private browsing: measured anew each time */}}
+  /** A tenth of a second with nothing drawn: does the display itself keep to 30 frames a second (Low Power Mode)? */
+  private async probeCap() {
+    const governor=this.governor!,gaps:number[]=[];
+    governor.wantsProbe=false;this.probing=true;
+    try{
+      // The first two still wait for what was drawn before.
+      for(let i=0,prev=0;i<8;i++){
+        const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
+        if(t<0||document.hidden)return;
+        if(prev&&i>2)gaps.push(t-prev);prev=t;
+      }
+      governor.settleCap(gaps.length>=4&&gaps.every(g=>g>26&&g<40));
+    }finally{this.probing=false;this.last=0;}
+  }
   private lowRate=99;
   private lowAt=0;
   private lowWhere='';
@@ -2773,6 +2818,7 @@ export class Coast3dView {
     if(this.renderer?.getContext().isContextLost()){this.contextLost();return;}
     // The sharpness trial draws its own frames; one picture a frame, not two.
     if(this.probing){this.frame=requestAnimationFrame(this.draw);return;}
+    if(this.governor?.wantsProbe&&!this.overview){void this.probeCap();this.frame=requestAnimationFrame(this.draw);return;}
     if((this.minFrameMs && this.last && time-this.last<this.minFrameMs)||(!this.overview&&this.gpuBusy())){
       this.frame=requestAnimationFrame(this.draw);
       return;
@@ -3009,7 +3055,10 @@ export class Coast3dView {
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
         this.island!.sky.mesh.visible=!this.overview&&!wet;
-        this.island!.frameScenery(activeCamera,p,this.overview,this.reducedGraphics,this.prefersReduced);
+        this.island!.frameScenery(activeCamera,p,this.overview,this.tier==='desktop'||this.software?this.reducedGraphics?1:0:this.scenery,this.prefersReduced);
+        // The circle of shadow round the pet draws in as the scenery thins, and out again: a tenth of it a second.
+        const reach=[1,1,.74,.5][this.scenery];
+        if(this.shadowReach!==reach){this.shadowReach+=Math.max(-dt*.1,Math.min(dt*.1,reach-this.shadowReach));setShadowReach(this.shadowReach);}
         // Haze thinned to nothing, not taken away: without any, every shader would have to be built anew.
         if(this.overview)fog.density=0;
         else if(!wet){
@@ -3071,7 +3120,7 @@ export class Coast3dView {
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.reducedGraphics&&this.tier!=='desktop'?'r':'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
-          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k max ${Math.round((this.governor?.ceiling??0)/1000)}k drops ${this.governor?.drops??0}${this.frameCap?' cap'+this.frameCap:''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k ease ${this.scenery}/${this.governor?.worst??0}${this.governor?.held?' cap30':''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
           if(this.root.dataset.costs)this.perfEl.style.whiteSpace='pre';
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }
