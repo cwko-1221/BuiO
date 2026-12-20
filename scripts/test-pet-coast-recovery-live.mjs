@@ -128,8 +128,8 @@ try {
   await page.setViewportSize({ width: 1080, height: 810 });
   await even('landscape');
   await turnedPicture('landscape');
-  assert.equal(await page.evaluate(() => window.__moonbay3dView.pixelBudget), old, 'the sharpness is settled for the whole visit');
-  console.log('PASS the canvas follows the window, the sharpness stays');
+  assert.ok(await page.evaluate(() => window.__moonbay3dView.pixelBudget) <= old, 'the sharpness may go down during a visit, never up');
+  console.log('PASS the canvas follows the window, and turning it back gives no more pixels than before');
 
   // From here on as an iPad that has lost the 3D once: it fetches the sky and the sea on the way there.
   // A loss just after coming back from another app is Safari's doing and spares nothing (compare the hiding above).

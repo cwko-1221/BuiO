@@ -90,10 +90,27 @@ test('compact height and colour data match the procedural fallback at every grid
   assert.deepEqual(paint,bytes.subarray(points*4));
 });
 
-function replay(capped = false) {
-  const g = new SceneryGovernor(capped);
+function replay({ capped = false, pixels = 520000, least = 260000, base = 0 } = {}) {
+  const g = new SceneryGovernor({ pixels, least, capped, base });
   let t = 0;
-  return { g, now: () => t, run(ms, n = 1) { while (n-- > 0) g.tick(ms, t += ms); } };
+  return { g, now: () => t, run(ms, n = 1) { while (n-- > 0) { g.tick(ms, t += ms); if (g.wantsProbe) g.settleCap(false); } } };
+}
+/** A phone at play: its chip takes `rest` ms a frame and `each` ms a megapixel, and slows as it warms. Frames come on a 60 Hz beat. */
+function warmPhone(g, { rest = 3, each = 8, heat = 2.5, warm = 60000, seconds = 240, cap = 16.67 } = {}) {
+  let t = 0, seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, log = [];
+  while (t < seconds * 1000) {
+    const slow = 1 + (heat - 1) * Math.min(1, t / warm), place = 1 + .12 * Math.sin(t / 7000);
+    const gap = Math.max(1, Math.ceil((rest + each * g.pixels / 1e6) * slow * place * (.95 + .1 * random()) / cap - .02)) * cap;
+    t += gap;
+    const was = g.pixels;
+    g.tick(gap, t);
+    assert.ok(g.pixels <= was, 'never up during a visit');
+    if (g.wantsProbe) g.settleCap(cap > 20);
+    log.push([t, gap]);
+  }
+  const rate = (a, b) => { const some = log.filter(([at]) => at >= a * 1000 && at < b * 1000); return some.length * 1000 / some.reduce((sum, [, gap]) => sum + gap, 0); };
+  return { rate };
 }
 /** The sharpness chosen for a chip that takes `rest` ms a frame and `each` ms a megapixel. */
 const choose = (rest, each, { js = 3, frame = 16.7, least = 330000, most = 1600000 } = {}) => {
@@ -121,15 +138,9 @@ test('a trial that cannot tell the two sizes apart never ends in the sharpest pi
   assert.equal(affordable({ low: { pixels: 420000, ms: 36.6 }, high: { pixels: 1008000, ms: 28.1 }, js: 30.3, frame: 16.7, least: 420000, most: 1900000 }), 1900000);
 });
 
-test('a slow processor starts with spare scenery and keeps at least that', () => {
+test('a slow processor starts with spare scenery', () => {
   assert.deepEqual([3, 8, 14].map(js => startingLevel(js, 16.7)), [0, 1, 2]);
   assert.equal(startingLevel(8, 33.3), 0);
-  const g = new SceneryGovernor(false, 1);
-  let t = 0;
-  for (let i = 0; i < 9000; i++) g.tick(16.7, t += 16.7);
-  assert.equal(g.level, 1);
-  for (let i = 0; i < 200; i++) g.tick(33.3, t += 33.3);
-  assert.ok(g.level > 1);
 });
 
 test('an occasional double frame is not sustained overload', () => {
@@ -138,62 +149,86 @@ test('an occasional double frame is not sustained overload', () => {
   assert.equal(g.level, 0);
 });
 
-test('late frames thin the scenery step by step, and calm brings it back', () => {
-  const { g, run, now } = replay();
-  run(33.3, 3);
+test('a phone that slows as it warms keeps its pace, however sharp it began', () => {
+  for (const pixels of [1600000, 520000]) {
+    const { g } = replay({ pixels }), { rate } = warmPhone(g);
+    assert.ok(rate(90, 240) >= 57, pixels + ' once warm: ' + rate(90, 240));
+    for (let s = 10; s < 230; s += 10) assert.ok(rate(s, s + 10) >= 50, pixels + ' at ' + s + ' s: ' + rate(s, s + 10));
+    assert.ok(g.cuts <= 5, 'few changes to the picture: ' + g.cuts);
+    // The next visit begins where this one held, and stays there.
+    const again = replay({ pixels: g.pixels }).g, second = warmPhone(again, { warm: 1 });
+    assert.ok(second.rate(0, 240) >= 57, 'next time: ' + second.rate(0, 240));
+    assert.ok(again.cuts <= 1);
+  }
+});
+
+test('a strong phone keeps all it began with', () => {
+  const { g } = replay({ pixels: 1600000 });
+  assert.ok(warmPhone(g, { rest: 2, each: 2.2, heat: 1.5 }).rate(0, 240) > 59.5);
+  assert.equal(g.pixels, 1600000);
   assert.equal(g.level, 0);
-  run(33.3);
-  assert.equal(g.level, 1, 'at once, at the fourth');
-  while (g.level < 3) { run(33.3); assert.ok(now() < 6000); }
-  assert.equal(g.strained, false);
+});
+
+test('passing trouble thins the scenery but never costs pixels, which would not come back', () => {
+  const { g, run } = replay();
+  for (let i = 0; i < 3; i++) { run(33.4, 2); run(50.1); run(16.7, 4); run(33.4, 2); run(16.7, 120); }
+  assert.ok(g.level > 0);
+  assert.equal(g.pixels, 520000);
+  // Slow throughout, yet something is still being fetched.
+  let t = 1e6;
+  for (let i = 0; i < 200; i++) g.tick(50, t += 50, false);
+  assert.equal(g.pixels, 520000);
+});
+
+test('lateness that comes and goes but does not end costs a few pixels in the end', () => {
+  const { g, run } = replay();
+  for (let i = 0; i < 60 && g.pixels === 520000; i++) { run(33.4); run(16.7, 7); }
+  assert.ok(g.level >= 2, 'the scenery first');
+  assert.ok(g.pixels >= 520000 * .85 && g.pixels < 520000, 'then a small step: ' + g.pixels);
+});
+
+test('calm brings the scenery back, later each time it proves too soon, and never below a slow page\'s own level', () => {
+  const { g, run } = replay({ pixels: 260000 });
+  run(50, 200);
+  assert.equal(g.level, 3);
   run(16.7, 1100);
   assert.equal(g.level, 3, 'not within eighteen seconds');
   run(16.7, 4200);
   assert.equal(g.level, 0);
-  assert.equal(g.worst, 3);
-});
-
-test('relief that proves too soon is given later each time', () => {
-  const { g, run, now } = replay(), relieved = [];
+  const trying = replay({ pixels: 260000 }), relieved = [];
   let was = 0;
-  while (now() < 900000) {
-    // Smooth only with the scenery thinned.
-    run(g.level ? 16.7 : 33.3);
-    if (g.level < was) relieved.push(now());
-    was = g.level;
+  while (trying.now() < 900000) {
+    trying.run(trying.g.level ? 16.7 : 50);
+    if (trying.g.level < was) relieved.push(trying.now());
+    was = trying.g.level;
   }
-  const waits = relieved.slice(1).map((t, i) => t - relieved[i]);
   assert.ok(relieved.length <= 8, 'it does not come and go: ' + relieved.length);
-  assert.ok(waits.at(-1) > waits[0] * 3);
-});
-
-test('a chip that stays late with the sparest scenery is noted for the next visit', () => {
-  const { g, run } = replay();
-  run(50, 400);
-  assert.equal(g.level, 3);
-  assert.ok(g.strained);
+  const slow = replay({ base: 1 });
+  slow.run(16.7, 9000);
+  assert.equal(slow.g.level, 1);
+  slow.run(50, 400);
+  assert.equal(slow.g.level, 3);
+  assert.ok(slow.g.pixels >= 520000 * .59, 'a slow page is no reason for a blur');
 });
 
 test('a display held to thirty is judged by its own beat, and by sixty again once it is free', () => {
-  const { g, run } = replay(true);
+  const { g, run } = replay({ capped: true });
   run(1000 / 30, 1900);
   assert.equal(g.level, 0);
   run(16.66, 18);
   assert.equal(g.held, false);
-  run(33.33, 6);
-  assert.equal(g.level, 1);
+  run(50, 40);
+  assert.ok(g.pixels < 520000);
 });
 
-test('Low Power Mode begun during play is recognised by a look at undrawn frames', () => {
-  for (const held of [true, false]) {
-    let t = 0, looks = 0;
-    const g = new SceneryGovernor();
-    for (let i = 0; i < 12000; i++) { g.tick(33.33, t += 33.33); if (g.wantsProbe) { looks++; g.settleCap(held); } }
-    assert.ok(looks >= 1 && looks <= 3, 'rarely: ' + looks);
-    assert.equal(g.held, held);
-    assert.equal(g.level, held ? 0 : 3);
-    assert.equal(g.strained, !held);
-  }
+test('Low Power Mode begun during play is recognised before it costs anything', () => {
+  let t = 0, looks = 0;
+  const g = new SceneryGovernor({ pixels: 900000, least: 260000 });
+  for (let i = 0; i < 400; i++) g.tick(16.67, t += 16.67);
+  for (let i = 0; i < 12000; i++) { g.tick(33.33, t += 33.33); if (g.wantsProbe) { looks++; g.settleCap(true); } }
+  assert.equal(looks, 1);
+  assert.equal(g.pixels, 900000);
+  assert.equal(g.level, 0);
 });
 
 test('time away from play proves nothing', () => {

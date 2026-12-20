@@ -2420,16 +2420,19 @@ export class Coast3dView {
       this.compassLabelEl.textContent=this.t(zh,en);
     }
   }
+  /** Where a device begins that has not been here before: what its weaker kin keep up when warm. Good visits raise it. */
+  private firstPixels(){return wideScreen()?1000000:this.memory>=4?420000:this.phoneViewport||this.memory===3?520000:640000;}
   /** The fewest and the most pixels worth shading the town at, by what the device is and how careful its memory asks it to be. */
   private pixelLimits() {
-    const [least,most]=wideScreen()?[600000,2073600]:this.memory>=4?[330000,900000]:this.phoneViewport?[330000,1600000]:this.memory===3?[420000,1200000]:[420000,1900000];
+    const [least,most]=wideScreen()?[600000,2073600]:this.memory>=4?[330000,900000]:this.phoneViewport?[260000,1600000]:this.memory===3?[300000,1200000]:[300000,1900000];
     const canvas=this.renderer!.domElement,shown=Math.max(1,canvas.width*canvas.height);
     return {least:Math.min(least,shown),most:Math.min(most,shown)};
   }
   /**
-   * How sharp the picture is for this whole visit, settled behind the loading card: the town is drawn round in a circle
-   * from its busiest places at two sizes, and the chip's own time for each says how many pixels it can shade with room
-   * to spare (governor.ts). During play only the scenery gives way, never the sharpness.
+   * How sharp the picture begins, settled behind the loading card: what this device held the last time, or a modest
+   * start on its first visit. The chip is timed as well, at two sizes over the busiest views, but only to begin lower:
+   * cool and at full speed it says nothing of how it will do once warm. During play the sharpness can only go down, to
+   * where it holds (governor.ts).
    */
   private async chooseSharpness(signal:AbortSignal) {
     if(this.tier==='desktop'||!this.renderer||!this.island)return;
@@ -2445,7 +2448,7 @@ export class Coast3dView {
     gaps.sort((a,b)=>a-b);
     const fast=gaps[Math.floor(gaps.length/4)];
     this.frameCap=gaps.length>=8&&fast>26&&fast<39?30:0;
-    let pixels=Math.round(Math.min(most,Math.max(least,least*1.6))),note='unmeasured',base=0;
+    let pixels=most,note='unmeasured',base=0;
     if(!document.hidden&&new URLSearchParams(location.search).get('graphics')!=='lite'){
       const low=Math.max(250000,Math.min(least,most*.5)),high=Math.min(most,Math.max(low*2.4,900000));
       const trial=await this.timeViews([low,high],signal);
@@ -2457,12 +2460,12 @@ export class Coast3dView {
       }
     }
     if(signal.aborted||this.failed)return;
-    const kept=this.keptShare();
-    this.pixelBudget=Math.round(Math.max(least,pixels*kept));
-    this.governor=new SceneryGovernor(!!this.frameCap,base);
+    const kept=this.keptPixels();
+    this.governor=new SceneryGovernor({pixels:Math.round(Math.min(pixels,kept??this.firstPixels())),least,capped:!!this.frameCap,base});
+    this.pixelBudget=this.governor.pixels;
     this.scenery=base;this.reducedGraphics=base>0;if(base)this.root.dataset.graphics='eased-'+base;
     this.fit();
-    this.root.dataset.sharpness=note+(kept<1?' x'+kept.toFixed(2):'')+' in '+Math.round(performance.now()-began)+'ms';
+    this.root.dataset.sharpness=note+(kept?' kept '+Math.round(kept/1000)+'k':'')+' in '+Math.round(performance.now()-began)+'ms';
   }
   /** The chip's time for a frame at each size: the mean of the dearer half of twelve views. Null when there was no time to look. */
   private async timeViews(sizes:readonly number[],signal:AbortSignal) {
@@ -2572,7 +2575,7 @@ export class Coast3dView {
       const area=w*h;
       // Keep the drawing buffer stable. In particular, never shrink the WebKit
       // canvas and change render targets in response to frame pressure.
-      const cap=this.software?384000:this.memory>=4?900000:this.memory===3?1200000:this.memory===2?1900000:wideScreen()?2073600:this.phoneViewport?2000000:SHOW_MOST;
+      const cap=this.software?384000:this.memory>=4?900000:this.memory===3?1200000:this.memory===2?1900000:wideScreen()?2073600:this.phoneViewport?1500000:SHOW_MOST;
       // A phone's third pixel to the point cannot be told from two and a half at arm's length, and costs a third more
       // screen to fill, keep and cool.
       const dpr=this.upscaler
@@ -2739,13 +2742,14 @@ export class Coast3dView {
   private govern(gapMs:number,now:number) {
     const governor=this.governor;
     if(!governor)return;
-    if(governor.tick(gapMs,now)){
+    if(governor.tick(gapMs,now,!this.opening.size&&this.allArtLoaded&&!!this.deeds)){
+      if(this.pixelBudget!==governor.pixels){this.pixelBudget=governor.pixels;this.keepPixels(governor.pixels);this.fit();}
       this.scenery=governor.level;
       this.reducedGraphics=governor.level>0;
       this.root.dataset.graphics=governor.level?'eased-'+governor.level:'compact';
     }
-    if(governor.strained&&!this.noted){this.noted=true;this.keepShare(this.keptShare()*.8);}
-    else if(!this.noted&&governor.worst<2&&now-this.openedAt>480000){this.noted=true;this.keepShare(this.keptShare()*1.12);}
+    // Five minutes of play, warm by now, without a cut or much thinning: the next visit may begin a little sharper.
+    if(!this.noted&&!governor.cuts&&governor.worst<2&&!governor.held&&now-this.openedAt>300000){this.noted=true;this.keepPixels(Math.min(this.pixelLimits().most,governor.pixels*1.15));}
     // ?perf=1: the slowest second of the last minute, and where it was, for reports from a pupil's device.
     if(!this.perfOn||gapMs>250)return;
     this.lowSpan+=gapMs;this.lowFrames++;
@@ -2767,10 +2771,10 @@ export class Coast3dView {
   private scenery=0;
   private shadowReach=1;
   private noted=false;
-  /** What earlier visits taught: the share of the measured sharpness this device keeps smooth once it is warm. */
-  private shareKey(){return 'moonbay-pixel-share-v1:'+this.tier+':'+screen.width+'x'+screen.height;}
-  private keptShare(){try{const v=Number(localStorage.getItem(this.shareKey()));return v>0?Math.min(1,Math.max(.45,v)):1;}catch{return 1;}}
-  private keepShare(share:number){try{localStorage.setItem(this.shareKey(),String(Math.min(1,Math.max(.45,share))));}catch{/* private browsing: measured anew each time */}}
+  /** What earlier visits taught: the pixels this device keeps smooth once it is warm. */
+  private pixelKey(){return 'moonbay-pixels-v1:'+this.tier+':'+screen.width+'x'+screen.height;}
+  private keptPixels():number|undefined{try{const v=Number(localStorage.getItem(this.pixelKey()));return v>100000&&Number.isFinite(v)?v:undefined;}catch{return undefined;}}
+  private keepPixels(pixels:number){try{localStorage.setItem(this.pixelKey(),String(Math.round(pixels)));}catch{/* private browsing: learnt anew each time */}}
   /** A tenth of a second with nothing drawn: does the display itself keep to 30 frames a second (Low Power Mode)? */
   private async probeCap() {
     const governor=this.governor!,gaps:number[]=[];
@@ -3120,7 +3124,7 @@ export class Coast3dView {
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.reducedGraphics&&this.tier!=='desktop'?'r':'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
-          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k ease ${this.scenery}/${this.governor?.worst??0}${this.governor?.held?' cap30':''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k ease ${this.scenery}/${this.governor?.worst??0} cuts ${this.governor?.cuts??0}${this.governor?.held?' cap30':''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
           if(this.root.dataset.costs)this.perfEl.style.whiteSpace='pre';
           this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
         }

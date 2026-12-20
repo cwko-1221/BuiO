@@ -7,7 +7,8 @@ const SHARE=.62,SMALL=.2;
  * How many pixels this device can shade in time, from the same views drawn at two sizes while the loading card is up.
  * The difference between the two is the pixels' own price; what is left over is the price of everything else. `js` is
  * how long the page took to send them, which is the processor's time and no business of the chip's.
- * The answer is for the whole visit: the picture never changes its sharpness during play.
+ * It is an upper limit and no more. Loading is a short burst on a chip at full speed: an iPhone timed so at half a
+ * millisecond a megapixel needed twenty a minute later, warm. What a device keeps up is learnt in play (below).
  */
 export function affordable({low,high,js,frame,least,most}:{low:Trial;high:Trial;js:number;frame:number;least:number;most:number}) {
   // Should something else have been at work on the chip, the two can come out alike. Where even the smaller picture
@@ -27,16 +28,22 @@ const BURST_MS=500,WINDOW_MS=6000,SPACING_MS=1600,REST_MS=20000,REST_MOST_MS=240
 export const SPAREST=3;
 
 /**
- * Keeps play smooth without touching the picture's sharpness. Late frames thin the scenery a level at a time (nearer
- * likenesses, shorter reach, then a smaller circle of shadow), each eased in; calm brings it back, more slowly each
- * time it proves too soon. A 30, 60 or 120 Hz screen is judged by the same windows of time.
+ * Keeps play smooth. Late frames cost pixels, as many at once as the lateness asks for, and then scenery a level at a
+ * time (nearer likenesses, shorter reach, a smaller circle of shadow), eased in. Calm brings the scenery back, more
+ * slowly each time it proves too soon. The sharpness only ever goes down during a visit, never up: the picture settles
+ * within the first minutes and then stays, and the next visit begins where this one held (view.ts keeps it).
+ * A page that is slow by itself (`base`) gains less from fewer pixels, so there the scenery goes first.
+ * A 30, 60 or 120 Hz screen is judged by the same windows of time.
  * At the sparest level, frames steady at 30 a second on an idle page may be Low Power Mode begun during play. Only a
  * few frames with nothing drawn can tell, so the caller is asked to look (wantsProbe) and answers with settleCap().
  */
 export class SceneryGovernor {
   level:number;
-  /** The sparest level was not enough: the next visit should shade fewer pixels. */
-  strained=false;
+  /** Pixels the town is shaded at. */
+  pixels:number;
+  /** How often they have been cut this visit. */
+  cuts=0;
+  private readonly begun:number;
   /** The sparest the visit has needed. */
   worst:number;
   wantsProbe=false;
@@ -48,10 +55,14 @@ export class SceneryGovernor {
   private rest=REST_MS;
   private probeAt=-Infinity;
   private probeWait=120000;
-  private short=0;
   private fast=0;
   /** `base`: the level a slow processor has from the start; calm never goes below it. */
-  constructor(private capped=false,private readonly base=0) {this.level=this.worst=base;}
+  constructor({pixels,least,capped=false,base=0}:{pixels:number;least:number;capped?:boolean;base?:number}) {
+    this.pixels=this.begun=Math.max(least,pixels);this.least=least;this.capped=capped;this.base=base;this.level=this.worst=base;
+  }
+  private readonly least:number;
+  private readonly base:number;
+  private capped:boolean;
   get held(){return this.capped;}
 
   /** A hidden tab, the still map or a jump says nothing about play. */
@@ -59,11 +70,14 @@ export class SceneryGovernor {
 
   settleCap(capped:boolean) {
     this.wantsProbe=false;this.pause();
-    if(capped){this.capped=true;this.strained=false;this.short=0;}
+    if(capped)this.capped=true;
   }
 
-  /** One frame, \`gap\` ms after the one before. True when the level has changed. */
-  tick(gap:number,now:number):boolean {
+  /**
+   * One frame, `gap` ms after the one before. True when the level or the pixels have changed. `settled`: nothing is
+   * being fetched or built meanwhile. Pixels do not come back, so they go only for a lateness that is not passing.
+   */
+  tick(gap:number,now:number,settled=true):boolean {
     if(!(gap>0)||!Number.isFinite(gap))return false;
     if(this.capped){this.fast=gap<22?this.fast+1:0;if(this.fast>=15)this.capped=false;}
     this.calmSince??=now;
@@ -73,20 +87,34 @@ export class SceneryGovernor {
     if(gap>(this.capped?40:21)){this.calmSince=now;late.push(now);}
     const n=late.length,burst=n>=4&&now-late[n-4]<=BURST_MS,often=n>=(this.capped?5:7);
     if((burst||often)&&now-this.lastChange>=SPACING_MS){
-      const steady=!this.capped&&this.spell.length>=SPELL&&this.spell.every(g=>g>30&&g<37);
+      const last=this.spell.slice(-16),short=last.filter(g=>g>(this.capped?40:21)).length>=10;
+      // Steady at thirty may be the display's own doing (Low Power Mode): look before giving anything up for it.
+      const steady=!this.capped&&last.length>=10&&last.slice(-10).every(g=>g>30&&g<37);
+      if(steady&&now>=this.probeAt){this.wantsProbe=true;this.probeAt=now+this.probeWait;this.probeWait*=2;return false;}
+      // Four late frames in a row may be the beginning of it: wait for the rest of the sixteen before judging.
+      if(settled&&!short&&last.slice(-4).every(g=>g>(this.capped?40:21))&&this.pixels>this.least)return false;
       this.lastChange=now;late.length=0;
-      if(this.level<SPAREST){
+      const floor=this.base?Math.max(this.least,this.begun*.6):this.least;
+      // Late on and off, and still so with the scenery thinned twice: only a little too many pixels, but too many.
+      const spare=settled&&this.pixels>floor*1.02&&(short||often&&this.level>=Math.min(SPAREST,this.base+2));
+      const thin=this.level<SPAREST&&(!spare||this.level<(this.base?SPAREST:1)||this.pixels<this.begun*.62);
+      if(spare&&!(this.base&&thin)){
+        // The latest frames say how far off it is: at 30 a second half the pixels have to go, at 50 a sixth.
+        const recent=last.slice(-12),mean=recent.reduce((a,b)=>a+b,0)/recent.length;
+        this.pixels=Math.round(Math.max(floor,this.pixels*(short?Math.min(.86,Math.max(.5,(this.capped?33.3:16.7)/mean)):.88)));
+        this.cuts++;
+        if(!thin)return true;
+      }
+      if(thin){
         // Thinned again soon after the last relief: leave it longer this time, rather than come and go.
         if(now-this.eased<30000)this.rest=Math.min(REST_MOST_MS,this.rest*2);
         this.level++;this.worst=Math.max(this.worst,this.level);
         return true;
       }
-      if(steady&&now>=this.probeAt){this.wantsProbe=true;this.probeAt=now+this.probeWait;this.probeWait*=2;}
-      if(++this.short>=4)this.strained=true;
       return false;
     }
     if(this.level>this.base&&now-this.calmSince>=this.rest&&now-this.lastChange>=this.rest){
-      this.level--;this.lastChange=this.eased=now;this.short=0;
+      this.level--;this.lastChange=this.eased=now;
       return true;
     }
     return false;
