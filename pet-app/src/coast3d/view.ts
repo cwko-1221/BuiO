@@ -377,7 +377,8 @@ export class Coast3dView {
   private openedAt=0;
   private startedAt=performance.now();
   private readonly displaySize=new T.Vector2();
-  private keepCanvas=false;
+  /** Width by height of the screen the canvas was last made for. */
+  private canvasShape=0;
   /** The sun's last shadow map, fading out under each new one (shadow-fade.ts). */
   private shadowFade?:ShadowFade;
   /** How sparing this device must be with memory (memory.ts): 0 a computer, 1 a phone, 2 an iPad, 3 and 4 the weakest and those that lost the 3D. */
@@ -1628,11 +1629,16 @@ export class Coast3dView {
     this.mapCamera.layers.enable(CLUTTER_LAYER);this.mapCamera.layers.enable(SHARP_LAYER);
   }
   // ---- sky, town and sea
-  /** Compact devices defer the two extra worlds and avoid a single draw of every hidden mesh. */
+  /**
+   * Everything there is, fetched and handed to the graphics card behind the loading card: a longer wait at the door,
+   * and nothing left to stutter over once inside. A tablet or phone takes it one part after another, letting go of each
+   * picture's decoded copy as it goes: all at once is what cost iPads the 3D at 97%.
+   */
   private async loadTheRest(x:number,z:number) {
     const signal=this.abort.signal,renderer=this.renderer!,limit=performance.now()+120000;
     const areas=this.residentLoader?[...new Set(Object.values(TRIAL_MODELS).flatMap(p=>'wander' in p&&!residentRealm(p.area)&&!this.residentAreas.has(p.area)?[p.area]:[]))]:[];
-    const realms:RealmId[]=this.memory?[]:['sky','sea'];
+    // Only an iPad that has already lost the 3D, or one of the 2 GB ones, fetches the sky and the sea on the way there.
+    const realms:RealmId[]=this.memory>=3?[]:['sky','sea'];
     const label=realms.length?this.t('正在佈置全島、天空和海底…','Setting out the island, sky and sea…'):this.t('正在佈置小鎮…','Setting out the town…');
     const models=()=>Number(this.root.dataset.models), first=models(), whole=Math.max(1,Object.keys(ASSETS).length-first)+areas.length+realms.length*5;
     let extra=0,seen=-1,moved=performance.now();
@@ -1641,7 +1647,9 @@ export class Coast3dView {
       const jobs=[
         this.island!.ready,
         ...areas.map(area=>this.residentLoader!(area).then(()=>{this.residentAreas.add(area);extra++;})),
-        ...realms.map(id=>this.openLayer(id).then(()=>{extra+=5;})),
+        ...this.memory
+          ? [realms.reduce((done,id)=>done.then(()=>this.openLayer(id)).then(()=>{extra+=5;}),Promise.resolve())]
+          : realms.map(id=>this.openLayer(id).then(()=>{extra+=5;})),
       ];
       let settled=false;void Promise.allSettled(jobs).then(()=>{settled=true;});
       while(!signal.aborted&&!this.failed&&performance.now()<limit){
@@ -1655,6 +1663,7 @@ export class Coast3dView {
       if(signal.aborted||this.failed)return;
       await this.openDeeds();
       if(signal.aborted||this.failed)return;
+      if(this.allArtLoaded)this.island!.joinFoundations();
       this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
       await nextFrame(signal);
       if(signal.aborted||this.failed)return;
@@ -1675,8 +1684,8 @@ export class Coast3dView {
         if(performance.now()-since>(this.memory?10:32)){await nextFrame(signal);since=performance.now();if(signal.aborted||this.failed)return;}
       }
       if(this.memory){
-        ghosts.removeFromParent();
         releasePictures(this.scene,renderer);
+        try{await this.drawEachOnce(signal);}finally{ghosts.removeFromParent();}
         renderer.shadowMap.needsUpdate=true;
         this.warmDirty=false;
         return;
@@ -1717,6 +1726,50 @@ export class Coast3dView {
       await nextFrame(signal);
     } finally {this.preloading=false;PACE.budget=5;}
   }
+  /**
+   * Draw each thing once, wherever it is, a few dozen to a frame and waiting for the graphics card in between, so that
+   * no shape has to be sent across and no shader finished during play. Everything in one picture held the page for
+   * seconds and needed all its memory at the same moment.
+   */
+  private async drawEachOnce(signal:AbortSignal) {
+    const renderer=this.renderer!,camera=this.camera.camera,gl=renderer.getContext() as WebGL2RenderingContext,ONCE=30;
+    const things:T.Object3D[]=[],lights:T.Light[]=[],hidden:T.Object3D[]=[],culled:T.Object3D[]=[],mask=camera.layers.mask,sharp=this.upscaler?.sharp;
+    this.scene.traverse(node=>{
+      if(!node.visible){hidden.push(node);node.visible=true;}
+      if(node instanceof T.Light){lights.push(node);node.layers.enable(ONCE);}
+      else if((node as T.Mesh).material){things.push(node);if(node.frustumCulled){culled.push(node);node.frustumCulled=false;}}
+    });
+    const size=(node:T.Object3D)=>{
+      const shape=(node as T.Mesh).geometry;let bytes=shape?.index?.array.byteLength??0;
+      for(const part of Object.values(shape?.attributes??{}))bytes+='array' in part?part.array.byteLength:0;
+      return bytes;
+    };
+    if(this.upscaler)this.upscaler.sharp=false;
+    camera.layers.set(ONCE);
+    try{
+      for(let next=0;next<things.length;){
+        const batch:[T.Object3D,number][]=[];
+        for(let bytes=0;next<things.length&&batch.length<56&&bytes<5e6;next++){
+          const node=things[next];batch.push([node,node.layers.mask]);node.layers.set(ONCE);bytes+=size(node);
+        }
+        renderer.shadowMap.needsUpdate=true;
+        try{this.present(this.scene,camera);}finally{for(const [node,own] of batch)node.layers.mask=own;}
+        const sent=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        await nextFrame(signal);
+        if(sent){
+          for(const until=performance.now()+3000;!signal.aborted&&!this.failed&&performance.now()<until&&gl.clientWaitSync(sent,0,0)===gl.TIMEOUT_EXPIRED;)await nextFrame(signal);
+          gl.deleteSync(sent);
+        }
+        if(signal.aborted||this.failed)return;
+      }
+    }finally{
+      camera.layers.mask=mask;
+      for(const light of lights)light.layers.disable(ONCE);
+      for(const node of hidden)node.visible=false;
+      for(const node of culled)node.frustumCulled=true;
+      if(this.upscaler)this.upscaler.sharp=sharp!;
+    }
+  }
   /** Fetch a layer in the background, so that the pet can pass into it without a pause. */
   private async openLayer(id:RealmId) {
     if(this.layers[id]||this.failed||this.abort.signal.aborted)return;
@@ -1754,7 +1807,7 @@ export class Coast3dView {
     await programsReady(this.renderer,signal);
     if(signal.aborted||this.failed)return;
     if(pause)await pause();
-    let uploads=0;
+    let uploads=0,since=performance.now();
     for(const picture of texturesOf(group)){
       if(signal.aborted||this.failed)return;
       if(picture.image&&!picture.isRenderTargetTexture&&!this.warmed.has(picture)){
@@ -1762,9 +1815,10 @@ export class Coast3dView {
         if(this.memory>=2)shrinkPicture(picture,this.renderer,this.memory);
         this.renderer.initTexture(picture);this.warmed.add(picture);
         uploads++;
-        if(!pause)await nextFrame(signal);
+        if(!pause&&performance.now()-since>12){await nextFrame(signal);since=performance.now();}
       }
     }
+    if(this.memory)releasePictures(group,this.renderer);
     if(pause)await pause(true);
   }
   /** On compact devices, let the pet swim or fly while the residents are still
@@ -1804,7 +1858,7 @@ export class Coast3dView {
     const pause=this.preloading?undefined:frameSlices(signal,()=>streamBudget(this.frameWorkMs,this.streamGap,!!this.frameCap,this.memory,this.pendingDive));
     let cleanup:(()=>void)|undefined;
     try {
-      const load=createModelFetch(this.residentAbort,this.preloading&&!this.memory?3:1,{failFast:false,compact:this.tier!=='desktop'});
+      const load=createModelFetch(this.residentAbort,this.preloading&&(!this.memory||wideScreen())?3:1,{failFast:false,compact:this.tier!=='desktop'});
       if(!this.finishes){
         this.stones??=await loadStones(this.tier!=='desktop');
         if(signal.aborted||this.failed)return;
@@ -1843,7 +1897,7 @@ export class Coast3dView {
     if(this.opening.size||this.root.dataset.ready!=='true'||this.failed||document.hidden)return;
     const eligible=(id:RealmId)=>!this.layers[id]&&time>=(this.retryLayer.get(id)??0);
     if(preferred&&eligible(preferred))void this.openLayer(preferred);
-    else if(!this.memory&&this.allArtLoaded&&time-this.openedAt>5000){
+    else if(this.memory<3&&this.allArtLoaded&&time-this.openedAt>5000){
       if(eligible('sea'))void this.openLayer('sea');
       else if(eligible('sky'))void this.openLayer('sky');
     }
@@ -2477,16 +2531,20 @@ export class Coast3dView {
       // Keep the drawing buffer stable. In particular, never shrink the WebKit
       // canvas and change render targets in response to frame pressure.
       const cap=this.software?384000:this.memory>=4?900000:this.memory===3?1200000:this.memory===2?1900000:wideScreen()?2073600:SHOW_MOST;
+      // A phone's third pixel to the point cannot be told from two and a half at arm's length, and costs a third more
+      // screen to fill, keep and cool.
       const dpr=this.upscaler
-        ?Math.min(devicePixelRatio||1,this.tier==='tablet'&&!wideScreen()?1.5:3,Math.sqrt(cap/area))
+        ?Math.min(devicePixelRatio||1,wideScreen()?3:this.tier==='tablet'?1.5:2.5,Math.sqrt(cap/area))
         :Math.min(baseDpr,Math.sqrt(shaded/area));
       const size=this.renderer.getSize(this.displaySize);
-      // Changing a live WebKit canvas's width/height can detach the presented
-      // surface even though readPixels and getError still look correct. On iOS
-      // fix its storage on the first fit. CSS and the camera follow the layout.
-      if(!this.keepCanvas){
+      // An iPad or iPhone keeps its canvas through small changes (Safari's bars coming and going). Turned round, or
+      // beside another app, it needs one of the new shape: the old one stretched to fit left a phone turned sideways
+      // 1.4 pixels to the point across and 5 down. (Playwright's WebKit on Windows shows nothing after any such
+      // change, whatever is done about it; Safari on these devices has always taken it.)
+      const turned=!this.canvasShape||Math.abs(Math.log(w/h/this.canvasShape))>.12;
+      if(turned||!appleTouchDevice()){
         if(size.x!==w||size.y!==h||this.renderer.getPixelRatio()!==dpr)this.renderer.setDrawingBufferSize(w,h,dpr);
-        this.keepCanvas=appleTouchDevice();
+        this.canvasShape=w/h;
       }
       if(this.upscaler){
         const cw=this.renderer.domElement.width,ch=this.renderer.domElement.height;
@@ -2644,7 +2702,7 @@ export class Coast3dView {
   private govern(gapMs:number,now:number) {
     const governor=this.governor;
     if(!governor)return;
-    const starved=governor.starved,previous=governor.budget,next=governor.tick(gapMs,now);
+    const starved=governor.starved,previous=governor.budget,next=governor.tick(gapMs,now,this.frameWorkMs);
     if(next!==undefined&&next<previous&&!this.storedProven&&this.storedSharpness())this.storeSharpness(0);
     if(next!==undefined){this.pixelBudget=next;this.fit();}
     if((governor.proven??0)!==this.storedProven){this.storedProven=governor.proven??0;this.storeSharpness(this.storedProven);}

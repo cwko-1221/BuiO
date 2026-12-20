@@ -98,7 +98,8 @@ try {
   assert.equal(await page.evaluate(() => window.qaHiddenAt), 99);
   const start = await alive();
   assert.equal(start.memory, 2);
-  assert.deepEqual(start.layers, []);
+  assert.deepEqual([...start.layers].sort(), ['sea', 'sky'], 'an ordinary iPad has everything before it opens');
+  assert.deepEqual(floorRequests, [200]);
   assert.ok(start.pixels <= 1900000);
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(1100);
@@ -107,18 +108,38 @@ try {
   console.log('PASS resumed and moved after hiding at 99%', start);
   await picture('town');
 
+  // Turned round or beside another app, the canvas takes the new shape: as many pixels to the point across as down.
+  const even = async label => {
+    // The page lays itself out again a frame or two after the window has its new size.
+    await page.waitForFunction(() => {
+      const c = window.__moonbay3dView.renderer.domElement, across = c.width / c.clientWidth, down = c.height / c.clientHeight;
+      return Math.abs(across / down - 1) < .02 && across > 1.3;
+    }, null, { timeout: 5000 }).catch(() => assert.fail(label + ': the canvas did not take the new shape'));
+  };
   const old = await page.evaluate(() => window.__moonbay3dView.governor.displayLimit);
+  // Playwright's WebKit on Windows presents nothing after any change of a live canvas's size; Safari does.
+  const turnedPicture = label => safari ? alive() : picture(label);
   await page.setViewportSize({ width: 380, height: 810 });
   await page.waitForFunction(old => window.__moonbay3dView.governor.displayLimit < old, old);
-  await picture('split');
-  assert.equal((await state()).pixels, start.pixels);
+  await even('split');
+  await turnedPicture('split');
   await page.setViewportSize({ width: 810, height: 1080 });
-  await picture('portrait');
-  assert.equal((await state()).pixels, start.pixels);
+  await even('portrait');
+  await turnedPicture('portrait');
   await page.setViewportSize({ width: 1080, height: 810 });
   await page.waitForFunction(old => window.__moonbay3dView.governor.displayLimit === old, old);
-  await picture('landscape');
+  await even('landscape');
+  await turnedPicture('landscape');
   console.log('PASS split view restores the display ceiling');
+
+  // From here on as an iPad that has lost the 3D once: it fetches the sky and the sea on the way there.
+  await lose(); await ready();
+  const spared = await alive();
+  assert.equal(spared.memory, 3);
+  assert.ok(spared.pixels <= 1200000);
+  assert.deepEqual(spared.layers, []);
+  await picture('restored 3');
+  floorRequests.length = 0;
 
   // A change of plans while the sea downloads must not carry the pet off
   // later. Delay only the GLB, independently of real bandwidth and browser.
@@ -129,7 +150,8 @@ try {
   await page.route(seaURL, async route => { await gate; await route.continue(); }, { times: 1 });
   assert.deepEqual(floorRequests, [], 'no sea data during boot');
   try {
-    await go(146,260);
+    // A spared device begins nearer to the end of the pier than others do.
+    await go(146,268);
     await page.waitForFunction(()=>window.__moonbay3dView.opening.has('sea'));
     await go(146,284,-.7);
     await page.waitForFunction(()=>window.__moonbay3dView.pendingDive);
@@ -156,9 +178,9 @@ try {
   assert.ok(after.textures <= first.textures+2,'GPU texture count grew on repeated dives');
   assert.deepEqual(floorRequests,[200]);
   console.log('PASS five dives reuse the same sea',first.textures,after.textures);
-  await go(189,43);
+  await go(193,44);
   await page.waitForFunction(()=>window.__moonbay3dView.opening.has('sky'));
-  for (const [level, cap] of [[3, 1200000], [4, 900000]]) {
+  for (const [level, cap] of [[4, 900000]]) {
     await lose(); await ready();
     const recovered = await alive();
     assert.equal(recovered.memory, level);
@@ -167,7 +189,7 @@ try {
     console.log('PASS recovered from WEBGL_lose_context', recovered);
     await picture('restored ' + level);
     assert.deepEqual(recovered.layers,[]);
-    if(level===3){
+    if(level===4){
       await page.route(floorURL, route=>route.fulfill({status:503,body:'unavailable'}),{times:1});
       await go(146,284,-.7);
       await inSea();await settled();await picture('procedural sea');

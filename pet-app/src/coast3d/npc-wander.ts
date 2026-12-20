@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { contactShadow } from '../coast/scenery';
 import { GATE, fastGround, fastShore, fastTerrainY, nearestTrail } from './island';
+import { restBones } from './matrix-walk';
 import type { TrialModel } from './trial-models';
 import type { IslandCollider } from './world';
 
@@ -266,6 +267,7 @@ export function createNpcWanderSystem(
     rig.name = `npc-rig-${id}`;
     while (object.children.length > 0) rig.add(object.children[0]);
     object.add(rig);
+    restBones(rig);
 
     const shadow = contactShadow();
     const invScale = object.scale.x > 0.001 ? 1 / object.scale.x : 1;

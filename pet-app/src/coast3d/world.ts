@@ -1791,23 +1791,31 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       material.userData.farHouse=true;
       made=new T.Mesh(geometry,material);
       weather(made,ground.maps.grain);housing.dress(made,id);
+      if(farLandmarks.has(id))applyGenshinNPR(made,'arch');
     }
     farShapes.set(id,made);
     return made;
   }
+  /** Not houses, yet seven to thirteen materials each, and seen from the far side of the bay. */
+  const farLandmarks=new Set<AssetId>(['gazebo','flower-arch','orrery']);
   function pairFar(near:T.Object3D[],far:T.Object3D,spots:readonly Placement[]){
     far.name='far-house';far.visible=false;far.castShadow=false;far.receiveShadow=true;
     farHouses.push({near,far,spots,away:false});
     // Batches of houses join their tile's near list after this; they join `paired` as they do.
     for(const part of near)paired.add(part);paired.add(far);
   }
-  /** Which houses are far enough for their likeness; showLooks swaps them. */
+  /**
+   * Which houses are far enough for their likeness; showLooks swaps them. The smaller the screen the nearer that is,
+   * and a device late for want of processor time takes it nearer still: a house is eleven to sixteen orders, its
+   * likeness one. Never within the sun's shadows, which the likeness does not cast.
+   */
   function swapFarHouses(x:number,z:number,overview:boolean){
     let changed=false;
+    const leave=reducedScenery?56:phoneDevice?64:80;
     for(const house of farHouses){
       let distance=Infinity;
       for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z));
-      const away=!overview&&distance>(house.away?82:92);
+      const away=!overview&&distance>(house.away?leave-8:leave);
       if(away!==house.away){house.away=away;changed=true;}
     }
     return changed;
@@ -1868,7 +1876,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
-    const farModel=coarseDevice&&replace?.official&&asset.shape==='cottage'&&!/^harbour/.test(id)?farShape(id,model):null;
+    const farModel=coarseDevice&&replace?.official&&(asset.shape==='cottage'&&!/^harbour/.test(id)||farLandmarks.has(id))?farShape(id,model):null;
     const direct=!stoneBatches&&!officialBatches&&replace&&(replace.official||replace.preview||['cottage','observatory','gazebo','moon','basin','boat','cascade','orrery','bridge'].includes(asset.shape));
     const transform=new T.Object3D();
     if(previewGazebo) {
@@ -2584,7 +2592,18 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       shown();
     });
   }
-  return {group,pieces,structures,boxes,spinners,water,fountain,waterfall,sky,npcs,moonBounds,ready:housing.ready,
+  /** Once everything stands where it will stay: the walls under the sloped houses, one draw rather than one for each. */
+  function joinFoundations() {
+    if(provisional.size)return;
+    const own=group.children.filter((o):o is T.Mesh=>o.name==='island-foundations');
+    if(own.length<2)return;
+    const merged=mergeGeometries(own.map(o=>o.geometry),false);
+    if(!merged)return;
+    for(const mesh of own){mesh.removeFromParent();mesh.geometry.dispose();}
+    const all=new T.Mesh(merged,foundationMaterial);
+    all.name='island-foundations';all.receiveShadow=true;group.add(all);freezeStatic();
+  }
+  return {group,pieces,structures,boxes,spinners,water,joinFoundations,fountain,waterfall,sky,npcs,moonBounds,ready:housing.ready,
     limitScenery,restoreScenery,
     /** Once the seabed is there, the ground beneath the shelf only hides it: take those triangles out. */
     trimShelf(){

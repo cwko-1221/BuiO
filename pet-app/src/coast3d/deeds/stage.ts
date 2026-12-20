@@ -100,6 +100,27 @@ export class Stage {
     for(const node of this.shapes.get(name)??[])group.add(node.clone(true));
     group.scale.setScalar(scale);return group;
   }
+  /** The same model set out many times and never moved again: one draw for each of its materials, wherever they stand. */
+  row(name:string,places:readonly {x:number;y:number;z:number;yaw?:number}[],scale=1) {
+    const row=new T.Group(),middle=new T.Vector3(),pose=new T.Object3D(),matrix=new T.Matrix4();row.name='deed-'+name+'-row';
+    for(const p of places)middle.add(pose.position.set(p.x,p.y,p.z));
+    row.position.copy(middle.divideScalar(places.length));
+    for(const node of this.shapes.get(name)??[]){
+      node.updateWorldMatrix(true,true);
+      node.traverse(part=>{
+        if(!(part instanceof T.Mesh))return;
+        const all=new T.InstancedMesh(part.geometry,part.material,places.length);
+        places.forEach((p,i)=>{
+          pose.position.set(p.x,p.y,p.z).sub(row.position);pose.rotation.set(0,p.yaw??0,0);pose.scale.setScalar(scale);pose.updateMatrix();
+          all.setMatrixAt(i,matrix.multiplyMatrices(pose.matrix,part.matrixWorld));
+        });
+        all.name=part.name;all.castShadow=part.castShadow;all.receiveShadow=part.receiveShadow;all.computeBoundingSphere();
+        row.add(all);this.rows.push(all);
+      });
+    }
+    return row;
+  }
+  private readonly rows:T.InstancedMesh[]=[];
   geometryOf(name:string) {
     const node=this.shapes.get(name)?.[0];let mesh:T.Mesh|undefined;node?.traverse(n=>{if(n instanceof T.Mesh)mesh??=n;});
     return mesh;
@@ -396,6 +417,7 @@ export class Stage {
   }
   release() {
     this.clear();for(const label of [...this.labels])this.unlabel(label);
+    for(const row of this.rows.splice(0))row.dispose();
     for(const nodes of this.shapes.values())for(const node of nodes)node.traverse(n=>{if(n instanceof T.Mesh)n.geometry.dispose();});
     this.materials.forEach(m=>m.dispose());this.flame?.dispose();
     this.liquid.release();this.earth.release();this.coins.release();this.cloths.forEach(m=>m.dispose());this.discs.dispose();this.discPaint.forEach(m=>m.dispose());

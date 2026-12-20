@@ -109,11 +109,67 @@ test('real bursts back off, slow frames at the floor trim scenery, calm restores
   assert.equal(g.drops, 0);
   run(33.3);
   assert.equal(g.drops, 1);
-  run(300, 30);
+  // A graphics chip short of time gets faster with every pixel taken away, yet stays late at the fewest.
+  for (let i = 0; i < 200 && !g.starved; i++) run(22 + g.budget / 25000);
   assert.equal(g.budget, 416000);
   assert.ok(g.starved);
   run(16.67, 650);
   assert.equal(g.starved, false);
+});
+
+test('half the pixels no faster: the sharpness comes back and the scenery is thinned instead', () => {
+  const { g, run } = replay();
+  let least = Infinity;
+  // A late processor: gaps between one refresh and two, whatever the resolution.
+  for (let i = 0; i < 400; i++) { run(i % 3 ? 33.3 : 16.7); least = Math.min(least, g.budget); }
+  assert.ok(least <= 950000, 'the trial really halves the pixels');
+  assert.equal(g.budget, 1900000);
+  assert.ok(g.starved);
+  const drops = g.drops;
+  run(33.3, 600);
+  assert.equal(g.drops, drops, 'and they are left alone for a while');
+});
+
+test('a page that fills the frame thins the scenery before it touches the pixels', () => {
+  let t = 0;
+  const g = new FrameGovernor({ least: 416000, most: 1900000, start: 1900000, capped: false });
+  for (let i = 0; i < 6; i++) g.tick(33.3, t += 33.3, 17);
+  assert.ok(g.starved);
+  assert.equal(g.budget, 1900000);
+});
+
+test('pixels shown not to matter are not tried again while the page is as busy', () => {
+  let t = 0, i = 0;
+  const g = new FrameGovernor({ least: 416000, most: 1900000, start: 1900000, capped: false });
+  const busy = (n, work) => { let least = Infinity; while (n-- > 0) { g.tick(i++ % 3 ? 33.3 : 16.7, t += 27.8, work); least = Math.min(least, g.budget); } return least; };
+  busy(400, 16);
+  assert.equal(g.budget, 1900000);
+  assert.equal(busy(8000, 16), 1900000, 'not once in the next three and a half minutes');
+  // The page has time to spare and the frames are late all the same: now it may well be the graphics chip.
+  assert.ok(busy(9000, 6) < 1900000);
+});
+
+test('a busy page that is late only in crowded places does not creep down to a blur', () => {
+  let t = 0;
+  const g = new FrameGovernor({ least: 326400, most: 1603000, start: 1603000, capped: false });
+  for (let place = 0; place < 30; place++) {
+    for (let i = 0; i < 60; i++) { const gap = i % 3 ? 16.7 : 33.3; g.tick(gap, t += gap, 14.8); }
+    for (let i = 0; i < 200; i++) g.tick(16.7, t += 16.7, 13);
+  }
+  assert.ok(g.budget >= 1600000, String(g.budget));
+});
+
+test('Low Power Mode begun during play is recognised, and costs no sharpness', () => {
+  let t = 0;
+  const g = new FrameGovernor({ least: 416000, most: 1900000, start: 1900000, capped: false });
+  const run = (ms, n) => { while (n-- > 0) g.tick(ms, t += ms, 5); };
+  run(16.7, 300);
+  run(33.3, 900);
+  assert.equal(g.budget, 1900000);
+  assert.equal(g.starved, false);
+  const drops = g.drops;
+  run(33.3, 1800);
+  assert.equal(g.drops, drops);
 });
 
 test('repeated misses at the floor do not keep counting false resolution changes', () => {

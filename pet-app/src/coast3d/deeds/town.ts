@@ -56,7 +56,7 @@ export class DeedTown {
   readonly parts:Record<'town'|'sky'|'sea'|'always',T.Group>={town:new T.Group(),sky:new T.Group(),sea:new T.Group(),always:new T.Group()};
   readonly bulb={lit:0};
   readonly boat=new T.Group();private readonly hull=new Set<T.Material>();
-  readonly stands:T.Group[]=[];
+
   readonly fires:T.Group[]=[];private readonly flames:T.Group[]=[];
   private readonly flowers:{mesh:T.InstancedMesh;base:T.Matrix4}[]=[];
   private readonly grown=new Float32Array(42);private readonly wanted=new Float32Array(42);
@@ -94,7 +94,7 @@ export class DeedTown {
     // ---- the flower field
     const f=SITES.field,pose=new T.Object3D();
     const plots=this.plots();
-    plots.forEach(p=>put(parts.town,stage.model('plot',f.step*.95),p.x,p.y-.02,p.z));
+    parts.town.add(stage.row('plot',plots.map(p=>({x:p.x,y:p.y-.02,z:p.z})),f.step*.95));
     [lavender,hydrangea,daisy].forEach((scene,kind)=>{
       scene.updateMatrixWorld(true);
       scene.traverse(node=>{
@@ -117,7 +117,8 @@ export class DeedTown {
     }
     const heart=new T.Mesh(this.own(new T.SphereGeometry(.16,20,14)),this.own(new T.MeshBasicMaterial({color:0xffe69a,toneMapped:false})));heart.position.set(lx,.36,lz);parts.town.add(heart);this.buildLilies();this.buildCloud();
     // ---- lights over the market
-    const heads=SITES.circuit.poles.map(([x,z])=>{put(parts.town,stage.model('pole',1.5),x,this.town(x,z),z);return new T.Vector3(x,this.town(x,z)+6.85,z);});
+    parts.town.add(stage.row('pole',SITES.circuit.poles.map(([x,z])=>({x,y:this.town(x,z),z})),1.5));
+    const heads=SITES.circuit.poles.map(([x,z])=>new T.Vector3(x,this.town(x,z)+6.85,z));
     const wires=[[0,1],[1,2],[2,3],[3,0],[0,4],[4,3],[1,3],[0,2]].map(([a,b])=>line(heads[a],heads[b],.55));
     const cable=new T.Mesh(this.own(mergeGeometries(wires.map(w=>new T.TubeGeometry(w,18,.018,5)))!),this.own(new T.MeshStandardMaterial({color:0x2c2a28,roughness:.8})));parts.town.add(cable);
     const spots=wires.flatMap(w=>{const n=Math.round(w.getLength()/1.25);return Array.from({length:n-1},(_,i)=>w.getPoint((i+1)/n));});
@@ -140,7 +141,8 @@ export class DeedTown {
     boat.updateMatrixWorld(true);boat.traverse(n=>{if(n instanceof T.Mesh){n.castShadow=true;for(const m of Array.isArray(n.material)?n.material:[n.material]){m.transparent=true;m.depthWrite=true;this.hull.add(m);}}});boat.scale.setScalar(1.75);
     this.boat.add(boat);parts.town.add(this.boat);this.berth();
     const dyes=[0xe2574c,0xf2b632,0x3f8fd0,0x4aa870];
-    SITES.quay.flags.forEach(([x,z],i)=>{const pole=put(parts.town,stage.model('pole',1.35),x,this.town(x,z),z);for(let k=0;k<3;k++){const c=stage.cloth(dyes[(i+k)%4],.95,.48,.8);c.position.set(.04,4.62-k*.56,0);pole.add(c);this.cloths.push(c);}});
+    parts.town.add(stage.row('pole',SITES.quay.flags.map(([x,z])=>({x,y:this.town(x,z),z})),1.35));
+    SITES.quay.flags.forEach(([x,z],i)=>{const pole=put(parts.town,new T.Group(),x,this.town(x,z),z);pole.scale.setScalar(1.35);for(let k=0;k<3;k++){const c=stage.cloth(dyes[(i+k)%4],.95,.48,.8);c.position.set(.04,4.62-k*.56,0);pole.add(c);this.cloths.push(c);}});
     // ---- bins, and what people dropped
     (['blue','yellow','brown','green','grey'] as const).forEach((c,i)=>{const [x,z]=SITES.bins[i];this.bins.push(put(parts.town,stage.model('bin-'+c),x,this.town(x,z),z));});
     ['newspaper','can','bottle','carton','jar','tin','tissue','pizza-box','shampoo'].forEach((name,i)=>{const [x,z]=SITES.litter[i];this.litter.push(put(parts.town,stage.model(name),x,this.town(x,z),z,i*1.7));});
@@ -152,7 +154,7 @@ export class DeedTown {
     this.buildMills(put);this.showRubbish(false);
     // ---- the planets' stands before the observatory
     const h=SITES.heavens;
-    for(let i=0;i<9;i++){const x=h.x+i*h.step,g=put(parts.town,stage.model('stand',.82),x,this.town(x,h.z),h.z) as T.Group;this.stands.push(g);}
+    parts.town.add(stage.row('stand',Array.from({length:9},(_,i)=>{const x=h.x+i*h.step;return {x,y:this.town(x,h.z),z:h.z};}),.82));
     this.standSun=put(parts.town,stage.model('sun',.62),h.x,this.town(h.x,h.z)+.75,h.z);this.standSun.userData.y=this.standSun.position.y;this.standSun.userData.size=this.standSun.scale.x;
     ['mercury','venus','earth','mars','jupiter','saturn','uranus','neptune'].forEach((name,i)=>{const o=stage.model(name,5.2);o.visible=false;o.userData.reach=5.3+i*1.82+(i>3?.8:0);o.userData.pace=.42/Math.sqrt(i+1.4);parts.always.add(o);this.orbiters.push(o);});
     const star=stage.model('sun',7);star.position.set(ORRERY.x,ORRERY.y,ORRERY.z);star.visible=false;parts.always.add(star);this.orbiters.push(star);
@@ -226,21 +228,24 @@ export class DeedTown {
   /** Battery, so many gaps between pairs of clips, bulb, and a return wire behind. Gives the middle of each gap. */
   layCircuit(gaps:number) {
     for(const wire of this.wiring){wire.geometry.dispose();(wire.material as T.Material).dispose();}
-    this.wiring.length=0;this.bench.clear();this.nodes.length=0;
+    this.wiring.length=0;this.clips?.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();});this.bench.clear();this.nodes.length=0;
+    const clips:{x:number;y:number;z:number;yaw:number}[]=[];
     const {x,z}=SITES.circuit,y=this.town(x,z)+.06,at=(dx:number,dy=0,dz=0)=>new T.Vector3(x+dx,y+dy,z+dz);
     this.loop=[];
     const wire=(points:T.Vector3[])=>{const curve=new T.CatmullRomCurve3(points,false,'centripetal');this.loop.push(...curve.getSpacedPoints(Math.max(4,Math.round(curve.getLength()/.22))));const m=new T.Mesh(new T.TubeGeometry(curve,Math.max(30,Math.ceil(curve.getLength()*12)),.028,8),new T.MeshStandardMaterial({color:0x9e6c3a,roughness:.42,metalness:.46,emissive:0xffc040,emissiveIntensity:0}));m.castShadow=true;this.bench.add(m);this.wiring.push(m);};
     let from=-4.35;
     for(let i=0;i<gaps;i++){
       const mid=-3.6+7.2*(i+1)/(gaps+1),half=.34;
-      for(const s of [-1,1]){const clip=this.stage.model('clip');clip.position.copy(at(mid+s*half,-.06));clip.rotation.y=Math.PI/2;this.bench.add(clip);}
+      for(const s of [-1,1]){const p=at(mid+s*half,-.06);clips.push({x:p.x,y:p.y,z:p.z,yaw:Math.PI/2});}
       wire([at(from,i?.82:.5),at(from+.35,.1),at(mid-half-.3,.05),at(mid-half,.80)]);
       this.nodes.push(at(mid,.72));from=mid+half;
     }
+    if(clips.length)this.bench.add(this.clips=this.stage.row('clip',clips));
     wire([at(from,.82),at(from+.3,.06),at(3.7,.05),at(4.5,.20)]);
     wire([at(4.7,.2),at(5.14,.09,.24),at(5.28,.05,.65),at(4.4,.04,1.5),at(0,.04,1.75),at(-4.4,.04,1.5),at(-5.4,.05,.6),at(-4.85,.4)]);
     return this.nodes;
   }
+  private clips?:T.Group;
   private readonly bridges=new T.Group();
   /** Lays these things across the gaps, for as long as the market is lit. */
   bridge(names:readonly string[]) {

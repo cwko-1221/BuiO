@@ -65,8 +65,8 @@ try {
 
   const page = await student('R1'), friend = await student('R2');
   for (const visitor of [page, friend]) {
-    if (Number(await visitor.locator('.moonbay').getAttribute('data-memory')) >= 1) {
-      assert.deepEqual((await where(visitor)).open, [], 'a compact device must enter the town before loading the sky or sea');
+    if (Number(await visitor.locator('.moonbay').getAttribute('data-memory')) >= 3) {
+      assert.deepEqual((await where(visitor)).open, [], 'a device short of memory must enter the town before loading the sky or sea');
     } else {
       await until(async () => (await where(visitor)).open.length === 2, 'the sky and the sea to load behind the town', 90000);
     }

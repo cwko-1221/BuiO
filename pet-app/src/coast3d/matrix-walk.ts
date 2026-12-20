@@ -27,9 +27,23 @@ function walk(node:T.Object3D,force:boolean) {
     node.matrixWorldNeedsUpdate=false;force=true;
   }
   for(const child of node.children){
-    if(child.visible)walk(child,force);
+    if(child.visible||(child as T.Bone).isBone)walk(child,force);
     else if(force)child.matrixWorldNeedsUpdate=true;
   }
+}
+
+/**
+ * Bones move a shape but are never drawn themselves. With nothing hanging from them they are marked hidden, so that
+ * three.js does not look through some 25 of them for every resident in every picture; walk() still moves them.
+ * Only for a figure that is given nothing to hold later on.
+ */
+export function restBones(root:T.Object3D) {
+  root.traverse(node=>{
+    if(!(node as T.Bone).isBone||(node.parent as T.Bone|null)?.isBone)return;
+    let bare=true;
+    node.traverse(part=>{if((part as T.Mesh).isMesh||(part as T.Points).isPoints||(part as T.Sprite).isSprite||(part as T.Light).isLight)bare=false;});
+    if(bare)node.visible=false;
+  });
 }
 
 export class CoastScene extends T.Scene {
