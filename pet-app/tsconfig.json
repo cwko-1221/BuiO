@@ -14,5 +14,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Retired 2D prototype. The app opens src/coast3d/view.ts. Imports remain checked.
+  "exclude": ["src/coast/view.ts"]
 }

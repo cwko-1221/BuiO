@@ -197,7 +197,7 @@ export class FutureCity {
     const was=this.close;
     // Under water only the foot of the platform can be made out, and only from close by.
     this.close=overview?true:away<(under?100:this.close?reach+9:reach);
-    const now=overview||under||was===this.close&&!FADES.busy;
+    const now=overview||under||was===this.close&&!FADES.changing(this.far);
     // As with the sky city, only the light likeness goes through a door: the city itself stays opaque.
     FADES.set(this.far,!this.close&&!under,0,now);
     this.group.visible=this.close||!now&&FADES.share(this.far)<1;

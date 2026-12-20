@@ -1,0 +1,275 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import * as T from 'three';
+
+const server = await createServer({
+  root: fileURLToPath(new URL('../', import.meta.url)),
+  configFile: false, server: { middlewareMode: true, hmr: false },
+  optimizeDeps: { noDiscovery: true },
+});
+after(() => server.close());
+const load = file => server.ssrLoadModule('/src/coast3d/' + file + '.ts');
+const { FrameGovernor } = await load('governor');
+const { Fades } = await load('fade');
+const { distributeGrove } = await load('grove-lod');
+const { releasePictures, memoryLevel, spareMore, mayReopen } = await load('memory');
+const { detectDeviceTier, wideScreen } = await load('device');
+const { predictLayer, streamBudget, frameSlices, floorStrips } = await load('realms/stream');
+const { bakeFloor, floorGrid, sampleFloor } = await load('realms/seabed');
+
+test('approaching the sea anticipates a run, not parallel travel, retreat or mountain height', () => {
+  const shore = (x, z) => 100 - z;
+  const want = (z, heading, level = 2, snow = false) =>
+    predictLayer(20, z, snow ? 120 : 2, 6, heading, false, false, false, [195,45], shore, snow, level);
+  assert.equal(want(70, 0), 'sea');
+  assert.equal(want(70, Math.PI), undefined);
+  assert.equal(want(70, Math.PI / 2), undefined);
+  assert.equal(want(70, 0, 4), undefined);
+  assert.equal(want(89, 0, 4), 'sea');
+  assert.equal(want(10, 0, 2, true), undefined);
+  assert.equal(predictLayer(191,44,5,0,0,false,false,false,[195,45],shore,false,3),'sky');
+  assert.equal(predictLayer(121,117,4,0,0,false,false,false,[195,45],()=>50,false,2),undefined);
+});
+
+test('background work shrinks on slow frames but continues at the floor', () => {
+  const idle = streamBudget(4, 16.7, false, 2);
+  assert.ok(streamBudget(4, 16.7, false, 4) < idle);
+  assert.ok(streamBudget(11, 16.7, false, 2) < idle);
+  assert.ok(streamBudget(4, 33.3, false, 2) < streamBudget(4, 33.3, true, 2));
+  assert.ok(streamBudget(140, 250, false, 4) > 0);
+});
+
+test('hidden streaming waits for a visible frame and abort cancels a pending frame', async t => {
+  const keys = ['document','requestAnimationFrame','cancelAnimationFrame'];
+  const old = keys.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+  t.after(()=>keys.forEach((k,i)=>old[i]?Object.defineProperty(globalThis,k,old[i]):delete globalThis[k]));
+  let next, advances=0;
+  globalThis.document = {hidden:true};
+  globalThis.requestAnimationFrame = fn => { next=fn;return 1; };
+  globalThis.cancelAnimationFrame = () => { next=undefined; };
+  const controller=new AbortController(), pause=frameSlices(controller.signal,()=>{advances++;return 1;});
+  const work=pause();
+  next();
+  assert.equal(advances,0);
+  document.hidden=false;
+  next();await work;
+  assert.equal(advances,1);
+  const pending=pause(true);
+  controller.abort();
+  await assert.rejects(pending,{name:'AbortError'});
+  assert.equal(next,undefined);
+  await assert.rejects(pause(),{name:'AbortError'});
+});
+
+test('seabed collision strips preserve every indexed vertex including strip boundaries', () => {
+  const vertices=Float32Array.from({length:3*12400},(_,i)=>i+.25);
+  const faces=Uint16Array.from({length:3*7101},(_,i)=>Math.floor(i/3)+(i%3===2?291:i%3));
+  let n=0;
+  for(const part of floorStrips(vertices,faces)){
+    assert.ok(part.indices.length<=3*2400);
+    assert.equal(part.indices.length%3,0);
+    for(const id of part.indices){
+      for(let axis=0;axis<3;axis++)assert.equal(part.vertices[3*id+axis],vertices[3*faces[n]+axis]);
+      n++;
+    }
+  }
+  assert.equal(n,faces.length);
+});
+
+test('compact height and colour data match the procedural fallback at every grid point', () => {
+  const {points,across,down,x0,z0,step}=floorGrid(3.2);
+  const bytes=bakeFloor(), heights=new Float32Array(bytes.buffer,0,points);
+  assert.equal(bytes.length,points*8);
+  const paint=new Uint8Array(points*4);
+  for(let j=0,n=0;j<=down;j++)for(let k=0;k<=across;k++,n++){
+    assert.ok(Number.isFinite(heights[n]));
+    assert.equal(heights[n],Math.fround(sampleFloor(x0+k*step,z0+j*step,paint,n*4)));
+  }
+  assert.deepEqual(paint,bytes.subarray(points*4));
+});
+
+function replay(start = 1900000, capped = false) {
+  const g = new FrameGovernor({ least: 416000, most: 1900000, start, capped });
+  let t = 0;
+  return { g, run(ms, n = 1) { while (n-- > 0) g.tick(ms, t += ms); } };
+}
+
+test('an occasional double frame is not sustained overload', () => {
+  const { g, run } = replay();
+  for (let i = 0; i < 31; i++) { run(1000 / 60, 118); run(1000 / 30); }
+  assert.equal(g.drops, 0);
+  assert.equal(g.proven, 1900000);
+});
+
+test('real bursts back off, slow frames at the floor trim scenery, calm restores it', () => {
+  const { g, run } = replay();
+  run(33.3, 3);
+  assert.equal(g.drops, 0);
+  run(33.3);
+  assert.equal(g.drops, 1);
+  run(300, 30);
+  assert.equal(g.budget, 416000);
+  assert.ok(g.starved);
+  run(16.67, 650);
+  assert.equal(g.starved, false);
+});
+
+test('repeated misses at the floor do not keep counting false resolution changes', () => {
+  const { g, run } = replay(416000);
+  run(33.33, 120);
+  assert.ok(g.starved);
+  assert.equal(g.drops, 1);
+});
+
+test('a capped 30 Hz screen is stable and learns when the cap goes away', () => {
+  const { g, run } = replay(1900000, true);
+  run(1000 / 30, 1900);
+  assert.equal(g.drops, 0);
+  run(16.66, 18);
+  run(33.33, 6);
+  assert.equal(g.drops, 1);
+  assert.equal(g.proven, undefined);
+});
+
+test('pause clears history, upscaling waits for calm and can roll back', () => {
+  const { g, run } = replay(650000);
+  run(16.66, 31);
+  assert.equal(g.budget, 650000);
+  g.pause();
+  run(71000);
+  assert.equal(g.proven, undefined);
+  run(16.66, 200);
+  assert.ok(g.budget > 650000);
+  run(33.33, 4);
+  assert.equal(g.budget, 650000);
+  assert.equal(g.ceiling, 650000);
+});
+
+test('split screen does not permanently lock the resolution after enlargement', () => {
+  const { g } = replay();
+  g.resize(300000, 300000);
+  assert.equal(g.budget, 300000);
+  g.resize(416000, 1900000);
+  assert.equal(g.budget, 416000);
+  assert.equal(g.ceiling, 1900000);
+});
+
+test('a fast flight finishes the outgoing shadow without oscillation or a third map', async () => {
+  const { ShadowFade } = await load('shadow-fade');
+  const { shadowPrevFocus, installGenshinShadowFade } = await load('genshin-npr');
+  installGenshinShadowFade();
+  assert.match(T.ShaderChunk.shadowmap_pars_fragment, /gMapEdge/);
+  assert.match(T.ShaderChunk.lights_fragment_begin, /gShadowPrevFocus\.w/);
+  const sun = new T.DirectionalLight(), fade = new ShadowFade(new T.Scene(), sun);
+  const a = new T.WebGLRenderTarget(8, 8), b = new T.WebGLRenderTarget(8, 8);
+  sun.shadow.map = a;
+  fade.previous.shadow.map = b;
+  const renderer = { shadowMap: { needsUpdate: false } };
+  fade.hold(renderer);
+  renderer.shadowMap.needsUpdate = true;
+  fade.hold(renderer);
+  assert.equal(sun.shadow.map, b);
+  assert.equal(fade.previous.shadow.map, a);
+  let last = 1, t = 0;
+  for (const travel of [0, .5, .7, .6, .95, 1]) {
+    fade.step(t += 16, 0, 0, 0, travel);
+    assert.ok(shadowPrevFocus[3] <= last);
+    last = shadowPrevFocus[3];
+  }
+  assert.equal(last, 0);
+  renderer.shadowMap.needsUpdate = false;
+  fade.hold(renderer);
+  assert.equal(sun.shadow.map, a);
+  fade.reset();
+  assert.equal(fade.blending, false);
+  fade.dispose();
+  sun.shadow.dispose();
+});
+
+test('a reversal preserves each tree mesh’s mask and a map resolves an unfinished swap', () => {
+  const group = () => [0, 1, 2].map(() => {
+    const g = new T.BoxGeometry();
+    g.setAttribute('door', new T.InstancedBufferAttribute(new Float32Array(2), 2));
+    return new T.InstancedMesh(g, new T.MeshBasicMaterial(), 1);
+  });
+  const trees = group(), doors = group();
+  const grove = distributeGrove(trees, doors, [], () => false);
+  const put = (x, overview = false) => grove.place(x, 0, overview, [15, 30]);
+  const mask = () => doors.slice(0, 2).map(m => [...m.geometry.attributes.door.array]);
+  put(0); put(25); grove.step(100); grove.step(200);
+  const original = mask();
+  put(0);
+  assert.deepEqual(mask(), original);
+  put(50);
+  assert.equal(doors[2].count, 1);
+  put(50, true);
+  assert.equal(trees[2].count, 1);
+  assert.ok(doors.every(o => !o.visible));
+});
+
+test('near and far objects partition all 16 stencil levels during a reversal', () => {
+  const fades = new Fades(), a = new T.Mesh(), b = new T.Mesh();
+  const before = a.onBeforeRender;
+  b.visible = false;
+  const mask = mesh => {
+    const m = mesh.material, args = [null, null, null, mesh.geometry, m];
+    mesh.onBeforeRender(...args);
+    const ref = m.stencilRef;
+    mesh.onAfterRender(...args);
+    assert.ok(!m.stencilWrite);
+    return ref;
+  };
+  fades.set(a, false); fades.set(b, true, 1);
+  for (let i = 0; i < 40; i++) {
+    if (i === 21) { fades.set(a, true); fades.set(b, false, 1); }
+    fades.update(.016);
+    assert.equal(mask(a), mask(b));
+  }
+  fades.settle();
+  assert.ok(a.visible && !b.visible && !fades.busy);
+  assert.equal(a.onBeforeRender, before);
+});
+
+test('release preserves Three.js source identity, pending uploads and shared images', t => {
+  class Canvas {}
+  class Photo { width = 128; height = 64; }
+  globals(t, { HTMLCanvasElement: Canvas, HTMLImageElement: Photo });
+  const map = new T.Texture(new Photo()), other = new T.Texture(new Photo());
+  map.needsUpdate = other.needsUpdate = true;
+  const shared = other.clone(), source = map.source;
+  const root = new T.Mesh(undefined, new T.MeshStandardMaterial({ map, normalMap: shared }));
+  let uploaded = 0;
+  const renderer = { properties: { get: () => ({ __version: uploaded }) } };
+  releasePictures(root, renderer);
+  assert.ok(map.image instanceof Photo);
+  uploaded = map.version;
+  releasePictures(root, renderer);
+  assert.equal(map.source, source);
+  assert.equal(map.source.dataReady, false);
+  assert.deepEqual(map.image, { width: 128, height: 64 });
+  assert.ok(shared.image instanceof Photo);
+});
+
+function globals(t, values) {
+  for (const [name, value] of Object.entries(values)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => old ? Object.defineProperty(globalThis, name, old) : Reflect.deleteProperty(globalThis, name));
+  }
+}
+
+test('iPad with a desktop UA, pointer, split view and disabled storage keeps its safety limits', t => {
+  const screen = { width: 1024, height: 768 };
+  const blocked = { getItem() { throw Error(); }, setItem() { throw Error(); } };
+  globals(t, { screen, window: { screen, innerWidth: 375, innerHeight: 768 },
+    navigator: { userAgent: 'Macintosh Safari', maxTouchPoints: 5 },
+    matchMedia: () => ({ matches: true }), localStorage: blocked, sessionStorage: blocked });
+  assert.equal(detectDeviceTier(), 'tablet');
+  assert.equal(wideScreen(), false);
+  assert.equal(memoryLevel('tablet'), 3);
+  spareMore(3);
+  assert.equal(memoryLevel('tablet'), 4);
+  assert.deepEqual(Array.from({ length: 5 }, mayReopen), [true, true, true, false, false]);
+});

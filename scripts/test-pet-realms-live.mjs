@@ -64,7 +64,13 @@ try {
   const inLayer = (page, id) => async () => (await where(page)).id === id;
 
   const page = await student('R1'), friend = await student('R2');
-  await until(async () => (await where(page)).open.length === 2 && (await where(friend)).open.length === 2, 'the sky and the sea to load behind the town', 90000);
+  for (const visitor of [page, friend]) {
+    if (Number(await visitor.locator('.moonbay').getAttribute('data-memory')) >= 1) {
+      assert.deepEqual((await where(visitor)).open, [], 'a compact device must enter the town before loading the sky or sea');
+    } else {
+      await until(async () => (await where(visitor)).open.length === 2, 'the sky and the sea to load behind the town', 90000);
+    }
+  }
   await until(async () => await peers(page) === 1, 'the classmate in the town', 30000);
   const town = await page.evaluate(() => window.__moonbay3dAudit(['observatory', 'isle-quay-end', 'market', 'garden', 'square'], true));
   assert.deepEqual(Object.entries(town).filter(([, r]) => !r.arrived).map(([id, r]) => `${id} stuck at ${[r.position.x, r.position.y, r.position.z].map(n => n.toFixed(1))}`), []);

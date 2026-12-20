@@ -6,22 +6,23 @@ import { wideScreen, type DeviceTier } from './device';
  * stopped for want of memory): the 2 GB ones while loading, every time; 3 GB ones after minutes of play.
  *
  * 0  a computer: everything as built.
- * 1  a phone: a picture's decoded copy is let go once the graphics card holds it, and the rest of the world comes one
- *    part after another rather than all at once.
+ * 1  a phone or compact computer: decoded copies are let go after upload, and the rest of the world comes one
+ *    part after another rather than all at once. Load the sky city and sea on approach.
  * 2  an iPad: pictures are also shrunk before they reach the graphics card (model pictures and stone tiles to 256,
- *    the town's 2048 atlas by half): 100 MB less on the card.
- * 3  a small-screen iPad (the 2 GB ones), or an iPad that lost the 3D at 2: the sky city and the sea come only when
- *    the pet goes there.
+ *    the town's 2048 atlas by half). Limit screen area to 1.9 MP.
+ * 3  a small-screen iPad, or an iPad that lost the 3D at 2: also cap the screen at 1.2 MP.
  * 4  after a loss at 3: pictures to 192, the atlas to a quarter.
  *
  * Each loss moves this device one level down and the coast opens again by itself, with no message. The level is
  * kept on the device for a week.
  */
 const KEY = 'moonbay-memory-level-v1', WEEK = 7 * 86400000;
+let fallbackLevel = 0;
+let reopens: number[] | undefined;
 
 export function memoryLevel(tier: DeviceTier) {
-  if (tier === 'desktop' || wideScreen()) return 0;
-  const start = tier === 'phone' ? 1 : Math.min(screen.width, screen.height) <= 768 ? 3 : 2;
+  if (tier === 'desktop') return 0;
+  const start = Math.max(fallbackLevel, tier === 'phone' || wideScreen() ? 1 : Math.min(screen.width, screen.height) <= 768 ? 3 : 2);
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) || 'null') as { level: number; at: number } | null;
     if (kept && Date.now() - kept.at < WEEK && Number.isInteger(kept.level)) return Math.max(start, Math.min(4, kept.level));
@@ -32,6 +33,7 @@ export function memoryLevel(tier: DeviceTier) {
 /** One level more sparing, for the next opening. */
 export function spareMore(level: number) {
   const next = Math.min(4, Math.max(1, level + 1));
+  fallbackLevel = next;
   try { localStorage.setItem(KEY, JSON.stringify({ level: next, at: Date.now() })); } catch { /* nothing to keep it in */ }
   return next;
 }
@@ -39,12 +41,18 @@ export function spareMore(level: number) {
 /** Whether the coast may open again by itself: three times in five minutes, then it says what happened. */
 export function mayReopen() {
   const now = Date.now();
-  try {
-    const times = (JSON.parse(sessionStorage.getItem(KEY + ':reopen') || '[]') as number[]).filter(t => now - t < 300000);
-    if (times.length >= 3) return false;
-    sessionStorage.setItem(KEY + ':reopen', JSON.stringify([...times, now]));
-    return true;
-  } catch { return true; }
+  if (!reopens) {
+    reopens = [];
+    try {
+      const saved: unknown = JSON.parse(sessionStorage.getItem(KEY + ':reopen') || '[]');
+      if (Array.isArray(saved)) reopens = saved.filter(Number.isFinite);
+    } catch { /* Keep a limit in memory even when storage is disabled. */ }
+  }
+  reopens = reopens.filter(t => t <= now && now - t < 300000);
+  if (reopens.length >= 3) return false;
+  reopens.push(now);
+  try { sessionStorage.setItem(KEY + ':reopen', JSON.stringify(reopens)); } catch { /* private window */ }
+  return true;
 }
 
 type Picture = HTMLImageElement | ImageBitmap | HTMLCanvasElement;
@@ -52,7 +60,8 @@ const isPicture = (image: unknown): image is Picture =>
   (typeof HTMLImageElement !== 'undefined' && image instanceof HTMLImageElement) ||
   (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap);
 
-function texturesOf(root: T.Object3D, found: Set<T.Texture>) {
+export function texturesOf(root: T.Object3D, found = new Set<T.Texture>()) {
+  const seen = new Set<T.Material>();
   const take = (value: unknown) => {
     if (value instanceof T.Texture) { if (!value.isRenderTargetTexture) found.add(value); }
     else if (value && typeof value === 'object' && 'value' in value && (value as { value: unknown }).value instanceof T.Texture) take((value as { value: unknown }).value);
@@ -61,6 +70,8 @@ function texturesOf(root: T.Object3D, found: Set<T.Texture>) {
     const material = (node as T.Mesh).material as T.Material | T.Material[] | undefined;
     if (!material) return;
     for (const m of Array.isArray(material) ? material : [material]) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
       for (const value of Object.values(m)) take(value);
       const uniforms = (m as T.ShaderMaterial).uniforms;
       if (uniforms) for (const u of Object.values(uniforms)) take(u);
@@ -71,6 +82,9 @@ function texturesOf(root: T.Object3D, found: Set<T.Texture>) {
 
 /** The pictures this coast drew smaller itself: theirs to let go of as well. */
 const shrunk = new WeakSet<HTMLCanvasElement>();
+export function markResizedPicture(canvas: HTMLCanvasElement) {
+  shrunk.add(canvas);
+}
 /**
  * Level 2: every picture under `roots` not yet on the graphics card is drawn smaller first. Model pictures (384) and
  * stone tiles (512) go to 256, the town's 2048 atlas to 1024.
@@ -78,9 +92,10 @@ const shrunk = new WeakSet<HTMLCanvasElement>();
 export function shrinkPictures(roots: Iterable<T.Object3D>, renderer: T.WebGLRenderer, level: number) {
   const found = new Set<T.Texture>();
   for (const root of roots) texturesOf(root, found);
-  for (const texture of found) shrinkPicture(texture, renderer, level >= 4 ? 192 : 256, level >= 4 ? .25 : .5);
+  for (const texture of found) shrinkPicture(texture, renderer, level);
 }
-function shrinkPicture(texture: T.Texture, renderer: T.WebGLRenderer, most: number, large: number) {
+export function shrinkPicture(texture: T.Texture, renderer: T.WebGLRenderer, level: number) {
+  const most=level>=4?192:256,large=level>=4?.25:.5;
   const image = texture.image as unknown;
   // A picture seen from very near (a robot's armour) is already as small as it can well be.
   if (!isPicture(image) || texture.userData.keepSize && most >= 256) return;
@@ -96,20 +111,19 @@ function shrinkPicture(texture: T.Texture, renderer: T.WebGLRenderer, most: numb
   if (!context) return;
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  if ('close' in image && typeof image.close === 'function') image.close();
+  // Another glTF sampler can still refer to the original bitmap.
   shrunk.add(canvas);
   texture.image = canvas;
   texture.needsUpdate = true;
 }
 
-const released = new WeakSet<T.Texture>();
-/**
- * Level 1 and above: a picture the graphics card already holds has its decoded copy let go (on an iPad that copy is
- * as large again as the card's). Such a texture can no longer be sent again, so any later request to is ignored.
+/** Keep Source identity: WebGLTextures uses it to find and delete the GPU allocation on dispose.
+ * A clone sharing a source can be absent until its realm opens. Keep shared pictures in that case.
  */
 export function releasePictures(root: T.Object3D, renderer: T.WebGLRenderer) {
   for (const texture of texturesOf(root, new Set())) {
-    if (released.has(texture)) continue;
+    const source = texture.source;
+    if (!source.dataReady || source.version !== texture.version) continue;
     const image = texture.image as unknown;
     const own = image instanceof HTMLCanvasElement && shrunk.has(image);
     if (!own && !isPicture(image)) continue;
@@ -117,11 +131,8 @@ export function releasePictures(root: T.Object3D, renderer: T.WebGLRenderer) {
     if (!(texture.version > 0 && props.__version === texture.version)) continue;
     const picture = image as Picture;
     const width = (picture as HTMLImageElement).naturalWidth || picture.width, height = (picture as HTMLImageElement).naturalHeight || picture.height;
-    released.add(texture);
-    // Only this texture is given a stand-in: a clone (the sky's turf from the meadow, a model's second sampler) shares
-    // the picture and may not be on the card yet, so the picture is not closed; the browser lets it go once nothing
-    // holds it any more.
-    texture.source = new T.Source({ width, height });
-    Object.defineProperty(texture, 'needsUpdate', { configurable: true, set() { /* already on the card, and nothing left to send */ } });
+    source.dataReady = false;
+    source.data = { width, height };
+    if (own) { image.width = 0; image.height = 0; }
   }
 }

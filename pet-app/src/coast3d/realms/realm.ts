@@ -111,8 +111,8 @@ export function worldSurface(mesh:T.Mesh) {
 }
 
 /** Heights of every walking surface on a half-metre grid; NO_GROUND where there is nothing to stand on. */
-export async function groundGrid(surfaces:T.BufferGeometry[],[minX,minZ,maxX,maxZ]:readonly [number,number,number,number],cell=.5) {
-  const nx=Math.ceil((maxX-minX)/cell)+1, nz=Math.ceil((maxZ-minZ)/cell)+1, pause=inSmallSteps(), heights=new Float32Array(nx*nz).fill(NO_GROUND);
+export async function groundGrid(surfaces:T.BufferGeometry[],[minX,minZ,maxX,maxZ]:readonly [number,number,number,number],cell=.5,pause=inSmallSteps()) {
+  const nx=Math.ceil((maxX-minX)/cell)+1, nz=Math.ceil((maxZ-minZ)/cell)+1, heights=new Float32Array(nx*nz).fill(NO_GROUND);
   for(const surface of surfaces){
     const p=surface.getAttribute('position').array, index=surface.index!.array;
     for(let i=0;i<index.length;i+=3){

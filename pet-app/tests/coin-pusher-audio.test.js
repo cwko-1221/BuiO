@@ -112,7 +112,7 @@ test('the forward-timing chime is distinct, soft, and silenced by the arcade mut
   });
   Object.defineProperty(globalThis, 'window', {
     configurable: true, writable: true,
-    value: fakeWindow,
+    value: Object.assign(fakeWindow, { AudioContext: FakeAudioContext }),
   });
   t.after(() => { for (const key of originals.keys()) restoreGlobal(key); });
 

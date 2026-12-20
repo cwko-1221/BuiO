@@ -1,9 +1,25 @@
 import { existsSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { bakeFloor } from './src/coast3d/realms/seabed';
 import { join, resolve } from 'node:path';
 import { brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { ASSETS } from './src/coast3d/assets';
 import { compactCoastModels } from './lib/compact-coast-models.mjs';
+
+function compactSeabed(): Plugin {
+  let source:Uint8Array, fileName:string;
+  return {
+    name:'moonbay-compact-seabed',
+    apply:'build',
+    config(){
+      source=bakeFloor();
+      fileName='assets/seabed-'+createHash('sha256').update(source).digest('hex').slice(0,16)+'.bin';
+      return {define:{__MOONBAY_FLOOR__:JSON.stringify(fileName)}};
+    },
+    buildStart(){this.emitFile({type:'asset',fileName,source});},
+  };
+}
 
 function requireMoonbayModels(): Plugin {
   return {
@@ -41,7 +57,7 @@ function precompressRapierWasm(): Plugin {
 
 export default defineConfig({
   base: '/pet/',
-  plugins: [requireMoonbayModels(), precompressRapierWasm(), compactCoastModels()],
+  plugins: [requireMoonbayModels(), compactSeabed(), precompressRapierWasm(), compactCoastModels()],
   // Rapier's standard ESM build imports a WASM module. Keep it out of dependency
   // prebundling so dev mode uses one shared WebAssembly instance for its glue code.
   optimizeDeps: {

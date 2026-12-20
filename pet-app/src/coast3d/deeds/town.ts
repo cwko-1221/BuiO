@@ -182,7 +182,7 @@ export class DeedTown {
     this.beam.position.set(121,78,28);this.beam.visible=false;parts.always.add(this.beam);
     // ---- life round the clam
     const c=SITES.chain;
-    for(let i=0;i<5;i++){const x=c.x+(i-2)*c.step;put(parts.sea,stage.model('stand',.9),x,this.host.ground('sea',x,c.z),c.z);}
+    for(let i=0;i<5;i++){const x=c.x+(i-2)*c.step;this.reefStands.push(put(parts.sea,stage.model('stand',.9),x,this.host.ground('sea',x,c.z),c.z));}
     const body=stage.geometryOf('small-fish')!,fish=this.own(stage.shapeOf('small-fish'));
     this.shoal=new T.InstancedMesh(fish,body.material,70);this.owned.push(this.shoal);this.shoal.frustumCulled=false;this.shoal.visible=false;parts.sea.add(this.shoal);
     this.reefGlow=new T.Mesh(this.own(new T.CylinderGeometry(8.6,9.8,11,48,1,true).translate(0,5,0)),this.own(new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{lit:{value:0},clock:stage.clock},
@@ -253,6 +253,24 @@ export class DeedTown {
     this.bulb.lit=closed?1:0;
   }
 
+  private readonly reefStands:T.Object3D[]=[];
+  /** Deferred realms initially have only an approximate floor. Match their actual walkmesh on arrival. */
+  alignRealm(place:'sky'|'sea') {
+    const align=(object:T.Object3D)=>{
+      const p=object.position;
+      p.y=this.host.ground(place,p.x,p.z);
+      object.updateMatrix();
+    };
+    if(place==='sky')this.fires.forEach((fire,i)=>{
+      align(fire);
+      this.flames[i].position.y=fire.position.y+1;
+      this.flames[i].updateMatrix();
+    });
+    else {
+      this.reefStands.forEach(align);
+      if(this.reefGlow)this.reefGlow.position.y=this.host.ground('sea',-94,135);
+    }
+  }
   /** What the quests have set up for good, as place, x, z, radius and height: nobody walks through these. */
   solids():(readonly [Place,number,number,number,number])[] {
     const c=SITES.circuit,h=SITES.heavens,sea=SITES.chain,b=SITES.bell,m=SITES.meadow,turn=-.45;

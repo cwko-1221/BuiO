@@ -27,6 +27,9 @@ export class Upscaler {
   readonly target:T.WebGLRenderTarget;
   private readonly quad:T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
   private readonly quadScene=new T.Scene();
+  private readonly sharpScene=new T.Scene();
+  sharpPet?:T.Object3D;
+  sharpSky?:T.Object3D;
   private readonly quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   /** Whether the last fit asked for a smaller picture at all; at full size the town is drawn straight to the screen. */
   active=false;
@@ -37,6 +40,8 @@ export class Upscaler {
   sharpBox:T.Vector4|null=null;
 
   constructor(private readonly renderer:T.WebGLRenderer) {
+    // The main pass has already updated the world matrices, including the pet.
+    this.sharpScene.matrixWorldAutoUpdate=false;
     this.target=new T.WebGLRenderTarget(1,1,{
       // The stencil holds the weave things fade through (fade.ts).
       type:T.UnsignedByteType,depthBuffer:true,stencilBuffer:true,generateMipmaps:false,
@@ -99,9 +104,10 @@ export class Upscaler {
     this.quadScene.add(this.quad);
   }
   /** The smaller picture's size. Equal to the screen's, or nearly, means no enlarging. */
-  setSize(width:number,height:number,screenWidth:number,screenHeight:number,force=false) {
-    // force: the sharpness trial draws more pixels than the screen holds, to see that a step has room to spare.
-    this.active=force||width*height<screenWidth*screenHeight*.97;
+  setSize(width:number,height:number,screenWidth:number,screenHeight:number) {
+    const wasActive=this.active;
+    this.active=width*height<screenWidth*screenHeight*.97;
+    if(wasActive&&!this.active)this.target.setSize(1,1);
     if(!this.active)return;
     if(this.target.width!==width||this.target.height!==height)this.target.setSize(width,height);
     this.quad.material.uniforms.sourceSize.value.set(width,height);
@@ -129,12 +135,19 @@ export class Upscaler {
       renderer.render(this.quadScene,this.quadCamera);
       if(sharp){
         // A colour background is cleared to whatever autoClear says; the town is already on the screen.
-        const town=scene as T.Scene,background=town.background;
-        renderer.autoClear=false;town.background=null;
+        const town=scene as T.Scene,overlay=this.sharpScene;
+        overlay.fog=town.fog;
+        overlay.environment=town.environment;
+        // Borrow the existing roots without reparenting them. Traversing the whole
+        // island and updating its matrices twice is costly on a school computer.
+        for(const child of town.children){
+          if(child===this.sharpPet||child===this.sharpSky||child instanceof T.Light)overlay.children.push(child);
+        }
+        renderer.autoClear=false;
         camera.layers.set(this.sharpLayer!);
         const box=this.sharpBox;
         if(box){renderer.setScissor(box);renderer.setScissorTest(true);}
-        try{renderer.render(scene,camera);}finally{town.background=background;if(box)renderer.setScissorTest(false);}
+        try{renderer.render(overlay,camera);}finally{overlay.children.length=0;if(box)renderer.setScissorTest(false);}
       }
     }finally{
       camera.layers.mask=mask;

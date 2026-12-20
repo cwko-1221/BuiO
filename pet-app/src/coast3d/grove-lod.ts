@@ -71,7 +71,7 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
     full.getMatrixAt(i,matrix);
     const size=Math.min(1.7,Math.max(.8,matrix.getMaxScaleOnAxis()));
     // tier: the level it is at or moving to; from: the level it is leaving (-1 when settled); t: how far.
-    return {matrix,size,tier:-1,from:-1,t:1,away:0};
+    return {matrix,size,tier:-1,from:-1,t:1,side:0,away:0};
   });
   const order=homes.map((_,i)=>i), moving=new Set<number>();
   let last=0,lastLevels:readonly [number,number]|undefined;
@@ -93,7 +93,7 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
       }
     }
   }
-  /** Moving trees into the door batches: the level it moves to on side 0, the one it leaves on side 1, shares adding to one. */
+  /** Complementary masks stay attached to their meshes even when a transition reverses. */
   function open(){
     for(const door of doors)door.count=0;
     const put=(door:T.InstancedMesh,matrix:T.Matrix4,share:number,side:number)=>{
@@ -101,8 +101,8 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
       (door.geometry.getAttribute('door') as T.InstancedBufferAttribute).setXY(k,share,side);
     };
     for(const i of moving){
-      const {matrix,tier,from,t}=homes[i],s=t*t*(3-2*t);
-      put(doors[tier],matrix,s,0);put(doors[from],matrix,1-s,1);
+      const {matrix,tier,from,t,side}=homes[i],s=t*t*(3-2*t);
+      put(doors[tier],matrix,s,side);put(doors[from],matrix,1-s,1-side);
     }
     for(const door of doors){
       door.visible=door.count>0;
@@ -129,7 +129,7 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
         tree.away=d;
         // Generous hysteresis keeps the same tree from swapping meshes on alternate steps.
         const level=map?2:d<near+(tree.tier===0?6:0)?0:d<far+(tree.tier===1?10:0)?1:2;
-        if(level===tree.tier)continue;
+        if(level===tree.tier&&!(tree.from>=0&&(now||map)))continue;
         changed=true;
         // Every change of level crosses over through the door: near and middle crowns are alike, but their trunks and
         // boughs are not, and a swap in one frame showed.
@@ -139,8 +139,8 @@ export function distributeGrove(meshes:T.InstancedMesh[],doors:T.InstancedMesh[]
           continue;
         }
         // Turning back part way goes back the way it came; otherwise it sets out from the level it was heading for.
-        if(tree.from===level){tree.from=tree.tier;tree.t=1-tree.t;}
-        else{tree.from=tree.tier;tree.t=0;}
+        if(tree.from===level){tree.from=tree.tier;tree.t=1-tree.t;tree.side=1-tree.side;}
+        else{tree.from=tree.tier;tree.t=0;tree.side=0;}
         tree.tier=level;moving.add(i);doorsChanged=true;
       }
       if(changed)settle();

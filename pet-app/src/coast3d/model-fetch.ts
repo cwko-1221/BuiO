@@ -2,6 +2,9 @@ import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export type ModelFetch = (loader: GLTFLoader, url: string) => Promise<GLTF>;
 
+/** Keep a failed download distinct from malformed assets and renderer failures. */
+export class ModelDownloadError extends Error {}
+
 function checkAbort(signal: AbortSignal) {
   if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
 }
@@ -50,7 +53,10 @@ export function createModelFetch(controller: AbortController, concurrency: numbe
       if (compact && resource.origin === location.origin && /^\/pet\/assets\/[^/]+\.glb$/.test(resource.pathname)) {
         resource.searchParams.set('quality', 'compact-v1');
       }
-      const bytes = await fetchModel(resource.href, signal);
+      const bytes = await fetchModel(resource.href, signal).catch(error => {
+        checkAbort(signal);
+        throw new ModelDownloadError(String(error));
+      });
       checkAbort(signal);
       return loader.parseAsync(bytes, new URL(".", resource).href);
     }).catch(error => {

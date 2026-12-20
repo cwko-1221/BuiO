@@ -15,6 +15,12 @@ export class ShadowFade {
   private weight = 0;
   private last = 0;
   private readonly point = new T.Vector3();
+  get blending() { return this.weight > 0; }
+
+  reset() {
+    this.weight = 0;
+    shadowPrevFocus.fill(0);
+  }
 
   constructor(scene: T.Scene, private readonly sun: T.DirectionalLight) {
     const previous = this.previous = new T.DirectionalLight(0xffffff, 0);
@@ -46,20 +52,25 @@ export class ShadowFade {
   }
 
   /** Every frame, with the pet's place: the old map gives way, and its fade circle follows the pet. */
-  step(now: number, x: number, y: number, z: number) {
+  step(now: number, x: number, y: number, z: number, travel = 0) {
     const dt = this.last ? Math.min(.1, Math.max(0, (now - this.last) / 1000)) : 0;
     this.last = now;
     if (this.weight <= 0) { shadowPrevFocus[3] = 0; return; }
-    this.weight = Math.max(0, this.weight - dt / SHADOW_SWAP_SECONDS);
+    // A fast flight can reach the next refresh before half a second. Finish
+    // this blend progressively over the latter half of the distance.
+    this.weight = Math.max(0, Math.min(this.weight - dt / SHADOW_SWAP_SECONDS, 2 * (1 - travel)));
     const p = this.point.set(x, y, z).applyMatrix4(this.previous.shadow.matrix);
     const w = this.weight;
-    shadowPrevFocus.set([p.x, p.y, 1, w * w * (3 - 2 * w)]);
+    shadowPrevFocus[0] = p.x;
+    shadowPrevFocus[1] = p.y;
+    shadowPrevFocus[2] = 1;
+    shadowPrevFocus[3] = w * w * (3 - 2 * w);
   }
 
   dispose() {
     this.previous.shadow.map?.dispose();
     this.previous.shadow.map = null;
     this.previous.removeFromParent();
-    shadowPrevFocus.fill(0);
+    this.reset();
   }
 }

@@ -1,18 +1,27 @@
 export type DeviceTier = 'phone' | 'tablet' | 'desktop';
 
+/** iPadOS also presents a Macintosh UA in desktop mode. */
+export function appleTouchDevice() {
+  return /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+}
+
 /** What the device is. How much it can draw is a separate matter: see detectDeviceTier. */
 function deviceShape(): DeviceTier {
   if (typeof window === 'undefined') return 'desktop';
   const ua = navigator.userAgent || '';
-  if (/iPhone|iPod|Android.*Mobile|Mobile Safari/i.test(ua)) return 'phone';
+  // Desktop Safari UA and a trackpad are both common on an iPad. Neither a narrow
+  // split view nor a fine pointer should opt these devices out of memory limits.
+  if (/iPhone|iPod/i.test(ua)) return 'phone';
+  if (appleTouchDevice()) return 'tablet';
+  if (/Android.*Mobile|Mobile Safari/i.test(ua)) return 'phone';
   const coarsePrimary = matchMedia('(pointer: coarse)').matches;
   const finePrimary = matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches;
-  const ipadLike = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1 && !finePrimary);
   const shortScreen = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
   const shortView = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
   const shortSide = Math.min(shortScreen, shortView);
   if ((coarsePrimary || /Android/i.test(ua)) && shortSide < 600) return 'phone';
-  if (ipadLike || /Android/i.test(ua) || (coarsePrimary && !finePrimary)) return 'tablet';
+  if (/Android/i.test(ua) || (coarsePrimary && !finePrimary)) return 'tablet';
   return 'desktop';
 }
 
@@ -52,6 +61,13 @@ function trial(gl: WebGL2RenderingContext) {
 
 let weak: boolean | undefined;
 export const graphicsTrial: { renderer: string; ms: number } = { renderer: '', ms: 0 };
+/** Software drivers can accept an entire trial at 60 Hz, then block for seconds
+ * while working through the queue. Don't submit a calibration burst to them. */
+export function softwareGraphics(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  return /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver/i.test(String(name));
+}
 /**
  * A computer can look like a desktop and draw like an old tablet. Judge the card, not the mouse. When in doubt the
  * answer is "weak": the light town looks nearly the same, while the full one on a weak card stutters.

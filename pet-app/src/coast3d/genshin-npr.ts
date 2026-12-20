@@ -99,6 +99,9 @@ export function installGenshinShadowFade() {
 		vec2 gShadowEnds = gShadowFade.y > 0.0 ? gShadowFade : vec2( 0.72, 0.99 );
 		float gShadowEdge = length( shadowCoord.xy - gShadowCentre ) * 2.0;
 		float gRadialFade = 1.0 - smoothstep( gShadowEnds.x, gShadowEnds.y, gShadowEdge );
+		// In flight the previous centre may trail the pet by more than the radial margin.
+		vec2 gMapEdge = abs( shadowCoord.xy * 2.0 - 1.0 );
+		gRadialFade *= 1.0 - smoothstep( 0.94, 1.0, max( gMapEdge.x, gMapEdge.y ) );
 		return mix( 1.0, shadow, shadowIntensity * gRadialFade );`
   );
   installShadowCrossfade();

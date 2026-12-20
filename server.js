@@ -619,7 +619,7 @@ const petAssetOptions = {
 const compactPetAssets = express.Router().use(assetStatic(path.join(petAssets, 'compact-v1'), petAssetOptions));
 app.use('/pet/assets', (req, res, next) => {
   const isHashedBuildFile = /-[A-Za-z0-9_-]{8,}\.(?:js|css|webp|wasm|glb)$/i.test(req.path);
-  if (!isHashedBuildFile) return res.status(404).end();
+  if (!isHashedBuildFile && !/^\/seabed-[0-9a-f]{16}\.bin$/.test(req.path)) return res.status(404).end();
   if (req.query.quality === 'compact-v1' && /^\/[^/]+\.glb$/i.test(req.path)) return compactPetAssets(req, res, next);
   next();
 }, (req, res, next) => {

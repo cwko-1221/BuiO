@@ -5,29 +5,30 @@ import type { Finishes, Seaware } from './finishes';
 import { painted, parted } from './paint';
 import { FADES } from '../fade';
 import { disposeGroup } from '../../coast/scenery';
-import { shore, terrain } from '../island';
-import { snowEdge } from '../snow/lie';
+import { MIDDLE, GARDEN, floorGrid, sampleFloor, seabed } from './seabed';
+export { seabed } from './seabed';
 import { groundGrid, inMetres, inSmallSteps, loadRealmModel, pathFinder, realmMapCamera, SEA_ORIGIN, shiftGraph, tiled, WORLD, worldSurface, type Realm } from './realm';
 import modelUrl from './models/undersea.glb?url';
 
 /** Deep water lit by its own inhabitants: soft shade, rippling light and glowing coral. */
 /** Light and haze below the surface; the view takes them up while the camera is under water. */
 export const UNDER={fog:0x0a4a86,density:.0112,sky:0x9fc4ff,ground:0x6c88c4,hemi:1.95,sun:0xfff0d2,sunlight:2.3} as const;
-const MIDDLE=[SEA_ORIGIN.x+80,SEA_ORIGIN.z+80] as const, GARDEN=62, FLOOR=SEA_ORIGIN.y+4.5;
+declare const __MOONBAY_FLOOR__:string;
 
-/** The open sea floor: the island's own shelf, then a slope down to the sand that the garden lies in. */
-export function seabed(x:number,z:number) {
-  const town=shore(x,z),snow=x>250?snowEdge(x,z)*.8:-999,edge=Math.max(town,snow);
-  if(snow>=0)return .6;
-  if(edge>=0)return Math.min(1.4,terrain(Math.max(0,Math.min(240,x)),Math.max(0,Math.min(288,z))).y);
-  const shelf=edge>-9?edge*.3:-2.7+(edge+9)*(.72+.16*Math.sin(x*.07)*Math.cos(z*.06));
-  const dunes=1.3*Math.sin(x*.075+Math.sin(z*.05)*1.6)*Math.cos(z*.062+x*.021)+.5*Math.sin(x*.21-z*.17);
-  const far=Math.hypot(x-MIDDLE[0],z-MIDDLE[1])-GARDEN, open=Math.max(0,Math.min(1,(far-1.5)/16)), deep=FLOOR+dunes*open*open*(3-2*open);
-  // Rounded where the slope meets the sand.
-  const gap=shelf-deep, lie=gap>4?shelf:gap<-4?deep:deep+(gap+4)*(gap+4)/16;
-  // The garden's edge is level, so the two floors meet without a step.
-  const join=Math.max(0,Math.min(1,far/13));
-  return FLOOR+(lie-FLOOR)*join*join*(3-2*join);
+/** Optional acceleration only. A stale service worker or a failed download
+ * must never strand the pet at the waterline. Never wait for a late cache. */
+function fetchFloor(signal?:AbortSignal){
+  const controller=new AbortController();
+  const cancel=()=>controller.abort();
+  let bytes:ArrayBuffer|undefined;
+  if(typeof __MOONBAY_FLOOR__==='string'&&!signal?.aborted){
+    signal?.addEventListener('abort',cancel,{once:true});
+    void fetch(import.meta.env.BASE_URL+__MOONBAY_FLOOR__,{signal:controller.signal})
+      .then(r=>r.ok?r.arrayBuffer():undefined)
+      .then(buffer=>{if(!controller.signal.aborted)bytes=buffer;})
+      .catch(()=>{}).finally(()=>signal?.removeEventListener('abort',cancel));
+  }
+  return ()=>{cancel();return bytes;};
 }
 
 /** Light gathered by the waves overhead into a shifting web of bright threads. */
@@ -68,8 +69,11 @@ function water(clock:{value:number}) {
   }));
 }
 
-export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:boolean):Promise<Realm> {
-  const model=await loadRealmModel(modelUrl,load,SEA_ORIGIN), tier=detectDeviceTier(), clock={value:0}, pixel={value:1}, high={value:800}, pause=inSmallSteps();
+export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:boolean,pause=inSmallSteps(),signal?:AbortSignal):Promise<Realm> {
+  const tier=detectDeviceTier(),takeFloor=tier!=='desktop'?fetchFloor(signal):undefined;
+  const model=await loadRealmModel(modelUrl,load,SEA_ORIGIN).catch(error=>{takeFloor?.();throw error;});
+  const clock={value:0}, pixel={value:1}, high={value:800};
+  await pause();
   const group=new T.Group(), scene=new T.Group(), top=SEA_ORIGIN.y;
   group.name='undersea';group.add(scene);
   // What was modelled round the garden keeps the garden's own corner as its origin.
@@ -176,6 +180,7 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
   }
   const schools:T.InstancedMesh[]=[], statics:T.InstancedMesh[]=[]; let jellies:T.InstancedMesh|undefined;
   for(const prop of model.props){
+    await pause();
     if(prop.name.startsWith('fish')){prop.material=fish;prop.frustumCulled=false;schools.push(prop);continue;}
     if(prop.name==='jelly'){prop.material=jelly;prop.frustumCulled=false;jellies=prop;continue;}
     const [name,kind]=prop.name.split('@');
@@ -186,24 +191,34 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
   }
   scene.add(model.root);group.add(dome);
   // ---- the rest of the sea floor, from every shore out to the deep
-  const step=tier==='desktop'?2.5:3.2, across=Math.ceil((WORLD[2]-WORLD[0]+48)/step), down=Math.ceil((WORLD[3]-WORLD[1]+48)/step), x0=WORLD[0]-24, z0=WORLD[1]-24;
-  const at3=new Float32Array((across+1)*(down+1)*3), lie=new Float32Array((across+1)*(down+1)*2), paint=new Uint8Array((across+1)*(down+1)*4), faces:number[]=[];
-  const sand=[new T.Color('#c9cfc4'),new T.Color('#efe3c4'),new T.Color('#a3bfc2'),new T.Color('#a3b1b4'),new T.Color('#d2d4c4')], tone=new T.Color();
+  const {across,down,step,x0,z0,points}=floorGrid(tier==='desktop'?2.5:3.2);
+  const baked=takeFloor?.();
+  let heights=baked?.byteLength===points*8?new Float32Array(baked,0,points):undefined;
+  // A non-finite coordinate must never reach Rapier, even from a corrupt cache.
+  if(heights){
+    for(let i=0;i<points;i++)if(!(Math.abs(heights[i])<100)){heights=undefined;break;}
+  }
+  const at3=new Float32Array(points*3), lie=new Float32Array(points*2), paint=new Uint8Array(points*4);
+  if(heights)paint.set(new Uint8Array(heights.buffer,points*4));
+  const faces=(across+1)*(down+1)<65536?new Uint16Array(across*down*6):new Uint32Array(across*down*6);
+  let count=0;
   for(let j=0;j<=down;j++)for(let k=0;k<=across;k++){
-    if(k%20===0)await pause();
-    const x=x0+k*step,z=z0+j*step,y=seabed(x,z),n=j*(across+1)+k, rim=Math.hypot(x-MIDDLE[0],z-MIDDLE[1])-GARDEN;
-    // Tucked just under the garden's own floor where the two overlap.
-    at3.set([x,y-(rim<-.5?.24:rim<2.6?.14:0),z],n*3);lie.set([(x-SEA_ORIGIN.x)*256,(SEA_ORIGIN.z-z)*256],n*2);
-    const t=.5+.5*Math.sin(x*.16+Math.sin(z*.11)*2)*Math.cos(z*.14), steep=Math.min(1,Math.abs(seabed(x+1,z)-y)+Math.abs(seabed(x,z+1)-y));
-    tone.copy(sand[0]).lerp(sand[1],t).lerp(sand[2],.4*(.5+.5*Math.sin(x*.05-z*.07))).lerp(sand[3],Math.max(0,steep-.45)*1.4).lerp(sand[4],Math.max(0,1-Math.max(0,rim)/10));
-    paint.set([Math.sqrt(tone.r)*255,Math.sqrt(tone.g)*255,Math.sqrt(tone.b)*255,0],n*4);
+    if(k%(heights?128:20)===0)await pause();
+    const x=x0+k*step,z=z0+j*step,n=j*(across+1)+k;
+    at3[n*3]=x;at3[n*3+1]=heights?heights[n]:sampleFloor(x,z,paint,n*4);at3[n*3+2]=z;
+    lie[n*2]=(x-SEA_ORIGIN.x)*256;lie[n*2+1]=(SEA_ORIGIN.z-z)*256;
     if(j<down&&k<across){
       const mid=Math.hypot(x+step/2-MIDDLE[0],z+step/2-MIDDLE[1]);
-      if(mid>GARDEN-3.4)faces.push(n,n+across+1,n+1,n+1,n+across+1,n+across+2);
+      if(mid>GARDEN-3.4){
+        faces[count++]=n;faces[count++]=n+across+1;faces[count++]=n+1;
+        faces[count++]=n+1;faces[count++]=n+across+1;faces[count++]=n+across+2;
+      }
     }
   }
+  await pause();
   const floorShape=new T.BufferGeometry();
-  floorShape.setAttribute('position',new T.BufferAttribute(at3,3));floorShape.setAttribute('color',new T.BufferAttribute(paint,4,true));floorShape.setAttribute('uv',new T.BufferAttribute(lie,2));floorShape.setIndex(faces);floorShape.computeVertexNormals();
+  floorShape.setAttribute('position',new T.BufferAttribute(at3,3));floorShape.setAttribute('color',new T.BufferAttribute(paint,4,true));floorShape.setAttribute('uv',new T.BufferAttribute(lie,2));floorShape.setIndex(new T.BufferAttribute(faces.subarray(0,count),1));floorShape.computeVertexNormals();
+  await pause();
   const floor=new T.Mesh(floorShape,ware('sand'));floor.name='open-seabed';floor.receiveShadow=true;group.add(floor);
   // Reefs, rocks and weed along the shelf, denser near the shore.
   const random=(()=>{let s=4711;return ()=>(s=(s*16807)%2147483647)/2147483647;})(), spot=new T.Object3D(), tint=new T.Color();
@@ -325,9 +340,10 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
     object.rotation.set(0,Math.atan2(-Math.sin(angle)*rx,Math.cos(angle)*rz),bank,'YXZ');
   };
   await pause();group.updateMatrixWorld(true);await pause();
-  const open=new T.BufferGeometry();open.setAttribute('position',new T.BufferAttribute(at3,3));open.setIndex(faces);
-  const surfaces=[open,...model.walk.map(worldSurface)], graph=shiftGraph(model.graph,SEA_ORIGIN), at=graph.places;
-  const grid=await groundGrid(surfaces.slice(1),[MIDDLE[0]-66,MIDDLE[1]-66,MIDDLE[0]+66,MIDDLE[1]+66]);
+  const open=new T.BufferGeometry();open.setAttribute('position',new T.BufferAttribute(at3,3));open.setIndex(floorShape.index);
+  const surfaces=[open], graph=shiftGraph(model.graph,SEA_ORIGIN), at=graph.places;
+  for(const mesh of model.walk){await pause();surfaces.push(worldSurface(mesh));}
+  const grid=await groundGrid(surfaces.slice(1),[MIDDLE[0]-66,MIDDLE[1]-66,MIDDLE[0]+66,MIDDLE[1]+66],.5,pause);
   const ground=(x:number,z:number)=>{const y=Math.hypot(x-MIDDLE[0],z-MIDDLE[1])<GARDEN+1?grid(x,z):-200;return y>-100?y:seabed(x,z);};
   const homes=[[80,92,7,6.2],[122,52,8,4.2],[120,92,9,6.5],[78,62,15,8],[40,92,9,6],[98,110,8,5],[60,76,9,6.5],[84,118,7,5.5],
     // and along the island: off the pier, in the two coves and by the west shore

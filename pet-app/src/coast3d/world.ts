@@ -23,6 +23,7 @@ import { weather } from './ground';
 import { farHouse } from './far-house';
 import { distributeGrove, groveLevels } from './grove-lod';
 import { FADES, instanceDoor } from './fade';
+import { markResizedPicture } from './memory';
 import { rockMaterial, weatherRock } from './rock';
 import { finishType, houseLighting } from './house-light';
 import { dressArchitecture, lampHaze } from './town-light';
@@ -115,10 +116,10 @@ const instancedOfficialAssets = new Set<AssetId>([
 ]);
 const reflectAssets = new Set<AssetId>(['crescent','fountain','observatory','waterfall']);
 const secondaryPbrMaps = ['normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','displacementMap'] as const;
-let scratchCanvas:HTMLCanvasElement|undefined;
-function resizeTextureToImageData(tex:T.Texture, maxDim:number) {
+function resizeTexture(tex:T.Texture, maxDim:number) {
   // One atlas serves the whole harbour; at a single model's budget its cells would blur.
-  if(tex.userData.sharedAtlas)maxDim=maxDim<=256?1024:2048;
+  if(tex.userData.sharedAtlas)maxDim=maxDim<=192?512:maxDim<=256?1024:2048;
+  if(!tex.source.dataReady)return;
   const img=tex.image as { width?:number; height?:number }|undefined;
   const w=img?.width??0, h=img?.height??0;
   if(w<=maxDim && h<=maxDim)return;
@@ -127,13 +128,12 @@ function resizeTextureToImageData(tex:T.Texture, maxDim:number) {
   canvas.width=nw;canvas.height=nh;
   const ctx=canvas.getContext('2d');
   if(ctx){
+    ctx.imageSmoothingQuality='high';
     ctx.drawImage(img as CanvasImageSource,0,0,nw,nh);
+    markResizedPicture(canvas);
     tex.image=canvas;
     tex.needsUpdate=true;
   }
-}
-export function releaseTextureScratch() {
-  if(scratchCanvas){scratchCanvas.width=0;scratchCanvas.height=0;scratchCanvas=undefined;}
 }
 export function capModelTextures(root:T.Object3D, maxDim:number, stripSecondary=false, anisotropy=4) {
   const seen=new Set<T.Texture>();
@@ -154,9 +154,9 @@ export function capModelTextures(root:T.Object3D, maxDim:number, stripSecondary=
         }
       }
       for(const val of Object.values(mat)){
-        if(!(val instanceof T.Texture)||seen.has(val))continue;
+        if(!(val instanceof T.Texture)||!val.source.dataReady||seen.has(val))continue;
         seen.add(val);
-        resizeTextureToImageData(val,maxDim);
+        resizeTexture(val,maxDim);
         if(val.generateMipmaps!==false){
           val.anisotropy=Math.max(val.anisotropy||1,anisotropy);
           val.minFilter=T.LinearMipmapLinearFilter;
@@ -167,7 +167,7 @@ export function capModelTextures(root:T.Object3D, maxDim:number, stripSecondary=
   });
 }
 export function capArtTextures(art:ArtMaterials, maxDim:number) {
-  for(const tex of Object.values(art))if(tex)resizeTextureToImageData(tex,maxDim);
+  for(const tex of Object.values(art))if(tex)resizeTexture(tex,maxDim);
 }
 
 function plazaStonework(boxes:IslandCollider[], plants:Placement[], phoneDevice=false) {
@@ -1464,12 +1464,14 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const batch of fadeBatches){
       const {mesh,band,all,colors}=batch, total=all.length/16, limit=overview?Infinity:batch.range.y*cullReach()+3;
       const solid=overview?Infinity:Math.max(0,batch.range.x*solidReach-4);
+      // Turning away from a caster must not remove its shadow on the next redraw.
+      const keep=mesh.castShadow?(coarseDevice?54:66):surround;
       const near=mesh.instanceMatrix.array as Float32Array, far=band.instanceMatrix.array as Float32Array;
       let count=0,banded=0;
       for(let i=0;i<total;i++){
         const at=i*16;
         const dx=all[at+12]-x,dz=all[at+14]-z,away=dx*dx+dz*dz;
-        if(away>limit*limit||!overview&&away>surround*surround&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
+        if(away>limit*limit||!overview&&away>keep*keep&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
         const inBand=away>solid*solid, k=inBand?banded++:count++;
         (inBand?far:near).set(all.subarray(at,at+16),k*16);
         if(colors)((inBand?band:mesh).instanceColor!.array as Float32Array).set(colors.subarray(i*3,i*3+3),k*3);
@@ -2463,6 +2465,13 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(swapFarHouses(x,z,overview))rangesDirty=true;
     for(const grove of groves)grove.place(x,z,overview,reducedScenery?SPARE_TREES:detail.trees,jump);
     drawNearby(x,z,overview);
+    // The static map skips limitScenery. Resolve both halves of every swap
+    // now, including objects hidden by the compact view on the last frame.
+    if(overview){
+      beyond.clear();outside.length=0;
+      lookJump=true;showLooks();
+      for(const thing of afloat())FADES.set(thing,true,0,true);
+    }
     return changed;
   }
   /** Follow the camera's heading; cheap to call every frame. */
@@ -2601,9 +2610,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       const lift=Math.round((1+Math.max(0,eye.y-12)/10)*4)/4;
       if(lift!==rangeLift){rangeLift=lift;rangesDirty=true;}
       if(reducedScenery!==reduce){
-        // A change of quality changes ranges all over the island at once: done at once, under the easing haze, rather
-        // than as hundreds of fades on a device that is already short of time.
-        reducedScenery=reduce;rangesDirty=true;lookJump=true;
+        // Use the same transition as walking across the range boundary.
+        reducedScenery=reduce;rangesDirty=true;
         lastChunkX=Infinity;
       }
       const time=performance.now();

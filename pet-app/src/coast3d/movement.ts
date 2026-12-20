@@ -44,10 +44,13 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
   const staticObstacles=new Map<IslandCollider, RAPIER.Collider>();
   const dynamicBodies=new Map<string,{body:RAPIER.RigidBody;halfH:number}>();
   world.timestep=STEP;
+  function addSurface(vertices:Float32Array,indices:Uint32Array) {
+    const surfaceCollider=world.createCollider(RAPIER.ColliderDesc.trimesh(vertices,indices));
+    supports.add(surfaceCollider.handle);
+  }
   for(const surface of surfaces) {
     const position=surface.getAttribute('position').array;
-    const surfaceCollider=world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(position),new Uint32Array(surface.index!.array)));
-    supports.add(surfaceCollider.handle);
+    addSurface(new Float32Array(position),new Uint32Array(surface.index!.array));
   }
   function addObstacle(b:IslandCollider) {
     const axis=Math.sin(b.yaw*.5);
@@ -381,6 +384,8 @@ export function createMovement(surfaces:BufferGeometry[], boxes:IslandCollider[]
       const nearest=Math.min(wallDist,floorDist);
       return Number.isFinite(nearest) ? Math.max(.32,(nearest-.10)/length) : 1;
     },
+    // Used only while a streamed world is private, before place() steps it.
+    addSurface,
     addObstacle(box: IslandCollider) {
       cachedSupportX=Infinity;
       addObstacle(box);

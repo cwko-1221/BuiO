@@ -7,7 +7,7 @@ import type { Finishes } from './finishes';
 import { createIslandModelLoader } from '../world';
 import { SEA_VIEW } from '../terrain';
 import { painted, parted } from './paint';
-import { groundGrid, loadRealmModel, pathFinder, realmMapCamera, shiftGraph, SKY_ORIGIN, tiled, worldSurface, type Realm } from './realm';
+import { groundGrid, inSmallSteps, loadRealmModel, pathFinder, realmMapCamera, shiftGraph, SKY_ORIGIN, tiled, worldSurface, type Realm } from './realm';
 import modelUrl from './models/olympus.glb?url';
 
 const trees=import.meta.glob<string>('../models/{gold-tree,pink-tree,green-tree,pine,shrub,lavender,hydrangea,daisy}.glb',{eager:true,query:'?url',import:'default'});
@@ -102,7 +102,7 @@ export async function planting(spots:[AssetId,number,number,number,number,number
   return {group,release(){owned.forEach(disposeGroup);}};
 }
 
-export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:boolean):Promise<Realm> {
+export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:boolean,pause=inSmallSteps()):Promise<Realm> {
   const tier=detectDeviceTier(), compact=tier!=='desktop', clock={value:0}, pet={value:new T.Vector3(1e5,0,0)};
   const {kinds,mirror,lamp}=finishes, model=await loadRealmModel(modelUrl,load,SKY_ORIGIN);
   const group=new T.Group();group.name='olympus';
@@ -137,7 +137,7 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
     if(part.startsWith('fall-'))mesh.renderOrder=3;
   };
   for(const mesh of model.solids)dress(mesh,mesh.parent!.name);
-  for(const prop of model.props){dress(prop,prop.name);prop.castShadow=prop.name!=='baluster@marble'||!compact;tiled(prop,64);}
+  for(const prop of model.props){await pause();dress(prop,prop.name);prop.castShadow=prop.name!=='baluster@marble'||!compact;tiled(prop,64);}
   const garden=await planting(model.graph.plants as [AssetId,number,number,number,number,number][],load,compact,pet);
   model.root.add(garden.group);
   const clouds=cloudBank(compact?170:380,clock);
@@ -168,8 +168,9 @@ export async function openOlympus(load:ModelFetch, finishes:Finishes, reduced:bo
   for(const child of [...model.root.children])if(!lasting.has(child)&&!child.name.startsWith('fall-'))detail.add(child);
   model.root.add(detail);
   group.add(model.root);group.updateMatrixWorld(true);
-  const floors=model.walk.map(worldSurface), graph=shiftGraph(model.graph,SKY_ORIGIN);
-  const ground=await groundGrid(floors,[SKY_ORIGIN.x-6,SKY_ORIGIN.z-6,SKY_ORIGIN.x+162,SKY_ORIGIN.z+152]);
+  const floors:T.BufferGeometry[]=[], graph=shiftGraph(model.graph,SKY_ORIGIN);
+  for(const mesh of model.walk){await pause();floors.push(worldSurface(mesh));}
+  const ground=await groundGrid(floors,[SKY_ORIGIN.x-6,SKY_ORIGIN.z-6,SKY_ORIGIN.x+162,SKY_ORIGIN.z+152],.5,pause);
   const place=graph.places, y=SKY_ORIGIN.y;
   const outline=([[70,142,7],[90,142,7],[8,71,14],[150,82,10],[81,9,20],[80,56,32],[40,14,24],[122,19,24],[134,113,8]] as const).map(([x,z,up])=>[x+SKY_ORIGIN.x,up+y,z+SKY_ORIGIN.z] as const);
   let sorted=-Infinity; const eye=new T.Vector3();

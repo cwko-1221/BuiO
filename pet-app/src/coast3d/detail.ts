@@ -46,4 +46,4 @@ export function detailFor(tier: DeviceTier): DetailProfile {
   return tier === 'desktop' ? COMPUTER : tier === 'phone' ? PHONE : TABLET;
 }
 /** The trees a struggling device falls back to (the governor's fewest pixels, a weak computer). */
-export const SPARE_TREES = TABLET.trees;
+export const SPARE_TREES = [10, 28] as const;

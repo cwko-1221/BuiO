@@ -52,7 +52,7 @@ export function doorPattern() {
  * Side 0 keeps the pixels whose noise lies below the share, side 1 the ones above one less the share: two looks on
  * opposite sides with shares adding to one never meet and leave no hole.
  */
-const CUT='{float doorN=doorNoise(gl_FragCoord.xy);if(vDoor.y>.5?doorN<1.-vDoor.x:doorN>=vDoor.x)discard;}';
+const CUT='{float doorN=doorNoise(gl_FragCoord.xy)+0.03125;if(vDoor.y>.5?doorN<1.-vDoor.x:doorN>=vDoor.x)discard;}';
 const instanced=new WeakMap<T.Material,T.Material>();
 /** The material for instances drawn through their own doors: each instance carries a `door` (share, side) attribute. */
 export function instanceDoor(source:T.Material) {
@@ -120,8 +120,8 @@ export class Fades {
       // Something that marks or reads the stencil for itself (the sharp pet, the clouds laid over it) keeps its own test.
       if(material.stencilWrite)return;
       material.stencilWrite=true;material.stencilWriteMask=0;material.stencilFuncMask=WEAVE;
-      if(run.side){material.stencilFunc=T.LessEqualStencilFunc;material.stencilRef=Math.ceil(16*(1-run.shown)-1e-4);}
-      else{material.stencilFunc=T.GreaterStencilFunc;material.stencilRef=Math.ceil(16*run.shown-1e-4);}
+      material.stencilFunc=run.side?T.LessEqualStencilFunc:T.GreaterStencilFunc;
+      material.stencilRef=Math.ceil(16*(run.side?1-run.shown:run.shown)-.500001);
       material.userData.door=true;
     };
     const off:Hook=function(this:T.Object3D,...args){
