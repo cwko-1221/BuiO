@@ -6,6 +6,7 @@ import { painted, parted } from './paint';
 import { FADES } from '../fade';
 import { disposeGroup } from '../../coast/scenery';
 import { shore, terrain } from '../island';
+import { snowEdge } from '../snow/lie';
 import { groundGrid, inMetres, inSmallSteps, loadRealmModel, pathFinder, realmMapCamera, SEA_ORIGIN, shiftGraph, tiled, WORLD, worldSurface, type Realm } from './realm';
 import modelUrl from './models/undersea.glb?url';
 
@@ -16,7 +17,8 @@ const MIDDLE=[SEA_ORIGIN.x+80,SEA_ORIGIN.z+80] as const, GARDEN=62, FLOOR=SEA_OR
 
 /** The open sea floor: the island's own shelf, then a slope down to the sand that the garden lies in. */
 export function seabed(x:number,z:number) {
-  const edge=shore(x,z);
+  const town=shore(x,z),snow=x>250?snowEdge(x,z)*.8:-999,edge=Math.max(town,snow);
+  if(snow>=0)return .6;
   if(edge>=0)return Math.min(1.4,terrain(Math.max(0,Math.min(240,x)),Math.max(0,Math.min(288,z))).y);
   const shelf=edge>-9?edge*.3:-2.7+(edge+9)*(.72+.16*Math.sin(x*.07)*Math.cos(z*.06));
   const dunes=1.3*Math.sin(x*.075+Math.sin(z*.05)*1.6)*Math.cos(z*.062+x*.021)+.5*Math.sin(x*.21-z*.17);
@@ -215,7 +217,7 @@ export async function openUndersea(load:ModelFetch, finishes:Finishes, reduced:b
   const clumps=tier==='desktop'?150:90;
   for(let made=0,tries=0;made<clumps&&tries<6000;tries++){
     await pause();
-    const x=WORLD[0]+12+random()*(WORLD[2]-WORLD[0]-24),z=WORLD[1]+12+random()*(WORLD[3]-WORLD[1]-24),y=seabed(x,z);
+    const x=WORLD[0]+12+random()*(262-WORLD[0]-24),z=WORLD[1]+12+random()*(WORLD[3]-WORLD[1]-24),y=seabed(x,z);
     if(y>-3||Math.hypot(x-MIDDLE[0],z-MIDDLE[1])<GARDEN+3||random()<(y<-18?.55:0))continue;
     made++;
     const pair=[hues[Math.floor(random()*8)],hues[Math.floor(random()*8)]], theme=random();

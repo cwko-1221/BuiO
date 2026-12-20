@@ -5,6 +5,8 @@ const access = require('../repositories/access-lock.repo');
 const pets = require('../repositories/pet.repo');
 const { events } = require('./coast-events');
 const { Rides } = require('./coast-rides');
+const { Snowmen } = require('./coast-snowmen');
+const { Race } = require('./coast-race');
 
 const MAX_CLASS_SIZE = 150;
 const FRAME_MS = 100;
@@ -18,12 +20,12 @@ const roomFor = status => {
     : null;
 };
 
-/** Where a pupil is; with a fourth number, which way the robot, car or balloon they ride is facing; with a fifth, whether their robot is in the air. */
+/** Where a pupil is; with a fourth number, which way the robot, car or balloon they ride is facing; with a fifth, how they go: 1 their robot is in the air, 2 on skis, 3 on the chair lift. */
 function readPosition(value) {
   if (!Array.isArray(value) || value.length < 3 || value.length > 5 || !value.every(Number.isFinite)) return null;
   const [x, y, z, heading = 0, aloft = 0] = value;
-  // The town with the sea round and below it and the Sky City above (WORLD in realms/realm.ts).
-  if (x < -172 || x > 266 || y < -30 || y > 110 || z < -48 || z > 326 || Math.abs(heading) > 7 || (aloft !== 0 && aloft !== 1)) return null;
+  // The town with the sea round and below it, the Snow Kingdom to the east and the Sky City above (WORLD in realms/realm.ts).
+  if (x < -172 || x > 716 || y < -30 || y > 240 || z < -66 || z > 326 || Math.abs(heading) > 7 || ![0, 1, 2, 3].includes(aloft)) return null;
   return value.map(n => Math.round(n * 100) / 100);
 }
 
@@ -33,6 +35,8 @@ module.exports = function registerCoast(io) {
   // One account, one coast: the latest entry (a visit to the coast on one device) of each student. Opening the coast
   // again elsewhere replaces it; the replaced device is told and leaves, and its reconnections are refused.
   const entries = new Map();
+  /** Built in the Snow Kingdom, by class; they stay when everybody has gone home. */
+  const snowmen = new Snowmen();
   let nextPeerId = 0, profileTimer, disposed = false, checking = false, permissionsDirty = false, permissionFailures = 0;
 
   function scheduleProfiles() {
@@ -75,21 +79,26 @@ module.exports = function registerCoast(io) {
       positioned: Boolean(player.position),
       peers: [...room.players.values()].filter(peer => peer !== player && peer.position).map(appearance),
       rides: room.rides.rows(),
+      snowmen: snowmen.rows(room.key),
+      race: room.race.view(),
     };
   }
 
   const tellRides = (room, ids) => { if (ids.length) ns.to(room.key).emit('coast:rides', ids.map(id => room.rides.row(id))); };
 
+  const tellRace = room => ns.to(room.key).emit('coast:race', room.race.view());
+
   function remove(player) {
     if (students.get(player.studentId) === player) students.delete(player.studentId);
     const { room, socket } = player;
     // Whoever leaves the coast leaves the ride where it stands, for the next pupil.
-    const left = room.rides.leave(player);
+    const left = room.rides.leave(player), raced = room.race.leave(player);
     room.players.delete(player.id);
     room.changed.delete(player.id);
     if (!room.players.size) rooms.delete(room.key);
     else if (player.position) ns.to(room.key).except(socket.id).emit('coast:leave', player.id);
     if (left && room.players.size) tellRides(room, [left]);
+    if (raced && room.players.size) tellRace(room);
   }
 
   async function checkPermissions() {
@@ -185,7 +194,7 @@ module.exports = function registerCoast(io) {
     }
     let room = rooms.get(key);
     if (!room) {
-      room = { key, players: new Map(), changed: new Set(), lastFullFrame: 0, rides: new Rides() };
+      room = { key, players: new Map(), changed: new Set(), lastFullFrame: 0, rides: new Rides(), race: new Race() };
       rooms.set(key, room);
     }
     if (room.players.size >= MAX_CLASS_SIZE) {
@@ -219,6 +228,30 @@ module.exports = function registerCoast(io) {
     socket.on('coast:ride-leave', value => {
       const left = room.rides.leave(player, readPosition(value));
       if (left) tellRides(room, [left]);
+      if (left && room.race.leave(player)) tellRace(room);
+    });
+    // The snowmobile race: take a seat, leave it, start, or say what has been reached. The answer says what came of it.
+    socket.on('coast:race', (value, answer) => {
+      const reply = typeof answer === 'function' ? answer : () => {};
+      const { race } = room;
+      if (value?.do === 'leave') { const changed = race.leave(player); reply({ ok: true }); if (changed) tellRace(room); return; }
+      if (!room.rides.of(player)?.startsWith('sled-')) return reply({ ok: false, why: 'foot' });
+      const result = value?.do === 'sit' ? race.sit(player, value.seat) : value?.do === 'start' ? { ok: race.start(player) }
+        : value?.do === 'reach' ? race.reach(player, value) : null;
+      reply(result ?? { ok: false });
+      if (result && result.ok !== false) tellRace(room);
+    });
+    // A snowball set down, a hat changed, or given up (stage 0). The answer is the snowman's number.
+    socket.on('coast:snowman', (value, answer) => {
+      const reply = typeof answer === 'function' ? answer : () => {};
+      const now = Date.now();
+      if (now - (player.builtAt ?? 0) < 250) return reply({});
+      player.builtAt = now;
+      const told = snowmen.put(key, player, value, now);
+      if (!told) return reply({});
+      reply({ id: told.row?.id });
+      if (told.row) socket.to(key).emit('coast:snowman', told.row);
+      for (const id of told.gone) ns.to(key).emit('coast:snowman', { id, stage: 0 });
     });
     socket.on('coast:position', value => {
       const now = Date.now();
@@ -261,22 +294,25 @@ module.exports = function registerCoast(io) {
     }
   }, FRAME_MS);
   const permissions = setInterval(() => void checkPermissions(), 3000);
+  const racing = setInterval(() => { for (const room of rooms.values()) if (room.race.tick()) tellRace(room); }, 50);
   const resting = setInterval(() => {
     for (const room of rooms.values()) {
       const home = room.rides.rest();
-      for (const [, rider] of home) if (rider) rider.socket.emit('coast:ride-end');
+      for (const [, rider] of home) if (rider) { rider.socket.emit('coast:ride-end'); if (room.race.leave(rider)) tellRace(room); }
       tellRides(room, home.map(([id]) => id));
     }
   }, 1000);
   frames.unref();
   permissions.unref();
   resting.unref();
+  racing.unref();
   io.httpServer?.once('close', () => {
     disposed = true;
     clearTimeout(profileTimer);
     clearInterval(frames);
     clearInterval(permissions);
     clearInterval(resting);
+    clearInterval(racing);
     access.events.off('changed', accessChanged);
     events.off('lights', classLit);
     events.off('deed', classDeed);

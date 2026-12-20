@@ -25,7 +25,8 @@ const port = free.address().port; await new Promise(resolve => free.close(resolv
 const baseURL = `http://127.0.0.1:${port}`;
 const server = spawn(process.execPath, ['server.js'], { cwd: root, windowsHide: true, stdio: 'ignore', env: { ...process.env, NODE_ENV: 'development', PORT: String(port), BUIO_JSON_DB_FILE: fixture, PET_APP_DIST_DIR: dist, MOCK_AUTH: '0', SUPABASE_DB_URL: '', DATABASE_URL: '' } });
 const soft = process.env.BUIO_GPU_SOFT === '1', shots = process.env.BUIO_GPU_SHOTS;
-const VIEWS = [['square', 121, 112, 0], ['village', 108, 134, 2.2], ['garden', 62, 92, .8], ['market', 72, 58, .4], ['harbour', 146, 256, .3]];
+const VIEWS = [['square', 121, 112, 0], ['village', 108, 134, 2.2], ['garden', 62, 92, .8], ['market', 72, 58, .4], ['harbour', 146, 256, .3],
+  ['to-snow', 205, 154.6, -1.57], ['snowgate', 294, 155, -1.57], ['snowwood', 352, 122, -.4], ['castle', 331, 81, -.75], ['snowhome', 386, 124, 1.3], ['summit', 557, 90, 1.2]];
 let browser;
 try {
   for (const end = Date.now() + 60000; Date.now() < end; await new Promise(r => setTimeout(r, 200))) if (await fetch(baseURL + '/health/live').then(r => r.ok).catch(() => false)) break;

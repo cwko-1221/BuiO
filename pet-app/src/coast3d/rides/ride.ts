@@ -3,8 +3,8 @@ import type { Point } from '../island';
 import type { RealmId } from '../realms/realm';
 
 /** The same names as on the server (server/coast-rides.js). */
-export type RideId='balloon-town'|'balloon-sky'|'robot-red'|'robot-blue'|'car-blue'|'car-stripe'|'car-race';
-export type RideKind='balloon'|'robot'|'car';
+export type RideId='balloon-town'|'balloon-sky'|'robot-red'|'robot-blue'|'car-blue'|'car-stripe'|'car-race'|'sled-red'|'sled-blue'|'sled-green'|'sled-gold';
+export type RideKind='balloon'|'robot'|'car'|'sled';
 export type Home={place:RealmId|null;at:Point;y:number;yaw:number};
 /** Where the rider sits, how large they are drawn there, and how high above that their name goes. */
 export type Seat={x:number;y:number;z:number;scale:number;label:number};

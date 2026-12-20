@@ -7,6 +7,8 @@ export const CELL = 1;
 export const GATE = .13;
 /** The middle of the Future City, on its platform in the bay (future/city.ts). */
 export const FUTURE_CITY = [22,238] as const;
+/** The middle of the Snow Kingdom, an isle of its own east of the village (snow/country.ts). */
+export const SNOW_ISLE = [400,128] as const;
 export const DISTRICTS = [
   { id:'square', zh:'月灣廣場', en:'Crescent Square', at:[121,107], tint:'#f3c973' },
   { id:'market', zh:'橘帆市集', en:'Tangerine Market', at:[67,52], tint:'#ff9976' },
@@ -16,6 +18,7 @@ export const DISTRICTS = [
   { id:'village', zh:'松影村', en:'Pineshade Village', at:[142,148], tint:'#e5ae88' },
   { id:'harbour', zh:'星帆港', en:'Starsail Harbour', at:[146,236], tint:'#ffb7a1' },
   { id:'future', zh:'未來之城', en:'Future City', at:[22,238], tint:'#6fdcff' },
+  { id:'snow', zh:'雪之國度', en:'Snow Kingdom', at:[320,159], tint:'#bfe4ff' },
 ] as const;
 
 // Metres at the waterline, clockwise. Two tidal coves meet the wooded centre
@@ -135,9 +138,17 @@ path(5,'wood',['isle-quay','isle-quay-mid','isle-quay-end'],true);
 // A lane from the village to the Future City's bridge, between the trees; it runs on a little way under the first planks.
 for(const [id,x,z,y] of [['future-bend',87.4,156.4,2.4],['future-road',85.3,160.4,2.4],['future-bridge',83.4,166.5,2.82],['future-quay',80.4,170.0,2.5],['future-gate',54.5,200.2,4],['future',35.2,222.6,4]] as const)node(id,x,z,y);
 path(3.6,'soil',['village-cove','future-bend','future-road','future-bridge','future-quay']);
+// A lane through the trees east of the village, to the bridge of the Snow Kingdom.
+for(const [id,x,z,y] of [['snow-lane',193.4,153.8,2.52],['snow-shore',203.4,154.7,2.44],['snow-bridge',212.6,155,2.34]] as const)node(id,x,z,y);
+path(3.4,'soil',['village-promenade','snow-lane','snow-shore','snow-bridge']);
 for(const trail of trails.slice(homeTrails))trail.isle=true;
 // From there on only a way to go, not a path in the earth: the bridge and the floor come with the city's model.
 for(const [a,b] of [['future-quay','future-gate'],['future-gate','future']]){nodes[a].links.push(b);nodes[b].links.push(a);}
+/** The Snow Kingdom's ways, worked out with its land (snow/lie.ts): the bridge, the paths and up the two runs. */
+export function joinSnow(points:readonly (readonly [string,number,number,number])[],links:readonly (readonly [string,string])[]) {
+  for(const [id,x,z,y] of points)if(!nodes[id])node(id,x,z,y);
+  for(const [a,b] of links)if(!nodes[a].links.includes(b)){nodes[a].links.push(b);nodes[b].links.push(a);}
+}
 // While the first island's scenery is authored it must not see the harbour, or every
 // seeded placement after the first changed answer would move.
 export const authoring={homeOnly:false};

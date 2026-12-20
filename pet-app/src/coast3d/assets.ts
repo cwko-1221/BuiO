@@ -491,7 +491,8 @@ authoring.homeOnly=false;
 // The new paths cross the first island's woodland and shore: clear only what stands on them.
 for(let k=objects.length-1;k>=0;k--){
   const o=objects[k],asset:Asset=ASSETS[o.id];
-  if(o.z<133||Math.abs(o.x-144)>16)continue;
+  // The harbour's way south, and the lane east to the Snow Kingdom's bridge.
+  if((o.z<133||Math.abs(o.x-144)>16)&&(o.x<190||Math.abs(o.z-154)>8))continue;
   const reach=o.id.startsWith('cottage')?0:o.id==='shore-rock'||o.id==='cliff-rock'?2.2*(o.scale??1)*(o.stretch?.[0]??1):asset.collision?1.3:.35;
   const road=nearestTrail(o.x,o.z);
   if(road.trail.isle&&road.distance<road.trail.width*.5+reach)objects.splice(k,1);

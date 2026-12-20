@@ -15,13 +15,13 @@ const REST_MS=5*60*1000;
 /** Everything the class can ride in, its two balloons among it, as the whole class sees it. */
 export class Fleet {
   readonly rides:Ride[]=[];
-  private readonly vehicles:(Robot|Car)[]=[];
+  private readonly vehicles:(Ride&{release():void})[]=[];
   private readonly homing=new Set<Ride>();
   private exhaust?:Exhaust;
   private readonly clock={value:0};
   /** A ride came, went or was parked: what stands in the way, and its shadow, must be looked at again. */
   onChange?:(ride:Ride)=>void;
-  constructor(balloons:readonly Ride[],private readonly placeOf:(y:number)=>RealmId|null) {this.rides.push(...balloons);}
+  constructor(balloons:readonly Ride[],private readonly placeOf:(x:number,y:number,z:number)=>RealmId|null) {this.rides.push(...balloons);}
 
   async load(scene:T.Scene,load:ModelFetch,look:Look,berths:{robots:Berth[];cars:Berth[]},signal:AbortSignal) {
     const home=({at,y,yaw}:Berth)=>({place:null,at,y,yaw});
@@ -35,6 +35,8 @@ export class Fleet {
     this.exhaust=exhaust;scene.add(exhaust.mesh);
     for(const v of made){this.vehicles.push(v);this.rides.push(v);scene.add(v.object!);}
   }
+  /** More to ride, made elsewhere: the Snow Kingdom's snowmobiles. */
+  join(scene:T.Scene,rides:readonly (Ride&{release():void})[]){for(const r of rides){this.vehicles.push(r);this.rides.push(r);if(r.object)scene.add(r.object);}}
   /** On its way home, or only just back there: how much of it shows is the fade's business. */
   leaving(ride:Ride){return this.homing.has(ride)||!!ride.object&&ride.object.visible&&FADES.share(ride.object)<1;}
   get(id:string){return this.rides.find(r=>r.id===id);}
@@ -70,7 +72,7 @@ export class Fleet {
       if(at&&at.length>=3){
         if(this.homing.delete(ride)&&ride.object)FADES.set(ride.object,true,0);
         const [x,y,z,yaw=ride.yaw]=at;
-        if(typeof ride.rider!=='number'||rider===null){ride.put(x,y,z,yaw);ride.place=this.placeOf(y);if(ride instanceof Robot)ride.aloft=!!at[4];}
+        if(typeof ride.rider!=='number'||rider===null){ride.put(x,y,z,yaw);ride.place=this.placeOf(x,y,z);if(ride instanceof Robot)ride.aloft=!!at[4];}
         this.hold(ride,rider,name??'');
         if(rider===null)this.onChange?.(ride);
       } else if(rider!==null)this.hold(ride,rider,name??'');

@@ -1,10 +1,11 @@
 'use strict';
 /**
- * What a class shares to ride in: two hot-air balloons, two robots and three cars (src/coast3d/rides/fleet.ts has the
+ * What a class shares to ride in: two hot-air balloons, two robots, three cars and four snowmobiles (src/coast3d/rides/fleet.ts has the
  * same names). One pupil at a time has each. Left standing for REST_MS, or held without moving for as long, it goes
  * back to where it belongs.
  */
-const RIDES = ['balloon-town', 'balloon-sky', 'robot-red', 'robot-blue', 'car-blue', 'car-stripe', 'car-race'];
+const RIDES = ['balloon-town', 'balloon-sky', 'robot-red', 'robot-blue', 'car-blue', 'car-stripe', 'car-race',
+  'sled-red', 'sled-blue', 'sled-green', 'sled-gold'];
 const asked = Number(process.env.BUIO_RIDE_REST_MS);
 const REST_MS = process.env.NODE_ENV !== 'production' && asked > 0 ? asked : 5 * 60 * 1000;
 
@@ -53,7 +54,7 @@ class Rides {
     const ride = this.out.get(id);
     if (at) ride.at = at;
     // Whoever vanishes out of a robot in mid-air does not leave it hanging there: it goes home.
-    else if (ride.at?.[4]) ride.at = null;
+    else if (ride.at?.[4] === 1) ride.at = null;
     ride.rider = null;
     ride.since = now;
     if (!ride.at) this.out.delete(id);

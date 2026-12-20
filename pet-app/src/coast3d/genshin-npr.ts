@@ -31,9 +31,10 @@ export const SKY_SPLIT = [30.6, 32.4] as const;
 const shadowLift = new Float32Array(4);
 const inverse = new T.Matrix4();
 /** Called whenever the sun's shadow box moves. */
-export function setShadowLift(shadowMatrix: T.Matrix4) {
+/** `raise`: added to every height, so that where the Sky City is not overhead nothing counts as standing below it. */
+export function setShadowLift(shadowMatrix: T.Matrix4, raise = 0) {
   const e = inverse.copy(shadowMatrix).invert().elements;
-  shadowLift.set([e[1], e[5], e[9], e[13]]);
+  shadowLift.set([e[1], e[5], e[9], e[13] + raise]);
 }
 
 /**

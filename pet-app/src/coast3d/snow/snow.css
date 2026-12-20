@@ -1,0 +1,200 @@
+/* What there is to do in the snow: a row of its own over the usual controls. */
+.coast3d-snow-tools {
+  position: absolute;
+  right: max(var(--coast-side), env(safe-area-inset-right));
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 74px);
+  z-index: 2;
+  display: flex;
+  gap: 9px;
+  pointer-events: none;
+}
+.coast3d-snow-tools[hidden] { display: none; }
+.moonbay-3d .coast3d-snow-tools button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 8px 16px 8px 11px;
+  border: 2px solid #5aa2d6;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #d5edff 100%);
+  color: #123f66;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 0 #2f6f9f55, 0 8px 20px #16334c33;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.moonbay-3d .coast3d-snow-tools button b { font-size: 21px; line-height: 1; }
+.moonbay-3d .coast3d-snow-tools button:active { transform: translateY(2px); }
+.moonbay-3d .coast3d-snow-tools button[disabled] { background: #eef5fbe0; border-color: #a9c4d8; color: #4d6a80; cursor: default; }
+.moonbay-3d .coast3d-snow-tools [data-snow="place"]:not([disabled]) { background: linear-gradient(180deg, #ffe799, #ffc24d); border-color: #c57d14; color: #4a2a00; }
+.coast3d-snow-hud {
+  position: absolute;
+  top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 70px);
+  left: 50%;
+  translate: -50%;
+  z-index: 2;
+  padding: 8px 18px;
+  border: 2px solid #ffffffd0;
+  border-radius: 999px;
+  background: #123f66e0;
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.coast3d-snow-hud[hidden] { display: none; }
+.moonbay-3d:has(.coast3d-snow-hud:not([hidden])) .moonbay-status[data-mode="notice"] { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 122px); }
+.moonbay-3d .coast3d-trip[data-coast-place] { background: linear-gradient(120deg, #3a9d7c, #d9a441); }
+.coast3d-snowman-label { background: linear-gradient(180deg, #ffffff, #cfe9ff); color: #123f66; }
+.coast3d-snow-dress {
+  position: absolute;
+  right: max(var(--coast-side), env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 4;
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px;
+  border: 2px solid #ffffff;
+  border-radius: 22px;
+  background: #f2f9fff2;
+  color: #123f66;
+  box-shadow: 0 12px 34px #0f2c4755;
+}
+.coast3d-snow-dress[hidden] { display: none; }
+.coast3d-snow-dress strong { font-size: 16px; font-weight: 900; }
+.coast3d-snow-dress .row { display: flex; align-items: center; gap: 7px; }
+.coast3d-snow-dress .row i { width: 3em; font-style: normal; font-size: 13px; font-weight: 800; }
+.moonbay-3d .coast3d-snow-dress button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  min-width: 0;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  line-height: 1;
+  border: 2px solid #a9cbe4;
+  border-radius: 14px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 23px;
+  cursor: pointer;
+}
+.moonbay-3d .coast3d-snow-dress button[aria-pressed="true"] { border-color: #e08a1a; background: #fff1cf; box-shadow: 0 0 0 2px #ffcf6b; }
+.coast3d-snow-dress em { width: 25px; height: 25px; border-radius: 50%; box-shadow: inset 0 0 0 2px #ffffffaa, 0 1px 4px #0003; }
+.moonbay-3d .coast3d-snow-dress .done { width: auto; height: 48px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #3fa7ea, #2370bd); color: #ffffff; font-size: 16px; font-weight: 900; }
+.moonbay-3d[data-overview="true"] :is(.coast3d-snow-tools, .coast3d-snow-hud, .coast3d-snow-dress, .coast3d-snowman-label),
+.moonbay-3d[data-dialogue] :is(.coast3d-snow-tools, .coast3d-snow-dress),
+.moonbay-3d[data-quest-modal] :is(.coast3d-snow-tools, .coast3d-snow-hud, .coast3d-snow-dress),
+.moonbay-3d:not([data-ready]) .coast3d-snow-tools { display: none; }
+/* On a snowmobile there is nothing to jump with; on the lift nothing to press at all. Dressing a snowman takes both paws. */
+.moonbay-3d[data-riding="sled"] .coast3d-btn-jump,
+.moonbay-3d[data-snow="lift"] .coast3d-controls,
+.moonbay-3d:has(.coast3d-snow-dress:not([hidden])) .coast3d-controls { display: none; }
+.moonbay-3d:has(:is(.coast3d-snow-dress, .coast3d-snow-tools):not([hidden])) .moonbay-hint,
+.moonbay-3d[data-snow="lift"] .moonbay-hint { display: none !important; }
+@media (max-width: 560px) {
+  .coast3d-snow-tools { gap: 6px; }
+  .moonbay-3d .coast3d-snow-tools button { padding: 7px 13px 7px 9px; font-size: 13px; }
+  .coast3d-snow-hud { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 112px); font-size: 16px; }
+  .coast3d-snow-dress { left: 12px; right: 12px; }
+}
+@media (max-height: 480px) {
+  .coast3d-snow-hud { top: max(6px, env(safe-area-inset-top)); font-size: 15px; padding: 5px 13px; }
+  .coast3d-snow-dress { gap: 5px; padding: 9px 12px; }
+  .moonbay-3d .coast3d-snow-dress button { width: 38px; height: 36px; font-size: 18px; }
+  .moonbay-3d .coast3d-snow-dress .done { height: 36px; font-size: 14px; }
+  .moonbay-3d .coast3d-snow-tools button { min-height: 42px; }
+}
+
+/* ---- the snowmobile race ---- */
+.coast3d-race-hud {
+  position: absolute; z-index: 3; left: 50%; translate: -50%;
+  top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 62px);
+  display: flex; align-items: center; gap: 15px; padding: 8px 20px;
+  border: 2px solid #ffffffc9; border-radius: 999px; background: linear-gradient(180deg, #16395ef0, #0b2140f0);
+  color: #ffffff; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 8px 24px #0a1d3655;
+}
+.coast3d-race-hud strong { color: #ffd45e; font-size: 23px; font-weight: 900; }
+.coast3d-race-count {
+  position: absolute; z-index: 5; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none;
+  color: #ffffff; font-size: clamp(90px, 22vmin, 210px); font-weight: 900; line-height: 1; letter-spacing: .02em;
+  -webkit-text-stroke: 6px #12365c; paint-order: stroke fill; text-shadow: 0 10px 34px #06182fa8;
+  animation: coast3d-race-beat .95s cubic-bezier(.2, 1.5, .4, 1);
+}
+.coast3d-race-count[data-n="ready"] { font-size: clamp(54px, 12vmin, 110px); }
+.coast3d-race-count[data-n="0"] { color: #5dffa0; }
+@keyframes coast3d-race-beat { from { transform: scale(1.7); opacity: 0; } 35% { transform: scale(1); opacity: 1; } }
+.coast3d-race-table {
+  position: absolute; z-index: 2; margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; pointer-events: none;
+  left: max(var(--coast-side), env(safe-area-inset-left)); top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 74px);
+}
+.coast3d-race-table li {
+  display: flex; align-items: center; gap: 9px; min-width: 168px; padding: 5px 13px 5px 6px; border-radius: 999px; background: #0d2747d9;
+  color: #ffffff; font-size: 14px; font-weight: 800; border-left: 5px solid var(--lane);
+}
+.coast3d-race-table li.me { background: #ffffffee; color: #12365c; }
+.coast3d-race-table i { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: var(--lane); color: #ffffff; font-style: normal; font-size: 13px; }
+.coast3d-race-table span { flex: 1; overflow: hidden; max-width: 108px; text-overflow: ellipsis; white-space: nowrap; }
+.coast3d-race-table b { font-variant-numeric: tabular-nums; }
+.coast3d-race-pops { position: absolute; z-index: 4; left: 0; right: 0; top: 31%; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.coast3d-race-pops b {
+  color: #ffffff; font-size: 25px; font-weight: 900; -webkit-text-stroke: 4px #12365c; paint-order: stroke fill; animation: coast3d-race-pop 1.3s ease-out forwards;
+}
+.coast3d-race-pops b[data-kind="big"] { color: #ffd45e; font-size: 35px; }
+.coast3d-race-pops b[data-kind="star"] { color: #ffe9a8; font-size: 21px; }
+.coast3d-race-pops b[data-kind="miss"] { color: #ffb3a8; }
+@keyframes coast3d-race-pop { from { transform: translateY(26px) scale(.6); opacity: 0; } 16% { transform: none; opacity: 1; } 70% { opacity: 1; } to { transform: translateY(-34px); opacity: 0; } }
+.coast3d-race-sheet {
+  position: absolute; z-index: 6; left: 50%; top: 50%; translate: -50% -50%; width: min(470px, calc(100% - 28px)); max-height: calc(100% - 24px); overflow: auto;
+  padding: 20px 22px; border: 3px solid #ffffff; border-radius: 26px; background: linear-gradient(180deg, #f7fcff, #dcefff); color: #12365c; box-shadow: 0 22px 60px #06182f80;
+}
+.coast3d-race-sheet h3 { margin: 0 0 12px; font-size: 22px; font-weight: 900; text-align: center; }
+.coast3d-race-sheet ol { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 7px; }
+.coast3d-race-sheet li { display: flex; align-items: center; gap: 11px; padding: 9px 14px 9px 10px; border-radius: 15px; border-left: 7px solid var(--lane); background: #ffffff; }
+.coast3d-race-sheet li.me { box-shadow: 0 0 0 2.5px #ffc24d; }
+.coast3d-race-sheet li i { font-style: normal; font-size: 25px; }
+.coast3d-race-sheet li span { flex: 1; display: grid; min-width: 0; }
+.coast3d-race-sheet li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.coast3d-race-sheet li small { font-size: 12.5px; font-weight: 600; color: #45688a; }
+.coast3d-race-sheet li strong { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.coast3d-race-sheet > div { display: flex; flex-wrap: wrap; gap: 9px; }
+.moonbay-3d .coast3d-race-sheet button { flex: 1 1 130px; min-height: 48px; padding: 8px 16px; border: 2px solid #a9cbe4; border-radius: 999px; background: #ffffff; color: #12365c; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.moonbay-3d .coast3d-race-sheet button.go { border: 0; background: linear-gradient(180deg, #ffd45e, #f2a01e); color: #4a2a00; }
+.coast3d-race-hud[hidden], .coast3d-race-count[hidden], .coast3d-race-table[hidden], .coast3d-race-sheet[hidden] { display: none; }
+.moonbay-3d .coast3d-snow-tools [data-snow="race-start"], .moonbay-3d .coast3d-snow-tools [data-snow="race-sit"] { background: linear-gradient(180deg, #ffe08a, #f7ac2c); border-color: #b86f0e; color: #4a2a00; }
+.moonbay-3d .coast3d-snow-tools [data-snow="race-start"][disabled] { opacity: .65; }
+.moonbay-3d[data-overview="true"] :is(.coast3d-race-hud, .coast3d-race-count, .coast3d-race-table, .coast3d-race-pops) { display: none; }
+/* In a seat the race's own line says what to do. */
+.moonbay-3d[data-snow="seat"] .moonbay-status[data-mode="notice"] { display: none; }
+/* While racing the quest card and the hint make way. */
+.moonbay-3d:is([data-snow="race"], [data-snow="seat"]) :is(.coast3d-quest-hud, .moonbay-hint) { display: none !important; }
+.moonbay-3d:has(.coast3d-race-hud:not([hidden])) .moonbay-status[data-mode="notice"] { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 116px); }
+.moonbay-3d:has(.coast3d-race-sheet:not([hidden])) :is(.coast3d-controls, .coast3d-snow-tools) { display: none; }
+@media (max-width: 560px) {
+  .coast3d-race-hud { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 108px); gap: 10px; padding: 7px 14px; font-size: 14px; }
+  .coast3d-race-hud strong { font-size: 19px; }
+  .coast3d-race-table { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 156px); }
+  .coast3d-race-table li { min-width: 138px; font-size: 12.5px; }
+}
+@media (max-height: 480px) {
+  .coast3d-race-hud { top: max(6px, env(safe-area-inset-top)); gap: 10px; padding: 5px 14px; font-size: 13px; }
+  .coast3d-race-hud strong { font-size: 18px; }
+  .coast3d-race-table { top: calc(max(var(--coast-side), env(safe-area-inset-top)) + 54px); gap: 3px; }
+  .coast3d-race-table li { min-width: 132px; padding: 3px 10px 3px 4px; font-size: 12px; }
+  .coast3d-race-sheet { padding: 10px 16px; }
+  .coast3d-race-sheet h3 { margin-bottom: 6px; font-size: 17px; }
+  .coast3d-race-sheet ol { gap: 4px; margin-bottom: 8px; }
+  .coast3d-race-sheet li { padding: 4px 12px 4px 8px; }
+  .moonbay-3d .coast3d-race-sheet button { min-height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) { .coast3d-race-count, .coast3d-race-pops b { animation: none; } }

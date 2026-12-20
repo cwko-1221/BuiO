@@ -84,6 +84,7 @@ export class Fades {
   private readonly runs=new Map<T.Object3D,Run>();
   /** Whether anything is part way: the weave (doorPattern) is needed only then. */
   get busy(){return this.runs.size>0;}
+  changing(object:T.Object3D){return this.runs.has(object);}
   /** Shown, or on the way to being shown. */
   shows(object:T.Object3D){const run=this.runs.get(object);return run?run.to===1:object.visible;}
   /** How much of it shows, 0 to 1, as drawn. */

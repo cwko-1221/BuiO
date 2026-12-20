@@ -36,7 +36,9 @@ export function distantIsles(){
       const northGap=T.MathUtils.smoothstep(1-c,.015,.14);
       const southGap=T.MathUtils.smoothstep(1+c,.03,.24);
       const archipelago=Math.max(0,Math.sin(a*2.0+band*1.25+0.4)*.35+.78);
-      const envelope=northGap*(.35+.65*southGap)*archipelago;
+      // And a wide one east, where the Snow Kingdom has mountains of its own.
+      const eastGap=T.MathUtils.smoothstep(Math.abs(a-1.62),.74,1.0);
+      const envelope=northGap*(.35+.65*southGap)*archipelago*eastGap;
       const profile=ridgeNoise(a,seed);
       const top=Math.max(0,(baseH+profile*amp)*envelope - (band===2?5:0));
       // Submerge the entire channel, including the crest. A flat shelf at y=0

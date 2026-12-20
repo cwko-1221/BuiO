@@ -156,6 +156,54 @@ export class AudioEngine {
     low.frequency.setTargetAtTime(220 + 620 * Math.min(1.2, level), now, .15);
     if (quiet) { this.jetSound = undefined; source.stop(now + .7); source.onended = () => { source.disconnect(); low.disconnect(); gain.disconnect(); }; }
   }
+  private loops=new Map<string,{stop(at:number):void;set(level:number,now:number):void}>();
+  /** A sound that goes on for as long as something does: made when first heard, let go when it has died away. */
+  private sustain(name:string,level:number,make:(context:AudioContext,out:GainNode)=>(level:number,now:number)=>AudioScheduledSourceNode[],loud:number) {
+    const context=this.context,quiet=level<.02,known=this.loops.get(name);
+    if(!context||!this.sfxGain||(quiet&&!known))return;
+    const now=context.currentTime;
+    if(quiet){known!.set(0,now);known!.stop(now+.6);this.loops.delete(name);return;}
+    if(known){known.set(level,now);return;}
+    if(!this.enabled||context.state!=='running')return;
+    const gain=context.createGain();gain.gain.value=0;gain.connect(this.sfxGain);
+    const tune=make(context,gain),sources=tune(level,now);
+    const set=(l:number,at:number)=>{gain.gain.setTargetAtTime(Math.min(1.2,l)*loud,at,.1);if(l)tune(l,at);};
+    sources[0].onended=()=>gain.disconnect();set(level,now);
+    this.loops.set(name,{set,stop:at=>{for(const s of sources)s.stop(at);}});
+  }
+  /** The whirr of an electric snowmobile, higher the faster it goes. */
+  sled(level:number) {
+    this.sustain('sled',level,(context,out)=>{
+      const low=context.createBiquadFilter(),a=context.createOscillator(),b=context.createOscillator(),part=context.createGain();low.type='lowpass';part.gain.value=.4;a.type='sawtooth';b.type='triangle';
+      a.connect(low);b.connect(part).connect(low);low.connect(out);a.start();b.start();
+      return (l,now)=>{a.frequency.setTargetAtTime(62+150*l,now,.12);b.frequency.setTargetAtTime(188+520*l,now,.12);low.frequency.setTargetAtTime(260+900*l,now,.12);return [a,b];};
+    },.10);
+  }
+  /** Skis hissing over snow. */
+  glide(level:number) {
+    this.sustain('glide',level,(context,out)=>{
+      const length=context.sampleRate*2,buffer=context.createBuffer(1,length,context.sampleRate),data=buffer.getChannelData(0);
+      for(let i=0;i<length;i++)data[i]=Math.random()*2-1;
+      const source=context.createBufferSource(),band=context.createBiquadFilter();source.buffer=buffer;source.loop=true;band.type='bandpass';band.Q.value=.6;source.connect(band).connect(out);source.start();
+      return (l,now)=>{band.frequency.setTargetAtTime(900+2600*l,now,.1);return [source];};
+    },.15);
+  }
+  /** The countdown's beeps, and the long one that lets go. */
+  beep(high:boolean) {
+    if(!this.context||this.context.state!=='running'||!this.sfxGain||!this.enabled||this.isDocumentHidden())return;
+    this.tone(high?1046:523,high?.55:.16,'square',.07,this.sfxGain,0);this.tone(high?1568:784,high?.5:.12,'triangle',.08,this.sfxGain,0);
+  }
+  /** A bright note that climbs with every star and checkpoint in a row. */
+  chime(step:number) {
+    if(!this.context||this.context.state!=='running'||!this.sfxGain||!this.enabled||this.isDocumentHidden())return;
+    const scale=[0,2,4,7,9,12,14,16,19,21],note=523*Math.pow(2,scale[Math.max(0,step)%scale.length]/12);
+    this.tone(note,.18,'triangle',.15,this.sfxGain,0);this.tone(note*1.5,.22,'sine',.09,this.sfxGain,.07);
+  }
+  /** A soft thump of packed snow. */
+  snow(level=1) {
+    if(!this.context||this.context.state!=='running'||!this.sfxGain||!this.enabled||this.isDocumentHidden())return;
+    this.tone(150-40*level,.10,'sine',.16*level,this.sfxGain,0);this.noise(.10,.10*level,this.sfxGain,0,0);
+  }
   private updateLevels() {
     if (!this.master || !this.music || !this.sfxGain) return;
     this.master.gain.value = this.enabled && !this.isDocumentHidden() ? .85 : 0;

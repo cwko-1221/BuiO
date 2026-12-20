@@ -12,7 +12,7 @@ export type RealmFrame = { time:number; dt:number; x:number; y:number; z:number;
 export const SKY_ORIGIN={x:41,y:61,z:-28} as const;
 export const SEA_ORIGIN={x:-174,y:-24.6,z:32} as const;
 /** The whole world: the town's square, the sea round it and the sky over it, as minX, minZ, maxX, maxZ. */
-export const WORLD=[-168,-44,262,322] as const;
+export const WORLD=[-168,-62,712,322] as const;
 
 /** A part of the one world that has its own floor to walk on. Everything is in the town's metres. */
 export interface Realm {

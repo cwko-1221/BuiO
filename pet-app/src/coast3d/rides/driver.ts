@@ -2,6 +2,7 @@ import type { createMovement } from '../movement';
 import type { Point } from '../island';
 import type { IslandCollider } from '../world';
 import { SKY_ORIGIN, WORLD } from '../realms/realm';
+import { overSnow, SNOW_SKY } from '../snow/lie';
 import { CAR_SIZE, type Car, type Robot } from './vehicles';
 
 type Walk=ReturnType<typeof createMovement>;
@@ -38,7 +39,7 @@ const CAR={cruise:9.5,fast:15.5,back:4.2,gather:9,brake:20,climb:.62,dry:.22};
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a)), clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
 
 /** Boxes found by where they are, eight metres to a square. */
-class Blocks {
+export class Blocks {
   private readonly squares=new Map<string,IslandCollider[]>();
   constructor(boxes:readonly IslandCollider[]) {
     for(const b of boxes){
@@ -231,7 +232,8 @@ export class Driver {
   }
   /** How high the feet may be here: lower beneath the islands of the Sky City. */
   private ceiling(x:number,z:number):number {
-    let top=SKY.top;
+    // Over the Snow Kingdom there is a mountain to fly round, and over.
+    let top=x>268&&overSnow(x,z,24)?SNOW_SKY:SKY.top;
     if(this.y<=SKY.beneath+2)for(const [ix,iz,r,low] of ISLES){
       const d=Math.hypot(x-ix,z-iz);
       if(d<r+ROBOT.arms)top=Math.min(top,rock(r,low,d-ROBOT.arms)-TALL-.5);

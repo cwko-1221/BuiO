@@ -29,7 +29,12 @@ import { FutureCity } from './future/city';
 import { Fleet } from './rides/fleet';
 import type { Ride, Seat } from './rides/ride';
 import { audio } from '../audio';
-import { Driver, type Country } from './rides/driver';
+import { Blocks, Driver, type Country } from './rides/driver';
+import { SNOW_PLACES, SnowCountry } from './snow/country';
+import { Glider, SLED } from './snow/glide';
+import { overSnow, snowEdge, SNOW_SKY } from './snow/lie';
+import { SnowPlay } from './snow/play';
+import { isSled, Sled, SLED_IDS } from './snow/sled';
 import { isRobot, type Car, type Robot } from './rides/vehicles';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
@@ -172,8 +177,14 @@ export class Coast3dView {
   private ride?:Ride;
   private nearRide?:Ride;
   private claiming=false;
-  /** At the wheel of a robot or car: stands in for the pet's own movement. */
-  private driver?:Driver;
+  /** The Snow Kingdom, its floors the town's as well; what one does there on foot; and whether the pet is there now. */
+  private snow?:SnowCountry;
+  private play?:SnowPlay;
+  private snowHere=false;
+  private behind=0;
+  private boarded=0;
+  /** At the wheel of a robot, car or snowmobile: stands in for the pet's own movement. */
+  private driver?:Driver|Glider;
   private rideSpeed=0;
   private readonly seat:Seat={x:0,y:0,z:0,scale:1,label:0};
   private readonly mateSeats=new Map<number,{seat:Seat;heading:number;speed:number}>();
@@ -182,7 +193,9 @@ export class Coast3dView {
   private quake=0;private footfalls=0;private lift=0;
   private get balloon(){return this.ride?.kind==='balloon'?this.ride:undefined;}
   /** The town's floor, the Future City's platform and bridge among it. */
-  private readonly floorAt=(x:number,z:number)=>Math.max(ground(x,z),this.city?.ground(x,z)??-200);
+  private readonly floorAt=(x:number,z:number)=>x>262?Math.max(-4.4,this.snow?.ground(x,z)??-200):Math.max(ground(x,z),this.deckAt(x,z));
+  /** Floors that are not the town's own earth: the Future City's platform, and the Snow Kingdom with its bridge. */
+  private readonly deckAt=(x:number,z:number)=>Math.max(this.city?.ground(x,z)??-200,this.snow?.ground(x,z)??-200);
   private jumpLabel='';
   private ridePrompt?:HTMLElement;
   private classmates?:CoastClassmates;
@@ -247,7 +260,7 @@ export class Coast3dView {
     for(const root of roots)through.compile(root,camera,this.scene);
   }
   private notUnderwater() {
-    return [this.island!.group,this.layers.sky?.realm.group,this.links.city].filter((o):o is NonNullable<typeof o>=>!!o) as T.Object3D[];
+    return [this.island!.group,this.layers.sky?.realm.group,this.links.city,this.snow?.group,this.snow?.far,...this.fleet!.rides.filter(isSled).map(r=>r.object)].filter((o):o is NonNullable<typeof o>=>!!o) as T.Object3D[];
   }
   /** A computer: the shaders of everything seen under water, where the town and the sky city are not (post-bloom.ts). */
   private buildUnderwater(roots?:readonly T.Object3D[]) {
@@ -624,7 +637,8 @@ export class Coast3dView {
       const stonesTask=loadStones(coarsePointer).catch(error=>{console.warn('[moonbay sky]',error);return undefined;});
       this.links=new SkyLinks({at:BALLOON_STAND,y:ground(...BALLOON_STAND)});
       this.city=new FutureCity(coarsePointer,this.prefersReduced,this.options.locale==='zh-HK');
-      this.fleet=new Fleet(this.links.balloons,y=>y>SKY_FLOOR?'sky':null);
+      this.snow=new SnowCountry(coarsePointer,this.prefersReduced,this.options.locale==='zh-HK');
+      this.fleet=new Fleet(this.links.balloons,(x,y,z)=>y>SKY_FLOOR&&!overSnow(x,z)?'sky':null);
       const linksTask=this.links.load(this.scene,load,signal).catch(error=>{if(!signal.aborted)console.warn('[moonbay sky]',error);});
       const [walker,assets,additions,sculpted,surfaces]=await Promise.allSettled([walkerTask,initialArt,trials,drafts,materials] as const);
       this.stones=await stonesTask;await linksTask;
@@ -682,21 +696,22 @@ export class Coast3dView {
       this.lanterns=new HarbourLanterns(this.scene,this.prefersReduced);
       this.quests.attachLanterns(this.lanterns);
       this.quests.syncMarkers();
-      const cityTask=this.openCity(coarsePointer,signal);
+      const cityTask=this.openCity(coarsePointer,signal),snowTask=this.openSnow(coarsePointer,signal);
       const deedTask=this.prepareDeeds(load,signal);
       carryLamp(walker.value.pivot);
-      await deedTask;await cityTask;
-      if(signal.aborted)return;
-      const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures,...this.city.surfaces];
+      await Promise.all([deedTask,cityTask,snowTask]);
+      if(signal.aborted||this.failed)return;
+      const collisionSurfaces=[...this.island.pieces.map(p=>p.geometry),...this.island.structures,...this.city?.surfaces??[],...this.snow?.surfaces??[]];
       // Its walls count as the town's: for the pet's walks, the tests' and the robots'.
-      this.island.boxes.push(...this.city.boxes);
+      this.island.boxes.push(...this.city?.boxes??[],...this.snow?.boxes??[]);
       const radius=walker.value.radius;this.crown=crownOf(walker.value.pivot,coastWalkerHeight(this.options.definition.id));
       this.setProgress(82,this.t('正在建立移動與物理碰撞…','Building terrain physics…'));
       await nextFrame(signal);
       if(signal.aborted)return;
       const {walk:walkSpeed,run:runSpeed}=paceOf(this.options.definition.id);
-      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly,ceiling:SKY_ORIGIN.y+42,air:AIR,deck:this.city.ground});
+      this.walk=createMovement(collisionSurfaces,this.island.boxes,{radius,walkSpeed,runSpeed,canFly:this.canFly,ceiling:SKY_ORIGIN.y+42,air:AIR,deck:this.deckAt});
       this.townWalk=this.walk;
+      if(this.snow)this.openPlay(radius);
       for(const ride of this.fleet.rides)this.parkRide(ride);
       this.makeWalk=(realm,start=realm.spawn,girth=radius)=>createMovement(realm.surfaces,realm.boxes,{start,radius:girth,walkSpeed,runSpeed,canFly:this.canFly||realm.water,
         ground:realm.ground,gate:realm.gate,water:realm.water,ceiling:realm.ceiling,air:AIR,isles:realm.isles});
@@ -887,7 +902,7 @@ export class Coast3dView {
           }
         };
         const probe=(start:Point,end:Point)=>{
-          const simulated=createMovement(collisionSurfaces,island.boxes,{start,radius:.42,deck:this.city!.ground});
+          const simulated=createMovement(collisionSurfaces,island.boxes,{start,radius:.42,deck:this.deckAt,air:AIR});
           try {
             for(let i=0;i<32;i++)simulated.step(1/60,STILL);
             const direction=unit(end[0]-start[0],end[1]-start[1]);
@@ -903,7 +918,7 @@ export class Coast3dView {
         };
         const run=(ends=['garden','market','observatory','marina','village','future','harbour','lighthouse-yard','windmill-yard','isle-quay-end','square'],ownPace=false,body={radius,walkSpeed,runSpeed})=> {
           // Residents stroll about, and a pet on its way walks round them: only what stands still is tried here.
-          const walker=createMovement(collisionSurfaces,island.boxes.filter(box=>!box.dynamic),{...(ownPace?body:{radius}),deck:this.city!.ground});
+          const walker=createMovement(collisionSurfaces,island.boxes.filter(box=>!box.dynamic),{...(ownPace?body:{radius}),deck:this.deckAt,air:AIR});
           const report:Record<string,unknown>={};
           try {
             for(const end of ends) {
@@ -1116,9 +1131,15 @@ export class Coast3dView {
       mates.onRides=(rows,all)=>{all?fleet.reset(rows,mates.self,this.ride):fleet.apply(rows,mates.self,this.ride);if(all)void this.keepRide();};
       mates.onRideEnd=()=>{if(this.ride)this.leaveRide('home');};
       mates.onGone=id=>{fleet.orphan(id);this.mateSeats.delete(id);};
+      mates.onSnowmen=(rows,all)=>{
+        const crowd=this.play?.crowd;if(!crowd)return;
+        if(all)crowd.reset(rows,this.play!.ownKey);else for(const row of rows)if(row.stage)crowd.set(String(row.id),row);else crowd.remove(String(row.id));
+      };
+      mates.onRace=view=>this.play?.race.apply(view);
+      mates.onSkis=(id,at)=>this.play?.skier(id,at.x,at.y,at.z,at.heading,at.speed,performance.now())??0;
       mates.aboard=(id,at)=>this.seatMate(id,at);
-      this.classmates.floor=(x,y,z)=>y>SKY_FLOOR&&this.layers.sky?Math.max(-100,this.layers.sky.realm.ground(x,z)):y<-.5&&this.layers.sea?this.layers.sea.realm.ground(x,z):Math.max(fastGround(x,z),this.city?.ground(x,z)??0,.02);
-      this.classmates.place=y=>y>SKY_FLOOR?'sky':y<-.5?'sea':null;
+      this.classmates.floor=(x,y,z)=>y>SKY_FLOOR&&this.layers.sky&&!overSnow(x,z)?Math.max(-100,this.layers.sky.realm.ground(x,z)):y<-.5&&this.layers.sea?this.layers.sea.realm.ground(x,z):x>262?Math.max(this.snow?.ground(x,z)??0,.02):Math.max(fastGround(x,z),this.deckAt(x,z),.02);
+      this.classmates.place=(x,y,z)=>y<-.5?'sea':SnowCountry.here(x,z)?'snow':y>SKY_FLOOR?'sky':null;
       this.classmates.setLocked(this.locked);
       this.classmates.start();
     }catch(error){
@@ -1211,7 +1232,7 @@ export class Coast3dView {
   }
   private clearInput(){this.held.clear();this.sprintKey=false;this.spaceHeld=false;this.jumpButtonHeld=false;this.syncRunButton();this.analog=STILL;this.releasePointers?.();}
   private isRunning(){return this.runToggle||this.sprintKey;}
-  private get floats(){return !this.driver&&(this.canFly||!!this.realm?.water||!!this.balloon);}
+  private get floats(){return !this.driver&&!this.play?.mover&&(this.canFly||!!this.realm?.water||!!this.balloon);}
   private isFlyHeld(){return (this.floats||isRobot(this.ride))&&(this.spaceHeld||this.jumpButtonHeld);}
   private syncRunButton(){
     const btn=this.root.querySelector<HTMLButtonElement>('[data-coast="run"]');
@@ -1228,9 +1249,11 @@ export class Coast3dView {
     btn.querySelector('span')!.textContent=text;btn.setAttribute('aria-label',text);
   }
   private triggerJump(){
-    if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk)return;
+    if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk||this.play?.rolling)return;
+    const mover=this.play?.mover;
+    if(mover){if(mover instanceof Glider)mover.launch();return;}
     if(this.driver){
-      if(isRobot(this.ride)&&!this.driver.aloft){
+      if(isRobot(this.ride)&&!this.driver.aloft&&this.driver instanceof Driver){
         this.driver.launch();this.camera.settle(.2);
         this.firstHint('jets',this.t('起飛！按住「上升」可以一直升到天空之城之上，放手就停在半空。「跑步」是全速推進，按「降落」會自動找地方着陸。','Lift-off! Hold Rise to climb, right up above the Sky City, and let go to hover. Run is full thrust, and Land finds a place to set down.'));
       }
@@ -1346,6 +1369,34 @@ export class Coast3dView {
       fleet.onChange=ride=>{this.parkRide(ride);if(this.root.dataset.ready)this.redrawShadows();};
     }catch(error){if(!signal.aborted)throw error;}
   }
+  private async openSnow(compact:boolean,signal:AbortSignal) {
+    const snow=this.snow!;
+    try{
+      await snow.load(this.scene,createModelFetch(this.modelAbort,compact?2:4),signal,()=>this.finishes?.maps,()=>this.finishes?.mirror);
+      if(signal.aborted)return;
+      this.fleet!.join(this.scene,SLED_IDS.map((id,i)=>new Sled(id,snow.sleds[i],snow).build()));
+    }catch(error){if(!signal.aborted)throw error;}
+  }
+  /** Skis, the chair lift and snowmen, once there is a floor to do it on. */
+  private openPlay(radius:number) {
+    const snow=this.snow!,sleds=this.fleet!.rides.filter(isSled),parked=sleds.map(s=>({get at(){return s.at;},get busy(){return s.riding;}}));
+    this.play=new SnowPlay(this.root,snow,{
+      // How far the pet reaches behind its middle as it stands just now, tail and all, so that it sits clear of the lift's backrest.
+      back:()=>{const pivot=this.walker!.pivot,facing=pivot.rotation.y;pivot.rotation.y=0;pivot.updateMatrixWorld(true);const extent=new T.Box3().setFromObject(pivot,true),reach=pivot.getWorldPosition(new T.Vector3()).z-extent.min.z;pivot.rotation.y=facing;return Math.min(1.8,Math.max(.2,reach));},
+      t:(zh,en)=>this.t(zh,en),say:(text,ms)=>this.showStatusNote(text,ms??2600),hint:(id,text)=>this.firstHint(id,text),
+      walk:()=>this.townWalk!,radius,height:coastWalkerHeight(this.options.definition.id),reduced:this.prefersReduced,ownName:'',
+      look:(at,pitch,reach,share=0,way=0)=>this.camera.face(at&&[Math.sin(way),Math.cos(way)],pitch,reach,at,share),
+      camera:reach=>{this.camera.reach=reach;},
+      set:(x,y,z)=>{const p=(this.play?.mover??this.walk!).position();this.townWalk!.place(x,y,z,{});this.footY=undefined;this.camera.shift(x-p.x,y-p.y,z-p.z);this.updateShadowBox(x,y,z,true);},
+      tell:row=>this.classmates?.snowman(row)??Promise.resolve(undefined),
+      stopped:()=>{this.footY=undefined;},shadows:()=>{if(this.root.dataset.ready)this.redrawShadows();},pop:level=>audio.snow(level),
+    },new Blocks(snow.boxes.filter(b=>!b.walkable)),()=>parked,{
+      t:(zh,en)=>this.t(zh,en),say:(text,ms)=>this.showStatusNote(text,ms??2600),ask:value=>this.classmates?.race(value)??Promise.resolve(undefined),self:()=>this.classmates?.self,
+      sled:()=>isSled(this.ride)&&this.driver instanceof Glider?this.driver:undefined,
+      place:(x,y,z,yaw)=>{const sled=this.driver as Glider,p=sled.position();sled.stand(x,y,z,yaw);this.footY=undefined;this.camera.shift(x-p.x,y-p.y,z-p.z);this.camera.rotate(yaw+Math.PI-this.camera.yaw);this.updateShadowBox(x,y,z,true);},
+      beep:high=>audio.beep(high),pop:level=>audio.snow(level),chime:step=>audio.chime(step),reduced:this.prefersReduced,
+    });
+  }
   /** A ride left standing is in the way like any other thing; one driven off is not. */
   private parkRide(ride:Ride) {
     for(const {walk,box} of this.parked.get(ride)??[])walk.removeObstacle(box);
@@ -1360,7 +1411,7 @@ export class Coast3dView {
       walk.addObstacle(box);return {walk,box};
     }));
   }
-  private rideWords(ride:Ride){const balloon=ride.kind==='balloon',car=ride.kind==='car';return {on:balloon?this.t('上球','Get in'):car?this.t('上車','Get in'):this.t('登上','Climb in'),off:balloon?this.t('下球','Get out'):car?this.t('下車','Get out'):this.t('離開','Climb out')};}
+  private rideWords(ride:Ride){const balloon=ride.kind==='balloon',car=ride.kind==='car'||ride.kind==='sled';return {on:balloon?this.t('上球','Get in'):car?this.t('上車','Get in'):this.t('登上','Climb in'),off:balloon?this.t('下球','Get out'):car?this.t('下車','Get out'):this.t('離開','Climb out')};}
   private syncRide(here:Point,y:number,grounded:boolean) {
     const place=this.realm?.id??null,fleet=this.fleet!,near=this.ride??fleet.near(place,here[0],y,here[1]);
     const jets=isRobot(this.ride)&&!!this.driver?.aloft;
@@ -1395,6 +1446,8 @@ export class Coast3dView {
   private async takeRide() {
     const ride=this.nearRide,mates=this.classmates;
     if(!ride||this.ride||this.claiming)return;
+    // Hands full with a snowball, or halfway up the mountain on the lift.
+    if(this.play?.busy&&!this.play.onSkis)return;
     const {zh,en}=ride.title,busy=(by?:string)=>this.showStatusNote(this.t(`${by||'有同學'}正在使用${zh}，等一等吧！`,`${by||'A classmate'} has the ${en.toLowerCase()} just now.`),2600);
     if(ride.riding){busy(ride.riderName);return;}
     this.claiming=true;
@@ -1405,12 +1458,20 @@ export class Coast3dView {
     const p=this.walk!.position();
     // Walked off, or went under, while the answer was on its way.
     if(this.ride||ride.riding||ride.place!==(this.realm?.id??null)||Math.hypot(ride.at[0]-p.x,ride.at[1]-p.z)>ride.reach+4){mates?.giveBack([ride.at[0],ride.rest,ride.at[1],ride.yaw]);return;}
+    if(this.play?.onSkis)this.play.takeOff();
     this.cancelRoute();this.ride=ride;this.rideSpeed=0;
     this.fleet!.hold(ride,'me');
     const walk=this.walk!,[x,z]=ride.at;
     if(ride.kind==='balloon'){
       walk.teleport(x,z);walk.setBalloon(true);this.camera.reach=1.75;
       this.showStatusNote(this.t('按住「升起」飛上天空，放手慢慢降下，方向鍵或搖桿控制方向。一直升就會到天空之城！','Hold Rise to climb, let go to sink, and steer as you walk. Keep climbing to reach the Sky City!'),6500);
+    } else if(isSled(ride)){
+      const snow=this.snow!;
+      this.driver=new Glider(walk,{x,y:ride.rest,z,yaw:ride.yaw},this.play!.world,SLED,(px,pz)=>px>287&&snowEdge(px,pz)>.8);
+      this.camera.settle(.26);
+      // Out of the bay by itself, the camera swinging round behind: from there one sees where to go.
+      if(ride.isHome)(this.driver as Glider).leaving=1.35;this.boarded=performance.now()+1900;
+      this.showStatusNote(this.t('方向鍵或搖桿駕駛，「跑步」全速，拉後煞車。駛到起點座，就可以和同學比賽！','Steer with the arrows or joystick, Run for full speed, pull back to brake. A starting seat lets you race your classmates!'),4200);
     } else {
       this.driver=new Driver(walk,ride as Robot|Car,this.country());
       this.camera.reach=isRobot(ride)?3.7:1.4;this.camera.settle(isRobot(ride)?.16:.24);
@@ -1420,14 +1481,15 @@ export class Coast3dView {
     this.root.dataset.riding=ride.kind;
   }
   private country():Country {
-    const city=this.city!,layers=this.layers;
-    return {get sky(){const s=layers.sky;return s&&{ground:s.realm.ground,boxes:s.realm.boxes,walk:s.walk};},ground:this.floorAt,shore:fastShore,built:(x,z)=>city.ground(x,z)>-100||Math.hypot(x-FUTURE_CITY[0],z-FUTURE_CITY[1])<100,boxes:this.island!.boxes,solid:city.solid,rail:city.rail,
+    const layers=this.layers,city=this.city!;
+    return {get sky(){const s=layers.sky;return s&&{ground:s.realm.ground,boxes:s.realm.boxes,walk:s.walk};},ground:this.floorAt,shore:fastShore,built:(x,z)=>this.deckAt(x,z)>-100||Math.hypot(x-FUTURE_CITY[0],z-FUTURE_CITY[1])<100,boxes:this.island!.boxes,solid:city.solid,rail:city.rail,
       others:()=>this.fleet!.rides.filter(r=>r!==this.ride&&r.place===null&&!!r.object).map(r=>[...r.at,r.kind==='robot'?6:3.5] as const)};
   }
   /** Step out; `sent` when the server has already taken the ride home, or given it to somebody else. */
   private leaveRide(sent:false|'home'|'taken'=false) {
     const ride=this.ride;if(!ride)return;
     if(this.driver?.aloft&&!sent){this.landRobot();return;}
+    if(isSled(ride)){if(this.play?.race.seated&&!sent){this.play.race.leave();return;}this.play?.race.leave(!sent);}
     const walk=this.walk!,p=(this.driver??walk).position(),high=!!this.driver?.aloft,out=this.driver?.stepOff();
     if(this.driver&&!out&&!sent){this.showStatusNote(this.t('這裡沒有落腳的地方，先駛回陸地吧！','Nowhere to stand here. Head back to dry land first!'),2800);return;}
     this.cancelRoute();
@@ -1473,7 +1535,7 @@ export class Coast3dView {
       const turned=Math.abs(Math.atan2(Math.sin(Math.atan2(at.x-ride.at[0],at.z-ride.at[1])-at.heading),Math.cos(Math.atan2(at.x-ride.at[0],at.z-ride.at[1])-at.heading)));
       (ride as Car).backwards=turned>1.8;
     }
-    ride.put(at.x,at.y,at.z,ride.kind==='balloon'?ride.yaw:at.heading);ride.place=at.y>SKY_FLOOR?'sky':null;
+    ride.put(at.x,at.y,at.z,ride.kind==='balloon'?ride.yaw:at.heading);ride.place=at.y>SKY_FLOOR&&!overSnow(at.x,at.z)?'sky':null;
     if(isRobot(ride)){
       const isle=at.y>60?this.layers.sky?.realm.ground(at.x,at.z)??-200:-200,floor=isle>0&&at.y>isle-3?isle:this.floorAt(at.x,at.z);
       if(ride.aloft&&!at.aloft)ride.landed=true;
@@ -1485,9 +1547,23 @@ export class Coast3dView {
   }
   private listDestinations() {
     const realm=this.realm;
-    this.root.querySelector('.coast3d-destinations')!.innerHTML=(realm?.places??DISTRICTS).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}${d.id==='observatory'?' 🎈':''}</button>`).join('')
-      +(realm?`<button type="button" class="coast3d-trip" data-coast-home>🏝️ ${this.t('回海岸小鎮','Back to town')}</button>`:'');
-    this.root.querySelector('[data-coast="map"] span')!.textContent=realm?this.t('地圖','Map'):this.t('全島地圖','Island map');
+    const snowy=!realm&&this.snowHere;
+    this.root.querySelector('.coast3d-destinations')!.innerHTML=(snowy?SNOW_PLACES:realm?.places??DISTRICTS).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}${d.id==='observatory'?' 🎈':''}</button>`).join('')
+      +(snowy?`<button type="button" class="coast3d-trip" data-coast-place="square">🏝️ ${this.t('走回海岸小鎮','Walk back to town')}</button>`:realm?`<button type="button" class="coast3d-trip" data-coast-home>🏝️ ${this.t('回海岸小鎮','Back to town')}</button>`:'');
+    this.root.querySelector('[data-coast="map"] span')!.textContent=realm||snowy?this.t('地圖','Map'):this.t('全島地圖','Island map');
+  }
+  /** Over the Snow Kingdom the map is the isle's own, and so are the names of its places. */
+  private syncSnow(p:{x:number;z:number}) {
+    const here=!!this.snow&&!this.realm&&SnowCountry.here(p.x,p.z);
+    if(here===this.snowHere)return;
+    this.snowHere=here;this.listDestinations();this.aimMap();this.mapNeedsRender=true;
+    if(here){this.root.dataset.country='snow';this.firstHint('snow',this.t('歡迎來到雪之國度！在雪地上可以滑雪、堆雪人；坐吊椅上山頂，那裡有雪地電單車和四人比賽的起點座。','Welcome to the Snow Kingdom! Ski and build snowmen anywhere on the snow. The lift goes to the summit, where snowmobiles and the starting seats of the race are waiting.'));}
+    else delete this.root.dataset.country;
+  }
+  private aimMap() {
+    const aspect=this.root.clientWidth/Math.max(1,this.root.clientHeight);
+    this.mapCamera=this.realm?.mapCamera(aspect)??(this.snowHere?this.snow!.mapCamera(aspect):overviewCamera(aspect));
+    this.mapCamera.layers.enable(CLUTTER_LAYER);this.mapCamera.layers.enable(SHARP_LAYER);
   }
   // ---- sky, town and sea
   /**
@@ -1661,14 +1737,16 @@ export class Coast3dView {
   private chooseFloor(time:number) {
     const walk=this.walk!,p=walk.position(),motion=walk.motion(),state={fall:motion.verticalSpeed,flying:motion.flying};
     // A robot flies among the Sky City's islands and a car keeps to the road, but their floors stay the town's.
-    if(this.driver){this.wantLayers(time,p.y,false);return;}
+    if(this.driver||this.play?.mover){this.wantLayers(time,this.snowHere?0:p.y,false);return;}
     if(!this.realm){
-      this.wantLayers(time,p.y,fastShore(p.x,p.z)<7||motion.floating);
-      walk.setCeiling(this.layers.sky?SKY_ORIGIN.y+42:SKY_FLOOR-1);
-      if(p.y>SKY_FLOOR+1){if(this.enter('sky',p,state))this.firstHint('sky',this.t('天空之城就在上面！從島邊跳下去，就會一直掉回小鎮。','The Sky City is just above! Jump off an island and you fall all the way back to the town.'));}
+      // High on its mountain one is still in the Snow Kingdom, not in the Sky City's air.
+      const snowy=overSnow(p.x,p.z,52);
+      this.wantLayers(time,snowy?0:p.y,(snowy?snowEdge(p.x,p.z):fastShore(p.x,p.z))<7||motion.floating);
+      walk.setCeiling(snowy?SNOW_SKY-4:this.layers.sky?SKY_ORIGIN.y+42:SKY_FLOOR-1);
+      if(p.y>SKY_FLOOR+1&&!snowy){if(this.enter('sky',p,state))this.firstHint('sky',this.t('天空之城就在上面！從島邊跳下去，就會一直掉回小鎮。','The Sky City is just above! Jump off an island and you fall all the way back to the town.'));}
       else if(walk.submerged()){if(walk.deep())this.plunge();else walk.float();}
     } else if(this.realm.id==='sky'){
-      if(p.y<SKY_FLOOR-1)this.enter(null,p,state);
+      if(p.y<SKY_FLOOR-1||overSnow(p.x,p.z))this.enter(null,p,state);
     } else if(p.y>SURFACE-.08&&motion.verticalSpeed>0){
       this.enter(null,{x:p.x,y:Math.min(p.y,SURFACE+.1),z:p.z},{floating:true,fall:1});
       this.firstHint('surface',this.t('浮上水面了！游向岸邊就能上岸，按「潛水」可以再潛下去。','Back at the surface! Swim to the shore to climb out, or press Dive to go under again.'));
@@ -1696,7 +1774,7 @@ export class Coast3dView {
     // city is there at once behind the likeness, which melts away; coming down, the likeness forms over the city,
     // which goes once it is whole. The map and the water's surface change at once.
     const near=this.tier==='desktop'?22:30,rise=Math.max(eye.y,p.y);
-    const close=this.skyClose=!!sky&&(overview?here==='sky':rise>(this.skyClose?near-3:near+1));
+    const close=this.skyClose=!!sky&&(overview?here==='sky':rise>(this.skyClose?near-3:near+1)&&eye.x<(this.skyClose?292:284));
     const was=this.skyComposed,now=!was||was.overview!==overview||was.under!==under;
     if(sky){
       sky.group.visible=!under&&(overview?here==='sky':true);
@@ -1708,12 +1786,15 @@ export class Coast3dView {
     }
     FADES.set(this.links.city,!close&&!under&&!overview,0,now);
     if(this.deeds)this.deeds.town.skyShown=!!sky?.detail?.visible;
-    this.links.haze.value=.4+.6*T.MathUtils.smoothstep(rise,8,near);
+    // From the Snow Kingdom's slopes it is as far off as from the town's streets, however high one stands.
+    this.links.haze.value=.4+.6*T.MathUtils.smoothstep(rise,8,near)*(1-T.MathUtils.smoothstep(eye.x,262,330));
     const sights=this.fleet!.rides;
     for(const ride of sights)if(ride.object&&!this.fleet!.leaving(ride))ride.object.visible=!under&&!(overview&&here==='sky'&&ride.place!=='sky')&&(!overview||ride.id!=='balloon-sky'||here==='sky');
     this.fleet!.clearAir(!under&&!overview);
     if(this.city?.update({time,eye,pet:p,overview,under}))this.redrawShadows();
-    if(overview&&here){this.city!.group.visible=this.city!.far.visible=false;}
+    if(this.snow?.update({time,eye,pet:p,overview,own:this.snowHere,under,height:this.renderer!.domElement.height}))this.redrawShadows();
+    const snowShown=!!this.snow?.group.visible;for(const ride of sights)if(isSled(ride)&&ride.object&&!snowShown&&!this.fleet!.leaving(ride))ride.object.visible=false;
+    if(overview&&here){if(this.city)this.city.group.visible=this.city.far.visible=false;if(this.snow)this.snow.group.visible=this.snow.far.visible=false;}
     const diving=here==='sea'||!this.realm&&this.walk!.motion().floating;
     if(sea){
       sea.group.visible=overview?here==='sea':under||diving||p.y<.6&&fastShore(p.x,p.z)<4;
@@ -1814,6 +1895,7 @@ export class Coast3dView {
     window.addEventListener('keydown',e=>{
       if(this.locked||e.defaultPrevented)return;
       if(e.code==='ShiftLeft'||e.code==='ShiftRight'){this.sprintKey=true;this.syncRunButton();return;}
+      if(!e.repeat&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen()&&(!this.ride||isSled(this.ride))&&this.play?.key(e.code)){e.preventDefault();return;}
       if(e.code==='Escape') {
         if(this.quests.isModalOpen())this.quests.closeModal();
         else if(this.dialogueNpc)this.closeDialogue();
@@ -1933,6 +2015,8 @@ export class Coast3dView {
       if(destination && this.overview){
         if(this.ride&&(this.driver||this.walk.motion().grounded))this.leaveRide();
         if(this.ride){this.setMap(false);return;}
+        if(this.play?.onLift){this.setMap(false);return;}
+        this.play?.leave();
         const p=this.walk.position();
         this.cancelRoute();this.target=destination;
         const card=deedOf(button?.dataset.mapNpc??'');
@@ -2029,7 +2113,7 @@ export class Coast3dView {
   private syncMapQuestPins() {
     const layer=this.root.querySelector<HTMLElement>('.coast3d-map-quests');
     if(!layer)return;
-    const pins=this.quests.getMapPins().filter(pin=>residentRealm(TRIAL_MODELS[pin.npcId as TrialModelId]?.area)===(this.realm?.id??null));
+    const pins=this.snowHere?[]:this.quests.getMapPins().filter(pin=>residentRealm(TRIAL_MODELS[pin.npcId as TrialModelId]?.area)===(this.realm?.id??null));
     const key=pins.map(p=>`${p.npcId}:${p.kind}:${p.glyph}`).join('|');
     if(key!==this.mapQuestKey){
       this.mapQuestKey=key;this.mapPinSizes.clear();
@@ -2253,8 +2337,7 @@ export class Coast3dView {
         this.upscaler.setSize(Math.max(1,Math.round(cw*scale)),Math.max(1,Math.round(ch*scale)),cw,ch,over);
       }
     }
-    this.camera.resize(w/h);this.mapCamera=this.realm?.mapCamera(w/h)??overviewCamera(w/h);
-    this.mapCamera.layers.enable(CLUTTER_LAYER);this.mapCamera.layers.enable(SHARP_LAYER);
+    this.camera.resize(w/h);this.aimMap();
   }
   private manualDirection():Point {
     let x=0,z=0;
@@ -2347,7 +2430,7 @@ export class Coast3dView {
     sun.updateMatrixWorld();
     // three.js would refresh this matrix only while drawing the map; the fade needs it now, in the same frame.
     sun.shadow.updateMatrices(sun);
-    setShadowLift(sun.shadow.matrix);
+    setShadowLift(sun.shadow.matrix,this.snowHere?1000:0);
     this.renderer!.shadowMap.needsUpdate=true;
     if(this.perfOn)this.perfShd++;
   }
@@ -2445,7 +2528,7 @@ export class Coast3dView {
     return this.pendingFrames.length>=2;
   }
   private draw=(time:number)=>{
-    if(document.hidden||this.failed){audio.jet(0);this.frame=0;return;}
+    if(document.hidden||this.failed){audio.jet(0);audio.sled(0);audio.glide(0);this.frame=0;return;}
     // The sharpness trial draws its own frames; one picture a frame, not two.
     if(this.probing){this.frame=requestAnimationFrame(this.draw);return;}
     if((this.minFrameMs && this.last && time-this.last<this.minFrameMs)||(!this.overview&&this.gpuBusy())){
@@ -2494,7 +2577,11 @@ export class Coast3dView {
     }
     {
       this.chooseFloor(time);
-      const realm=this.realm,driver=this.driver,travel=driver??this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
+      const realm=this.realm,driver=this.driver,play=this.play,mover=play?.mover,travel=driver??mover??this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
+      this.syncSnow(start);
+      play?.update(time,dt,start,travel.motion(),canMove&&!this.ride,this.snowHere,canMove&&isSled(this.ride));
+      // Getting on or off something leaves this frame's way of going to the next.
+      if(play&&play.mover!==mover){this.frame=requestAnimationFrame(this.draw);return;}
       if(!realm)this.scanResidents(time,start.x,start.z);
       this.loadNearbyArt?.(time,start.x,start.z);
       const input=canMove?this.manualDirection():STILL;
@@ -2504,12 +2591,23 @@ export class Coast3dView {
       // Recentring while deliberately walking backwards or strafing would turn
       // the input back towards itself. Follow roads on forward input or routes.
       const followRoad=travel.motion().speed>.20 && (!manual || input[1]<-.15&&-input[1]>=Math.abs(input[0])*.85);
-      if(!realm&&!this.ride)this.camera.frameTown(start.x,start.z,SPAWN);
-      this.camera.turn(dt,followRoad&&!driver?this.roadDirection(here,course):STILL,followRoad&&!driver,this.prefersReduced);
-      if(driver&&travel.motion().speed>.4&&!(this.ride as Car).backwards)this.camera.chase(dt,travel.motion().heading,isRobot(this.ride)?1.1:.62);
+      if(this.snowHere&&!isRobot(this.ride)){
+        // With the hill rising behind it the camera looks down over it, or the slope would push it into the pet's back.
+        const yaw=this.camera.yaw,far=7,rise=(this.floorAt(start.x+Math.sin(yaw)*far,start.z+Math.cos(yaw)*far)-start.y)/far;
+        this.behind+=(Math.max(-.12,Math.min(.8,rise))-this.behind)*(1-Math.exp(-dt*3.2));
+        // On the lift, from beside the cable and nearly level, rather than down along it.
+        this.camera.settle(play?.onLift?.17:CAMERA.travelPitch+Math.atan(this.behind)*.82-(mover||driver?.04:0));
+      } else if(!realm&&!this.ride)this.camera.frameTown(start.x,start.z,SPAWN);
+      this.camera.turn(dt,followRoad&&!driver&&!mover?this.roadDirection(here,course):STILL,followRoad&&!driver&&!mover,this.prefersReduced);
+      const gliding=driver instanceof Glider?driver:mover instanceof Glider?mover:undefined;
+      // Just seated on a snowmobile, or rolling into a starting seat: round to behind it, looking where it will go.
+      const settling=driver instanceof Glider&&isSled(this.ride)&&(play?.race.seated||time<this.boarded);
+      if(driver instanceof Glider)this.camera.reach=settling?.84:1.32;
+      if(settling)this.camera.chase(dt,driver.yaw,.34);
+      else if((driver||mover)&&travel.motion().speed>.4&&!(gliding?gliding.backwards:(this.ride as Car|undefined)?.backwards))this.camera.chase(dt,travel.motion().heading+(play?.onLift?-.95-Math.PI:0),isRobot(this.ride)?1.1:play?.onLift?1.4:.62);
       // A place chosen on the map can be two minutes' stroll away: run until it is close.
       const farToGo=!manual&&!!this.target&&this.queued.length>0&&dist(here,this.queued[this.queued.length-1])>14;
-      const wantRun=canMove&&(this.isRunning()||farToGo)&&!!(manual||this.target);
+      const wantRun=canMove&&!play?.rolling&&(this.isRunning()||farToGo)&&!!(manual||this.target);
       this.residents?.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
       const nearNpc=this.overview||this.ride?null:this.residents?.findNearest(start.x,start.z,3.8,start.y);
       this.syncInteractButton(nearNpc?.id??null);
@@ -2525,9 +2623,16 @@ export class Coast3dView {
         }
       }
       const flew=!!driver?.aloft;
-      travel.step(dt,manual?this.camera.groundDirection(input):course,{run:wantRun,flyHold:canMove&&this.isFlyHeld()});
+      travel.step(dt,manual?this.camera.groundDirection(input):course,{run:wantRun,flyHold:canMove&&!play?.rolling&&this.isFlyHeld()});
       if(flew&&!driver!.aloft){if(!this.prefersReduced)this.quake=1.5;this.camera.settle(.16);}
       audio.jet(isRobot(this.ride)?this.ride.roar:0);if(driver&&isRobot(this.ride))this.camera.reach=driver.aloft?4.2:3.7;
+      audio.sled(isSled(this.ride)?this.ride.riding?.12+gliding!.speed/17:0:0);audio.glide(mover instanceof Glider&&!mover.airborne?Math.min(1,mover.speed/15+mover.carve*.5):0);
+      if(isSled(this.ride)&&gliding){
+        const sled=this.ride;sled.lean=gliding.lean;sled.carve=gliding.carve;sled.airborne=gliding.airborne;
+        if(gliding.landed>2.5){const at=gliding.position();this.snow!.spray?.throw(at.x,at.y,at.z,0,2,0,.26,Math.min(18,Math.round(gliding.landed*2.4)));audio.snow(.7);if(!this.prefersReduced)this.quake=Math.min(.8,gliding.landed*.1);}
+        if(gliding.bumped>2)audio.snow(.9);
+        gliding.landed=gliding.bumped=0;
+      }
       const p=travel.sample(),{speed,heading,running,grounded,verticalSpeed,flying,flapping,floating}=travel.motion();
       this.syncFlyButton(flying,floating);
       const rawMoved=speed>.06;
@@ -2555,7 +2660,7 @@ export class Coast3dView {
       if(this.landSquash>0)this.landSquash=Math.max(0,this.landSquash-dt*5.4);
       const groundY=grounded?groundFloor:Math.min(p.y,groundFloor);
       const targetY=(grounded?groundFloor:Math.max(p.y,groundY))+.006;
-      this.footY=this.footY===undefined||this.prefersReduced||Math.abs(targetY-this.footY)>1.2
+      this.footY=this.footY===undefined||this.prefersReduced||gliding||mover||Math.abs(targetY-this.footY)>1.2
         ? targetY
         : this.footY+(targetY-this.footY)*(1-Math.exp(-dt*(grounded?18:42)));
       const shadowGroundY=realm?groundY:Math.max(groundY,.02);
@@ -2577,8 +2682,8 @@ export class Coast3dView {
       const shadowAlpha=flying?Math.max(.16,.85-airHeight*.055):Math.max(.22,1-airHeight*.65);
       this.petShadow!.scale.setScalar(.24*shadowShrink);
       (this.petShadow!.material as T.MeshBasicMaterial).opacity=shadowAlpha;
-      const gait=ride?'idle':flying||floating||realm?.water&&!grounded?'fly':!grounded?'jump':moved?(running?'run':'walk'):'idle';
-      const walker=this.walker!;
+      const gait=ride||mover?'idle':flying||floating||realm?.water&&!grounded?'fly':!grounded?'jump':moved?(running?'run':'walk'):'idle';
+      const walker=this.walker!;walker.pivot.rotation.z=0;
       const pace=walker.coastPace;
       const walkRate=gait==='walk'&&pace
         ? Math.min(walker.walkMax,speed/walker.strideSpeed)
@@ -2593,9 +2698,11 @@ export class Coast3dView {
         // Each footfall is felt: a short dip, soon over.
         this.quake*=Math.exp(-dt*7);this.camera.camera.position.y-=.20*this.quake*Math.abs(Math.sin(this.quake*9));this.camera.camera.updateMatrixWorld();
       }
+      if(!ride)walker.pivot.scale.setScalar(mover&&'scale' in mover?mover.scale:1);
+      if(mover)play!.draw(time,walker.pivot,{x:p.x,y:this.footY,z:p.z});else play?.draw(time,undefined,p);
       // Classmates first: their rides are put where they are now, then everything moves on by one frame.
       const maxClassmates=this.reducedGraphics||this.tier==='phone'?6:this.tier==='tablet'?8:12;
-      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z,...(ride?{heading:driver?heading:ride.yaw,aloft:!!driver?.aloft}:{})},this.overview?this.mapCamera:this.camera.camera,this.overview,maxClassmates,this.realm?.id??null);
+      this.classmates?.tick(time,dt,{x:p.x,y:this.footY,z:p.z,...(ride?{heading:driver?heading:ride.yaw,mode:driver?.aloft?1:0}:mover?{heading,mode:play!.onLift?3:2}:{})},this.overview?this.mapCamera:this.camera.camera,this.overview,maxClassmates,this.realm?.id??(this.snowHere?'snow':null));
       this.fleet!.update({dt,seconds:this.prefersReduced?0:time/1000,eye:this.overview?this.mapCamera.position:this.camera.camera.position,weak:this.reducedGraphics,reduced:this.prefersReduced},
         r=>r===ride?this.rideSpeed:typeof r.rider==='number'?this.mateSeats.get(r.rider)?.speed??0:0,!this.classmates?.online);
       if(ride){
@@ -2604,8 +2711,10 @@ export class Coast3dView {
         if(isRobot(ride)&&ride.steps!==this.footfalls){this.footfalls=ride.steps;if(!this.prefersReduced)this.quake=1;}
       }
       const tPhys=perf?performance.now():0;
-      const area=realm??(driver&&p.y>SKY_FLOOR+1?this.layers.sky?.realm:undefined);
-      const region=area?area.places.reduce((a,b)=>dist(a.at,here)<dist(b.at,here)?a:b):district(here);
+      this.snow?.step(dt);
+      this.setData('snow',mover?play!.onLift?'lift':'skis':play?.race.active?'race':play?.race.seated?'seat':'');
+      const area=realm??(driver&&p.y>SKY_FLOOR+1&&!overSnow(p.x,p.z)?this.layers.sky?.realm:undefined);
+      const region=area?area.places.reduce((a,b)=>dist(a.at,here)<dist(b.at,here)?a:b):this.snowHere?this.snow!.nearest(p.x,p.z):district(here);
       if(this.root.dataset.district!==region.id||this.areaOf!==area){this.areaOf=area;this.root.dataset.district=region.id;this.root.querySelector('.moonbay-area strong')!.textContent=this.t(region.zh,region.en);}
       if(import.meta.env.DEV||import.meta.env.VITE_COAST3D_PREVIEW==='1') {
         this.setData('x',p.x.toFixed(2));
@@ -2651,7 +2760,8 @@ export class Coast3dView {
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
       if(!realm&&!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
-      this.syncDeeds(time,dt,p,activeCamera,canMove&&!this.ride);
+      this.syncDeeds(time,dt,p,activeCamera,canMove&&!this.ride&&!play?.busy);
+      play?.name(p,activeCamera,this.overview||!this.snowHere);
       const tRen=perf?performance.now():0;
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
@@ -2687,7 +2797,7 @@ export class Coast3dView {
           this.glowEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?0:1)-this.glowEase));
           this.present(scene,activeCamera);
         }
-        finally{island.restoreScenery();fog.density=haze;}
+        finally{island.restoreScenery();fog.density=haze;this.snow?.afterDraw();}
         if(this.post&&!this.overview){
           const gl=this.renderer!.getContext() as WebGL2RenderingContext;
           const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -2725,7 +2835,7 @@ export class Coast3dView {
     this.frame=requestAnimationFrame(this.draw);
   };
   destroy() {
-    audio.jet(0);
+    audio.jet(0);audio.sled(0);audio.glide(0);
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
     this.quests.destroy();
@@ -2736,7 +2846,7 @@ export class Coast3dView {
     this.abort.abort();this.modelAbort.abort();this.residentAbort.abort();cancelAnimationFrame(this.frame);this.resize?.disconnect();
     for(const layer of Object.values(this.layers)){layer.npcs.release();layer.walk.release();layer.realm.release();}
     this.realm=undefined;this.walk=this.townWalk;
-    this.fleet?.release();this.city?.release();this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=SEA_VIEW.dusk.value=SEA_VIEW.rain.value=SEA_VIEW.dark.value=0;
+    this.play?.release();this.play=undefined;this.fleet?.release();this.city?.release();this.snow?.release();this.snow=undefined;this.links?.release();this.finishes?.release();this.finishes=undefined;if(this.ground)releaseGround(this.ground);this.ground=undefined;SEA_VIEW.ready.value=SEA_VIEW.clear.value=SEA_VIEW.dusk.value=SEA_VIEW.rain.value=SEA_VIEW.dark.value=0;
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();this.shadowFade?.dispose();this.shadowFade=undefined;

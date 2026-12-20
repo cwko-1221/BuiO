@@ -761,7 +761,7 @@ const placementFits: Partial<Record<AssetId,readonly PlacementFit[]>>={
     {from:[181,123.8],to:[188,123.8]},
     {from:[182.7,130],to:[192.5,134]},
     {from:[147,40],to:[142,35]},
-    {from:[197.11,148.36],to:[201.5,155]},
+    {from:[197.11,148.36],to:[201.5,159.4]},
     {from:[161.92,128.26],to:[165.8,138.3]},
     {from:[162.23,133.62],to:[161.2,136.6]},
     {from:[108,123],to:[108.8,123.3]},
@@ -1203,6 +1203,8 @@ function buildFoundationGeometry(fp:PlinthFootprint, dropLocal:number, worldScal
   return geo;
 }
 
+/** Piers, rails, stairs and street furniture joined into single meshes. */
+const FAR_THINGS=/^(dock-spans|plot-mesh|coastal-understory|stair-rails|stair-balusters|mail-and-market|foundation|walkways|stonework|banners|undergrowth|street)/;
 export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, trials:TrialModel[]=[], sculpted=new Map<AssetId,Appearance>(),
   art:ArtMaterials, deferred:ReadonlySet<AssetId>, ground:GroundSet) {
   const tier=detectDeviceTier();
@@ -1236,13 +1238,16 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   // Rebuild only when batches or player position change.
   function updateRanges(){
     outside.length=0;beyond.clear();
+    // Seen from the Snow Kingdom the town lies deep in haze, however high one stands: its outline is enough.
+    const away=nearX>286,trimmed=reducedScenery||away,lift=away?1.2:rangeLift;
+    for(const thing of afloat())FADES.set(thing,nearX<318,0,lookJump);
     for(const {root,bounds,range} of scenery){
       if(root instanceof T.InstancedMesh){
         if(!root.count){outside.push(root);continue;}
         // drawNearby already compacts fading props. For the skyline use
         // placement origins, shared by the roof, walls and windows.
-        if(!reducedScenery||range.fades)continue;
-        const data=root.instanceMatrix.array,limitSq=(range.distance*rangeLift)**2;
+        if(!trimmed||range.fades)continue;
+        const data=root.instanceMatrix.array,limitSq=(range.distance*lift)**2;
         let near=false;
         for(let i=0;i<root.count*16;i+=16){
           if((data[i+12]-nearX)**2+(data[i+14]-nearZ)**2<=limitSq){near=true;break;}
@@ -1251,8 +1256,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       }else if(range.fades){
         const limit=range.distance*cullReach()+4;
         if((bounds.center.x-nearX)**2+(bounds.center.z-nearZ)**2>(limit+bounds.radius)**2)outside.push(root);
-      }else if(reducedScenery){
-        const limit=range.distance*rangeLift;
+      }else if(trimmed){
+        // The ground itself stays, or the town would seem to have sunk.
+        const limit=range.distance*lift*(away&&root.name.startsWith('terrain')?9:1);
         if((bounds.center.x-nearX)**2+(bounds.center.z-nearZ)**2>(limit+bounds.radius)**2)beyond.add(root);
       }
     }
@@ -1268,6 +1274,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     }
     for(const {root,range} of scenery)if(!range.fades&&!paired.has(root))FADES.set(root,!beyond.has(root),0,now);
   }
+  /** Things that keep no range of their own, out of sight in the haze from the Snow Kingdom's slopes. */
+  let things:T.Object3D[]|undefined;
+  function afloat(){
+    if(!things&&scenery.length){const ranged=new Set(scenery.map(s=>s.root));things=group.children.filter(o=>FAR_THINGS.test(o.name)&&!ranged.has(o));}
+    return things??[];
+  }
   const hidden:T.Object3D[]=[];
   function hide(node:T.Object3D){
     if(node.visible){node.visible=false;hidden.push(node);}
@@ -1282,6 +1294,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       const {x,z}=o.position;
       if((x||z)&&(eye.x-x)**2+(eye.z-z)**2>small*small)hide(o);
     }
+    if(town?.visible&&eye.x>318)hide(town);
     if(town?.visible)for(const child of town.children)trim(child);
     for(const actor of residents)trim(actor);
     if(rangesDirty)updateRanges();
@@ -2601,7 +2614,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       if(!overview&&fadeReach.value<1e3)fadeReach.value+=(reach-fadeReach.value)*Math.min(1,(time-reachAt)/400);
       reachAt=time;
       halos.visible=!overview&&SEA_VIEW.dark.value+SEA_VIEW.rain.value+SEA_VIEW.dusk.value>.01;
-      rain.visible=!overview&&!still&&rain.material.uniforms.rain.value>.01;
+      // Over the Snow Kingdom the same clouds bring snow (snow/weather.ts).
+      rain.visible=!overview&&!still&&eye.x<284&&rain.material.uniforms.rain.value>.01;
       motes.visible=!overview&&!still&&eye.y<36&&eye.y>.15;
       seagulls.visible=!still;
       // Each of these has faded away by itself before its line: petals past 48 m, sunbeams by 52 m up.
