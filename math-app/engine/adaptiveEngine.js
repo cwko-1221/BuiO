@@ -6,20 +6,21 @@
  * 2. 累積作答未滿 50 題前，全部隨機出題，不啟用弱點分析
  * 3. 累積滿 50 題後，若某標籤正確率 < 70%，標記為「弱點標籤」
  * 4. 出題權重分配：
- *    - 50% 題目從弱點標籤中抽取
- *    - 50% 題目從其他標籤中隨機抽取
- * 5. 若無弱點標籤，則均勻分配
- * 6. 若全部都是弱點標籤，則全部從弱點中抽取
- * 7. 每次練習出 6 題
+ *    - 50% 題目從弱點標籤中抽取（正確率越低越常出現）
+ *    - 其餘題目優先從非弱點標籤中抽取
+ * 5. 本級比例：每組約三分之二是學生本級題目；若弱點集中在低年級，
+ *    先照顧弱點，但本級題目仍不少於一半
+ * 6. 每次練習出 6 題
  */
 
 const statsRepo = require('../repositories/stats.repo');
 const { generateQuestion, ALL_TAGS } = require('./questionGenerator');
+const { ownTagsForClass } = require('./classTags');
 
 const WEAKNESS_THRESHOLD = 70;  // 正確率低於此值視為弱點
 const MIN_ATTEMPTS_FOR_ADAPTIVE = 50; // 累積作答滿 50 題後才啟用弱點分析
 const WEAK_RATIO = 0.5;         // 弱點標籤佔比 50%
-const STRONG_RATIO = 0.5;       // 其他標籤佔比 50%
+const OWN_GRADE_RATIO = 2 / 3;  // 本級題目佔比
 const DEFAULT_QUIZ_SIZE = 6;    // 每次練習題數
 
 /**
@@ -119,68 +120,80 @@ function weightedPick(tags, statsMap) {
 }
 
 /**
+ * 決定一組練習的題型：先放弱點題，再以本級與低年級題目補滿。
+ * 沒有本級題型可用時（老師已關閉，或帳戶沒有年級）從所有可用題型抽取。
+ * @returns {{ tag: string, weak: boolean }[]}
+ */
+function pickQuizTags({ count, allowedTags, ownTags = [], weakTags = [], stats = {} }) {
+    const allowed = new Set(allowedTags);
+    const own = ownTags.filter(tag => allowed.has(tag));
+    const ownSet = new Set(own);
+    const lower = allowedTags.filter(tag => !ownSet.has(tag));
+    const lowerTarget = !own.length ? count
+        : lower.length ? count - Math.round(count * OWN_GRADE_RATIO) : 0;
+
+    const weakSet = new Set(weakTags);
+    const picks = [];
+    const weakCount = weakTags.length ? Math.round(count * WEAK_RATIO) : 0;
+    for (let i = 0; i < weakCount; i++) {
+        picks.push({ tag: weightedPick(weakTags, stats), weak: true });
+    }
+
+    const used = new Set(picks.map(pick => pick.tag));
+    let lowerCount = picks.filter(pick => !ownSet.has(pick.tag)).length;
+    while (picks.length < count) {
+        const useLower = lowerCount < lowerTarget;
+        const pool = useLower ? lower : own;
+        // Prefer topics that are not weak spots and not already in this set.
+        const steady = pool.filter(tag => !weakSet.has(tag));
+        const base = steady.length ? steady : pool;
+        const fresh = base.filter(tag => !used.has(tag));
+        const tag = randomPick(fresh.length ? fresh : base);
+        picks.push({ tag, weak: weakSet.has(tag) });
+        used.add(tag);
+        if (useLower) lowerCount++;
+    }
+    return picks;
+}
+
+/**
  * 適性派題：生成一組題目
  * 
  * @param {string} studentId - 學生 ID
  * @param {number} count - 題目數量 (預設 6)
+ * @param {{ allowedTags?: string[], classname?: string }} opts
  * @returns {{ questions: Array, distribution: Object }}
  */
 async function generateAdaptiveQuiz(studentId, count = DEFAULT_QUIZ_SIZE, opts = {}) {
     // The caller resolves the tag pool: a bare classname would rebuild the grade
-    // curriculum without the teacher's tier switches and quietly undo them.
+    // curriculum without the teacher's tier switches and quietly undo them. The
+    // classname here only says which of the allowed tags are the student's own.
     const allowedTags = opts.allowedTags || ALL_TAGS;
     const { weakTags, strongTags, stats, totalAttempted, adaptiveReady } =
         await analyzeWeaknesses(studentId, allowedTags);
     const effectiveWeakTags = adaptiveReady ? weakTags : [];
-    const effectiveStrongTags = adaptiveReady ? strongTags : allowedTags;
+    const picks = pickQuizTags({
+        count,
+        allowedTags,
+        ownTags: ownTagsForClass(opts.classname),
+        weakTags: effectiveWeakTags,
+        stats,
+    });
 
-    const questions = [];
+    const weakCount = picks.filter(pick => pick.weak).length;
     const distribution = {
         weakTags: effectiveWeakTags,
-        strongTags: effectiveStrongTags,
+        strongTags: adaptiveReady ? strongTags : allowedTags,
         totalAttempted,
         adaptiveReady,
-        weakCount: 0,
-        strongCount: 0,
+        weakCount,
+        strongCount: count - weakCount,
         tagCounts: {},
     };
-
-    // 決定各類型的題數
-    let weakCount, strongCount;
-
-    if (!adaptiveReady || weakTags.length === 0) {
-        // 無弱點：均勻分配所有標籤
-        weakCount = 0;
-        strongCount = count;
-    } else if (strongTags.length === 0) {
-        // 全部都是弱點：全部從弱點中抽取
-        weakCount = count;
-        strongCount = 0;
-    } else {
-        // 正常情況：50% 弱點，50% 其他
-        weakCount = Math.round(count * WEAK_RATIO);
-        strongCount = count - weakCount;
-    }
-
-    // 生成弱點標籤題目（使用加權選取，正確率越低越常出現）
-    for (let i = 0; i < weakCount; i++) {
-        const tag = weightedPick(weakTags, stats);
-        const q = generateQuestion(tag);
-        questions.push(q);
+    for (const { tag } of picks) {
         distribution.tagCounts[tag] = (distribution.tagCounts[tag] || 0) + 1;
     }
-
-    // 生成其他標籤題目（隨機選取）
-    for (let i = 0; i < strongCount; i++) {
-        const pool = !adaptiveReady || weakTags.length === 0 ? allowedTags : strongTags;
-        const tag = randomPick(pool);
-        const q = generateQuestion(tag);
-        questions.push(q);
-        distribution.tagCounts[tag] = (distribution.tagCounts[tag] || 0) + 1;
-    }
-
-    distribution.weakCount = weakCount;
-    distribution.strongCount = strongCount;
+    const questions = picks.map(({ tag }) => generateQuestion(tag));
 
     // 洗牌 (Fisher-Yates)
     for (let i = questions.length - 1; i > 0; i--) {
@@ -198,6 +211,7 @@ module.exports = {
     WEAKNESS_THRESHOLD,
     MIN_ATTEMPTS_FOR_ADAPTIVE,
     WEAK_RATIO,
-    STRONG_RATIO,
+    OWN_GRADE_RATIO,
+    pickQuizTags,
     DEFAULT_QUIZ_SIZE,
 };

@@ -4,12 +4,32 @@
    ======================================== */
 
 /* Page initialization must not wait for an external font stylesheet. */
-.grade-status {
-    max-width: 280px;
-    margin-top: 12px;
-    color: var(--accent-amber);
-    font-size: 0.875rem;
+.save-status {
+    min-height: 1.6em;
+    margin: 12px auto 0;
+    max-width: 32em;
+    color: var(--text-secondary);
+    font-size: 0.95rem;
     line-height: 1.6;
+}
+
+.save-status[data-state="waiting"],
+.save-status[data-state="failed"] {
+    color: var(--accent-amber);
+}
+
+/* The results say what is still unsent. While answering, a floating notice
+   would only cover the keypad. */
+body[data-quiz-state="quiz"] #buio-pending-notice {
+    display: none !important;
+}
+
+#save-retry-btn {
+    margin-top: 8px;
+}
+
+#save-retry-btn[hidden] {
+    display: none;
 }
 
 /* ========================================

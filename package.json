@@ -23,6 +23,7 @@
     "check:tower-defense-start": "node scripts/test-tower-defense-preparation.mjs",
     "check:homework": "node scripts/test-homework-module.mjs && node --test tests/homework-streak-rewards.test.cjs",
     "check:homework-recovery": "node scripts/test-homework-recovery-live.mjs",
+    "check:math": "node --test tests/math-questions.test.cjs tests/quiz-marking.test.cjs tests/quiz-session-size.test.cjs",
     "check:quiz-navigation": "node scripts/test-quiz-navigation-live.mjs",
     "check:quiz-presence": "node scripts/test-quiz-presence-live.mjs",
     "check:homework-excel": "node scripts/test-homework-excel.mjs",

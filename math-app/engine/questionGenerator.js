@@ -612,7 +612,7 @@ function generate_frac_reduce() {
         answerNumerator: numerator,
         answerDenominator: denominator,
         denominator,
-        text: `${numerator * multiplier}/${denominator * multiplier} = ?/?`,
+        text: `${numerator * multiplier}/${denominator * multiplier} = ?/?（最簡分數）`,
         symbol: '↔'
     };
 }
@@ -691,14 +691,24 @@ function generate_frac_3_mix() {
 }
 
 // P5 異分母分數出題邏輯
+// 通分後的公分母上限，避免出現 168、504 之類的分母。
+const MAX_COMMON_DENOMINATOR = 60;
+
+/** 把分數答案約至最簡；批改時仍接受所有等值分數。 */
+function simplifiedParts(numerator, denominator) {
+    const divisor = gcd(numerator, denominator);
+    return { numerator: numerator / divisor, denominator: denominator / divisor };
+}
+
 function randomUnlikeFractions(count) {
     const denominators = [2, 3, 4, 5, 6, 7, 8, 9]
         .sort(() => Math.random() - 0.5)
         .slice(0, count);
-    return denominators.map(denominator => ({
-        numerator: randInt(1, denominator - 1),
-        denominator,
-    }));
+    return denominators.map(denominator => {
+        let numerator = randInt(1, denominator - 1);
+        while (gcd(numerator, denominator) !== 1) numerator = randInt(1, denominator - 1);
+        return { numerator, denominator };
+    });
 }
 
 function unlikeFractionExpression(terms, operators) {
@@ -715,7 +725,7 @@ function unlikeFractionAnswer(terms, operators) {
         const value = terms[i].numerator * (commonDenominator / terms[i].denominator);
         numerator = operators[i - 1] === '+' ? numerator + value : numerator - value;
     }
-    return { numerator, denominator: commonDenominator };
+    return { ...simplifiedParts(numerator, commonDenominator), commonDenominator };
 }
 
 function generate_frac_unlike_operation(operator) {
@@ -724,7 +734,8 @@ function generate_frac_unlike_operation(operator) {
         const terms = randomUnlikeFractions(count);
         const operators = Array(count - 1).fill(operator);
         const answer = unlikeFractionAnswer(terms, operators);
-        if (answer.numerator > 0 && answer.numerator < answer.denominator) {
+        if (answer.commonDenominator <= MAX_COMMON_DENOMINATOR
+            && answer.numerator > 0 && answer.numerator < answer.denominator) {
             return {
                 answer: answer.numerator / answer.denominator,
                 answerType: 'fraction',
@@ -765,6 +776,7 @@ function generate_frac_unlike_3_mix() {
         const terms = randomUnlikeFractions(3);
         const operators = Math.random() < 0.5 ? ['+', '-'] : ['-', '+'];
         const commonDenominator = terms.reduce((common, term) => lcm(common, term.denominator), 1);
+        if (commonDenominator > MAX_COMMON_DENOMINATOR) continue;
         const firstNumerator = terms[0].numerator * (commonDenominator / terms[0].denominator);
         const secondNumerator = terms[1].numerator * (commonDenominator / terms[1].denominator);
         const thirdNumerator = terms[2].numerator * (commonDenominator / terms[2].denominator);
@@ -775,12 +787,13 @@ function generate_frac_unlike_3_mix() {
             ? intermediate + thirdNumerator
             : intermediate - thirdNumerator;
         if (intermediate > 0 && numerator > 0 && numerator < commonDenominator) {
+            const answer = simplifiedParts(numerator, commonDenominator);
             return {
-                answer: numerator / commonDenominator,
+                answer: answer.numerator / answer.denominator,
                 answerType: 'fraction',
-                answerNumerator: numerator,
-                answerDenominator: commonDenominator,
-                denominator: commonDenominator,
+                answerNumerator: answer.numerator,
+                answerDenominator: answer.denominator,
+                denominator: answer.denominator,
                 text: unlikeFractionExpression(terms, operators),
                 symbol: '±',
             };
@@ -810,14 +823,34 @@ function formatMilli(milli) {
     return decimal ? `${whole}.${decimal}` : String(whole);
 }
 
-function randomDecimalOrIntegerOperand() {
-    if (Math.random() < 0.5) {
-        const integer = randInt(1, 99);
-        return { milli: integer * 1000, text: String(integer) };
-    }
-    let milli = randInt(1, 99999);
-    while (milli % 1000 === 0) milli = randInt(1, 99999);
+/** 一個非整數的小數，小於 maxWhole，最多 places 位小數。 */
+function randomDecimalBelow(maxWhole, places) {
+    const scale = 10 ** places;
+    let units = randInt(1, maxWhole * scale - 1);
+    while (units % scale === 0) units = randInt(1, maxWhole * scale - 1);
+    const milli = units * 1000 / scale;
     return { milli, text: formatMilli(milli) };
+}
+
+function integerOperand(min, max) {
+    const integer = randInt(min, max);
+    return { milli: integer * 1000, text: String(integer) };
+}
+
+/** 整數（1–99）或最多三個有效數字的小數（例如 47.3、5.28）。 */
+function randomDecimalOrIntegerOperand() {
+    const type = randInt(0, 3);
+    if (type <= 1) return integerOperand(1, 99);
+    return type === 2 ? randomDecimalBelow(100, 1) : randomDecimalBelow(10, 2);
+}
+
+/** 小數點向左移動的題目：移位後答案不超過四位小數。 */
+function randomLeftShift() {
+    for (;;) {
+        const value = randomDecimalOrIntegerOperand();
+        const places = randInt(1, 3);
+        if ((value.milli * 10) % 10 ** places === 0) return { value, places };
+    }
 }
 
 function generate_mul_by_powers10() {
@@ -827,22 +860,24 @@ function generate_mul_by_powers10() {
 }
 
 function generate_mul_by_decimal_scales() {
-    const value = randomDecimalOrIntegerOperand();
-    const factor = [
-        { milli: 100, text: '0.1' },
-        { milli: 10, text: '0.01' },
-        { milli: 1, text: '0.001' },
-    ][randInt(0, 2)];
+    const { value, places } = randomLeftShift();
     return {
-        answer: value.milli * factor.milli / 1000000,
-        text: `${value.text} × ${factor.text}`,
+        answer: value.milli / 10 ** (3 + places),
+        text: `${value.text} × ${['0.1', '0.01', '0.001'][places - 1]}`,
         symbol: '×',
     };
 }
 
+/** 兩個數相乘，至少一個是小數，答案不超過三位小數。 */
 function generate_mul_decimal_or_integer() {
-    const left = randomDecimalOrIntegerOperand();
-    const right = randomDecimalOrIntegerOperand();
+    const terms = [
+        () => [randomDecimalBelow(100, 1), integerOperand(2, 20)],
+        () => [randomDecimalBelow(10, 2), integerOperand(2, 9)],
+        () => [randomDecimalBelow(10, 1), randomDecimalBelow(10, 1)],
+        () => [randomDecimalBelow(10, 2), randomDecimalBelow(10, 1)],
+    ][randInt(0, 3)]();
+    if (Math.random() < 0.5) terms.reverse();
+    const [left, right] = terms;
     return {
         answer: left.milli * right.milli / 1000000,
         text: `${left.text} × ${right.text}`,
@@ -850,24 +885,11 @@ function generate_mul_decimal_or_integer() {
     };
 }
 
-function randomDecimalOperand() {
-    let milli = randInt(1, 99999);
-    while (milli % 1000 === 0) milli = randInt(1, 99999);
-    return { milli, text: formatMilli(milli) };
-}
-
-function randomIntegerOperand() {
-    const integer = randInt(1, 99);
-    return { milli: integer * 1000, text: String(integer) };
-}
-
 function generate_div_by_powers10() {
-    const value = randomDecimalOrIntegerOperand();
-    const divisor = [10, 100, 1000][randInt(0, 2)];
-    const answerMicro = value.milli * 1000 / divisor;
+    const { value, places } = randomLeftShift();
     return {
-        answer: answerMicro / 1000000,
-        text: `${value.text} ÷ ${divisor}`,
+        answer: value.milli / 10 ** (3 + places),
+        text: `${value.text} ÷ ${10 ** places}`,
         symbol: '÷',
     };
 }
@@ -887,33 +909,25 @@ function generate_div_by_decimal_scales() {
     };
 }
 
+/** 涉及小數的除法：先定商再求被除數，確保除得盡，商最多兩位小數。 */
 function generate_div_decimal_general() {
-    const pattern = randInt(0, 2);
-    let dividend;
-    let divisor;
-    if (pattern === 0) {
-        dividend = randomDecimalOperand();
-        // Every divisor divides 1000, so the quotient is exact to at most
-        // six decimal places for any thousandth-precision dividend.
-        divisor = { milli: [2, 4, 5, 8, 10, 20, 25, 40, 50, 100, 125, 200, 250, 500, 1000][randInt(0, 14)] * 1000 };
-        divisor.text = String(divisor.milli / 1000);
-    } else if (pattern === 1) {
-        dividend = randomIntegerOperand();
-        // Keep the divisor non-integer in this branch so each generated
-        // exercise really involves a decimal operand.
-        divisor = [100, 200, 250, 400, 500, 800, 1250, 2500, 12500]
-            .map(milli => ({ milli, text: formatMilli(milli) }))[randInt(0, 8)];
-    } else {
-        dividend = randomDecimalOperand();
-        divisor = [125, 250, 400, 500, 800, 1000, 1250, 2500, 4000, 5000, 8000, 10000, 12500, 20000, 25000, 40000, 50000]
-            .map(milli => ({ milli, text: formatMilli(milli) }))[randInt(0, 16)];
+    for (;;) {
+        const [quotient, divisor] = [
+            () => [randomDecimalBelow(100, 1), integerOperand(2, 9)],
+            () => [randomDecimalBelow(10, 2), integerOperand(2, 9)],
+            () => [randomDecimalBelow(10, 1), integerOperand(11, 25)],
+            () => [integerOperand(2, 50), randomDecimalBelow(10, 1)],
+            () => [randomDecimalBelow(10, 1), randomDecimalBelow(10, 1)],
+        ][randInt(0, 4)]();
+        const dividendMilli = quotient.milli * divisor.milli / 1000;
+        // 6 ÷ 4 = 1.5 has no decimal in the question itself.
+        if (dividendMilli % 1000 === 0 && divisor.milli % 1000 === 0) continue;
+        return {
+            answer: quotient.milli / 1000,
+            text: `${formatMilli(dividendMilli)} ÷ ${divisor.text}`,
+            symbol: '÷',
+        };
     }
-    const answerMicro = dividend.milli * 1000000 / divisor.milli;
-    return {
-        answer: answerMicro / 1000000,
-        text: `${dividend.text} ÷ ${divisor.text}`,
-        symbol: '÷',
-    };
 }
 
 function gcdBigInt(a, b) {
@@ -952,8 +966,8 @@ function decimalRationalOperation(left, right, operator) {
     return normalizeDecimalRational(left.numerator * right.denominator, left.denominator * right.numerator);
 }
 
-function hasAtMostSixDecimalPlaces(value) {
-    return (value.numerator * 1000000n) % value.denominator === 0n;
+function hasAtMostTwoDecimalPlaces(value) {
+    return (value.numerator * 100n) % value.denominator === 0n;
 }
 
 function evaluateDecimalMixedExpression(operands, operators) {
@@ -966,7 +980,7 @@ function evaluateDecimalMixedExpression(operands, operators) {
             continue;
         }
         const value = decimalRationalOperation(terms[i], terms[i + 1], operator);
-        if (!value || (operator === '÷' && !hasAtMostSixDecimalPlaces(value))) return null;
+        if (!value || !hasAtMostTwoDecimalPlaces(value)) return null;
         terms.splice(i, 2, value);
         remainingOperators.splice(i, 1);
     }
@@ -976,29 +990,29 @@ function evaluateDecimalMixedExpression(operands, operators) {
         result = decimalRationalOperation(result, terms[i + 1], remainingOperators[i]);
         if (result.numerator <= 0n) return null;
     }
-    if (!hasAtMostSixDecimalPlaces(result)) return null;
-    const answerMicro = result.numerator * 1000000n / result.denominator;
-    if (answerMicro > 999999999999n) return null;
-    return Number(answerMicro) / 1000000;
+    const answerCents = Number(result.numerator * 100n / result.denominator);
+    return answerCents <= 50000 ? answerCents / 100 : null;
 }
 
+/** 小數最多一位、整數不超過 20；每步乘除及答案最多兩位小數，答案不超過 500。 */
 function generate_mix_decimal_or_integer_up_to_4() {
-    for (let attempt = 0; attempt < 400; attempt++) {
-        const operandCount = randInt(3, 4);
-        const operands = [randomDecimalOperand(), randomIntegerOperand()];
-        while (operands.length < operandCount) {
-            operands.push(randomDecimalOrIntegerOperand());
-        }
+    const randomTerm = () => (Math.random() < 0.5 ? randomDecimalBelow(20, 1) : integerOperand(2, 20));
+    // Settle the operators first: retrying them with the numbers would quietly
+    // drop most divisions, because fewer of those come out exactly.
+    const operandCount = randInt(3, 4);
+    const operators = [Math.random() < 0.5 ? '+' : '-', Math.random() < 0.5 ? '×' : '÷'];
+    if (operandCount === 4) operators.push(['+', '-', '×', '÷'][randInt(0, 3)]);
+    for (let i = operators.length - 1; i > 0; i--) {
+        const j = randInt(0, i);
+        [operators[i], operators[j]] = [operators[j], operators[i]];
+    }
+
+    for (let attempt = 0; attempt < 2000; attempt++) {
+        const operands = [randomDecimalBelow(20, 1), integerOperand(2, 20)];
+        while (operands.length < operandCount) operands.push(randomTerm());
         for (let i = operands.length - 1; i > 0; i--) {
             const j = randInt(0, i);
             [operands[i], operands[j]] = [operands[j], operands[i]];
-        }
-
-        const operators = [Math.random() < 0.5 ? '+' : '-', Math.random() < 0.5 ? '×' : '÷'];
-        if (operandCount === 4) operators.push(['+', '-', '×', '÷'][randInt(0, 3)]);
-        for (let i = operators.length - 1; i > 0; i--) {
-            const j = randInt(0, i);
-            [operators[i], operators[j]] = [operators[j], operators[i]];
         }
 
         const answer = evaluateDecimalMixedExpression(operands, operators);
@@ -1015,15 +1029,13 @@ function generate_mix_decimal_or_integer_up_to_4() {
 }
 
 function simplifiedFractionAnswer(numerator, denominator, text) {
-    const divisor = gcd(numerator, denominator);
-    const answerNumerator = numerator / divisor;
-    const answerDenominator = denominator / divisor;
+    const answer = simplifiedParts(numerator, denominator);
     return {
-        answer: answerNumerator / answerDenominator,
+        answer: answer.numerator / answer.denominator,
         answerType: 'fraction',
-        answerNumerator,
-        answerDenominator,
-        denominator: answerDenominator,
+        answerNumerator: answer.numerator,
+        answerDenominator: answer.denominator,
+        denominator: answer.denominator,
         text,
         symbol: '↔',
     };
@@ -1037,16 +1049,14 @@ function formatTenths(value) {
 
 function generate_convert_decimal_fraction() {
     if (Math.random() < 0.5) {
-        let milli = randInt(1, 2999);
-        while (milli % 1000 === 0) milli = randInt(1, 2999);
-        return simplifiedFractionAnswer(
-            milli,
-            1000,
-            `${formatMilli(milli)} = ?（最簡分數）`,
-        );
+        // Up to two places, plus the eighths every P6 pupil is expected to know.
+        const value = Math.random() < 0.15
+            ? [125, 375, 625, 875].map(milli => ({ milli, text: formatMilli(milli) }))[randInt(0, 3)]
+            : randomDecimalBelow(3, randInt(1, 2));
+        return simplifiedFractionAnswer(value.milli, 1000, `${value.text} = ?（最簡分數）`);
     }
 
-    const denominator = [2, 4, 5, 8, 10, 16, 20, 25, 40, 50, 80, 100, 125, 200, 250, 500, 1000][randInt(0, 16)];
+    const denominator = [2, 4, 5, 8, 10, 20, 25, 50, 100][randInt(0, 8)];
     let numerator = randInt(1, denominator * 2 - 1);
     while (gcd(numerator, denominator) !== 1) numerator = randInt(1, denominator * 2 - 1);
     return {
@@ -1057,18 +1067,21 @@ function generate_convert_decimal_fraction() {
     };
 }
 
+/** 大多是整數百分數，間中有 12.5% 這類半個百分點。 */
+function randomPercentTenths() {
+    return Math.random() < 0.8 ? randInt(1, 99) * 10 : randInt(0, 99) * 10 + 5;
+}
+
 function generate_convert_decimal_percent() {
+    const percentTenths = randomPercentTenths();
     if (Math.random() < 0.5) {
-        const milli = randInt(1, 999);
         return {
-            answer: milli / 10,
+            answer: percentTenths / 10,
             answerType: 'decimal',
-            text: `${formatMilli(milli)} = ?%`,
+            text: `${formatMilli(percentTenths)} = ?%`,
             symbol: '↔',
         };
     }
-
-    const percentTenths = randInt(1, 999);
     return {
         answer: percentTenths / 1000,
         answerType: 'decimal',
@@ -1078,10 +1091,11 @@ function generate_convert_decimal_percent() {
 }
 
 function generate_convert_percent_fraction() {
-    const percentTenths = randInt(1, 999);
-    const divisor = gcd(percentTenths, 1000);
-    const numerator = percentTenths / divisor;
-    const denominator = 1000 / divisor;
+    // Whole percentages, plus the few halves with a small denominator.
+    const percentTenths = Math.random() < 0.8
+        ? randInt(1, 99) * 10
+        : [25, 75, 125, 375, 625, 875][randInt(0, 5)];
+    const { numerator, denominator } = simplifiedParts(percentTenths, 1000);
     if (Math.random() < 0.5) {
         return simplifiedFractionAnswer(
             percentTenths,
@@ -1118,120 +1132,107 @@ function multiplyEquationRational(left, right) {
     return simplifyEquationRational(multiplyRational(left, right));
 }
 
+/** 括號外或 x 前的係數：小整數、簡單分數、一位小數或常用百分數。 */
 function randomEquationCoefficient() {
     const type = randInt(0, 3);
+    if (type === 3) {
+        const percent = [10, 20, 25, 30, 40, 50, 60, 75, 80][randInt(0, 8)];
+        return { value: { numerator: percent, denominator: 100 }, text: `${percent}%` };
+    }
+    return randomEquationNumber(type, 12);
+}
+
+function randomEquationNumber(type, maxInteger) {
     if (type === 0) {
-        const value = randInt(1, 12);
+        const value = randInt(2, maxInteger);
         return { value: { numerator: value, denominator: 1 }, text: String(value) };
     }
     if (type === 1) {
-        const denominator = randInt(2, 12);
+        const denominator = randInt(2, 8);
         let numerator = randInt(1, denominator - 1);
         while (gcd(numerator, denominator) !== 1) numerator = randInt(1, denominator - 1);
-        return {
-            value: { numerator, denominator },
-            text: `${numerator}/${denominator}`,
-        };
+        return { value: { numerator, denominator }, text: `${numerator}/${denominator}` };
     }
-    if (type === 2) {
-        let milli = randInt(1, 9999);
-        while (milli % 1000 === 0) milli = randInt(1, 9999);
-        return { value: { numerator: milli, denominator: 1000 }, text: formatMilli(milli) };
-    }
-    const percentTenths = randInt(1, 999);
-    return {
-        value: { numerator: percentTenths, denominator: 1000 },
-        text: `${formatTenths(percentTenths)}%`,
-    };
+    const decimal = randomDecimalBelow(10, 1);
+    return { value: { numerator: decimal.milli, denominator: 1000 }, text: decimal.text };
 }
 
+/** x 多數是整數，其餘是一位小數或分母不超過 6 的分數。 */
 function randomEquationSolution() {
-    const type = randInt(0, 2);
-    if (type === 0) {
-        return { numerator: randInt(1, 12), denominator: 1 };
+    const roll = Math.random();
+    if (roll < 0.6) return { value: { numerator: randInt(1, 20), denominator: 1 }, answerType: 'number' };
+    if (roll < 0.8) {
+        const value = simplifyEquationRational({ numerator: randomDecimalBelow(10, 1).milli, denominator: 1000 });
+        return { value, answerType: 'decimal' };
     }
-    if (type === 1) {
-        let milli = randInt(1, 9999);
-        while (milli % 1000 === 0) milli = randInt(1, 9999);
-        return simplifyEquationRational({ numerator: milli, denominator: 1000 });
-    }
-    const denominator = randInt(2, 12);
+    const denominator = randInt(2, 6);
     let numerator = randInt(1, denominator * 2 - 1);
     while (gcd(numerator, denominator) !== 1) numerator = randInt(1, denominator * 2 - 1);
-    return { numerator, denominator };
+    return { value: { numerator, denominator }, answerType: 'fraction' };
 }
 
-function formatEquationRational(value) {
-    const simplified = simplifyEquationRational(value);
-    const choices = [];
-    if (simplified.numerator % simplified.denominator === 0) {
-        choices.push(String(simplified.numerator / simplified.denominator));
-    }
-    if ((simplified.numerator * 1000) % simplified.denominator === 0) {
-        const milli = simplified.numerator * 1000 / simplified.denominator;
-        choices.push(formatMilli(milli));
-        choices.push(`${formatTenths(milli)}%`);
-    }
-    choices.push(`${simplified.numerator}/${simplified.denominator}`);
-    return choices[randInt(0, choices.length - 1)];
+/** 等號右邊的數；寫不成整數、兩位小數或小分母分數時回傳 null。 */
+function formatEquationRational(value, preferFraction) {
+    const { numerator, denominator } = simplifyEquationRational(value);
+    if (numerator <= 0 || numerator > 200 * denominator) return null;
+    if (denominator === 1) return String(numerator);
+    const fraction = denominator <= 12 ? `${numerator}/${denominator}` : null;
+    const decimal = (numerator * 100) % denominator === 0
+        ? formatMilli(numerator * 1000 / denominator) : null;
+    return preferFraction ? fraction || decimal : decimal || fraction;
 }
 
-function equationAnswer(solution) {
-    const x = simplifyEquationRational(solution);
-    if (x.denominator === 1) {
-        return { answer: x.numerator, answerType: 'number' };
-    }
-    const decimalIsExact = (x.numerator * 1000000) % x.denominator === 0;
-    if (decimalIsExact && Math.random() < 0.5) {
-        return { answer: x.numerator / x.denominator, answerType: 'decimal' };
-    }
+function equationAnswer({ value, answerType }) {
+    const answer = value.numerator / value.denominator;
+    if (answerType !== 'fraction') return { answer, answerType };
     return {
-        answer: x.numerator / x.denominator,
-        answerType: 'fraction',
-        answerNumerator: x.numerator,
-        answerDenominator: x.denominator,
-        denominator: x.denominator,
+        answer,
+        answerType,
+        answerNumerator: value.numerator,
+        answerDenominator: value.denominator,
+        denominator: value.denominator,
     };
 }
 
 function generate_linear_equation_easy_2() {
     for (let attempt = 0; attempt < 1000; attempt++) {
         const form = randInt(1, 6);
-        const x = randomEquationSolution();
+        const solution = randomEquationSolution();
+        const x = solution.value;
         let c;
-        let text;
+        let left;
 
         if (form <= 4) {
             const a = randomEquationCoefficient();
-            const b = randomEquationCoefficient();
+            const b = randomEquationNumber(randInt(0, 2), 20);
             if (form === 1) {
                 c = addEquationRational(multiplyEquationRational(a.value, x), b.value);
-                text = `${a.text}x + ${b.text} = ${formatEquationRational(c)}`;
+                left = `${a.text}x + ${b.text}`;
             } else if (form === 2) {
                 c = subtractEquationRational(multiplyEquationRational(a.value, x), b.value);
-                if (c.numerator <= 0) continue;
-                text = `${a.text}x - ${b.text} = ${formatEquationRational(c)}`;
+                left = `${a.text}x - ${b.text}`;
             } else if (form === 3) {
                 c = multiplyEquationRational(a.value, addEquationRational(x, b.value));
-                text = `${a.text}(x + ${b.text}) = ${formatEquationRational(c)}`;
+                left = `${a.text}(x + ${b.text})`;
             } else {
-                const difference = subtractEquationRational(x, b.value);
-                if (difference.numerator <= 0) continue;
-                c = multiplyEquationRational(a.value, difference);
-                text = `${a.text}(x - ${b.text}) = ${formatEquationRational(c)}`;
+                c = multiplyEquationRational(a.value, subtractEquationRational(x, b.value));
+                left = `${a.text}(x - ${b.text})`;
             }
         } else {
             const d = randInt(2, 9);
             const e = randInt(1, d - 1);
             const coefficient = form === 5 ? d + e : d - e;
             c = multiplyEquationRational({ numerator: coefficient, denominator: 1 }, x);
-            text = form === 5
-                ? `${d}x + ${e}x = ${formatEquationRational(c)}`
-                : `${d}x - ${e}x = ${formatEquationRational(c)}`;
+            left = `${d}x ${form === 5 ? '+' : '-'} ${e === 1 ? '' : e}x`;
         }
 
-        const answer = equationAnswer(x);
-        return { ...answer, text, symbol: '=' };
+        // One equation sticks to fractions or to decimals, never both.
+        const usesFraction = left.includes('/') || solution.answerType === 'fraction';
+        const usesDecimal = left.includes('.') || solution.answerType === 'decimal';
+        if (usesFraction && usesDecimal) continue;
+        const right = formatEquationRational(c, usesFraction);
+        if (right === null) continue;
+        return { ...equationAnswer(solution), text: `${left} = ${right}`, symbol: '=' };
     }
     return { answer: 3, answerType: 'number', text: '2(x + 1) = 8', symbol: '=' };
 }
@@ -1301,25 +1302,40 @@ function ensureFractionAndIntegerOperands(terms) {
 }
 
 function rationalQuestionResult(value, text, symbol) {
+    const answer = simplifiedParts(value.numerator, value.denominator);
     return {
-        answer: value.numerator / value.denominator,
+        answer: answer.numerator / answer.denominator,
         answerType: 'fraction',
-        answerNumerator: value.numerator,
-        answerDenominator: value.denominator,
-        denominator: value.denominator,
+        answerNumerator: answer.numerator,
+        answerDenominator: answer.denominator,
+        denominator: answer.denominator,
         text,
         symbol,
     };
 }
 
+/**
+ * 約簡後分子、分母都在合理範圍，而且答案不是整數：
+ * 作答格是分數格，學生不應要把 4 寫成 4/1。
+ */
+function isTidyFraction(value, maxNumerator, maxDenominator) {
+    if (value.numerator <= 0) return false;
+    const { numerator, denominator } = simplifiedParts(value.numerator, value.denominator);
+    return denominator > 1 && denominator <= maxDenominator && numerator <= maxNumerator;
+}
+
 function generate_frac_mul_up_to_3() {
-    const count = randInt(2, 3);
-    const terms = Array.from({ length: count }, () => randomRationalOperand(false));
-    const answer = terms.reduce((product, term) => multiplyRational(product, term.value), {
-        numerator: 1,
-        denominator: 1,
-    });
-    return rationalQuestionResult(answer, terms.map(term => term.text).join(' × '), '×');
+    for (;;) {
+        const count = randInt(2, 3);
+        const terms = Array.from({ length: count }, () => randomRationalOperand(false));
+        const answer = terms.reduce((product, term) => multiplyRational(product, term.value), {
+            numerator: 1,
+            denominator: 1,
+        });
+        if (isTidyFraction(answer, 100, 100)) {
+            return rationalQuestionResult(answer, terms.map(term => term.text).join(' × '), '×');
+        }
+    }
 }
 
 function generate_frac_div_up_to_3() {
@@ -1330,7 +1346,7 @@ function generate_frac_div_up_to_3() {
         );
         const answer = terms.slice(1).reduce((quotient, term) =>
             divideRational(quotient, term.value), terms[0].value);
-        if (answer.numerator > 0) {
+        if (isTidyFraction(answer, 100, 100)) {
             return rationalQuestionResult(answer, terms.map(term => term.text).join(' ÷ '), '÷');
         }
     }
@@ -1372,7 +1388,7 @@ function generate_frac_3_mix_4ops() {
             Array.from({ length: 3 }, () => randomRationalOperand(true)),
         );
         const answer = evaluateRationalExpression(terms, operators);
-        if (answer.numerator > 0 && answer.numerator <= 99999 && answer.denominator <= 99999) {
+        if (isTidyFraction(answer, 200, 60)) {
             return rationalQuestionResult(answer,
                 `${terms[0].text} ${operators[0]} ${terms[1].text} ${operators[1]} ${terms[2].text}`,
                 '±');

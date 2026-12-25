@@ -17,7 +17,13 @@
   // Tells callers whether a failed write is stored for automatic replay, so the
   // UI never promises a background sync that will not happen.
   const markQueued = (response, queued) => { try { response.buioQueued = queued; } catch {} return response; };
-  const expired = job => Date.now() - job.createdAt > 86400000;
+  // A finished maths set carries its own proof of what it was, so it stays valid
+  // over a weekend or a holiday. Anything else is only replayed for a day.
+  const isMarkedSet = job => isQuiz(job) && typeof job.body?.value === 'string' && job.body.value.startsWith('{"ticket"');
+  const expired = job => Date.now() - job.createdAt > (isMarkedSet(job) ? 30 : 1) * 86400000;
+  // Nothing is wrong with the marks when only the sign-in has run out: they wait
+  // for that same pupil to sign in again.
+  const needsSignIn = (job, response) => isMarkedSet(job) && [401, 403].includes(response.status);
   const permanent = response => !response.ok && response.status < 500 && ![408, 429].includes(response.status);
   let dbPromise, running = Promise.resolve(), timer, generation = 0;
   let hasPending = false, hasRunnable = false, failures = 0;
@@ -228,7 +234,7 @@
       if (replay && isQuiz(job) && revision === generation && knownAccount?.id === job.accountId) {
         window.dispatchEvent(new CustomEvent('buio:quiz-synced', { detail: { quizId: job.headers['idempotency-key'], result } }));
       }
-    } else if (permanent(response)) {
+    } else if (permanent(response) && !needsSignIn(job, response)) {
       // Permanent authorization/validation failures require the current UI to
       // handle them; never replay them in another account or silently overwrite.
       const result = await response.clone().json().catch(() => ({}));
@@ -250,7 +256,7 @@
       for (const job of rows.sort((a, b) => a.createdAt - b.createdAt)) {
         if (revision !== generation) break;
         if (job.accountId !== id || expired(job)) {
-          if (!isHomework(job)) await transaction('readwrite', store => store.delete(job.id));
+          if (!isHomework(job) && (expired(job) || !isMarkedSet(job))) await transaction('readwrite', store => store.delete(job.id));
           continue;
         }
         if ((job.blocked && !force) || blockedResources.has(job.resource)) { blockedResources.add(job.resource); continue; }
@@ -274,10 +280,14 @@
     const fields = url === '/api/chinese/upload' ? Object.fromEntries(options.body.entries()) : url === '/api/homework/records' ? JSON.parse(options.body) : {};
     job.resource = url + (url === '/api/quiz/submit' ? ':' + headers['idempotency-key'] : url === '/api/chinese/upload' ? ':' + [fields.assignmentId,fields.itemId,fields.phase].join(':') : url === '/api/homework/records' ? ':' + [fields.academicYear,fields.className,fields.subject,fields.date].join(':') : '');
     if (job.followUp && !allowed(job.followUp.url)) throw Error('Unsupported follow-up operation');
+    // Without storage there is no replay, but a stuck connection must still end
+    // so the page can offer another try.
+    const direct = async () => markQueued(await (isQuiz(job)
+      ? beforeDeadline(20000, signal => nativeFetch(url, { ...options, signal })) : nativeFetch(url, options)), false);
     return serialize(async () => {
       const rows = await transaction('readonly', store => store.getAll()).catch(() => null);
       if (revision !== generation) throw Error('The signed-in account changed.');
-      if (rows === null) return markQueued(await nativeFetch(url, options), false); // private browsing/storage denial retains the existing online flow
+      if (rows === null) return direct(); // private browsing/storage denial retains the existing online flow
       for (const row of rows) if (expired(row) && !isHomework(row)) await transaction('readwrite', store => store.delete(row.id));
       const retained = rows.filter(row => row.id !== job.id && (!expired(row) || isHomework(row)) && !(isHomework(job) && row.accountId === accountId && row.resource === job.resource));
       job.bytes = bodyBytes(job.body) + bodyBytes(job.followUp?.body);
@@ -305,7 +315,7 @@
       if (revision !== generation) throw Error('The signed-in account changed.');
       // Storage failed after the read: nothing was queued, so send directly and
       // let the caller know no background replay will follow.
-      if (!stored) return markQueued(await nativeFetch(url, options), false);
+      if (!stored) return direct();
       try {
         // Preserve order when an earlier update has not been acknowledged.
         const pending = await transaction('readonly', store => store.getAll());
@@ -326,7 +336,7 @@
           // a runnable write even if the browser never fires another online event.
           if (!response.ok && !permanent(response)) schedule();
         }
-        return markQueued(response, !response.ok && !permanent(response));
+        return markQueued(response, !response.ok && (!permanent(response) || needsSignIn(job, response)));
       } catch (error) {
         if (revision === generation) { await refreshNotice().catch(() => notice(true)); failures++; schedule(); }
         if (error && typeof error === 'object' && !error.status) error.queued = true;
@@ -337,7 +347,13 @@
   async function clear(broadcast = true) {
     knownAccount = null;
     generation++; clearTimeout(timer);
-    await transaction('readwrite', store => store.clear()).catch(() => {});
+    // Signing out leaves nothing personal behind except finished maths sets that
+    // are still unsent. Those go only to the pupil who did them.
+    await transaction('readwrite', store => {
+      const request = store.getAll();
+      request.onsuccess = () => { for (const row of request.result) if (!isMarkedSet(row)) store.delete(row.id); };
+      return request;
+    }).catch(() => {});
     notice(false); if (broadcast) channel?.postMessage('clear');
   }
   channel?.addEventListener('message', () => clear(false));
@@ -345,5 +361,7 @@
   // A working connection just replaced a stuck one: send what is waiting now.
   addEventListener('buio:route', event => { if (event.detail.backup) resume().catch(schedule); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resume().catch(schedule); });
+  // Work left from an earlier visit is sent soon after any page opens.
+  setTimeout(() => resume().catch(schedule), 3000);
   window.BuiReliable = { request, resume, clear, remember, homeworkDrafts };
 })();

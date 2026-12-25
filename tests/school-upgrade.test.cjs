@@ -88,6 +88,13 @@ test('Postgres queries preserve ordering, ownership, repeat creation and batch r
   assert.equal(await years.findEnrollment('2025-26', 'missing'), null);
   const logs = load('math-app/repositories/logs.repo.js', f.api);
   await logs.insert({ studentId: 'S1', tag: 'test', questionText: '2+2', correctAnswer: '4', userAnswer: '4', isCorrect: true, timeSpent: 2 });
+  // A maths set handed in late keeps the day it was done; others use the time of saving.
+  const row = { studentId: 'S1', tag: 'late', questionText: '1+1', correctAnswer: 2, userAnswer: null, isCorrect: false, timeSpent: 1 };
+  await logs.insertMany([{ ...row, timestamp: '2020-01-02T03:04:05.000Z' }, row]);
+  const late = (await f.db.query("SELECT timestamp,useranswer FROM questionlogs WHERE tag='late' ORDER BY id")).rows;
+  assert.equal(late[0].timestamp.toISOString(), '2020-01-02T03:04:05.000Z');
+  assert.ok(Math.abs(late[1].timestamp - Date.now()) < 60000);
+  await f.db.query("DELETE FROM questionlogs WHERE tag='late'");
   assert.equal((await logs.history('S1', ['test']))[0].questiontext, '2+2');
   assert.equal(Number((await logs.todayOverview('S1', ['test'])).todayquestions), 1);
   assert.equal((await logs.history('S2', ['test'])).length, 0);

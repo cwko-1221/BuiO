@@ -13,7 +13,8 @@ const { tagsForClass } = require('../engine/classTags');
 const { scopeForStudent } = require('../engine/studentScope');
 const { requireAuth, requireTeacher } = require('../middleware/auth');
 
-// The live quiz, answers included, is kept in the signed cookie session.
+// For pages opened before marking moved to the device, the live quiz, answers
+// included, is kept in the signed cookie session.
 // Browsers silently drop cookies over ~4 KB, which looks to the student like a
 // sudden sign-out. At 10 questions the worst topic still leaves ~700 bytes of
 // headroom; tests/quiz-session-size.test.cjs guards this against longer text.
@@ -24,7 +25,9 @@ const MAX_QUIZ_SIZE = 10;
 // today and the tag-picker / dashboard are unlocked.
 const DAILY_RANDOM_THRESHOLD = DEFAULT_QUIZ_SIZE;
 
-const { gradeAnswer, fractionAnswerFormat, gradeQuizAnswer } = require('../engine/quiz-grading');
+const { gradeAnswer, fractionAnswerFormat, sealAnswers } = require('../../shared/math-grading');
+const { gradeQuizAnswer } = require('../engine/quiz-grading');
+const tickets = require('../engine/quiz-ticket');
 
 async function studentGradeTags(studentId) {
   const scope = await scopeForStudent(studentId);
@@ -141,12 +144,12 @@ router.get('/questions', async (req, res, next) => {
       full = Array.from({ length: count }, () => generateQuestion(requestedTag));
     } else {
       // Random / adaptive practice.
-      const result = await generateAdaptiveQuiz(studentId, count, { allowedTags });
+      const result = await generateAdaptiveQuiz(studentId, count, { allowedTags, classname });
       full = result.questions;
       res.locals._distribution = result.distribution;
     }
 
-    req.session.currentQuiz = full.map((q, idx) => ({
+    const quiz = full.map((q, idx) => ({
       index: idx + 1,
       tag: q.tag,
       questionText: q.questionText,
@@ -157,12 +160,22 @@ router.get('/questions', async (req, res, next) => {
       answerNumerator: q.answerNumerator ?? null,
       answerDenominator: q.answerDenominator ?? null,
     }));
-    req.session.currentQuizId = crypto.randomUUID();
+    const quizId = crypto.randomUUID();
+    // The page marks its own answers and hands the whole set in once, at the end.
+    const onDevice = req.query.marking === 'device';
+    if (!onDevice) {
+      req.session.currentQuiz = quiz;
+      req.session.currentQuizId = quizId;
+    }
 
     res.json({
       success: true,
       mode: requestedTag ? 'tag' : 'random',
-      quizId: req.session.currentQuizId,
+      quizId,
+      ...(onDevice ? {
+        ticket: tickets.issue({ studentId, quizId, questions: quiz }),
+        answers: sealAnswers(quiz.map(({ questionText, ...answer }) => answer), quizId),
+      } : {}),
       requestedTag,
       count: full.length,
       questions: full.map((q, idx) => ({
@@ -180,18 +193,86 @@ router.get('/questions', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// POST /grade — check one answer without writing to the database. The client
-// batches the whole practice set to /submit after showing per-question feedback.
+// POST /grade — check one answer without writing to the database. Only pages
+// opened before marking moved to the device still call this.
 router.post('/grade', (req, res) => {
   const { status, ...data } = gradeQuizAnswer(req.session, req.body || {});
   res.status(status).json(data);
 });
 
+function quizResponse(results) {
+  const correctCount = results.filter(result => result.isCorrect).length;
+  const totalTime = results.reduce((sum, result) => sum + result.timeTaken, 0);
+  return {
+    success: true,
+    message: '答案已提交',
+    summary: {
+      totalQuestions: results.length,
+      correctCount,
+      incorrectCount: results.length - correctCount,
+      accuracyRate: results.length > 0 ? Math.round((correctCount / results.length) * 100) : 0,
+      totalTime: Math.round(totalTime * 10) / 10,
+      avgTime: results.length > 0 ? Math.round((totalTime / results.length) * 10) / 10 : 0,
+    },
+    results,
+  };
+}
+
+const isMark = answer => typeof answer?.isCorrect === 'boolean'
+  && (answer.value === null || Number.isFinite(answer.value))
+  && (Number.isFinite(answer.userAnswer) || (typeof answer.userAnswer === 'string' && answer.userAnswer.length <= 50));
+
+// A set the device has already marked. Its marks are stored as they are; the
+// sealed ticket says whose set it is and what was asked, so each set stands
+// alone however late it arrives. The receipt keeps a repeat from counting twice.
+async function saveMarkedSet(req, res) {
+  const studentId = req.session.studentId;
+  const { answers, ticket, finishedAt } = req.body;
+  const set = tickets.open(ticket);
+  if (!set || set.quizId !== req.get('Idempotency-Key')) {
+    return res.status(400).json({ success: false, message: '答案資料不完整，請重新開始這組練習。' });
+  }
+  if (set.studentId !== studentId) {
+    return res.status(403).json({ success: false, code: 'ACCOUNT_CHANGED', message: '登入帳戶已變更，請重新載入。' });
+  }
+  const marks = new Map((Array.isArray(answers) ? answers : []).filter(isMark).map(answer => [answer.index, answer]));
+  if (answers?.length !== set.questions.length || set.questions.some(question => !marks.has(question.index))) {
+    return res.status(400).json({ success: false, message: '答案資料不完整，請重新開始這組練習。' });
+  }
+  const results = set.questions.map(question => {
+    const mark = marks.get(question.index);
+    return {
+      index: question.index, questionText: question.questionText, correctAnswer: question.correctDisplay,
+      userAnswer: mark.userAnswer, isCorrect: mark.isCorrect,
+      timeTaken: Math.min(86400, Math.max(0, Math.round(Number(mark.timeTaken) || 0))), tag: question.tag,
+    };
+  });
+  // Work handed in days late still counts for the day it was done. The device's
+  // clock is only believed between the moment the set was made and now.
+  const now = Date.now();
+  const finished = new Date(Math.min(now, Math.max(set.at, Number(finishedAt) || now))).toISOString();
+  const op = receipts.operation(studentId, set.quizId, 'math_submit', answers);
+  const response = await receipts.run(op, async client => {
+    await logs.insertMany(set.questions.map((question, i) => ({
+      studentId, tag: question.tag, questionText: question.questionText, correctAnswer: question.correctAnswer,
+      userAnswer: marks.get(question.index).value, isCorrect: results[i].isCorrect, timeSpent: results[i].timeTaken,
+      timestamp: finished,
+    })), { client });
+    await stats.recordAttempts(studentId, results.map(({ tag, isCorrect }) => ({ tag, isCorrect })), { client });
+    return quizResponse(results);
+  });
+  // Left by a page from before marking moved to the device: it only adds weight
+  // to every request.
+  if (req.session.currentQuiz) req.session.currentQuiz = null;
+  res.json(response);
+}
+
 // ----------------------------------------------------------------
-// POST /submit  — batch grade + persist
+// POST /submit  — save one finished set
 // ----------------------------------------------------------------
 router.post('/submit', async (req, res, next) => {
   try {
+    if (req.body?.ticket !== undefined) return await saveMarkedSet(req, res);
     const studentId = req.session.studentId;
     const { answers } = req.body;
     if (!Array.isArray(answers)) {
@@ -222,8 +303,6 @@ router.post('/submit', async (req, res, next) => {
     }
 
     const graded = [];
-    let correctCount = 0;
-    let totalTime = 0;
 
     for (const ans of answers) {
       const question = quiz.find(q => q.index === Number(ans.index));
@@ -238,8 +317,6 @@ router.post('/submit', async (req, res, next) => {
       // QuestionLogs.TimeSpent is an integer column in Postgres. The client
       // measures tenths of a second, so normalize batch timings like /answer.
       const timeTaken = Math.max(0, Math.round(Number(ans.timeTaken) || 0));
-      if (gradedAnswer.isCorrect) correctCount++;
-      totalTime += timeTaken;
       graded.push({ question, ...gradedAnswer, timeTaken });
     }
 
@@ -269,19 +346,7 @@ router.post('/submit', async (req, res, next) => {
       tag: g.question.tag,
     }));
 
-    const response = {
-      success: true,
-      message: '答案已提交',
-      summary: {
-        totalQuestions: results.length,
-        correctCount,
-        incorrectCount: results.length - correctCount,
-        accuracyRate: results.length > 0 ? Math.round((correctCount / results.length) * 100) : 0,
-        totalTime: Math.round(totalTime * 10) / 10,
-        avgTime: results.length > 0 ? Math.round((totalTime / results.length) * 10) / 10 : 0,
-      },
-      results,
-    };
+    const response = quizResponse(results);
     if (op) await receipts.run(op, async client => { await persist(client); return response; });
     else { const { withTransaction } = require('../db/database'); await withTransaction(persist); }
     if (!key || req.session.currentQuizId === key) req.session.currentQuiz = null;

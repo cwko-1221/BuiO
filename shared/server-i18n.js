@@ -317,6 +317,7 @@ const PATTERNS = [
   [/^第 (\d+) 個工作表與同一檔案內另一工作表的學年、年級、班別及考績期重複$/,
    'Sheet $1 repeats the year, form, class and assessment period of another sheet in the same file'],
   [/^(.+) \(只寫商\)$/, '$1 (quotient only)'],
+  [/^(.+)（最簡分數）$/, '$1 (simplest form)'],
   [/^(.+) 無效$/, 'Invalid $1'],
 ];
 

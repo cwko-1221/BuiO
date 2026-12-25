@@ -45,15 +45,15 @@ async function insertMany(logs, { client } = {}) {
     const runner = client || getPool();
     const values = [];
     const placeholders = logs.map((log, index) => {
-      const offset = index * 7;
+      const offset = index * 8;
       values.push(
         log.studentId, log.tag, log.questionText, log.correctAnswer,
-        log.userAnswer, !!log.isCorrect, log.timeSpent,
+        log.userAnswer, !!log.isCorrect, log.timeSpent, log.timestamp || null,
       );
-      return `($${offset + 1},$${offset + 2},$${offset + 3},$${offset + 4},$${offset + 5},$${offset + 6},$${offset + 7})`;
+      return `($${offset + 1},$${offset + 2},$${offset + 3},$${offset + 4},$${offset + 5},$${offset + 6},$${offset + 7},COALESCE($${offset + 8}::timestamptz,NOW()))`;
     });
     await runner.query(`
-      INSERT INTO QuestionLogs (StudentID, Tag, Question, CorrectAnswer, UserAnswer, IsCorrect, TimeSpent)
+      INSERT INTO QuestionLogs (StudentID, Tag, Question, CorrectAnswer, UserAnswer, IsCorrect, TimeSpent, Timestamp)
       VALUES ${placeholders.join(',')}`, values);
     return;
   }
@@ -69,7 +69,7 @@ async function insertMany(logs, { client } = {}) {
       useranswer: log.userAnswer,
       iscorrect: !!log.isCorrect,
       timespent: log.timeSpent,
-      timestamp: new Date().toISOString(),
+      timestamp: log.timestamp || new Date().toISOString(),
     });
   }
   store.save();

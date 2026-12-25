@@ -15,186 +15,20 @@
     let questions = [];
     let quizId = null;
     let currentIndex = 0;
-    let answers = []; // { index, userAnswer, timeTaken }
+    let answers = []; // marked on this device: { index, isCorrect, userAnswer, correctAnswer, timeTaken, ... }
     let timer = null;
     let questionStartTime = 0;
     let totalQuizTime = 0;
     let studentInfo = null;
-    let isSubmittingQuiz = false;
-    let batchSubmissionPending = false;
+    let quizTicket = null;
+    let answerKey = new Map();
     let answerLocked = false;
     let fractionAnswerMode = false;
     let fractionAnswerType = 'fraction';
     let fractionPart = 0;
     let decimalAnswerMode = false;
-    let gradeSocket = null;
-    let socketLibrary = null;
-    let pageLeaving = false;
-    let feedbackOpen = false;
-    let pendingFeedback = null;
-
-    function stopFeedbackSocket() {
-        const socket = gradeSocket;
-        gradeSocket = null;
-        socket?.disconnect();
-    }
-
-    function connectFeedback() {
-        if (!feedbackOpen || pageLeaving || document.hidden || gradeSocket) return;
-        const expectedQuiz = quizId;
-        // Progressive enhancement: questions and HTTP feedback do not wait for
-        // this library or handshake. Every answer is still graded by the server.
-        if (!socketLibrary) socketLibrary = new Promise((resolve, reject) => {
-            if (typeof window.io === 'function') { resolve(); return; }
-            const script = document.createElement('script');
-            script.dataset.buiOptional = '';
-            script.src = '/socket.io/socket.io.min.js'; script.async = true;
-            script.onload = resolve;
-            script.onerror = () => { script.remove(); socketLibrary = null; reject(Error('Socket unavailable')); };
-            document.head.append(script);
-        });
-        socketLibrary.then(() => {
-            if (!feedbackOpen || pageLeaving || document.hidden || quizId !== expectedQuiz || gradeSocket) return;
-            const socket = window.io('/math-quiz', {
-                auth: { quizId: expectedQuiz, transportRevision: 1 }, withCredentials: true, forceNew: true,
-                transports: ['polling', 'websocket'], tryAllTransports: true,
-                autoConnect: false, timeout: 4000, reconnectionAttempts: 2,
-            });
-            gradeSocket = socket;
-            socket.on('connect', () => {
-                if (gradeSocket !== socket) return;
-                socket.emit('transport:visibility', 'visible');
-                pendingFeedback?.sendSocket(socket);
-            });
-            socket.on('disconnect', () => {
-                if (gradeSocket === socket) pendingFeedback?.startHttp();
-            });
-            socket.io.on('reconnect_failed', () => {
-                if (gradeSocket === socket) stopFeedbackSocket();
-            });
-            socket.connect();
-        }).catch(() => {});
-    }
-
-    async function gradeFeedback(attempt) {
-        const request = () => new Promise((resolve, reject) => {
-            const payload = { ...attempt, quizId };
-            const controllers = new Set(), timers = new Set();
-            let settled = false, paused = true, generation = 0, httpCount = 0, socketCount = 0, lastSocketId;
-            const active = () => !settled && !paused && !pageLeaving && !document.hidden;
-            const later = (fn, ms) => {
-                const timer = setTimeout(() => { timers.delete(timer); if (active()) fn(); }, ms);
-                timers.add(timer);
-            };
-            const clearPendingRequests = () => {
-                generation++;
-                for (const timer of timers) clearTimeout(timer);
-                timers.clear();
-                for (const controller of controllers) controller.abort();
-                controllers.clear();
-            };
-            const finish = (data, error) => {
-                if (settled) return;
-                settled = true;
-                clearPendingRequests();
-                if (pendingFeedback === operation) pendingFeedback = null;
-                error ? reject(error) : resolve(data);
-            };
-            const accept = (data, status) => {
-                if (settled) return true;
-                if (data?.success && data.result?.index === payload.index && typeof data.result.isCorrect === 'boolean') {
-                    finish(data); return true;
-                }
-                if (data?.success === false && ![408,425,429,500,502,503,504].includes(status)) {
-                    finish({ ...data, status }); return true;
-                }
-                return false;
-            };
-            const sendHttp = async () => {
-                if (!active() || httpCount >= 2) return;
-                const requestGeneration = generation;
-                httpCount++;
-                const controller = new AbortController(); controllers.add(controller);
-                // This is pure feedback, never the final marks submission. A
-                // backup can run without cancelling a slow valid first reply.
-                if (httpCount === 1) later(sendHttp, 2500);
-                try {
-                    const response = await fetch('/api/quiz/grade', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        credentials: 'include', signal: controller.signal, body: JSON.stringify(payload),
-                    });
-                    const data = await response.json();
-                    if (requestGeneration === generation && active() && !accept(data, response.status)) void sendHttp();
-                } catch { if (requestGeneration === generation && active()) void sendHttp(); }
-                finally { controllers.delete(controller); }
-            };
-            const startHttp = () => { if (httpCount === 0) void sendHttp(); };
-            const sendSocket = socket => {
-                if (!active() || !socket?.connected || !socket.id || socket.id === lastSocketId
-                    || socketCount >= 2 || socket.auth?.quizId !== payload.quizId) return;
-                const requestGeneration = generation;
-                lastSocketId = socket.id;
-                socketCount++;
-                // Keep late acknowledgements eligible until the shared budget
-                // ends. HTTP fallback must not discard a valid server answer.
-                socket.timeout(15000).emit('quiz:grade', payload, (error, data) => {
-                    if (requestGeneration !== generation || !active()) return;
-                    if (!error && !accept(data, data?.status)) void sendHttp();
-                });
-            };
-            const operation = {
-                sendSocket,
-                startHttp,
-                pause() {
-                    if (paused || settled) return;
-                    paused = true;
-                    clearPendingRequests();
-                },
-                resume() {
-                    if (!paused || settled || pageLeaving || document.hidden) return;
-                    paused = false;
-                    httpCount = 0;
-                    socketCount = 0;
-                    lastSocketId = null;
-                    later(() => finish(null, Object.assign(Error('Feedback unavailable'), { code: 'FEEDBACK_UNAVAILABLE' })), 15000);
-                    later(() => showGradeNotice(t('m.feedbackWaiting')), 2000);
-                    if (gradeSocket?.connected) sendSocket(gradeSocket);
-                    // Polling starts the first namespace connection while HTTP
-                    // keeps feedback independent of that handshake.
-                    later(startHttp, gradeSocket?.connected ? 900 : 0);
-                    connectFeedback();
-                },
-                cancel() { finish(null, new DOMException('Navigation cancelled feedback', 'AbortError')); }
-            };
-            pendingFeedback = operation;
-            operation.resume();
-        });
-        return window.BuiLoading ? window.BuiLoading.run(request) : request();
-    }
-
-    function syncFeedbackVisibility() {
-        if (pageLeaving || document.hidden) {
-            pendingFeedback?.pause();
-            stopFeedbackSocket();
-        } else {
-            connectFeedback();
-            pendingFeedback?.resume();
-        }
-    }
-
-    document.addEventListener('visibilitychange', syncFeedbackVisibility);
-    window.addEventListener('online', syncFeedbackVisibility);
-    window.addEventListener('pagehide', event => {
-        pageLeaving = true;
-        if (event.persisted) pendingFeedback?.pause();
-        else pendingFeedback?.cancel();
-        stopFeedbackSocket();
-    });
-    window.addEventListener('pageshow', event => {
-        if (!event.persisted) return;
-        pageLeaving = false;
-        syncFeedbackVisibility();
-    });
+    // Finished sets whose marks the server has not confirmed yet.
+    const unsaved = new Map();
 
     // ========================================
     // DOM Elements  
@@ -221,16 +55,15 @@
     const fractionNumeratorInput = document.getElementById('fraction-numerator-input');
     const fractionDenominatorInput = document.getElementById('fraction-denominator-input');
     const submitBtn = document.getElementById('submit-answer-btn');
-    const gradeNotice = document.getElementById('grade-status');
-    function showGradeNotice(message = '') {
-        gradeNotice.textContent = message;
-        gradeNotice.hidden = !message;
-    }
+    const saveStatus = document.getElementById('save-status');
+    const saveRetryBtn = document.getElementById('save-retry-btn');
     const numberKeypad = document.getElementById('number-keypad');
     const keypadButtons = numberKeypad
         ? [...numberKeypad.querySelectorAll('button[data-key]')]
         : [];
     const decimalKey = numberKeypad?.querySelector('[data-key="decimal"]');
+    const nextFieldKey = numberKeypad?.querySelector('[data-key="next"]');
+    const keypadHint = document.getElementById('keypad-hint');
 
     // Canvas Element
     const canvas = document.getElementById('scratchpad');
@@ -288,7 +121,13 @@
             const data = await res.json();
             studentInfo = data.student;
             window.BuiReliable?.remember(studentInfo.id);
-            await window.BuiReliable?.resume().catch(() => {});
+            // Earlier sets are sent in the background and never hold up a new
+            // one. A single topic opens only after today's first set is saved,
+            // so that visit gives the saving a short head start.
+            const resumed = window.BuiReliable?.resume().catch(() => {});
+            if (new URLSearchParams(location.search).get('tag')) {
+                await Promise.race([resumed, new Promise(resolve => setTimeout(resolve, 5000))]);
+            }
             studentNameEl.textContent = studentInfo.name;
             studentAvatarEl.textContent = studentInfo.name[0];
         } catch {
@@ -711,9 +550,8 @@
             const paramCount = parseInt(params.get('count'), 10);
             const count = Number.isFinite(paramCount) && paramCount > 0
                 ? Math.min(paramCount, 20) : 6;
-            const url = tag
-                ? `/api/quiz/questions?count=${count}&tag=${encodeURIComponent(tag)}`
-                : `/api/quiz/questions?count=${count}`;
+            const url = `/api/quiz/questions?marking=device&count=${count}`
+                + (tag ? `&tag=${encodeURIComponent(tag)}` : '');
             const res = await fetch(url, { credentials: 'include' });
             const data = await res.json();
 
@@ -721,16 +559,15 @@
                 throw Object.assign(new Error(data.message || t('m.loadQFailed')), { status: res.status });
             }
 
+            // Everything needed to finish the set is on the device from here on.
+            answerKey = new Map(window.BuiMathGrading.openAnswers(data.answers, data.quizId)
+                .map(answer => [answer.index, answer]));
             questions = data.questions;
-            stopFeedbackSocket();
-            quizId = data.quizId || null;
-            feedbackOpen = !!quizId;
-            connectFeedback();
+            quizId = data.quizId;
+            quizTicket = data.ticket;
             answers = new Array(questions.length).fill(null);
             currentIndex = 0;
             totalQuizTime = 0;
-            isSubmittingQuiz = false;
-            batchSubmissionPending = false;
 
             buildDots();
             showQuestion(0);
@@ -746,6 +583,7 @@
     // State Management
     // ========================================
     function showState(state) {
+        document.body.dataset.quizState = state;
         loadingState.style.display = state === 'loading' ? 'block' : 'none';
         quizState.style.display = state === 'quiz' ? 'block' : 'none';
         resultsState.style.display = state === 'results' ? 'block' : 'none';
@@ -839,8 +677,8 @@
         return q.answerFormat || {
             type: 'fraction',
             fields: [
-                { name: 'numerator', maxLength: 1 },
-                { name: 'denominator', maxLength: 1 },
+                { name: 'numerator', maxLength: 4 },
+                { name: 'denominator', maxLength: 4 },
             ],
         };
     }
@@ -913,7 +751,9 @@
         if (decimalAnswerMode) answerInput.maxLength = 16;
         else answerInput.removeAttribute('maxlength');
         if (decimalKey) decimalKey.hidden = !decimalAnswerMode;
-        if (numberKeypad) numberKeypad.classList.toggle('decimal-mode', decimalAnswerMode);
+        if (nextFieldKey) nextFieldKey.hidden = !fractionAnswerMode;
+        if (numberKeypad) numberKeypad.classList.toggle('decimal-mode', decimalAnswerMode || fractionAnswerMode);
+        if (keypadHint) keypadHint.textContent = t(fractionAnswerMode ? 'm.keypadFractionHint' : 'm.keypadHint');
         if (fractionAnswerFields) fractionAnswerFields.hidden = !fractionAnswerMode;
         if (fractionWholeField) fractionWholeField.hidden = fractionAnswerType !== 'mixed';
         const fractionFieldConfig = new Map(
@@ -944,8 +784,6 @@
         setKeypadDisabled(false);
         submitBtn.textContent = t('m.confirm');
         submitBtn.setAttribute('aria-label', submitBtn.textContent);
-        submitBtn.removeAttribute('aria-busy');
-        showGradeNotice();
 
         // Focus input
         setTimeout(() => {
@@ -967,12 +805,8 @@
     // Submit Answer
     // ========================================
     async function submitAnswer() {
-        if (batchSubmissionPending) {
-            await submitQuizAnswers();
-            return;
-        }
         const q = questions[currentIndex];
-        if (isSubmittingQuiz || answerLocked) return;
+        if (answerLocked) return;
 
         const userAnswer = answerInput.value.trim();
         const userWhole = fractionAnswerMode && fractionAnswerType === 'mixed'
@@ -1007,133 +841,105 @@
         submitBtn.disabled = true;
         setKeypadDisabled(true);
         answerLocked = true;
-        showGradeNotice();
-        submitBtn.textContent = '⏳';
-        submitBtn.setAttribute('aria-busy', 'true');
-        const attempt = {
+        // Marked here, with no request: a poor connection cannot hold up a question.
+        const graded = window.BuiMathGrading.gradeAnswer(
+            answerKey.get(q.index), userAnswer, userDenominator, userNumerator, userWhole);
+        answers[currentIndex] = {
             index: q.index,
-            userAnswer: fractionAnswerMode
-                ? (fractionAnswerType === 'mixed'
-                    ? `${userWhole} ${userNumerator}/${userDenominator}`
-                    : `${userNumerator}/${userDenominator}`)
-                : parseFloat(userAnswer),
-            userWhole: fractionAnswerMode && fractionAnswerType === 'mixed' ? parseInt(userWhole, 10) : null,
-            userNumerator: fractionAnswerMode ? parseInt(userNumerator, 10) : null,
-            userDenominator: fractionAnswerMode ? parseInt(userDenominator, 10) : null,
+            tag: q.tag,
+            questionText: q.questionText,
+            isCorrect: graded.isCorrect,
+            value: graded.userAnswer,
+            userAnswer: graded.userAnswerDisplay,
+            correctAnswer: graded.correctAnswerDisplay,
             timeTaken: roundedTime,
         };
+        totalQuizTime += roundedTime;
+        answerInput.disabled = true;
+        if (fractionWholeInput) fractionWholeInput.disabled = true;
+        if (fractionNumeratorInput) fractionNumeratorInput.disabled = true;
+        if (fractionDenominatorInput) fractionDenominatorInput.disabled = true;
+        updateDots();
+        showFeedback(graded.isCorrect ? '✅' : '❌');
+        await new Promise(resolve => setTimeout(resolve, 550));
 
-        try {
-            const data = await gradeFeedback(attempt);
-            if (!data.success) {
-                throw Object.assign(new Error(data.message || t('m.gradeFailed')), { status: data.status });
-            }
-            showGradeNotice();
-
-            answers[currentIndex] = {
-                ...attempt,
-                ...data.result,
-                timeTaken: roundedTime,
-                questionText: q.questionText,
-                tag: q.tag,
-            };
-            totalQuizTime += roundedTime;
-            answerInput.disabled = true;
-            if (fractionWholeInput) fractionWholeInput.disabled = true;
-            if (fractionNumeratorInput) fractionNumeratorInput.disabled = true;
-            if (fractionDenominatorInput) fractionDenominatorInput.disabled = true;
-            updateDots();
-            showFeedback(data.result.isCorrect ? '✅' : '❌');
-            await new Promise(resolve => setTimeout(resolve, 550));
-
-            const nextUnanswered = answers.findIndex(answer => answer === null);
-            if (nextUnanswered !== -1) {
-                showQuestion(nextUnanswered);
-            } else {
-                await submitQuizAnswers();
-            }
-        } catch (error) {
-            answerLocked = false;
-            submitBtn.disabled = false;
-            setKeypadDisabled(false);
-            submitBtn.removeAttribute('aria-busy');
-            submitBtn.textContent = t('m.retryGrade');
-            submitBtn.setAttribute('aria-label', submitBtn.textContent);
-            startTimer(timeTaken);
-            if (!pageLeaving) showGradeNotice([401,403].includes(error.status) ? t('m.feedbackSignIn') : [400,409].includes(error.status) ? error.message : t('m.feedbackRetry'));
-        }
+        const nextUnanswered = answers.findIndex(answer => answer === null);
+        if (nextUnanswered !== -1) showQuestion(nextUnanswered);
+        else finishQuiz();
     }
 
-    function finishSubmission(data) {
-        const resultsByIndex = new Map(data.results.map(result => [result.index, result]));
-        answers = answers.map(answer => {
-            if (!answer) return answer;
-            const result = resultsByIndex.get(answer.index);
-            return result ? { ...answer, ...result } : answer;
-        });
-        isSubmittingQuiz = false;
-        batchSubmissionPending = false;
-        showGradeNotice();
+    // ========================================
+    // Saving a finished set
+    // ========================================
+    // The results are already on screen while this runs. Every set is saved on
+    // its own, so one that is still waiting never blocks the next.
+    function finishQuiz() {
+        const set = {
+            quizId,
+            state: 'saving',
+            body: JSON.stringify({
+                ticket: quizTicket,
+                finishedAt: Date.now(),
+                answers: answers.map(({ index, isCorrect, value, userAnswer, timeTaken }) =>
+                    ({ index, isCorrect, value, userAnswer, timeTaken })),
+            }),
+        };
+        unsaved.set(quizId, set);
         showResults();
+        saveSet(set);
+        retryUnsaved();
     }
 
-    window.addEventListener('buio:quiz-synced', ({ detail }) => {
-        if (!batchSubmissionPending || !quizId || detail?.quizId !== quizId) return;
-        finishSubmission(detail.result);
-    });
+    function setSaveState(set, state, message = '') {
+        set.state = state;
+        set.message = message;
+        if (state === 'saved') unsaved.delete(set.quizId);
+        if (set.quizId === quizId) showSaveStatus(set);
+    }
 
-    async function submitQuizAnswers() {
-        if (isSubmittingQuiz) return;
-        const submittingId = quizId;
-        feedbackOpen = false;
-        stopFeedbackSocket();
-        isSubmittingQuiz = true;
-        submitBtn.disabled = true;
-        setKeypadDisabled(true);
-        submitBtn.textContent = '⏳';
-        submitBtn.setAttribute('aria-busy', 'true');
-        showGradeNotice();
+    function showSaveStatus(set) {
+        if (!saveStatus) return;
+        saveStatus.dataset.state = set.state;
+        saveStatus.textContent = set.message || t({
+            saving: 'm.marksSaving', saved: 'm.marksSaved', waiting: 'm.marksWaiting', failed: 'm.marksFailed',
+        }[set.state]);
+        if (saveRetryBtn) saveRetryBtn.hidden = set.state !== 'failed';
+    }
 
+    async function saveSet(set) {
+        setSaveState(set, 'saving');
+        let queued = false, message = '';
         try {
             const res = await (window.BuiReliable?.request || fetch)('/api/quiz/submit', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...(quizId ? { 'Idempotency-Key': quizId } : {}) },
+                headers: { 'Content-Type': 'application/json', 'Idempotency-Key': set.quizId },
                 credentials: 'include',
-                body: JSON.stringify({
-                    answers: answers.filter(Boolean).map(answer => ({
-                        index: answer.index,
-                        userAnswer: answer.userAnswer,
-                        userWhole: answer.userWhole,
-                        userNumerator: answer.userNumerator,
-                        userDenominator: answer.userDenominator,
-                        timeTaken: answer.timeTaken
-                    }))
-                })
+                body: set.body,
             });
             // A proxy 502/503 during a deploy returns HTML, not JSON.
             const data = await res.json().catch(() => ({}));
-            if (!isSubmittingQuiz || quizId !== submittingId) return;
-            if (!res.ok || !data.success || !Array.isArray(data.results)) {
-                const requestRef = data.requestId ? `（參考編號：${data.requestId}）` : '';
-                throw Object.assign(new Error(`${data.message || t('m.submitFailed')}${requestRef}`), { status: res.status, queued: res.buioQueued === true });
-            }
-            finishSubmission(data);
+            if (res.ok && data.success) { setSaveState(set, 'saved'); return; }
+            queued = res.buioQueued === true;
+            if ([401, 403].includes(res.status)) message = t('m.marksSignIn');
+            else if (res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status)) message = data.message || '';
         } catch (error) {
-            if (!isSubmittingQuiz || quizId !== submittingId) return;
-            isSubmittingQuiz = false;
-            batchSubmissionPending = true;
-            setKeypadDisabled(true);
-            submitBtn.disabled = false;
-            submitBtn.textContent = t('m.retrySubmit');
-            submitBtn.setAttribute('aria-label', submitBtn.textContent);
-            submitBtn.removeAttribute('aria-busy');
-            const rejected = error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
-            // Only promise automatic results when a replay is actually stored and
-            // its receipt can be matched back to this quiz.
-            const willSync = error.queued === true && Boolean(submittingId);
-            showGradeNotice(rejected ? error.message : willSync ? t('m.submitUnconfirmed') : t('m.submitRetryNeeded'));
+            queued = error?.queued === true;
         }
+        // A background resend may have been confirmed in the meantime. Only
+        // promise one when the set really is stored on the device.
+        if (set.state !== 'saved') setSaveState(set, queued ? 'waiting' : 'failed', message);
     }
+
+    // Sets the device could not store are kept by this page alone.
+    function retryUnsaved() {
+        for (const set of unsaved.values()) if (set.state === 'failed') saveSet(set);
+    }
+    window.addEventListener('online', retryUnsaved);
+    window.addEventListener('buio:quiz-synced', ({ detail }) => {
+        const set = unsaved.get(detail?.quizId);
+        if (set) setSaveState(set, 'saved');
+    });
+    saveRetryBtn?.addEventListener('click', retryUnsaved);
 
     function setKeypadDisabled(disabled) {
         keypadButtons.forEach(button => {
@@ -1165,15 +971,13 @@
                     previousInput.value = previousInput.value.slice(0, -1);
                     previousInput.focus();
                 }
+            } else if (key === 'next') {
+                fractionPart = (fractionPart + 1) % inputs.length;
+                inputs[fractionPart].focus();
             } else if (/^\d$/.test(key)) {
-                const maxLength = Number(currentInput.maxLength) || 1;
-                currentInput.value = currentInput.value === '0'
-                    ? key
-                    : currentInput.value + key;
-                if (currentInput.value.length >= maxLength && fractionPart < inputs.length - 1) {
-                    fractionPart += 1;
-                    inputs[fractionPart].focus();
-                }
+                const maxLength = Number(currentInput.maxLength) || 4;
+                if (currentInput.value === '0') currentInput.value = key;
+                else if (currentInput.value.length < maxLength) currentInput.value += key;
             }
 
             if (fractionWholeInput) fractionWholeInput.style.borderColor = '';

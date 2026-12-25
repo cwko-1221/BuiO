@@ -142,10 +142,20 @@ const CLASS_TAGS = {
   P6: P6_TAGS,
 };
 
+const OWN_GRADE_TAGS = {
+  P1: P1_ONLY, P2: P2_ONLY, P3: P3_ONLY, P4: P4_ONLY, P5: P5_ONLY, P6: P6_ONLY,
+};
+
 function normalizeClassname(name) {
   const s = String(name || '').trim().toUpperCase();
   const m = s.match(/^P([1-6])/);
   return m ? `P${m[1]}` : null;
+}
+
+// Only what this grade adds, without the lower grades it inherits.
+function ownTagsForClass(classname) {
+  const grade = normalizeClassname(classname);
+  return grade ? OWN_GRADE_TAGS[grade] : [];
 }
 
 function tagsForClass(classname) {
@@ -240,7 +250,7 @@ function tagsForScope(classname, disabledTiers, disabledQuestionTypes) {
 }
 
 module.exports = {
-  CLASS_TAGS, tagsForClass, normalizeClassname, tierForTag,
+  CLASS_TAGS, tagsForClass, ownTagsForClass, normalizeClassname, tierForTag,
   TIER_ORDER, TIER_IDS, tiersForClass,
   QUESTION_TYPE_ORDER, QUESTION_TYPE_IDS, QUESTION_TYPE_FILTER_ORDER,
   questionTypeForTag, questionDomainsForTag, questionTypesForTag, questionTypesForClass,
