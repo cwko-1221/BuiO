@@ -5,6 +5,7 @@ import { experiments, experimentById, getNextExperiment } from './data/experimen
 const t = window.BuiI18n.t;
 import { LabSimulation } from './simulation/LabSimulation.js';
 import { ProgressStore } from './persistence/ProgressStore.js';
+import { ProgressSync } from './persistence/ProgressSync.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { FallbackRenderer } from './render/FallbackRenderer.js';
 import { illustrationSvg } from './ui/illustrations.js';
@@ -46,6 +47,8 @@ const dom = {
 };
 
 let store;
+// Set together with the account; the preview and the standalone edition have none.
+let sync = null;
 let audio;
 let renderer;
 let rendererPromise;
@@ -74,6 +77,7 @@ async function boot() {
     return;
   }
   store = new ProgressStore(studentId);
+  await sync?.start(store);
   audio = new AudioEngine(settings.sound);
   if (location.pathname.endsWith('/preview')) {
     window.__scienceLabTest = {
@@ -105,6 +109,12 @@ async function boot() {
 }
 
 async function resolveStudentId() {
+  // A late answer from the server, after the page has already been drawn.
+  const refreshCatalog = () => {
+    if (dom.main.hidden || dom.catalog.hidden) return;
+    renderProgress();
+    renderCards($('.filter-chip.active')?.dataset.filter || 'all');
+  };
   // Preview is intentionally local and has no platform session. Avoid making
   // a guaranteed 401 request; the protected route still validates auth below.
   if (location.pathname.endsWith('/preview')) return 'local-preview';
@@ -116,6 +126,14 @@ async function resolveStudentId() {
     const data = await response.json();
     const id = data?.student?.id || data?.student?.studentId;
     if (!id) throw new Error('student id missing');
+    sync = new ProgressSync(id, { onUpdate: refreshCatalog });
+    if (data.student.role === 'teacher') {
+      const link = document.createElement('a');
+      link.className = 'portal-link teacher-link';
+      link.href = '/science-lab/teacher';
+      link.textContent = t('sl.teacherLink');
+      $('.topbar-actions').prepend(link);
+    }
     return id;
   } catch (error) {
     throw error;
@@ -226,7 +244,7 @@ async function startExperiment(id, { forceNew = false } = {}) {
 
 function bindSimulation() {
   simulation.addEventListener('statechange', () => {
-    store.saveSession(currentExperiment.id, simulation.serialize());
+    store.saveSession(currentExperiment.id, simulation.serialize(), stepProgress());
     updateMission();
   });
   simulation.addEventListener('actionrejected', (event) => {
@@ -248,13 +266,17 @@ function bindSimulation() {
   });
   simulation.addEventListener('complete', (event) => {
     const score = event.detail.score;
-    store.markComplete(currentExperiment.id, simulation.serialize(), score);
+    store.markComplete(currentExperiment.id, simulation.serialize(), score, stepProgress());
     renderProgress();
     renderCards($('.filter-chip.active')?.dataset.filter || 'all');
     audio.play('success');
     showPhenomenon(score);
   });
   simulation.addEventListener('reset', () => renderer.loadExperiment(currentExperiment, []));
+}
+
+function stepProgress() {
+  return { done: simulation.state.currentStep, total: currentExperiment.steps.length };
 }
 
 function updateMission() {
@@ -817,6 +839,12 @@ function showCatalog({ canonicalize = true } = {}) {
 }
 
 function renderNotebook() {
+  const syncNote = $('#notebookSync');
+  syncNote.hidden = !sync;
+  if (sync) {
+    syncNote.dataset.state = sync.state;
+    syncNote.textContent = t({ saved: 'sl.syncSaved', waiting: 'sl.syncWaiting', signin: 'sl.syncSignIn' }[sync.state]);
+  }
   const completed = store.getCompletedCount(activeExperimentIds);
   const stars = experiments.reduce((sum, item) => sum + (store.getExperiment(item.id)?.bestScore || 0), 0);
   const topics = new Set(experiments.filter((item) => store.getExperiment(item.id)?.completed).map((item) => item.topic)).size;

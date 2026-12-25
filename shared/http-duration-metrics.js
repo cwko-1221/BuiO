@@ -4,7 +4,7 @@
 const boundariesMs = [5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 7500, 10000];
 const apiModules = new Set([
   'auth', 'buzzer', 'chinese', 'classroom', 'classroom-audience', 'english', 'game', 'games', 'homework', 'multiplication-checklist',
-  'pet', 'phonics', 'pokemon-rpg', 'quiz', 'quiz-mode', 'report', 'room-type', 'science-inquiry', 'stats', 'tower-defense', 'whiteboard',
+  'pet', 'phonics', 'pokemon-rpg', 'quiz', 'quiz-mode', 'report', 'room-type', 'science-inquiry', 'science-lab', 'stats', 'tower-defense', 'whiteboard',
 ]);
 const pageModules = new Map([
   ['/', 'portal'], ['/math', 'math'], ['/quiz.html', 'math'], ['/dashboard.html', 'math'],
@@ -13,6 +13,7 @@ const pageModules = new Map([
   ['/english/student', 'english'], ['/english/teacher', 'english'], ['/english/practice', 'english'],
   ['/phonics/student', 'phonics'], ['/phonics/teacher', 'phonics'], ['/game/host', 'game'],
   ['/tower-defense/teacher', 'tower-defense'], ['/science-lab/material-changes', 'science-lab'],
+  ['/science-lab/teacher', 'science-lab'],
   ...['class-teacher', 'class-student', 'teacher', 'student'].map(page => ['/whiteboard/' + page, 'whiteboard']),
   ...['buzzer', 'chinese', 'english', 'game', 'games', 'homework', 'multiplication-checklist', 'pet',
     'phonics', 'pokemon-rpg', 'science-inquiry', 'science-lab', 'tower-defense', 'whiteboard']
@@ -41,7 +42,7 @@ function assetGroup(segment) {
   if (segment === 'shared' || segment === 'src' || segment === 'portal-assets') return 'shared';
   if (segment === 'vendor') return 'vendor';
   if (segment === 'math-app') return 'math';
-  return apiModules.has(segment) || ['science-lab', 'pokemon-rpg', 'report-app'].includes(segment) ? segment : 'other';
+  return apiModules.has(segment) || ['pokemon-rpg', 'report-app'].includes(segment) ? segment : 'other';
 }
 
 // Installed before compression to count encoded bytes handed to Node, including partial bodies.

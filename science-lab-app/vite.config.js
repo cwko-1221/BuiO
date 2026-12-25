@@ -23,7 +23,7 @@ export default defineConfig({
     // cached and comfortably below this intentional ceiling.
     chunkSizeWarningLimit: 3000,
     rolldownOptions: {
-      input:{index:at('./public/index.html'),'material-changes':at('./public/material-changes/index.html')},
+      input:{index:at('./public/index.html'),teacher:at('./public/teacher/index.html'),'material-changes':at('./public/material-changes/index.html')},
       output: {
         codeSplitting: {
           groups: [

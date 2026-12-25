@@ -2,10 +2,13 @@ import '../css/science-lab.css';
 import '../../material-changes/style.css';
 import '../css/material-changes-platform.css';
 import { ProgressStore } from './persistence/ProgressStore.js';
+import { ProgressSync } from './persistence/ProgressSync.js';
 import { experiments } from './data/experiments.js';
 
 const id='material-changes';
 const copy=(language,zh,en)=>language==='en'?en:zh;
+// Free exploration has no fixed steps: three recorded materials, then the conclusion.
+const steps=state=>({done:state.complete?4:Math.min(3,Object.values(state.simulation.samples).filter(sample=>sample.record).length),total:4});
 const icons={notes:'<path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM8 3v16M11 8h5M11 12h5"/>',sound:'<path d="M5 9v6h4l5 4V5L9 9zM17 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 3 0 4-3 1-1 3-3 3-4 0-1-3-3-1-3-3 0-4 3-1 1-3z"/>'};
 const svg=key=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[key]}</svg>`;
 async function bootPlatform() {
@@ -15,6 +18,7 @@ async function bootPlatform() {
   const account=await response.json(),studentId=account?.student?.id||account?.student?.studentId;
   if(!studentId)throw new Error('Student session unavailable');
   const store=new ProgressStore(studentId),sharedSettings=ProgressStore.loadSettings();
+  await new ProgressSync(studentId).start(store);
   document.body.classList.add('platform-lab');
   document.querySelector('#bootScreen').innerHTML='<div class="loading-inner"><div class="boot-orbit" aria-hidden="true"><span class="boot-planet"></span><span class="boot-moon"></span></div><p class="loading-eyebrow">WONDER LAB</p><h1 id="bootTitle"></h1><p id="bootMessage"></p><div id="bootProgress" class="loading-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="bootFill"></span></div></div>';
   const language=window.BuiI18n?.lang==='en-US'?'en':'zh';
@@ -36,7 +40,7 @@ async function bootPlatform() {
       document.getElementById('platformExit').textContent=t('離開實驗室','Leave the lab');
       const sound=document.getElementById('soundButton');sound.setAttribute('aria-pressed',String(settings.sound));sound.setAttribute('aria-label',t(settings.sound?'關閉聲音':'開啟聲音',settings.sound?'Mute':'Unmute'));sound.classList.toggle('muted',!settings.sound);
     },
-    save(state){if(state.complete&&!store.getExperiment(id)?.completed)store.markComplete(id,state,3);else store.saveSession(id,state);},
+    save(state){if(state.complete&&!store.getExperiment(id)?.completed)store.markComplete(id,state,3,steps(state));else store.saveSession(id,state,steps(state));},
     saveSettings(settings){ProgressStore.saveSettings({...ProgressStore.loadSettings(),sound:settings.sound,reduceMotion:settings.reduced,highContrast:settings.highContrast,quality:settings.quality});},
   };
   await import('../../material-changes/app.js');

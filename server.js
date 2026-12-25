@@ -272,6 +272,7 @@ app.use('/api/tower-defense', require('./tower-defense-app/routes/questions'));
 app.use('/api/pet', require('./pet-app/routes/pet'));
 app.use('/api/buzzer', require('./buzzer-app/routes'));
 app.use('/api/science-inquiry', require('./science-inquiry-app/routes'));
+app.use('/api/science-lab', require('./science-lab-app/server/routes.cjs'));
 app.use('/api/pokemon-rpg', require('./pokemon-rpg-app/routes/rpg'));
 
 // Whiteboard — HTTP + Socket.io. Build httpServer/io now so the whiteboard
@@ -752,6 +753,12 @@ app.get(['/science-lab', '/science-lab/'], requireSession, (_req, res) => {
   setScienceLabHeaders(res, { document: true });
   res.set('Cache-Control', 'no-store');
   res.sendFile('index.html', { root: scienceLabDist });
+});
+app.get(['/science-lab/teacher', '/science-lab/teacher/'], requireSession, (req, res) => {
+  if (req.session.role !== 'teacher') return res.redirect('/science-lab');
+  setScienceLabHeaders(res, { document: true });
+  res.set('Cache-Control', 'no-store');
+  res.sendFile('teacher/index.html', { root: scienceLabDist });
 });
 app.get(['/science-lab/material-changes','/science-lab/material-changes/','/science-lab/material-changes/index.html'],requireSession,(_req,res)=>{
   setScienceLabHeaders(res,{document:true});res.set('Cache-Control','no-store');
