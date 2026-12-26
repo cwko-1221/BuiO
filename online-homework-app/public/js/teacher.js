@@ -351,12 +351,16 @@ async function edit(id) {
   content.category = areas.areaOf(content);
   saveState = 'saved';
   const draft = editable();
+  // Questions made before quotes were put right are put right when opened.
+  let mended = false;
+  if (draft && content.passage.text) for (const question of content.questions) if (question.evidence) { const said = core.supported(content.passage.text, question.evidence); if (said !== question.evidence) { question.evidence = said; mended = true; } }
   app.innerHTML = `<header class="top"><button type="button" class="ghost" data-do="leave">← ${t('backList')}</button><h1>${esc(t(draft ? 'editTitle' : 'viewTitle'))}</h1><span class="saved" role="status"></span>${button('try', t('trial'))}${draft ? button('publish', `${t('publish')} →`, 'primary') : `<a class="primary" href="#results/${id}">${t('results')}</a>`}</header>
     <div class="editor"><section class="panel setup">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}${field(t('category'), `<select data-c="category">${areaOptions()}</select>`)}`
       : `<div><h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div></div>`}</section>
       <aside class="panel" id="ai"></aside>
       <div class="maincol">${draft ? '<section class="panel" id="words"></section>' : ''}<section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
       ${draft ? '<section class="panel adders" id="adders"></section>' : ''}<section class="panel" id="speech"></section></div></div><input type="file" id="file" accept="image/*" hidden>`;
+  if (mended) changed();
   if (draft) drawAll(); else { drawPassage(); drawQuestions(); drawAi(); drawSpeech(); }
   showSaved();
   app.onclick = editorClick;

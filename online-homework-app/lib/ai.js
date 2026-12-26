@@ -154,21 +154,6 @@ function wrongOrder(raw, passage) {
   return places.some((place, i) => i > 0 && place < places[i - 1]);
 }
 
-// The AI often changes a word or two of the sentence it copies. The sentence it means is
-// then taken from the text itself. With no sentence close enough, its own words stay, and
-// the teacher is asked to check.
-const pairsOf = value => { const text = core.bare(value).replace(/[，。、！？；：,.!?;:]/g, ''); return Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2)); };
-function supported(passage, quote) {
-  if (core.quoted(passage, quote)) return quote;
-  const lines = passage.split('\n').flatMap(line => core.sentences(line)).map(line => line.trim()).filter(Boolean);
-  const found = String(quote).split(/…+|\.{3,}|\n/).flatMap(part => core.sentences(part)).map(part => part.trim()).filter(part => core.bare(part).length > 1).map(part => {
-    if (core.quoted(passage, part)) return part;
-    const wanted = pairsOf(part);
-    const [best, line] = lines.map(line => { const has = new Set(pairsOf(line)); return [wanted.length ? wanted.filter(item => has.has(item)).length / wanted.length : 0, line]; }).sort((a, b) => b[0] - a[0])[0] || [0];
-    return best >= 0.6 ? line : null;
-  });
-  return found.length && found.every(Boolean) ? [...new Set(found)].join('……') : quote;
-}
 // 「需要[水]和[空氣]」: a pupil who writes them the other way round is also right.
 const swappable = text => { const parts = core.parseBlanks(text); return parts.some((part, i) => i > 0 && parts[i - 1].accept && parts[i + 1]?.accept && /^\s*(、|和|及|與|以及|或|,|，|and|or|, and)\s*$/i.test(part.text || '')); };
 // A sentence to rebuild must be exactly its pieces, in order.
@@ -261,7 +246,7 @@ function toQuestion(raw, wanted, passage = '', fractions = false, subject = '') 
   if (passage && quotes.length > 1 && quotes.every(quote => core.quoted(passage, quote))) input.evidence = quotes.join('……');
   // An order that could not be checked against the text is flagged for the teacher.
   else if (passage && raw.type === 'order' && raw.layout === 'steps') input.evidence = '';
-  if (passage && input.evidence) input.evidence = supported(passage, input.evidence);
+  if (passage && input.evidence) input.evidence = core.supported(passage, input.evidence);
   if (raw.type === 'dictation') input.hint = '';
   if (raw.type === 'fill') input.text = core.parseBlanks(raw.text).map(part => part.accept ? `[${[...new Set(part.accept)].join('|')}]` : part.text).join('');
   const told = raw.type === 'fill' && core.parseBlanks(raw.text).some(part => part.accept?.some(item => core.bare(raw.prompt).includes(core.bare(item))));

@@ -325,6 +325,11 @@ test('AI answers are repaired, checked and refused safely', async t => {
   const proof = evidence => ai.toQuestion({ type: 'choice', prompt: '皮皮怎樣？', options: ['勤勞', '懶惰'], answer: '勤勞', evidence }, ['choice'], story, false, 'chinese');
   assert.equal(proof('牠每天早上都很早起牀，飛到花園裏採花蜜。').evidence, '牠每天早上都很早起牀，飛到花園採花蜜。');
   assert.equal(proof('皮皮是一隻小蜜蜂。其他蜜蜂都很欣賞牠。').evidence, '皮皮是一隻小蜜蜂。……其他蜜蜂都很欣賞牠。');
+  // The same for a question made earlier, or after the teacher changes a word in the text.
+  const forest = '皮皮非常勤勞，每天都會在樹林裏收集橡果。有一天，皮皮發現大樹生病了。';
+  const looks = evidence => core.problems(core.clean({ id: 'a', type: 'choice', prompt: '皮皮每天做甚麼？', options: ['收集橡果', '唱歌'], answer: 0, byAi: true, evidence }), forest).map(item => item.code);
+  assert.deepEqual(looks('皮皮非常勤勞，每天都在樹林裏收集橡果。'), []);
+  assert.deepEqual(looks('皮皮每天都到河邊游泳。'), ['evidence']);
   assert.equal(core.problems(proof('皮皮喜歡唱歌和跳舞。'), story).some(item => item.code === 'evidence'), true);
   // A strand narrows what is asked, and the teacher's own settings are kept.
   const strand = async (extra, made) => { const from = calls.length; reply = () => says(JSON.stringify({ questions: [made] })); const { questions } = await ai.questions({ ...ask, passage: '', ...extra }); return { said: calls[from].body.messages[1].content, question: questions[0] }; };

@@ -606,6 +606,21 @@ function clean(input) {
 // Quotation marks are ignored, and a quote may leave out the middle with 「……」.
 const bare = value => joined(String(value ?? '').replace(/[「」『』“”"]/g, ''));
 const quoted = (passage, quote) => String(quote).split(/…+|\.{2,}/).map(bare).filter(Boolean).every(part => bare(passage).includes(part));
+// The AI often changes a word or two of the sentence it copies. The sentence it means is
+// then taken from the text itself. With no sentence close enough, its own words stay, and
+// the teacher is asked to check.
+const pairsOf = value => { const text = bare(value).replace(/[，。、！？；：,.!?;:]/g, ''); return Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2)); };
+function supported(passage, quote) {
+  if (quoted(passage, quote)) return quote;
+  const lines = passage.split('\n').flatMap(line => sentences(line)).map(line => line.trim()).filter(Boolean);
+  const found = String(quote).split(/…+|\.{3,}|\n/).flatMap(part => sentences(part)).map(part => part.trim()).filter(part => bare(part).length > 1).map(part => {
+    if (quoted(passage, part)) return part;
+    const wanted = pairsOf(part);
+    const [best, line] = lines.map(line => { const has = new Set(pairsOf(line)); return [wanted.length ? wanted.filter(item => has.has(item)).length / wanted.length : 0, line]; }).sort((a, b) => b[0] - a[0])[0] || [0];
+    return best >= 0.6 ? line : null;
+  });
+  return found.length && found.every(Boolean) ? [...new Set(found)].join('……') : quote;
+}
 const duplicates = items => new Set(items.map(joined)).size !== items.length;
 // Codes, not sentences: the page shows them in the reader's language.
 // "stop" keeps a homework from being given out; "look" only asks the teacher to check.
@@ -673,7 +688,7 @@ function problems(question, passage = '') {
       else if (!sameNumber(showNumber(worked), question.answer)) look('expressionAnswer');
     }
   }
-  if (passage && question.evidence && !quoted(passage, question.evidence)) look('evidence');
+  if (passage && question.evidence && !quoted(passage, supported(passage, question.evidence))) look('evidence');
   if (passage && question.byAi && !question.evidence && !['listen', 'speak', 'write', 'fix', 'punct', 'mark'].includes(question.type)) look('noEvidence');
   if (hasSimplified([question.prompt, question.text, question.word, question.script, ...(question.labels || []).map(label => label.text), ...(question.options || []), ...(question.items || []),
     ...(question.pairs || []).flat(), ...(question.groups || []).flatMap(group => [group.name, ...group.items])].join(''))) look('simplified');
@@ -684,5 +699,5 @@ const SIMPLIFIED = new Set('们这个为说时过还进远从会对开关问间�
 const hasSimplified = text => Array.from(String(text || '')).some(char => SIMPLIFIED.has(char));
 
 return { GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
-  sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, correctText, answerText, shuffled, clean, problems, quoted, bare, hasSimplified };
+  sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, correctText, answerText, shuffled, clean, problems, quoted, supported, bare, hasSimplified };
 });

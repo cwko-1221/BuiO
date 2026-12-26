@@ -135,9 +135,24 @@ try {
   await teacher.waitForSelector('.hw');
   assert.match(await teacher.innerText('.hw'), /生命與環境/);
 
+  // A question from before quotes were put right: opening the homework mends it, and nothing warns.
+  const old = await teacher.evaluate(async () => {
+    const send = async (path, method, body) => (await fetch(`/api/online-homework${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const content = { title: '舊功課', subject: 'chinese', category: 'listening', grade: 'P3', passage: { mode: 'listen', title: '', text: '皮皮非常勤勞，每天都會在樹林裏收集橡果。' }, questions: [{ id: 'old1', type: 'choice', prompt: '皮皮每天做甚麼？', options: ['收集橡果', '唱歌'], answer: 0, byAi: true, evidence: '皮皮非常勤勞，每天都在樹林裏收集橡果。' }] };
+    return (await send('/', 'POST', { content })).homework.id;
+  });
+  await teacher.goto(`${base}/online-homework#edit/${old}`);
+  await teacher.reload();
+  await teacher.waitForSelector('.qcard');
+  assert.equal(await teacher.locator('.problems li').count(), 0);
+  assert.equal(await teacher.locator('[data-f="evidence"]').inputValue(), '皮皮非常勤勞，每天都會在樹林裏收集橡果。');
+  await teacher.waitForFunction(() => document.querySelector('.saved').textContent === '已儲存');
+  await teacher.click('[data-do="leave"]');
+  await teacher.waitForSelector('.hw:nth-child(2)');
+
   // A phone: the choices, then the helper, then the work.
   await teacher.setViewportSize({ width: 375, height: 812 });
-  await teacher.click('.hw a');
+  await teacher.locator('.hw a').last().click();
   await choose('chinese', 'listening');
   assert.ok(await wide(teacher) <= 0);
   const tops = await teacher.$$eval('.setup, #ai, .maincol', nodes => nodes.map(node => [node.id || node.className, node.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map(item => item[0]));
