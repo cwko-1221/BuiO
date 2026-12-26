@@ -153,7 +153,7 @@ function aiRequest(kind, body = {}) {
   if (kind === 'picture') {
     const description = text(body.description, 500);
     if (!description) repo.fail('請先描述圖片。');
-    return async owner => { const file = await media.image(await ai.picture({ description, style: body.style })); return { image: await repo.putMedia(owner, file.mime, file.bytes) }; };
+    return async (report, owner) => { const file = await media.image(await ai.picture({ description, style: body.style }, report)); return { image: await repo.putMedia(owner, file.mime, file.bytes) }; };
   }
   return repo.fail('不支援這個 AI 功能。');
 }
@@ -173,7 +173,11 @@ router.post('/ai/:kind', run(async req => {
   if (!ai.configured()) repo.fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
   const owner = me(req).id;
   const work = aiRequest(req.params.kind, req.body);
-  return startJob(owner, `ai:${owner}`, '上一個 AI 要求仍在處理，請稍等。', () => work(owner));
+  return startJob(owner, `ai:${owner}`, '上一個 AI 要求仍在處理，請稍等。', job => {
+    job.progress = { step: 'start', percent: 1 };
+    // It never goes back, even when the AI has to begin again.
+    return work((step, percent) => { job.progress = { step, percent: Math.max(job.progress.percent, Math.min(99, Math.round(percent))) }; }, owner);
+  });
 }));
 router.get('/ai/:id', run(async req => {
   const job = jobs.get(req.params.id);

@@ -314,6 +314,18 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.match(await asks('science'), /不是閱讀理解。考科學知識/);
   assert.doesNotMatch(await asks('chinese', '他拿出膠袋。'), /不是閱讀理解/);
   assert.match(await asks('science', '植物需要陽光。'), /科學科的學習重點/);
+  // How far the work is only goes up, through writing, checking and replacing.
+  const seen = []; let round = 0;
+  reply = () => says(JSON.stringify({ questions: round++ ? [{ type: 'choice', prompt: '第二題', options: ['甲', '乙'], answer: '甲' }] : [{ type: 'choice', prompt: '第一題', options: ['甲', '乙'], answer: '甲' }] }));
+  await ai.questions({ ...ask, counts: { choice: 2 } }, (step, percent) => seen.push([step, percent]));
+  assert.deepEqual([...new Set(seen.map(item => item[0]))], ['write', 'check', 'more', 'recheck']);
+  assert.ok(seen.every(([, percent], i) => percent <= 100 && (!i || percent >= seen[i - 1][1])), JSON.stringify(seen));
+  // A supporting sentence copied with a slip becomes the one in the text; an invented one is left for the teacher.
+  const story = '皮皮是一隻小蜜蜂。牠每天早上都很早起牀，飛到花園採花蜜。其他蜜蜂都很欣賞牠。';
+  const proof = evidence => ai.toQuestion({ type: 'choice', prompt: '皮皮怎樣？', options: ['勤勞', '懶惰'], answer: '勤勞', evidence }, ['choice'], story, false, 'chinese');
+  assert.equal(proof('牠每天早上都很早起牀，飛到花園裏採花蜜。').evidence, '牠每天早上都很早起牀，飛到花園採花蜜。');
+  assert.equal(proof('皮皮是一隻小蜜蜂。其他蜜蜂都很欣賞牠。').evidence, '皮皮是一隻小蜜蜂。……其他蜜蜂都很欣賞牠。');
+  assert.equal(core.problems(proof('皮皮喜歡唱歌和跳舞。'), story).some(item => item.code === 'evidence'), true);
   // A strand narrows what is asked, and the teacher's own settings are kept.
   const strand = async (extra, made) => { const from = calls.length; reply = () => says(JSON.stringify({ questions: [made] })); const { questions } = await ai.questions({ ...ask, passage: '', ...extra }); return { said: calls[from].body.messages[1].content, question: questions[0] }; };
   const written = await strand({ category: 'writing', counts: { write: 1 }, task: { genre: '日記', min: 150, give: false } }, { type: 'write', prompt: '寫一篇日記。', words: ['開心', '難忘'], min: 20, sample: '今天很開心。' });

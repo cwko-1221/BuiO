@@ -59,7 +59,15 @@ async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
   const limit = AbortSignal.timeout(timeoutMs);
   let response;
   try { response = await send(model, { ...body, stream: true }, signal ? AbortSignal.any([signal, limit]) : limit); } catch (error) { if (signal?.aborted) return; lost(error); }
-  if (!response.ok || !/event-stream/.test(response.headers.get('content-type') || '')) refuse(model, response.status, await response.json().catch(() => null));
+  if (!response.ok || !/event-stream/.test(response.headers.get('content-type') || '')) {
+    const data = await response.json().catch(() => null);
+    // Some models answer in one piece all the same.
+    const whole = response.ok && data?.success !== false && (data?.result?.choices?.[0]?.message?.content ?? data?.result?.response);
+    if (!whole) refuse(model, response.status, data);
+    yield { text: typeof whole === 'string' ? whole : JSON.stringify(whole) };
+    yield { end: 'stop' };
+    return;
+  }
   const decoder = new TextDecoder();
   let held = '', end = '';
   const calls = [], open = new Map();

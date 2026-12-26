@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { start } from './lib-online-homework-live.mjs';
 
-const { base, asked, errors, open, shot, wide, finish, shots } = await start('online-homework-areas');
+const { base, writing, asked, errors, open, shot, wide, finish, shots } = await start('online-homework-areas');
 let failure;
 try {
   const { page: teacher } = await open('T1', { viewport: { width: 1280, height: 900 } });
@@ -46,8 +46,20 @@ try {
   assert.ok(await seen('#passage [data-do="recordSound"]') && await seen('[data-p="plays"]'));
   await shot(teacher, 'listening');
   await teacher.fill('[data-ai="topic"]', '學校旅行');
+  // The bar shows how much the AI has written, and only goes up.
+  writing.pace = 900;
+  await teacher.evaluate(() => { window.seenPercent = []; new MutationObserver(() => { const bar = document.querySelector('.aiprogress'); if (bar) window.seenPercent.push([Number(bar.getAttribute('aria-valuenow')), bar.querySelector('span').textContent]); }).observe(document.querySelector('#app'), { subtree: true, childList: true, characterData: true, attributes: true }); });
   await teacher.click('[data-do="aiPassage"]');
+  await teacher.waitForFunction(() => window.seenPercent.some(([percent]) => percent > 20));
+  await shot(teacher, 'progress');
+  await teacher.selectOption('[data-c="grade"]', 'P4'); // Drawn again in the middle of the work.
+  assert.ok(await has('.aiprogress') && await teacher.isDisabled('[data-do="aiPassage"]'));
   await teacher.waitForFunction(() => document.querySelector('[data-p="text"]').value.includes('郊遊'));
+  const percents = await teacher.evaluate(() => window.seenPercent);
+  assert.ok(percents.every(([percent], i) => !i || percent >= percents[i - 1][0]) && new Set(percents.map(String)).size >= 3, JSON.stringify(percents));
+  assert.match(percents.at(-1)[1], /正在寫錄音內容/);
+  assert.ok(!await has('.aiprogress'), 'the bar goes when the work is done');
+  writing.pace = 30;
   assert.match(asked.at(-1), /聆聽理解的錄音稿/);
   assert.ok(await teacher.isEnabled('[data-do="aiQuestions"]'));
   await teacher.waitForFunction(() => document.querySelector('.saved').textContent === '已儲存');

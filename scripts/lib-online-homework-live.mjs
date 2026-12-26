@@ -24,7 +24,7 @@ export async function start(name) {
 
   const PASSAGE = '星期天，爺爺帶我去郊遊。\n爺爺從背包裏拿出兩個膠袋，一個放垃圾，一個放可以回收的東西。\n回家前，我們把膠樽放進回收箱。';
   const jpeg = (await sharp({ create: { width: 512, height: 512, channels: 3, background: '#8fc3a5' } }).jpeg().toBuffer()).toString('base64');
-  const asked = [];
+  const asked = [], writing = { pace: 30 };
   // The chat page's answers, written out a few characters at a time.
   // `look`: the look-ups it asks for first, one list for each round.
   const chat = { text: '好的。', pace: 15, broken: false, look: [] };
@@ -42,12 +42,21 @@ export async function start(name) {
     req.on('end', () => {
       const { messages, prompt, stream } = JSON.parse(body);
       asked.push(body);
-      if (stream) { void chatting(res, messages); return; }
+      if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages); return; }
       const answer = prompt ? null : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
         { type: 'choice', prompt: '爺爺拿出了甚麼？', options: ['兩個膠袋', '一把雨傘', '三本書', '一個水壺'], answer: '兩個膠袋', hint: '看看第二段。', explain: '第二段說爺爺拿出兩個膠袋。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'fill', prompt: '按課文填充', text: '爺爺從[背包]裏拿出兩個[膠袋]。', hint: '看看第二段。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'sort', prompt: '把物件分類', groups: [{ name: '可以回收', items: ['膠樽', '報紙'] }, { name: '不可回收', items: ['果皮', '紙巾'] }], evidence: '一個放可以回收的東西' },
         { type: 'order', layout: 'steps', prompt: '按先後排列', items: ['去郊遊', '拿出膠袋', '把膠樽放進回收箱'], quotes: ['爺爺帶我去郊遊', '拿出兩個膠袋', '把膠樽放進回收箱'] }] };
+      if (stream) {
+        void (async () => {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          const parts = JSON.stringify(answer).match(/[\s\S]{1,40}/g);
+          for (const content of parts) { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`); await new Promise(resolve => setTimeout(resolve, writing.pace)); }
+          res.end('data: [DONE]\n\n');
+        })();
+        return;
+      }
       setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: true, result: answer ? { choices: [{ message: { content: JSON.stringify(answer) } }] } : { image: jpeg } })); }, 300);
     });
   });
@@ -110,5 +119,5 @@ export async function start(name) {
   };
   const shot = (page, name) => page.screenshot({ path: path.join(shots, `${name}.png`) });
   const wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  return { base, chat, asked, sounds, spoken, errors, open, shot, wide, finish, shots: path.relative(root, shots), folder: shots };
+  return { base, chat, writing, asked, sounds, spoken, errors, open, shot, wide, finish, shots: path.relative(root, shots), folder: shots };
 }

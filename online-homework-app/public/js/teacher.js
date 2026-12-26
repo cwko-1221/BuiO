@@ -203,7 +203,8 @@ function typeFields(question) {
   }
 }
 function problemHtml(question) {
-  return core.problems(core.clean(question), content.passage.text).map(item => `<li class="${item.level}" data-icon="${item.level === 'stop' ? 'ban' : 'warning'}">${t(`problem.${item.code}`)}</li>`).join('');
+  const heard = content.passage.mode === 'listen' && ['evidence', 'noEvidence', 'notInPassage'];
+  return core.problems(core.clean(question), content.passage.text).map(item => `<li class="${item.level}" data-icon="${item.level === 'stop' ? 'ban' : 'warning'}"><span>${esc(t(`problem.${item.code}${heard && heard.includes(item.code) ? 'Heard' : ''}`, { text: question.evidence || '' }))}</span></li>`).join('');
 }
 const onPicture = question => ['spot', 'label'].includes(question.type);
 function questionCard(question, i) {
@@ -212,7 +213,7 @@ function questionCard(question, i) {
       <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai && core.AI_TYPES.includes(question.type) ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
     ${field(t(['dictation', 'fix', 'punct'].includes(question.type) ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2))}${typeFields(question)}
     ${question.image && !onPicture(question) ? `<div class="thumb"><img src="${media(question.image)}" alt="">${button('dropImage', t('dropImage'), 'link')}</div>` : ''}
-    <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t('evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image || onPicture(question) ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
+    <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t(content.passage.mode === 'listen' ? 'evidenceHeard' : 'evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image || onPicture(question) ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
     <ul class="problems">${problemHtml(question)}</ul></article>`;
 }
 function drawQuestions() { document.getElementById('questions').innerHTML = content.questions.map(questionCard).join('') || `<p class="empty">${t('noQuestions')}</p>`; const count = document.getElementById('count'); if (count) count.textContent = content.questions.length; }
@@ -305,7 +306,7 @@ function refreshAsk() {
   if (!make) return;
   const total = totalAsked(), waits = waitsForText(), { source } = areaNow();
   make.textContent = t('makeQuestions', { n: total });
-  make.disabled = !total || total > 15 || waits;
+  make.disabled = Boolean(aiWork) || !total || total > 15 || waits;
   document.getElementById('asknote').textContent = total > 15 ? t('askMost') : waits ? t(source === 'script' ? 'scriptFirst' : 'textFirst') : passageNow() ? t(content.passage.mode === 'listen' ? 'fromListening' : 'fromPassage') : source === 'sound' ? t('notHeard') : '';
 }
 const stepper = type => `<div class="step"><span>${t(`type.${type}`)}</span>${button('less', '−', 'icon', `data-type="${type}" aria-label="${esc(t('fewer', { type: t(`type.${type}`) }))}"`)}<input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}" aria-label="${esc(t(`type.${type}`))}">${button('more', '＋', 'icon', `data-type="${type}" aria-label="${esc(t('moreOf', { type: t(`type.${type}`) }))}"`)}</div>`;
@@ -324,18 +325,18 @@ function drawAi() {
   const opened = [...box.querySelectorAll('details[open]')].map(node => node.id);
   const fold = (id, summary, inside) => `<details id="${id}" ${opened.includes(id) ? 'open' : ''}><summary>${summary}</summary>${inside}</details>`;
   const text = `<div class="row">${aiSelect('genre', heard ? 'scriptKind' : 'genre', genresNow(area), value => t(`genre.${value}`))}${heard ? aiSelect('length', 'length', sizes(TIMES), value => t(`time.${sizes(TIMES).indexOf(value)}`)) : aiSelect('length', 'length', sizes(LENGTHS), aboutLength)}</div>
-    ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${['chinese', 'english'].includes(content.subject) ? `placeholder="${esc(t(english() ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t(heard ? 'makeScript' : 'makePassage'), first ? 'primary' : 'ghost', 'data-icon="magic"')}`;
+    ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${['chinese', 'english'].includes(content.subject) ? `placeholder="${esc(t(english() ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t(heard ? 'makeScript' : 'makePassage'), first ? 'primary' : 'ghost', 'data-icon="magic"')}<div data-progress="passage"></div>`;
   const task = area.task === 'write' ? `<fieldset><legend>${t('writeTask')}</legend><div class="row">${aiSelect('writing', 'genre', area.genres, value => t(`genre.${value}`))}${aiSelect('min', 'writeMin', sizes(LEAST), value => t(english() ? 'wordsN' : 'charsN', { n: value }))}</div><label class="tick"><input type="checkbox" data-ai-check="give" ${ai.give ? 'checked' : ''}> ${t('giveWords')}</label></fieldset>`
     : area.task === 'speak' ? `<fieldset><legend>${t('speakTask')}</legend><div class="row">${aiSelect('kind', 'speakKind', ['read', 'talk'], value => t(`speak.${value}`))}${ai.kind === 'read' ? aiSelect('long', 'length', sizes(ALOUD), aboutLength) : ''}</div></fieldset>` : '';
   const usual = [...Object.keys(area.counts), ...types.filter(type => !(type in area.counts))], shown = usual.length <= 8 ? usual : usual.slice(0, 6), rest = usual.slice(shown.length);
   if (rest.some(type => ai.counts[type])) opened.push('moretypes');
-  const ask = `<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}`;
+  const ask = `<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}<div data-progress="questions"></div>`;
   box.innerHTML = `${title}
     ${focus.length ? `<div class="focus"><b>${t('focus')}</b> <small>${t('focusHow')}</small><div>${focus.map(item => `<button type="button" data-do="focus" data-name="${esc(item[0])}" aria-pressed="${ai.focus.includes(item[0])}">${esc(pair(item))}</button>`).join('')}</div></div>` : ''}
     ${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="400" placeholder="${esc(exampleOf())}">`)}${aiSelect('level', 'level', ['easy', 'normal', 'hard', 'ncs'], value => t(`level.${value}`))}
     ${first ? `<fieldset><legend>${t(heard ? 'step1Script' : 'step1')}</legend>${text}</fieldset>` : ''}${task}
     <fieldset><legend>${t(first ? 'step2' : 'makeTitle')}</legend>${ask}</fieldset>${folded ? fold('withtext', t('withText'), `<p class="muted">${t('withTextNote')}</p>${text}`) : ''}<p class="muted ainote">${t('aiNote')}</p>`;
-  refreshAsk();
+  showAiWork();
 }
 // What the teacher picked and typed, in the language of the homework.
 const topicNow = () => [...areaNow().focus.filter(([zh]) => ai.focus.includes(zh)).map(([zh, en]) => english() ? en : zh), ai.topic.trim()].filter(Boolean).join('；');
@@ -484,15 +485,46 @@ function add(questions, byAi = false) {
   if (added[0]) app.querySelector(`[data-id="${added[0].id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   return added.length;
 }
-async function runAi(kind, body) {
+// The bar for AI work: { step, percent } from the server, or nothing to take it away.
+function setBar(box, work) {
+  if (!box) return;
+  if (!work) { box.innerHTML = ''; return; }
+  if (!box.firstChild) box.innerHTML = '<div class="aiprogress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><p><span></span><b></b></p><i><u style="width:0"></u></i></div>';
+  const bar = box.firstChild, say = t(`step.${work.step}`);
+  bar.setAttribute('aria-valuenow', work.percent);
+  bar.setAttribute('aria-label', say);
+  bar.querySelector('span').textContent = say;
+  bar.querySelector('b').textContent = `${work.percent}%`;
+  bar.querySelector('u').style.width = `${work.percent}%`;
+}
+async function runAi(kind, body, progress) {
+  const { id } = homework;
   const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, ...body } });
-  return finished(job);
+  const made = await finished(job, progress);
+  // What was asked for one homework never lands in another.
+  if (homework?.id !== id || !editable()) throw new Error(t('aiLeft'));
+  return made;
+}
+// The helper may be drawn again while the AI works, so its bar and buttons follow this.
+let aiWork = null;
+function showAiWork() {
+  for (const box of app.querySelectorAll('[data-progress]')) setBar(box, aiWork?.kind === box.dataset.progress ? aiWork : null);
+  const write = app.querySelector('[data-do="aiPassage"]');
+  if (write) write.disabled = Boolean(aiWork);
+  refreshAsk();
+}
+async function helperWork(kind, step, run) {
+  if (aiWork) return;
+  const progress = now => { aiWork = { kind, ...now }; showAiWork(); };
+  progress({ step, percent: 1 });
+  try { await run(progress); } catch (error) { toast(error.message, true); }
+  finally { aiWork = null; showAiWork(); }
 }
 async function finished(job, progress = () => {}) {
   const until = Date.now() + 5 * 60000;
   let misses = 0;
   while (Date.now() < until) {
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await new Promise(resolve => setTimeout(resolve, 1000));
     let state;
     try { state = await api(`/ai/${job}`, { timeout: 12000 }); misses = 0; } catch (error) { if (!error.offline || ++misses > 8) throw error; continue; }
     if (state.progress) progress(state.progress);
@@ -596,13 +628,13 @@ function fixDialog() {
 // A picture made by AI is shown first and used only if the teacher takes it.
 function aiPicture(start) {
   return new Promise(resolve => {
-    const node = dialog(`<h2 data-icon="magic">${t('aiImage')}</h2>${field(t('describeImage'), `<textarea rows="3" maxlength="500" id="describe">${esc(start)}</textarea>`, t('imageNote'))}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], 'storybook', value => t(`style.${value}`))}</select>`)}<div class="madeimage"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic">${t('makeImage')}</button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`);
+    const node = dialog(`<h2 data-icon="magic">${t('aiImage')}</h2>${field(t('describeImage'), `<textarea rows="3" maxlength="500" id="describe">${esc(start)}</textarea>`, t('imageNote'))}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], 'storybook', value => t(`style.${value}`))}</select>`)}<div class="madeimage"></div><div id="drawbar"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic">${t('makeImage')}</button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`);
     let made = null, used = false;
     node.querySelector('#make').onclick = event => working(event.currentTarget, t('drawing'), async () => {
-      ({ image: made } = await runAi('picture', { description: node.querySelector('#describe').value, style: node.querySelector('#style').value }));
+      ({ image: made } = await runAi('picture', { description: node.querySelector('#describe').value, style: node.querySelector('#style').value }, now => setBar(node.querySelector('#drawbar'), now)));
       node.querySelector('.madeimage').innerHTML = `<img src="${media(made)}" alt=""><p class="muted">${t('checkImage')}</p>`;
       node.querySelector('#use').disabled = false;
-    });
+    }).finally(() => setBar(node.querySelector('#drawbar'), null));
     node.querySelector('#use').onclick = () => { used = true; node.close(); };
     node.addEventListener('close', () => resolve(used ? made : null));
   });
@@ -691,8 +723,8 @@ async function editorClick(event) {
     dropPassageImage: () => { content.passage.images.splice(i, 1); drawPassage(); changed(); },
     aiPassage: async () => {
       if (content.passage.text && !await confirmed(t('replacePassage'), t('replace'))) return;
-      await working(target, t('writing'), async () => {
-        const made = await runAi('passage', { topic: topicNow(), genre: t(`genre.${ai.genre}`), length: ai.length, listening: content.passage.mode === 'listen', words: ai.words.split(/[、,，]/) });
+      await helperWork('passage', 'start', async progress => {
+        const made = await runAi('passage', { topic: topicNow(), genre: t(`genre.${ai.genre}`), length: ai.length, listening: content.passage.mode === 'listen', words: ai.words.split(/[、,，]/) }, progress);
         Object.assign(content.passage, made);
         delete content.passage.audio;
         if (!content.title) { content.title = made.title; app.querySelector('[data-c="title"]').value = made.title; }
@@ -700,13 +732,13 @@ async function editorClick(event) {
       });
       drawAi();
     },
-    aiQuestions: () => working(target, t('asking'), async () => {
-      const made = await runAi('questions', askBody(ai.counts));
+    aiQuestions: () => helperWork('questions', 'start', async progress => {
+      const made = await runAi('questions', askBody(ai.counts), progress);
       const count = add(made.questions, true);
       toast(count < made.asked ? t('madeSome', { n: count, asked: made.asked }) : t('madeAll', { n: count }));
     }),
     again: () => working(target, t('asking'), async () => {
-      const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), topic: topicNow() || content.title });
+      const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), topic: topicNow() || content.title }, ({ percent }) => { target.innerHTML = `<span class="spin"></span>${percent}%`; });
       const now = content.questions.indexOf(question);
       if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], byAi: true }); redraw(); }
     }),
