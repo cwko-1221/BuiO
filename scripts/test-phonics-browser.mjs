@@ -132,7 +132,7 @@ try {
   assert.equal(americanPreviewHref, '/phonics/student?accent=en-us');
   await page.goto(`${base}${americanPreviewHref}`);
   await page.locator('.level-card').first().waitFor();
-  assert.equal(await page.getByRole('region', { name: '口音比較' }).isVisible(), false, 'preview stays hidden when Google TTS is not configured');
+  assert.equal(await page.getByRole('region', { name: '口音比較' }).isVisible(), false, 'preview stays hidden without a voice');
   await page.goto(`${base}/phonics`);
   await page.getByRole('heading', { name: '全班拼讀進度' }).waitFor();
   assert.equal(await page.locator('#studentRows tr').count(), 2, 'teacher sees active and inactive students');
@@ -151,7 +151,7 @@ try {
   await page.getByRole('button', { name: '進入平台' }).click();
   await page.goto(`${base}/phonics/student`);
   await page.locator('.level-card').first().waitFor();
-  assert.match(await page.locator('#audioStatus').innerText(), /Google TTS 尚未設定/);
+  assert.match(await page.locator('#audioStatus').innerText(), /朗讀暫停使用/);
   const catalogResponse = await page.request.get(`${base}/api/phonics/catalog`);
   assert.equal((await catalogResponse.json()).accent, 'en-us', 'student browser receives the teacher-selected accent');
   const unexpectedHttp = failedHttp.filter(item => !(

@@ -107,15 +107,14 @@ try {
   const cup = result.data.levels.find(level => level.id === 'more-sounds').words.find(item => item.id === 'cup');
   assert.deepEqual(cup.segments.map(item => item.ipa), ['k', 'ʌ', 'p'], 'cup is taught as /k/ + /ʌ/ + /p/');
 
-  assert.equal(result.data.audioApproved, true, 'complete-word Google TTS is approved');
-  assert.equal(result.data.audioProvider, 'google-cloud-tts');
-  assert.equal(result.data.ttsAvailable, false, 'fixture has no Google credentials');
+  assert.equal(result.data.audioApproved, true, 'reading complete words is approved');
+  assert.equal(result.data.ttsAvailable, false, 'there is no voice');
   assert.equal(Object.hasOwn(cat.segments[0], 'audio'), false, 'isolated synthetic audio is not exposed');
   assert.equal(Object.hasOwn(cat, 'prefixAudio'), false, 'partial-word synthetic audio is not exposed');
   assert.equal(Object.hasOwn(cat, 'wordAudio'), false, 'complete words use the protected TTS endpoint on demand');
   assert.equal((await request(student, '/api/phonics/tts', {
     method: 'POST', body: { wordId: 'cat' },
-  })).response.status, 501, 'TTS reports missing Google configuration cleanly');
+  })).response.status, 404, 'no voice service');
 
   result = await request(student, '/api/phonics/progress');
   assert.equal(result.data.progress.attempts, 0);

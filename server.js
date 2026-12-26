@@ -270,7 +270,6 @@ app.use('/api/chinese', require('./chinese-app/routes/media'));
 // English module
 app.use('/api/english/teacher', require('./english-app/routes/teacher'));
 app.use('/api/english/student', require('./english-app/routes/student'));
-app.use('/api/english', require('./english-app/routes/media'));
 
 // Phonics Express (built-in curriculum, Google Cloud British/American English TTS)
 app.use('/api/phonics', require('./phonics-app/routes/phonics'));
@@ -939,10 +938,6 @@ app.use((err, req, res, _next) => {
 // ----------------------------------------------------------------
 // Start server
 // ----------------------------------------------------------------
-// Warm Google TTS/STT clients so the first user-facing 朗讀 isn't a 5-10 s
-// cold load of the @google-cloud/* libraries + REST client.
-setImmediate(() => { try { require('./chinese-app/lib/google').warmup(); } catch {} });
-
 httpServer.listen(PORT, '0.0.0.0', () => {
   require('./homework-app/repositories/streak-rewards.repo').startSettlement();
   console.log('');

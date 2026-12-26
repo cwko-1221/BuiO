@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title data-i18n="e.practiceTitle">拼字遊戲 ・ 英文</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/english.js?v=20260910-1"></script>
+  <script src="/shared/i18n/english.js?v=20261227-1"></script>
   <link rel="stylesheet" href="/chinese/css/style.css" />
   <style>
     .topbar::before { content: 'E'; background: linear-gradient(135deg, #f59e0b, #ef4444); }
@@ -209,23 +209,15 @@
       } catch (e) { toast(e.message, 'error'); }
     }
 
-    async function playTts() {
+    // The device's own English voice.
+    function playTts() {
       const it = currentItem(); if (!it) return;
-      try {
-        const res = await fetch('/api/english/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-          body: JSON.stringify({ text: it.word }),
-          credentials: 'same-origin',
-        });
-        if (res.status === 501) { toast(t('e.ttsOff'), 'error'); return; }
-        if (!res.ok) { const d = await res.json().catch(()=>({})); toast(d.message || t('e.readFailed'), 'error'); return; }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.onended = () => URL.revokeObjectURL(url);
-        audio.play();
-      } catch (e) { toast(e.message, 'error'); }
+      if (!window.speechSynthesis) { toast(t('e.ttsOff'), 'error'); return; }
+      speechSynthesis.cancel();
+      const said = new SpeechSynthesisUtterance(it.word);
+      said.lang = 'en-US'; said.rate = 0.85;
+      said.voice = speechSynthesis.getVoices().find(voice => /^en[-_]US/i.test(voice.lang)) || null;
+      speechSynthesis.speak(said);
     }
 
     function render() {

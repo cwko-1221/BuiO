@@ -7,11 +7,6 @@ const academicYears = require('../../math-app/repositories/academic-years.repo')
 const progress = require('../repositories/progress.repo');
 const accentSettings = require('../repositories/accent-settings.repo');
 const { getWord, publicCatalog } = require('../data/curriculum');
-const google = require('../../chinese-app/lib/google');
-const { buildAudioSpec } = require('../lib/audio-spec');
-
-const ttsCache = new Map();
-const MAX_TTS_CACHE_ENTRIES = 1024;
 
 router.use(requireAuth);
 
@@ -48,87 +43,12 @@ router.get('/catalog', async (req, res, next) => {
       accent,
       accentLabel: accentSettings.ACCENTS[accent],
       audioApproved: true,
-      audioProvider: 'google-cloud-tts',
-      ttsAvailable: google.isGoogleConfigured(),
+      // No voice since Google's was removed. lib/audio-spec.js still says how each sound is
+      // to be read, for a new POST /tts; the page plays it once this is true.
+      ttsAvailable: false,
       isTeacherPreview: Boolean(previewAccent),
       levels: publicCatalog(accent),
     });
-  } catch (error) { next(error); }
-});
-
-router.post('/tts', async (req, res, next) => {
-  if (!google.isGoogleConfigured()) {
-    return res.status(501).json({ success: false, message: 'Google TTS 尚未設定。' });
-  }
-  try {
-    const academicYear = await academicYears.getCurrentAcademicYear();
-    const isPreview = req.body?.preview === true;
-    let accent;
-    let audioSpec;
-    let cacheId;
-
-    if (isPreview) {
-      if (req.session.role !== 'teacher') {
-        return res.status(403).json({ success: false, message: '只有老師可以預覽口音。' });
-      }
-      const requestedAccent = String(req.body?.accent || '').toLowerCase();
-      accent = Object.hasOwn(accentSettings.ACCENTS, requestedAccent)
-        ? requestedAccent
-        : accentSettings.DEFAULT_ACCENT;
-      audioSpec = { text: 'Rain falls on a red car by the hot water.', speakingRate: 0.9, audioType: 'preview' };
-      cacheId = 'teacher-preview';
-    } else {
-      const entry = getWord(req.body?.wordId);
-      if (!entry) {
-        return res.status(400).json({ success: false, message: '無效的 Phonics 單字。' });
-      }
-      if (req.session.role === 'teacher') {
-        const requestedAccent = String(req.body?.accent || '').toLowerCase();
-        accent = Object.hasOwn(accentSettings.ACCENTS, requestedAccent)
-          ? requestedAccent
-          : accentSettings.DEFAULT_ACCENT;
-      } else {
-        const enrollment = await academicYears.findEnrollment(academicYear, req.session.studentId);
-        accent = enrollment?.className
-          ? await accentSettings.getClassAccent(academicYear, enrollment.className)
-          : accentSettings.DEFAULT_ACCENT;
-      }
-      try {
-        audioSpec = buildAudioSpec(entry, accent, req.body);
-      } catch (error) {
-        if (error.statusCode === 400) return res.status(400).json({ success: false, message: error.message });
-        throw error;
-      }
-      cacheId = audioSpec.cacheId;
-    }
-
-    const cacheKey = `${accent}:${cacheId}`;
-    let audio = ttsCache.get(cacheKey);
-    if (!audio) {
-      const options = {
-        languageCode: accent === 'en-us' ? 'en-US' : 'en-GB',
-        ssmlGender: 'FEMALE',
-        speakingRate: audioSpec.speakingRate,
-      };
-      audio = audioSpec.ssml
-        ? google.synthesizeSsml(audioSpec.ssml, options)
-        : google.synthesize(audioSpec.text, options);
-      ttsCache.set(cacheKey, audio);
-      if (ttsCache.size > MAX_TTS_CACHE_ENTRIES) ttsCache.delete(ttsCache.keys().next().value);
-    }
-    try {
-      audio = await audio;
-      ttsCache.set(cacheKey, audio);
-    } catch (error) {
-      ttsCache.delete(cacheKey);
-      throw error;
-    }
-    res.set({
-      'Content-Type': 'audio/mpeg',
-      'Cache-Control': 'private, max-age=86400',
-      'X-Phonics-Accent': accent,
-      'X-Phonics-Audio-Type': audioSpec.audioType,
-    }).send(audio);
   } catch (error) { next(error); }
 });
 

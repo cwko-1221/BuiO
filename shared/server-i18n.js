@@ -182,7 +182,6 @@ const EXACT = new Map(Object.entries({
   'Azure 粵語發音評估尚未設定。': 'Azure Cantonese pronunciation scoring is not configured.',
   'Azure 粵語語音辨識尚未設定。': 'Azure Cantonese speech recognition is not configured.',
   'Azure 語音服務等候逾時，請再試一次。': 'The Azure speech service timed out. Please try again.',
-  'Google TTS 尚未設定。': 'Google TTS is not configured.',
   'Supabase Storage 尚未設定。': 'Supabase Storage is not configured.',
   '缺少發音評估參考文字。': 'The pronunciation check has no reference text.',
   '題目的粵拼資料不完整，今次不評分。': 'This question is missing Jyutping data, so it will not be scored.',

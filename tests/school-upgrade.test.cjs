@@ -6,7 +6,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { PGlite } = require('@electric-sql/pglite');
-const { createAsyncCache } = require('../shared/async-cache');
 const root = path.resolve(__dirname, '..');
 
 function load(file, dbModule, overrides = {}) {
@@ -47,21 +46,6 @@ async function fixture(t) {
   const pool = adapter(db), api = { getPool: () => pool, withTransaction: fn => db.transaction(tx => fn(adapter(tx))) };
   return { db, api, queryCount: () => queries };
 }
-
-test('bounded cache coalesces 60 requests, retries failure and discards invalidated work', async () => {
-  let now = 0, calls = 0;
-  const cache = createAsyncCache({ maxEntries: 2, maxBytes: 8, ttlMs: 10, now: () => now });
-  await Promise.all(Array.from({ length: 60 }, () => cache.get('same', async () => { calls++; await new Promise(r => setTimeout(r, 5)); return Buffer.from('abcd'); })));
-  assert.equal(calls, 1);
-  await cache.get('other', () => Buffer.from('efgh')); await cache.get('third', () => Buffer.from('i'));
-  assert.ok(cache.stats().bytes <= 8); assert.ok(cache.stats().entries <= 2);
-  now = 20; await cache.get('same', () => { calls++; return Buffer.from('a'); }); assert.equal(calls, 2);
-  await assert.rejects(cache.get('failure', () => Promise.reject(Error('network'))));
-  assert.equal(await cache.get('failure', () => 7), 7);
-  let release; const old = cache.get('old', () => new Promise(r => release = r));
-  await Promise.resolve(); cache.clear(); release(Buffer.from('old')); await old;
-  assert.equal(cache.stats().entries, 0);
-});
 
 test('class coin batches keep balances, replay response and complete rollback', async t => {
   const f = await fixture(t);
@@ -215,7 +199,7 @@ test('recording HTTP authorization signs only the owning student or assignment t
   const media = load('chinese-app/routes/media.js',f.api, {
     '../repositories/assignments.repo':assignments,
     '../lib/storage':{...storage,isStorageConfigured:()=>true,signedObjectUrl:async()=>{signed++;return 'https://storage.example/signed';}},
-    '../lib/google':{isGoogleConfigured:()=>false},'../lib/pronunciation':{isConfigured:()=>false},
+    '../lib/pronunciation':{isConfigured:()=>false},
   });
   const app = require('express')(); app.use(require('express').json());
   app.use((req,res,next)=>{ if(req.get('x-role')) req.session={role:req.get('x-role'),studentId:req.get('x-id')};next(); }); app.use('/api/chinese',media);

@@ -11,7 +11,6 @@ chinese-app/
 │                              ncs_assignments / ncs_assignment_items /
 │                              ncs_attempts / ncs_attempt_items
 ├── lib/
-│   ├── google.js              Google Cloud TTS helper
 │   ├── pronunciation.js       Azure zh-HK Pronunciation Assessment helper
 │   ├── audioQuality.js        PCM WAV validation + classroom noise quality gate
 │   ├── toneAnalysis.js        Pitch tracking + Cantonese tone scoring (Azure has none)
@@ -23,7 +22,7 @@ chinese-app/
 ├── routes/
 │   ├── teacher.js             /api/chinese/teacher/* (requireTeacher)
 │   ├── student.js             /api/chinese/student/*  (requireAuth)
-│   └── media.js               /api/chinese/tts | /pronunciation | /upload
+│   └── media.js               /api/chinese/pronunciation | /upload
 └── public/
     ├── css/style.css
     ├── js/common.js
@@ -42,11 +41,6 @@ chinese-app/
 2. Add the following to `.env` at the BuiO root:
 
    ```env
-   # Google Cloud TTS. Paste the entire service-account JSON on one line.
-   GOOGLE_CREDENTIALS_JSON={"type":"service_account",...}
-   # Or, for local dev only, you can point at a JSON file:
-   # GOOGLE_APPLICATION_CREDENTIALS=C:/Users/kochu/Documents/BuiO/gcp-key.json
-
    # Azure Speech — required for real Cantonese pronunciation assessment.
    AZURE_SPEECH_KEY=your-speech-resource-key
    AZURE_SPEECH_REGION=eastasia
@@ -92,8 +86,7 @@ chinese-app/
    SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOi...
    ```
 
-   - Missing Google creds → `/api/chinese/tts` returns `501` and the front-end falls back
-     to browser `speechSynthesis`.
+   - Reading aloud uses the browser's own voice (`speechSynthesis`).
    - Missing Azure Speech creds → `/api/chinese/pronunciation` returns `501` and the
      front-end falls back to self-assessment buttons. It never falls back to transcript
      similarity because that is not a pronunciation score.

@@ -30,7 +30,7 @@ BuiI18n.register({
   // --- game screen ------------------------------------------------------
   'p.backToLevels':  { 'zh-HK': '返回路線', 'en-US': 'Back to journeys' },
   'p.listenWord':    { 'zh-HK': '聽完整單字', 'en-US': 'Hear the whole word' },
-  'p.ttsMissing':    { 'zh-HK': 'Google TTS 尚未設定', 'en-US': 'Google TTS is not configured' },
+  'p.ttsMissing':    { 'zh-HK': '朗讀暫停使用', 'en-US': 'Reading aloud is off' },
   'p.joinedTrain':   { 'zh-HK': '已接駁的車廂', 'en-US': 'Carriages coupled so far' },
   'p.dropHint':      { 'zh-HK': '把下一節車廂拖到這裡，或直接按車廂', 'en-US': 'Drag the next carriage here, or just tap one' },
   'p.blendLabel':    { 'zh-HK': '目前拼合', 'en-US': 'Blended so far' },
@@ -54,10 +54,10 @@ BuiI18n.register({
   'p.saveFailed':    { 'zh-HK': '進度未能儲存：{message}', 'en-US': 'Progress could not be saved: {message}' },
   'p.audioFailed':   { 'zh-HK': '音檔未能播放，請重新整理後再試。', 'en-US': 'The audio would not play. Refresh and try again.' },
   'p.tapFirst':      { 'zh-HK': '請先按一下畫面，再按喇叭播放發音。', 'en-US': 'Tap the screen once, then press the speaker.' },
-  'p.ttsUnavailable': { 'zh-HK': 'Google TTS 暫時無法使用。', 'en-US': 'Google TTS is unavailable right now.' },
+  'p.ttsUnavailable': { 'zh-HK': '朗讀暫時無法使用。', 'en-US': 'Reading aloud is unavailable right now.' },
   'p.noConnection':  { 'zh-HK': '暫時無法連接平台', 'en-US': 'Cannot reach the platform right now' },
-  'p.ttsReady':      { 'zh-HK': 'Google Cloud TTS（{accent}）會按 IPA 播放單音、目前拼合及完整單字。', 'en-US': 'Google Cloud TTS ({accent}) reads single sounds, the blend so far, and the whole word from IPA.' },
-  'p.ttsOff':        { 'zh-HK': 'Google TTS 尚未設定，單音、拼合音及完整單字暫時停用。', 'en-US': 'Google TTS is not configured, so single sounds, blends and whole words are off for now.' },
+  'p.ttsReady':      { 'zh-HK': '{accent}發音會按 IPA 播放單音、目前拼合及完整單字。', 'en-US': 'The {accent} voice reads single sounds, the blend so far, and the whole word from IPA.' },
+  'p.ttsOff':        { 'zh-HK': '朗讀暫停使用，單音、拼合音及完整單字未能播放。', 'en-US': 'Reading aloud is off, so single sounds, blends and whole words are off for now.' },
   'p.previewSuffix': { 'zh-HK': ' · 預覽', 'en-US': ' · preview' },
 
   // --- celebration ------------------------------------------------------

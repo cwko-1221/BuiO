@@ -5,7 +5,6 @@ const multer = require('multer');
 const router = express.Router();
 
 const { requireAuth } = require('../../math-app/middleware/auth');
-const google = require('../lib/google');
 const pronunciation = require('../lib/pronunciation');
 const { analyzeWavQuality } = require('../lib/audioQuality');
 const storage = require('../lib/storage');
@@ -24,18 +23,6 @@ function handle(res, err, fallbackStatus = 500) {
   if (status >= 500) console.error('[chinese/media]', err);
   res.status(status).json({ success: false, message: err.message || 'Server error' });
 }
-
-router.post('/tts', async (req, res) => {
-  if (!google.isGoogleConfigured()) {
-    return res.status(501).json({ success: false, message: 'Google TTS 尚未設定。' });
-  }
-  try {
-    const text = String(req.body?.text || '').trim();
-    if (!text) return res.status(400).json({ success: false, message: '缺少 text' });
-    const audio = await google.synthesizeCantonese(text);
-    res.set('Content-Type', 'audio/mpeg').send(audio);
-  } catch (e) { handle(res, e); }
-});
 
 async function assessPronunciation(req, res) {
   if (!pronunciation.isConfigured()) {

@@ -90,7 +90,7 @@ function playAudio(url) {
   });
 }
 
-async function googleTtsUrl({ wordId = '', accent = state.accent, preview = false, audioType = 'word', segmentIndex, blendLength }) {
+async function speechUrl({ wordId = '', accent = state.accent, preview = false, audioType = 'word', segmentIndex, blendLength }) {
   const key = preview ? `preview:${accent}` : `${accent}:${wordId}:${audioType}:${segmentIndex ?? ''}:${blendLength ?? ''}`;
   if (state.ttsUrls.has(key)) return state.ttsUrls.get(key);
   const response = await fetch('/api/phonics/tts', {
@@ -113,7 +113,7 @@ async function speakEntryAudio(entry, options = {}) {
   stopAudio();
   const requestSequence = state.audioSequence;
   try {
-    const url = await googleTtsUrl({ wordId: entry.id, accent: state.accent, ...options });
+    const url = await speechUrl({ wordId: entry.id, accent: state.accent, ...options });
     if (requestSequence !== state.audioSequence) return false;
     return await playAudio(url);
   } catch (error) {
@@ -144,7 +144,7 @@ async function speakPreview(accent) {
   stopAudio();
   const requestSequence = state.audioSequence;
   try {
-    const url = await googleTtsUrl({ accent, preview: true });
+    const url = await speechUrl({ accent, preview: true });
     if (requestSequence !== state.audioSequence) return false;
     return await playAudio(url);
   } catch (error) {
