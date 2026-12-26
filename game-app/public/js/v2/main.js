@@ -1,6 +1,6 @@
 import { PlayerStateThrottle } from './PlayerStateThrottle.js?v=20261005-no-ghosts-1';
 import { GameAudio } from './GameAudio.js?v=20260717-louder-2';
-import { normaliseAvatar } from './avatar.js?v=20260907-side-climber-1';
+import { normaliseAvatar } from './avatar.js?v=20261226-trinkets';
 import { QuestionLayout } from './QuestionLayout.js?v=20261012-ipad-fit-1';
 
 const { t, server: serverText, lang: uiLang } = window.BuiI18n;
@@ -202,7 +202,7 @@ function loadGameRuntime() {
     const loading = loadPhaser().then(async Phaser => {
       const [{ buildCourse, validateCourse }, { GameScene }] = await Promise.all([
         import('./course.js?v=20260907-ipad-perf-3'),
-        import('./GameScene.js?v=20261018-latency-1'),
+        import('./GameScene.js?v=20261226-trinkets'),
       ]);
       return { Phaser, buildCourse, validateCourse, GameScene };
     });

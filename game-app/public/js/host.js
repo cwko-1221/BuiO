@@ -48,7 +48,7 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
   let gameEndsAt = null;
   let latestPositions = [];
   const setDetailsCache = new Map();
-  const accessoryGlyphs = { none: '', cap: '🎓', crown: '👑', star: '⭐' };
+  const trinkets = ['cap', 'crown', 'star'];
 
   function show(screenId) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -655,7 +655,8 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
       return;
     }
     el.innerHTML = players.map(p => {
-      const accessory = accessoryGlyphs[p.avatar?.accessory] || '';
+      const worn = p.avatar?.accessory;
+      const accessory = trinkets.includes(worn) ? `<img class="roster-trinket" src="/game/images/v2/trinkets/${worn}.webp" alt="">` : '';
       return `<span class="chip">${accessory}<span class="roster-dot character-${escapeHtml(p.avatar?.character || 'blue')}"></span>${escapeHtml(p.name)}</span>`;
     }).join('');
     // keep the live list in sync with joins during the game too

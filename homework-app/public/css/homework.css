@@ -54,15 +54,6 @@ button { cursor: pointer; }
 .loading h2 { margin-top: 0; color: var(--ink); }
 .loading a { color: var(--teal); font-weight: 800; }
 
-.shell {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 22px;
-  min-height: 100vh;
-  padding: 22px;
-}
-
-.side,
 .panel {
   border: 1px solid rgba(219, 227, 238, 0.9);
   background: rgba(255, 255, 255, 0.86);
@@ -70,89 +61,41 @@ button { cursor: pointer; }
   backdrop-filter: blur(16px);
 }
 
-.side {
-  position: sticky;
-  top: 22px;
-  align-self: start;
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100vh - 44px);
-  padding: 22px;
-  border-radius: 8px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.brand img {
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  object-fit: contain;
-}
-
-.brand strong { display: block; font-size: 0.92rem; font-weight: 800; }
-.brand span { color: var(--muted); font-size: 0.84rem; font-weight: 650; }
-
+/* The sections, under the bar on top. */
 .nav {
-  display: grid;
-  gap: 8px;
-  margin-top: 34px;
-}
-
-.nav button,
-.back {
   display: flex;
-  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav button {
+  flex: none;
   min-height: 44px;
-  padding: 12px;
+  padding: 8px 18px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 99px;
   background: transparent;
-  color: var(--muted);
-  font-weight: 800;
-  text-align: left;
-  text-decoration: none;
-}
-
-.nav button:hover,
-.back:hover { background: #f3f8f7; color: var(--teal); }
-
-.nav button.active { background: #e8f5f3; color: var(--teal); }
-
-.back {
-  margin-top: auto;
-  border: 1px solid var(--line);
-  background: white;
   color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
 }
+
+.nav button:hover { background: #f3efe2; }
+.nav button.active { background: #33291f; color: white; }
 
 .main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 22px;
-  min-width: 0;
+  gap: 20px;
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 20px 22px 60px;
 }
 
-.top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 18px;
-}
-
-.top h1 {
-  margin: 0;
-  font-size: clamp(1.85rem, 3vw, 2.7rem);
-  line-height: 1.1;
-}
-
-.top p { margin: 8px 0 0; color: var(--muted); }
-
-.top .date-chip { margin-left: auto; }
 .date-chip,
 .assignment {
   display: inline-flex;
@@ -257,7 +200,6 @@ button { cursor: pointer; }
 
 .button:focus-visible,
 .nav button:focus-visible,
-.back:focus-visible,
 .student-check:focus-within,
 .status-options label:focus-within {
   outline: 3px solid rgba(15, 139, 141, 0.3);
@@ -542,21 +484,8 @@ button { cursor: pointer; }
   .teacher-class-card-head { align-items: flex-start; flex-direction: column; }
   .teacher-class-card-head h3 { display: block; margin: 8px 0 0; }
 }
-.student-shell .side .nav { display: none; }
-
-@media (max-width: 1100px) {
-  .shell { grid-template-columns: 1fr; }
-  .side { position: static; min-height: auto; }
-  .nav { grid-template-columns: repeat(4, 1fr); }
-  .back { margin-top: 18px; }
-}
-
 @media (max-width: 720px) {
-  .shell { padding: 14px; }
-  .side { padding: 16px; }
-  .nav { grid-template-columns: 1fr; margin-top: 18px; }
-  .main { gap: 16px; }
-  .top,
+  .main { gap: 16px; padding: 14px 14px 40px; }
   .panel-head { align-items: stretch; flex-direction: column; }
   .filters,
   .filters.three,
@@ -578,8 +507,6 @@ button { cursor: pointer; }
 }
 
 @media (max-width: 480px) {
-  .brand strong { font-size: 0.86rem; }
-  .brand span { font-size: 0.84rem; }
   .actions .button { width: 100%; }
 }
 
@@ -598,31 +525,16 @@ button { cursor: pointer; }
 
 @media print {
   body { background: white; }
-  .side,
-  .top,
+  .bui-bar,
+  .nav,
   .filters,
   .homework-export-settings,
   .actions,
   .button,
   .notice { display: none !important; }
-  .shell { display: block; padding: 0; }
-  .main { display: block; }
+  .main { display: block; max-width: none; padding: 0; }
   .panel { padding: 0; border: 0; box-shadow: none; }
   .homework-card { break-inside: avoid; }
   .status-options label { display: none; }
   .status-options label:has(input:checked) { display: inline-flex; border: 0; }
-}
-
-/* The way out sits top left, as on every other page. */
-.side .bui-back { align-self: flex-start; justify-self: start; margin-bottom: 18px; }
-@media (max-width: 760px) {
-  .side { flex-flow: row wrap; align-items: center; gap: 10px 14px; }
-  .side .bui-back, .side .brand { margin: 0; }
-  .side .nav { display: flex; flex: 1 0 100%; margin: 0; overflow-x: auto; scrollbar-width: thin; }
-  .side .nav button { flex: none; white-space: nowrap; }
-}
-@media (max-width: 760px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  .side, .main { min-width: 0; }
-  .side .nav { flex: 0 0 100%; min-width: 0; }
 }

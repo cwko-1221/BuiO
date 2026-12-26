@@ -11,7 +11,7 @@ import { RouteAutoplay } from './RouteAutoplay.js?v=20260717-switchback-playtest
 import { beginCrumbleFall, CrumblePlatformState } from './CrumblePlatform.js?v=20260725-crumble-wake';
 import { WorldRenderWindow } from './WorldRenderWindow.js?v=20261005-no-ghosts-1';
 import { timedHazardState } from './timed-hazards.js?v=20260719-power20-lasers';
-import { accessoryGlyph, avatarTint, normaliseAvatar } from './avatar.js?v=20260907-side-climber-1';
+import { accessoryImage, avatarTint, normaliseAvatar } from './avatar.js?v=20261226-trinkets';
 import { definePetAnims, makeLayers, petAnim, petKeys, petOf, queuePet, syncLayers }
   from './petAvatar.js?v=20260907-side-climber-1';
 
@@ -62,6 +62,7 @@ export class GameScene extends Phaser.Scene {
     this.load.image('sky-v2', '/game/images/game/sky-panorama.webp');
     this.myPet = petOf(this.avatar);
     if (this.myPet) queuePet(this, this.myPet);
+    else if (accessoryImage(this.avatar)) this.load.image('player-trinket', accessoryImage(this.avatar));
     for (const cp of this.course.checkpoints) {
       if (cp.background) this.load.image(cp.background.key,versioned(cp.background.file));
     }
@@ -370,7 +371,7 @@ export class GameScene extends Phaser.Scene {
     Matter.Composite.add(this.matter.world.localWorld,this.playerBody);
     const pet = this.myPet && this.textures.exists(petKeys(this.myPet).atlas) ? this.myPet : null;
     if (pet) {
-      // A pet already carries whatever it is wearing, drawn onto it. The emoji trinket belongs to
+      // A pet already carries whatever it is wearing, drawn onto it. The trinket belongs to
       // the plain climber and would sit on top of a creature that is dressed already.
       const atlasKey = petKeys(pet).atlas;
       definePetAnims(this, atlasKey);
@@ -382,12 +383,7 @@ export class GameScene extends Phaser.Scene {
       this.player = this.add.sprite(0,0,'player-idle-1').setDisplaySize(68,70).setDepth(100);
       const tint=avatarTint(this.avatar);
       if (tint!==0xffffff) this.player.setTint(tint);
-      this.playerAccessory = this.add.text(0,0,accessoryGlyph(this.avatar),{
-        fontFamily:'"Segoe UI Emoji","Apple Color Emoji",sans-serif',
-        fontSize:'24px',
-        stroke:'#20263a',
-        strokeThickness:3,
-      }).setOrigin(.5).setDepth(105);
+      if (accessoryImage(this.avatar)) this.playerAccessory = this.add.image(0,0,'player-trinket').setDisplaySize(38,38).setDepth(105);
     }
     this.syncPlayerSprite();
     this.playerName = this.add.text(this.player.x,this.player.y+42,this.hooks.name || window.BuiI18n.t('g.playerFallback'),{fontFamily:'Microsoft JhengHei',fontSize:'17px',fontStyle:'bold',color:'#fff',stroke:'#222a42',strokeThickness:6}).setOrigin(.5).setDepth(110);

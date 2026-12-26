@@ -120,21 +120,21 @@ function typeFields(question) {
     case 'match': return `<div class="pairrows">${question.pairs.map((pair, i) => `<div><input data-pair="${i}-0" value="${esc(pair[0])}" placeholder="${esc(t('left'))}"><span>＝</span><input data-pair="${i}-1" value="${esc(pair[1])}" placeholder="${esc(t('right'))}">${question.pairs.length > 2 ? button('dropPair', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div>${question.pairs.length < 8 ? button('addPair', `＋ ${t('addPair')}`, 'link') : ''}`;
     case 'dictation': return `<div class="row">${field(t('language'), `<select data-f="lang" data-redraw="1">${options(['zh', 'en'], question.lang, value => t(`lang.${value}`))}</select>`)}${field(t('word'), inputBox('word', question.word, 'maxlength="60"'))}${field(t('meaningHint'), inputBox('meaning', question.meaning || '', 'maxlength="120"'))}</div>
       ${question.lang === 'zh' ? `<label class="tick"><input type="checkbox" data-check-field="write" ${question.write ? 'checked' : ''}> ${t('useStrokes')}</label>` : ''}
-      <div class="record">${button('hear', `🔊 ${t('listen')}`)}${button('record', `🎙 ${t(question.audio ? 'recordAgain' : 'record')}`)}${question.audio ? button('dropAudio', t('dropAudio'), 'link') : ''}<small>${t(question.audio ? 'hasAudio' : 'noAudio')}</small></div>`;
+      <div class="record">${button('hear', t('listen'), 'ghost', 'data-icon="sound"')}${button('record', t(question.audio ? 'recordAgain' : 'record'), 'ghost', 'data-icon="mic"')}${question.audio ? button('dropAudio', t('dropAudio'), 'link') : ''}<small>${t(question.audio ? 'hasAudio' : 'noAudio')}</small></div>`;
     case 'calc': return `<div class="row">${field(t('expression'), inputBox('expression', question.expression || '', 'placeholder="(12 + 8) × 3"'), t('expressionHow'))}${field(t('answer'), inputBox('answer', question.answer))}${field(t('unit'), inputBox('unit', question.unit || '', 'maxlength="20"'))}</div>`;
     default: return `${field(t('sample'), area('sample', question.sample || '', 2), t('shortHow'))}<label class="tick"><input type="checkbox" data-check-field="voice" ${question.voice === false ? '' : 'checked'}> ${t('allowVoice')}</label>`;
   }
 }
 function problemHtml(question) {
-  return core.problems(core.clean(question), content.passage.text).map(item => `<li class="${item.level}">${item.level === 'stop' ? '⛔' : '⚠️'} ${t(`problem.${item.code}`)}</li>`).join('');
+  return core.problems(core.clean(question), content.passage.text).map(item => `<li class="${item.level}" data-icon="${item.level === 'stop' ? 'ban' : 'warning'}">${t(`problem.${item.code}`)}</li>`).join('');
 }
 function questionCard(question, i) {
   if (!editable()) return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span></div><h3>${lines(question.prompt || t('dictationPrompt'))}</h3>${question.image ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}<p class="correct"><small>${t('answer')}</small>${lines(core.correctText(question))}</p></article>`;
   return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}
-      <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai ? button('again', `✨ ${t('another')}`) : ''}${button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
+      <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
     ${field(t(question.type === 'dictation' ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2))}${typeFields(question)}
     ${question.image ? `<div class="thumb"><img src="${media(question.image)}" alt="">${button('dropImage', t('dropImage'), 'link')}</div>` : ''}
-    <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t('evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image ? '' : `<div class="row">${button('image', `🖼 ${t('addImage')}`)}${meta.ai ? button('aiImage', `✨ ${t('aiImage')}`) : ''}</div>`}</details>
+    <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t('evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
     <ul class="problems">${problemHtml(question)}</ul></article>`;
 }
 function drawQuestions() { document.getElementById('questions').innerHTML = content.questions.map(questionCard).join('') || `<p class="empty">${t('noQuestions')}</p>`; const count = document.getElementById('count'); if (count) count.textContent = content.questions.length; }
@@ -144,21 +144,21 @@ function drawPassage() {
   if (!editable()) { box.innerHTML = passage.text ? `<h2>${esc(passage.title || t('passage'))}</h2>${passage.images.map(id => `<img class="qimage" src="${media(id)}" alt="">`).join('')}<p class="passagetext">${lines(passage.text)}</p>` : ''; box.hidden = !passage.text; return; }
   box.innerHTML = `<h2>${t('passage')} <small>${t('optional')}</small></h2>${field(t('passageTitle'), `<input data-p="title" value="${esc(passage.title)}" maxlength="120">`)}${field(t('passageText'), `<textarea data-p="text" rows="${passage.text ? 10 : 4}" maxlength="6000" placeholder="${esc(t('passageHow'))}">${esc(passage.text)}</textarea>`)}
     <div class="thumbs">${passage.images.map((id, i) => `<div class="thumb"><img src="${media(id)}" alt="">${button('dropPassageImage', t('dropImage'), 'link', `data-i="${i}"`)}</div>`).join('')}</div>
-    ${passage.images.length < 3 ? `<div class="row">${button('passageImage', `🖼 ${t('addImage')}`)}${meta.ai ? button('passageAiImage', `✨ ${t('aiImage')}`) : ''}</div>` : ''}`;
+    ${passage.images.length < 3 ? `<div class="row">${button('passageImage', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('passageAiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>` : ''}`;
 }
 const ai = { topic: '', genre: 'narrative', length: '200', level: 'normal', words: '', counts: { choice: 3, fill: 2, sort: 1, order: 1 } };
 const GENRES = ['narrative', 'expository', 'letter', 'diary', 'story', 'dialogue', 'poem'];
 function drawAi() {
   const box = document.getElementById('ai');
   if (!editable()) { box.hidden = true; return; }
-  if (!meta.ai) { box.innerHTML = `<h2>✨ ${t('aiTitle')}</h2><p>${t('aiOff')}</p>`; return; }
+  if (!meta.ai) { box.innerHTML = `<h2 data-icon="magic">${t('aiTitle')}</h2><p>${t('aiOff')}</p>`; return; }
   const total = Object.values(ai.counts).reduce((a, b) => a + b, 0);
-  box.innerHTML = `<h2>✨ ${t('aiTitle')}</h2><p class="muted">${t('aiNote')}</p>${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="500" placeholder="${esc(t('topicExample'))}">`)}
+  box.innerHTML = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="muted">${t('aiNote')}</p>${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="500" placeholder="${esc(t('topicExample'))}">`)}
     <div class="row">${field(t('level'), `<select data-ai="level">${options(['easy', 'normal', 'hard', 'ncs'], ai.level, value => t(`level.${value}`))}</select>`)}</div>
     <fieldset><legend>${t('step1')}</legend><div class="row">${field(t('genre'), `<select data-ai="genre">${options(GENRES, ai.genre, value => t(`genre.${value}`))}</select>`)}${field(t('length'), `<select data-ai="length">${options(['80', '120', '200', '300', '400', '600'], ai.length, value => t('aboutN', { n: value }))}</select>`)}</div>
-      ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" placeholder="${esc(t('wordsExample'))}">`)}${button('aiPassage', `✨ ${t('makePassage')}`, 'primary')}</fieldset>
+      ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" placeholder="${esc(t('wordsExample'))}">`)}${button('aiPassage', t('makePassage'), 'primary', 'data-icon="magic"')}</fieldset>
     <fieldset><legend>${t('step2')}</legend><div class="counts">${core.TYPES.map(type => `<label><span>${t(`type.${type}`)}</span><input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}"></label>`).join('')}</div>
-      <p class="muted">${t(content.passage.text ? 'fromPassage' : 'fromTopic')}</p>${button('aiQuestions', `✨ ${t('makeQuestions', { n: total })}`, 'primary', total ? '' : 'disabled')}</fieldset>`;
+      <p class="muted">${t(content.passage.text ? 'fromPassage' : 'fromTopic')}</p>${button('aiQuestions', t('makeQuestions', { n: total }), 'primary', `data-icon="magic" ${total ? '' : 'disabled'}`)}</fieldset>`;
 }
 async function edit(id) {
   ({ homework, mine, clips } = await api(`/${id}`));
@@ -170,7 +170,7 @@ async function edit(id) {
     <div class="editor"><div class="maincol"><section class="panel">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(t('nameExample'))}">`)}<div class="row">${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}</div>`
       : `<h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${content.grade}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div>`}</section>
       <section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
-      ${draft ? `<section class="panel adders"><h3>${t('addQuestion')}</h3><div class="types">${core.TYPES.map(type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`).join('')}</div><div class="row">${button('math', `🔢 ${t('mathMaker')}`)}${button('bank', `📚 ${t('fromBank')}`)}</div></section>` : ''}<section class="panel" id="speech"></section></div>
+      ${draft ? `<section class="panel adders"><h3>${t('addQuestion')}</h3><div class="types">${core.TYPES.map(type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`).join('')}</div><div class="row">${button('math', t('mathMaker'), 'ghost', 'data-icon="number"')}${button('bank', t('fromBank'), 'ghost', 'data-icon="book"')}</div></section>` : ''}<section class="panel" id="speech"></section></div>
       <aside class="panel" id="ai"></aside></div><input type="file" id="file" accept="image/*" hidden>`;
   drawPassage(); drawQuestions(); drawAi(); drawSpeech(); showSaved();
   app.onclick = editorClick;
@@ -183,7 +183,7 @@ const linesOf = value => value.split('\n').map(line => line.trim()).filter(Boole
 function editorInput(event) {
   const { target } = event, data = target.dataset;
   if (data.ai) { ai[data.ai] = target.value; return; }
-  if (data.count) { ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); const total = Object.values(ai.counts).reduce((a, b) => a + b, 0); const make = app.querySelector('[data-do="aiQuestions"]'); make.textContent = `✨ ${t('makeQuestions', { n: total })}`; make.disabled = !total; return; }
+  if (data.count) { ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); const total = Object.values(ai.counts).reduce((a, b) => a + b, 0); const make = app.querySelector('[data-do="aiQuestions"]'); make.textContent = t('makeQuestions', { n: total }); make.disabled = !total; return; }
   if (!editable()) return;
   if (data.c) content[data.c] = target.value;
   else if (data.cCheck) content[data.cCheck] = target.checked;
@@ -249,13 +249,13 @@ function drawSpeech() {
   if (!mine) return;
   const groups = readingNow(), missing = missingNow(), working = making?.id === homework.id ? making : null, altered = JSON.stringify(speech) !== savedSpeech;
   const name = key => { const at = content.questions.findIndex(item => key.slice(2) === item.id); return at < 0 ? `${t('passage')}${groups.filter(group => /^p\d/.test(group.key)).length > 1 ? ` ${Number(key.slice(1)) + 1}` : ''}` : t('questionN', { n: at + 1 }); };
-  box.innerHTML = `<h2>🔊 ${t('readingTitle')}</h2>${editable() ? `<label class="tick"><input type="checkbox" data-c-check="readAloud" ${content.readAloud === false ? '' : 'checked'}> ${t('allowReading')}</label>` : ''}
+  box.innerHTML = `<h2 data-icon="sound">${t('readingTitle')}</h2>${editable() ? `<label class="tick"><input type="checkbox" data-c-check="readAloud" ${content.readAloud === false ? '' : 'checked'}> ${t('allowReading')}</label>` : ''}
     ${!meta.speech ? `<p class="notice">${t('speechOff')}</p>` : !groups.length ? `<p class="muted">${t('nothingToRead')}</p>` : `<p class="muted">${t('readingNote')}</p>
-    <div class="row voicepick">${field(t('voice'), `<select data-voice ${working ? 'disabled' : ''}>${options(meta.voices, speech.voice, value => t(`voice.${value}`))}</select>`)}${button('sampleVoice', `▶ ${t('tryVoice')}`)}</div>
-    ${content.subject === 'putonghua' ? '' : `<div class="fixes"><b>${t('fixTitle')}</b>${speech.fixes.map((fix, i) => `<span class="fix"><b>${esc(fix.word)}</b> ${esc(fix.jyutping)}${button('hearFix', '▶', 'icon', `data-i="${i}" aria-label="${esc(t('listen'))}"`)}${working ? '' : button('dropFix', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`)}</span>`).join('')}${working ? '' : button('addFix', `＋ ${t('addFix')}`, 'link')}</div>`}
-    <p class="readingstate" role="status">${working ? `<span class="spin"></span>${t('makingReading', working)}` : missing || altered ? `⚠️ ${altered && !missing ? t('readingChanged') : t('readingMissing', { n: missing, total: groups.length })}` : `✓ ${t('readingReady', { n: groups.length })}`}</p>
+    <div class="row voicepick">${field(t('voice'), `<select data-voice ${working ? 'disabled' : ''}>${options(meta.voices, speech.voice, value => t(`voice.${value}`))}</select>`)}${button('sampleVoice', t('tryVoice'), 'ghost', 'data-icon="play"')}</div>
+    ${content.subject === 'putonghua' ? '' : `<div class="fixes"><b>${t('fixTitle')}</b>${speech.fixes.map((fix, i) => `<span class="fix"><b>${esc(fix.word)}</b> ${esc(fix.jyutping)}${button('hearFix', '', 'icon', `data-icon="play" data-i="${i}" aria-label="${esc(t('listen'))}"`)}${working ? '' : button('dropFix', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`)}</span>`).join('')}${working ? '' : button('addFix', `＋ ${t('addFix')}`, 'link')}</div>`}
+    <p class="readingstate" role="status" ${working ? '' : `data-icon="${missing || altered ? 'warning' : 'check'}"`}>${working ? `<span class="spin"></span>${t('makingReading', working)}` : missing || altered ? (altered && !missing ? t('readingChanged') : t('readingMissing', { n: missing, total: groups.length })) : t('readingReady', { n: groups.length })}</p>
     ${working || (!missing && !altered) ? '' : button('makeReading', t(missing === groups.length ? 'makeReading' : 'updateReading'), 'primary')}
-    <div class="heard">${groups.filter(group => clips[group.key]).map(group => button('hearGroup', `${heard === group.key ? '■' : '▶'} ${esc(name(group.key))}`, 'ghost', `data-key="${esc(group.key)}"`)).join('')}</div>`}`;
+    <div class="heard">${groups.filter(group => clips[group.key]).map(group => button('hearGroup', esc(name(group.key)), 'ghost', `data-icon="${heard === group.key ? 'stop' : 'play'}" data-key="${esc(group.key)}"`)).join('')}</div>`}`;
 }
 // A draft's voice is kept at once. For homework already given out it is kept only
 // when the new recordings are ready, so pupils go on hearing the old ones.
@@ -290,7 +290,7 @@ async function hearSample(target, body) {
 // The teacher types the word, sees every reading each character can have, and picks.
 function fixDialog() {
   const node = dialog(`<h2>${t('addFix')}</h2>${field(t('fixWord'), `<input id="fixword" maxlength="12" placeholder="${esc(t('fixExample'))}">`, t('fixHow'))}<div class="readings"></div><div hidden id="fixrest">${field(t('jyutping'), '<input id="jyutping" autocapitalize="none" autocomplete="off" spellcheck="false">', t('jyutpingHow'))}</div>
-    <div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="showreadings">${t('showReadings')}</button><button type="button" class="ghost" id="tryfix" hidden>▶ ${t('listen')}</button><button type="button" class="primary" id="savefix" hidden>${t('useReading')}</button></div>`);
+    <div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="showreadings">${t('showReadings')}</button><button type="button" class="ghost" id="tryfix" data-icon="play" hidden>${t('listen')}</button><button type="button" class="primary" id="savefix" hidden>${t('useReading')}</button></div>`);
   const find = id => node.querySelector(`#${id}`), word = find('fixword'), sound = find('jyutping');
   const known = shown => { find('fixrest').hidden = find('tryfix').hidden = find('savefix').hidden = !shown; find('showreadings').hidden = shown; if (!shown) node.querySelector('.readings').innerHTML = ''; };
   const valid = () => core.parseJyutping(sound.value)?.length === Array.from(word.value.trim()).length;
@@ -327,7 +327,7 @@ function fixDialog() {
 // A picture made by AI is shown first and used only if the teacher takes it.
 function aiPicture(start) {
   return new Promise(resolve => {
-    const node = dialog(`<h2>✨ ${t('aiImage')}</h2>${field(t('describeImage'), `<textarea rows="3" maxlength="500" id="describe">${esc(start)}</textarea>`, t('imageNote'))}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], 'storybook', value => t(`style.${value}`))}</select>`)}<div class="madeimage"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make">✨ ${t('makeImage')}</button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`);
+    const node = dialog(`<h2 data-icon="magic">${t('aiImage')}</h2>${field(t('describeImage'), `<textarea rows="3" maxlength="500" id="describe">${esc(start)}</textarea>`, t('imageNote'))}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], 'storybook', value => t(`style.${value}`))}</select>`)}<div class="madeimage"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic">${t('makeImage')}</button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`);
     let made = null, used = false;
     node.querySelector('#make').onclick = event => working(event.currentTarget, t('drawing'), async () => {
       ({ image: made } = await runAi('picture', { description: node.querySelector('#describe').value, style: node.querySelector('#style').value }));
@@ -340,7 +340,7 @@ function aiPicture(start) {
 }
 function recordDialog(question) {
   return new Promise(resolve => {
-    const node = dialog(`<h2>🎙 ${esc(question.word || t('record'))}</h2><p>${t('recordHow')}</p><p class="rectime" role="status"></p><audio controls hidden></audio><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="rec">● ${t('startRecord')}</button><button type="button" class="primary" id="keep" hidden>${t('useRecording')}</button></div>`, 'small');
+    const node = dialog(`<h2 data-icon="mic">${esc(question.word || t('record'))}</h2><p>${t('recordHow')}</p><p class="rectime" role="status"></p><audio controls hidden></audio><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="rec" data-icon="mic">${t('startRecord')}</button><button type="button" class="primary" id="keep" hidden>${t('useRecording')}</button></div>`, 'small');
     const rec = node.querySelector('#rec'), keepIt = node.querySelector('#keep'), player = node.querySelector('audio');
     let recorder, stream, blob, saved = null, timer;
     const stop = () => { clearTimeout(timer); if (recorder?.state === 'recording') recorder.stop(); stream?.getTracks().forEach(track => track.stop()); };
@@ -349,9 +349,9 @@ function recordDialog(question) {
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); recorder = new MediaRecorder(stream); } catch { toast(t('noMic'), true); return; }
       const parts = [];
       recorder.ondataavailable = event => parts.push(event.data);
-      recorder.onstop = () => { blob = new Blob(parts, { type: recorder.mimeType || 'audio/webm' }); player.src = URL.createObjectURL(blob); player.hidden = false; keepIt.hidden = false; rec.textContent = `● ${t('recordAgain')}`; node.querySelector('.rectime').textContent = ''; };
+      recorder.onstop = () => { blob = new Blob(parts, { type: recorder.mimeType || 'audio/webm' }); player.src = URL.createObjectURL(blob); player.hidden = false; keepIt.hidden = false; rec.dataset.icon = 'mic'; rec.textContent = t('recordAgain'); node.querySelector('.rectime').textContent = ''; };
       recorder.start();
-      rec.textContent = `■ ${t('stopRecord')}`;
+      rec.dataset.icon = 'stop'; rec.textContent = t('stopRecord');
       node.querySelector('.rectime').textContent = t('recording');
       timer = setTimeout(stop, 25000);
     };
@@ -416,13 +416,13 @@ async function editorClick(event) {
   await actions[action]?.();
 }
 function mathDialog() {
-  const node = dialog(`<h2>🔢 ${t('mathMaker')}</h2><p class="muted">${t('mathNote')}</p>${field(t('mathTopic'), `<select id="topic">${meta.mathTopics.map(item => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</select>`)}${field(t('howMany'), '<input type="number" id="many" min="1" max="20" value="5">')}<div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="make">${t('addThem')}</button></div>`, 'small');
+  const node = dialog(`<h2 data-icon="number">${t('mathMaker')}</h2><p class="muted">${t('mathNote')}</p>${field(t('mathTopic'), `<select id="topic">${meta.mathTopics.map(item => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</select>`)}${field(t('howMany'), '<input type="number" id="many" min="1" max="20" value="5">')}<div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="make">${t('addThem')}</button></div>`, 'small');
   node.querySelector('#make').onclick = event => working(event.currentTarget, t('opening'), async () => { const { questions } = await api('/math', { method: 'POST', body: { topic: node.querySelector('#topic').value, count: node.querySelector('#many').value } }); node.close(); add(questions); });
 }
 async function bankDialog(target) {
   const data = await working(target, t('opening'), () => api('/bank'));
   if (!data) return;
-  const node = dialog(`<h2>📚 ${t('fromBank')}</h2><div class="banklist">${data.sets.map(set => `<button type="button" data-set="${esc(set.id)}"><strong>${esc(set.title)}</strong><small>${t('countN', { n: set.questionCount })}</small></button>`).join('') || `<p class="empty">${t('noBank')}</p>`}</div><div class="actions"><button type="button" class="ghost" data-close>${t('close')}</button></div>`);
+  const node = dialog(`<h2 data-icon="book">${t('fromBank')}</h2><div class="banklist">${data.sets.map(set => `<button type="button" data-set="${esc(set.id)}"><strong>${esc(set.title)}</strong><small>${t('countN', { n: set.questionCount })}</small></button>`).join('') || `<p class="empty">${t('noBank')}</p>`}</div><div class="actions"><button type="button" class="ghost" data-close>${t('close')}</button></div>`);
   node.querySelector('.banklist').onclick = event => { const set = event.target.closest('[data-set]'); if (set) working(set, t('opening'), async () => { const { questions } = await api(`/bank/${set.dataset.set}`, { timeout: 60000 }); node.close(); add(questions); }); };
 }
 function trial() {
@@ -443,7 +443,7 @@ async function publishDialog() {
   // Start with the homework's own year, so a slip never sends it to the whole school.
   const first = homework.publishedAt ? homework.audience : roster.classes.includes(content.grade) ? [{ classNames: [content.grade], groupField: '', groupNames: [] }] : [];
   const week = new Date(Date.parse(meta.today) + 7 * 86400000).toISOString().slice(0, 10);
-  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice">⚠️ ${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => item.type === 'short') ? `<p class="notice">${t('hasShort')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
+  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => item.type === 'short') ? `<p class="notice">${t('hasShort')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
   const go = node.querySelector('#go');
   const editor = mountAudienceEditor(node.querySelector('#audience'), { roster, rules: first, language: lang, onChange: (rules, count) => { go.disabled = rules.length > 0 && !rules.some(rule => !rule.classNames.length && !rule.groupNames.length) && count === 0; } });
   node.addEventListener('close', () => editor.destroy());

@@ -3,8 +3,6 @@
 BuiI18n.register({
   'h.pageTitle':     { 'zh-HK': '欠交功課｜杯澳公立學校', 'en-US': 'Missing Homework | Pui O Public School' },
   'h.booting':       { 'zh-HK': '正在載入欠交功課模組…', 'en-US': 'Loading the missing-homework module…' },
-  'h.school':        { 'zh-HK': '杯澳公立學校', 'en-US': 'Pui O Public School' },
-  'h.logoAlt':       { 'zh-HK': '校徽', 'en-US': 'School crest' },
   'h.navAria':       { 'zh-HK': '欠交功課功能', 'en-US': 'Missing homework sections' },
   'h.navClasses':    { 'zh-HK': '你的班別', 'en-US': 'Your classes' },
   'h.navMonitors':   { 'zh-HK': '設定科長', 'en-US': 'Subject monitors' },
@@ -14,8 +12,6 @@ BuiI18n.register({
   'h.navSummaryExport': { 'zh-HK': '匯出總表', 'en-US': 'Export summary' },
   'h.back':          { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
   'h.title':         { 'zh-HK': '欠交功課', 'en-US': 'Missing Homework' },
-  'h.subtitleTeacher': { 'zh-HK': '教師管理與學生跟進', 'en-US': 'Teacher management and student follow-up' },
-  'h.subtitleMonitor': { 'zh-HK': '科長填報', 'en-US': 'Monitor’s daily return' },
 
   'h.teacherClassesTitle': { 'zh-HK': '你的班別', 'en-US': 'Your classes' },
   'h.teacherClassesHint': { 'zh-HK': '查看你任教科目的所有欠交紀錄；記錄會按班別及科目分開顯示。', 'en-US': 'See every missing-homework record for the subjects you teach, separated by class and subject.' },

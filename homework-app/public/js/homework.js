@@ -85,24 +85,12 @@ function shell(content, { messagePosition = 'top' } = {}) {
   const teacher = state.meta.role === 'teacher';
   const topNotice = messagePosition === 'top' ? notice() : '';
   const bottomNotice = messagePosition === 'bottom' && state.message ? `<div class="student-message-bottom">${notice()}</div>` : '';
-  return `<div class="shell ${teacher ? '' : 'student-shell'}">
-    <aside class="side">
-      <a class="bui-back" href="/">${escapeHtml(t('h.back'))}</a>
-      <div class="brand"><img src="/math-app/images/logo.png" alt="${escapeHtml(t('h.logoAlt'))}"><div><strong>${escapeHtml(t('h.school'))}</strong><span>LEARNING HUB</span></div></div>
-      ${teacher ? `<nav class="nav" aria-label="${escapeHtml(t('h.navAria'))}">
-        <button data-view="classes" class="${state.view === 'classes' ? 'active' : ''}">${escapeHtml(t('h.navClasses'))}</button>
-        <button data-view="monitors" class="${state.view === 'monitors' ? 'active' : ''}">${escapeHtml(t('h.navMonitors'))}</button>
-        <button data-view="records" class="${state.view === 'records' ? 'active' : ''}">${escapeHtml(t('h.navRecords'))}</button>
-        <button data-view="analysis" class="${state.view === 'analysis' ? 'active' : ''}">${escapeHtml(t('h.navAnalysis'))}</button>
-        <button data-view="class-analysis" class="${state.view === 'class-analysis' ? 'active' : ''}">${escapeHtml(t('h.navClassAnalysis'))}</button>
-        <button data-view="summary-export" class="${state.view === 'summary-export' ? 'active' : ''}">${escapeHtml(t('h.navSummaryExport'))}</button>
-      </nav>` : ''}
-    </aside>
-    <main class="main">
-      <header class="top"><div><h1>${escapeHtml(t('h.title'))}</h1><p>${escapeHtml(t(teacher ? 'h.subtitleTeacher' : 'h.subtitleMonitor'))}</p></div><span class="date-chip">${today}</span></header>
-      ${topNotice}${content}${bottomNotice}
-    </main>
-  </div>`;
+  const tab = (view, label) => `<button data-view="${view}" class="${state.view === view ? 'active' : ''}" ${state.view === view ? 'aria-current="page"' : ''}>${escapeHtml(t(label))}</button>`;
+  return `<header class="bui-bar"><a class="bui-back" href="/">${escapeHtml(t('h.back'))}</a><h1 class="bui-title">${escapeHtml(t('h.title'))}</h1><span class="date-chip">${today}</span></header>
+  <main class="main">
+    ${teacher ? `<nav class="nav" aria-label="${escapeHtml(t('h.navAria'))}">${[['classes', 'h.navClasses'], ['monitors', 'h.navMonitors'], ['records', 'h.navRecords'], ['analysis', 'h.navAnalysis'], ['class-analysis', 'h.navClassAnalysis'], ['summary-export', 'h.navSummaryExport']].map(item => tab(...item)).join('')}</nav>` : ''}
+    ${topNotice}${content}${bottomNotice}
+  </main>`;
 }
 
 function filterHtml(prefix, values, includeDate = false) {
@@ -743,6 +731,9 @@ function render() {
   app.innerHTML = state.meta.role === 'teacher'
     ? (state.view === 'classes' ? renderTeacherClasses() : state.view === 'monitors' ? renderMonitors() : state.view === 'records' ? renderRecords() : state.view === 'analysis' ? renderAnalysis() : state.view === 'summary-export' ? renderSummaryExport() : renderClassAnalysis())
     : renderStudent();
+  // On a phone the tabs run past the edge: keep the open one in view.
+  const tabs = app.querySelector('.nav'), open = tabs?.querySelector('.active');
+  if (open) tabs.scrollLeft = open.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - open.offsetWidth) / 2;
   bindCommon();
   if (state.meta.role === 'teacher') bindTeacher(); else bindStudent();
   if (state.readRecovery) window.BuiLoading.recover(state.readRecovery.error, state.readRecovery.retry, document.querySelector('[data-homework-read-status]'));

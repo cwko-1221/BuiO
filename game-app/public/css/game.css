@@ -364,6 +364,7 @@ input, select, textarea { font-family: inherit; }
   font-weight: 800; border-radius: 999px; padding: 7px 16px; font-size: 15px;
   animation: toastIn .25s ease-out;
 }
+.roster-trinket { width: 24px; height: 24px; margin: -4px 4px -4px -6px; vertical-align: middle; }
 .roster-dot {
   display: inline-block; width: 10px; height: 10px; margin: 0 5px 0 2px; border-radius: 50%;
   background: #20a7ef; box-shadow: 0 0 0 2px rgba(255,255,255,.85);

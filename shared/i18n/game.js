@@ -177,7 +177,7 @@ BuiI18n.register({
   'g.joinHint':      { 'zh-HK': '學生入 <b>主頁 → 遊戲</b> 就會見到你嘅房間，撳一下就加入', 'en-US': 'Students go to <b>Home → Games</b>, see your room, and tap to join' },
   'g.creatingRoom':  { 'zh-HK': '正在建立房間…', 'en-US': 'Creating the room…' },
   'g.waitingStudents': { 'zh-HK': '等待學生加入…', 'en-US': 'Waiting for students…' },
-  'g.startGame':     { 'zh-HK': '▶️ 開始遊戲', 'en-US': '▶️ Start the game' },
+  'g.startGame':     { 'zh-HK': '開始遊戲', 'en-US': 'Start the game' },
   'g.cancelRoom':    { 'zh-HK': '取消房間', 'en-US': 'Cancel the room' },
   'g.energyInfinite': { 'zh-HK': '無限能量（顯示上限 {max}）', 'en-US': 'Unlimited energy (bar shows {max})' },
   'g.energyLimited': { 'zh-HK': '最高 {max} 能量 · 每題 +{gain}', 'en-US': '{max} max energy · +{gain} per question' },

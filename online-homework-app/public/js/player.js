@@ -115,7 +115,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       }
       case 'dictation': {
         const write = question.write && !typed;
-        return `<div class="listen"><button type="button" class="play" data-play><span aria-hidden="true">🔊</span> ${t('listen')}</button>${question.meaning ? `<p>${t('meaning')}：${esc(question.meaning)}</p>` : ''}</div>
+        return `<div class="listen"><button type="button" class="play" data-icon="sound" data-play>${t('listen')}</button>${question.meaning ? `<p>${t('meaning')}：${esc(question.meaning)}</p>` : ''}</div>
           ${checked ? `<p class="bigword ${mark(right[0])}">${esc(question.word)}</p>` : write ? `<div class="write"><div class="cells">${[...question.word].map((_, i) => `<span data-cell="${i}"></span>`).join('')}</div><div class="pad" id="pad"></div><button type="button" class="link" data-typed>${t('typeInstead')}</button></div>`
             : `<input class="answer" data-text value="${esc(value.text)}" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('typeWord'))}" aria-label="${esc(t('typeWord'))}">`}`;
       }
@@ -125,8 +125,8 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
         const typing = checked && !value.text ? '' : `<textarea class="answer" data-value rows="${value.audio ? 3 : 5}" maxlength="1500" placeholder="${esc(t('ownWords'))}" aria-label="${esc(t('yourAnswer'))}" ${off}>${esc(value.text)}</textarea>`;
         if (checked || question.voice === false || !canRecord()) return typing + player;
         return `${typing}<div class="voice">${taking ? `<button type="button" class="recbtn on" data-recstop><i aria-hidden="true"></i>${t('stopRecord')} <b data-clock>0:00 / ${clock(core.MAX_RECORDING)}</b></button>`
-          : value.audio ? `${player}<button type="button" class="ghost" data-rec>🎙 ${t('recordAgain')}</button><button type="button" class="link" data-recdrop>${t('dropAudio')}</button>`
-            : `<button type="button" class="recbtn" data-rec>🎙 ${t('answerAloud')}</button><small>${t('answerAloudHow')}</small>`}</div>`;
+          : value.audio ? `${player}<button type="button" class="ghost" data-icon="mic" data-rec>${t('recordAgain')}</button><button type="button" class="link" data-recdrop>${t('dropAudio')}</button>`
+            : `<button type="button" class="recbtn" data-icon="mic" data-rec>${t('answerAloud')}</button><small>${t('answerAloudHow')}</small>`}</div>`;
       }
     }
   }
@@ -152,7 +152,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     if (question.type === 'short') return checked ? `<div class="feedback wait">${t('teacherWillMark')}</div>` : '';
     const right = core.partsRight(question, tries[tries.length - 1]).every(Boolean);
     if (right) return `<div class="feedback good" role="status"><b>${t(tries.length === 1 ? 'rightFirst' : 'rightSecond')}</b>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}</div>`;
-    if (!checked) return `<div class="feedback try" role="status"><b>${t('tryAgain')}</b>${question.hint ? `<p>💡 ${lines(question.hint)}</p>` : ''}</div>`;
+    if (!checked) return `<div class="feedback try" role="status"><b>${t('tryAgain')}</b>${question.hint ? `<p data-icon="bulb">${lines(question.hint)}</p>` : ''}</div>`;
     return `<div class="feedback bad" role="status"><b>${t('answerIs')}</b><p>${lines(core.correctText(question))}</p>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}${question.evidence ? `<p class="evidence">${t('fromText')}：「${lines(question.evidence)}」</p>` : ''}</div>`;
   }
 
@@ -169,7 +169,9 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     root.querySelectorAll('[data-read]').forEach(node => {
       const mine = node.dataset.read, on = mine === key;
       node.classList.toggle('on', on);
-      node.textContent = on ? `■ ${t('stopReading')}` : mine === 'passage' && stopped.passage ? `▶ ${t('carryOnReading')}` : `🔊 ${t(mine === 'passage' ? 'readPassage' : 'readQuestion')}`;
+      const onward = !on && mine === 'passage' && stopped.passage;
+      node.dataset.icon = on ? 'stop' : onward ? 'play' : 'sound';
+      node.textContent = t(on ? 'stopReading' : onward ? 'carryOnReading' : mine === 'passage' ? 'readPassage' : 'readQuestion');
     });
     if (!place) return;
     root.querySelectorAll(place).forEach(node => node.classList.add('saying'));
@@ -238,7 +240,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   function finish() {
     const left = core.unanswered(questions, answers);
     return `<main><section class="question end">${left.length ? `<h2>${t('leftN', { n: left.length })}</h2>${note ? `<p class="notice" role="alert">${esc(note)}</p>` : ''}<p>${t('leftNote')}</p><div class="actions"><button type="button" class="primary" data-go="${questions.indexOf(left[0])}">${t('goLeft')}</button></div>`
-      : `<div class="bigicon" aria-hidden="true">📮</div><h2>${t('allDone')}</h2><p>${t(preview ? 'trialDone' : 'readyToSend')}</p>${note ? `<p class="notice" role="alert">${esc(note)}</p>` : ''}<div class="actions"><button type="button" class="primary big" data-send ${busy ? 'disabled' : ''}>${t(preview ? 'endTrial' : busy ? 'sending' : 'send')}</button></div>`}</section></main>`;
+      : `<div class="bigicon" data-icon="letter" aria-hidden="true"></div><h2>${t('allDone')}</h2><p>${t(preview ? 'trialDone' : 'readyToSend')}</p>${note ? `<p class="notice" role="alert">${esc(note)}</p>` : ''}<div class="actions"><button type="button" class="primary big" data-send ${busy ? 'disabled' : ''}>${t(preview ? 'endTrial' : busy ? 'sending' : 'send')}</button></div>`}</section></main>`;
   }
 
   // ------------------------------------------------------------ stroke writing

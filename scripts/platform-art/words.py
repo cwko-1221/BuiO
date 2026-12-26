@@ -302,6 +302,28 @@ def _():
 @word('cupcake')
 def _(): make(cupcake)
 
+# What the plain climber of "Don't Look Down" can wear on its head, not words.
+@word('cap', eye=(.4, -9, 4.4))
+def _():
+    def f(p):
+        p.lathe([(0, 0), (.56, 0), (.6, .06), (.54, .5), (0, .5)], c='navy', n=40); p.box(1.7, 1.7, .13, (0, 0, .5), c='navy', mat='paint', r=.05, rot=(0, 0, 45), cuts=False); p.ball(.1, (0, 0, .67), c='yellow', n=20)
+        p.tube([(0, 0, .69), (.45, -.35, .67), (.8, -.62, .6), (.84, -.66, .3)], .04, c='yellow', mat='paint', n=12, smooth=4); p.cyl(.13, .34, (.84, -.66, -.02), r2=.06, c='yellow', mat='paint', n=20, b=.02)
+    make(f)
+@word('crown', eye=(.4, -9, 3.6))
+def _():
+    def f(p):
+        p.lathe([(.7, 0), (.8, .03), (.8, .3), (.76, .34), (.68, .34), (.66, .03), (.7, 0)], c='#f5b92e', n=56)
+        for i in range(8):
+            a = i * math.pi / 4 - math.pi / 2; d = math.degrees(a) + 90; x, y = math.cos(a), math.sin(a)
+            p.prism([(-.3, 0), (.3, 0), (0, .68)], .1, (x * .76, y * .76, .28), c='#f5b92e', mat='paint', r=.03, seg=3, rot=(90, 0, d)); p.ball(.1, (x * .73, y * .73, 1.0), c='#ffd65c', n=20)
+            p.ball(.085, (x * .82, y * .82, .18), c=('red', 'sky')[i % 2], n=20)
+    make(f)
+@word('star', eye=(.4, -9, 1.4))
+def _():
+    def f(p):
+        pts = [((.95 if i % 2 == 0 else .5) * math.sin(math.pi * i / 5), (.95 if i % 2 == 0 else .5) * math.cos(math.pi * i / 5)) for i in range(10)]
+        p.prism(pts[::-1], .4, (0, 0, 0), c='#ffc933', mat='paint', r=.13, seg=5, rot=(90, 0, 0))
+    make(f)
 def main():
     a = sys.argv[sys.argv.index('--') + 1:]; out, names, n = a[0], a[1], int(a[2]) if len(a) > 2 else 64
     for name in (WORDS if names == 'all' else names.split(',')):

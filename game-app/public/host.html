@@ -8,10 +8,10 @@
   <title data-i18n="g.hostPageTitle">遊戲主持台 | BuiO</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
   <script src="/shared/server-i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/game.js?v=20261226"></script>
+  <script src="/shared/i18n/game.js?v=20261226-2"></script>
   <script>if(new URLSearchParams(location.search).get('hub')==='1')document.documentElement.classList.add('hub-launch');</script>
   <style>html.hub-launch #setupScreen{display:none!important}html.hub-launch #lobbyScreen{display:flex!important}</style>
-  <link rel="stylesheet" href="/game/css/game.css?v=20261226">
+  <link rel="stylesheet" href="/game/css/game.css?v=20261226-2">
     <link rel="stylesheet" href="/shared/theme.css?v=20261226">
     <link rel="stylesheet" href="/shared/icons.css?v=20261226">
 </head>
@@ -108,7 +108,7 @@
         <p class="join-hint" data-i18n-html="g.joinHint">學生入 <b>主頁 → 遊戲</b> 就會見到你嘅房間，撳一下就加入</p>
         <p class="sub" id="lobbyInfo" data-i18n="g.creatingRoom">正在建立房間…</p>
         <div class="roster" id="lobbyRoster"><span class="muted" data-i18n="g.waitingStudents">等待學生加入…</span></div>
-        <button id="startGameBtn" class="btn" disabled data-i18n="g.startGame">▶️ 開始遊戲</button>
+        <button id="startGameBtn" class="btn" disabled data-icon="play" data-i18n="g.startGame">開始遊戲</button>
         <button id="cancelRoomBtn" class="btn secondary" style="margin-top:8px" data-i18n="g.cancelRoom">取消房間</button>
         <div id="lobbyError" class="error-msg"></div>
       </div>
@@ -147,6 +147,6 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/game/js/host.js?v=20261226"></script>
+  <script src="/game/js/host.js?v=20261226-2"></script>
 </body>
 </html>

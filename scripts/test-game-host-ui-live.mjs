@@ -153,7 +153,7 @@ try {
       energy: scene.energy,
       infiniteEnergy: scene.hooks.infiniteEnergy,
       avatar: scene.avatar,
-      accessory: scene.playerAccessory.text,
+      accessory: scene.playerAccessory.texture.key,
     };
   });
   if (
@@ -161,7 +161,7 @@ try {
     || gameState.energy !== 180
     || !gameState.infiniteEnergy
     || gameState.avatar.character !== 'violet'
-    || gameState.accessory !== '👑'
+    || gameState.accessory !== 'player-trinket'
   ) {
     throw new Error(`Student game settings/avatar mismatch: ${JSON.stringify(gameState)}`);
   }

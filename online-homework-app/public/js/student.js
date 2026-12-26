@@ -59,24 +59,24 @@ function card(row) {
   const state = row.state === 'submitted' ? (row.waiting ? t('waitMark') : t('scoreN', { n: row.percent }))
     : waiting ? t('waitSend') : answered ? t('doneN', { n: answered, total: row.questionCount }) : t('notBegun');
   return `<a class="hw ${row.state} ${row.overdue && row.state !== 'submitted' ? 'overdue' : ''}" href="#${row.id}"><span class="subject ${esc(row.subject)}">${t(`subject.${row.subject}`)}</span>
-    <strong>${esc(row.title)}</strong><span class="meta">${row.dueDate ? `${row.overdue && row.state !== 'submitted' ? `${t('overdue')} · ` : row.dueDate === today && row.state !== 'submitted' ? `${t('dueToday')} · ` : ''}${t('dueOn', { date: showDate(row.dueDate) })}` : t('noDue')} · ${t('countN', { n: row.questionCount })}${row.coins ? ` · 🪙 ${row.coins}` : ''}</span>
+    <strong>${esc(row.title)}</strong><span class="meta">${row.dueDate ? `${row.overdue && row.state !== 'submitted' ? `${t('overdue')} · ` : row.dueDate === today && row.state !== 'submitted' ? `${t('dueToday')} · ` : ''}${t('dueOn', { date: showDate(row.dueDate) })}` : t('noDue')} · ${t('countN', { n: row.questionCount })}${row.coins ? ` · <span data-icon="coin">${row.coins}</span>` : ''}</span>
     <span class="state">${esc(state)}</span></a>`;
 }
 async function list() {
   ({ homeworks } = await api('/mine'));
   const open = homeworks.filter(row => row.state !== 'submitted').sort((a, b) => (a.dueDate || '9').localeCompare(b.dueDate || '9'));
   const done = homeworks.filter(row => row.state === 'submitted');
-  app.innerHTML = `${top()}<div class="wrap"><h2>${t('toDo')} <em>${open.length}</em></h2><div class="hws">${open.map(card).join('') || `<p class="empty">🎉 ${t('noneToDo')}</p>`}</div>
+  app.innerHTML = `${top()}<div class="wrap"><h2>${t('toDo')} <em>${open.length}</em></h2><div class="hws">${open.map(card).join('') || `<p class="empty" data-icon="sparkle">${t('noneToDo')}</p>`}</div>
     ${done.length ? `<h2>${t('handedIn')}</h2><div class="hws">${done.map(card).join('')}</div>` : ''}</div>`;
 }
 
 function result(homework, submission, coins) {
   app.onclick = app.oninput = app.onkeydown = app.onpointerdown = null;
   const { result: marks } = submission;
-  const face = marks.percent === null ? '📝' : marks.percent >= 80 ? '🌟' : marks.percent >= 50 ? '👍' : '💪';
-  app.innerHTML = `${top(true)}<div class="wrap"><section class="score"><div class="bigicon" aria-hidden="true">${face}</div><h2>${esc(homework.content.title)}</h2>
+  const face = marks.percent === null ? 'pencil' : marks.percent >= 80 ? 'star' : marks.percent >= 50 ? 'thumb' : 'flame';
+  app.innerHTML = `${top(true)}<div class="wrap"><section class="score"><div class="bigicon" data-icon="${face}" aria-hidden="true"></div><h2>${esc(homework.content.title)}</h2>
     ${marks.percent === null ? '' : `<p class="percent">${marks.percent}<small>%</small></p>`}${marks.waiting ? `<p>${t('waitingN', { n: marks.waiting })}</p>` : ''}
-    ${coins?.amount ? `<p class="coins">🪙 ${t(coins.paid ? 'coinsPaid' : 'coinsLater', { n: coins.amount })}</p>` : ''}</section>${reviewHtml(homework.content, submission)}</div>`;
+    ${coins?.amount ? `<p class="coins" data-icon="coin">${t(coins.paid ? 'coinsPaid' : 'coinsLater', { n: coins.amount })}</p>` : ''}</section>${reviewHtml(homework.content, submission)}</div>`;
   window.scrollTo(0, 0);
 }
 

@@ -145,16 +145,16 @@ try {
   await teacher.click('#savefix');
   await teacher.waitForSelector('.fix:has-text("bui3 baau1")');
   await teacher.click('[data-do="makeReading"]');
-  await teacher.waitForSelector('.readingstate:has-text("✓")');
+  await teacher.waitForSelector('.readingstate[data-icon="check"]');
   assert.equal(await teacher.locator('.heard button').count(), 9, 'a passage and eight questions');
   assert.match(spoken().join(), /HiuGaaiNeural.*ph="bui 3 baau 1">背包</s);
   await teacher.locator('.heard button').first().click();
-  await teacher.waitForSelector('.heard button:has-text("■")');
+  await teacher.waitForSelector('.heard button[data-icon="stop"]');
   await teacher.locator('#speech').scrollIntoViewIfNeeded();
   await shot(teacher, 'teacher-reading');
   assert.ok(await wide(teacher) <= 0);
   await teacher.reload();
-  await teacher.waitForSelector('.readingstate:has-text("✓")');
+  await teacher.waitForSelector('.readingstate[data-icon="check"]');
   assert.equal(await teacher.inputValue('[data-voice]'), 'hiugaai');
   // A changed question needs a new recording, which giving out makes by itself.
   await teacher.locator('.qcard').last().locator('[data-f="prompt"]').fill('你會怎樣減少廢物呢？');
