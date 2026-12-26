@@ -1,6 +1,6 @@
 'use strict';
 
-// Chinese and English are hidden by default (HIDDEN_MODULES); their pages,
+// Chinese, English and Phonics Express are hidden by default (HIDDEN_MODULES); their pages,
 // APIs and portal cards must be closed while every other module stays open.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -27,27 +27,27 @@ async function boot(env) {
   return { base, stop: () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
-test('by default Chinese and English are closed and the rest of the platform is untouched', async () => {
+test('by default Chinese, English and Phonics Express are closed and the rest of the platform is untouched', async () => {
   const { base, stop } = await boot({ HIDDEN_MODULES: undefined });
   try {
-    for (const page of ['/chinese', '/chinese/practice', '/english/student']) {
+    for (const page of ['/chinese', '/chinese/practice', '/english/student', '/phonics', '/phonics/teacher']) {
       const response = await fetch(base + page, { redirect: 'manual' });
       assert.equal(response.status, 302, page);
       assert.equal(response.headers.get('location'), '/', page);
     }
-    for (const api of ['/api/chinese/student/assignments', '/api/english/teacher/assignments']) {
+    for (const api of ['/api/chinese/student/assignments', '/api/english/teacher/assignments', '/api/phonics/curriculum']) {
       const response = await fetch(base + api);
       assert.equal(response.status, 410, api);
       assert.equal((await response.json()).code, 'MODULE_HIDDEN');
     }
     assert.equal((await fetch(base + '/api/chinese/upload', { method: 'POST' })).status, 410);
-    assert.match(await (await fetch(base + '/')).text(), /<html [^>]*data-hidden-modules="chinese english"/);
-    assert.equal((await fetch(base + '/phonics', { redirect: 'manual' })).status !== 410, true);
+    assert.match(await (await fetch(base + '/')).text(), /<html [^>]*data-hidden-modules="chinese english phonics"/);
+    assert.equal((await fetch(base + '/multiplication-checklist', { redirect: 'manual' })).status !== 410, true);
     assert.equal((await fetch(base + '/chinesex')).status, 404, 'only the exact module prefix is closed');
   } finally { stop(); }
 });
 
-test('an empty HIDDEN_MODULES reopens both modules', async () => {
+test('an empty HIDDEN_MODULES reopens them all', async () => {
   const { base, stop } = await boot({ HIDDEN_MODULES: '' });
   try {
     assert.notEqual((await fetch(base + '/api/chinese/student/assignments')).status, 410);

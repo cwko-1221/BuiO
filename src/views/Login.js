@@ -10,7 +10,7 @@ export function renderIcon(name) {
 export function renderLogin() {
   return `
     <main class="login-shell">
-      <section class="login-visual" style="--hero:url('${artUrl('school-tall')}')" aria-label="${t('login_visual_label')}">
+      <section class="login-visual" style="--hero:url('${artUrl('school-login')}');--hero-tall:url('${artUrl('school-tall')}')" aria-label="${t('login_visual_label')}">
         <!-- 校徽品牌 -->
         <div class="brand-lockup">
           <img src="/math-app/images/logo.png" class="brand-mark" alt="${t('school_logo_alt')}" />

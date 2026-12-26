@@ -231,9 +231,179 @@ def english(s):
     letter_block('A', -.2, .1, 0, .95, 'coral', yaw=10); letter_block('B', .95, .25, 0, .95, 'teal', yaw=-4); letter_block('C', .4, .2, .95, .95, 'blue', yaw=6)
     book(1.4, 1.0, .28, 'red', (2.4, .1, 0), -12); book(1.25, .9, .24, 'sage', (2.4, .1, .28), 5); book(1.05, .8, .2, 'yellow', (2.4, .1, .52), -8); pencil_at((.3, -1.25, .09), 8, 86, 1.2, 'yellow')
 
-@scene('school', '#a8d5c9', '#d9efe6', eye=(0, -15, 5.2), look=(0, .4, 1.62), lens=78)
+def cloud(at, s=1, seed=1):
+    r = random.Random(seed)
+    def f(p):
+        for x, z, q in ((-.62, .2, .3), (-.25, .36, .43), (.2, .42, .5), (.62, .24, .35), (.95, .14, .2), (-.95, .12, .19)): p.ball((q, q * .8, q), (x, r.uniform(-.08, .08), z), c='#ffffff', mat='paint', n=28)
+        p.ball((1.0, .34, .2), (0, 0, .14), c='#ffffff', mat='paint', n=28)
+    make(f, at, 0, s)
+def mound(p, w, d, h, at=(0, 0, 0), c='#93c96b'):
+    p.lathe([(0, h), (.45, h * .985), (.75, h * .86), (.92, h * .55), (1, 0)], at, c=c, mat='leafy', n=56, smooth=3, sharp=180, squash=d / w); 
+def tree_at(at, s=1, c='#6fb35c', trunk='oak'):
+    def f(p):
+        p.cyl(.1, .62, (0, 0, 0), r2=.075, c=trunk, mat='bark', n=14)
+        for x, y, z, r, k in ((0, 0, 1.02, .5, c), (-.3, -.06, .82, .34, c), (.32, -.05, .86, .33, c), (.05, -.22, .8, .34, c), (.05, 0, 1.42, .33, c)): p.ball(r, (x, y, z), c=k, mat='leafy', n=26)
+    make(f, at, 0, s)
+def flower(at, c, s=1):
+    def f(p):
+        p.cyl(.02, .22, (0, 0, 0), c='green', mat='paint', n=8)
+        for i in range(5): t = math.radians(i * 72); p.ball((.06, .06, .035), (math.cos(t) * .075, math.sin(t) * .075, .24), c=c, n=12)
+        p.ball(.05, (0, 0, .26), c='yellow', n=12)
+    make(f, at, 0, s)
+def schoolhouse(p):
+    wall, roof = '#fff1d6', '#e8705a'
+    p.box(3.0, 1.3, .14, (0, 0, 0), c='#d9b98c', mat='stone', r=.03, cuts=False); p.box(2.86, 1.16, 1.12, (0, 0, .1), c=wall, mat='paint', r=.03, cuts=False)
+    p.prism([(-.78, 0), (.78, 0), (0, .72)], 3.12, (-1.56, 0, 1.2), c=roof, mat='paint', r=.05, seg=3, rot=(90, 0, 90))
+    p.box(.96, .5, 1.92, (0, -.62, .1), c='#fff7e6', mat='paint', r=.03, cuts=False); p.box(1.06, .6, .1, (0, -.62, 1.98), c='#d9b98c', mat='paint', r=.03, cuts=False)
+    p.lathe([(.78, 0), (.74, .06), (.36, .5), (0, .95)], (0, -.62, 2.06), c=roof, mat='paint', n=4, rot=(0, 0, 45), sharp=20, squash=.8)
+    p.cyl(.27, .07, (0, -.86, 1.62), c='#0b7276', mat='paint', n=40, rot=(90, 0, 0)); p.cyl(.22, .05, (0, -.9, 1.62), c='white', mat='paint', n=40, rot=(90, 0, 0))
+    p.box(.03, .02, .15, (0, -.965, 1.62), c='#33291f', mat='paint', r=.006, cuts=False); p.box(.11, .02, .03, (.05, -.965, 1.61), c='#33291f', mat='paint', r=.006, cuts=False)
+    p.prism([(-.24, 0), (.24, 0), (.24, .5)] + [(.24 * math.cos(math.radians(t)), .5 + .24 * math.sin(math.radians(t))) for t in range(20, 180, 20)] + [(-.24, .5)], .06, (0, -.85, .14), c='#0b7276', mat='paint', r=.015, rot=(90, 0, 0)); p.ball(.03, (.13, -.94, .45), c='gold', mat='metal', n=12)
+    p.box(.8, .3, .1, (0, -.98, 0), c='#e8dcc8', mat='stone', r=.03, cuts=False)
+    for x in (-1.12, -.74, .74, 1.12): p.box(.3, .06, .48, (x, -.58, .48), c='white', mat='paint', r=.02, cuts=False); p.box(.22, .04, .4, (x, -.61, .52), c='#7cc4e8', mat='paint', r=.015, cuts=False); p.box(.025, .05, .4, (x, -.615, .52), c='white', mat='paint', r=.005, cuts=False); p.box(.34, .1, .05, (x, -.6, .44), c='#d9b98c', mat='paint', r=.015, cuts=False)
+    p.cyl(.022, .62, (0, -.62, 2.94), c='white', mat='paint', n=12); p.prism([(0, 0), (.44, -.14), (0, -.28)], .03, (.02, -.61, 3.54), c='#f7cb4d', mat='paint', r=.008, rot=(90, 0, 0)); p.ball(.045, (0, -.62, 3.58), c='gold', mat='metal', n=14)
+
+def cloud(at, s=1, seed=1):
+    r = random.Random(seed)
+    def f(p):
+        for x, z, q in ((-.62, .2, .3), (-.25, .36, .43), (.2, .42, .5), (.62, .24, .35), (.95, .14, .2), (-.95, .12, .19)): p.ball((q, q * .8, q), (x, r.uniform(-.08, .08), z), c='#ffffff', mat='paint', n=28)
+        p.ball((1.0, .34, .2), (0, 0, .14), c='#ffffff', mat='paint', n=28)
+    make(f, at, 0, s)
+def tree_at(at, s=1, c='#6fb35c', trunk='oak'):
+    def f(p):
+        p.cyl(.1, .62, (0, 0, 0), r2=.075, c=trunk, mat='bark', n=14)
+        for x, y, z, r, k in ((0, 0, 1.02, .5, c), (-.3, -.06, .82, .34, c), (.32, -.05, .86, .33, c), (.05, -.22, .8, .34, c), (.05, 0, 1.42, .33, c)): p.ball(r, (x, y, z), c=k, mat='leaf', n=26)
+    make(f, at, 0, s)
+def flower(at, c, s=1):
+    def f(p):
+        p.cyl(.02, .22, (0, 0, 0), c='green', mat='paint', n=8)
+        for i in range(5): t = math.radians(i * 72); p.ball((.06, .06, .035), (math.cos(t) * .075, math.sin(t) * .075, .24), c=c, n=12)
+        p.ball(.05, (0, 0, .26), c='yellow', n=12)
+    make(f, at, 0, s)
+def schoolhouse(p):
+    wall, roof = '#fff1d6', '#e8705a'
+    p.box(3.0, 1.3, .14, (0, 0, 0), c='#d9b98c', mat='stone', r=.03, cuts=False); p.box(2.86, 1.16, 1.12, (0, 0, .1), c=wall, mat='paint', r=.03, cuts=False)
+    p.prism([(-.78, 0), (.78, 0), (0, .72)], 3.12, (-1.56, 0, 1.2), c=roof, mat='paint', r=.05, seg=3, rot=(90, 0, 90))
+    p.box(.96, .5, 1.92, (0, -.62, .1), c='#fff7e6', mat='paint', r=.03, cuts=False); p.box(1.06, .6, .1, (0, -.62, 1.98), c='#d9b98c', mat='paint', r=.03, cuts=False)
+    p.lathe([(.78, 0), (.74, .06), (.36, .5), (0, .95)], (0, -.62, 2.06), c=roof, mat='paint', n=4, rot=(0, 0, 45), sharp=20, squash=.8)
+    p.cyl(.27, .07, (0, -.86, 1.62), c='#0b7276', mat='paint', n=40, rot=(90, 0, 0)); p.cyl(.22, .05, (0, -.9, 1.62), c='white', mat='paint', n=40, rot=(90, 0, 0))
+    p.box(.03, .02, .15, (0, -.965, 1.62), c='#33291f', mat='paint', r=.006, cuts=False); p.box(.11, .02, .03, (.05, -.965, 1.61), c='#33291f', mat='paint', r=.006, cuts=False)
+    p.prism([(-.24, 0), (.24, 0), (.24, .5)] + [(.24 * math.cos(math.radians(t)), .5 + .24 * math.sin(math.radians(t))) for t in range(20, 180, 20)] + [(-.24, .5)], .06, (0, -.85, .14), c='#0b7276', mat='paint', r=.015, rot=(90, 0, 0)); p.ball(.03, (.13, -.94, .45), c='gold', mat='metal', n=12)
+    p.box(.8, .3, .1, (0, -.98, 0), c='#e8dcc8', mat='stone', r=.03, cuts=False)
+    for x in (-1.12, -.74, .74, 1.12): p.box(.3, .06, .48, (x, -.58, .48), c='white', mat='paint', r=.02, cuts=False); p.box(.22, .04, .4, (x, -.61, .52), c='#7cc4e8', mat='paint', r=.015, cuts=False); p.box(.025, .05, .4, (x, -.615, .52), c='white', mat='paint', r=.005, cuts=False); p.box(.34, .1, .05, (x, -.6, .44), c='#d9b98c', mat='paint', r=.015, cuts=False)
+    p.cyl(.022, .62, (0, -.62, 2.94), c='white', mat='paint', n=12); p.prism([(0, 0), (.44, -.14), (0, -.28)], .03, (.02, -.61, 3.54), c='#f7cb4d', mat='paint', r=.008, rot=(90, 0, 0)); p.ball(.045, (0, -.62, 3.58), c='gold', mat='metal', n=14)
+
+def cloud(at, s=1, seed=1):
+    r = random.Random(seed)
+    def f(p):
+        for x, z, q in ((-.62, .2, .3), (-.25, .36, .43), (.2, .42, .5), (.62, .24, .35), (.95, .14, .2), (-.95, .12, .19)): p.ball((q, q * .8, q), (x, r.uniform(-.08, .08), z), c='#ffffff', mat='paint', n=28)
+        p.ball((1.0, .34, .2), (0, 0, .14), c='#ffffff', mat='paint', n=28)
+    make(f, at, 0, s)
+def tree_at(at, s=1, c='#6fb35c', trunk='oak'):
+    def f(p):
+        p.cyl(.1, .62, (0, 0, 0), r2=.075, c=trunk, mat='bark', n=14)
+        for x, y, z, r, k in ((0, 0, 1.02, .5, c), (-.3, -.06, .82, .34, c), (.32, -.05, .86, .33, c), (.05, -.22, .8, .34, c), (.05, 0, 1.42, .33, c)): p.ball(r, (x, y, z), c=k, mat='leaf', n=26)
+    make(f, at, 0, s)
+def flower(at, c, s=1):
+    def f(p):
+        p.cyl(.02, .22, (0, 0, 0), c='green', mat='paint', n=8)
+        for i in range(5): t = math.radians(i * 72); p.ball((.06, .06, .035), (math.cos(t) * .075, math.sin(t) * .075, .24), c=c, n=12)
+        p.ball(.05, (0, 0, .26), c='yellow', n=12)
+    make(f, at, 0, s)
+def schoolhouse(p):
+    wall, roof = '#fff1d6', '#e8705a'
+    p.box(3.0, 1.3, .14, (0, 0, 0), c='#d9b98c', mat='stone', r=.03, cuts=False); p.box(2.86, 1.16, 1.12, (0, 0, .1), c=wall, mat='paint', r=.03, cuts=False)
+    p.prism([(-.78, 0), (.78, 0), (0, .72)], 3.12, (-1.56, 0, 1.2), c=roof, mat='paint', r=.05, seg=3, rot=(90, 0, 90))
+    p.box(.96, .5, 1.92, (0, -.62, .1), c='#fff7e6', mat='paint', r=.03, cuts=False); p.box(1.06, .6, .1, (0, -.62, 1.98), c='#d9b98c', mat='paint', r=.03, cuts=False)
+    p.lathe([(.78, 0), (.74, .06), (.36, .5), (0, .95)], (0, -.62, 2.06), c=roof, mat='paint', n=4, rot=(0, 0, 45), sharp=20, squash=.8)
+    p.cyl(.27, .07, (0, -.86, 1.62), c='#0b7276', mat='paint', n=40, rot=(90, 0, 0)); p.cyl(.22, .05, (0, -.9, 1.62), c='white', mat='paint', n=40, rot=(90, 0, 0))
+    p.box(.03, .02, .15, (0, -.965, 1.62), c='#33291f', mat='paint', r=.006, cuts=False); p.box(.11, .02, .03, (.05, -.965, 1.61), c='#33291f', mat='paint', r=.006, cuts=False)
+    p.prism([(-.24, 0), (.24, 0), (.24, .5)] + [(.24 * math.cos(math.radians(t)), .5 + .24 * math.sin(math.radians(t))) for t in range(20, 180, 20)] + [(-.24, .5)], .06, (0, -.85, .14), c='#0b7276', mat='paint', r=.015, rot=(90, 0, 0)); p.ball(.03, (.13, -.94, .45), c='gold', mat='metal', n=12)
+    p.box(.8, .3, .1, (0, -.98, 0), c='#e8dcc8', mat='stone', r=.03, cuts=False)
+    for x in (-1.12, -.74, .74, 1.12): p.box(.3, .06, .48, (x, -.58, .48), c='white', mat='paint', r=.02, cuts=False); p.box(.22, .04, .4, (x, -.61, .52), c='#7cc4e8', mat='paint', r=.015, cuts=False); p.box(.025, .05, .4, (x, -.615, .52), c='white', mat='paint', r=.005, cuts=False); p.box(.34, .1, .05, (x, -.6, .44), c='#d9b98c', mat='paint', r=.015, cuts=False)
+    p.cyl(.022, .62, (0, -.62, 2.94), c='white', mat='paint', n=12); p.prism([(0, 0), (.44, -.14), (0, -.28)], .03, (.02, -.61, 3.54), c='#f7cb4d', mat='paint', r=.008, rot=(90, 0, 0)); p.ball(.045, (0, -.62, 3.58), c='gold', mat='metal', n=14)
+
+@scene('school', '#8ccbdc', '#dff1ec', eye=(0, -15, 5.4), look=(0, .4, 1.95), lens=70)
 def school(s):
-    """The front door: the class in front of a pile of books."""
-    for i, (w, c, yaw) in enumerate(((3.9, 'coral', 4), (3.6, 'cream', -5), (3.3, 'teal', 7), (2.9, 'yellow', -3))): book(w, w * .62, .46, c, (0, 1.25, i * .46), yaw)
-    pet('star-cat', (0, 1.0, 1.84), 0, 1.75); pet('penguin', (-2.25, .15, 0), 14, 1.75); pet('rabbit', (2.3, .2, 0), -14, 2.05); pet('hamster', (-.95, -.95, 0), 8, 1.45); pet('blue-puppy', (1.0, -.95, 0), -8, 1.45)
-    letter_block('A', -3.35, 1.25, 0, .85, 'yellow', yaw=14); letter_block('7', 3.45, 1.3, 0, .85, 'coral', yaw=-16); pencil_at((2.95, 2.2, 0), 0, 8, 2.4, 'yellow', 1.3); piece('life-planter', (-3.3, 2.5, 0), 0, 1.1)
+    """The front door: a school growing out of an open book, the class on its way there."""
+    def tome(p):
+        p.slab(8.5, 4.7, .13, (0, 0, 0), rc=.18, c='#0b7276', mat='cloth', r=.05, cuts=False, jitter=0)
+        for sx in (-1, 1):
+            top = [(0, .3), (.35, .5), (.9, .62), (1.8, .62), (3.0, .54), (4.02, .44)]; pts = [(sx * x, z) for x, z in top] + [(sx * 4.02, .13), (0, .13)]
+            p.prism(pts if sx < 0 else pts[::-1], 4.3, (0, 2.15, 0), c='#fff6e2', mat='paint', r=.02, seg=2, rot=(90, 0, 0))
+            for i in range(4): p.box(3.98, .012, .012, (sx * 2.02, -2.155, .19 + i * .062), c='#e2d1b0', mat='paint', r=.002, cuts=False)
+    make(tome, (0, .2, 0))
+    def hills(p):
+        for x, y, w, d, h, c in ((0, 1.15, 3.1, 1.35, .62, '#8fc868'), (-2.35, 1.35, 1.5, .95, .72, '#7dba5e'), (2.4, 1.3, 1.5, .95, .66, '#7dba5e')):
+            p.lathe([(0, h), (w * .4, h * .98), (w * .72, h * .84), (w * .92, h * .45), (w, 0)], (x, y, .5), c=c, mat='leaf', n=60, smooth=3, sharp=180, squash=d / w)
+    make(hills)
+    make(schoolhouse, (0, 1.25, 1.08), 0, .98)
+    for x, y, z, k, c in ((-2.75, 1.5, 1.1, 1.05, '#5fa653'), (-1.95, 1.75, 1.1, .85, '#7dbd5b'), (2.8, 1.5, 1.05, 1.0, '#5fa653'), (2.05, 1.75, 1.05, .82, '#7dbd5b'), (-3.45, 1.1, .8, .68, '#8cc865'), (3.45, 1.05, .8, .66, '#8cc865')): tree_at((x, y, z), k, c)
+    def bow(p):
+        for i, c in enumerate(('#f0806a', '#f6b35a', '#f9dc6b', '#8fd08a', '#74bfe6', '#a99be8')):
+            r = 3.55 - i * .15; p.tube([(math.cos(math.radians(t)) * r, 0, math.sin(math.radians(t)) * r * .92) for t in range(0, 181, 6)], .078, c=c, mat='paint', n=14, smooth=0)
+    make(bow, (0, 2.6, 1.2)); cloud((-3.2, 2.35, 1.15), 1.05, 2); cloud((3.2, 2.35, 1.15), 1.05, 3); cloud((2.35, 2.9, 3.95), .62, 5)
+    pet('star-cat', (0, -1.25, .42), 0, 1.4); pet('penguin', (-1.35, -.45, .62), 12, 1.35); pet('rabbit', (1.42, -.4, .62), -12, 1.62); pet('hamster', (-2.62, -.75, .57), 18, 1.2); pet('blue-puppy', (2.72, -.75, .57), -18, 1.22)
+    for x, y, c in ((-3.5, -.6, '#ff9aa8'), (-3.3, -1.35, '#ffffff'), (-2.0, -1.45, '#f7cb4d'), (3.55, -.55, '#ff9aa8'), (3.4, -1.3, '#a99be8'), (2.0, -1.45, '#ffffff'), (-1.15, -1.55, '#ff9aa8'), (1.15, -1.5, '#a99be8')): flower((x, y, .58 if abs(x) < 2.6 else .55), c, 1.05)
+    def balloon(p):
+        prof = [(.12, 0), (.34, .3), (.58, .7), (.66, 1.05), (.56, 1.42), (.3, 1.66), (0, 1.74)]
+        p.lathe(prof, (0, 0, .5), c='#f0806a', mat='paint', n=48, smooth=4, sharp=180); p.lathe([(.585, .72), (.665, .98), (.672, 1.08), (.64, 1.26)], (0, 0, .5), c='#fff1d6', mat='paint', n=48, smooth=3, sharp=180); p.box(.32, .32, .24, (0, 0, 0), c='oak', mat='wicker', r=.04, cuts=False)
+        for x in (-.13, .13): p.cyl(.012, .32, (x, -.1, .22), c='cream', mat='rope', n=6)
+    make(balloon, (3.72, 1.4, 2.72), 0, .72)
+
+@scene('climb', '#8fd0ee', '#e4f3f7', eye=(.1, -12.6, 4.2), look=(.05, 0, 2.05), lens=61)
+def climb(s):
+    """唔好望落嚟: from ledge to ledge, up to the flag."""
+    def ledge(w, d, h, c='#c99a63'):
+        def f(p):
+            p.lathe([(0, -h), (w * .2, -h * .86), (w * .3, -h * .5), (w * .46, -h * .16), (w * .5, 0)], c=c, mat='stone', n=11, sharp=20, squash=d / w); p.lathe([(0, .14), (w * .47, .14), (w * .54, .08), (w * .55, -.04), (w * .5, -.08), (0, -.08)], c='#83c25f', mat='leaf', n=40, smooth=2, sharp=180, squash=d / w)
+        return f
+    make(ledge(1.9, 1.35, .95), (-2.3, 0, .82)); make(ledge(1.55, 1.2, .8), (-.35, .25, 1.72)); make(ledge(2.1, 1.5, 1.7), (1.75, .5, 2.5))
+    pet('hamster', (-.45, .1, 1.86), 24, 1.2); pet('penguin', (-2.3, -.1, .96), 26, 1.15)
+    def flag(p): p.cyl(.04, 1.5, (0, 0, 0), c='cream', mat='paint', n=14); p.prism([(0, 0), (.85, -.26), (0, -.54)], .05, (.03, .02, 1.45), c='coral', mat='paint', rot=(90, 0, 0), r=.018); p.ball(.075, (0, 0, 1.53), c='gold', mat='metal', n=16)
+    make(flag, (1.95, .5, 2.6)); tree_at((1.2, .75, 2.6), .62)
+    cloud((-1.1, -1.0, -.05), 1.15, 2); cloud((1.75, -.8, .02), 1.3, 4); cloud((-3.1, 1.9, 2.9), .75, 6); cloud((3.4, 2.0, 1.55), .8, 7)
+    def star(p):
+        pts = [((.3 if i % 2 == 0 else .15) * math.sin(math.pi * i / 5), (.3 if i % 2 == 0 else .15) * math.cos(math.pi * i / 5)) for i in range(10)]; p.prism(pts[::-1], .12, c='#ffc933', mat='paint', r=.04, seg=3, rot=(90, 0, 0))
+    for x, z in ((-1.35, 2.75), (.55, 3.35)): make(star, (x, -.1, z), 0, .8)
+
+@scene('tower-defense', '#7f79c9', '#cfc8f2', eye=(.1, -12.6, 5.6), look=(.1, 0, 1.3), lens=66)
+def defence(s):
+    """晶核守衛戰: the crystal in the middle, its towers around it."""
+    def ground(p):
+        p.lathe([(0, 0), (3.5, 0), (3.6, .1), (3.55, .3), (3.4, .36), (0, .36)], c='#8fc872', mat='leaf', n=64, sharp=30, squash=.52)
+        p.tube([(-3.3, -.55, .37), (-2.0, -.95, .37), (-.8, -1.0, .37), (.2, -1.15, .37), (1.6, -1.1, .37), (3.2, -.5, .37)], .26, c='#ecd3a2', mat='paint', n=16, smooth=6)
+    make(ground)
+    def core(p):
+        p.lathe([(0, 0), (.85, 0), (.85, .16), (.68, .22), (.6, .42), (.72, .5), (0, .5)], c='#e9e1f5', mat='stone', n=8, sharp=20)
+        p.lathe([(0, .62), (.46, 1.35), (.4, 1.6), (0, 2.45)], c='#4fd6dc', mat='paint', n=6, sharp=10)
+        for t, h in ((40, .8), (160, .62), (280, .72)): x, y = math.cos(math.radians(t)) * .56, math.sin(math.radians(t)) * .56; p.lathe([(0, 0), (.15, .3), (.12, .42), (0, h)], (x, y, .5), c='#8fe9ea', mat='paint', n=6, sharp=10)
+    make(core, (.1, .35, .34), 14, 1.05)
+    def tower(c, dark):
+        def f(p):
+            p.lathe([(.56, 0), (.48, .12), (.42, .3), (.4, 1.0), (.54, 1.12), (.54, 1.3), (0, 1.3)], c='#efe3cf', mat='stone', n=28, sharp=25)
+            for i in range(8): t = math.radians(i * 45 + 22); p.box(.17, .12, .18, (math.cos(t) * .46, math.sin(t) * .46, 1.28), c='#efe3cf', mat='stone', r=.025, rot=(0, 0, i * 45 + 112), cuts=False)
+            p.ball(.33, (0, 0, 1.42), c=c, n=30); p.lathe([(0, 0), (.21, .02), (.17, .55), (.17, .62)], (0, -.1, 1.48), c=c, mat='paint', n=30, rot=(74, 0, 0), sharp=40); p.lathe([(.17, .58), (.23, .6), (.23, .76), (.15, .76), (.14, .64)], (0, -.1, 1.48), c='cream', mat='paint', n=30, rot=(74, 0, 0), sharp=40); p.lathe([(0, .65), (.15, .65)], (0, -.1, 1.48), c=dark, mat='paint', n=30, rot=(74, 0, 0))
+            p.prism([(-.15, .62), (.15, .62), (.15, .2), (0, .08), (-.15, .2)], .05, (0, -.4, .28), c=c, mat='cloth', r=.01, rot=(90, 0, 0))
+        return f
+    make(tower('coral', '#9c3f31'), (-1.75, .3, .34), -26, 1.05); make(tower('#f7b93e', '#9a6a10'), (2.0, .3, .34), 28, 1.05)
+    pet('kitten', (1.2, -1.1, .5), -20, 1.3)
+    tree_at((-2.9, .5, .34), .7, '#5fa653'); tree_at((3.0, .55, .34), .66, '#5fa653')
+    for x, y, c in ((-1.0, -1.45, '#ff9aa8'), (-2.5, -.55, '#ffffff'), (2.5, -.95, '#f7cb4d')): flower((x, y, .36), c)
+
+@scene('quiz', '#f2b35c', '#fde6b8', eye=(.1, -12.6, 4.6), look=(.1, 0, 1.45), lens=66)
+def quiz(s):
+    """問答模式: four answers on the big screen, the class on its stands."""
+    def screen(p):
+        plate(p, 4.3, 2.5, (0, 0, 2.05), '#23414a', 'paint', r=.2, t=.2); plate(p, 4.06, 2.26, (0, -.09, 2.05), '#fffaf0', 'paint', r=.14, t=.06)
+        for x in (-1.3, 1.3): p.box(.16, .16, .9, (x, .1, 0), c='#23414a', mat='paint', r=.03, cuts=False)
+    make(screen, (.1, 1.2, 0))
+    for ch, x, z, c in (('A', -.86, 2.62, '#d8475c'), ('B', 1.06, 2.62, '#2b7fd0'), ('C', -.86, 1.58, '#e6a31c'), ('D', 1.06, 1.58, '#2f9e6b')):
+        make(lambda p: plate(p, 1.78, .92, (0, 0, 0), c, 'paint', r=.16, t=.14), (x, 1.04, z)); text(ch, (x, .84, z - .27), .74, 'white', depth=.02, bevel=.015)
+    for x, c, h in ((-1.95, '#d8475c', .42), (.1, '#2b7fd0', .3), (2.15, '#2f9e6b', .42)):
+        make(lambda p: (p.lathe([(0, 0), (.72, 0), (.74, .05), (.7, h - .06), (.66, h), (0, h)], c='#fff6e6', mat='paint', n=44, sharp=40), p.lathe([(.715, h * .35), (.735, h * .4), (.725, h * .62), (.7, h * .66)], c=c, mat='paint', n=44, sharp=40)), (x, -.75, 0))
+    pet('panda', (-1.95, -.75, .42), 16, 1.35); pet('golden-pup', (.1, -.75, .3), 0, 1.2); pet('rabbit', (2.15, -.75, .42), -16, 1.5)
+    rnd = random.Random(4)
+    def bits(p):
+        for i in range(26): p.box(.11, .02, .07, (rnd.uniform(-3.3, 3.5), rnd.uniform(-.6, .6), rnd.uniform(2.2, 3.7)), c=('#d8475c', '#2b7fd0', '#f7cb4d', '#2f9e6b', 'white')[i % 5], mat='paint', r=.008, rot=(rnd.uniform(0, 90), rnd.uniform(0, 180), 0), cuts=False)
+    make(bits)

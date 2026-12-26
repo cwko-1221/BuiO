@@ -27,7 +27,7 @@ function renderStudentDashboard() {
     ${renderStudentSessionPanel(sessions)}`;
 
   return `
-    <section class="hero-board" style="--hero:url('${artUrl('school-hero')}');--hero-tall:url('${artUrl('school-tall')}')">
+    <section class="hero-board" style="--hero:url('${artUrl('school-wide')}');--hero-tall:url('${artUrl('school-tall')}')">
       <div class="hero-copy">
         ${renderGreeting()}
         <p>${t('student_advice_desc')}</p>
@@ -196,7 +196,7 @@ function renderTeacherDashboard() {
   const buzzerSession = sessions.find(s => s.type === 'buzzer');
 
   return `
-    <section class="hero-board teacher" style="--hero:url('${artUrl('school-hero')}');--hero-tall:url('${artUrl('school-tall')}')">
+    <section class="hero-board teacher" style="--hero:url('${artUrl('school-wide')}');--hero-tall:url('${artUrl('school-tall')}')">
       <div class="hero-copy">
         ${renderGreeting()}
         <p>${t('teacher_welcome_desc')} ${t('teacher_student_count', { count: state.studentsList.filter(s => s.role !== 'teacher').length })}</p>

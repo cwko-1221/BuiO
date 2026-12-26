@@ -96,7 +96,7 @@ svg {
   box-shadow: var(--small-shadow);
 }
 
-/* The class on its pile of books fills the lower part; the words stand on the plain wall above. */
+/* The school on its open book fills the lower part; the words stand on the plain sky above. */
 .login-visual {
   position: relative;
   display: flex;
@@ -104,7 +104,7 @@ svg {
   align-self: stretch;
   gap: clamp(24px, 6vh, 64px);
   padding: clamp(24px, 4vw, 52px);
-  background: #b9ddd2 var(--hero) center bottom / cover no-repeat;
+  background: #cfe8e4 var(--hero) center bottom / cover no-repeat;
 }
 .lv-center-content { text-align: center; }
 .login-visual h1 {
@@ -359,7 +359,7 @@ input:focus {
   padding: 32px clamp(24px, 3.4vw, 48px);
   border-radius: 28px;
   overflow: hidden;
-  background: #b9ddd2 var(--hero) right center / cover no-repeat;
+  background: #c4e8e8 var(--hero) right center / cover no-repeat;
 }
 .hero-copy { width: min(46%, 520px); }
 .hero-copy h1 {
@@ -838,6 +838,7 @@ input:focus {
   }
   .login-shell { align-content: start; gap: 28px; padding-bottom: 28px; }
   .login-visual { min-height: 56vh; }
+  .hero-copy { width: min(40%, 520px); }
 
   /* One line along the top: school, pages, sign out. */
   .app-shell { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; }
@@ -872,11 +873,11 @@ input:focus {
   .side-nav button { flex: 1; min-width: 0; min-height: 56px; flex-direction: column; justify-content: center; gap: 3px; padding: 4px; font-size: 0.82rem; }
   .side-nav button svg { width: 1.5rem; height: 1.5rem; }
 
-  .login-visual { min-height: 460px; padding: 22px; gap: 22px; }
+  .login-visual { min-height: 460px; padding: 22px; gap: 22px; background-image: var(--hero-tall); }
 
   /* Words above, the class below. */
-  .hero-board { align-items: flex-start; min-height: 470px; padding: 24px 20px; border-radius: 22px; background: linear-gradient(#cbe9d5 72px, #cbe9d500 190px), var(--hero-tall, var(--hero)) center bottom / auto 398px no-repeat, #cbe9d5; }
-  .hero-board.teacher { min-height: 520px; }
+  .hero-board { align-items: flex-start; min-height: 470px; padding: 24px 20px; border-radius: 22px; background: linear-gradient(#e2f1e8 var(--hero-sky, 100px), #e2f1e800 calc(var(--hero-sky, 100px) + 120px)), var(--hero-tall, var(--hero)) center bottom / auto 372px no-repeat, #e2f1e8; }
+  .hero-board.teacher { --hero-sky: 150px; min-height: 520px; }
   .hero-copy { width: 100%; }
 
   .section-head { align-items: stretch; flex-direction: column; }

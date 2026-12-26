@@ -32,6 +32,7 @@ const server = spawn(process.execPath, ['server.js'], {
   cwd: path.resolve('.'),
   env: {
     ...process.env,
+    HIDDEN_MODULES: '', // off the platform for now, still kept working
     PORT: String(port), BUIO_JSON_DB_FILE: dbFile, SUPABASE_DB_URL: '', NODE_ENV: 'development',
     GOOGLE_API_KEY: '', GOOGLE_CREDENTIALS_JSON: '', GOOGLE_APPLICATION_CREDENTIALS: '',
   },

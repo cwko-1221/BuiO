@@ -10,7 +10,7 @@
   <title data-i18n="gh.pageTitle">遊戲問答 | BuiO</title>
   <script defer src="/shared/i18n.js?v=20260910-1"></script>
   <script defer src="/shared/i18n/game-hub.js?v=20261203-classroom-recovery-1"></script>
-  <link rel="stylesheet" href="/games/css/game-hub.css?v=20261226" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/games/css/game-hub.css?v=20261226-2" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/games/css/question-bank-editor.css?v=20261226" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226" media="print" onload="this.media='all'">
 </head>
@@ -26,7 +26,7 @@
     <section id="loadingView" class="hub-view active loading-view"><span class="loader"></span><p data-i18n="gh.preparing">正在準備遊戲問答大堂…</p></section>
 
     <section id="teacherView" class="hub-view teacher-view">
-      <div class="hub-hero bui-hero" style="--hero:url('/shared/art/game-hero.webp?v=20261226');--hero-wall:#dfc3ef;--hero-text:min(46%,520px)">
+      <div class="hub-hero bui-hero" style="--hero:url('/shared/art/game-hero.webp?v=20261226');--hero-wall:#dfc3ef;--hero-text:min(36%,360px)">
         <h1 data-i18n-html="gh.heroTitle">一個題庫，<em>三種玩法</em></h1><p data-i18n="gh.heroLead">依次選擇題庫、遊戲和課堂規則，然後進入該遊戲原有老師等待室。</p>
       </div>
 
@@ -48,15 +48,15 @@
           <header><span>02</span><div><h2 data-i18n="gh.step2Title">選擇遊戲</h2><p data-i18n="gh.step2Lead">選擇今次課堂的遊戲模式</p></div></header>
           <div class="game-choice-grid">
             <button class="game-choice climb" data-game="climb" disabled>
-              <span class="game-art"><i class="mountain"></i><i class="climber">↑</i></span>
+              <img class="game-art" src="/shared/art/climb.webp?v=20261226" alt="" width="800" height="500">
               <span class="game-copy"><small>CLASS RACE</small><b data-i18n="gh.climbName">唔好望落嚟</b><em data-i18n="gh.climbTag">全班同步攀登競速</em></span><strong data-i18n="gh.choose">選擇</strong>
             </button>
             <button class="game-choice defence" data-game="tower-defense" disabled>
-              <span class="game-art"><i class="crystal">◇</i><i class="turret">⌁</i></span>
+              <img class="game-art" src="/shared/art/tower-defense.webp?v=20261226" alt="" width="800" height="500">
               <span class="game-copy"><small>TACTICAL DEFENCE</small><b data-i18n="gh.towerName">晶核守衛戰</b><em data-i18n="gh.towerTag">各自選地圖守住 15 波</em></span><strong data-i18n="gh.choose">選擇</strong>
             </button>
             <button class="game-choice quiz-mode" data-game="quiz" disabled>
-              <span class="game-art quiz-art" aria-hidden="true"><i>A</i><i>B</i><i>C</i><i>D</i></span>
+              <img class="game-art" src="/shared/art/quiz.webp?v=20261226" alt="" width="800" height="500">
               <span class="game-copy"><small>LIVE CLASS QUIZ</small><b data-i18n="gh.quizName">問答模式</b><em data-i18n="gh.quizTag">大屏幕同步問答競賽</em></span><strong data-i18n="gh.choose">選擇</strong>
             </button>
           </div>
