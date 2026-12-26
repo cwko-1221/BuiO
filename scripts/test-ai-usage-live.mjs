@@ -129,8 +129,46 @@ if (!process.exitCode) {
     assert.ok(await wide(phone.page) <= 0, 'English three-account panel fits on a phone');
     await shot(phone.page, 'phone-three-accounts-en');
 
+    // Online Homework's AI helper also shows remaining neurons and lets teachers switch accounts.
+    chat.brokenByAccount = null;
+    await page.goto(`${base}/online-homework`);
+    await page.click('[data-do="new"]');
+    const hwBtn = page.locator('#aiUsageBtn'), hwPanel = page.locator('#aiUsagePanel');
+    await hwBtn.waitFor();
+    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 3/);
+    await shot(page, 'hw-collapsed');
+    await hwBtn.click();
+    await hwPanel.waitFor();
+    assert.equal(await hwPanel.locator('.ai-usage-account').count(), 3);
+    assert.equal(await hwPanel.locator('[data-ai-account="3"]').getAttribute('aria-pressed'), 'true');
+    await shot(page, 'hw-open');
+    await hwPanel.locator('[data-ai-account="2"]').click();
+    await page.waitForFunction(() => document.querySelector('#aiUsagePanel [data-ai-account="2"]')?.getAttribute('aria-pressed') === 'true');
+    assert.equal(await hwPanel.isHidden(), false, 'Online Homework usage panel stays open after switching');
+    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 2/);
+    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 2/);
+    await shot(page, 'hw-switched');
+    await page.keyboard.press('Escape');
+    assert.equal(await hwPanel.isHidden(), true);
+    await page.fill('[data-ai="topic"]', '環保郊遊');
+    await page.click('[data-do="aiPassage"]');
+    await page.waitForFunction(() => /減少廢物/.test(document.querySelector('[data-c="title"]')?.value || ''));
+    assert.equal(chat.accounts.at(-1), 'stand-in-2', 'Online Homework AI passage used the switched account');
+    await page.waitForFunction(() => /帳戶 2[\s\S]*剩餘/.test(document.querySelector('#aiUsageBtn')?.innerText || ''));
+
+    // Online Homework phone layout + English i18n check.
+    await phone.page.goto(page.url());
+    await phone.page.locator('#aiUsageBtn').waitFor();
+    await phone.page.click('#aiUsageBtn');
+    await phone.page.locator('#aiUsagePanel .ai-usage-account').first().waitFor();
+    const hwEn = await phone.page.locator('#aiUsagePanel').innerText();
+    assert.match(hwEn, /Switch AI account[\s\S]*Account 1[\s\S]*Account 2[\s\S]*In use[\s\S]*Account 3/);
+    assert.ok(!/oh\.|[\u4e00-\u9fff]/.test(hwEn), `Online Homework English panel has no Chinese or raw keys: ${hwEn}`);
+    assert.ok(await wide(phone.page) <= 0, 'Online Homework AI usage panel fits on a 360px phone');
+    await shot(phone.page, 'hw-phone-en');
+
     assert.deepEqual(errors, []);
-    console.log(`Three-account switching & failover work in the browser. Pictures: ${shots}`);
+    console.log(`Three-account switching & failover work in AI chat and Online Homework. Pictures: ${shots}`);
   } catch (error) { failure = error; } finally { await finish(failure); }
   if (failure) { console.error(failure); process.exitCode = 1; }
 }

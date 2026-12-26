@@ -9,6 +9,8 @@ const repo = require('./repository');
 const core = require('./public/js/core.js');
 const areas = require('./public/js/areas.js');
 const ai = require('./lib/ai');
+const workersAi = require('../shared/workers-ai');
+const aiUsage = require('../shared/ai-usage');
 const media = require('./lib/media');
 const speech = require('./lib/speech');
 const pronounce = require('./lib/pronounce');
@@ -108,6 +110,12 @@ router.post('/mine/:id/submit', run(async req => {
 router.use(requireTeacher);
 
 router.get('/', run(async req => ({ homeworks: await repo.listForTeacher(me(req).id, req.query.scope === 'all' ? 'all' : 'mine') })));
+router.get('/ai-usage', run(async () => ({ usage: await aiUsage.today({ fresh: true }) })));
+router.put('/ai-account', run(async req => {
+  const chosen = await workersAi.selectAccount(req.body?.account);
+  console.log('[online-homework] account switched', JSON.stringify({ by: me(req).id, account: chosen.id }));
+  return { account: chosen.id, usage: await aiUsage.today() };
+}));
 router.post('/', run(async req => ({ homework: await repo.create(me(req), req.body?.content) })));
 router.get('/bank', run(async req => ({ sets: questionBank.pgAvailable() ? await questionBank.listSets(me(req).id) : [] })));
 router.get('/bank/:id', run(async req => {

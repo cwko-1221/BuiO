@@ -7,6 +7,7 @@ import { createPlayer } from './player.js';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
 import { openWorksheet } from './worksheet.js';
+import { mountAiUsage, refreshAiUsage } from './ai-usage.js?v=20261227-3';
 import { mountAudienceEditor } from '/shared/classroom-audience-editor.mjs';
 
 const app = document.getElementById('app');
@@ -348,11 +349,11 @@ const aboutLength = value => t(english() ? 'aboutWords' : 'aboutN', { n: value }
 function drawAi() {
   const box = document.getElementById('ai');
   if (!editable()) { box.hidden = true; return; }
-  const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}</p>`;
+  const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}</p>${meta.ai ? '<div class="ai-usage" id="aiUsage" hidden></div>' : ''}`;
   if (!meta.ai) { box.innerHTML = `${title}<p>${t('aiOff')}</p>`; return; }
   const area = areaNow(), types = aiTypes(area), heard = content.passage.mode === 'listen';
   suitArea(area);
-  if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>`; return; }
+  if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>`; mountAiUsage(box.querySelector('#aiUsage')); return; }
   const focus = areas.focusFor(area, content.grade);
   const first = ['text', 'script'].includes(area.source), folded = !first && area.source !== 'sound' && (area.source === 'any' || (area.extra && showsPassage(area)));
   const opened = [...box.querySelectorAll('details[open]')].map(node => node.id);
@@ -369,6 +370,7 @@ function drawAi() {
     ${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="400" placeholder="${esc(exampleOf())}">`)}${aiSelect('level', 'level', ['easy', 'normal', 'hard', 'ncs'], value => t(`level.${value}`))}
     ${first ? `<fieldset><legend>${t(heard ? 'step1Script' : 'step1')}</legend>${text}</fieldset>` : ''}${task}
     <fieldset><legend>${t(first ? 'step2' : 'makeTitle')}</legend>${ask}</fieldset>${folded ? fold('withtext', t('withText'), `<p class="muted">${t('withTextNote')}</p>${text}`) : ''}<p class="muted ainote">${t('aiNote')}</p>`;
+  mountAiUsage(box.querySelector('#aiUsage'));
   showAiWork();
 }
 // What the teacher picked and typed, in the language of the homework.
@@ -539,11 +541,15 @@ function setBar(box, work) {
 }
 async function runAi(kind, body, progress) {
   const { id } = homework;
-  const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, ...body } });
-  const made = await finished(job, progress);
-  // What was asked for one homework never lands in another.
-  if (homework?.id !== id || !editable()) throw new Error(t('aiLeft'));
-  return made;
+  try {
+    const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, ...body } });
+    const made = await finished(job, progress);
+    // What was asked for one homework never lands in another.
+    if (homework?.id !== id || !editable()) throw new Error(t('aiLeft'));
+    return made;
+  } finally {
+    refreshAiUsage();
+  }
 }
 // The helper may be drawn again while the AI works, so its bar and buttons follow this.
 let aiWork = null;
@@ -976,8 +982,12 @@ function drawResults() {
 }
 async function saveMarks(student, body) { Object.assign(student, await api(`/${data.homework.id}/marks/${encodeURIComponent(student.id)}`, { method: 'PUT', body }).then(({ result, teacherMarks }) => ({ result, teacherMarks }))); }
 async function suggestMark(student, question, turn, progress) {
-  const { job } = await api(`/${data.homework.id}/suggest/${encodeURIComponent(student.id)}`, { method: 'POST', body: { questionId: question.id, turn } });
-  return finished(job, progress);
+  try {
+    const { job } = await api(`/${data.homework.id}/suggest/${encodeURIComponent(student.id)}`, { method: 'POST', body: { questionId: question.id, turn } });
+    return await finished(job, progress);
+  } finally {
+    refreshAiUsage();
+  }
 }
 function marking(questionId) {
   openMarking(app, { data, account: meta.account, questionId, save: saveMarks, suggest: meta.ai && data.mine ? suggestMark : null, back: () => { results(data.homework.id).catch(error => toast(error.message, true)); window.scrollTo(0, 0); } });

@@ -30,6 +30,11 @@ async function boot(t, { file, cloud, extraEnv = {} }) {
       const response = await fetch(`${base}/api/ai-chat/account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
     },
+    hwUsage: async (cookie = T) => { const response = await fetch(`${base}/api/online-homework/ai-usage`, { headers: { cookie } }); return { status: response.status, ...(await response.json()).usage }; },
+    hwSwitchAccount: async (account, cookie = T) => {
+      const response = await fetch(`${base}/api/online-homework/ai-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
+      return { status: response.status, ...(await response.json()) };
+    },
     say: async () => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好' }) })).text(),
     homeworkPassage: async () => {
       const started = await (await fetch(`${base}/api/online-homework/ai/passage`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: 'chinese', grade: 'P3', topic: '環保', length: 80 }) })).json();
@@ -79,7 +84,7 @@ async function start(t, plan, extraEnv = {}) {
   fs.writeFileSync(file, JSON.stringify({ aiUsage: { day: '2020-01-01', neurons: 9999, usedUp: true }, users: ['T1', 'S1'].map(studentid => ({ studentid, name: studentid, role: studentid[0] === 'T' ? 'teacher' : 'student', classname: 'P3', classno: 1, language: 'zh-HK', passwordhash, plainpassword: '', isactive: true })) }));
   t.after(() => { cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const app = await boot(t, { file, cloud, extraEnv });
-  return { ...app, restart: () => boot(t, { file, cloud, extraEnv }) };
+  return { ...app, restart: (moreEnv = {}) => boot(t, { file, cloud, extraEnv: { ...extraEnv, ...moreEnv } }) };
 }
 
 test('the platform adds up its own use while the key may not read Cloudflare’s figure', async t => {
@@ -148,20 +153,30 @@ test('teachers can switch between two Cloudflare accounts, persisted across rest
   assert.deepEqual([switched.status, switched.account, switched.usage.activeAccount, switched.usage.used], [200, '2', '2', 2400]);
   assert.deepEqual(switched.usage.accounts.map(a => [a.id, a.active, a.used]), [['1', false, 1182], ['2', true, 2400]]);
 
-  // Both AI chat and Online Homework now use account 2.
+  // Both AI chat and Online Homework now use account 2, and Online Homework's own endpoints mirror & switch it.
   await app.say();
   assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
   const passage = await app.homeworkPassage();
   assert.equal(passage.result.title, '愛護環境');
   assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
+  assert.equal((await app.hwUsage(app.S)).status, 403, 'pupils cannot read Online Homework AI usage');
+  assert.equal((await app.hwSwitchAccount('1', app.S)).status, 403, 'pupils cannot switch from Online Homework');
+  assert.equal((await app.hwSwitchAccount('9')).code, 'AI_ACCOUNT');
+  assert.equal((await app.hwUsage()).activeAccount, '2');
+  const hwSwitched = await app.hwSwitchAccount('1');
+  assert.deepEqual([hwSwitched.status, hwSwitched.account, hwSwitched.usage.activeAccount], [200, '1', '1']);
+  assert.equal((await app.usage()).activeAccount, '1', 'AI chat sees the switch made in Online Homework');
+  await app.hwSwitchAccount('2');
 
-  // Restart server: choice stays on account 2.
+  // Restart server with ai-chat closed: Online Homework's usage & switch endpoints still work and keep account 2.
   app.stop();
   await wait(150);
-  const restarted = await app.restart();
-  const afterRestart = await restarted.usage();
-  assert.equal(afterRestart.activeAccount, '2');
-  await restarted.say();
+  const restarted = await app.restart({ HIDDEN_MODULES: 'ai-chat' });
+  assert.equal((await restarted.usage()).status, 410, 'ai-chat is closed');
+  const hwAfter = await restarted.hwUsage();
+  assert.deepEqual([hwAfter.status, hwAfter.activeAccount], [200, '2']);
+  const passageAfter = await restarted.homeworkPassage();
+  assert.equal(passageAfter.result.title, '愛護環境');
   assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
 });
 
