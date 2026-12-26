@@ -10,12 +10,13 @@ const { spawn } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const noExtraAccounts = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
 
 /** Starts the platform against an existing `file` and stand-in Cloudflare `cloud`. */
 async function boot(t, { file, cloud, extraEnv = {} }) {
   const port = String(5000 + Math.floor(Math.random() * 400)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-usage-test', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '',
+    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token',
     CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/google/gemma-4-26b-a4b-it', ...extraEnv } });
   const stop = () => { if (!child.killed) child.kill(); };
   t.after(stop);
@@ -164,36 +165,55 @@ test('teachers can switch between two Cloudflare accounts, persisted across rest
   assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
 });
 
-test('a quota refusal automatically fails over to the second account and persists the switch', async t => {
+test('a quota refusal automatically fails over across multiple accounts and persists the switch', async t => {
   const plan = {
-    usedByAccount: { acct1: null, acct2: null },
-    goneByAccount: { acct1: true, acct2: false },
-    usageByAccount: { acct2: { prompt_tokens: 100000, completion_tokens: 10000 } },
+    usedByAccount: { acct1: null, acct2: null, acct3: null },
+    goneByAccount: { acct1: true, acct2: false, acct3: false },
+    usageByAccount: {
+      acct2: { prompt_tokens: 100000, completion_tokens: 10000 },
+      acct3: { prompt_tokens: 50000, completion_tokens: 5000 },
+    },
     graph: [],
   };
-  const extra = { CLOUDFLARE_ACCOUNT_ID: 'acct1', CLOUDFLARE_AI_TOKEN: 'tok1', CLOUDFLARE_ACCOUNT_ID2: 'acct2', CLOUDFLARE_AI_TOKEN2: 'tok2' };
+  const extra = {
+    CLOUDFLARE_ACCOUNT_ID: 'acct1', CLOUDFLARE_AI_TOKEN: 'tok1',
+    CLOUDFLARE_ACCOUNT_ID2: 'acct2', CLOUDFLARE_AI_TOKEN2: 'tok2',
+    CLOUDFLARE_ACCOUNT_ID3: 'acct3', CLOUDFLARE_AI_TOKEN3: 'tok3',
+  };
   const app = await start(t, plan, extra);
 
   assert.equal((await app.usage()).activeAccount, '1');
+  assert.equal((await app.usage()).accounts.length, 3);
   const first = await app.say();
-  assert.match(first, /你好。/, 'fails over seamlessly without error');
+  assert.match(first, /你好。/, 'fails over seamlessly from account 1 to account 2');
   assert.deepEqual(plan.calls.map(c => c.account), ['acct1', 'acct2']);
 
   const after = await app.usage();
   assert.equal(after.activeAccount, '2');
-  assert.deepEqual(after.accounts.map(a => [a.id, a.active, a.usedUp, a.used]), [['1', false, true, 0], ['2', true, false, 1182]]);
+  assert.deepEqual(after.accounts.map(a => [a.id, a.active, a.usedUp, a.used]), [['1', false, true, 0], ['2', true, false, 1182], ['3', false, false, 0]]);
 
   // Next request goes straight to account 2.
-  const beforeCount = plan.calls.length;
+  let beforeCount = plan.calls.length;
   await app.say();
   assert.deepEqual(plan.calls.slice(beforeCount).map(c => c.account), ['acct2']);
 
-  // If both accounts are out of quota, AI_QUOTA is returned and both are marked usedUp.
+  // When account 2 also runs out, it automatically cascades over to account 3.
   plan.goneByAccount.acct2 = true;
-  const bothGone = await app.say();
-  assert.match(bothGone, /AI_QUOTA/);
+  beforeCount = plan.calls.length;
+  const third = await app.say();
+  assert.match(third, /你好。/, 'fails over seamlessly from account 2 to account 3');
+  assert.equal(plan.calls.at(-1).account, 'acct3');
+  assert.equal(plan.calls.at(-1).key, 'Bearer tok3');
+  const onThird = await app.usage();
+  assert.equal(onThird.activeAccount, '3');
+  assert.deepEqual(onThird.accounts.map(a => [a.id, a.active, a.usedUp, a.used]), [['1', false, true, 0], ['2', false, true, 2364], ['3', true, false, 591]]);
+
+  // If all three accounts are out of quota, AI_QUOTA is returned and all are marked usedUp.
+  plan.goneByAccount.acct3 = true;
+  const allGone = await app.say();
+  assert.match(allGone, /AI_QUOTA/);
   const final = await app.usage();
-  assert.deepEqual(final.accounts.map(a => [a.id, a.usedUp]), [['1', true], ['2', true]]);
+  assert.deepEqual(final.accounts.map(a => [a.id, a.usedUp]), [['1', true], ['2', true], ['3', true]]);
 });
 
 test('the live database keeps per-account usage and persisted account selection', async t => {

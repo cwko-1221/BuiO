@@ -13,6 +13,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const { make, PUPILS, LEFT } = require('./fixtures/school.cjs');
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const noExtraAccounts = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
 
 test('the AI’s words become tidy pages and can never run as code', async () => {
   const { render } = await import('../ai-chat-app/public/js/markdown.js');
@@ -274,7 +275,7 @@ test('the running site writes answers out, keeps them and is for teachers only',
   fs.writeFileSync(file, JSON.stringify({ users: [['T1', '陳老師'], ['T2', '李老師'], ['S1', '陳大文']].map(([studentid, name]) => ({ studentid, name, role: studentid[0] === 'T' ? 'teacher' : 'student', classname: 'P3', classno: 1, language: 'zh-HK', passwordhash })) }));
   const port = String(4700 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-chat-test', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two', CLOUDFLARE_AI_READ_MODEL: '@cf/reader' } });
+    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two', CLOUDFLARE_AI_READ_MODEL: '@cf/reader' } });
   t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
@@ -420,7 +421,7 @@ test('the assistant looks records up, and only what this teacher may see', async
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(5100 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-agent-test', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
+    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
   t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const cookie = (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: 'T1', password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
@@ -506,7 +507,7 @@ test('an administrator sets and tries the rules for pupils, and teachers are not
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(5400 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-rules-test', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
+    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
   t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const json = { 'Content-Type': 'application/json' };
@@ -575,7 +576,7 @@ test('pupils ask only when their class is open, under the school’s rules, and 
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(5800 + Math.floor(Math.random() * 150)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-pupils-test', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
+    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
   t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const json = { 'Content-Type': 'application/json' }, jar = response => response.headers.getSetCookie().map(item => item.split(';')[0]).join('; ');

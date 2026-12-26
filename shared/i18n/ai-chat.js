@@ -72,7 +72,7 @@
     'usage.reset': ['{time} 重設', 'Starts again at {time}'], 'usage.shared': ['全校共用，包括老師和學生的 AI 聊天，以及「網上功課」的 AI 出題、圖片和批改建議。', 'Shared by the whole school: AI chats of teachers and pupils, and questions, pictures and marking help in Online Homework.'],
     'usage.exact': ['數字來自 Cloudflare，可能遲幾分鐘更新。', 'From Cloudflare. It may be a few minutes behind.'], 'usage.estimate': ['數字由平台按每次用量估算，未必與 Cloudflare 完全相同。', 'Worked out by the platform from each request, so Cloudflare\'s own figure may differ.'],
     'usage.account': ['帳戶 {n}', 'Account {n}'], 'usage.switchTitle': ['切換 AI 帳戶', 'Switch AI account'], 'usage.current': ['使用中', 'In use'],
-    'usage.switchNote': ['切換後全校老師及網上功課會一起改用此帳戶；目前帳戶額度用完時亦會自動切換。', 'Applies to all teachers and Online Homework. If the current account runs out, the platform switches automatically.'],
+    'usage.switchNote': ['切換後全校的 AI 聊天及網上功課會一起改用此帳戶；目前帳戶額度用完時亦會自動切換。', 'Applies to all AI chats and Online Homework across the school. If the current account runs out, the platform switches automatically.'],
     'usage.switched': ['已切換至{name}', 'Switched to {name}'],
 
     // Stopped by the school's own rules.

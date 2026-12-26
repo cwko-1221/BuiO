@@ -98,8 +98,9 @@ export async function start(name, { extraEnv = {} } = {}) {
   const log = [];
   const speechLog = path.join(dir, 'speech.log');
   const spoken = () => fs.existsSync(speechLog) ? fs.readFileSync(speechLog, 'utf8').trim().split('\n') : [];
+  const noExtraAccounts = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
   const server = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: String(port), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-live', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'stand-in', CLOUDFLARE_AI_TOKEN: 'stand-in', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, ...extraEnv } });
+    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'stand-in', CLOUDFLARE_AI_TOKEN: 'stand-in', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, ...extraEnv } });
   for (const stream of [server.stdout, server.stderr]) stream.on('data', part => log.push(String(part)));
   const errors = [];
   let browser;

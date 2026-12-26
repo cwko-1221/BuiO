@@ -49,10 +49,14 @@ import { start } from './lib-online-homework-live.mjs';
   if (failure) { console.error(failure); process.exitCode = 1; }
 }
 
-// 2. Two accounts: manual switching inside the allowance panel, automatic failover, and phone + English layout.
+// 2. Three accounts: manual switching inside the allowance panel, automatic failover, and phone + English layout.
 if (!process.exitCode) {
   const { base, chat, errors, open, shot, wide, finish, shots } = await start('ai-usage-switch', {
-    extraEnv: { CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1', CLOUDFLARE_ACCOUNT_ID2: 'stand-in-2', CLOUDFLARE_AI_TOKEN2: 'tok-2' },
+    extraEnv: {
+      CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1',
+      CLOUDFLARE_ACCOUNT_ID2: 'stand-in-2', CLOUDFLARE_AI_TOKEN2: 'tok-2',
+      CLOUDFLARE_ACCOUNT_ID3: 'stand-in-3', CLOUDFLARE_AI_TOKEN3: 'tok-3',
+    },
   });
   let failure;
   try {
@@ -64,53 +68,55 @@ if (!process.exitCode) {
 
     await button.click();
     await panel.waitFor();
-    assert.equal(await panel.locator('.usage-account').count(), 2);
+    assert.equal(await panel.locator('.usage-account').count(), 3);
     assert.equal(await panel.locator('[data-account="1"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await panel.locator('[data-account="2"]').getAttribute('aria-pressed'), 'false');
-    await shot(page, 'two-accounts-open');
+    assert.equal(await panel.locator('[data-account="3"]').getAttribute('aria-pressed'), 'false');
+    await shot(page, 'three-accounts-open');
 
-    // Switch manually to Account 2; panel stays open so the teacher sees the confirmation.
-    await panel.locator('[data-account="2"]').click();
-    await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="2"]')?.getAttribute('aria-pressed') === 'true');
+    // Switch manually to Account 3; panel stays open so the teacher sees the confirmation.
+    await panel.locator('[data-account="3"]').click();
+    await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="3"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await panel.isHidden(), false, 'panel stays open after switching');
-    assert.match(await button.innerText(), /今日 AI · 帳戶 2/);
-    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 2/);
-    await shot(page, 'switched-to-2');
+    assert.match(await button.innerText(), /今日 AI · 帳戶 3/);
+    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 3/);
+    await shot(page, 'switched-to-3');
 
-    // Close panel and send a message: it uses Account 2 and deducts only from Account 2.
+    // Close panel and send a message: it uses Account 3 and deducts only from Account 3.
     await page.keyboard.press('Escape');
-    chat.text = '第二帳戶回答。'.repeat(120); chat.pace = 1;
-    await page.fill('#text', '測試第二個帳戶');
+    chat.text = '第三帳戶回答。'.repeat(120); chat.pace = 1;
+    await page.fill('#text', '測試第三個帳戶');
     await page.click('#go');
-    await page.waitForFunction(() => /帳戶 2[\s\S]*9,9\d\d/.test(document.querySelector('#usage').innerText));
-    assert.equal(chat.accounts.at(-1), 'stand-in-2');
+    await page.waitForFunction(() => /帳戶 3[\s\S]*9,9\d\d/.test(document.querySelector('#usage').innerText));
+    assert.equal(chat.accounts.at(-1), 'stand-in-3');
 
-    // Switch back to Account 1, make Account 1 run out, and verify seamless auto-failover to Account 2.
+    // Switch back to Account 1, make Accounts 1 & 2 run out, and verify cascading auto-failover to Account 3.
     await button.click();
     await panel.locator('[data-account="1"]').click();
     await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="1"]')?.getAttribute('aria-pressed') === 'true');
     await page.keyboard.press('Escape');
-    chat.brokenByAccount = { 'stand-in-1': true, 'stand-in-2': false };
-    chat.text = '自動切換成功。'; chat.pace = 1;
-    await page.fill('#text', '帳戶一已用完時測試自動切換');
+    chat.brokenByAccount = { 'stand-in-1': true, 'stand-in-2': true, 'stand-in-3': false };
+    chat.text = '自動切換至帳戶三成功。'; chat.pace = 1;
+    await page.fill('#text', '帳戶一和二已用完時測試自動切換');
     await page.click('#go');
-    await page.waitForFunction(() => /自動切換成功/.test(document.querySelector('#talk').innerText));
-    await page.waitForFunction(() => /帳戶 2/.test(document.querySelector('#usage').innerText));
-    assert.deepEqual(chat.accounts.slice(-2), ['stand-in-1', 'stand-in-2']);
+    await page.waitForFunction(() => /自動切換至帳戶三成功/.test(document.querySelector('#talk').innerText));
+    await page.waitForFunction(() => /帳戶 3/.test(document.querySelector('#usage').innerText));
+    assert.deepEqual(chat.accounts.slice(-3), ['stand-in-1', 'stand-in-2', 'stand-in-3']);
     await button.click();
     assert.match(await panel.locator('[data-account="1"]').innerText(), /已用完/);
-    assert.equal(await panel.locator('[data-account="2"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await panel.locator('[data-account="2"]').innerText(), /已用完/);
+    assert.equal(await panel.locator('[data-account="3"]').getAttribute('aria-pressed'), 'true');
     await shot(page, 'after-failover');
 
     // Phone layout + English i18n check.
     const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
     await phone.page.goto(`${base}/ai-chat`);
     await phone.page.locator('#usage').waitFor();
-    assert.ok(await wide(phone.page) <= 0, 'two-account bar fits on a 360px phone');
+    assert.ok(await wide(phone.page) <= 0, 'three-account bar fits on a 360px phone');
     await phone.page.click('#usage');
     await phone.page.locator('#usagePanel .usage-account').first().waitFor();
-    await shot(phone.page, 'phone-two-accounts');
-    assert.ok(await wide(phone.page) <= 0, 'two-account panel fits on a 360px phone');
+    await shot(phone.page, 'phone-three-accounts');
+    assert.ok(await wide(phone.page) <= 0, 'three-account panel fits on a 360px phone');
 
     await phone.context.addCookies([{ name: 'buiLang', value: 'en-US', url: base }]);
     await phone.page.goto(`${base}/ai-chat`);
@@ -118,13 +124,13 @@ if (!process.exitCode) {
     await phone.page.click('#usage');
     await phone.page.locator('#usagePanel .usage-account').first().waitFor();
     const enText = await phone.page.locator('#usagePanel').innerText();
-    assert.match(enText, /Switch AI account[\s\S]*Account 1[\s\S]*Account 2[\s\S]*In use/);
+    assert.match(enText, /Switch AI account[\s\S]*Account 1[\s\S]*Account 2[\s\S]*Account 3[\s\S]*In use/);
     assert.ok(!/ac\.|[\u4e00-\u9fff]/.test(enText), `English panel has no Chinese or raw keys: ${enText}`);
-    assert.ok(await wide(phone.page) <= 0, 'English two-account panel fits on a phone');
-    await shot(phone.page, 'phone-two-accounts-en');
+    assert.ok(await wide(phone.page) <= 0, 'English three-account panel fits on a phone');
+    await shot(phone.page, 'phone-three-accounts-en');
 
     assert.deepEqual(errors, []);
-    console.log(`Two-account switching & failover work in the browser. Pictures: ${shots}`);
+    console.log(`Three-account switching & failover work in the browser. Pictures: ${shots}`);
   } catch (error) { failure = error; } finally { await finish(failure); }
   if (failure) { console.error(failure); process.exitCode = 1; }
 }
