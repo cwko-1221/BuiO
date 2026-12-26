@@ -826,10 +826,14 @@
       title.textContent = say('請重新登入以繼續', 'Please sign in to continue');
       detail.textContent = ''; detail.dataset.fixed = ''; button.textContent = say('返回登入', 'Sign in'); button.onclick = () => { location.href = '/'; };
     } else button.onclick = tryAgain;
+    // Only a reload was on offer, so once the page is working after all there is nothing left to ask.
+    panel.buioReloadOnly = !host && typeof retry !== 'function' && code !== 401 && code !== 403;
     recoveries.set(destination, close); panels.set(panel, close); window.addEventListener('online', online);
     if (typeof retry === 'function') schedule();
     return close;
   }
+  // For a page that has just finished opening: clears what an earlier failed file left behind.
+  function settle() { for (const [panel, close] of [...panels]) if (panel.buioReloadOnly) close(); }
   function refreshPanels() { for (const panel of panels.keys()) panel.buioAdvice?.(); }
   function notify(message) {
     if (!technical.test(String(message || ''))) return false;
@@ -859,7 +863,7 @@
     }
   }
   function ready() { bootDone?.(); bootDone = null; }
-  window.BuiLoading = { begin, run, watchScene, fetch: sharedRequest, recover, notify, ready, isTechnical: value => technical.test(String(value?.message || value || '')) };
+  window.BuiLoading = { begin, run, watchScene, fetch: sharedRequest, recover, settle, notify, ready, isTechnical: value => technical.test(String(value?.message || value || '')) };
   window.fetch = sharedRequest;
   let bootDone = begin(say('正在準備畫面…', 'Preparing the page…'));
   window.addEventListener('load', ready, { once: true });

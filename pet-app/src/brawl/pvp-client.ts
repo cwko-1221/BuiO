@@ -13,7 +13,7 @@ export interface DuelSession {match:DuelMatch;playerIndex:number;phase:string;st
 export interface DuelFrame {matchId:string;frameSeq:number;phase:string;startAt:number;reconnectUntil:number;state:BattleState;events:any[]}
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 let clientScript:Promise<void>|undefined;
-function loadClient(){return clientScript??=new Promise<void>((resolve,reject)=>{if((window as any).io){resolve();return;}const script=document.createElement('script');script.src='/socket.io/socket.io.js';script.async=true;script.onload=()=>resolve();script.onerror=()=>{clientScript=undefined;script.remove();reject(new Error('未能連接同學對戰。'));};document.head.append(script);});}
+function loadClient(){return clientScript??=new Promise<void>((resolve,reject)=>{if((window as any).io){resolve();return;}const script=document.createElement('script');script.src='/socket.io/socket.io.js';script.async=true;script.dataset.buiOptional='';script.onload=()=>resolve();script.onerror=()=>{clientScript=undefined;script.remove();reject(new Error('未能連接同學對戰。'));};document.head.append(script);});}
 const startupRetryDelays = [750, 1500, 3000, 5000];
 export class PvPClient extends EventTarget {
   private accessLocked=false;

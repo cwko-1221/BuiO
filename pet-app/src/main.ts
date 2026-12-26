@@ -635,6 +635,8 @@ export class StudentApp {
       this.updatePetStatusBar();
       done?.();
       await this.moonbay.open();
+      // open() also returns when the town could not be shown; only a town in play proves an earlier notice is out of date.
+      if (generation === this.parkGeneration && root.dataset.ready === 'true') (window as any).BuiLoading?.settle();
     } catch(error) {
       if (generation === this.parkGeneration) {
         console.warn('[moonbay] Could not open the coast',error);

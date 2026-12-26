@@ -323,6 +323,21 @@ try {
   assert.equal(await page.locator('#draft').inputValue(), '尚未儲存的內容');
   pass('recovery is actionable, fits mobile and preserves unsaved input');
 
+  const addScript = optional => page.evaluate(optional => new Promise(resolve => {
+    const script = document.createElement('script'); script.src = 'http://127.0.0.1:1/unreachable.js';
+    if (optional) script.dataset.buiOptional = '';
+    script.onerror = () => { script.remove(); setTimeout(resolve, 50); }; document.head.append(script);
+  }), optional);
+  await addScript(true); assert.equal(await panel.count(), 0);
+  await addScript(false); assert.equal(await panel.count(), 1);
+  await page.evaluate(() => window.BuiLoading.settle()); assert.equal(await panel.count(), 0);
+  await addScript(false); assert.equal(await panel.count(), 1); // a later failure is still reported
+  await page.evaluate(() => { window.BuiLoading.settle(); window.BuiLoading.recover(Object.assign(new Error('Signed out'), { status: 401 })); window.BuiLoading.settle(); });
+  assert.equal(await panel.getByRole('button', { name: '返回登入' }).count(), 1);
+  await page.evaluate(() => { window.closeRetry = window.BuiLoading.recover(new Error('Failed to fetch'), () => {}, undefined, { automatic: false }); window.BuiLoading.settle(); });
+  assert.equal(await panel.count(), 1); await page.evaluate(() => window.closeRetry()); assert.equal(await panel.count(), 0);
+  pass('scripts that retry themselves raise no notice, and a page that has opened clears only the notices offering a reload');
+
   assert.equal(await page.evaluate(() => window.BuiLoading.notify('請填寫題目標題')), false);
   assert.equal(await page.evaluate(() => window.BuiLoading.notify('Failed to fetch')), true);
   assert.equal(await page.locator('[data-buio-network-notice]').getAttribute('role'), 'status');

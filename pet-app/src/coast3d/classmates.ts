@@ -58,6 +58,7 @@ function loadSocket() {
     const script = document.createElement('script');
     script.src = '/socket.io/socket.io.js';
     script.async = true;
+    script.dataset.buiOptional = ''; // tried again here; the town plays without it
     script.onload = () => resolve();
     script.onerror = () => { scriptReady = undefined; script.remove(); reject(new Error('Socket client unavailable')); };
     document.head.append(script);
