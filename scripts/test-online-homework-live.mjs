@@ -15,18 +15,18 @@ try {
   // The helper follows the subject: reading comes first only for the languages.
   await teacher.selectOption('[data-c="subject"]', 'math');
   assert.equal(await teacher.inputValue('[data-count="calc"]'), '4');
-  assert.equal(await teacher.locator('#ai details:not([open])').count(), 1, 'a text is optional, and folded away');
+  assert.equal(await teacher.locator('[data-do="aiPassage"]').count(), 0, 'sums need no passage');
   assert.match(await teacher.getAttribute('[data-ai="topic"]', 'placeholder'), /乘法/);
   await teacher.locator('#ai').screenshot({ path: path.join(folder, 'ai-math.png') });
   await teacher.fill('[data-count="calc"]', '6');
   await teacher.selectOption('[data-c="subject"]', 'science');
-  assert.equal(await teacher.inputValue('[data-count="calc"]'), '6', 'numbers the teacher typed stay');
-  await teacher.fill('[data-count="calc"]', '0');
+  assert.equal(await teacher.locator('[data-count="calc"]').count(), 0, 'no sums in science');
   await teacher.selectOption('[data-c="subject"]', 'chinese');
   await teacher.fill('[data-ai="topic"]', '郊遊時減少廢物');
   await teacher.click('[data-do="aiPassage"]');
   await teacher.waitForFunction(() => document.querySelector('[data-p="text"]').value.includes('郊遊'));
   assert.equal(await teacher.inputValue('[data-c="title"]'), '減少廢物');
+  await teacher.fill('[data-count="short"]', '0');
   for (const type of ['choice', 'fill', 'sort', 'order']) await teacher.fill(`[data-count="${type}"]`, '1');
   await teacher.click('[data-do="aiQuestions"]');
   await teacher.waitForSelector('.qcard:nth-child(4)');
@@ -37,6 +37,7 @@ try {
 
   // Hand-made questions, with a mistake the editor must catch.
   const last = teacher.locator('.qcard').last();
+  await teacher.click('#adders summary');
   await teacher.click('[data-add="match"]');
   for (const [cell, value] of Object.entries({ '0-0': '貓', '0-1': 'cat', '1-0': '狗', '1-1': 'dog', '2-0': '鳥', '2-1': 'dog' })) await last.locator(`[data-pair="${cell}"]`).fill(value);
   await last.locator('[data-f="prompt"]').fill('配對意思');

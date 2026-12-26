@@ -1,4 +1,4 @@
-import { core, t, esc, api, setAccount, toast, showDate } from './common.js';
+import { core, t, esc, api, setAccount, toast, showDate, areaName } from './common.js';
 import { createPlayer } from './player.js';
 import { reviewHtml } from './review.js';
 import * as recordings from './recordings.js';
@@ -66,7 +66,7 @@ function card(row) {
   const state = row.state === 'submitted' ? (row.waiting ? t('waitMark') : t('scoreN', { n: row.percent }))
     : waiting ? t('waitSend') : answered ? t('doneN', { n: answered, total: row.questionCount }) : t('notBegun');
   return `<a class="hw ${row.state} ${row.overdue && row.state !== 'submitted' ? 'overdue' : ''}" href="#${row.id}"><span class="subject ${esc(row.subject)}">${t(`subject.${row.subject}`)}</span>
-    <strong>${esc(row.title)}</strong><span class="meta">${row.dueDate ? `${row.overdue && row.state !== 'submitted' ? `${t('overdue')} · ` : row.dueDate === today && row.state !== 'submitted' ? `${t('dueToday')} · ` : ''}${t('dueOn', { date: showDate(row.dueDate) })}` : t('noDue')} · ${t('countN', { n: row.questionCount })}${row.coins ? ` · <span data-icon="coin">${row.coins}</span>` : ''}</span>
+    <strong>${esc(row.title)}</strong><span class="meta">${areaName(row) ? `${areaName(row)} · ` : ''}${row.dueDate ? `${row.overdue && row.state !== 'submitted' ? `${t('overdue')} · ` : row.dueDate === today && row.state !== 'submitted' ? `${t('dueToday')} · ` : ''}${t('dueOn', { date: showDate(row.dueDate) })}` : t('noDue')} · ${t('countN', { n: row.questionCount })}${row.coins ? ` · <span data-icon="coin">${row.coins}</span>` : ''}</span>
     <span class="state">${esc(state)}</span></a>`;
 }
 async function list() {

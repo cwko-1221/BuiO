@@ -314,6 +314,19 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.match(await asks('science'), /不是閱讀理解。考科學知識/);
   assert.doesNotMatch(await asks('chinese', '他拿出膠袋。'), /不是閱讀理解/);
   assert.match(await asks('science', '植物需要陽光。'), /科學科的學習重點/);
+  // A strand narrows what is asked, and the teacher's own settings are kept.
+  const strand = async (extra, made) => { const from = calls.length; reply = () => says(JSON.stringify({ questions: [made] })); const { questions } = await ai.questions({ ...ask, passage: '', ...extra }); return { said: calls[from].body.messages[1].content, question: questions[0] }; };
+  const written = await strand({ category: 'writing', counts: { write: 1 }, task: { genre: '日記', min: 150, give: false } }, { type: 'write', prompt: '寫一篇日記。', words: ['開心', '難忘'], min: 20, sample: '今天很開心。' });
+  assert.match(written.said, /這是寫作功課[\s\S]*文體是「日記」，字數不少於 150 字/);
+  assert.deepEqual([written.question.min, written.question.words || []], [150, []]);
+  const spoken = await strand({ category: 'speaking', counts: { speak: 1 }, task: { kind: 'talk' } }, { type: 'speak', prompt: '介紹你的家人。', text: '不應出現' });
+  assert.match(spoken.said, /個人短講/);
+  assert.ok(!spoken.question.text, 'a talk has nothing to read out');
+  assert.match((await strand({ subject: 'math', category: 'measures', counts: { calc: 1 } }, { type: 'calc', prompt: '共多少？', expression: '2+3' })).said, /只考「度量」範疇[\s\S]*"expression"/);
+  const chart = (grade, topic) => strand({ subject: 'math', category: 'data', grade, topic, counts: { calc: 1 } }, { type: 'calc', prompt: '共多少？', expression: '2+3' });
+  assert.match((await chart('P3', '水果')).said, /不可考：折線圖、平均數、圓形圖/);
+  assert.match((await chart('P3', '平均數')).said, /不可考：折線圖、圓形圖/, 'unless the teacher asks for it');
+  assert.doesNotMatch((await chart('P6', '水果')).said, /不可考：/);
   const sum = (answer, expression) => ai.toQuestion({ type: 'choice', prompt: '共多少？', options: ['12 元', '15 元'], answer, expression }, ['choice'], '', false, 'math');
   assert.ok(sum('12 元', '3×4'));
   assert.equal(sum('15 元', '3×4'), null, 'an answer its own sum does not give');
@@ -582,4 +595,19 @@ test('AI texts to mark or correct are kept only when they match exactly', () => 
   assert.equal(make({ type: 'fix', text: '我己經去，他己經來。', fixes: [{ wrong: '己經', right: '已經' }] }), null, 'a mistake found twice is not clear');
   assert.equal(make({ type: 'fix', text: '我去。', fixes: [{ wrong: '去', right: '去' }] }), null);
   assert.equal(make({ type: 'punct', text: '你好' }), null);
+});
+
+test('homework keeps its strand, and older homework is placed by what is in it', () => {
+  const areas = require('../online-homework-app/public/js/areas.js'), { cleanContent } = require('../online-homework-app/repository');
+  const of = extra => cleanContent({ subject: 'chinese', ...extra }).category;
+  assert.equal(of({}), 'reading');
+  assert.equal(of({ category: 'writing' }), 'writing');
+  assert.equal(of({ category: 'measures' }), 'reading', 'a strand of another subject');
+  assert.equal(of({ category: 'constructor' }), 'reading');
+  assert.equal(of({ passage: { text: '課文' } }), 'reading');
+  assert.equal(of({ passage: { text: '錄音', mode: 'listen' } }), 'listening');
+  assert.equal(of({ questions: [{ type: 'short', prompt: '為甚麼？' }] }), 'mixed');
+  assert.equal(of({ subject: 'science', passage: { text: '資料' } }), 'mixed');
+  assert.ok(!areas.get('chinese', 'listening').types.includes('calc'));
+  assert.deepEqual(areas.focusFor(areas.get('math', 'measures'), 'P6').map(item => item[0]), ['周界', '面積', '體積', '速率']);
 });

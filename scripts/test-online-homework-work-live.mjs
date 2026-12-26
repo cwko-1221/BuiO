@@ -14,6 +14,8 @@ try {
   await teacher.goto(`${base}/online-homework`);
   await teacher.click('[data-do="new"]');
   await teacher.fill('[data-c="title"]', '綜合練習');
+  await teacher.selectOption('[data-c="category"]', 'mixed');
+  await teacher.click('#adders summary');
   const last = teacher.locator('.qcard').last();
   const clear = async () => assert.equal(await last.locator('.problems .stop').count(), 0, await last.locator('.problems').innerText());
   assert.equal(await teacher.locator('[data-count="tool"], [data-count="photo"]').count(), 0, 'AI does not make maths tools or photo work');

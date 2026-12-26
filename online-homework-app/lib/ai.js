@@ -5,6 +5,7 @@
 // Never a pupil's name, class or answer.
 const { randomUUID } = require('crypto');
 const core = require('../public/js/core.js');
+const areas = require('../public/js/areas.js');
 
 const { settings, configured, call, fail } = require('../../shared/workers-ai');
 
@@ -59,16 +60,25 @@ const SUBJECT = { chinese: '中國語文', english: 'English Language', math: '�
 const GUIDE = {
   chinese: '考語文知識和運用：詞語解釋和運用、量詞、標點、關聯詞、句式、修辭、成語、重組句子。填充和選擇題的句子要有足夠線索，令答案只有一個。',
   english: 'Test vocabulary, grammar and usage: tenses, prepositions, pronouns, articles, plurals, connectives, question words, sentence order. Give enough clues in each sentence for exactly one answer to be right; when a verb form is tested, put the base verb in round brackets after the blank, e.g. "Yesterday she [went] (go) to the park."',
-  math: '考數學概念和計算：數、四則運算、分數、小數、度量、圖形與空間、數據處理，按年級和主題選取。不要考數學以外的常識。choice 和 fill 題的答案如果是數，必須加上 "expression"：計出該答案的算式（只用數字、括號和 + - × ÷），平台會用它核對；fill 題只留一個空格。數字要合乎年級，情境要合乎現實。',
+  math: '考數學概念和計算：數、四則運算、分數、小數、度量、圖形與空間、數據處理，按年級和主題選取。',
   science: '考科學知識、科學過程和探究：生命與環境、物質、能量和變化、地球與太空、科技與工程。可考觀察、公平測試、因果關係和日常應用。',
   humanities: '考人文科知識和態度：健康生活、社區與香港、理財、公民責任、中國歷史文化、國家和世界。可用生活情境考判斷。',
   'general-studies': '考常識科知識：健康與生活、人與環境、日常生活中的科學與科技、社區與公民、國民身份與中華文化、世界。可用生活情境考判斷和應用。',
-  putonghua: '考普通話詞語和說法：粵語說法與普通話說法的對照、量詞、日常會話應對、輕聲和兒化詞語。需要時可用粵語詞語作對照。dictation 題只用普通話的說法（例如「自行車」，不是「單車」）。只在有把握時才用漢語拼音，並標上聲調符號。',
+  putonghua: '考普通話詞語和說法：粵語說法與普通話說法的對照、量詞、日常會話應對、輕聲和兒化詞語。',
   computer: '考資訊科技知識：電腦操作、編程概念（次序、重複、條件）、網絡安全、個人私隱、資訊素養、人工智能的正確使用。',
   'visual-arts': '考視覺藝術知識：顏色、線條、形狀、構圖、物料和技法、藝術形式、中外著名作品。',
   music: '考音樂知識：節奏、音符時值、音高、力度和速度記號、樂器分類、中西樂器、歌唱和欣賞。',
   pe: '考體育知識：基礎動作、球類和田徑規則、熱身和安全、體適能、運動精神。',
 };
+// Said in every strand of these subjects.
+const RULES = {
+  math: '不要考數學以外的常識。choice 和 fill 題的答案如果是數，必須加上 "expression"：計出該答案的算式（只用數字、括號和 + - × ÷），平台會用它核對；fill 題只留一個空格。數字要合乎年級，情境要合乎現實。',
+  putonghua: '需要時可用粵語詞語作對照。dictation 題只用普通話的說法（例如「自行車」，不是「單車」）。只在有把握時才用漢語拼音，並標上聲調符號。',
+};
+// The strand's own words, or the whole subject when no strand is chosen (綜合).
+// Points taught only in later years, unless the teacher asks for one by name.
+const tooEarly = (subject, category, grade, topic = '') => (areas.get(subject, category)?.focus || []).filter(([zh, en, from = 1]) => from > areas.yearOf(grade) && !topic.includes(zh) && !topic.includes(en)).map(([zh]) => zh);
+const guide = (subject, category) => `${areas.get(subject, category)?.ask || GUIDE[subject]}${RULES[subject] || ''}`;
 const LEVEL = { easy: '較淺：句子短、用字常見、答案直接', normal: '一般：符合該年級大部分學生', hard: '較深：需要推論和比較', ncs: '給非華語學生：句子很短、詞語很常見、題目用字盡量淺白' };
 const FORMATS = {
   choice: '{"type":"choice","prompt":"完整的問題；如要選詞填空，整個句子要寫在這裏，空格用 ____","options":["選項一","選項二","選項三","選項四"],"answer":"正確選項的完整文字"} — 只有一個正確答案，其他選項要合理但明確錯誤',
@@ -264,11 +274,13 @@ function toQuestion(raw, wanted, passage = '', fractions = false, subject = '') 
   for (const key of ['hint', 'meaning']) if (question[key] && answers.some(answer => core.bare(answer) && core.bare(question[key]).includes(core.bare(answer)))) delete question[key];
   return question;
 }
-async function askQuestions({ subject, grade, level, topic, passage: text, listening, counts, avoid = [] }) {
+async function askQuestions({ subject, category, grade, level, topic, passage: text, listening, counts, task = {}, avoid = [] }) {
+  const later = text ? [] : tooEarly(subject, category, grade, topic);
+  const unit = subject === 'english' ? 'words' : '字', talk = task.kind === 'talk';
   const types = Object.keys(counts);
   const user = [`程度：${LEVEL[level] || LEVEL.normal}`, topic ? `主題或要求：${topic}` : '',
     text && listening ? '這篇課文是聆聽理解的錄音稿：學生只會聽到，不會看到文字。題目不可提到「課文」「文章」「第幾段」，要說「錄音」；不要考字形或太瑣碎的細節。' : '',
-    text ? `老師的資料（課文）：\n<<<\n${text}\n>>>\n所有題目必須能只憑課文回答。每題加上 "evidence"：從課文原文一字不改地抄出支持答案的一句，要連續，不可省略或拼湊。\n不要全部都是直接抄課文的題目：約三分之一要理解原因、感受、道理或作簡單推論，但答案仍須有課文根據。` : `這份功課沒有課文，不是閱讀理解。${GUIDE[subject]}
+    text ? `老師的資料（課文）：\n<<<\n${text}\n>>>\n所有題目必須能只憑課文回答。每題加上 "evidence"：從課文原文一字不改地抄出支持答案的一句，要連續，不可省略或拼湊。\n不要全部都是直接抄課文的題目：約三分之一要理解原因、感受、道理或作簡單推論，但答案仍須有課文根據。` : `這份功課沒有課文，不是閱讀理解。${guide(subject, category)}
 每題要自成一題：題目本身有足夠資料，不可提到「課文」「文章」「上文」或「下圖」，亦不可要求看圖或做實驗才能回答；除了 listen 題，亦不可要求聽錄音。
 只考小學課本公認的知識，不肯定的不要出；選擇題只可有一個正確答案。`,
     `請擬 ${Object.values(counts).reduce((a, b) => a + b, 0)} 題：${types.map(type => `${type} ${counts[type]} 題`).join('、')}。由淺入深。`,
@@ -276,6 +288,9 @@ async function askQuestions({ subject, grade, level, topic, passage: text, liste
     text && counts.order ? 'order 題按先後排列時，items 必須由最早發生到最遲發生，並加上 "quotes"：按同一次序，從課文抄出每個項目的原句。' : '',
     text && counts.listen ? 'listen 題要另寫一段與課文主題有關的新 script，只憑 script 作答，不用加 evidence。' : '',
     text && !['chinese', 'english'].includes(subject) ? `題目要配合${SUBJECT[subject]}科的學習重點，不只考閱讀。${subject === 'math' ? '盡量用課文中的數據出數學題。' : ''}` : '',
+    later.length ? `以下是較高年級才學的內容，不可考：${later.join('、')}。` : '',
+    counts.write && task.genre ? `write 題的文體是「${task.genre}」${task.min ? `，字數不少於 ${task.min} ${unit}，min 填 ${task.min}，sample 亦要夠這個字數` : ''}。prompt 要寫明情境或對象，和文章要包括的 2 至 3 個內容重點。${task.give === false ? '不要提供 words。' : ''}` : '',
+    counts.speak && task.kind && category === 'speaking' ? talk ? 'speak 題是個人短講：不要 text，prompt 要寫明講題、2 至 3 個可以說的重點，並請學生說大約一分鐘。' : `speak 題是朗讀：每題都要有 text${task.length ? `，長度約 ${task.length} ${unit}` : ''}，內容自然、讀起來順口。` : '',
     counts.calc ? 'calc 題的分數寫成 3/4，不可用 LaTeX。題目要合乎現實：付款要足夠，人數和件數要是整數，答案不可是負數。' : '',
     '每題的 prompt 要是真正的題目，不可照抄以上範例。每題另加 "hint"（答錯後的提示，不可說出答案）和 "explain"（一句簡單解釋）。',
     avoid.length ? `不要重複以下題目：\n${avoid.slice(0, 40).map(item => `- ${item}`).join('\n')}` : '',
@@ -283,8 +298,11 @@ async function askQuestions({ subject, grade, level, topic, passage: text, liste
   return askJson(base({ subject, grade }), user, data => {
     const left = { ...counts };
     const chinese = subject !== 'english';
-    const raws = Array.isArray(data?.questions) ? data.questions : [];
-    const made = raws.map(raw => toQuestion(eachText(chinese ? subject === 'putonghua' ? localised(raw) : localWords(localised(raw)) : raw, readable), types, text, /分數|fraction/i.test(topic || ''), subject)).filter(question => question && left[question.type]-- > 0);
+    const raws = Array.isArray(data?.questions) ? data.questions.filter(Boolean) : [];
+    // What the teacher set is kept, whatever the AI wrote.
+    const suited = raw => raw.type === 'write' ? { ...raw, ...(task.min ? { min: task.min } : {}), ...(task.give === false ? { words: [] } : {}) }
+      : raw.type === 'speak' && category === 'speaking' && talk ? { ...raw, text: '' } : raw;
+    const made = raws.map(raw => toQuestion(eachText(chinese ? subject === 'putonghua' ? localised(suited(raw)) : localWords(localised(suited(raw))) : suited(raw), readable), types, text, /分數|fraction/i.test(topic || ''), subject)).filter(question => question && left[question.type]-- > 0);
     return made.length ? made : null;
   });
 }

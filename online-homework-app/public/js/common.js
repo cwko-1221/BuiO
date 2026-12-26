@@ -2,6 +2,8 @@ export const core = window.BuiHomeworkCore;
 export const t = (key, vars) => window.BuiI18n.t(`oh.${key}`, vars);
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const lines = value => esc(value).replace(/\n/g, '<br>');
+// The strand of a subject, such as 閱讀理解. 綜合 is left out of lists.
+export const areaName = ({ subject, category }, always = false) => category && (always || category !== 'mixed') ? t(`area.${subject}.${category}`) : '';
 export const media = id => `/api/online-homework/media/${id}`;
 export const pick = (...args) => window.BuiI18n.pick(...args);
 

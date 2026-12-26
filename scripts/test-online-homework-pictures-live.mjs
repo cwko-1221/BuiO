@@ -27,6 +27,7 @@ try {
   await teacher.click('[data-do="new"]');
   await teacher.fill('[data-c="title"]', '認識植物');
   await teacher.selectOption('[data-c="subject"]', 'science');
+  await teacher.selectOption('[data-c="category"]', 'mixed');
   assert.equal(await teacher.locator('[data-count="spot"]').count(), 0, 'AI does not make picture questions');
   assert.equal(await teacher.locator('[data-count="multi"], [data-count="listen"]').count(), 2);
   const last = teacher.locator('.qcard').last();

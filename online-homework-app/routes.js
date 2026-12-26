@@ -7,6 +7,7 @@ const { ALL_TAGS, TAG_INFO, generateQuestion } = require('../math-app/engine/que
 const questionBank = require('../game-app/repositories/questionSets.repo');
 const repo = require('./repository');
 const core = require('./public/js/core.js');
+const areas = require('./public/js/areas.js');
 const ai = require('./lib/ai');
 const media = require('./lib/media');
 const speech = require('./lib/speech');
@@ -132,6 +133,7 @@ const JOB_LIFE = 15 * 60000;
 function aiRequest(kind, body = {}) {
   const common = { subject: repo.SUBJECTS.includes(body.subject) ? body.subject : 'chinese', grade: repo.GRADES.includes(body.grade) ? body.grade : 'P3',
     level: ['easy', 'normal', 'hard', 'ncs'].includes(body.level) ? body.level : 'normal', topic: text(body.topic, 500) };
+  common.category = areas.get(common.subject, body.category) ? body.category : '';
   if (kind === 'passage') {
     if (!common.topic) repo.fail('請先輸入主題。');
     return ai.passage.bind(null, { ...common, listening: Boolean(body.listening), genre: text(body.genre, 40), length: Math.min(800, Math.max(40, Number(body.length) || 200)),
@@ -145,7 +147,8 @@ function aiRequest(kind, body = {}) {
     if (total > 15) repo.fail('每次最多生成 15 題。');
     const passage = text(body.passage, 6000);
     if (!passage && !common.topic) repo.fail('請先輸入主題或課文。');
-    return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
+    return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts,
+      task: { genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: body.task?.kind === 'talk' ? 'talk' : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
   }
   if (kind === 'picture') {
     const description = text(body.description, 500);

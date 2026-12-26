@@ -7,6 +7,7 @@ const { getPool, withTransaction } = require('../math-app/db/database');
 const academicYears = require('../math-app/repositories/academic-years.repo');
 const { normalizeRules, matchesRules, describeRules } = require('../shared/classroom-audience');
 const core = require('./public/js/core.js');
+const areas = require('./public/js/areas.js');
 
 const SUBJECTS = ['chinese', 'english', 'math', 'science', 'humanities', 'general-studies', 'putonghua', 'computer', 'visual-arts', 'music', 'pe'];
 const GRADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
@@ -103,7 +104,7 @@ function cleanContent(input = {}) {
       return question;
     });
   const passage = input.passage || {};
-  return {
+  const content = {
     title: clip(input.title, 120),
     subject: SUBJECTS.includes(input.subject) ? input.subject : 'chinese',
     grade: GRADES.includes(input.grade) ? input.grade : 'P3',
@@ -114,6 +115,7 @@ function cleanContent(input = {}) {
       ...(passage.mode === 'listen' ? { mode: 'listen', plays: Math.min(5, Math.max(0, Number.parseInt(passage.plays, 10) || 0)), ...(isId(passage.audio) ? { audio: passage.audio } : {}) } : {}) },
     questions,
   };
+  return { ...content, category: areas.areaOf({ ...content, category: input.category }) };
 }
 function checkReady(content) {
   if (!content.title) fail('請先輸入功課名稱。', 400, 'NOT_READY');
@@ -261,7 +263,7 @@ async function listForTeacher(teacherId, scope) {
   const byId = new Map(counts.map(row => [row.id, row]));
   const students = await roster(year);
   return homeworks.map(({ content, ...row }) => ({
-    ...row, title: content.title, subject: content.subject, grade: content.grade, questionCount: content.questions.length,
+    ...row, title: content.title, subject: content.subject, category: content.category, grade: content.grade, questionCount: content.questions.length,
     audienceText: row.status === 'draft' ? '' : describeRules(row.audience),
     submitted: byId.get(row.id)?.submitted || 0, waiting: byId.get(row.id)?.waiting || 0,
     expected: row.status === 'draft' ? 0 : students.filter(student => matchesRules(student, row.audience)).length,
@@ -282,7 +284,7 @@ async function listForStudent(studentId) {
   if (postgres()) {
     [{ rows: homeworks }, { rows: submissions }] = await Promise.all([
       query(null, `SELECT ID AS id, OwnerName AS "ownerName", Status AS status, Audience AS audience, DueDate AS "dueDate", Coins AS coins,
-        PublishedAt AS "publishedAt", Content->>'title' AS title, Content->>'subject' AS subject,
+        PublishedAt AS "publishedAt", Content->>'title' AS title, Content->>'subject' AS subject, Content->>'category' AS category,
         jsonb_array_length(Content->'questions') AS "questionCount"
         FROM OnlineHomeworks WHERE AcademicYear=$1 AND Status<>'draft' ORDER BY PublishedAt DESC LIMIT 300`, [student.academicYear || await academicYears.getCurrentAcademicYear()]),
       query(null, `SELECT HomeworkID AS "homeworkId", Status AS status, Result AS result, Late AS late,
@@ -290,7 +292,7 @@ async function listForStudent(studentId) {
     ]);
   } else {
     homeworks = structuredClone(local().onlineHomeworks).filter(row => row.status !== 'draft').sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-      .map(({ content, ...row }) => ({ ...row, title: content.title, subject: content.subject, questionCount: content.questions.length }));
+      .map(({ content, ...row }) => ({ ...row, title: content.title, subject: content.subject, category: content.category, questionCount: content.questions.length }));
     submissions = structuredClone(local().onlineHomeworkSubmissions).filter(row => row.studentId === studentId)
       .map(row => ({ ...row, answeredCount: Object.keys(row.answers).length }));
   }
@@ -298,7 +300,7 @@ async function listForStudent(studentId) {
   const today = hongKongToday();
   return homeworks.filter(row => mine.has(row.id) || (row.status === 'published' && matchesRules(student, row.audience))).map(row => {
     const work = mine.get(row.id);
-    return { id: row.id, title: row.title, subject: row.subject, teacher: row.ownerName, dueDate: row.dueDate, coins: row.coins, questionCount: row.questionCount,
+    return { id: row.id, title: row.title, subject: row.subject, category: row.category, teacher: row.ownerName, dueDate: row.dueDate, coins: row.coins, questionCount: row.questionCount,
       closed: row.status === 'closed', overdue: Boolean(row.dueDate && row.dueDate < today), state: work?.status || 'new', answeredCount: work?.answeredCount || 0,
       percent: work?.status === 'submitted' ? work.result?.percent ?? null : null, waiting: work?.result?.waiting || 0, late: Boolean(work?.late) };
   }).filter(row => row.state === 'submitted' || !row.closed);
