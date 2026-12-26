@@ -4,6 +4,7 @@
 // presses a button. What is sent: grade, subject, topic and the lesson text.
 // Never a pupil's name, class or answer.
 const { randomUUID } = require('crypto');
+const { getJyutpingList } = require('to-jyutping');
 const core = require('../public/js/core.js');
 const areas = require('../public/js/areas.js');
 
@@ -89,6 +90,7 @@ const FORMATS = {
   order: '{"type":"order","layout":"steps","prompt":"按事情發生的先後排列","items":["第一","第二","第三","第四"]} — 按正確次序寫出（事情、步驟、過程或大小）；重組句子時 layout 用 "sentence"，加上 "sentence"：完整正確的句子，items 是把這個句子由頭到尾順序切開的字詞，不可遺漏，只可有一個合理的句子',
   match: '{"type":"match","prompt":"把左右配對","pairs":[["左","右"],["左","右"],["左","右"]]} — 3 至 5 對，每個左邊只配一個右邊',
   dictation: '{"type":"dictation","lang":"zh 或 en","word":"要默寫的一個詞語","meaning":"簡短解釋，不可出現該詞語"} — 中文詞語 2 至 4 個字，只用漢字',
+  word: '{"type":"word","word":"要學的一個中文詞語","meaning":"簡短的英文意思"} — 1 至 4 個字，只用漢字；meaning 用英文，讓非華語學生明白；不用寫 prompt、hint 和 explain',
   calc: '{"type":"calc","prompt":"完整的文字題","expression":"只用數字、括號和 + - × ÷ 的算式","unit":"單位"} — 不要寫出答案，平台會自行計算',
   mark: '{"type":"mark","prompt":"要圈出甚麼，例如：圈出文中所有形容詞","text":"40 至 100 字的短文或 3 至 5 句句子","answers":["文中要圈的字詞","另一個"]} — answers 必須一字不差地在 text 出現，2 至 6 個，而且要齊全：text 中所有符合要求的字詞都要列出',
   fix: '{"type":"fix","text":"40 至 100 字、完全正確的短文","fixes":[{"right":"text 中一個正確的字詞","wrong":"學生常把它寫成的錯誤樣子"}]} — 平台會把 text 中的 right 換成 wrong，讓學生改正。每題 2 至 4 處；right 必須一字不差地在 text 出現一次，wrong 必須與 right 不同，而且在句中明確是錯的。FIXKIND',
@@ -246,7 +248,9 @@ function toQuestion(raw, wanted, passage = '', fractions = false, subject = '') 
   // An order that could not be checked against the text is flagged for the teacher.
   else if (passage && raw.type === 'order' && raw.layout === 'steps') input.evidence = '';
   if (passage && input.evidence) input.evidence = core.supported(passage, input.evidence);
-  if (raw.type === 'dictation') input.hint = '';
+  if (['dictation', 'word'].includes(raw.type)) input.hint = '';
+  // The reading comes from the dictionary, never from the AI.
+  if (raw.type === 'word') { const word = String(raw.word || '').trim(); Object.assign(input, { prompt: '', explain: '', write: true, say: true, jyutping: /^\p{Script=Han}{1,12}$/u.test(word) ? getJyutpingList(word).map(([, sound]) => sound || '').join(' ') : '' }); }
   if (raw.type === 'fill') input.text = core.parseBlanks(raw.text).map(part => part.accept ? `[${[...new Set(part.accept)].join('|')}]` : part.text).join('');
   const told = raw.type === 'fill' && core.parseBlanks(raw.text).some(part => part.accept?.some(item => core.bare(raw.prompt).includes(core.bare(item))));
   if (raw.type === 'fill' && (told || /_{2,}|（\s+）|[[［]/.test(raw.prompt || ''))) input.prompt = /[\u4e00-\u9fff]/.test(raw.text || '') ? '填上正確的答案。' : 'Fill in the blanks.';
@@ -325,6 +329,7 @@ const shown = question => {
   if (question.type === 'fix') return `找出錯處並改正（錯處是故意的）\n${core.textPieces(question).map(piece => piece.text).join('')}\n答案：${core.correctText(question)}`;
   if (question.type === 'punct') return `加上標點\n答案：${question.text}`;
   if (question.type === 'speak' || question.type === 'write') return `${prompt}\n${question.text || ''}（由老師批改，沒有標準答案）`;
+  if (question.type === 'word') return `學讀和寫：${question.word}（英文意思：${question.meaning || ''}）`;
   if (question.type === 'dictation') return `默寫：${question.word}（提示：${question.meaning || ''}）`;
   if (question.type === 'calc') return `${prompt}\n算式：${question.expression || ''}\n答案：${core.correctText(question)}`;
   return `${prompt}\n答案：${core.correctText(question)}`;

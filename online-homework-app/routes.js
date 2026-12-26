@@ -11,6 +11,7 @@ const areas = require('./public/js/areas.js');
 const ai = require('./lib/ai');
 const media = require('./lib/media');
 const speech = require('./lib/speech');
+const pronounce = require('./lib/pronounce');
 
 const router = express.Router();
 // Sent as text so the English message translation never rewrites a teacher's questions.
@@ -32,7 +33,7 @@ function mathQuestion(tag) {
 
 router.get('/meta', run(async req => ({
   account: me(req).id, role: req.session.role, today: repo.hongKongToday(),
-  ...(req.session.role === 'teacher' ? { ai: ai.configured(), speech: speech.configured(), voices: speech.VOICES, maxCoins: repo.MAX_COINS,
+  ...(req.session.role === 'teacher' ? { ai: ai.configured(), speech: speech.configured(), scoring: pronounce.configured(), voices: speech.VOICES, maxCoins: repo.MAX_COINS,
     mathTopics: mathTags.map(tag => ({ id: tag, name: TAG_INFO[tag].name || tag })) } : {}),
 })));
 
@@ -63,11 +64,18 @@ router.get('/mine/:id', run(async req => {
     submission: submission && { status: submission.status, answers: submission.answers, teacherMarks: submission.teacherMarks, result: submission.result, late: submission.late } };
 }));
 router.put('/mine/:id', run(async req => { await repo.saveProgress(req.params.id, me(req).id, req.body?.answers); return {}; }));
+const soundOf = (data, most = 10_000_000) => {
+  const file = /^data:(?:audio|video)\/[^,]{1,80};base64,([\s\S]+)$/.exec(data || '');
+  if (!file) repo.fail('不能讀取這段錄音，請再錄一次。');
+  const bytes = Buffer.from(file[1], 'base64');
+  if (bytes.length > most) repo.fail('錄音太長，請再錄一次。');
+  return bytes;
+};
 router.post('/mine/:id/recordings', run(async req => {
   const { id, question: questionId } = req.body || {};
   const student = me(req).id;
   // Sent again after a lost reply: it is already here.
-  if (await repo.hasRecording(id, student, req.params.id)) return {};
+  if (await repo.hasRecording(id, student, req.params.id)) return { saying: await repo.sayingOf(id) };
   const { homework, submission } = await repo.openForStudent(req.params.id, student, { writing: true });
   if (submission?.status === 'submitted') repo.fail('這份功課已經交了。', 409, 'SUBMITTED');
   const question = homework.content.questions.find(item => item.id === questionId);
@@ -78,11 +86,16 @@ router.post('/mine/:id/recordings', run(async req => {
     await repo.putRecording({ id, studentId: student, homeworkId: homework.id, questionId, most: core.MAX_PHOTOS * 3, ...await media.image(bytes, { side: 1400, quality: 70 }) });
     return {};
   }
+  if (question?.type === 'word' && question.say) {
+    const bytes = soundOf(req.body.data, 2_000_000);
+    const file = await media.audio(bytes, { seconds: core.SAYING_SECONDS + 2, rate: '32k' });
+    // Each scoring uses some of the school's allowance, so a word has a few goes.
+    const saying = await repo.countSayings(homework.id, student, questionId) >= core.MAX_SAYINGS ? { score: null, why: 'enough' } : await pronounce.score(bytes, question);
+    await repo.putRecording({ id, studentId: student, homeworkId: homework.id, questionId, most: core.MAX_SAYINGS * 2, saying, ...file });
+    return { saying };
+  }
   if (question?.type !== 'speak' && !(question?.type === 'short' && question.voice !== false)) repo.fail('這一題不可以錄音作答。', 409);
-  const file = /^data:(?:audio|video)\/[^,]{1,80};base64,([\s\S]+)$/.exec(req.body.data || '');
-  if (!file) repo.fail('不能讀取這段錄音，請再錄一次。');
-  const bytes = Buffer.from(file[1], 'base64');
-  if (bytes.length > 10_000_000) repo.fail('錄音太長，請再錄一次。');
+  const bytes = soundOf(req.body.data);
   await repo.putRecording({ id, studentId: student, homeworkId: homework.id, questionId, ...await media.audio(bytes, { seconds: core.MAX_RECORDING + 2, rate: '32k' }) });
   return {};
 }));
@@ -186,8 +199,14 @@ router.get('/ai/:id', run(async req => {
 }));
 
 const needSpeech = () => { if (!speech.configured()) repo.fail('朗讀錄音未設定。請管理員加入 Azure 語音金鑰。', 503, 'SPEECH_NOT_SET'); };
-router.get('/speech/readings', run(async req => ({ characters: await speech.readings(req.query.word) })));
+router.get('/speech/readings', run(async req => req.query.words ? { words: await speech.usual(req.query.words) } : { characters: await speech.readings(req.query.word) }));
 router.post('/speech/sample', run(async req => { needSpeech(); return { sound: await speech.sample(req.body || {}) }; }));
+// A teacher trying a homework hears how a word is scored. Nothing is kept.
+router.post('/say', run(async req => {
+  const question = core.clean({ type: 'word', word: req.body?.word, jyutping: req.body?.jyutping });
+  if (core.problems(question).some(item => item.level === 'stop')) repo.fail('字詞或粵拼不正確。');
+  return { saying: await pronounce.score(soundOf(req.body.data, 2_000_000), question) };
+}));
 router.post('/:id/speech', run(async req => {
   needSpeech();
   const homework = await repo.get(req.params.id);

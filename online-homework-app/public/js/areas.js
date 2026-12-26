@@ -11,6 +11,7 @@
 // source: what the questions are about.
 //   text   a passage pupils read          script  a recording pupils only hear
 //   sound  the teacher's own music        words   a list of words to dictate
+//          ("make" is the kind of question the list becomes, dictation if not given)
 //   any    a passage, read or heard, if wanted
 //   (none) no passage; "extra" lets the teacher add an information text
 // types: the kinds of question that suit it, the usual ones first.
@@ -39,6 +40,9 @@ const AREAS = {
       focus: [['詞語運用', 'Word use'], ['量詞', 'Measure words', 1, 4], ['標點符號', 'Punctuation'], ['近義詞和反義詞', 'Synonyms and antonyms'], ['詞性', 'Parts of speech', 2, 6], ['關聯詞', 'Connectives', 2, 6], ['句式', 'Sentence patterns'], ['修辭', 'Figures of speech', 3, 6], ['成語', 'Idioms', 3, 6], ['錯別字', 'Wrong characters']] },
     dictation: { source: 'words', types: ['dictation', 'fix', 'choice', 'fill'], ai: ['dictation', 'fix'], counts: { dictation: 8 }, eg: ['天氣和季節的詞語', 'Weather and season words'],
       ask: '這是默書功課：選取符合該年級和主題、值得默寫的詞語，不可重複。meaning 用淺白的說話解釋詞語的意思。' },
+    cantonese: { source: 'words', make: 'word', types: ['word', 'match', 'choice', 'listen', 'speak', 'dictation'], ai: ['word', 'match', 'choice'], counts: { word: 6 }, eg: ['學校裏的物品', 'Things at school'],
+      ask: '這是粵語讀寫功課，學生聽讀音、跟筆順寫字，再用粵語讀出詞語，不少是非華語學生。選取日常生活常用、筆畫不太多的詞語，不可重複。match 和 choice 題只考這些詞語的意思，用字要非常淺白。',
+      focus: [['食物', 'Food'], ['家人', 'Family'], ['動物', 'Animals'], ['學校', 'School'], ['身體', 'The body'], ['數字和時間', 'Numbers and time'], ['交通工具', 'Transport'], ['動作', 'Actions'], ['感受', 'Feelings']] },
   },
   english: {
     reading: { source: 'text', types: READ, counts: { choice: 3, fill: 2, order: 1, short: 1 }, genres: TEXTS, eg: ['A day at the beach', 'A day at the beach'] },
@@ -130,11 +134,11 @@ const AREAS = {
   },
 };
 // 綜合: the kinds of question that make sense in the subject, whatever the strand.
-const LANGUAGE = ['choice', 'fill', 'order', 'match', 'sort', 'multi', 'listen', 'mark', 'fix', 'punct', 'dictation', 'short', 'speak', 'write', 'spot', 'label', 'photo'];
+const LANGUAGE = ['choice', 'fill', 'order', 'match', 'sort', 'multi', 'listen', 'mark', 'fix', 'punct', 'dictation', 'word', 'short', 'speak', 'write', 'spot', 'label', 'photo'];
 const MIXED = {
   chinese: { types: LANGUAGE, counts: { choice: 3, fill: 2, sort: 1, order: 1 }, genres: TEXTS },
-  english: { types: LANGUAGE, counts: { choice: 3, fill: 3, order: 1, match: 1 }, genres: TEXTS },
-  putonghua: { types: LANGUAGE.filter(type => !['mark', 'fix', 'punct'].includes(type)), counts: { choice: 2, listen: 2, match: 1, dictation: 2 } },
+  english: { types: LANGUAGE.filter(type => type !== 'word'), counts: { choice: 3, fill: 3, order: 1, match: 1 }, genres: TEXTS },
+  putonghua: { types: LANGUAGE.filter(type => !['mark', 'fix', 'punct', 'word'].includes(type)), counts: { choice: 2, listen: 2, match: 1, dictation: 2 } },
   math: { types: ['calc', 'choice', 'fill', 'tool', 'order', 'match', 'sort', 'multi', 'spot', 'label', 'short', 'photo'], counts: { calc: 4, choice: 2, fill: 2 } },
 };
 for (const subject of Object.keys(AREAS)) AREAS[subject].mixed = { source: 'any', types: [...KNOW, 'listen'], counts: KNOWN, ...MIXED[subject] };

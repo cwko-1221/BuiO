@@ -59,6 +59,7 @@ async function ensureSchema() {
       HomeworkID UUID REFERENCES OnlineHomeworks(ID) ON DELETE CASCADE,
       QuestionID TEXT,
       Marks JSONB,
+      Score JSONB, -- how well a word was said
       CreatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_online_homeworks_year ON OnlineHomeworks(AcademicYear, Status, UpdatedAt DESC);
@@ -67,6 +68,9 @@ async function ensureSchema() {
     DO $$
     DECLARE name TEXT;
     BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('onlinehomeworkmedia') AND attname = 'score' AND NOT attisdropped) THEN
+        ALTER TABLE OnlineHomeworkMedia ADD COLUMN IF NOT EXISTS Score JSONB;
+      END IF;
       -- Only this server reads these tables. ALTER TABLE takes a lock, so skip it once done.
       FOREACH name IN ARRAY ARRAY['onlinehomeworks', 'onlinehomeworksubmissions', 'onlinehomeworkmedia'] LOOP
         IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass(name)) THEN
@@ -331,6 +335,12 @@ function cleanAnswers(questions, input) {
         case 'order': return (Array.isArray(value) ? value : []).slice(0, question.items.length).map(index);
         case 'match': return (Array.isArray(value) ? value : []).slice(0, question.pairs.length).map(index);
         case 'dictation': return Array.isArray(value?.strokes) ? { strokes: value.strokes.slice(0, 60).map(item => Math.min(99, Math.max(0, Number(item) || 0))) } : { text: clip(value?.text, 100) };
+        // The score is never taken from the page; withSayings adds the one kept with the recording.
+        case 'word': {
+          const { audio } = core.shortAnswer(value);
+          return { ...(question.write && Array.isArray(value?.strokes) ? { strokes: value.strokes.slice(0, 12).map(item => Math.min(99, Math.max(0, Number(item) || 0))) } : {}), ...(question.write && value?.skipped === true ? { skipped: true } : {}),
+            ...(question.say && isId(audio) ? { audio } : {}), ...(question.say && value?.cannot === true ? { cannot: true } : {}) };
+        }
         case 'short': case 'speak': case 'write': case 'photo': {
           const given = core.shortAnswer(value), words = clip(given.text, question.type === 'write' ? 6000 : 2000);
           const audio = isId(given.audio) && (question.type === 'speak' || (question.type === 'short' && question.voice !== false)) ? given.audio : '';
@@ -356,10 +366,22 @@ function cleanAnswers(questions, input) {
   return out;
 }
 
+// What the platform heard, put beside each word said.
+async function withSayings(homework, studentId, answers) {
+  const said = homework.content.questions.filter(question => question.type === 'word' && core.shortAnswer(answers[question.id]?.[0]).audio);
+  if (!said.length) return answers;
+  const ids = said.map(question => answers[question.id][0].audio);
+  const rows = postgres() ? (await query(null, 'SELECT ID AS id, QuestionID AS "questionId", Score AS score FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND ID=ANY($3::uuid[])', [homework.id, studentId, ids])).rows
+    : local().onlineHomeworkMedia.filter(row => row.homeworkId === homework.id && row.ownerId === studentId && ids.includes(row.id));
+  const byId = new Map(rows.map(row => [`${row.questionId}/${row.id}`, row.score]));
+  for (const { id } of said) answers[id] = [{ ...answers[id][0], ...byId.get(`${id}/${answers[id][0].audio}`) }];
+  return answers;
+}
+
 async function saveProgress(id, studentId, answers) {
   const { homework, submission } = await openForStudent(id, studentId, { writing: true });
   if (submission?.status === 'submitted') return;
-  const kept = cleanAnswers(homework.content.questions, answers);
+  const kept = await withSayings(homework, studentId, cleanAnswers(homework.content.questions, answers));
   if (postgres()) await query(null, `INSERT INTO OnlineHomeworkSubmissions (HomeworkID, StudentID, Answers) VALUES ($1,$2,$3::jsonb)
     ON CONFLICT (HomeworkID, StudentID) DO UPDATE SET Answers=EXCLUDED.Answers, UpdatedAt=NOW()
     WHERE OnlineHomeworkSubmissions.Status='working'
@@ -382,6 +404,7 @@ async function submit(id, studentId, input) {
     const answers = cleanAnswers(opened.homework.content.questions, input);
     if (core.unanswered(opened.homework.content.questions, answers).length) fail('還有題目未完成，請先做完。', 400, 'UNFINISHED');
     await checkRecordings(id, studentId, answers);
+    await withSayings(opened.homework, studentId, answers);
     const late = Boolean(opened.homework.dueDate && hongKongToday() > opened.homework.dueDate);
     if (postgres()) await withTransaction(async client => {
       // The shared lock makes a mark and a teacher's "accept this answer" take turns.
@@ -403,7 +426,7 @@ async function submit(id, studentId, input) {
   }
   const coins = await reward(opened.homework, studentId);
   const submission = await submissionOf(id, studentId);
-  if (opened.submission?.status !== 'submitted' && opened.homework.content.questions.some(question => core.MANUAL.includes(question.type))) {
+  if (opened.submission?.status !== 'submitted' && opened.homework.content.questions.some(core.byTeacher)) {
     await dropUnused(id, studentId, submission.answers).catch(error => console.warn('[online-homework] unused files were not cleared', { code: error.code || 'FAILED' }));
   }
   return { submission, coins };
@@ -452,7 +475,7 @@ const NOTES = '*';
 async function setTeacherMarks(id, studentId, marks, notes) {
   const homework = await get(id);
   const allowed = {}, said = {};
-  for (const question of homework.content.questions.filter(item => core.MANUAL.includes(item.type))) {
+  for (const question of homework.content.questions.filter(core.byTeacher)) {
     if (core.LEVELS.includes(marks?.[question.id])) allowed[question.id] = marks[question.id];
     if (typeof notes?.[question.id] === 'string') said[question.id] = clip(notes[question.id], 500);
   }
@@ -493,21 +516,31 @@ async function hasRecording(id, studentId, homeworkId) {
   if (postgres()) return (await query(null, 'SELECT 1 FROM OnlineHomeworkMedia WHERE ID=$1 AND OwnerID=$2 AND HomeworkID=$3', [id, studentId, homeworkId])).rows.length > 0;
   return local().onlineHomeworkMedia.some(row => row.id === id && row.ownerId === studentId && row.homeworkId === homeworkId);
 }
-async function putRecording({ id, studentId, homeworkId, questionId, mime, bytes, most = 1 }) {
+// How a stored word was scored, and how many goes a pupil has had at it.
+async function sayingOf(id) {
+  if (postgres()) return (await query(null, 'SELECT Score AS score FROM OnlineHomeworkMedia WHERE ID=$1', [id])).rows[0]?.score || null;
+  return local().onlineHomeworkMedia.find(row => row.id === id)?.score || null;
+}
+async function countSayings(homeworkId, studentId, questionId) {
+  await ensureSchema();
+  if (postgres()) return (await query(null, `SELECT COUNT(*)::int AS n FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND QuestionID=$3 AND jsonb_typeof(Score->'score')='number'`, [homeworkId, studentId, questionId])).rows[0].n;
+  return local().onlineHomeworkMedia.filter(row => row.homeworkId === homeworkId && row.ownerId === studentId && row.questionId === questionId && typeof row.score?.score === 'number').length;
+}
+async function putRecording({ id, studentId, homeworkId, questionId, mime, bytes, most = 1, saying = null }) {
   if (!isId(id)) fail('不能讀取這個檔案，請再試。');
   await ensureSchema();
   // The id comes from the pupil's device, so sending it twice stores it once.
   // A newer recording replaces the last one until the homework is handed in. Photos
   // may be several, so a few are kept and handing in clears those not used.
   if (postgres()) await withTransaction(async client => {
-    await query(client, `INSERT INTO OnlineHomeworkMedia (ID, OwnerID, Mime, Bytes, HomeworkID, QuestionID) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (ID) DO NOTHING`, [id, studentId, mime, bytes, homeworkId, questionId]);
+    await query(client, `INSERT INTO OnlineHomeworkMedia (ID, OwnerID, Mime, Bytes, HomeworkID, QuestionID, Score) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT (ID) DO NOTHING`, [id, studentId, mime, bytes, homeworkId, questionId, saying && JSON.stringify(saying)]);
     await query(client, `DELETE FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND QuestionID=$3 AND ID<>$4
       AND ID NOT IN (SELECT ID FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND QuestionID=$3 ORDER BY CreatedAt DESC, ID LIMIT $5)
       AND NOT EXISTS (SELECT 1 FROM OnlineHomeworkSubmissions WHERE HomeworkID=$1 AND StudentID=$2 AND Status='submitted')`, [homeworkId, studentId, questionId, id, most]);
   });
   else {
     const data = local();
-    if (!data.onlineHomeworkMedia.some(row => row.id === id)) data.onlineHomeworkMedia.push({ id, ownerId: studentId, homeworkId, questionId, mime, bytes: bytes.toString('base64') });
+    if (!data.onlineHomeworkMedia.some(row => row.id === id)) data.onlineHomeworkMedia.push({ id, ownerId: studentId, homeworkId, questionId, mime, ...(saying ? { score: saying } : {}), bytes: bytes.toString('base64') });
     if (!data.onlineHomeworkSubmissions.some(row => row.homeworkId === homeworkId && row.studentId === studentId && row.status === 'submitted')) {
       const mine = data.onlineHomeworkMedia.filter(row => row.homeworkId === homeworkId && row.ownerId === studentId && row.questionId === questionId).map(row => row.id);
       const keep = new Set([id, ...mine.slice(-most)]);
@@ -563,4 +596,4 @@ async function getMedia(id) {
 }
 
 module.exports = { SUBJECTS, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
-  acceptAnswer, listForTeacher, listForStudent, openForStudent, saveProgress, submit, reward, results, setTeacherMarks, putMedia, getMedia, hasRecording, putRecording, setSpeech, listClips, putClip, keepClips, hongKongToday };
+  acceptAnswer, listForTeacher, listForStudent, openForStudent, saveProgress, submit, reward, results, setTeacherMarks, putMedia, getMedia, hasRecording, sayingOf, countSayings, putRecording, setSpeech, listClips, putClip, keepClips, hongKongToday };

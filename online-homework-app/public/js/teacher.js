@@ -110,7 +110,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sav
 const DEFAULTS = {
   choice: { options: ['', '', '', ''], answer: 0 }, multi: { options: ['', '', '', ''], answers: [] }, listen: { script: '', plays: 2, options: ['', '', ''], answer: 0 },
   spot: { areas: [], pick: 0 }, label: { labels: [], extras: [] }, fill: { text: '', bank: false, extras: [] }, sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] },
-  order: { items: [], alternatives: [], layout: 'sentence' }, match: { pairs: [['', ''], ['', ''], ['', '']] }, dictation: { word: '', lang: 'zh', write: true }, calc: { answer: '', expression: '', unit: '' }, short: { sample: '' },
+  order: { items: [], alternatives: [], layout: 'sentence' }, match: { pairs: [['', ''], ['', ''], ['', '']] }, dictation: { word: '', lang: 'zh', write: true }, word: { word: '', jyutping: '', meaning: '', write: true, say: true }, calc: { answer: '', expression: '', unit: '' }, short: { sample: '' },
   mark: { text: '' }, fix: { text: '' }, punct: { text: '' }, tool: { tool: 'clock' }, speak: { text: '', model: true }, write: { hand: 'photo', min: 80, words: [], sample: '' }, photo: { photos: 2 },
 };
 const TOOL = {
@@ -199,9 +199,40 @@ function typeFields(question) {
     case 'dictation': return `<div class="row">${field(t('language'), `<select data-f="lang" data-redraw="1">${options(['zh', 'en'], question.lang, value => t(`lang.${value}`))}</select>`)}${field(t('word'), inputBox('word', question.word, 'maxlength="60"'))}${field(t('meaningHint'), inputBox('meaning', question.meaning || '', 'maxlength="120"'))}</div>
       ${question.lang === 'zh' ? `<label class="tick"><input type="checkbox" data-check-field="write" ${question.write ? 'checked' : ''}> ${t('useStrokes')}</label>` : ''}
       <div class="record">${button('hear', t('listen'), 'ghost', 'data-icon="sound"')}${button('record', t(question.audio ? 'recordAgain' : 'record'), 'ghost', 'data-icon="mic"')}${question.audio ? button('dropAudio', t('dropAudio'), 'link') : ''}<small>${t(question.audio ? 'hasAudio' : 'noAudio')}</small></div>`;
+    case 'word': return `<div class="row">${field(t('word'), inputBox('word', question.word, 'maxlength="12"'))}${field(t('jyutping'), inputBox('jyutping', question.jyutping || '', 'maxlength="100" autocapitalize="none" autocomplete="off" spellcheck="false"'), t('jyutpingAuto'))}${field(t('meaningShown'), inputBox('meaning', question.meaning || '', 'maxlength="120"'))}</div>
+      <div class="readings">${readingChoices(question)}</div>
+      <fieldset><legend>${t('wordSteps')}</legend><label class="tick"><input type="checkbox" checked disabled> ${t('stepHear')}</label><label class="tick"><input type="checkbox" data-check-field="write" ${question.write === false ? '' : 'checked'}> ${t('stepWrite')}</label><label class="tick"><input type="checkbox" data-check-field="say" ${question.say === false ? '' : 'checked'}> ${t('stepSay')}</label></fieldset>
+      <p class="muted">${t(meta.scoring ? 'sayNote' : 'sayNoScoring')}</p>
+      <div class="record">${button('hear', t('listen'), 'ghost', 'data-icon="sound"')}${button('record', t(question.audio ? 'recordAgain' : 'record'), 'ghost', 'data-icon="mic"')}${question.audio ? button('dropAudio', t('dropAudio'), 'link') : ''}<small>${t(question.audio ? 'hasAudio' : 'noAudio')}</small></div>`;
     case 'calc': return `<div class="row">${field(t('expression'), inputBox('expression', question.expression || '', 'placeholder="(12 + 8) × 3"'), t('expressionHow'))}${field(t('answer'), inputBox('answer', question.answer))}${field(t('unit'), inputBox('unit', question.unit || '', 'maxlength="20"'))}</div>`;
     default: return `${field(t('sample'), area('sample', question.sample || '', 2), t('shortHow'))}<label class="tick"><input type="checkbox" data-check-field="voice" ${question.voice === false ? '' : 'checked'}> ${t('allowVoice')}</label>`;
   }
+}
+// Characters with more than one reading, each to be picked. Known once the word was looked up.
+const lookedUp = new Map();
+function readingChoices(question) {
+  const now = core.parseJyutping(question.jyutping) || [];
+  return (lookedUp.get(question.word) || []).map((item, i) => item.readings.length < 2 ? '' : `<div><b>${esc(item.char)}</b>${item.readings.map(reading => `<button type="button" data-do="reading" data-i="${i}" data-reading="${esc(reading)}" class="${now[i] === reading ? 'on' : ''}">${esc(reading)}</button>`).join('')}</div>`).join('');
+}
+// Typing a word fills in its usual reading.
+let lookingUp;
+function lookUp(question) {
+  clearTimeout(lookingUp);
+  const { word } = question;
+  if (!/^\p{Script=Han}{1,12}$/u.test(word)) { question.jyutping = ''; showReading(question); return; }
+  lookingUp = setTimeout(async () => {
+    try { if (!lookedUp.has(word)) lookedUp.set(word, (await api(`/speech/readings?word=${encodeURIComponent(word)}`)).characters); } catch { return; } // The teacher can type it.
+    if (question.word !== word || !content.questions.includes(question)) return;
+    question.jyutping = lookedUp.get(word).map(item => item.readings[0] || '').join(' ');
+    showReading(question); changed();
+  }, 300);
+}
+function showReading(question) {
+  const card = app.querySelector(`.qcard[data-id="${question.id}"]`);
+  if (!card) return;
+  card.querySelector('[data-f="jyutping"]').value = question.jyutping;
+  card.querySelector('.readings').innerHTML = readingChoices(question);
+  card.querySelector('.problems').innerHTML = problemHtml(question);
 }
 function problemHtml(question) {
   const heard = content.passage.mode === 'listen' && ['evidence', 'noEvidence', 'notInPassage'];
@@ -212,7 +243,7 @@ function questionCard(question, i) {
   if (!editable()) return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span></div><h3>${lines(promptOf(question))}</h3>${question.image && !onPicture(question) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}${question.script ? `<p class="script"><small>${t('script')}</small>${lines(question.script)}</p>` : ''}${boardOf(question)}${core.correctText(question) && question.type !== 'punct' ? `<p class="correct"><small>${t('answer')}</small>${lines(core.correctText(question))}</p>` : ''}</article>`;
   return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}
       <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai && core.AI_TYPES.includes(question.type) ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
-    ${field(t(['dictation', 'fix', 'punct'].includes(question.type) ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2))}${typeFields(question)}
+    ${field(t(['dictation', 'word', 'fix', 'punct'].includes(question.type) ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2))}${typeFields(question)}
     ${question.image && !onPicture(question) ? `<div class="thumb"><img src="${media(question.image)}" alt="">${button('dropImage', t('dropImage'), 'link')}</div>` : ''}
     <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t(content.passage.mode === 'listen' ? 'evidenceHeard' : 'evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image || onPicture(question) ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
     <ul class="problems">${problemHtml(question)}</ul></article>`;
@@ -253,12 +284,13 @@ function drawPassage() {
 }
 // Dictation starts from a list of words, one to a line, each with a meaning if wanted.
 const typedWords = value => linesOf(value).map(line => /^(.+?)\s*[：:＝=]\s*(.+)$/.exec(line) || [line, line, '']).map(([, word, meaning]) => ({ word: word.trim().slice(0, 60), meaning: meaning.trim().slice(0, 120) }));
+const toSay = () => areaNow().make === 'word';
 function drawWords() {
   const box = document.getElementById('words');
   if (!box) return;
   box.hidden = areaNow().source !== 'words';
   if (box.hidden) { box.innerHTML = ''; return; }
-  box.innerHTML = `<h2>${t('wordList')}</h2>${field(t('wordListHow'), `<textarea id="wordlist" rows="6" placeholder="${esc(t(english() ? 'wordListExampleEn' : 'wordListExample'))}"></textarea>`)}${button('addWords', t('addWords'), 'primary')}`;
+  box.innerHTML = `<h2>${t(toSay() ? 'wordListSay' : 'wordList')}</h2>${field(t(toSay() ? 'wordListSayHow' : 'wordListHow'), `<textarea id="wordlist" rows="6" placeholder="${esc(t(toSay() ? 'wordListSayExample' : english() ? 'wordListExampleEn' : 'wordListExample'))}"></textarea>`)}${button('addWords', t(toSay() ? 'addWordsSay' : 'addWords'), 'primary')}`;
 }
 const addButton = type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`;
 const mathTopics = () => content.subject !== 'math' || !['number', 'algebra', 'mixed'].includes(content.category) ? [] : meta.mathTopics.filter(topic => content.category !== 'algebra' || /方程/.test(topic.name));
@@ -414,6 +446,8 @@ function editorInput(event) {
     const preview = cardOf(target).querySelector('.preview');
     if (preview && !data.redraw) preview.innerHTML = previewOf(question);
     if (data.f === 'lang') question.write = question.lang === 'zh';
+    if (question.type === 'word' && data.f === 'word') { question.word = question.word.trim(); lookUp(question); }
+    if (data.f === 'jyutping') cardOf(target).querySelector('.readings').innerHTML = readingChoices(question);
     // The platform does the sum itself, so the stored answer follows it.
     if (data.f === 'expression') { const worked = core.evaluate(target.value); if (worked) { question.answer = core.showNumber(worked, /\//.test(target.value)); cardOf(target).querySelector('[data-f="answer"]').value = question.answer; } }
     cardOf(target).querySelector('.problems').innerHTML = problemHtml(question);
@@ -718,7 +752,17 @@ async function editorClick(event) {
     addGroup: () => { question.groups.push({ name: '', items: [] }); redraw(); }, dropGroup: () => { question.groups.splice(i, 1); redraw(); },
     addPair: () => { question.pairs.push(['', '']); redraw(); }, dropPair: () => { question.pairs.splice(i, 1); redraw(); },
     dropImage: () => { delete question.image; redraw(); }, dropAudio: () => { delete question.audio; redraw(); },
-    hear: () => { if (question.word) speak(question, saveState === 'saved' && clips[`w:${question.id}`]); },
+    reading: () => {
+      const now = core.parseJyutping(question.jyutping) || [];
+      question.jyutping = lookedUp.get(question.word).map((item, n) => n === i ? target.dataset.reading : now[n] || item.readings[0] || '').join(' ');
+      showReading(question); changed();
+    },
+    hear: () => {
+      // Heard with the reading chosen, even before the recordings are made.
+      if (question.type === 'word' && question.word && !question.audio && meta.speech && core.jyutpingOf(question) && !(saveState === 'saved' && clips[`w:${question.id}`])) return hearSample(target, { voice: speech.voice, word: question.word, jyutping: question.jyutping });
+      if (question.word) speak(question, saveState === 'saved' && clips[`w:${question.id}`]);
+      return undefined;
+    },
     sampleVoice: () => hearSample(target, { voice: speech.voice }), hearFix: () => hearSample(target, { voice: speech.voice, ...speech.fixes[i] }), hearGroup: () => hearGroup(target.dataset.key),
     addFix: () => fixDialog(), dropFix: () => { speech.fixes.splice(i, 1); return keepSpeech(); }, makeReading: () => makeReading().catch(error => toast(error.message, true)),
     record: async () => { const id = await recordDialog(question); if (id) { question.audio = id; redraw(); } },
@@ -752,9 +796,20 @@ async function editorClick(event) {
     less: () => count(-1), more: () => count(1),
     focus: () => { const { name } = target.dataset, on = !ai.focus.includes(name); ai.focus = on ? [...ai.focus, name] : ai.focus.filter(item => item !== name); target.setAttribute('aria-pressed', on); },
     addText: () => { addText = true; drawPassage(); drawAi(); app.querySelector('[data-p="title"]').focus(); },
-    addWords: () => {
+    addWords: async () => {
       const box = document.getElementById('wordlist'), had = new Set(content.questions.map(item => item.word)), words = typedWords(box.value).filter(({ word }) => word && !had.has(word) && had.add(word));
       if (!words.length) { toast(t(box.value.trim() ? 'wordsHad' : 'wordsFirst'), true); return; }
+      if (toSay()) {
+        const fit = words.filter(({ word }) => /^\p{Script=Han}{1,12}$/u.test(word));
+        if (!fit.length) { toast(t('problem.wordHan'), true); return; }
+        await working(target, t('opening'), async () => {
+          const { words: sounds } = await api(`/speech/readings?words=${encodeURIComponent(fit.map(({ word }) => word).join('、'))}`);
+          const n = add(fit.map(({ word, meaning }) => ({ type: 'word', prompt: '', word, meaning, jyutping: sounds[word] || '', write: true, say: true })));
+          box.value = typedWords(box.value).filter(({ word }) => !content.questions.some(item => item.word === word)).map(({ word, meaning }) => meaning ? `${word}：${meaning}` : word).join('\n');
+          drawSpeech(); toast(t(n < words.length ? 'wordsSome' : 'wordsAdded', { n }), n < words.length);
+        });
+        return;
+      }
       const n = add(words.map(({ word, meaning }) => { const chinese = /^\p{Script=Han}+$/u.test(word); return { type: 'dictation', prompt: '', word, meaning, lang: /\p{Script=Han}/u.test(word) ? 'zh' : 'en', write: chinese }; }));
       box.value = typedWords(box.value).filter(({ word }) => !content.questions.some(item => item.word === word)).map(({ word, meaning }) => meaning ? `${word}：${meaning}` : word).join('\n');
       drawSpeech(); if (n === words.length) toast(t('wordsAdded', { n }));
@@ -773,10 +828,15 @@ async function bankDialog(target) {
   const node = dialog(`<h2 data-icon="book">${t('fromBank')}</h2><div class="banklist">${data.sets.map(set => `<button type="button" data-set="${esc(set.id)}"><strong>${esc(set.title)}</strong><small>${t('countN', { n: set.questionCount })}</small></button>`).join('') || `<p class="empty">${t('noBank')}</p>`}</div><div class="actions"><button type="button" class="ghost" data-close>${t('close')}</button></div>`);
   node.querySelector('.banklist').onclick = event => { const set = event.target.closest('[data-set]'); if (set) working(set, t('opening'), async () => { const { questions } = await api(`/bank/${set.dataset.set}`, { timeout: 60000 }); node.close(); add(questions); }); };
 }
+// While trying a homework, a word is scored but nothing is kept.
+const trySaying = async (_id, question, blob) => {
+  const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
+  return (await api('/say', { method: 'POST', timeout: 60000, body: { word: question.word, jyutping: question.jyutping, data } })).saying;
+};
 function trial() {
   const node = dialog('<div class="trialroot"></div>', 'full');
   node.addEventListener('close', hush);
-  createPlayer(node.querySelector('.trialroot'), { content: JSON.parse(JSON.stringify({ ...content, questions: content.questions.map(core.clean).filter(item => item && !core.problems(item).some(problem => problem.level === 'stop')) })), seed: 'trial', preview: true, clips, onExit: () => node.close(), onSubmit: async () => node.close() });
+  createPlayer(node.querySelector('.trialroot'), { content: JSON.parse(JSON.stringify({ ...content, questions: content.questions.map(core.clean).filter(item => item && !core.problems(item).some(problem => problem.level === 'stop')) })), seed: 'trial', preview: true, clips, recordings: { say: trySaying }, onExit: () => node.close(), onSubmit: async () => node.close() });
 }
 
 async function publishDialog() {
@@ -791,7 +851,7 @@ async function publishDialog() {
   // Start with the homework's own year, so a slip never sends it to the whole school.
   const first = homework.publishedAt ? homework.audience : roster.classes.includes(content.grade) ? [{ classNames: [content.grade], groupField: '', groupNames: [] }] : [];
   const week = new Date(Date.parse(meta.today) + 7 * 86400000).toISOString().slice(0, 10);
-  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => core.MANUAL.includes(item.type)) ? `<p class="notice">${t('hasShort')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
+  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => core.MANUAL.includes(item.type)) ? `<p class="notice">${t('hasShort')}</p>` : ''}${clean.some(item => item.type === 'word' && item.say) ? `<p class="notice">${t(meta.scoring ? 'hasSaying' : 'hasSayingOff')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
   const go = node.querySelector('#go');
   const editor = mountAudienceEditor(node.querySelector('#audience'), { roster, rules: first, language: lang, onChange: (rules, count) => { go.disabled = rules.length > 0 && !rules.some(rule => !rule.classNames.length && !rule.groupNames.length) && count === 0; } });
   node.addEventListener('close', () => editor.destroy());
@@ -834,7 +894,7 @@ function wrongAnswers(question) {
 function questionStats(question) {
   const done = data.students.filter(item => item.answers);
   const marks = done.map(item => item.result.marks[question.id]).filter(mark => typeof mark === 'number');
-  if (core.MANUAL.includes(question.type)) return { rate: marks.length ? Math.round(marks.reduce((a, b) => a + b, 0) / marks.length * 100) : null, waiting: done.length - marks.length };
+  if (core.MANUAL.includes(question.type) || question.type === 'word') return { rate: marks.length ? Math.round(marks.reduce((a, b) => a + b, 0) / marks.length * 100) : null, waiting: done.length - marks.length };
   return { rate: marks.length ? Math.round(done.filter(item => core.partsRight(question, item.answers[question.id]?.[0]).every(Boolean)).length / marks.length * 100) : null, waiting: done.length - marks.length };
 }
 // Where everyone first tapped, so a common mistake shows at a glance.
@@ -847,7 +907,7 @@ function drawResults() {
   const { questions } = data.homework.content;
   const done = students.filter(item => item.state === 'submitted');
   const percents = done.map(item => item.result.percent).filter(value => value !== null);
-  const manual = question => core.MANUAL.includes(question.type);
+  const manual = question => core.MANUAL.includes(question.type) || question.type === 'word';
   const opened = new Set([...app.querySelectorAll('details[open]')].map(node => node.dataset.q));
   app.innerHTML = `<header class="top"><a class="ghost" href="#">← ${t('backList')}</a><h1>${esc(data.homework.content.title)}</h1><a class="ghost" href="#edit/${data.homework.id}">${t('seeQuestions')}</a>${printLink(data.homework.id, 'results')}${data.mine ? `${button('settings', t(data.homework.status === 'closed' ? 'reopen' : 'settings'))}${data.homework.status === 'published' ? button('close', t('closeIt')) : ''}` : ''}${button('refresh', t('refresh'))}</header>
     <div class="wrap wide"><p class="meta"><span class="status ${data.homework.status}">${t(`status.${data.homework.status}`)}</span> ${esc(window.BuiI18n.server(data.audienceText))}${data.homework.dueDate ? ` · ${t('dueOn', { date: showDate(data.homework.dueDate) })}` : ''}</p>
@@ -856,8 +916,8 @@ function drawResults() {
     <h2>${t('byQuestion')}</h2><p class="muted">${t('rateNote')}</p><div class="qstats">${questions.map((question, i) => ({ question, i, ...questionStats(question) })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.i - b.i).map(({ question, i, rate, waiting }) => {
       const wrong = manual(question) || question.type === 'spot' ? [] : wrongAnswers(question);
       return `<details data-q="${esc(question.id)}" ${opened.has(question.id) ? 'open' : ''}><summary><span class="qno">${i + 1}</span><span class="qname">${esc(question.prompt || question.word || promptOf(question)).slice(0, 80)}</span><span class="bar"><i class="${rate === null ? '' : rate < 50 ? 'low' : rate < 80 ? 'mid' : 'high'}" style="width:${rate ?? 0}%"></i></span><b>${rate === null ? '—' : `${rate}%`}</b>${waiting ? `<em>${t('toMarkN', { n: waiting })}</em>` : ''}</summary>
-        ${question.type === 'spot' ? '' : boardOf(question)}${['spot', 'punct'].includes(question.type) || (manual(question) && !core.correctText(question)) ? '' : `<p class="correct"><small>${t(manual(question) ? 'sample' : 'answer')}</small>${lines(core.correctText(question)) || '—'}</p>`}${manual(question) && data.mine && done.length ? button('mark', t('markOneByOne'), 'primary', `data-question="${esc(question.id)}" data-icon="pencil"`) : ''}
-        ${question.type === 'spot' ? spotBoard(question, done) : manual(question) ? done.map(student => `<div class="shortanswer" data-student="${esc(student.id)}"><strong>${esc(student.name)}</strong><div class="given">${workHtml(question, student.answers[question.id]?.[0])}${student.teacherMarks?.[NOTES]?.[question.id] ? `<p class="comment"><small>${t('teacherSays')}</small>${lines(student.teacherMarks[NOTES][question.id])}</p>` : ''}</div>${data.mine ? levelButtons(question, student.result.marks[question.id]) : ''}</div>`).join('') || `<p class="muted">${t('nobodyYet')}</p>`
+        ${question.type === 'spot' ? '' : boardOf(question)}${['spot', 'punct', 'word'].includes(question.type) || (manual(question) && !core.correctText(question)) ? '' : `<p class="correct"><small>${t(manual(question) ? 'sample' : 'answer')}</small>${lines(core.correctText(question)) || '—'}</p>`}${core.byTeacher(question) && data.mine && done.length ? button('mark', t('markOneByOne'), 'primary', `data-question="${esc(question.id)}" data-icon="pencil"`) : ''}
+        ${question.type === 'spot' ? spotBoard(question, done) : manual(question) ? done.map(student => `<div class="shortanswer" data-student="${esc(student.id)}"><strong>${esc(student.name)}</strong><div class="given">${workHtml(question, student.answers[question.id]?.[0])}${student.teacherMarks?.[NOTES]?.[question.id] ? `<p class="comment"><small>${t('teacherSays')}</small>${lines(student.teacherMarks[NOTES][question.id])}</p>` : ''}</div>${data.mine && core.byTeacher(question) ? levelButtons(question, core.levelOf(question, student)) : ''}</div>`).join('') || `<p class="muted">${t('nobodyYet')}</p>`
           : wrong.length ? `<ul class="wrongs">${wrong.map((row, n) => `<li><span>${lines(row.label) || '—'}</span><small>${row.names.length} · ${esc(row.names.join('、'))}</small>${row.accept && data.mine ? button('accept', `✓ ${t('acceptThis')}`, 'ghost', `data-question="${esc(question.id)}" data-n="${n}"`) : ''}</li>`).join('')}</ul>` : `<p class="muted">${t(done.length ? 'noWrong' : 'nobodyYet')}</p>`}</details>`; }).join('')}</div>
     <h2>${t('byStudent')}</h2><div class="tablebox"><table><thead><tr><th>${t('class')}</th><th>${t('student')}</th><th>${t('progress')}</th><th>${t('scoreHead')}</th><th></th></tr></thead><tbody>${students.map(student => `<tr class="${student.state}"><td>${esc(student.className)} ${esc(student.classNo ?? '')}</td><td>${esc(student.name)}</td><td>${student.state === 'submitted' ? `✓ ${t(student.late ? 'handedLate' : 'handed')}` : student.state === 'working' ? t('doneN', { n: student.answeredCount, total: questions.length }) : t('notBegun')}</td><td>${student.state === 'submitted' ? `${student.result.percent === null ? '—' : `${student.result.percent}%`}${student.result.waiting ? ` <em>${t('toMark')}</em>` : ''}` : ''}</td><td>${student.state === 'submitted' ? button('see', t('see'), 'ghost', `data-student="${esc(student.id)}"`) : ''}</td></tr>`).join('') || `<tr><td colspan="5">${t('noStudents')}</td></tr>`}</tbody></table></div></div>`;
 }

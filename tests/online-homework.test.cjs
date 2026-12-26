@@ -617,6 +617,53 @@ test('work for the teacher waits for a mark and is given out only when complete'
   const groups = content => core.readingGroups({ subject: 'chinese', readAloud: false, passage: { text: '' }, questions: [q(content)] }).map(group => group.key);
   assert.deepEqual([groups({ type: 'speak', text: '春天來了。' }), groups({ type: 'speak', text: '春天來了。', model: false }), groups({ type: 'speak', text: '' })], [['s:q1'], [], []], 'a model reading only when wanted');
 });
+test('a word is heard, written and said, and each part counts', () => {
+  const word = q({ type: 'word', prompt: '', word: '海豚', jyutping: 'Hoi2tyun4', meaning: 'dolphin' });
+  assert.deepEqual([word.jyutping, word.write, word.say], ['hoi2 tyun4', true, true]);
+  assert.deepEqual(core.problems(word), []);
+  const codes = input => core.problems(q({ type: 'word', prompt: '', ...input })).map(item => item.code);
+  assert.deepEqual([codes({}), codes({ word: '海豚!' }), codes({ word: '海豚', jyutping: 'hoi2' }), codes({ word: '海豚', write: false, say: false })], [['word'], ['wordHan'], ['jyutping'], ['steps']]);
+  // Always read in Cantonese, with the reading the pupil is scored on.
+  const [group] = core.readingGroups({ subject: 'putonghua', passage: {}, readAloud: true, questions: [word] }).filter(item => item.key === 'w:q1');
+  assert.deepEqual([group.parts[0].lang, group.parts[0].jyutping, group.parts[0].slow], ['zh-HK', 'hoi2 tyun4', true]);
+  const mark = (value, teacher, question = word) => core.markOf(question, [value], teacher), strokes = [0, 2], audio = '11111111-1111-4111-8111-111111111111';
+  assert.deepEqual([90, 70, 69, 50, 49].map(score => mark({ strokes, audio, score })), [1, 1, 0.75, 0.75, 0.5]);
+  assert.equal(mark({ strokes, audio }), null, 'without a score it waits for the teacher');
+  assert.equal(mark({ strokes, audio }, 0.75), 0.875);
+  assert.equal(mark({ strokes, audio, score: 20 }, 1), 1, 'the teacher has the last word');
+  assert.equal(mark({ skipped: true, audio, score: 80 }), 1, 'strokes that could not load are left out');
+  assert.equal(mark({ strokes }, undefined, { ...word, say: false }), 1);
+  assert.deepEqual([core.answered(word, [{ strokes, audio }]), core.answered(word, [{ strokes }]), core.answered(word, [{ audio }]), core.answered(word, [{ strokes: [0], audio }]), core.answered(word, [])], [true, false, false, false, false]);
+  assert.deepEqual([core.levelOf(word, { answers: { q1: [{ score: 60 }] } }), core.levelOf(word, { answers: { q1: [{ score: 60 }] }, teacherMarks: { q1: 1 } })], [0.5, 1]);
+  const made = require('../online-homework-app/lib/ai.js').toQuestion({ type: 'word', word: '銀行', meaning: 'bank', jyutping: 'wrong1' }, ['word'], '', false, 'chinese');
+  assert.deepEqual([made.jyutping, made.meaning, made.write, made.say], ['ngan4 hong4', 'bank', true, true], 'the reading is never the AI\'s');
+});
+for (const mode of ['json', 'postgres']) test(`${mode}: a score for saying a word comes only from the platform`, async t => {
+  const { repo } = await fixture(t, mode);
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const words = { title: '動物', subject: 'chinese', grade: 'P3', passage: {}, questions: [{ id: 'a', type: 'word', prompt: '', word: '海豚', jyutping: 'hoi2 tyun4' }, { id: 'b', type: 'word', prompt: '', word: '難', jyutping: 'naan4' }] };
+  const made = await repo.create(teacher, words);
+  await repo.publish(made.id, 'T001', { audience: [], dueDate: '', coins: 0 });
+  await repo.openForStudent(made.id, 'S001');
+  const id = n => `0000000${n}-1111-4111-8111-111111111111`, keep = (n, questionId, saying) => repo.putRecording({ id: id(n), studentId: 'S001', homeworkId: made.id, questionId, mime: 'audio/mpeg', bytes: Buffer.from('sound'), most: 10, saying });
+  await keep(1, 'a', { score: 55, heard: '海豹', sounds: [] });
+  await keep(2, 'a', { score: 92, heard: '海豚', sounds: [] });
+  await keep(3, 'b', { score: null, why: 'down' });
+  assert.deepEqual([await repo.countSayings(made.id, 'S001', 'a'), await repo.countSayings(made.id, 'S001', 'b')], [2, 0], 'only a real score uses up a go');
+  assert.equal((await repo.sayingOf(id(2))).score, 92);
+  const answers = { a: [{ strokes: [0, 1], audio: id(1), score: 100 }], b: [{ strokes: [3], audio: id(3), score: 100 }] };
+  await repo.saveProgress(made.id, 'S001', answers);
+  assert.equal(plain((await repo.openForStudent(made.id, 'S001')).submission.answers).a[0].score, 55, 'a score sent by the page is ignored');
+  // A recording of one word cannot stand for another.
+  await repo.saveProgress(made.id, 'S001', { ...answers, b: [{ strokes: [3], audio: id(2) }] });
+  assert.equal(plain((await repo.openForStudent(made.id, 'S001')).submission.answers).b[0].score, undefined);
+  await repo.submit(made.id, 'S001', answers);
+  let row = plain((await repo.results(made.id)).students.find(item => item.id === 'S001'));
+  assert.deepEqual([row.result.marks, row.result.waiting], [{ a: 0.75, b: null }, 1]);
+  await repo.setTeacherMarks(made.id, 'S001', { a: 1, b: 0.5 });
+  row = plain((await repo.results(made.id)).students.find(item => item.id === 'S001'));
+  assert.deepEqual([row.result.marks, row.result.waiting], [{ a: 1, b: 0.75 }, 0]);
+});
 test('AI texts to mark or correct are kept only when they match exactly', () => {
   const ai = require('../online-homework-app/lib/ai.js'), make = (raw, subject = 'chinese') => ai.toQuestion({ prompt: '圈出形容詞', ...raw }, [raw.type], '', false, subject);
   assert.deepEqual(core.targetsText(make({ type: 'mark', text: '美麗的花園裏有可愛的小貓。', answers: ['美麗', '可愛'] })), ['美麗', '可愛']);

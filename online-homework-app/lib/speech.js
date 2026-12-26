@@ -45,7 +45,7 @@ function pronounced(say, fixes) {
 function plan(homework) {
   const { voice, fixes } = cleanSettings(homework.speech);
   return core.readingGroups(homework.content).map(group => {
-    const parts = group.parts.map(part => ({ voice: VOICES[voice][part.lang], ssml: part.lang === 'zh-HK' ? pronounced(part.say, fixes) : xml(part.say), gap: part.gap, rate: part.slow ? '-20%' : '-8%' }));
+    const parts = group.parts.map(part => ({ voice: VOICES[voice][part.lang], ssml: part.lang === 'zh-HK' ? pronounced(part.say, part.jyutping ? [{ word: part.say, jyutping: part.jyutping }] : fixes) : xml(part.say), gap: part.gap, rate: part.slow ? '-20%' : '-8%' }));
     const print = createHash('sha256').update(JSON.stringify([EDITION, homework.id, group.key, parts])).digest('hex');
     return { key: group.key, parts, size: group.parts.reduce((sum, part) => sum + part.say.length, 0), clip: [[0, 8], [8, 12], [12, 16], [16, 20], [20, 32]].map(([from, to]) => print.slice(from, to)).join('-') };
   });
@@ -173,4 +173,10 @@ async function readings(word) {
   const usual = getJyutpingList(text);
   return getJyutpingCandidates(text).map(([char, all], i) => ({ char, readings: [...new Set([usual[i]?.[1], ...(all || [])].filter(Boolean))] }));
 }
-module.exports = { VOICES: Object.keys(VOICES), configured: azure.configured, cleanSettings, plan, pieces, current, make, sample, readings };
+// The usual reading of several words at once, for a list of words.
+async function usual(words) {
+  const { getJyutpingList } = await import('to-jyutping');
+  const wanted = String(words ?? '').split('、').map(word => word.trim()).filter(word => /^\p{Script=Han}{1,12}$/u.test(word)).slice(0, 60);
+  return Object.fromEntries(wanted.map(word => [word, getJyutpingList(word).map(([, sound]) => sound || '').join(' ')]));
+}
+module.exports = { usual, VOICES: Object.keys(VOICES), configured: azure.configured, cleanSettings, plan, pieces, current, make, sample, readings };

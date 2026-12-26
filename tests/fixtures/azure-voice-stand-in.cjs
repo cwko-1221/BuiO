@@ -22,3 +22,17 @@ azure.speakSsml = async ssml => {
   await new Promise(resolve => setTimeout(resolve, 150));
   return { pcm, marks };
 };
+// The pronunciation check, too: a word's first go is weak and the next is good. 難 is
+// never scored, as when Azure is down. Each scoring is noted as "say <word> <reading>".
+const listener = require('../../chinese-app/lib/pronunciation');
+const goes = new Map();
+listener.isConfigured = () => true;
+listener.evaluatePronunciation = async (wav, word, jyutping) => {
+  if (process.env.BUIO_SPEECH_LOG) fs.appendFileSync(process.env.BUIO_SPEECH_LOG, `say ${word} ${jyutping} ${wav.toString('latin1', 0, 4)}\n`);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  if (word.includes('難')) throw Object.assign(new Error('Azure 暫時未能評分'), { statusCode: 502 });
+  const go = (goes.get(word) || 0) + 1;
+  goes.set(word, go);
+  const wanted = jyutping.split(' '), score = go === 1 ? 55 : 92;
+  return { status: score >= 70 ? 'pass' : 'retry', score, transcript: word, contentCheck: { extractedText: go === 1 ? '海豹' : word, alignment: wanted.map((expected, i) => ({ expected, heard: go === 1 && i ? 'paau3' : expected, score: go === 1 && i ? 20 : 95 })) } };
+};

@@ -17,10 +17,10 @@ async function audio(bytes, options) {
   if (working >= 2) await new Promise(resolve => waiting.push(resolve)); else working++;
   try { return await convert(bytes, options); } finally { const next = waiting.shift(); if (next) next(); else working--; }
 }
-function convert(bytes, { seconds = 30, rate = '48k', raw = false } = {}) {
+function convert(bytes, { seconds = 30, rate = '48k', raw = false, plain = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.env.FFMPEG_PATH || require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'pipe', ...(raw ? ['-f', 's16le', '-ar', '24000', '-ac', '1'] : []), '-i', 'pipe:0',
-      '-vn', '-t', String(seconds), '-ac', '1', '-ar', '24000', '-b:a', rate, '-f', 'mp3', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+      '-vn', '-t', String(seconds), '-ac', '1', ...(plain ? ['-ar', '16000', '-c:a', 'pcm_s16le', '-f', 's16le'] : ['-ar', '24000', '-b:a', rate, '-f', 'mp3']), 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     const out = [];
     const timer = setTimeout(() => child.kill('SIGKILL'), 20000);
     child.stdout.on('data', part => out.push(part));
@@ -28,10 +28,19 @@ function convert(bytes, { seconds = 30, rate = '48k', raw = false } = {}) {
     child.on('error', error => { clearTimeout(timer); reject(error); });
     child.on('close', code => {
       clearTimeout(timer);
-      if (code === 0 && Buffer.concat(out).length > 500) resolve({ mime: 'audio/mpeg', bytes: Buffer.concat(out) });
+      if (code === 0 && Buffer.concat(out).length > 500) resolve({ mime: plain ? 'audio/pcm' : 'audio/mpeg', bytes: Buffer.concat(out) });
       else reject(Object.assign(new Error('不能讀取這段錄音，請再錄一次。'), { status: 400, expected: true }));
     });
     child.stdin.end(bytes);
   });
 }
-module.exports = { image, audio };
+// Sound for the pronunciation check: a 16 kHz WAV. ffmpeg cannot write the length into
+// a header it has already sent, so the header is made here.
+async function wav(bytes, seconds) {
+  const { bytes: pcm } = await audio(bytes, { seconds, plain: true });
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(16000, 24); head.writeUInt32LE(32000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([head, pcm]);
+}
+module.exports = { image, audio, wav };

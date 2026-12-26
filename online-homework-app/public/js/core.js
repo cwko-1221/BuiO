@@ -10,7 +10,7 @@
 
 const GROUPS = {
   choose: ['choice', 'multi', 'sort', 'order', 'match'],
-  language: ['fill', 'mark', 'fix', 'punct', 'dictation'],
+  language: ['fill', 'mark', 'fix', 'punct', 'dictation', 'word'],
   media: ['listen', 'spot', 'label'],
   maths: ['calc', 'tool'],
   teacher: ['short', 'speak', 'write', 'photo'],
@@ -20,6 +20,12 @@ const TYPES = Object.values(GROUPS).flat();
 // maths itself, and a photo needs no wording, so AI does not make these.
 const AI_TYPES = TYPES.filter(type => !['spot', 'label', 'tool', 'photo'].includes(type));
 const MANUAL = GROUPS.teacher; // Marked by the teacher.
+// A word to hear, write and say in Cantonese. The saying is scored by the platform; the
+// teacher can listen and change that part, and marks it when it could not be scored.
+const saysWord = question => question.type === 'word' && question.say;
+const byTeacher = question => MANUAL.includes(question.type) || saysWord(question);
+const PASS_SAYING = 70, HALF_SAYING = 50; // out of 100
+const MAX_SAYINGS = 5, SAYING_SECONDS = 8;
 const LEVELS = [1, 0.75, 0.5, 0.25, 0];
 const TOOLS = ['clock', 'line', 'fraction', 'chart'];
 const WITH_OPTIONS = ['choice', 'multi', 'listen'];
@@ -280,6 +286,22 @@ function areasFound(question, points) {
 }
 
 const chartTop = question => Math.max(1, Math.ceil(Math.max(0, ...question.bars.map(bar => bar.value)) / question.step)) * question.step;
+// Writing a word is practice over a faint outline, so finishing every character is enough.
+// "skipped" is set when the strokes could not be loaded; that part is then left out.
+const wroteWord = (question, value) => Array.isArray(value?.strokes) && value.strokes.length === Array.from(question.word).length;
+// The mark for saying it: the teacher's own, or the one that goes with the score.
+const sayingMark = (value, teacherMark) => typeof teacherMark === 'number' ? teacherMark : Number.isFinite(value?.score) ? value.score >= PASS_SAYING ? 1 : value.score >= HALF_SAYING ? 0.5 : 0 : null;
+function markWord(question, value, teacherMark) {
+  const parts = question.write && !value?.skipped ? [wroteWord(question, value) ? 1 : 0] : [];
+  if (question.say) {
+    const said = sayingMark(value, teacherMark);
+    if (said === null) return null;
+    parts.push(said);
+  }
+  return parts.length ? parts.reduce((sum, part) => sum + part, 0) / parts.length : 1;
+}
+// The level a teacher sees and changes: the whole mark, or only the saying of a word.
+const levelOf = (question, work) => question.type === 'word' ? sayingMark(work.answers?.[question.id]?.[0], work.teacherMarks?.[question.id]) : work.result?.marks?.[question.id];
 // Which parts of an answer are right. One entry for each blank, item or pair.
 function partsRight(question, value) {
   switch (question.type) {
@@ -316,19 +338,21 @@ function partsRight(question, value) {
       }
       return [sameText(value?.text, question.word)];
     }
+    case 'word': return [...(question.write ? [wroteWord(question, value)] : []), ...(question.say ? [Number.isFinite(value?.score) && value.score >= PASS_SAYING] : [])];
     case 'calc': return [sameNumber(value, question.answer)];
     default: return [];
   }
 }
 // A two-way choice has nothing left to think about after a wrong answer.
 function maxTries(question) {
-  if (MANUAL.includes(question.type)) return 1;
+  if (byTeacher(question) || question.type === 'word') return 1;
   return ['choice', 'listen'].includes(question.type) && question.options.length < 3 ? 1 : 2;
 }
 // Right first time earns the whole mark, right on the second try half.
 // Returns null while an answer is waiting for the teacher.
 function markOf(question, tries, teacherMark) {
   if (MANUAL.includes(question.type)) return typeof teacherMark === 'number' ? teacherMark : null;
+  if (question.type === 'word') return tries?.length ? markWord(question, tries[0], teacherMark) : 0;
   const rounds = (Array.isArray(tries) ? tries : []).slice(0, maxTries(question)).map(value => partsRight(question, value));
   if (!rounds.length) return 0;
   const earned = rounds[0].map((right, i) => right ? 1 : rounds[1]?.[i] ? 0.5 : 0);
@@ -359,6 +383,7 @@ const lengthOf = text => { const han = (String(text ?? '').match(/\p{Script=Han}
 function answered(question, tries) {
   if (!Array.isArray(tries) || !tries.length) return false;
   if (MANUAL.includes(question.type)) { const { text, audio, photos } = shortAnswer(tries[0]); return Boolean(text.trim() || audio || photos.length); }
+  if (question.type === 'word') return (!question.write || wroteWord(question, tries[0]) || Boolean(tries[0]?.skipped)) && (!question.say || Boolean(mediaId(tries[0]?.audio) || tries[0]?.cannot));
   return tries.length >= maxTries(question) || partsRight(question, tries[tries.length - 1]).every(Boolean);
 }
 const unanswered = (questions, answers = {}) => questions.filter(question => !answered(question, answers[question.id]));
@@ -379,7 +404,7 @@ function correctText(question) {
     case 'sort': return question.groups.map(group => `${group.name}：${group.items.join('、')}`).join('\n');
     case 'order': return question.items.join(question.layout === 'steps' ? ' → ' : wordGap(question.items));
     case 'match': return question.pairs.map(pair => pair.join(' ＝ ')).join('\n');
-    case 'dictation': return question.word;
+    case 'dictation': case 'word': return question.word;
     case 'calc': return `${question.answer}${question.unit ? ` ${question.unit}` : ''}`;
     default: return question.sample || '';
   }
@@ -402,6 +427,7 @@ function answerText(question, value) {
     case 'order': return value.map(i => question.items[i]).join(question.layout === 'steps' ? ' → ' : wordGap(question.items));
     case 'match': return question.pairs.map((pair, i) => `${pair[0]} ＝ ${question.pairs[value[i]]?.[1] ?? '　'}`).join('\n');
     case 'dictation': return value.strokes ? `✎ ${question.word}` : value.text ?? '';
+    case 'word': return [wroteWord(question, value) ? `✎ ${question.word}` : '', Number.isFinite(value.score) ? `${value.score}%` : ''].filter(Boolean).join(' ');
     case 'short': case 'speak': case 'write': case 'photo': return shortAnswer(value).text;
     default: return String(value);
   }
@@ -440,6 +466,8 @@ function parseJyutping(text) {
   const parts = plainText.match(/[a-z]+[1-6]/g) || [];
   return parts.length && parts.join('') === plainText && parts.every(part => SYLLABLE.test(part)) ? parts : null;
 }
+// The reading of a word, one syllable to a character, or '' when it does not fit.
+const jyutpingOf = question => { const sounds = parseJyutping(question.jyutping); return sounds?.length === Array.from(question.word || '').length ? sounds.join(' ') : ''; };
 // Something pupils are to listen to, without seeing the words.
 const isHeard = passage => passage?.mode === 'listen' && Boolean(passage.audio || String(passage.text || '').trim());
 const heardLines = text => passageLines(text).flatMap(paragraph => paragraph.map((line, i) => ({ text: line, gap: i === paragraph.length - 1 ? 600 : 200 })));
@@ -451,7 +479,7 @@ function readingGroups(content) {
   const { subject, passage = {}, questions = [] } = content;
   const groups = [];
   const add = (key, list) => {
-    const parts = list.map(({ text, at, gap = 350, lang, slow }) => { const say = spokenText(text, subject); return { say, at, gap, lang: lang || speechLang(say, subject), ...(slow ? { slow } : {}) }; }).filter(part => part.say);
+    const parts = list.map(({ text, at, gap = 350, lang, slow, jyutping }) => { const say = spokenText(text, subject); return { say, at, gap, lang: lang || speechLang(say, subject), ...(slow ? { slow } : {}), ...(jyutping ? { jyutping } : {}) }; }).filter(part => part.say);
     if (parts.length) groups.push({ key, parts });
   };
   const aloud = content.readAloud !== false;
@@ -469,6 +497,8 @@ function readingGroups(content) {
     add(`p${n}`, piece);
   }
   for (const question of questions) {
+    // A word to say is always read in Cantonese, with the very reading that is scored.
+    if (question.type === 'word') { if (question.word && !question.audio) add(`w:${question.id}`, [{ text: question.word, slow: true, lang: 'zh-HK', jyutping: jyutpingOf(question) }]); continue; }
     if (question.type === 'dictation') {
       if (question.word && !question.audio) add(`w:${question.id}`, [{ text: question.word, slow: true, lang: question.lang === 'en' ? 'en-GB' : subject === 'putonghua' ? 'zh-CN' : 'zh-HK' }]);
       continue;
@@ -598,6 +628,14 @@ function clean(input) {
     question.write = question.lang === 'zh' && input.write !== false;
     if (mediaId(input.audio)) question.audio = input.audio;
     if (clip(input.meaning, 120)) question.meaning = clip(input.meaning, 120);
+  } else if (type === 'word') {
+    question.word = Array.from(clip(input.word, 40)).slice(0, 12).join('');
+    question.jyutping = clip(input.jyutping, 100);
+    question.jyutping = jyutpingOf(question) || question.jyutping;
+    question.write = input.write !== false;
+    question.say = input.say !== false;
+    if (mediaId(input.audio)) question.audio = input.audio;
+    if (clip(input.meaning, 120)) question.meaning = clip(input.meaning, 120);
   } else if (type === 'calc') {
     question.answer = clip(input.answer, 40);
     if (clip(input.unit, 20)) question.unit = clip(input.unit, 20);
@@ -634,7 +672,7 @@ function problems(question, passage = '') {
   const found = [];
   const stop = code => found.push({ level: 'stop', code });
   const look = code => found.push({ level: 'look', code });
-  if (!question.prompt && !['fill', 'dictation', 'fix', 'punct'].includes(question.type)) stop('prompt');
+  if (!question.prompt && !['fill', 'dictation', 'word', 'fix', 'punct'].includes(question.type)) stop('prompt');
   if (WITH_OPTIONS.includes(question.type)) {
     const many = question.type === 'multi';
     if (question.type === 'listen' && !question.script && !question.audio) stop('script');
@@ -686,6 +724,11 @@ function problems(question, passage = '') {
   } else if (question.type === 'dictation') {
     if (!question.word) stop('word');
     else if (question.write && !/^\p{Script=Han}+$/u.test(question.word)) stop('writeHan');
+  } else if (question.type === 'word') {
+    if (!question.word) stop('word');
+    else if (!/^\p{Script=Han}+$/u.test(question.word)) stop('wordHan');
+    else if (question.jyutping && !jyutpingOf(question)) stop('jyutping');
+    if (!question.write && !question.say) stop('steps');
   } else if (question.type === 'calc') {
     if (!parseNumber(question.answer)) stop('number');
     else if (question.expression) {
@@ -695,7 +738,7 @@ function problems(question, passage = '') {
     }
   }
   if (passage && question.evidence && !quoted(passage, supported(passage, question.evidence))) look('evidence');
-  if (passage && question.byAi && !question.evidence && !['listen', 'speak', 'write', 'fix', 'punct', 'mark'].includes(question.type)) look('noEvidence');
+  if (passage && question.byAi && !question.evidence && !['listen', 'speak', 'write', 'fix', 'punct', 'mark', 'word'].includes(question.type)) look('noEvidence');
   if (hasSimplified([question.prompt, question.text, question.word, question.script, ...(question.labels || []).map(label => label.text), ...(question.options || []), ...(question.items || []),
     ...(question.pairs || []).flat(), ...(question.groups || []).flatMap(group => [group.name, ...group.items])].join(''))) look('simplified');
   return found;
@@ -704,6 +747,6 @@ function problems(question, passage = '') {
 const SIMPLIFIED = new Set('们这个为说时过还进远从会对开关问间见现觉学习书写读语词课题师爱妈爷让认识谁请谢话电车东风飞马鸟鱼龙门头长张场块坏声图国园圆边达运动劳务员听级红绿蓝颜钱银铁错钟闹闪闭灯热乐兴华业丛两严丧临举义乌买乱争亏亚产亲仅价众优伞伟传伤伦伪体侠侧侦债倾偿储儿党兰养兽农决况冻减凤凭击则刚创删剧剑剂劝办励劲势发别'.split(''));
 const hasSimplified = text => Array.from(String(text || '')).some(char => SIMPLIFIED.has(char));
 
-return { HANDS, handOf, photosMost, GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
+return { byTeacher, levelOf, wroteWord, jyutpingOf, PASS_SAYING, HALF_SAYING, MAX_SAYINGS, SAYING_SECONDS, HANDS, handOf, photosMost, GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
   sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, correctText, answerText, shuffled, clean, problems, quoted, supported, bare, hasSimplified };
 });

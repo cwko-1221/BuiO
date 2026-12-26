@@ -99,7 +99,7 @@ async function play(id) {
   sendRecordings();
   createPlayer(app, {
     content: homework.content, answers, seed: account, clips: homework.speech,
-    recordings: { url: recordings.url, keep: recordings.keep, send: sendRecordings },
+    recordings: { url: recordings.url, keep: recordings.keep, send: sendRecordings, say: recordingId => recordings.say(id, recordingId) },
     heard: heardBefore(id), onHeard: heard => keepHeard(id, heard), drafts: draftsOf(id), onDraft: drafts => keepDrafts(id, drafts),
     onChange: next => { keep(id, { answers: next }); saveSoon(id, next); },
     onExit: () => { saveNow(); location.hash = ''; },

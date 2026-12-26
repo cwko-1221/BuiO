@@ -43,6 +43,7 @@ export function openWorksheet(root, { content, back }) {
       case 'match': { const right = mixed(question.pairs.map(pair => pair[1]), question); return `<table class="joins">${question.pairs.map((pair, i) => `<tr><td>${esc(pair[0])}</td><td>●</td><td></td><td>●</td><td>${esc(right[i])}</td></tr>`).join('')}</table>`; }
       case 'order': return question.layout === 'steps' ? `<p class="aside">${say('（在括號內填上次序：1、2、3……）', '(Number the steps in order: 1, 2, 3 …)')}</p>${mixed(question.items, question).map(item => `<p class="step">（　　） ${esc(item)}</p>`).join('')}` : `${box(mixed(question.items, question))}${rule(1)}`;
       case 'dictation': return `${question.meaning ? `<p>${say('意思', 'Meaning')}：${esc(question.meaning)}</p>` : ''}${question.lang === 'zh' ? `<div class="squares few"><div>${times([...question.word].length, '<i></i>')}</div></div>` : answerLine()}`;
+      case 'word': return `<p class="wordline"><b>${esc(question.word)}</b> <span>${esc(core.jyutpingOf(question))}</span>${question.meaning ? ` <span>${esc(question.meaning)}</span>` : ''}</p>${question.write ? `<div class="squares few"><div>${times(Math.min(12, [...question.word].length * 3), '<i></i>')}</div></div>` : ''}${question.say ? '<p class="aside">（在「網上功課」錄音）</p>' : ''}`;
       case 'calc': return `<div class="room"></div>${answerLine(question.unit)}`;
       case 'mark': case 'fix': return markedText(question, []);
       case 'punct': return `<p class="gaps">${core.punctParts(question.text).map(part => part.mark ? '<b class="sign"></b>' : lines(part.text)).join('')}</p>`;

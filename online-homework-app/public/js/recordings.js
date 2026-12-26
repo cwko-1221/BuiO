@@ -38,19 +38,29 @@ const blobOf = record => record.blob || new Blob([record.bytes], { type: record.
 export async function url(id) { const record = await find(id); return record ? URL.createObjectURL(blobOf(record)) : media(id); }
 const dataUrl = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
 
+async function sendOne(homework, id) {
+  const record = await find(id);
+  if (!record) return null;
+  let sent;
+  try { sent = await api(`/mine/${homework}/recordings`, { method: 'POST', timeout: 60000, body: { id, question: record.question, data: await dataUrl(blobOf(record)) } }); }
+  catch (error) { if (error.status === 400) error.question = record.question; throw error; }
+  await drop(id);
+  return sent;
+}
 let queue = Promise.resolve();
+// Sends one word just said and gives back how it was scored. In the same queue as the
+// rest, so nothing is ever sent twice.
+export function say(homework, id) {
+  const sent = queue.catch(() => {}).then(() => sendOne(homework, id));
+  queue = sent;
+  return sent.then(data => data?.saying || null);
+}
 // Sends the recordings these answers use and the server does not have yet.
 export function flush(homework, answers) {
   queue = queue.catch(() => {}).then(async () => {
     for (const tries of Object.values(answers)) {
       const { audio, photos } = core.shortAnswer(tries[0]);
-      for (const id of [audio, ...photos].filter(Boolean)) {
-        const record = await find(id);
-        if (!record) continue;
-        try { await api(`/mine/${homework}/recordings`, { method: 'POST', timeout: 60000, body: { id, question: record.question, data: await dataUrl(blobOf(record)) } }); }
-        catch (error) { if (error.status === 400) error.question = record.question; throw error; }
-        await drop(id);
-      }
+      for (const id of [audio, ...photos].filter(Boolean)) await sendOne(homework, id);
     }
   });
   return queue;

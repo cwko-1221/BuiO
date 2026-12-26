@@ -25,7 +25,7 @@ try {
       const at = `${subject} ${category}`;
       const state = await teacher.evaluate(() => ({ text: document.querySelector('#app').innerText, ai: [...document.querySelectorAll('[data-count]')].map(node => node.dataset.count), add: [...document.querySelectorAll('#adders > .types [data-add]')].map(node => node.dataset.add), all: document.querySelectorAll('[data-add]').length }));
       assert.doesNotMatch(state.text, /\boh\.|undefined|NaN|\{\w+\}/, at);
-      assert.equal(state.all, 19, `${at}: every kind can still be added by hand`);
+      assert.equal(state.all, 20, `${at}: every kind can still be added by hand`);
       if (subject !== 'math') assert.ok(!state.ai.includes('calc') && !state.add.includes('calc'), `${at}: no sums`);
       if (subject === 'math') assert.ok(!state.ai.some(type => ['speak', 'write', 'dictation', 'punct', 'fix', 'listen'].includes(type)), `${at}: no language work`);
       assert.ok(await wide(teacher) <= 0, at);

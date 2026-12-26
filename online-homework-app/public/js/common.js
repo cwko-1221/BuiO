@@ -42,7 +42,7 @@ export function showDate(value) {
 }
 
 // Some kinds explain themselves when the teacher writes no question.
-const ASKS = { dictation: 'dictationPrompt', fix: 'fixPrompt', punct: 'punctPrompt' };
+const ASKS = { dictation: 'dictationPrompt', word: 'wordPrompt', fix: 'fixPrompt', punct: 'punctPrompt' };
 export const promptOf = question => question.prompt || (ASKS[question.type] ? t(ASKS[question.type]) : '');
 export const NOTES = '*'; // Where a teacher's comments sit beside the marks.
 export const photosHtml = ids => ids.length ? `<div class="photos">${ids.map((id, i) => `<a href="${media(id)}" target="_blank" rel="noopener"><img src="${media(id)}" alt="${esc(t('photoN', { n: i + 1 }))}" loading="lazy"></a>`).join('')}</div>` : '';

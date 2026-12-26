@@ -14,7 +14,7 @@ const advice = new Map();
 
 export function openMarking(root, { data, account, questionId, save, suggest, back }) {
   const { content } = data.homework;
-  const questions = content.questions.filter(item => core.MANUAL.includes(item.type));
+  const questions = content.questions.filter(core.byTeacher);
   const students = data.students.filter(item => item.state === 'submitted');
   const markOf = (student, question) => student.result.marks[question.id];
   const place = `buio:online-homework:comments:${account}`, words = STOCK[content.subject === 'english' ? 'en' : 'zh'];
@@ -27,7 +27,7 @@ export function openMarking(root, { data, account, questionId, save, suggest, ba
   const noteOf = student => student.teacherMarks?.[NOTES]?.[question.id] || '';
 
   function render(focus) {
-    const student = students[at], mark = markOf(student, question), left = students.filter(item => typeof markOf(item, question) !== 'number').length;
+    const student = students[at], mark = core.levelOf(question, student), left = students.filter(item => typeof markOf(item, question) !== 'number').length;
     turned = 0;
     root.innerHTML = `<header class="top"><button type="button" class="ghost" data-m="back">← ${t('backResults')}</button><h1>${t('marking')}</h1><span class="saved" role="status">${left ? t('leftToMark', { n: left }) : t('allMarked')}</span></header>
       <div class="marking"><section class="panel"><div class="qhead">${questions.length > 1 ? `<select data-m="question" aria-label="${esc(t('questions'))}">${questions.map(item => `<option value="${esc(item.id)}" ${item === question ? 'selected' : ''}>${t('questionN', { n: content.questions.indexOf(item) + 1 })} · ${t(`type.${item.type}`)}</option>`).join('')}</select>` : `<span class="tag ${question.type}">${t(`type.${question.type}`)}</span>`}</div>
@@ -35,10 +35,10 @@ export function openMarking(root, { data, account, questionId, save, suggest, ba
           <nav class="pupils" aria-label="${esc(t('byStudent'))}">${students.map((item, i) => `<button type="button" data-pupil="${i}" class="${i === at ? 'now' : ''} ${typeof markOf(item, question) === 'number' ? 'done' : ''}">${esc(item.className)} ${esc(item.classNo ?? '')} ${esc(item.name)}</button>`).join('')}</nav></section>
         <section class="panel work"><div class="qhead"><h2>${esc(student.name)} <small>${esc(student.className)} ${esc(student.classNo ?? '')}</small></h2>${core.shortAnswer(student.answers[question.id]?.[0]).photos.length ? `<button type="button" class="ghost" data-m="turn">${t('turnPhoto')}</button>` : ''}</div>
           <div class="handedwork">${workHtml(question, student.answers[question.id]?.[0])}</div>
-          <div class="advice"></div>
+          <div class="advice"></div>${question.type === 'word' ? `<p class="muted">${t('changeSaying')}</p>` : ''}
           <div class="levels" role="group" aria-label="${esc(t('grade5'))}">${LEVELS.map(([amount, label], i) => `<button type="button" data-level="${amount}" class="l${i + 1} ${mark === amount ? 'on' : ''}" aria-pressed="${mark === amount}"><kbd>${i + 1}</kbd>${t(label)}</button>`).join('')}</div>
           <label class="field"><span>${t('comment')}</span><textarea data-m="note" rows="2" maxlength="500" placeholder="${esc(t('commentHow'))}">${esc(draft ?? noteOf(student))}</textarea></label>
-          <div class="stock">${[...own.map((text, i) => `<span class="ownword"><button type="button" data-say="${esc(text)}">${esc(text)}</button><button type="button" class="icon" data-forget="${i}" aria-label="${esc(t('delete'))}">×</button></span>`), ...[...words[question.type], ...words.all].map(text => `<button type="button" data-say="${esc(text)}">${esc(text)}</button>`)].join('')}</div>
+          <div class="stock">${[...own.map((text, i) => `<span class="ownword"><button type="button" data-say="${esc(text)}">${esc(text)}</button><button type="button" class="icon" data-forget="${i}" aria-label="${esc(t('delete'))}">×</button></span>`), ...[...words[question.type === 'word' ? 'speak' : question.type], ...words.all].map(text => `<button type="button" data-say="${esc(text)}">${esc(text)}</button>`)].join('')}</div>
           <button type="button" class="link" data-m="keep">＋ ${t('keepComment')}</button>
           <div class="actions"><button type="button" class="ghost" data-m="before" ${at ? '' : 'disabled'}>← ${t('pupilBefore')}</button><button type="button" class="primary" data-m="after">${t(at < students.length - 1 ? 'pupilAfter' : 'finishMarking')} →</button></div><p class="muted">${t('markKeys')}</p></section></div>`;
     paintAdvice();

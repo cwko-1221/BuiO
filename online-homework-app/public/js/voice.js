@@ -153,7 +153,7 @@ export function createReader({ paint, finished = () => {} }) {
 export const canRecord = () => Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 export const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 // Resolves once the microphone is on, or null when it may not be used.
-export async function startRecording({ tick, done }) {
+export async function startRecording({ tick, done, most = core.MAX_RECORDING }) {
   hush();
   let stream, recorder;
   try {
@@ -163,7 +163,7 @@ export async function startRecording({ tick, done }) {
   const parts = [], began = performance.now();
   const length = () => (performance.now() - began) / 1000;
   let wanted = true;
-  const timer = setInterval(() => { tick(length()); if (length() >= core.MAX_RECORDING) stop(); }, 250);
+  const timer = setInterval(() => { tick(length()); if (length() >= most) stop(); }, 250);
   const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
   // Leaving the page or a phone call must keep what was already said.
   const away = () => { if (document.hidden) stop(); };

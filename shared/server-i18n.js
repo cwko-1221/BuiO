@@ -143,6 +143,7 @@ const EXACT = new Map(Object.entries({
   '不能讀取這個檔案，請再試。': 'That file could not be read. Please try again.',
   '不能讀取這張相片，請再拍一次。': 'That photo could not be read. Please take it again.',
   '有一張相片未能送出，請再拍一次。': 'One photo could not be sent. Please take it again.',
+  '字詞或粵拼不正確。': 'The word or its Jyutping is not valid.',
   '這一題不可以錄音作答。': 'This question does not take a spoken answer.',
   '這份功課已經交了。': 'This homework has already been handed in.',
 
