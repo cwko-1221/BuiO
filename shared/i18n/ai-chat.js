@@ -22,7 +22,7 @@
     offline: ['連不上學校網站，請檢查網絡後再試。', 'Cannot reach the school site. Check your connection and try again.'], signIn: ['請重新登入。', 'Please sign in again.'],
     'error.FAILED': ['未能完成，請再試。', 'That did not work. Please try again.'], 'error.AI_QUOTA': ['今日的免費 AI 用量已用完，早上八時會重設。', 'Today\'s free AI allowance is used up. It resets at 8 a.m.'], 'error.AI_BUSY': ['AI 現在太忙，請稍後再試。', 'The AI is busy. Please try again shortly.'],
     'error.AI_TIMEOUT': ['AI 太久沒有回應，請再試。', 'The AI took too long to answer. Please try again.'], 'error.AI_UNREACHABLE': ['暫時連不上 AI，請稍後再試。', 'The AI cannot be reached right now. Please try later.'], 'error.AI_MODEL': ['AI 模型已停用或不可用，請管理員更換模型。', 'The AI model is no longer available. An administrator needs to change it.'],
-    'error.AI_KEY': ['Cloudflare 拒絕了 AI 金鑰，請管理員檢查設定。', 'Cloudflare refused the AI key. An administrator needs to check it.'], 'error.AI_REJECTED': ['AI 未能處理這個要求，請修改內容後再試。', 'The AI could not handle that request. Change it and try again.'], 'error.AI_UNCHECKED': ['AI 沒有查閱資料就想回答，為免數字出錯，已取消。請寫明學生姓名或班別，再試一次。', 'The AI tried to answer without looking anything up, so the answer was cancelled. Name the pupil or class and try again.'], 'error.AI_FORMAT': ['AI 沒有給出回答，請再試。', 'The AI gave no answer. Please try again.'],
+    'error.AI_KEY': ['Cloudflare 拒絕了 AI 金鑰，請管理員檢查設定。', 'Cloudflare refused the AI key. An administrator needs to check it.'], 'error.AI_ACCOUNT': ['找不到這個 AI 帳戶。', 'That AI account was not found.'], 'error.AI_REJECTED': ['AI 未能處理這個要求，請修改內容後再試。', 'The AI could not handle that request. Change it and try again.'], 'error.AI_UNCHECKED': ['AI 沒有查閱資料就想回答，為免數字出錯，已取消。請寫明學生姓名或班別，再試一次。', 'The AI tried to answer without looking anything up, so the answer was cancelled. Name the pupil or class and try again.'], 'error.AI_FORMAT': ['AI 沒有給出回答，請再試。', 'The AI gave no answer. Please try again.'],
 
     // Starting points. The parts in 〔 〕 are there to be changed.
     'pupil.name': ['一位學生的成績', 'One pupil\'s results'], 'pupil.about': ['考績、練習和跟進建議', 'Exams, practice and next steps'], 'pupil.text': ['〔學生姓名〕的〔數學〕成績怎樣？列出考績和練習的表現、最弱的課題，並建議怎樣跟進。', 'How is 〔pupil\'s name〕 doing in 〔Maths〕? List exam and practice results and the weakest topics, and suggest next steps.'],
@@ -56,6 +56,9 @@
     'usage.title': ['今日 AI 額度（Neurons）', 'AI allowance today (neurons)'], 'usage.leftOf': ['剩餘，每日共 {n}', 'left of {n} a day'], 'usage.used': ['已用 {n}', '{n} used'], 'usage.cloudSays': ['Cloudflare 表示今日的免費額度已用完。', 'Cloudflare says today\'s free allowance is used up.'],
     'usage.reset': ['{time} 重設', 'Starts again at {time}'], 'usage.shared': ['全校老師共用，包括「網上功課」的 AI 出題、圖片和批改建議。', 'Shared by all teachers, including questions, pictures and marking help in Online Homework.'],
     'usage.exact': ['數字來自 Cloudflare，可能遲幾分鐘更新。', 'From Cloudflare. It may be a few minutes behind.'], 'usage.estimate': ['數字由平台按每次用量估算，未必與 Cloudflare 完全相同。', 'Worked out by the platform from each request, so Cloudflare\'s own figure may differ.'],
+    'usage.account': ['帳戶 {n}', 'Account {n}'], 'usage.switchTitle': ['切換 AI 帳戶', 'Switch AI account'], 'usage.current': ['使用中', 'In use'],
+    'usage.switchNote': ['切換後全校老師及網上功課會一起改用此帳戶；目前帳戶額度用完時亦會自動切換。', 'Applies to all teachers and Online Homework. If the current account runs out, the platform switches automatically.'],
+    'usage.switched': ['已切換至{name}', 'Switched to {name}'],
 
     // Stopped by the school's own rules.
     'error.BLOCKED': ['內容包含學校不容許的字詞「{word}」，請修改後再試。', 'This contains “{word}”, which the school does not allow. Change it and try again.'], 'error.AI_BLOCKED': ['回答包含學校不容許的字詞，已取消。請換個問法再試。', 'The answer contained a word the school does not allow, so it was withdrawn. Try asking another way.'],

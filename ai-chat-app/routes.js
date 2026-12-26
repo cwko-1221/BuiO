@@ -217,7 +217,12 @@ const refused = (error, _req, res, next) => {
 router.use(requireAuth, requireTeacher);
 
 router.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, chats: await repo.list(me(req)) })));
-router.get('/usage', run(async () => ({ usage: await usage.today() })));
+router.get('/usage', run(async () => ({ usage: await usage.today({ fresh: true }) })));
+router.put('/account', run(async req => {
+  const chosen = await workersAi.selectAccount(req.body?.account);
+  console.log('[ai-chat] account switched', JSON.stringify({ by: me(req), account: chosen.id }));
+  return { account: chosen.id, usage: await usage.today() };
+}));
 router.get('/:id', run(async req => {
   const chat = await repo.get(req.params.id, me(req)) || fail('找不到這個對話。', 404, 'NO_CHAT');
   chat.messages = chat.messages.map(({ people, ...message }) => ({ ...message, ...(people?.length ? { coded: true } : {}) }));

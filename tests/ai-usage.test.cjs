@@ -1,5 +1,5 @@
 'use strict';
-// The daily AI allowance shown in AI 聊天助手.
+// The daily AI allowance and Cloudflare account switching in AI 聊天助手 and 網上功課.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,22 +11,64 @@ const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Starts the platform against an existing `file` and stand-in Cloudflare `cloud`. */
+async function boot(t, { file, cloud, extraEnv = {} }) {
+  const port = String(5000 + Math.floor(Math.random() * 400)), base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-usage-test', GOOGLE_CREDENTIALS_JSON: '',
+    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '',
+    CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/google/gemma-4-26b-a4b-it', ...extraEnv } });
+  const stop = () => { if (!child.killed) child.kill(); };
+  t.after(stop);
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
+  const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+  const T = await login('T1'), S = await login('S1');
+  return {
+    base, T, S, stop,
+    usage: async (cookie = T) => { const response = await fetch(`${base}/api/ai-chat/usage`, { headers: { cookie } }); return { status: response.status, ...(await response.json()).usage }; },
+    switchAccount: async (account, cookie = T) => {
+      const response = await fetch(`${base}/api/ai-chat/account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
+      return { status: response.status, ...(await response.json()) };
+    },
+    say: async () => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好' }) })).text(),
+    homeworkPassage: async () => {
+      const started = await (await fetch(`${base}/api/online-homework/ai/passage`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: 'chinese', grade: 'P3', topic: '環保', length: 80 }) })).json();
+      for (let i = 0; i < 80; i++) {
+        const job = await (await fetch(`${base}/api/online-homework/ai/${started.job}`, { headers: { cookie: T } })).json();
+        if (job.done) return job;
+        await wait(40);
+      }
+      throw new Error('online homework job timed out');
+    },
+  };
+}
+
 /** The platform with a stand-in for Cloudflare; `plan` says how that answers. */
-async function start(t, plan) {
+async function start(t, plan, extraEnv = {}) {
+  plan.calls ||= [];
   const cloud = http.createServer((req, res) => {
     let body = '';
     req.on('data', part => { body += part; });
     req.on('end', () => {
       const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
       if (req.url === '/graphql') {
-        plan.graph.push({ body: JSON.parse(body), key: req.headers.authorization });
-        return json(200, plan.used === null ? { data: null, errors: [{ message: 'not authorized for that account' }] }
-          : { data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: plan.used.map(totalNeurons => ({ sum: { totalNeurons } })) }] } } });
+        const parsed = JSON.parse(body);
+        const acct = parsed.variables?.account;
+        plan.graph.push({ body: parsed, key: req.headers.authorization, account: acct });
+        const figures = plan.usedByAccount ? plan.usedByAccount[acct] : plan.used;
+        return json(200, figures == null ? { data: null, errors: [{ message: 'not authorized for that account' }] }
+          : { data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: figures.map(totalNeurons => ({ sum: { totalNeurons } })) }] } } });
       }
-      if (plan.gone) return json(429, { success: false, errors: [{ code: 4006 }] });
+      const account = /^\/accounts\/([^/]+)\//.exec(req.url)?.[1] || '';
+      const parsed = JSON.parse(body);
+      plan.calls.push({ account, key: req.headers.authorization, url: req.url });
+      const gone = plan.goneByAccount ? Boolean(plan.goneByAccount[account]) : Boolean(plan.gone);
+      if (gone) return json(429, { success: false, errors: [{ code: 4006 }] });
+      const isPassage = /輸出格式：\{"title"/.test(parsed.messages?.[1]?.content || '');
+      const content = isPassage ? JSON.stringify({ title: '愛護環境', text: '今天我們一起清理沙灘。\n大家把膠樽放進回收箱，沙灘變得十分整潔。' }) : '你好。';
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '你好。' }, finish_reason: 'stop' }] })}\n\n`);
-      if (plan.usage) res.write(`data: ${JSON.stringify({ choices: [], usage: plan.usage })}\n\n`);
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\n`);
+      const usage = plan.usageByAccount ? plan.usageByAccount[account] : plan.usage;
+      if (usage) res.write(`data: ${JSON.stringify({ choices: [], usage })}\n\n`);
       return res.end('data: [DONE]\n\n');
     });
   });
@@ -34,16 +76,9 @@ async function start(t, plan) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-ai-usage-')), file = path.join(dir, 'db.json');
   const passwordhash = require('bcrypt').hashSync('fixture-password', 4);
   fs.writeFileSync(file, JSON.stringify({ aiUsage: { day: '2020-01-01', neurons: 9999, usedUp: true }, users: ['T1', 'S1'].map(studentid => ({ studentid, name: studentid, role: studentid[0] === 'T' ? 'teacher' : 'student', classname: 'P3', classno: 1, language: 'zh-HK', passwordhash, plainpassword: '', isactive: true })) }));
-  const port = String(5000 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-usage-test', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/google/gemma-4-26b-a4b-it' } });
-  t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
-  const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
-  const T = await login('T1'), S = await login('S1');
-  return {
-    usage: async (cookie = T) => { const response = await fetch(`${base}/api/ai-chat/usage`, { headers: { cookie } }); return { status: response.status, ...(await response.json()).usage }; },
-    say: async () => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好' }) })).text(), S };
+  t.after(() => { cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const app = await boot(t, { file, cloud, extraEnv });
+  return { ...app, restart: () => boot(t, { file, cloud, extraEnv }) };
 }
 
 test('the platform adds up its own use while the key may not read Cloudflare’s figure', async t => {
@@ -81,22 +116,138 @@ test('Cloudflare’s own figure is shown when the key may read it', async t => {
   assert.ok(!JSON.stringify(one).includes('secret-token'));
 });
 
-test('the live database keeps the same count', async t => {
+test('teachers can switch between two Cloudflare accounts, persisted across restarts and shared with Online Homework', async t => {
+  const plan = {
+    usedByAccount: { acct1: null, acct2: [2400] },
+    usageByAccount: { acct1: { prompt_tokens: 100000, completion_tokens: 10000 }, acct2: { prompt_tokens: 50000, completion_tokens: 5000 } },
+    graph: [],
+  };
+  const extra = { CLOUDFLARE_ACCOUNT_ID: 'acct1', CLOUDFLARE_AI_TOKEN: 'tok1', CLOUDFLARE_ACCOUNT_ID2: 'acct2', CLOUDFLARE_AI_TOKEN2: 'tok2' };
+  const app = await start(t, plan, extra);
+
+  const initial = await app.usage();
+  assert.equal(initial.activeAccount, '1');
+  assert.equal(initial.accounts.length, 2);
+  assert.deepEqual(initial.accounts.map(a => [a.id, a.active, a.used, a.exact]), [['1', true, 0, false], ['2', false, 2400, true]]);
+  assert.doesNotMatch(JSON.stringify(initial), /acct1|acct2|tok1|tok2/, 'neither tokens nor raw Cloudflare account IDs reach the browser');
+
+  // Permissions & validation.
+  assert.equal((await app.switchAccount('2', '')).status, 401);
+  assert.equal((await app.switchAccount('2', app.S)).status, 403);
+  const bad = await app.switchAccount('9');
+  assert.deepEqual([bad.status, bad.code], [400, 'AI_ACCOUNT']);
+
+  // Chat on account 1 first.
+  await app.say();
+  assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct1', 'Bearer tok1']);
+  assert.equal((await app.usage()).used, 1182);
+
+  // Switch to account 2.
+  const switched = await app.switchAccount('2');
+  assert.deepEqual([switched.status, switched.account, switched.usage.activeAccount, switched.usage.used], [200, '2', '2', 2400]);
+  assert.deepEqual(switched.usage.accounts.map(a => [a.id, a.active, a.used]), [['1', false, 1182], ['2', true, 2400]]);
+
+  // Both AI chat and Online Homework now use account 2.
+  await app.say();
+  assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
+  const passage = await app.homeworkPassage();
+  assert.equal(passage.result.title, '愛護環境');
+  assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
+
+  // Restart server: choice stays on account 2.
+  app.stop();
+  await wait(150);
+  const restarted = await app.restart();
+  const afterRestart = await restarted.usage();
+  assert.equal(afterRestart.activeAccount, '2');
+  await restarted.say();
+  assert.deepEqual([plan.calls.at(-1).account, plan.calls.at(-1).key], ['acct2', 'Bearer tok2']);
+});
+
+test('a quota refusal automatically fails over to the second account and persists the switch', async t => {
+  const plan = {
+    usedByAccount: { acct1: null, acct2: null },
+    goneByAccount: { acct1: true, acct2: false },
+    usageByAccount: { acct2: { prompt_tokens: 100000, completion_tokens: 10000 } },
+    graph: [],
+  };
+  const extra = { CLOUDFLARE_ACCOUNT_ID: 'acct1', CLOUDFLARE_AI_TOKEN: 'tok1', CLOUDFLARE_ACCOUNT_ID2: 'acct2', CLOUDFLARE_AI_TOKEN2: 'tok2' };
+  const app = await start(t, plan, extra);
+
+  assert.equal((await app.usage()).activeAccount, '1');
+  const first = await app.say();
+  assert.match(first, /你好。/, 'fails over seamlessly without error');
+  assert.deepEqual(plan.calls.map(c => c.account), ['acct1', 'acct2']);
+
+  const after = await app.usage();
+  assert.equal(after.activeAccount, '2');
+  assert.deepEqual(after.accounts.map(a => [a.id, a.active, a.usedUp, a.used]), [['1', false, true, 0], ['2', true, false, 1182]]);
+
+  // Next request goes straight to account 2.
+  const beforeCount = plan.calls.length;
+  await app.say();
+  assert.deepEqual(plan.calls.slice(beforeCount).map(c => c.account), ['acct2']);
+
+  // If both accounts are out of quota, AI_QUOTA is returned and both are marked usedUp.
+  plan.goneByAccount.acct2 = true;
+  const bothGone = await app.say();
+  assert.match(bothGone, /AI_QUOTA/);
+  const final = await app.usage();
+  assert.deepEqual(final.accounts.map(a => [a.id, a.usedUp]), [['1', true], ['2', true]]);
+});
+
+test('the live database keeps per-account usage and persisted account selection', async t => {
   const { PGlite } = await import('@electric-sql/pglite');
   const vm = require('node:vm'), db = new PGlite(); t.after(() => db.close());
   // PGlite runs one statement at a time when there are values, as the driver does.
   const pool = { query: (text, values) => (values ? db.query(text, values) : db.exec(text)) };
+
+  // Test workers-ai account persistence in Postgres across two module instances.
+  const loadWorkersAi = env => {
+    const mod = { exports: {} };
+    const stand = { '../config': { db: { mode: 'postgres' } }, '../db/jsonStore': {}, '../math-app/db/database': { getPool: () => pool } };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/workers-ai.js'), 'utf8'), {
+      module: mod, exports: mod.exports, require: name => stand[name],
+      process: { env }, Date, Promise, console, AbortSignal, fetch, setTimeout, TextDecoder, Set, Map,
+    });
+    return mod.exports;
+  };
+  const env = { CLOUDFLARE_ACCOUNT_ID: 'pg-acct-1', CLOUDFLARE_AI_TOKEN: 'pg-tok-1', CLOUDFLARE_ACCOUNT_ID2: 'pg-acct-2', CLOUDFLARE_AI_TOKEN2: 'pg-tok-2' };
+  const w1 = loadWorkersAi(env);
+  await w1.ready();
+  assert.equal(w1.activeAccount().id, '1');
+  await w1.selectAccount('2');
+  assert.equal(w1.activeAccount().id, '2');
+  const w2 = loadWorkersAi(env);
+  await w2.ready();
+  assert.equal(w2.activeAccount().id, '2', 'saved choice survives restart in Postgres');
+
+  // Test ai-usage per-account tracking and RLS in Postgres.
   let use;
-  const stand = { '../config': { db: { mode: 'postgres' } }, '../db/jsonStore': {}, '../math-app/db/database': { getPool: () => pool }, './workers-ai': { onUse: fn => { use = fn; }, configured: () => false } };
-  const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/ai-usage.js'), 'utf8'), { module, exports: module.exports, require: name => stand[name], Date, Promise, console, AbortSignal, fetch });
-  const answer = () => use({ model: '@cf/qwen/qwen3.8-27b', body: { messages: [] }, usage: { prompt_tokens: 1000, completion_tokens: 200 }, startedAt: Date.now() });
-  assert.equal((await module.exports.today()).used, 0);
-  answer(); answer(); await wait(100);
-  assert.deepEqual([(await module.exports.today()).used, (await module.exports.today()).usedUp], [198, false]);
-  use({ refused: true }); await wait(50);
-  assert.equal((await module.exports.today()).usedUp, true);
-  use({ model: 'flux', body: { prompt: 'a cat' }, startedAt: Date.now() + 10 }); await wait(50);
-  const { used, usedUp } = await module.exports.today();
+  const stand = {
+    '../config': { db: { mode: 'postgres' } },
+    '../db/jsonStore': {},
+    '../math-app/db/database': { getPool: () => pool },
+    './workers-ai': {
+      onUse: fn => { use = fn; },
+      configured: () => true,
+      ready: async () => {},
+      accounts: () => [{ id: '1', account: 'pg-acct-1', token: '', name: '' }, { id: '2', account: 'pg-acct-2', token: '', name: '' }],
+      activeAccount: list => list[0],
+      settings: () => ({ base: 'http://127.0.0.1:1' }),
+    },
+  };
+  const mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/ai-usage.js'), 'utf8'), { module: mod, exports: mod.exports, require: name => stand[name], Date, Promise, console, AbortSignal, fetch, Map });
+  const answer = account => use({ account, model: '@cf/qwen/qwen3.8-27b', body: { messages: [] }, usage: { prompt_tokens: 1000, completion_tokens: 200 }, startedAt: Date.now() });
+  assert.equal((await mod.exports.today()).used, 0);
+  answer('pg-acct-1'); answer('pg-acct-1'); answer('pg-acct-2'); await wait(100);
+  const mid = await mod.exports.today();
+  assert.deepEqual(mid.accounts.map(a => [a.id, a.used, a.usedUp]), [['1', 198, false], ['2', 99, false]]);
+  use({ account: 'pg-acct-1', refused: true }); await wait(50);
+  assert.deepEqual((await mod.exports.today()).accounts.map(a => [a.id, a.usedUp]), [['1', true], ['2', false]], 'refusal on account 1 does not mark account 2');
+  use({ account: 'pg-acct-1', model: 'flux', body: { prompt: 'a cat' }, startedAt: Date.now() + 10 }); await wait(50);
+  const { used, usedUp } = await mod.exports.today();
   assert.deepEqual([used, usedUp], [256, false], 'a picture is counted, and shows the allowance is back');
+  assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aiaccountusagedays'")).rows[0].on, true);
 });

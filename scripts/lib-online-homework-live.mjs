@@ -13,7 +13,7 @@ import fixture from '../tests/fixtures/school.cjs';
 
 
 export const safari = process.argv.includes('--safari');
-export async function start(name) {
+export async function start(name, { extraEnv = {} } = {}) {
   const root = path.resolve(import.meta.dirname, '..');
   const shots = path.join(root, 'tmp', `${name}${safari ? '-safari' : ''}`);
   fs.mkdirSync(shots, { recursive: true });
@@ -27,9 +27,10 @@ export async function start(name) {
   const asked = [], writing = { pace: 30 };
   // The chat page's answers, written out a few characters at a time.
   // `look`: the look-ups it asks for first, one list for each round.
-  const chat = { text: '好的。', pace: 15, broken: false, look: [] };
-  async function chatting(res) {
-    if (chat.broken) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"success":false,"errors":[{"code":3036}]}'); return; }
+  const chat = { text: '好的。', pace: 15, broken: false, brokenByAccount: null, look: [], usedByAccount: null, accounts: [] };
+  async function chatting(res, _messages, account) {
+    const isBroken = chat.brokenByAccount ? Boolean(chat.brokenByAccount[account]) : Boolean(chat.broken);
+    if (isBroken) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"success":false,"errors":[{"code":3036}]}'); return; }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const look = chat.look.shift();
     if (look) { await new Promise(resolve => setTimeout(resolve, 700)); res.end(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: look.map(([name, args], index) => ({ index, id: `c${index}`, function: { name, arguments: JSON.stringify(args) } })) }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`); return; }
@@ -41,10 +42,18 @@ export async function start(name) {
     req.on('data', part => { body += part; });
     req.on('end', () => {
       // The day's usage: refused, as it is for a key without that permission.
-      if (req.url === '/graphql') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(chat.used === undefined ? { data: null, errors: [{ message: 'not authorized for that account' }] } : { data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: [{ sum: { totalNeurons: chat.used } }] }] } } })); return; }
+      if (req.url === '/graphql') {
+        const acct = JSON.parse(body).variables?.account;
+        const figure = chat.usedByAccount ? chat.usedByAccount[acct] : chat.used;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(figure === undefined ? { data: null, errors: [{ message: 'not authorized for that account' }] } : { data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: [{ sum: { totalNeurons: figure } }] }] } } }));
+        return;
+      }
+      const account = /^\/accounts\/([^/]+)\//.exec(req.url)?.[1] || '';
+      chat.accounts.push(account);
       const { messages, prompt, stream } = JSON.parse(body);
       asked.push(body);
-      if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages); return; }
+      if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages, account); return; }
       const answer = prompt ? null : /逐字抄錄員/.test(messages[0].content) ? { rows: ['昨天我很高與，因為', '爸爸送我一本新書。'] } : /協助香港小學老師批改/.test(messages[0].content) ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '沒有的字', right: '有' }], reason: '內容切題，但偏短。', level: 3, comment: '你寫出了收到新書的快樂。可以多寫一句書的內容。' } : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
         { type: 'choice', prompt: '爺爺拿出了甚麼？', options: ['兩個膠袋', '一把雨傘', '三本書', '一個水壺'], answer: '兩個膠袋', hint: '看看第二段。', explain: '第二段說爺爺拿出兩個膠袋。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'fill', prompt: '按課文填充', text: '爺爺從[背包]裏拿出兩個[膠袋]。', hint: '看看第二段。', evidence: '爺爺從背包裏拿出兩個膠袋' },
@@ -85,7 +94,7 @@ export async function start(name) {
   const speechLog = path.join(dir, 'speech.log');
   const spoken = () => fs.existsSync(speechLog) ? fs.readFileSync(speechLog, 'utf8').trim().split('\n') : [];
   const server = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: String(port), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-live', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'stand-in', CLOUDFLARE_AI_TOKEN: 'stand-in', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}` } });
+    CLOUDFLARE_ACCOUNT_ID: 'stand-in', CLOUDFLARE_AI_TOKEN: 'stand-in', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, ...extraEnv } });
   for (const stream of [server.stdout, server.stderr]) stream.on('data', part => log.push(String(part)));
   const errors = [];
   let browser;

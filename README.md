@@ -42,6 +42,7 @@ npm run dev
 - `NODE_ENV`：`development` 或 `production`
 - `SESSION_SECRET`：正式環境必須設定的 session 密鑰
 - `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_AI_TOKEN`：網上功課的 AI 出題和老師的 AI 聊天助手；金鑰需 Workers AI 的 Read 和 Edit 權限；另加 Account Analytics 的 Read，AI 聊天助手便顯示 Cloudflare 的實際每日用量，否則由平台估算。未設定時，其他功能照常可用
+- `CLOUDFLARE_ACCOUNT_ID2`、`CLOUDFLARE_AI_TOKEN2`（以及可選的 `CLOUDFLARE_ACCOUNT_NAME`、`CLOUDFLARE_ACCOUNT_NAME2`）：第二個 Cloudflare AI 帳戶；設定後可在 AI 聊天助手的「今日 AI 額度」面板手動切換，全校同步並套用於網上功課，目前帳戶額度用完時亦會自動轉用另一個帳戶
 - `CLOUDFLARE_AI_TEXT_MODEL`、`CLOUDFLARE_AI_IMAGE_MODEL`：可選，更換 AI 模型；文字模型可用逗號列出後備模型
 - `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`：網上功課的朗讀錄音（與中文朗讀評估共用）。只在老師製作或試聽時使用；未設定時，學生會聽到裝置內置的語音
 - `SESSION_MAX_AGE_DAYS`：登入 cookie 有效期，預設為 365 日；可按學校的裝置政策調短

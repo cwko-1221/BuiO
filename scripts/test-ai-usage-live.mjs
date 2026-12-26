@@ -1,46 +1,130 @@
-// The daily allowance on the AI chat page, in a real browser. Add --safari for Safari's engine.
+// The daily allowance and account switching on the AI chat page, in a real browser. Add --safari for Safari's engine.
 import assert from 'node:assert/strict';
 import { start } from './lib-online-homework-live.mjs';
 
-const { base, chat, errors, open, shot, wide, finish, shots } = await start('ai-usage');
-let failure;
-try {
-  const { page } = await open('T1', { viewport: { width: 1280, height: 800 } });
-  await page.goto(`${base}/ai-chat`);
-  const button = page.locator('#usage'), panel = page.locator('#usagePanel');
-  await button.waitFor();
-  assert.match(await button.innerText(), /今日 AI\s*剩餘 約 10,000/);
-  chat.text = '這是一段較長的回答。'.repeat(120); chat.pace = 1;
-  await page.fill('#text', '請寫一段文字');
-  await page.click('#go');
-  // The figure follows by itself once the answer is finished.
-  await page.waitForFunction(() => /9,9\d\d/.test(document.querySelector('#usage').innerText));
-  await button.click();
-  await panel.waitFor();
-  assert.match(await panel.innerText(), /剩餘，每日共 10,000[\s\S]*已用 約 \d+[\s\S]*(上午)?8:00 重設[\s\S]*全校老師共用[\s\S]*估算/);
-  await shot(page, 'open');
-  await page.keyboard.press('Escape');
-  assert.equal(await panel.isHidden(), true);
-  chat.broken = true;
-  await page.fill('#text', '再寫一段');
-  await page.click('#go');
-  await page.waitForFunction(() => /已用完/.test(document.querySelector('#usage').innerText));
-  await button.click();
-  assert.match(await panel.innerText(), /Cloudflare 表示今日的免費額度已用完/);
-  await shot(page, 'used-up');
-  await page.mouse.click(300, 700);
-  assert.equal(await panel.isHidden(), true, 'a click elsewhere closes it');
+// 1. Single account: same clean bar and panel without switcher clutter.
+{
+  const { base, chat, errors, open, shot, wide, finish, shots } = await start('ai-usage');
+  let failure;
+  try {
+    const { page } = await open('T1', { viewport: { width: 1280, height: 800 } });
+    await page.goto(`${base}/ai-chat`);
+    const button = page.locator('#usage'), panel = page.locator('#usagePanel');
+    await button.waitFor();
+    assert.match(await button.innerText(), /今日 AI\s*剩餘 約 10,000/);
+    chat.text = '這是一段較長的回答。'.repeat(120); chat.pace = 1;
+    await page.fill('#text', '請寫一段文字');
+    await page.click('#go');
+    // The figure follows by itself once the answer is finished.
+    await page.waitForFunction(() => /9,9\d\d/.test(document.querySelector('#usage').innerText));
+    await button.click();
+    await panel.waitFor();
+    assert.equal(await panel.locator('.usage-accounts').count(), 0, 'no switcher when only one account is set');
+    assert.match(await panel.innerText(), /剩餘，每日共 10,000[\s\S]*已用 約 \d+[\s\S]*(上午)?8:00 重設[\s\S]*全校老師共用[\s\S]*估算/);
+    await shot(page, 'open');
+    await page.keyboard.press('Escape');
+    assert.equal(await panel.isHidden(), true);
+    chat.broken = true;
+    await page.fill('#text', '再寫一段');
+    await page.click('#go');
+    await page.waitForFunction(() => /已用完/.test(document.querySelector('#usage').innerText));
+    await button.click();
+    assert.match(await panel.innerText(), /Cloudflare 表示今日的免費額度已用完/);
+    await shot(page, 'used-up');
+    await page.mouse.click(300, 700);
+    assert.equal(await panel.isHidden(), true, 'a click elsewhere closes it');
 
-  const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
-  await phone.page.goto(`${base}/ai-chat`);
-  await phone.page.locator('#usage').waitFor();
-  await shot(phone.page, 'phone');
-  await phone.page.click('#usage');
-  await shot(phone.page, 'phone-open');
-  assert.ok(await wide(phone.page) <= 0, 'nothing sticks out on a phone');
-  const title = await phone.page.locator('.bui-title').evaluate(node => [node.getBoundingClientRect().height, node.scrollWidth - node.clientWidth]);
-  assert.ok(title[0] < 60 && title[1] <= 0, `the title still fits: ${title}`);
-  assert.deepEqual(errors, []);
-  console.log(`The daily AI allowance works in the browser. Pictures: ${shots}`);
-} catch (error) { failure = error; } finally { await finish(failure); }
-if (failure) { console.error(failure); process.exitCode = 1; }
+    const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#usage').waitFor();
+    await shot(phone.page, 'phone');
+    await phone.page.click('#usage');
+    await shot(phone.page, 'phone-open');
+    assert.ok(await wide(phone.page) <= 0, 'nothing sticks out on a phone');
+    const title = await phone.page.locator('.bui-title').evaluate(node => [node.getBoundingClientRect().height, node.scrollWidth - node.clientWidth]);
+    assert.ok(title[0] < 60 && title[1] <= 0, `the title still fits: ${title}`);
+    assert.deepEqual(errors, []);
+    console.log(`Single-account AI allowance works in the browser. Pictures: ${shots}`);
+  } catch (error) { failure = error; } finally { await finish(failure); }
+  if (failure) { console.error(failure); process.exitCode = 1; }
+}
+
+// 2. Two accounts: manual switching inside the allowance panel, automatic failover, and phone + English layout.
+if (!process.exitCode) {
+  const { base, chat, errors, open, shot, wide, finish, shots } = await start('ai-usage-switch', {
+    extraEnv: { CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1', CLOUDFLARE_ACCOUNT_ID2: 'stand-in-2', CLOUDFLARE_AI_TOKEN2: 'tok-2' },
+  });
+  let failure;
+  try {
+    const { page } = await open('T1', { viewport: { width: 1280, height: 800 } });
+    await page.goto(`${base}/ai-chat`);
+    const button = page.locator('#usage'), panel = page.locator('#usagePanel');
+    await button.waitFor();
+    assert.match(await button.innerText(), /今日 AI · 帳戶 1\s*剩餘 約 10,000/);
+
+    await button.click();
+    await panel.waitFor();
+    assert.equal(await panel.locator('.usage-account').count(), 2);
+    assert.equal(await panel.locator('[data-account="1"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await panel.locator('[data-account="2"]').getAttribute('aria-pressed'), 'false');
+    await shot(page, 'two-accounts-open');
+
+    // Switch manually to Account 2; panel stays open so the teacher sees the confirmation.
+    await panel.locator('[data-account="2"]').click();
+    await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="2"]')?.getAttribute('aria-pressed') === 'true');
+    assert.equal(await panel.isHidden(), false, 'panel stays open after switching');
+    assert.match(await button.innerText(), /今日 AI · 帳戶 2/);
+    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 2/);
+    await shot(page, 'switched-to-2');
+
+    // Close panel and send a message: it uses Account 2 and deducts only from Account 2.
+    await page.keyboard.press('Escape');
+    chat.text = '第二帳戶回答。'.repeat(120); chat.pace = 1;
+    await page.fill('#text', '測試第二個帳戶');
+    await page.click('#go');
+    await page.waitForFunction(() => /帳戶 2[\s\S]*9,9\d\d/.test(document.querySelector('#usage').innerText));
+    assert.equal(chat.accounts.at(-1), 'stand-in-2');
+
+    // Switch back to Account 1, make Account 1 run out, and verify seamless auto-failover to Account 2.
+    await button.click();
+    await panel.locator('[data-account="1"]').click();
+    await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="1"]')?.getAttribute('aria-pressed') === 'true');
+    await page.keyboard.press('Escape');
+    chat.brokenByAccount = { 'stand-in-1': true, 'stand-in-2': false };
+    chat.text = '自動切換成功。'; chat.pace = 1;
+    await page.fill('#text', '帳戶一已用完時測試自動切換');
+    await page.click('#go');
+    await page.waitForFunction(() => /自動切換成功/.test(document.querySelector('#talk').innerText));
+    await page.waitForFunction(() => /帳戶 2/.test(document.querySelector('#usage').innerText));
+    assert.deepEqual(chat.accounts.slice(-2), ['stand-in-1', 'stand-in-2']);
+    await button.click();
+    assert.match(await panel.locator('[data-account="1"]').innerText(), /已用完/);
+    assert.equal(await panel.locator('[data-account="2"]').getAttribute('aria-pressed'), 'true');
+    await shot(page, 'after-failover');
+
+    // Phone layout + English i18n check.
+    const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#usage').waitFor();
+    assert.ok(await wide(phone.page) <= 0, 'two-account bar fits on a 360px phone');
+    await phone.page.click('#usage');
+    await phone.page.locator('#usagePanel .usage-account').first().waitFor();
+    await shot(phone.page, 'phone-two-accounts');
+    assert.ok(await wide(phone.page) <= 0, 'two-account panel fits on a 360px phone');
+
+    await phone.context.addCookies([{ name: 'buiLang', value: 'en-US', url: base }]);
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#usage').waitFor();
+    await phone.page.click('#usage');
+    await phone.page.locator('#usagePanel .usage-account').first().waitFor();
+    const enText = await phone.page.locator('#usagePanel').innerText();
+    assert.match(enText, /Switch AI account[\s\S]*Account 1[\s\S]*Account 2[\s\S]*In use/);
+    assert.ok(!/ac\.|[\u4e00-\u9fff]/.test(enText), `English panel has no Chinese or raw keys: ${enText}`);
+    assert.ok(await wide(phone.page) <= 0, 'English two-account panel fits on a phone');
+    await shot(phone.page, 'phone-two-accounts-en');
+
+    assert.deepEqual(errors, []);
+    console.log(`Two-account switching & failover work in the browser. Pictures: ${shots}`);
+  } catch (error) { failure = error; } finally { await finish(failure); }
+  if (failure) { console.error(failure); process.exitCode = 1; }
+}

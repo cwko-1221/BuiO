@@ -45,7 +45,7 @@ data.platformSettings = { ...data.platformSettings, ...school.platformSettings }
 fs.writeFileSync(file, JSON.stringify(data));
 
 const keys = { ...parseEnv(fs.existsSync(path.join(root, '.env')) ? fs.readFileSync(path.join(root, '.env'), 'utf8') : ''), ...process.env };
-const account = { CLOUDFLARE_ACCOUNT_ID: keys.CLOUDFLARE_ACCOUNT_ID2 || '', CLOUDFLARE_AI_TOKEN: keys.CLOUDFLARE_AI_TOKEN2 || '' };
+const account = { CLOUDFLARE_ACCOUNT_ID: keys.CLOUDFLARE_ACCOUNT_ID2 || '', CLOUDFLARE_AI_TOKEN: keys.CLOUDFLARE_AI_TOKEN2 || '', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '' };
 if (!account.CLOUDFLARE_ACCOUNT_ID || !account.CLOUDFLARE_AI_TOKEN) console.warn('[test page] No second Cloudflare account in .env, so the AI is off here');
 const server = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'inherit', env: { ...process.env, PORT: String(INNER), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test',
   SESSION_SECRET: randomBytes(24).toString('hex'), ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '', ...account, CLOUDFLARE_AI_TEXT_MODEL: '@cf/google/gemma-4-26b-a4b-it' } });

@@ -127,6 +127,7 @@ const EXACT = new Map(Object.entries({
   'AI 模型已停用或不可用，請管理員更換模型。': 'The AI model is no longer available. An administrator needs to change it.',
   'AI 現在太忙，請稍後再試。': 'The AI is busy. Please try again shortly.',
   'Cloudflare 拒絕了 AI 金鑰，請管理員檢查設定。': 'Cloudflare refused the AI key. An administrator needs to check it.',
+  '找不到這個 AI 帳戶。': 'That AI account was not found.',
   'AI 未能處理這個要求，請修改內容後再試。': 'The AI could not handle that request. Change it and try again.',
   '找不到這份作品。': 'That piece of work was not found.',
   '這份作品沒有文字或相片。': 'This work has no words or photos.',
