@@ -57,7 +57,8 @@ export const ALL_MODULES = [
     icon: 'book',
     url: '/ai-chat',
     status: 'module_homework_status',
-    roleAccess: ['teacher']
+    studentDescription: 'module_ai_chat_student_desc',
+    roleAccess: ['student', 'teacher']
   },
   {
     id: 'class-games',

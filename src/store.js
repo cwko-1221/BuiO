@@ -18,6 +18,7 @@ export const state = {
   subjectTeachersLoading: false,
   subjectTeacherError: '',
   homeworkAccess: false,
+  aiChat: null, // { open } for a pupil, { waiting } for a teacher
   homeworkPending: [],
   onlineHomework: [],
   homeworkHistory: [],

@@ -87,6 +87,16 @@ function renderHomeworkReward() {
   </section>`;
 }
 
+// Pupils' AI chats that may be a call for help, until a teacher has seen to them.
+function renderAiWaiting() {
+  const count = state.aiChat?.waiting || 0;
+  if (!count || isModuleHidden('ai-chat')) return '';
+  return `<div class="today-notes"><section class="homework-reminder pending ai-waiting" role="status">
+    <strong>${t('ai_chat_waiting', { count })}</strong>
+    <a class="primary-action" href="/ai-chat/pupils">${t('ai_chat_waiting_open')}</a>
+  </section></div>`;
+}
+
 function renderOnlineHomework() {
   const rows = state.onlineHomework || [];
   if (!rows.length || isModuleHidden('online-homework')) return '';
@@ -218,6 +228,7 @@ function renderTeacherDashboard() {
       </div>
     </section>
 
+    ${renderAiWaiting()}
     <section class="section-head">
       <div>
         <h2>${t('module_management')}</h2>

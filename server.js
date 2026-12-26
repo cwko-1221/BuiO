@@ -335,7 +335,9 @@ app.get('/api/classroom/sessions', requireAuth, async (req, res, next) => {
       moduleAccess.isHidden('buzzer') ? [] : require('./buzzer-app/repository').sessions(req.session),
     ]);
     const [whiteboards, buzzers] = results.map(result => result.status === 'fulfilled' ? result.value : null);
-    res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, hiddenModules: moduleAccess.hidden(), partial: results.some(result => result.status === 'rejected') });
+    // Whether a pupil's class may use the AI chat, or how many pupils' chats wait for a teacher.
+    const aiChat = moduleAccess.isHidden('ai-chat') ? null : await require('./ai-chat-app/routes').home(req.session).catch(() => null);
+    res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, aiChat, hiddenModules: moduleAccess.hidden(), partial: results.some(result => result.status === 'rejected') });
   } catch (error) { next(error); }
 });
 const climb = require('./game-app/server/socket')(io, app); // namespace /game
@@ -524,14 +526,24 @@ app.get('/online-homework', requireSession, (req, res) => {
   res.sendFile(path.join('online-homework-app', 'public', page), { root: __dirname });
 });
 
-// AI chat for teachers
+// AI chat: teachers, and pupils of the classes an administrator has opened
 app.use('/ai-chat/css', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'css'), CACHE_APP));
 app.use('/ai-chat/js', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'js'), CACHE_APP));
-app.get('/ai-chat', requireSession, (req, res) => {
-  if (req.session.role !== 'teacher') return res.redirect('/');
+app.get('/ai-chat', requireSession, async (req, res, next) => {
+  if (req.session.role !== 'teacher') {
+    try {
+      if (!await require('./ai-chat-app/routes').isOpenFor(req.session.studentId)) return res.redirect('/');
+      return res.set('Cache-Control', 'no-store').sendFile(path.join('ai-chat-app', 'public', 'student.html'), { root: __dirname });
+    } catch (error) { return next(error); }
+  }
   // The games the AI writes run in a frame of their own that may not go to any address.
   res.set('Content-Security-Policy', "frame-src 'none'");
-  res.sendFile(path.join('ai-chat-app', 'public', 'index.html'), { root: __dirname });
+  return res.sendFile(path.join('ai-chat-app', 'public', 'index.html'), { root: __dirname });
+});
+// What pupils wrote, for teachers to read
+app.get('/ai-chat/pupils', requireSession, (req, res) => {
+  if (req.session.role !== 'teacher') return res.redirect('/');
+  return res.set('Cache-Control', 'no-store').sendFile(path.join('ai-chat-app', 'public', 'pupils.html'), { root: __dirname });
 });
 
 // Games teachers gave to pupils: teachers manage them here, pupils play them

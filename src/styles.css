@@ -490,6 +490,7 @@ input:focus {
   margin: 18px 0 0;
 }
 .homework-reminder strong { display: block; }
+.ai-waiting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; }
 .homework-reminder-head {
   display: flex;
   align-items: center;

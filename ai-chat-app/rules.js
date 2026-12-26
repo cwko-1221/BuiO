@@ -1,14 +1,15 @@
 'use strict';
 
 // What an administrator tells the assistant to be and not to do when a PUPIL uses it
-// (/admin/ai-rules). Teachers are never held to these. The pupils' page is still to come:
-// until then they are only kept, and tried on the administrator's page.
+// (/admin/ai-rules), and which classes may use it. Teachers are never held to these.
+// It is closed to every class until an administrator chooses some and saves.
 // One JSON row in PlatformSettings, { pupil: {...} }.
 const config = require('../config');
 const store = require('../db/jsonStore');
 const { getPool } = require('../math-app/db/database');
 
 const KEY = 'aiChatRules';
+const CLASSES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
 const LIMITS = { role: 1000, topics: 1000, rules: 3000, words: 200, word: 40, daily: 500 };
 const postgres = () => config.db.mode === 'postgres';
 
@@ -19,7 +20,8 @@ function clean(raw) {
   return { role: text(from.role, LIMITS.role), answers: from.answers === 'full' ? 'full' : 'hints', topics: text(from.topics, LIMITS.topics), rules: text(from.rules, LIMITS.rules),
     // A word that is only spaces or signs would match everything.
     words: [...new Set(words.map(word => text(word, LIMITS.word)).filter(word => /[\p{L}\p{N}]/u.test(word)))].slice(0, LIMITS.words),
-    daily: Math.min(LIMITS.daily, Math.max(0, Math.floor(Number(from.daily)) || 0)) };
+    daily: Math.min(LIMITS.daily, Math.max(0, Math.floor(Number(from.daily)) || 0)),
+    classes: CLASSES.filter(name => Array.isArray(from.classes) && from.classes.includes(name)) };
 }
 
 /**
@@ -148,4 +150,4 @@ function finder(words) {
   };
 }
 
-module.exports = { get, set, clean, instructions, sums, finder, LIMITS, PRESET };
+module.exports = { CLASSES, get, set, clean, instructions, sums, finder, LIMITS, PRESET };

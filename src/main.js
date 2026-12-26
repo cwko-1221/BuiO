@@ -995,6 +995,7 @@ function bindEvents() {
     state.activeView = 'dashboard';
     state.mathSsoStatus = '';
     state.homeworkAccess = false;
+    state.aiChat = null;
     state.homeworkPending = [];
     state.onlineHomework = [];
     state.homeworkHistory = [];

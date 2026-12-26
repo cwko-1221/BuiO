@@ -20,7 +20,7 @@ import { start } from './lib-online-homework-live.mjs';
     await button.click();
     await panel.waitFor();
     assert.equal(await panel.locator('.usage-accounts').count(), 0, 'no switcher when only one account is set');
-    assert.match(await panel.innerText(), /剩餘，每日共 10,000[\s\S]*已用 約 \d+[\s\S]*(上午)?8:00 重設[\s\S]*全校老師共用[\s\S]*估算/);
+    assert.match(await panel.innerText(), /剩餘，每日共 10,000[\s\S]*已用 約 \d+[\s\S]*(上午)?8:00 重設[\s\S]*全校共用[\s\S]*估算/);
     await shot(page, 'open');
     await page.keyboard.press('Escape');
     assert.equal(await panel.isHidden(), true);

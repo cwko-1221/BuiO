@@ -24,12 +24,13 @@ export function renderModuleCard(module) {
   const user = state.currentUser;
   if (!module.roleAccess.includes(user.role)) return '';
   if (module.id === 'homework' && user.role === 'student' && !state.homeworkAccess) return '';
+  if (module.id === 'ai-chat' && user.role === 'student' && !state.aiChat?.open) return '';
   return `
     <button type="button" class="module-card" data-open-module="${module.id}" ${module.disabled ? 'disabled' : ''}>
       <span class="module-art"><img src="${artUrl(module.art || module.id)}" width="800" height="500" alt="" decoding="async"></span>
       <span class="module-copy">
         <strong>${t(module.name)}</strong>
-        <span>${t(module.description)}</span>
+        <span>${t(user.role === 'student' && module.studentDescription || module.description)}</span>
       </span>
     </button>
   `;

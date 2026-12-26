@@ -35,9 +35,10 @@ function aliases(person) {
  * people: [{ key, id?, name }]. known: [[label, [keys]]] kept with the conversation, so
  * that names it has already shown are always recognised. texts: the conversation, so
  * that no code in use there is given to a pupil. looked: the conversation has already
- * been about real pupils.
+ * been about real pupils. pupil: a pupil is asking, who is shown only what was typed:
+ * an account number must not come back as somebody's name.
  */
-function createVeil(people, known = [], texts = [], looked = false) {
+function createVeil(people, known = [], texts = [], looked = false, pupil = false) {
   const byKey = new Map(people.map(person => [person.key, person]));
   const index = new Map();              // first character -> [{ text, rule, keys }]
   const add = (text, rule, keys) => {
@@ -105,7 +106,7 @@ function createVeil(people, known = [], texts = [], looked = false) {
       if (found) {
         const { keys } = found.row, typed = text.slice(at, found.end);
         const person = keys.size === 1 ? byKey.get([...keys][0]) : null;
-        out += codeFor(keys, person && (typed === person.id || found.row.rule === 'given') ? display(person) : typed);
+        out += codeFor(keys, person && !pupil && (typed === person.id || found.row.rule === 'given') ? display(person) : typed);
         at = found.end;
       } else out += text[at++];
     }

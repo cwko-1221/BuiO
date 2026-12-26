@@ -1,12 +1,13 @@
 'use strict';
 
-// Each teacher's own conversations with the AI. Nobody else can open them.
+// Conversations with the AI. A teacher's own can be opened by nobody else. A pupil's can be
+// read by the teachers, and one that may be a call for help waits until a teacher has seen to it.
 const { randomUUID } = require('crypto');
 const config = require('../config');
 const store = require('../db/jsonStore');
 const { getPool } = require('../math-app/db/database');
 
-const KEEP = 100;           // the oldest conversation goes when a teacher has more
+const KEEP = 100;           // the oldest conversation goes when a person has more
 const MAX_MESSAGES = 80;
 const postgres = () => config.db.mode === 'postgres';
 const isId = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value || '');
@@ -36,6 +37,13 @@ async function ensureSchema() {
       Answers INT NOT NULL DEFAULT 0,
       PRIMARY KEY (OwnerID, Day)
     );
+    CREATE TABLE IF NOT EXISTS AiChatAlerts (
+      ChatID UUID PRIMARY KEY REFERENCES AiChats(ID) ON DELETE CASCADE,
+      Reason VARCHAR(10) NOT NULL,
+      RaisedAt TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      HandledAt TIMESTAMPTZ,
+      HandledBy TEXT NOT NULL DEFAULT ''
+    );
     DO $$
     BEGIN
       -- Only this server reads the table. ALTER TABLE takes a lock, so skip it once done.
@@ -47,6 +55,9 @@ async function ensureSchema() {
       END IF;
       IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatdays')) THEN
         ALTER TABLE AiChatDays ENABLE ROW LEVEL SECURITY;
+      END IF;
+      IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatalerts')) THEN
+        ALTER TABLE AiChatAlerts ENABLE ROW LEVEL SECURITY;
       END IF;
     END $$;
   `).catch(error => { schemaPromise = null; throw error; });
@@ -73,11 +84,11 @@ async function create(ownerId, title, messages) {
   const id = randomUUID(), now = new Date().toISOString();
   if (postgres()) {
     await query('INSERT INTO AiChats (ID, OwnerID, Title, Messages, CreatedAt, UpdatedAt) VALUES ($1,$2,$3,$4::jsonb,$5,$5)', [id, ownerId, title, JSON.stringify(messages), now]);
-    await query('DELETE FROM AiChats WHERE OwnerID=$1 AND ID NOT IN (SELECT ID FROM AiChats WHERE OwnerID=$1 ORDER BY UpdatedAt DESC, ID LIMIT $2)', [ownerId, KEEP]);
+    await query('DELETE FROM AiChats WHERE OwnerID=$1 AND ID NOT IN (SELECT ID FROM AiChats WHERE OwnerID=$1 ORDER BY UpdatedAt DESC, ID LIMIT $2) AND ID NOT IN (SELECT ChatID FROM AiChatAlerts WHERE HandledAt IS NULL)', [ownerId, KEEP]);
   } else {
     const rows = local();
     rows.push({ id, ownerId, title, messages: structuredClone(messages), createdAt: now, updatedAt: now });
-    const old = rows.filter(row => row.ownerId === ownerId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(KEEP);
+    const old = rows.filter(row => row.ownerId === ownerId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(KEEP).filter(row => !row.alert || row.alert.handledAt);
     for (const row of old) { rows.splice(rows.indexOf(row), 1); dropPictures(row.id); }
     store.save();
   }
@@ -124,7 +135,60 @@ async function picture(id, ownerId) {
   return row && local().some(chat => chat.id === row.chatId && chat.ownerId === ownerId) ? Buffer.from(row.bytes, 'base64') : null;
 }
 
-/** For the pupils' page to come, whose rules set a daily limit: how many answers a person has had today, Hong Kong time. Deleting a conversation does not give any back. */
+/** Marks a pupil's conversation for the teachers. A graver reason is not covered by a lighter one. */
+async function raise(id, reason) {
+  if (postgres()) {
+    await query(`INSERT INTO AiChatAlerts (ChatID, Reason, RaisedAt) VALUES ($1,$2,$3) ON CONFLICT (ChatID) DO UPDATE SET
+      Reason = CASE WHEN AiChatAlerts.HandledAt IS NULL AND (AiChatAlerts.Reason = 'harm' OR (AiChatAlerts.Reason = 'hurt' AND EXCLUDED.Reason <> 'harm')) THEN AiChatAlerts.Reason ELSE EXCLUDED.Reason END,
+      RaisedAt = EXCLUDED.RaisedAt, HandledAt = NULL, HandledBy = ''`, [id, reason, new Date().toISOString()]);
+    return;
+  }
+  const row = local().find(item => item.id === id);
+  if (!row) return;
+  const old = row.alert && !row.alert.handledAt ? row.alert.reason : '';
+  row.alert = { reason: old === 'harm' || (old === 'hurt' && reason !== 'harm') ? old : reason, raisedAt: new Date().toISOString(), handledAt: null, handledBy: '' };
+  store.save();
+}
+async function waiting() {
+  if (postgres()) return (await query('SELECT COUNT(*)::int AS n FROM AiChatAlerts WHERE HandledAt IS NULL', [])).rows[0].n;
+  return local().filter(row => row.alert && !row.alert.handledAt).length;
+}
+/** Nothing changes when something new was said since the teacher opened it (`seen`: its raisedAt). */
+async function handle(id, seen, name) {
+  if (!isId(id) || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(seen || '')) return false;
+  if (postgres()) return (await query("UPDATE AiChatAlerts SET HandledAt=NOW(), HandledBy=$3 WHERE ChatID=$1 AND HandledAt IS NULL AND RaisedAt=$2::timestamptz RETURNING ChatID", [id, seen, name])).rows.length > 0;
+  const alert = local().find(row => row.id === id)?.alert;
+  if (!alert || alert.handledAt || alert.raisedAt !== seen) return false;
+  Object.assign(alert, { handledAt: new Date().toISOString(), handledBy: name });
+  store.save();
+  return true;
+}
+const isPupil = id => store.load().users?.some(user => user.studentid === id && user.role !== 'teacher');
+const alertOf = row => (row.reason ? { reason: row.reason, raisedAt: new Date(row.raisedAt).toISOString(), handledAt: row.handledAt ? new Date(row.handledAt).toISOString() : null, handledBy: row.handledBy } : null);
+const ALERT = 'a.Reason AS reason, a.RaisedAt AS "raisedAt", a.HandledAt AS "handledAt", a.HandledBy AS "handledBy"';
+/** Pupils' conversations for the teachers, those waiting first. `owners`: only these pupils. */
+async function ofPupils(owners = null, most = 300) {
+  if (postgres()) return (await query(`SELECT c.ID AS id, c.OwnerID AS "ownerId", u.Name AS name, c.Title AS title, c.UpdatedAt AS "updatedAt", ${ALERT}
+    FROM AiChats c JOIN Users u ON u.StudentID=c.OwnerID LEFT JOIN AiChatAlerts a ON a.ChatID=c.ID
+    WHERE u.Role IS DISTINCT FROM 'teacher' AND ($1::text[] IS NULL OR c.OwnerID=ANY($1::text[]))
+    ORDER BY (a.ChatID IS NOT NULL AND a.HandledAt IS NULL) DESC, c.UpdatedAt DESC, c.ID LIMIT $2`, [owners, most])).rows.map(({ id, ownerId, name, title, updatedAt, ...alert }) => ({ id, ownerId, name, title, updatedAt, alert: alertOf(alert) }));
+  const open = row => Number(Boolean(row.alert && !row.alert.handledAt));
+  return local().filter(row => isPupil(row.ownerId) && (!owners || owners.includes(row.ownerId))).sort((a, b) => open(b) - open(a) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, most)
+    .map(({ id, ownerId, title, updatedAt, alert }) => ({ id, ownerId, name: store.load().users.find(user => user.studentid === ownerId).name, title, updatedAt, alert: alert ? { ...alert } : null }));
+}
+/** One pupil's conversation. A teacher's is never given. */
+async function ofPupil(id) {
+  if (!isId(id)) return null;
+  if (postgres()) {
+    const row = (await query(`SELECT c.ID AS id, c.OwnerID AS "ownerId", u.Name AS name, c.Title AS title, c.Messages AS messages, ${ALERT}
+      FROM AiChats c JOIN Users u ON u.StudentID=c.OwnerID LEFT JOIN AiChatAlerts a ON a.ChatID=c.ID WHERE c.ID=$1 AND u.Role IS DISTINCT FROM 'teacher'`, [id])).rows[0];
+    return row ? { id: row.id, ownerId: row.ownerId, name: row.name, title: row.title, messages: row.messages, alert: alertOf(row) } : null;
+  }
+  const row = local().find(item => item.id === id && isPupil(item.ownerId));
+  return row ? structuredClone({ id, ownerId: row.ownerId, name: store.load().users.find(user => user.studentid === row.ownerId).name, title: row.title, messages: row.messages, alert: row.alert || null }) : null;
+}
+
+/** For the daily limit in the pupils' rules: how many answers a person has had today, Hong Kong time. Deleting a conversation does not give any back. */
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 async function answersToday(ownerId) {
   if (postgres()) return (await query('SELECT Answers AS n FROM AiChatDays WHERE OwnerID=$1 AND Day=$2', [ownerId, today()])).rows[0]?.n || 0;
@@ -141,4 +205,4 @@ async function countAnswer(ownerId) {
   store.save();
 }
 
-module.exports = { list, get, create, save, remove, addPictures, picture, answersToday, countAnswer, MAX_MESSAGES, KEEP };
+module.exports = { list, get, create, save, remove, raise, waiting, handle, ofPupils, ofPupil, addPictures, picture, answersToday, countAnswer, MAX_MESSAGES, KEEP };

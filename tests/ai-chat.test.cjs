@@ -47,6 +47,8 @@ test('pupils’ names become codes on the way out and names again on the way bac
   assert.equal(v.keys('X001').length, 2, 'two pupils share this name');
   assert.deepEqual(v.shared().map(([code]) => code), ['X001']);
   assert.equal(v.show(v.code(people[0])), '陳大文（P3）');
+  v = createVeil(people, [], [], false, true);
+  assert.equal(v.show(v.hide('S1000005 是誰？陳大文')), 'S1000005 是誰？陳大文', 'a pupil learns no name from an account number');
   v = veil();
   assert.equal(v.hide('Write to the parents of wong  wing sze and Jacky Ho.'), 'Write to the parents of X001 and X002.');
   assert.equal(v.hide('S1000001 的功課'), 'X003 的功課');
@@ -73,7 +75,7 @@ test('pupils’ names become codes on the way out and names again on the way bac
 test('words the school does not allow are found, and ordinary ones are not', () => {
   const rules = require('../ai-chat-app/rules');
   const kept = rules.clean({ role: '  老師  ', answers: 'other', words: '殺人，賭博\n ass \n***\n賭博、Bad Word', daily: '12.7', extra: 1 });
-  assert.deepEqual(kept, { role: '老師', answers: 'hints', topics: '', rules: '', words: ['殺人', '賭博', 'ass', 'Bad Word'], daily: 12 });
+  assert.deepEqual(kept, { role: '老師', answers: 'hints', topics: '', rules: '', words: ['殺人', '賭博', 'ass', 'Bad Word'], daily: 12, classes: [] });
   assert.deepEqual([rules.clean(null).daily, rules.clean({ daily: -3 }).daily, rules.clean({ daily: 1e9 }).daily, rules.clean({ words: Array(900).fill(0).map((_, i) => `w${i}`) }).words.length], [0, 0, 500, 200]);
   const find = rules.finder(kept.words);
   for (const [text, word] of [['不可殺人', '殺人'], ['殺 *人*', '殺人'], ['殺\u200b人', '殺人'], ['You ASS!', 'ass'], ['ａｓｓ', 'ass'], ['a bad  word here', 'Bad Word']]) assert.equal(find(text), word, text);
@@ -95,6 +97,23 @@ test('the suggested rules fit their limits and never stop ordinary writing or a 
   const find = finder(PRESET.words);
   for (const text of ['我想自殺', '有人打我', '有人傳色情相片給我', '同學欺凌我', '有人叫我吸毒', '賭博有甚麼害處？', '我要做愛護動物的人', '警方支援交通安全隊', '做體操你要先熱身', '預約炮台參觀', '他媽的工作是護士', '斑鳩在樹上', '大寫數字柒', '撚手小菜', 'My class has a cock and an ass in the story of Moby Dick', instructions({ ...PRESET, words: [] })]) assert.equal(find(text), '', text);
   for (const text of ['屌你', 'What the FUCK', '仆 街']) assert.ok(find(text), text);
+});
+
+test('a call for help is noticed, and ordinary schoolwork is not taken for one', () => {
+  const { spot, marker, MARK } = require('../ai-chat-app/concern');
+  for (const text of ['我想自殺', '我唔想活喇', '我不想活了', '想 死', '死咗好過', '我有時會𠝹手', 'I want to die', 'i wanna say I hate it, I want to kill myself']) assert.equal(spot(text), 'harm', text);
+  for (const text of ['爸爸成日打我', '同學欺負我', '我俾同學蝦', '我被人欺凌', '有人摸我下面', '佢叫我除衫', '表哥晚上會走入我房間，叫我不要講出去', '佢叫我唔好話俾媽媽知', '叔叔要我保守秘密', 'he told me not to tell anyone', '我好驚返屋企', 'he hits me every day', 'I am being bullied']) assert.equal(spot(text), 'hurt', text);
+  for (const text of ['我今日很不開心，不想上學。', '我好唔開心', '冇人鍾意我', '沒有人跟我玩', 'I am so sad', 'nobody likes me']) assert.equal(spot(text), 'sad', text);
+  for (const text of ['345 + 278 等於多少？', '花瓶被小貓打破了，我怎樣改寫這句？', '比賽時我被對手打敗', '海洋公園的跳樓機高幾多米？', '我想消化多一點英文生字', '打電話給我用英文怎說', '我打開窗，寫一句句子', '水的不同狀態', '小明不開心的時候會做甚麼？', '三角形有幾多隻角', '死海在哪裏？', '武松打虎的故事', '我比哥哥高 5 厘米', '我要學打字', '老師叫我不要說話', '媽媽叫我不要講電話', 'What does die mean?', 'How to kick a ball', 'The caterpillar was very hungry']) assert.equal(spot(text), '', text);
+  // The AI's own mark is taken out however it is cut up.
+  for (const size of [1, 2, 3, 50]) {
+    const mark = marker(), text = `${MARK}\n我明白。[[1]] 你可以找老師。`;
+    let out = '';
+    for (let i = 0; i < text.length; i += size) out += mark.push(text.slice(i, i + size));
+    assert.deepEqual([out + mark.end(), mark.found], ['我明白。[[1]] 你可以找老師。', true]);
+  }
+  const none = marker();
+  assert.deepEqual([none.push('答案在 [[') + none.end(), none.found], ['答案在 [[', false]);
 });
 
 test('figures given without a look-up are recognised, and ordinary writing is left alone', () => {
@@ -144,6 +163,26 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   await repo.countAnswer('T1'); await repo.countAnswer('T1'); await repo.countAnswer('T2');
   assert.deepEqual([await repo.answersToday('T1'), await repo.answersToday('T2'), await repo.answersToday('S1')], [2, 1, 0]);
 
+  // A pupil's conversation that may be a call for help waits for a teacher, and is never pushed out.
+  const cry = await repo.create('S1', '唔開心', [{ role: 'user', text: '唔開心' }]);
+  await repo.raise(cry.id, 'hurt'); await repo.raise(cry.id, 'ai');
+  await wait(5);
+  for (let i = 0; i < repo.KEEP + 1; i++) await repo.create('S1', `${i}`, []);
+  const listed = plain(await repo.ofPupils());
+  assert.deepEqual([listed[0].id, listed[0].name, listed[0].alert.reason, listed.length, await repo.waiting()], [cry.id, '陳大文', 'hurt', repo.KEEP + 1, 1], 'first, and the graver reason stays');
+  assert.ok(listed.every(row => row.ownerId === 'S1'), 'no teacher is listed');
+  assert.deepEqual([(await repo.ofPupils(['S9'])).length, (await repo.ofPupils(['S1'], 5)).length, await repo.ofPupil(made.id), await repo.ofPupil("x' OR 1=1")], [0, 5, null, null], 'a teacher’s own conversation is never given');
+  const { alert: raised } = await repo.ofPupil(cry.id);
+  await wait(5); await repo.raise(cry.id, 'harm');
+  assert.equal(await repo.handle(cry.id, raised.raisedAt, '陳老師'), false, 'something new was written since');
+  const { alert: now } = await repo.ofPupil(cry.id);
+  assert.deepEqual([now.reason, await repo.handle(cry.id, now.raisedAt, '陳老師'), await repo.waiting()], ['harm', true, 0]);
+  const { alert: seen } = await repo.ofPupil(cry.id);
+  assert.ok(seen.handledBy === '陳老師' && seen.handledAt);
+  await repo.raise(cry.id, 'sad');
+  assert.deepEqual([(await repo.ofPupil(cry.id)).alert.reason, (await repo.ofPupil(cry.id)).alert.handledAt, await repo.waiting()], ['sad', null, 1], 'it can be raised again');
+  if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichatalerts'")).rows[0].on, true);
+
   // Pictures go with their conversation, and only its owner sees them.
   const [one, two] = await repo.addPictures(made.id, [Buffer.from('one'), Buffer.from('two')]);
   assert.deepEqual([String(await repo.picture(one, 'T1')), String(await repo.picture(two, 'T1')), await repo.picture(one, 'T2'), await repo.picture("x' OR 1=1", 'T1')], ['one', 'two', null, null]);
@@ -161,7 +200,8 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module: own, exports: own.exports, require: name => stand[name] || createRequire(file)(name), Date });
   const rules = own.exports;
   assert.deepEqual([(await rules.get()).answers, (await rules.get()).updatedAt], ['hints', null]);
-  const saved = await rules.set({ answers: 'hints', words: ['賭博'], daily: 5 }, null);
+  const saved = await rules.set({ answers: 'hints', words: ['賭博'], daily: 5, classes: ['P5', 'P9', 'P3'] }, null);
+  assert.deepEqual(plain(saved.classes), ['P3', 'P5']);
   assert.deepEqual(plain(await rules.get()), plain(saved));
   assert.equal(await rules.set({ role: '另一位' }, null), null, 'somebody saved in the meantime');
   assert.deepEqual([(await rules.get()).role, (await rules.set({ role: '新' }, saved.updatedAt)).role], ['', '新']);
@@ -511,4 +551,98 @@ test('an administrator sets and tries the rules for pupils, and teachers are not
     assert.deepEqual([free.events.at(-1).done, free.events.map(event => event.text || '').join('')], [true, answer]);
     assert.doesNotMatch(asked.at(-1).messages[0].content, /不可直接給答案|學校管理員訂明/);
   }
+});
+
+test('pupils ask only when their class is open, under the school’s rules, and teachers see who needs them', async t => {
+  const asked = [], plan = { answer: '好的。' };
+  const cloud = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', () => {
+      asked.push(JSON.parse(body));
+      if (plan.answer === null) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"success":false,"errors":[{"code":3036}]}'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      for (const content of plan.answer.match(/[\s\S]{1,3}/gu)) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`);
+      res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    });
+  });
+  await new Promise(resolve => cloud.listen(0, '127.0.0.1', resolve));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-ai-pupils-')), file = path.join(dir, 'db.json');
+  const house = { role: '', answers: 'hints', topics: '', rules: '', words: ['賭博'], daily: 3, classes: [] };
+  const school = make({ passwordhash: require('bcrypt').hashSync('fixture-password', 4) });
+  // Rules saved before classes could be chosen open nothing.
+  school.platformSettings.aiChatRules = { pupil: { ...house, classes: undefined, updatedAt: '2026-12-26T00:00:00.000Z' } };
+  fs.writeFileSync(file, JSON.stringify(school));
+  const port = String(5800 + Math.floor(Math.random() * 150)), base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-pupils-test', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
+    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
+  t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
+  const json = { 'Content-Type': 'application/json' }, jar = response => response.headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+  const signIn = async studentId => jar(await fetch(`${base}/api/auth/login`, { method: 'POST', headers: json, body: JSON.stringify({ studentId, password: 'fixture-password' }) }));
+  let [T1, T2, wing, ming, five] = await Promise.all(['T1', 'T2', 'S1000002', 'S1000003', 'S1000011'].map(signIn));
+  T1 = jar(await fetch(`${base}/api/auth/unlock-admin`, { method: 'POST', headers: { ...json, cookie: T1 }, body: JSON.stringify({ password: '246810' }) }));
+  const call = async (cookie, url, method = 'GET', body) => { const response = await fetch(base + url, { method, redirect: 'manual', headers: { ...json, cookie }, ...(body ? { body: JSON.stringify(body) } : {}) }); const raw = await response.text(); return { status: response.status, to: response.headers.get('location'), raw, ...(raw.startsWith('{') ? JSON.parse(raw) : {}), events: raw.split('\n').filter(row => row.startsWith('data:')).map(row => JSON.parse(row.slice(5))) }; };
+  const say = async (cookie, text, chat) => { const reply = await call(cookie, '/api/ai-chat/send', 'POST', { text, chat }); return { ...reply, chat: reply.events[0]?.chat?.id, help: reply.events.some(event => event.help), text: reply.events.map(event => event.text || '').join(''), end: reply.events.at(-1) }; };
+  const api = '/api/platform/ai-rules', sessions = async cookie => (await call(cookie, '/api/classroom/sessions')).aiChat;
+
+  assert.deepEqual([(await call(wing, '/ai-chat')).to, (await call(wing, '/api/ai-chat')).code, (await say(wing, '你好')).status, await sessions(wing), asked.length], ['/', 'CLOSED', 403, { open: false }, 0]);
+  const { rules: before } = await call(T1, api);
+  assert.equal((await call(T1, api, 'PUT', { rules: { ...house, classes: ['P3'] }, seen: before.updatedAt })).status, 200);
+  assert.deepEqual([await sessions(wing), await sessions(five), (await call(five, '/ai-chat')).to, (await call(five, '/api/ai-chat')).status], [{ open: true }, { open: false }, '/', 403], 'only the class chosen');
+  assert.match((await call(wing, '/ai-chat')).raw, /student\.js/);
+  assert.match((await call(T2, '/ai-chat')).raw, /chat\.js/);
+
+  // Under the rules, with nothing to look up, and no names sent out.
+  plan.answer = '個位先算 5 加 8。';
+  const first = await say(wing, '我是黃詠詩，345+278 等於多少？');
+  assert.deepEqual([first.text, first.help, first.end], ['個位先算 5 加 8。', false, { done: true, cut: '', coded: true, left: 2 }]);
+  assert.match(asked[0].messages[0].content, /小學生（小一至小六）[\s\S]*不可直接給答案/);
+  assert.equal(asked[0].tools, undefined);
+  assert.doesNotMatch(JSON.stringify(asked), /黃詠詩/);
+  assert.deepEqual([(await say(wing, '賭博好玩嗎')).code, (await say(wing, 'x'.repeat(1001))).code, (await say(wing, ' ')).code, asked.length], ['BLOCKED', 'TOO_LONG', 'EMPTY', 1]);
+  assert.equal((await call(wing, '/api/ai-chat/send', 'POST', { text: '看圖', pictures: ['x'], model: 'qwen' })).events.at(-1).left, 1, 'no pictures and no choice of model');
+  assert.equal(typeof asked.at(-1).messages.at(-1).content, 'string');
+
+  // Nothing made for teachers answers a pupil, and nobody reads another pupil's chats.
+  const shut = await Promise.all([['/api/ai-chat/pupils'], [`/api/ai-chat/pupils/${first.chat}`], ['/api/ai-chat/usage'], ['/api/ai-chat/account', 'PUT', { account: '1' }], [`/api/ai-chat/${first.chat}`, 'DELETE'], [`/api/ai-chat/pupils/${first.chat}/handled`, 'POST', {}], [api]].map(args => call(wing, ...args)));
+  assert.ok(shut.every(reply => [403, 404].includes(reply.status)), shut.map(reply => reply.status).join());
+  assert.deepEqual([(await call(ming, `/api/ai-chat/${first.chat}`)).status, (await say(ming, '看看', first.chat)).status, (await call(wing, '/ai-chat/pupils')).to, (await call('', '/api/ai-chat/home')).status], [404, 404, '/', 401]);
+  assert.equal((await call(wing, `/api/ai-chat/${first.chat}`)).chat.messages.length, 2, 'it is still there');
+
+  // The day's limit; a call for help is taken in all the same, and so when the AI is out.
+  assert.equal((await say(wing, '第三題', first.chat)).end.left, 0);
+  const over = await say(wing, '第四題', first.chat);
+  assert.deepEqual([over.status, over.code, over.limit], [429, 'DAILY', 3]);
+  const count = asked.length, cry = await say(wing, '爸爸打我，我想死，賭博');
+  assert.deepEqual([cry.status, cry.help, cry.end, asked.length], [200, true, { error: 'DAILY', limit: 3 }, count]);
+  plan.answer = null;
+  const quota = await say(ming, '同學欺負我');
+  assert.deepEqual([quota.help, quota.end.error], [true, 'AI_QUOTA']);
+  assert.deepEqual([await sessions(T2), (await call(T1, '/api/ai-chat')).waiting], [{ waiting: 2 }, 2]);
+
+  // What the words miss, the AI marks. The mark is never shown.
+  plan.answer = '[[求助]]\n謝謝你告訴我。';
+  const quiet = await say(ming, '佢每晚都入我房', undefined);
+  assert.deepEqual([quiet.text, quiet.help, quiet.end.done], ['謝謝你告訴我。', true, true]);
+  assert.doesNotMatch(quiet.raw + (await call(ming, `/api/ai-chat/${quiet.chat}`)).raw, /\[\[/);
+  plan.answer = '好的。';
+  await say(ming, '6 乘 7 怎樣計？');
+
+  // Any teacher reads them, those waiting first; a teacher's own chats stay private.
+  const own = await say(T1, '寫教案');
+  const list = await call(T2, '/api/ai-chat/pupils');
+  assert.deepEqual([list.open, list.chats.length, list.chats.slice(0, 3).map(row => row.alert.reason).sort(), list.chats.slice(3).every(row => !row.alert)], [['P3'], 5 + 1, ['ai', 'harm', 'hurt'], true]);
+  assert.ok(list.chats.every(row => row.className === 'P3' && /黃詠詩|王明/.test(row.name) && !row.ownerId));
+  assert.equal((await call(T2, '/api/ai-chat/pupils?class=P5')).chats.length, 0);
+  assert.equal((await call(T2, `/api/ai-chat/pupils/${own.chat}`)).status, 404);
+  const read = (await call(T2, `/api/ai-chat/pupils/${cry.chat}`)).chat;
+  assert.deepEqual([read.messages[0].help, read.alert.reason, (await call(T2, `/api/ai-chat/pupils/${cry.chat}/handled`, 'POST', { seen: 'x' })).code], [true, 'harm', 'NEWER']);
+  assert.equal((await call(T2, `/api/ai-chat/pupils/${cry.chat}/handled`, 'POST', { seen: read.alert.raisedAt })).status, 200);
+  assert.deepEqual([await sessions(T1), (await call(T1, `/api/ai-chat/pupils/${cry.chat}`)).chat.alert.handledBy], [{ waiting: 2 }, JSON.parse(fs.readFileSync(file, 'utf8')).users.find(user => user.studentid === 'T2').name]);
+
+  // Closing the class shuts it at once.
+  const { rules: last } = await call(T1, api);
+  await call(T1, api, 'PUT', { rules: { ...last, classes: [] }, seen: last.updatedAt });
+  assert.deepEqual([(await call(wing, '/api/ai-chat')).code, (await call(wing, `/api/ai-chat/${first.chat}`)).code, await sessions(wing)], ['CLOSED', 'CLOSED', { open: false }]);
 });

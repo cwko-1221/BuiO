@@ -24,6 +24,9 @@ async function pupils() {
     .sort((a, b) => a.className.localeCompare(b.className) || (a.classNo ?? 999) - (b.classNo ?? 999) || a.id.localeCompare(b.id));
 }
 
+/** The same list, at most a minute old, for questions asked very often. */
+const roster = remember(60000, pupils);
+
 /** The school's own examination results, one record for each class and term. */
 const examRecords = remember(60000, async () => (await reports.listImports()).flatMap(item => item.records)
   .filter(record => Array.isArray(record?.students) && Array.isArray(record?.subjects))
@@ -96,4 +99,4 @@ async function wordWork(prefix, teacherId) {
     LEFT JOIN ${prefix}_attempts at ON at.assignment_id=a.id ORDER BY a.created_at DESC`, [teacherId]);
 }
 
-module.exports = { postgres, pupils, everybody, examRecords, examsOf, mathStats, mathMonths, mathMistakes, wordWork, hanOf };
+module.exports = { postgres, pupils, roster, everybody, examRecords, examsOf, mathStats, mathMonths, mathMistakes, wordWork, hanOf };

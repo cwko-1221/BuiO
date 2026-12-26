@@ -295,6 +295,7 @@ try {
   box.placeholder = t('ask'); box.setAttribute('aria-label', t('askLabel'));
   $('ask').hidden = false;
   setModels(data.models, account, tray);
+  if (data.waiting) { const link = $('pupilsLink'), words = t('s.linkWaiting', { n: data.waiting }); link.dataset.waiting = data.waiting; link.setAttribute('aria-label', words); link.firstElementChild.textContent = words; }
   grow(); drawList();
   if (location.hash.length > 1) await open(); else draw();
   if (!touch) box.focus();

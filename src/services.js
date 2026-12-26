@@ -70,7 +70,10 @@ export async function fetchHomeworkInfo() {
         if (current()) updateState({ onlineHomework: data.homeworks.filter(row => row.state !== 'submitted') });
       }).catch(() => {})
     : Promise.resolve();
-  const [canAccess] = await Promise.all([access, pending, online]);
+  // Pupils have the AI chat only when their class is open; teachers see who waits for them.
+  const ai = isModuleHidden('ai-chat') ? Promise.resolve()
+    : read('/api/ai-chat/home').then(({ open, waiting }) => { if (current()) updateState({ aiChat: { open, waiting } }); }).catch(() => {});
+  const [canAccess] = await Promise.all([access, pending, online, ai]);
   return canAccess;
 }
 
@@ -125,7 +128,9 @@ export async function fetchActiveSessions(onUpdate) {
       sessionFailures = data.partial ? sessionFailures + 1 : 0;
       const modulesChanged = setHiddenModules(data.hiddenModules);
       if (modulesChanged) window.dispatchEvent(new Event('buio:modules-changed'));
-      if (modulesChanged || JSON.stringify(activeSessionsCache) !== JSON.stringify(sessions)) {
+      const aiChanged = Boolean(data.aiChat) && JSON.stringify(data.aiChat) !== JSON.stringify(state.aiChat);
+      if (aiChanged) updateState({ aiChat: data.aiChat });
+      if (modulesChanged || aiChanged || JSON.stringify(activeSessionsCache) !== JSON.stringify(sessions)) {
         activeSessionsCache = sessions;
         for (const listener of sessionListeners) listener(sessions);
       }
