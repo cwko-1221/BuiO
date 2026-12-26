@@ -27,7 +27,7 @@ export async function start(name, { extraEnv = {} } = {}) {
   const asked = [], writing = { pace: 30 };
   // The chat page's answers, written out a few characters at a time.
   // `look`: the look-ups it asks for first, one list for each round.
-  const chat = { text: '好的。', pace: 15, broken: false, brokenByAccount: null, look: [], usedByAccount: null, accounts: [] };
+  const chat = { text: '好的。', pace: 15, broken: false, brokenByAccount: null, look: [], usedByAccount: null, accounts: [], models: [] };
   async function chatting(res, _messages, account) {
     const isBroken = chat.brokenByAccount ? Boolean(chat.brokenByAccount[account]) : Boolean(chat.broken);
     if (isBroken) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"success":false,"errors":[{"code":3036}]}'); return; }
@@ -51,6 +51,7 @@ export async function start(name, { extraEnv = {} } = {}) {
       }
       const account = /^\/accounts\/([^/]+)\//.exec(req.url)?.[1] || '';
       chat.accounts.push(account);
+      chat.models.push(req.url.split('/').pop());
       const { messages, prompt, stream } = JSON.parse(body);
       asked.push(body);
       if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages, account); return; }

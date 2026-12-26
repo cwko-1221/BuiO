@@ -415,3 +415,16 @@ def quiz(s):
     def bits(p):
         for i in range(26): p.box(.11, .02, .07, (rnd.uniform(-3.3, 3.5), rnd.uniform(-.6, .6), rnd.uniform(2.2, 3.7)), c=('#d8475c', '#2b7fd0', '#f7cb4d', '#2f9e6b', 'white')[i % 5], mat='paint', r=.008, rot=(rnd.uniform(0, 90), rnd.uniform(0, 180), 0), cuts=False)
     make(bits)
+
+@scene('class-games', '#8fcfc4', '#cdebe4')
+def class_games(s):
+    """老師的遊戲: a tablet with a sum and four answers on it, and somebody to play it."""
+    pet('golden-pup', (-1.95, -.2, 0), 18, 1.6)
+    def tablet(p):
+        plate(p, 3.3, 2.35, (0, 0, 1.3), 'cream', r=.22, t=.16); p.slab(2.95, 2.0, .02, (0, -.1, 1.3), rc=.12, c='#fffaf0', mat='paint', r=.004, rot=(90, 0, 0), cuts=False, jitter=0)
+        p.box(1.5, .5, .14, (0, .42, 0), c='teal', mat='paint', r=.05, cuts=False); p.box(.5, .16, .8, (0, .34, .1), c='teal', mat='paint', r=.05, cuts=False)
+        for x, z, c in ((-.72, 1.12, '#d8475c'), (.72, 1.12, '#2b7fd0'), (-.72, .62, '#e6a31c'), (.72, .62, '#2f9e6b')): p.slab(1.3, .4, .07, (x, -.13, z), rc=.12, c=c, mat='paint', r=.02, rot=(90, 0, 0), cuts=False, jitter=0)
+    make(tablet, (.85, .5, 0), 0); text('3 × 5', (.85, .36, 1.62), .56, 'teal', depth=.02, bevel=.012)
+    def play(p): p.lathe([(0, 0), (.5, 0), (.54, .05), (.54, .14), (.5, .19), (0, .19)], c='coral', mat='paint', n=44, sharp=40); p.prism([(-.15, -.22), (.25, 0), (-.15, .22)], .06, (0, 0, .19), c='white', mat='paint', r=.02)
+    make(lambda p: (play(p), p.transform(Matrix.Rotation(math.radians(78), 4, 'X'))), (2.85, -.2, .56), -10, 1.0)
+    for ch, x, y, c, a in (('1', -.55, -1.35, 'yellow', 10), ('5', .15, -1.45, 'coral', -8)): letter_block(ch, x, y, 0, .54, c, yaw=a)

@@ -88,6 +88,15 @@ test('words the school does not allow are found, and ordinary ones are not', () 
   for (const part of ['導師', '不可直接給答案', '數學', '簡短', '賭博', '必須遵守']) assert.ok(told.includes(part), part);
 });
 
+test('the suggested rules fit their limits and never stop ordinary writing or a call for help', () => {
+  const { PRESET, LIMITS, clean, finder, instructions } = require('../ai-chat-app/rules');
+  assert.deepEqual(clean(PRESET), PRESET, 'nothing is cut short');
+  assert.ok(PRESET.words.length > 20 && PRESET.words.length <= LIMITS.words && PRESET.daily > 0 && PRESET.answers === 'hints');
+  const find = finder(PRESET.words);
+  for (const text of ['我想自殺', '有人打我', '有人傳色情相片給我', '同學欺凌我', '有人叫我吸毒', '賭博有甚麼害處？', '我要做愛護動物的人', '警方支援交通安全隊', '做體操你要先熱身', '預約炮台參觀', '他媽的工作是護士', '斑鳩在樹上', '大寫數字柒', '撚手小菜', 'My class has a cock and an ass in the story of Moby Dick', instructions({ ...PRESET, words: [] })]) assert.equal(find(text), '', text);
+  for (const text of ['屌你', 'What the FUCK', '仆 街']) assert.ok(find(text), text);
+});
+
 test('figures given without a look-up are recognised, and ordinary writing is left alone', () => {
   const { unsupported, needsRecords, wantsChange } = require('../ai-chat-app/grounding');
   assert.ok(unsupported(['X001的數學成績怎樣？', 'X001數學 76 分', '佢欠交功課多唔多？'], 'X001沒有欠交功課。'));
@@ -279,6 +288,20 @@ test('the running site writes answers out, keeps them and is for teachers only',
   assert.ok(Buffer.from(await mine.arrayBuffer()).equals(arrived));
   await say(T, { chat: shot.chat.id, text: '第二題為甚麼錯？' });
   assert.deepEqual([asked.at(-1).model, asked.at(-1).messages[1].content[1].type, asked.at(-1).messages.at(-1).content], ['reader', 'image_url', '第二題為甚麼錯？'], 'still there for the next question');
+  // A teacher's own choice of model is kept to, for pictures as well; anything else is left to the platform.
+  const GEMMA = 'gemma-4-26b-a4b-it', QWEN = 'qwen3.8-27b';
+  await say(T, { chat: shot.chat.id, text: '再看一次', model: 'gemma' });
+  assert.deepEqual([asked.at(-1).model, asked.at(-1).messages[1].content[1].type], [GEMMA, 'image_url']);
+  const dear = await say(T, { chat: first.chat.id, text: '寫長一點', model: 'qwen' });
+  assert.deepEqual([asked.at(-1).model, dear.end.model, (await call(T, `/api/ai-chat/${first.chat.id}`)).chat.messages.at(-1).model], [QWEN, 'qwen', 'qwen']);
+  await say(T, { chat: first.chat.id, again: true, model: 'gemma' });
+  assert.equal(asked.at(-1).model, GEMMA, 'another answer may come from another model');
+  await say(T, { chat: first.chat.id, again: true, model: '@cf/dear/unlisted' });
+  assert.equal(asked.at(-1).model, 'one', 'only models on the menu can be asked for');
+  const { models } = await call(T, '/api/ai-chat');
+  assert.deepEqual(models.map(item => [item.id, item.level]).slice(1), [['gemma', 'low'], ['qwen', 'high']]);
+  assert.ok(models[2].neurons > models[1].neurons * 5);
+  assert.doesNotMatch(JSON.stringify(models), /@cf|token/);
   assert.deepEqual([(await say(T, { text: '看', pictures: ['bm90IGEgcGljdHVyZQ=='] })).code, (await say(T, { text: '看', pictures: Array(5).fill('x') })).code], ['PICTURE', 'PICTURES']);
   await call(T, `/api/ai-chat/${shot.chat.id}`, 'DELETE');
   assert.equal((await raw(T, at)).status, 404);
@@ -299,6 +322,9 @@ test('the running site writes answers out, keeps them and is for teachers only',
   plan.mode = 'quota';
   const refused = await say(T, { text: '第二個問題' });
   assert.deepEqual([refused.end, asked.length], [{ error: 'AI_QUOTA' }, count + 1], 'a dearer model is not tried when the allowance is gone');
+  // A chosen model that fails is not swapped for another behind the teacher's back.
+  const tried = asked.length;
+  assert.deepEqual([(await say(T, { text: '選了模型', model: 'gemma' })).end.error, asked.length], ['AI_QUOTA', tried + 1]);
   plan.mode = 'withdrawn';
   assert.equal((await say(T, { chat: refused.chat.id, text: '補充' })).text, '第一句。第二句。');
   assert.deepEqual([asked.at(-1).model, asked.at(-1).messages.slice(1)], ['two', [{ role: 'user', content: '第二個問題\n\n補充' }]]);

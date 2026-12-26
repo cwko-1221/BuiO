@@ -23,7 +23,18 @@ try {
   await page.click('#aiRulesBtn');
   await page.waitForSelector('.tries button');
   await shot(page, 'empty');
-  assert.equal(await page.locator('#save').isDisabled(), true);
+  // Suggested rules are filled in, and wait to be saved.
+  assert.match(await page.inputValue('[name="role"]'), /小學學習助手/);
+  assert.match(await page.inputValue('[name="topics"]'), /不開心[\s\S]*不算超出範圍/);
+  assert.equal(await page.inputValue('[name="daily"]'), '10');
+  assert.equal(await page.locator('#presetNote').isVisible(), true);
+  assert.equal(await page.locator('#save').isDisabled(), false);
+  page.on('dialog', dialog => dialog.accept());
+  await page.fill('[name="role"]', '改了');
+  assert.deepEqual([await page.locator('#presetNote').isVisible(), await page.locator('#preset').isVisible()], [false, true]);
+  await page.click('#preset');
+  assert.match(await page.inputValue('[name="role"]'), /小學學習助手/);
+  for (const name of ['topics', 'rules']) await page.fill(`[name="${name}"]`, '');
 
   // Tried before it is saved.
   await page.fill('[name="role"]', '你是一位有耐性的小學老師，語氣親切。');

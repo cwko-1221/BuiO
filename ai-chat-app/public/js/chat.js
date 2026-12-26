@@ -1,6 +1,7 @@
 import { t, esc, $, call, events, stepsHtml, thinking, problemText, toast } from './core.js?v=20261226-1';
-import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-1';
+import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
 import { shrink, cover, view } from './pictures.js?v=20261226-1';
+import { setModels, withPictures, chosenModel, modelName } from './models.js?v=20261226-1';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
@@ -30,6 +31,7 @@ function showSide(open) { side.classList.toggle('open', open); $('veil').hidden 
 const isLive = () => Boolean(live && chat && live.id === chat.id);
 const canSend = () => ready && !live && Boolean(box.value.trim() || photos.length);
 function buttons() {
+  withPictures(photos.length > 0 || Boolean(chat?.messages?.some(message => message.pictures?.length)));
   const stopping = isLive();
   go.dataset.icon = stopping ? 'stop' : 'send';
   go.type = stopping ? 'button' : 'submit';
@@ -45,7 +47,7 @@ function answerHtml(message, i, last) {
   const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
   return `<article class="answer" aria-label="${esc(t('ai'))}">${stepsHtml(message.steps, message.coded)}<div class="words" data-i="${i}">${renderAnswer(message.text)}</div>${cut}
-    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}</div></article>`;
+    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) }))}</small>` : ''}</div></article>`;
 }
 const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
 function draw() {
@@ -90,7 +92,7 @@ async function ask(text, again = false, pictures = []) {
   draw(); down();
   let ended = null;
   try {
-    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures }) }) });
+    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures }), model: chosenModel() }) });
     for await (const event of events(response)) {
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
@@ -113,7 +115,7 @@ async function ask(text, again = false, pictures = []) {
   }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
-  if (job.text.trim()) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, coded: ended.coded, ...(ended.cut ? { cut: ended.cut } : {}) });
+  if (job.text.trim()) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
   if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
   // A new game opens by itself; those in an old conversation wait to be asked for.
   const made = ended.done && !ended.cut && pagesIn(job.text).filter(page => page.done).pop();
@@ -121,7 +123,12 @@ async function ask(text, again = false, pictures = []) {
   if (turn === mine) { const stay = talk.scrollTop; draw(); if (follow) down(); else talk.scrollTop = stay; } else buttons();
 }
 
-const play = code => openGame(code, problem => { if (!live) void ask(t('game.fixText', { problem })); });
+// The class named in the questions (「小三」, P3, Primary 3) is offered first when it is given to pupils.
+const gradeIn = messages => {
+  for (const { role, text } of [...messages].reverse()) { const found = role === 'user' && /小([一二三四五六])|\bP\.?\s?([1-6])(?!\d)|\bPrimary ([1-6])\b/i.exec(text); if (found) return found[1] ? '一二三四五六'.indexOf(found[1]) + 1 : found[2] || found[3]; }
+  return '';
+};
+const play = code => openGame(code, problem => { if (!live) void ask(t('game.fixText', { problem })); }, { chat: chat.id, grade: gradeIn(chat.messages) });
 
 // The answer goes on being written on the server when the connection drops or the
 // tablet sleeps. Look again until it is there.
@@ -204,7 +211,7 @@ go.addEventListener('click', event => {
 // ---------------------------------------------------------------- pictures
 function tray() {
   $('tray').hidden = !photos.length;
-  $('tray').innerHTML = photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>` : '';
+  $('tray').innerHTML = photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>${chosenModel() === 'gemma' ? `<p class="warn">${esc(t('model.gemma.photo'))}</p>` : ''}` : '';
   $('attach').disabled = photos.length >= PHOTOS;
   buttons();
 }
@@ -287,6 +294,7 @@ try {
   $('keep').textContent = t('keepNote', { n: keep });
   box.placeholder = t('ask'); box.setAttribute('aria-label', t('askLabel'));
   $('ask').hidden = false;
+  setModels(data.models, account, tray);
   grow(); drawList();
   if (location.hash.length > 1) await open(); else draw();
   if (!touch) box.focus();

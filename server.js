@@ -256,6 +256,9 @@ app.use('/api/online-homework', require('./online-homework-app/routes'));
 app.use('/api/ai-chat', require('./ai-chat-app/routes'));
 app.use('/api/platform/ai-rules', require('./ai-chat-app/routes').admin);
 
+// Games teachers made with the AI chat and gave to pupils
+app.use('/api/class-games', require('./class-games-app/routes'));
+
 // Assessment report data (teacher-only, server-persisted Excel imports)
 app.use('/api/report', require('./report-app/routes/assessment'));
 
@@ -530,6 +533,15 @@ app.get('/ai-chat', requireSession, (req, res) => {
   // The games the AI writes run in a frame of their own that may not go to any address.
   res.set('Content-Security-Policy', "frame-src 'none'");
   res.sendFile(path.join('ai-chat-app', 'public', 'index.html'), { root: __dirname });
+});
+
+// Games teachers gave to pupils: teachers manage them here, pupils play them
+app.use('/class-games/css', assetStatic(path.join(__dirname, 'class-games-app', 'public', 'css'), CACHE_APP));
+app.use('/class-games/js', assetStatic(path.join(__dirname, 'class-games-app', 'public', 'js'), CACHE_APP));
+app.get('/class-games', requireSession, (_req, res) => {
+  // As on the chat page: a game's frame may not go to any address.
+  res.set('Content-Security-Policy', "frame-src 'none'");
+  res.sendFile(path.join('class-games-app', 'public', 'index.html'), { root: __dirname });
 });
 
 // Its rules, set by an administrator. Not under /ai-chat, so it opens while the module is closed.
@@ -947,6 +959,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log('🚀  ├─ 音素列車:  /phonics');
   console.log('🚀  ├─ 網上功課:  /online-homework');
   console.log('🚀  ├─ AI 聊天:   /ai-chat');
+  console.log('🚀  ├─ 老師的遊戲: /class-games');
   console.log('🚀  └─ API:       /api/*');
   console.log('🚀 =========================================');
   console.log('');

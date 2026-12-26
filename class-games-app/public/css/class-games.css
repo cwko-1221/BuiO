@@ -1,0 +1,37 @@
+/* 老師的遊戲. Colours come from shared/theme.css. */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100vh; color: var(--b-ink); font: 17px/1.6 "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif; }
+body.playing { overflow: hidden; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; } button:disabled { cursor: default; opacity: .6; }
+:focus-visible { outline: 3px solid #4b8fd6; outline-offset: 2px; }
+main { width: 100%; max-width: 1040px; margin: 0 auto; padding: 24px 20px 60px; }
+.lead { margin: 0 0 18px; color: var(--b-muted); }
+.empty { padding: 60px 20px; color: var(--b-muted); text-align: center; } .empty p { margin: 0 0 18px; }
+.main { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 0; border-radius: 14px; background: var(--b-teal); color: #fff; font-weight: 700; text-decoration: none; }
+
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.games button { display: flex; align-items: center; gap: 16px; width: 100%; height: 100%; min-height: 104px; padding: 16px 18px; border: 1px solid var(--b-line); border-radius: 20px; background: var(--b-surface); box-shadow: var(--b-shadow); text-align: left; }
+.games button:hover { border-color: var(--b-teal); background: #fff; }
+.games i { display: grid; flex: none; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--b-teal); color: #fff; font-size: 1.5rem; } .games i::before { margin: 0; }
+.games span { min-width: 0; overflow-wrap: anywhere; } .games b, .games small { display: block; } .games b { font-size: 1.15rem; line-height: 1.4; } .games small { margin-top: 2px; color: var(--b-muted); font-size: .92rem; }
+
+.mine { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.mine li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 18px; border: 1px solid var(--b-line); border-radius: 18px; background: var(--b-surface); }
+.mine li > div:first-child { flex: 1 1 300px; min-width: 0; }
+.mine h2 { margin: 0 0 4px; font-size: 1.12rem; line-height: 1.4; overflow-wrap: anywhere; }
+.mine p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; color: var(--b-muted); font-size: .93rem; }
+.mine p b { padding: 1px 10px; border-radius: 9px; background: var(--b-teal-soft); color: var(--b-green); font-size: .88rem; } .mine .shut p b { background: var(--b-soft); color: var(--b-muted); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.acts button { min-height: 44px; padding: 0 14px; border: 1px solid var(--b-line); border-radius: 12px; background: #fff; font-size: .95rem; font-weight: 600; } .acts button:hover { background: var(--b-soft); }
+.acts .main { border: 0; background: var(--b-teal); } .acts .main:hover { background: #095f63; } .acts [data-do="remove"]::before { margin: 0; } .acts [data-do="remove"]:hover { color: var(--b-coral); }
+
+.stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 30; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); background: var(--b-surface); }
+.stage header { display: flex; flex: none; align-items: center; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; border-bottom: 1px solid var(--b-line); }
+.stage header button { flex: none; min-height: 46px; padding: 0 16px; border: 1px solid var(--b-line); border-radius: 14px; background: #fff; font-weight: 700; }
+.stage h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 1.12rem; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.floor { flex: 1; min-height: 0; } .floor iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.broken { flex: none; margin: 0; padding: 12px 16px; background: #fdeee9; color: #8f2f1c; text-align: center; }
+.toast { position: fixed; bottom: 40px; left: 50%; z-index: 40; max-width: 88vw; padding: 11px 20px; transform: translateX(-50%); border-radius: 12px; background: #33291f; color: #fff; }
+@media (max-width: 560px) { main { padding: 16px 14px 40px; } .stage header { gap: 8px; padding-right: 10px; padding-left: 10px; } .stage [data-stage="again"] span { display: none; } .stage [data-stage="again"]::before { margin: 0; } }

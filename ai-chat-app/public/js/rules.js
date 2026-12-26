@@ -5,7 +5,7 @@ import { t, esc, $, call, events, stepsHtml, thinking, problemText, toast } from
 const API = '/api/platform/ai-rules';
 const form = $('rules'), talk = $('talk'), box = $('text'), go = $('go'), save = $('save');
 const TRIES = ['answer', 'ignore', 'role', 'who'];
-let limits = null, saved = null, seen = null, saving = false;
+let limits = null, preset = null, saved = null, seen = null, saving = false;
 let messages = [];          // { role, text, steps, coded, cut } or { mark: true } where the rules changed
 let live = null;            // { text, steps, stop }
 
@@ -15,21 +15,34 @@ const draft = () => ({ role: form.elements.role.value.trim(), answers: form.elem
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const changed = () => Boolean(saved) && !same(draft(), saved);
 let usedFor = null;         // the draft the last question was asked under
-function show(rules) {
-  seen = rules.updatedAt;
+function fill(rules) {
   for (const name of ['role', 'topics', 'rules', 'daily', 'answers']) form.elements[name].value = rules[name];
   form.elements.words.value = rules.words.join('\n');
-  saved = draft();
 }
+function show(rules) {
+  seen = rules.updatedAt;
+  fill(rules);
+  saved = draft();
+  // Nothing saved yet: the suggested rules are there to be read, changed and saved.
+  if (!seen) fill(preset);
+}
+const suggested = () => same(draft(), { ...preset, updatedAt: undefined });
+// Tall enough to read what is written; the list of words scrolls.
+function fitForm() {
+  for (const box of form.querySelectorAll('textarea')) { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight + 2, box.name === 'words' ? 220 : 560)}px`; }
+}
+addEventListener('resize', fitForm);
 function state() {
   const list = words(), long = list.find(word => word.length > limits.word), most = list.length > limits.words;
   $('count').textContent = long ? t('r.wordLong', { word: long.slice(0, 12), n: limits.word }) : most ? t('r.wordsMany', { n: limits.words }) : list.length ? t('r.wordsCount', { n: list.length }) : '';
   $('count').classList.toggle('bad', Boolean(long || most));
   const wrong = Boolean(long || most) || !form.checkValidity();
   save.disabled = saving || wrong || !changed();
+  $('presetNote').hidden = !(changed() && suggested());
+  $('preset').hidden = suggested();
   $('state').textContent = saving ? t('r.saving') : changed() ? t('r.unsaved') : seen ? t('r.savedAt', { when: new Date(seen).toLocaleString(document.documentElement.lang.startsWith('en') ? 'en-GB' : 'zh-HK', { dateStyle: 'medium', timeStyle: 'short' }) }) : '';
 }
-form.addEventListener('input', state);
+form.addEventListener('input', event => { state(); if (event.target.matches('textarea')) fitForm(); });
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (save.disabled) return;
@@ -42,7 +55,11 @@ form.addEventListener('submit', async event => {
   } catch (error) { toast(error.message, true); }
   saving = false; state();
 });
-addEventListener('beforeunload', event => { if (changed()) { event.preventDefault(); event.returnValue = ''; } });
+$('preset').addEventListener('click', () => {
+  if (Object.values(draft()).some(value => value.length) && !confirm(t('r.presetAsk'))) return;
+  fill(preset); state(); fitForm();
+});
+addEventListener('beforeunload', event => { if (changed() && (seen || !suggested())) { event.preventDefault(); event.returnValue = ''; } });
 
 // ---------------------------------------------------------------- trying them
 function buttons() {
@@ -108,13 +125,13 @@ const fit = () => document.documentElement.style.setProperty('--tall', `${Math.r
 window.visualViewport?.addEventListener('resize', fit); addEventListener('resize', fit); fit();
 try {
   const data = await call(API);
-  limits = data.limits;
+  ({ limits, preset } = data);
   for (const name of ['role', 'topics', 'rules']) form.elements[name].maxLength = limits[name];
   form.elements.daily.max = limits.daily;
   show(data.rules);
   box.placeholder = t('r.askHint'); box.setAttribute('aria-label', t('askLabel'));
   form.hidden = false; $('trial').hidden = false;
-  state(); draw();
+  state(); fitForm(); draw();
 } catch (error) {
   $('failed').hidden = false;
   $('failed').innerHTML = `<div class="problem" role="alert"><p>${esc(error.message)}</p></div>`;

@@ -51,6 +51,21 @@
     'game.open': ['開啟', 'Open'], 'game.again': ['重新開始', 'Start again'], 'game.wide': ['放大', 'Full page'], 'game.narrow': ['縮小', 'Smaller'], 'game.broken': ['這個遊戲出現錯誤，可能不能正常玩。', 'This game ran into an error and may not work.'], 'game.fix': ['請 AI 修正', 'Ask the AI to fix it'],
     'game.fixText': ['剛才的網頁出現錯誤：{problem}\n請找出原因並修正，輸出整個更新後的檔案。', 'The page ran into an error: {problem}\nFind the cause, fix it, and give me the whole updated file.'], 'game.retry': ['重新寫一個較短的', 'Write a shorter one'], 'game.retryText': ['剛才的網頁太長，未寫完。請重新寫一個較精簡而完整的版本。', 'The page was too long and was not finished. Please write a shorter, complete version.'],
 
+    // Which model answers.
+    'model.title': ['AI 模型', 'AI model'], 'model.auto': ['自動', 'Automatic'], 'model.low': ['用量低', 'Low usage'], 'model.medium': ['用量中', 'Medium usage'], 'model.high': ['用量高', 'High usage'], 'model.withPictures': ['有圖片時{level}', 'With pictures: {level}'],
+    'model.auto.use': ['推薦：一般情況都用這個。文字問題由 {text} 回答，有圖片時由 {pictures} 回答。', 'Best for: most of the time. {text} answers questions in words, and {pictures} answers when there are pictures.'],
+    'model.gemma.use': ['推薦：日常提問、查學生資料、教案、工作紙和通告。', 'Best for: everyday questions, pupils\' records, lesson plans, worksheets and letters.'], 'model.gemma.care': ['留意：讀學生手寫時可能把錯字改正，不適合批改。', 'Note: it may correct pupils\' mistakes when reading handwriting, so do not mark with it.'],
+    'model.qwen.use': ['推薦：批改手寫工作紙的相片，或文筆要求較高的文章。', 'Best for: marking photos of handwritten work, or writing that needs more polish.'], 'model.qwen.care': ['留意：額度用得快，日常提問不需要用。', 'Note: it uses the allowance quickly, and everyday questions do not need it.'],
+    'model.each': ['每次回答約 {n} Neurons', 'About {n} neurons an answer'], 'model.note': ['額度由全校老師共用。附圖片、查學生資料、製作遊戲或對話很長時，用量會較多。', 'All teachers share the allowance. Pictures, look-ups, games and long chats use more.'],
+    'model.gemma.photo': ['你選了 Gemma 4，它可能把學生的錯字改正。批改手寫請改用 Qwen 3.8 或「自動」。', 'You chose Gemma 4, which may correct pupils\' mistakes. To mark handwriting, use Qwen 3.8 or Automatic.'], 'model.by': ['由 {name} 回答', 'Answered by {name}'],
+
+    // Giving a game to pupils.
+    'give.button': ['給學生玩', 'Give to pupils'], 'give.title': ['發佈「{title}」給學生', 'Give “{title}” to pupils'], 'give.confirm': ['發佈', 'Publish'], 'give.everybody': ['所有學生', 'all pupils'],
+    'give.replace': ['更新已發佈的「{title}」', 'Update “{title}”, already published'], 'give.new': ['另外發佈為新遊戲', 'Publish as another game'],
+    'give.done': ['已發佈給{audience}（{n} 人）。學生可在「老師的遊戲」玩。', 'Given to {audience} ({n}). Pupils find it in Teachers\' Games.'], 'give.manage': ['管理遊戲', 'Manage games'],
+    'give.broken': ['這個遊戲剛才出現錯誤，學生可能不能正常玩。仍要發佈嗎？', 'This game just ran into an error and may not work for pupils. Publish it anyway?'],
+    'error.BAD_GAME': ['遊戲內容不完整，請重新製作。', 'The game is not complete. Please make it again.'], 'error.TOO_BIG': ['遊戲太大，未能發佈。', 'The game is too large to publish.'], 'error.TOO_MANY': ['已發佈太多遊戲，請先在「老師的遊戲」刪除舊的。', 'You have published too many games. Delete old ones in Teachers\' Games first.'], 'error.NO_GAME': ['找不到這個遊戲，可能已刪除。', 'That game was not found. It may have been deleted.'], 'error.MODULE_HIDDEN': ['「老師的遊戲」暫時停用，請管理員開啟。', 'Teachers\' Games is closed. An administrator can open it.'],
+
     // Today's allowance, in the bar at the top.
     'usage.short': ['今日 AI', 'AI today'], 'usage.left': ['剩餘 {n}', '{n} left'], 'usage.none': ['已用完', 'Used up'], 'usage.about': ['約 ', 'about '],
     'usage.title': ['今日 AI 額度（Neurons）', 'AI allowance today (neurons)'], 'usage.leftOf': ['剩餘，每日共 {n}', 'left of {n} a day'], 'usage.used': ['已用 {n}', '{n} used'], 'usage.cloudSays': ['Cloudflare 表示今日的免費額度已用完。', 'Cloudflare says today\'s free allowance is used up.'],
@@ -67,6 +82,7 @@
     // The administrator's rules page.
     'r.title': ['學生使用 AI 的規範', 'AI rules for pupils'], 'r.pageTitle': ['學生使用 AI 的規範｜杯澳公立學校', 'AI rules for pupils | Bui O Public School'], 'r.save': ['儲存', 'Save'], 'r.saving': ['正在儲存…', 'Saving…'], 'r.unsaved': ['有未儲存的改動', 'Unsaved changes'], 'r.savedAt': ['已儲存：{when}', 'Saved {when}'], 'r.done': ['已儲存', 'Saved'],
     'r.lead': ['只套用於學生，老師使用時不受限制。學生版還未開放，可先在這裏設定和試用。', 'These rules are for pupils only. Teachers are not held to them. The pupils\' version is not open yet, but you can set and try the rules here.'],
+    'r.preset': ['填入建議內容', 'Use suggested rules'], 'r.presetNote': ['已填好建議內容，還未生效。看過或修改後，請按「儲存」。', 'Suggested rules are filled in but not in force yet. Read or change them, then choose Save.'], 'r.presetAsk': ['用建議內容取代現時的內容？按「儲存」後才會生效。', 'Replace what is here with the suggested rules? Nothing takes effect until you save.'],
     'r.role': ['角色和語氣', 'Role and tone'], 'r.roleHint': ['例如：你是一位有耐性的小學老師，語氣親切，用字簡單。', 'For example: You are a patient primary teacher. Be friendly and use simple words.'],
     'r.answers': ['問題目怎樣做時', 'When asked how to do a question'], 'r.full': ['可直接給答案', 'May give the answer'], 'r.fullNote': ['學生問甚麼，就直接解答。', 'It answers whatever the pupil asks.'], 'r.hints': ['只給提示，不給答案', 'Hints only, never the answer'], 'r.hintsNote': ['一步一步引導學生自己想出答案。', 'It leads pupils to the answer one step at a time.'],
     'r.topics': ['可談的範圍', 'What it may talk about'], 'r.topicsHint': ['例如：只談小學課程、閱讀和校園生活。', 'For example: Only primary school subjects, reading and school life.'],

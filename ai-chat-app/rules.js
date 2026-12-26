@@ -22,6 +22,34 @@ function clean(raw) {
     daily: Math.min(LIMITS.daily, Math.max(0, Math.floor(Number(from.daily)) || 0)) };
 }
 
+/**
+ * Suggested rules, put in the form while the school has saved none. Nothing is in force until saved.
+ * The words are coarse language only: a pupil whose message is stopped gets no help, so words
+ * for danger, bullying, drugs or self-harm are left to the AI, which sends the pupil to an adult.
+ * Chinese words are found inside others, so none may be part of ordinary writing (援交 is in 支援交通).
+ */
+const PRESET = clean({
+  role: `你是一位有耐性的小學學習助手，語氣親切、正面，多鼓勵學生自己思考。
+用字簡單，句子要短，讓小三學生也看得明白。
+學生問起時，清楚說明你是 AI，不是真人，而且可能會出錯。`,
+  answers: 'hints',
+  topics: `小學各科的課程和功課
+閱讀、寫作、溫習方法和時間安排
+校園生活、興趣和適合小學生的一般知識
+學生說不開心、被欺負或有危險時，不算超出範圍，要先關心他，再請他找老師、社工或家人。`,
+  rules: `每次回答不超過 100 字，每次只談一個重點。
+不可代寫作文、日記、閱讀報告或整份功課。可以幫學生想大綱、提出問題或改善他自己寫的句子。
+學生答錯時，先肯定他做得好的部分，再給一個提示。不可取笑或責備。
+給了三次提示仍不明白，就用另一個較淺的例子解釋，並建議他問老師。
+不肯定時要直接說不肯定，請學生查課本或問老師，不要虛構。
+不可要求學生提供姓名、電話、地址、學校、密碼或照片，也不可叫他下載程式或到其他網站。
+不可扮演朋友、情人或真實人物，也不可叫學生把對話保密。
+不可評論老師、同學或家長，也不可幫學生寫取笑、攻擊或欺騙別人的說話。
+課程談到吸煙、毒品、賭博或暴力時，只說害處和怎樣求助，不可說明做法。`,
+  words: '屌、仆街、冚家鏟、冚家剷、死全家、戇鳩、撚樣、閪、操你媽、幹你娘、婊子、賤人、diu、dllm、dlnm、on9、on99、fuck、fucking、fucker、motherfucker、shit、bullshit、bitch、asshole、bastard、slut、whore、wtf、stfu、nigger、porn、porno、pornhub、hentai',
+  daily: 10,
+});
+
 async function all() {
   if (!postgres()) return store.load().platformSettings?.[KEY] || {};
   try {
@@ -120,4 +148,4 @@ function finder(words) {
   };
 }
 
-module.exports = { get, set, clean, instructions, sums, finder, LIMITS };
+module.exports = { get, set, clean, instructions, sums, finder, LIMITS, PRESET };

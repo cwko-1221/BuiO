@@ -7,8 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="ac.pageTitle">AI 聊天助手｜杯澳公立學校</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/ai-chat.js?v=20261226-5"></script>
-  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-4">
+  <script src="/shared/i18n/ai-chat.js?v=20261226-6"></script>
+  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-5">
   <link rel="stylesheet" href="/ai-chat/css/usage.css?v=20261226-3">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226">
   <link rel="stylesheet" href="/shared/icons.css?v=20261226-3">
@@ -32,11 +32,13 @@
       <main>
         <div class="talk" id="talk" tabindex="-1"><p class="empty" data-i18n="ac.booting">正在載入…</p></div>
         <form class="ask" id="ask" hidden>
+          <section class="models" id="modelPanel" hidden></section>
           <div class="tray" id="tray" hidden></div>
-          <div class="box">
+          <div class="box two">
+            <textarea id="text" rows="1" maxlength="8000"></textarea>
             <button type="button" class="attach" id="attach" data-icon="image" data-i18n-attr="aria-label:ac.photo.add,title:ac.photo.add"></button>
             <input type="file" id="file" accept="image/*" multiple hidden>
-            <textarea id="text" rows="1" maxlength="8000"></textarea>
+            <button type="button" class="model" id="model" aria-expanded="false" aria-controls="modelPanel" hidden></button>
             <button type="submit" class="go" id="go" data-icon="send" disabled></button>
           </div>
           <p class="note" data-i18n="ac.note">AI 可能出錯，使用前請核對。文字中的學生姓名會先換成代號才交給 AI。</p>
@@ -44,7 +46,7 @@
       </main>
     </div>
   </div>
-  <script type="module" src="/ai-chat/js/chat.js?v=20261226-4"></script>
+  <script type="module" src="/ai-chat/js/chat.js?v=20261226-5"></script>
   <script type="module" src="/ai-chat/js/usage.js?v=20261226-3"></script>
 </body>
 </html>

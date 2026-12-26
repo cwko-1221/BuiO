@@ -2,7 +2,8 @@ import { mountAudienceEditor, countMatchedStudents } from './classroom-audience-
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
-export async function openAudienceDialog({ title = '課堂可見範圍', confirmLabel = '儲存設定', rules = [], language = 'zh-HK', onConfirm, serverUrl = '' } = {}) {
+/** `choices`: [{ value, label }], asked above the classes; the chosen value goes to onConfirm as well. */
+export async function openAudienceDialog({ title = '課堂可見範圍', confirmLabel = '儲存設定', rules = [], language = 'zh-HK', onConfirm, serverUrl = '', choices = [] } = {}) {
     const en = language === 'en-US';
     const tr = (zh, english) => en ? english : zh;
     const response = await fetch(`${serverUrl}/api/classroom-audience/options`, { credentials: 'include' });
@@ -21,7 +22,7 @@ export async function openAudienceDialog({ title = '課堂可見範圍', confirm
         const dialog = document.createElement('dialog');
         dialog.className = 'classroom-audience-dialog';
         dialog.setAttribute('aria-label', title);
-        dialog.innerHTML = `<form><h2>${escape(title)}</h2><div data-audience-editor></div><p class="classroom-audience-dialog-error" role="alert" hidden></p><div class="classroom-audience-dialog-actions"><button type="button" data-cancel>${tr('取消', 'Cancel')}</button><button type="submit" data-save>${escape(confirmLabel)}</button></div></form>`;
+        dialog.innerHTML = `<form><h2>${escape(title)}</h2>${choices.length ? `<fieldset class="classroom-audience-dialog-choices">${choices.map((item, i) => `<label><input type="radio" name="choice" value="${escape(item.value)}"${i ? '' : ' checked'}><span>${escape(item.label)}</span></label>`).join('')}</fieldset>` : ''}<div data-audience-editor></div><p class="classroom-audience-dialog-error" role="alert" hidden></p><div class="classroom-audience-dialog-actions"><button type="button" data-cancel>${tr('取消', 'Cancel')}</button><button type="submit" data-save>${escape(confirmLabel)}</button></div></form>`;
         document.body.append(dialog);
         const save = dialog.querySelector('[data-save]');
         const cancel = dialog.querySelector('[data-cancel]');
@@ -48,7 +49,7 @@ export async function openAudienceDialog({ title = '課堂可見範圍', confirm
             errorNode.hidden = true;
             const audienceRules = editor.getRules();
             try {
-                if (onConfirm) await onConfirm(audienceRules);
+                if (onConfirm) await onConfirm(audienceRules, dialog.querySelector('[name="choice"]:checked')?.value);
                 close(audienceRules);
             } catch (error) {
                 errorNode.textContent = error.message;

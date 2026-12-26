@@ -7,8 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="ac.r.pageTitle">學生使用 AI 的規範｜杯澳公立學校</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/ai-chat.js?v=20261226-5"></script>
-  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-4">
+  <script src="/shared/i18n/ai-chat.js?v=20261226-6"></script>
+  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-5">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226">
   <link rel="stylesheet" href="/shared/icons.css?v=20261226-3">
 </head>
@@ -23,6 +23,7 @@
     <div class="columns">
       <form class="sheet" id="rules" hidden>
         <p class="lead" data-i18n="ac.r.lead">只套用於學生，老師使用時不受限制。學生版還未開放，可先在這裏設定和試用。</p>
+        <div class="preset"><p id="presetNote" data-i18n="ac.r.presetNote" hidden>已填好建議內容，還未生效。看過或修改後，請按「儲存」。</p><button type="button" class="quiet" id="preset" data-icon="magic" data-i18n="ac.r.preset">填入建議內容</button></div>
         <label class="field"><b data-i18n="ac.r.role">角色和語氣</b>
           <textarea name="role" rows="3" data-i18n-attr="placeholder:ac.r.roleHint"></textarea></label>
         <fieldset class="field"><legend data-i18n="ac.r.answers">問題目怎樣做時</legend>
@@ -52,6 +53,6 @@
       <div class="talk" id="failed" hidden></div>
     </div>
   </div>
-  <script type="module" src="/ai-chat/js/rules.js?v=20261226-2"></script>
+  <script type="module" src="/ai-chat/js/rules.js?v=20261226-3"></script>
 </body>
 </html>

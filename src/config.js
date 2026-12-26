@@ -60,6 +60,17 @@ export const ALL_MODULES = [
     roleAccess: ['teacher']
   },
   {
+    id: 'class-games',
+    name: 'module_class_games_name',
+    shortName: 'Class Games',
+    description: 'module_class_games_desc',
+    accent: 'mint',
+    icon: 'game',
+    url: '/class-games',
+    status: 'module_homework_status',
+    roleAccess: ['student', 'teacher']
+  },
+  {
     id: 'homework',
     name: 'module_homework_name',
     shortName: 'Homework',

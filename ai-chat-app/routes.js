@@ -12,6 +12,7 @@ const { needsRecords, wantsChange, unsupported } = require('./grounding');
 const data = require('./school-data');
 const tools = require('./tools');
 const rules = require('./rules');
+const models = require('./models');
 const media = require('../online-homework-app/lib/media');
 
 const router = express.Router();
@@ -92,8 +93,9 @@ function history(messages) {
  * `quiet`: nothing is shown to the teacher yet.
  * Another model may take over only before its first word.
  */
-async function reply(body, job, shower, quiet, banned, models) {
-  for (const [i, model] of models.entries()) {
+async function reply(body, job, shower, quiet, banned, candidates) {
+  for (const [i, model] of candidates.entries()) {
+    job.model = models.idOf(model);
     let text = '', codes = '', calls = null;
     const say = (part, open = true) => {
       if (part) text += part;
@@ -111,7 +113,7 @@ async function reply(body, job, shower, quiet, banned, models) {
       if (!text.trim() && !calls && !job.stop.signal.aborted) fail('AI 給出的內容不完整，請再試一次。', 502, 'AI_FORMAT');
       return { text, calls, codes };
     } catch (error) {
-      if ((text && !quiet) || i === models.length - 1 || !['AI_MODEL', 'AI_BUSY', 'AI_TIMEOUT', 'AI_REJECTED', 'AI_FORMAT'].includes(error.code)) throw error;
+      if ((text && !quiet) || i === candidates.length - 1 || !['AI_MODEL', 'AI_BUSY', 'AI_TIMEOUT', 'AI_REJECTED', 'AI_FORMAT'].includes(error.code)) throw error;
     }
   }
   return { text: '', calls: null, codes: '' };
@@ -143,9 +145,7 @@ async function answer(chat, job, owner, house = null) {
     turn.pictures = found;
   }
   const pictured = room < PICTURES;
-  // Only the model that copies handwriting as it stands may read pictures: the other one
-  // quietly puts a pupil's mistakes right, so there is no falling back to it.
-  const { textModels, readModel } = workersAi.settings(), models = pictured && readModel ? [readModel] : textModels;
+  const candidates = models.pick(house ? '' : job.choice, pictured);
   const wire = () => messages.map(({ pictures, ...message }) => pictures?.length ? { ...message, content: [{ type: 'text', text: message.content }, ...pictures.map(bytes => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${bytes}` } }))] } : message);
   if (looked) latest.content += '\n\n（系統提示：較早前的數字可能已過時。這次要用到的數字，先用工具查。）';
   if (!/\p{Script=Han}/u.test(questions.at(-1).replace(/X\d{3}/g, ''))) latest.content += '\n\n(Reply entirely in British English, including table headings and topic names.)';
@@ -166,7 +166,7 @@ async function answer(chat, job, owner, house = null) {
     const body = { messages: wire(), max_completion_tokens: must ? 1000 : page ? 12000 : 4000, temperature: 0.6, chat_template_kwargs: { enable_thinking: false },
       ...(choice.length ? { tools: choice, tool_choice: must ? 'required' : round < ROUNDS ? 'auto' : 'none' } : {}) };
     const quiet = !found && offered.length > 0 && needsRecords(questions);
-    const { text, calls, codes } = await reply(body, job, veil.shower(), quiet, banned, models);
+    const { text, calls, codes } = await reply(body, job, veil.shower(), quiet, banned, candidates);
     // Figures given without looking anything up are made up: the answer is taken back.
     if (!calls && !found && offered.length && !job.stop.signal.aborted && unsupported(questions, codes)) {
       job.text = ''; job.cut = '';
@@ -207,7 +207,7 @@ function begin(res, job) {
   const beat = setInterval(() => write(': \n\n'), 15000);
   return () => clearInterval(beat);
 }
-const newJob = id => ({ id, text: '', cut: '', steps: [], veil: null, stop: new AbortController(), tell() {} });
+const newJob = (id, choice = '') => ({ id, choice, model: '', text: '', cut: '', steps: [], veil: null, stop: new AbortController(), tell() {} });
 const refuseWord = (house, text) => { const word = rules.finder(house.words)(text); if (word) throw Object.assign(new Error(`內容包含學校不容許的字詞「${word}」，請修改後再試。`), { status: 400, code: 'BLOCKED', word, expected: true }); };
 const refused = (error, _req, res, next) => {
   if (!error.expected) return next(error);
@@ -216,7 +216,7 @@ const refused = (error, _req, res, next) => {
 
 router.use(requireAuth, requireTeacher);
 
-router.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, chats: await repo.list(me(req)) })));
+router.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, models: models.menu({ messages: [{ content: brief([]) }], tools: tools.list() }), chats: await repo.list(me(req)) })));
 router.get('/usage', run(async () => ({ usage: await usage.today({ fresh: true }) })));
 router.put('/account', run(async req => {
   const chosen = await workersAi.selectAccount(req.body?.account);
@@ -255,7 +255,7 @@ router.post('/send', async (req, res, next) => {
     if (!workersAi.configured()) fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
     if (working.has(owner)) fail('上一個回答還未完成，請稍等或先按停止。', 409, 'WORKING');
     // Held before the first wait, so two quick taps cannot both begin.
-    job = newJob(id || '');
+    job = newJob(id || '', String(req.body?.model || ''));
     working.set(owner, job);
     const sent = !again && Array.isArray(req.body?.pictures) ? req.body.pictures : [];
     if (sent.length > PICTURES) fail(`每次最多 ${PICTURES} 張圖片。`, 400, 'PICTURES');
@@ -284,8 +284,8 @@ router.post('/send', async (req, res, next) => {
     let problem = null;
     try { await answer(chat, job, owner); } catch (error) { problem = error; if (!error.expected) console.error('[ai-chat]', error); }
     if (job.stop.signal.aborted) job.cut = 'stopped'; else if (problem && job.text) job.cut = 'lost';
-    if (job.text.trim()) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
-    job.tell(problem && !job.text ? { error: problem.code || 'FAILED' } : { done: true, cut: job.cut, coded: Boolean(job.veil?.used().length) });
+    if (job.text.trim()) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.model ? { model: job.model } : {}), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
+    job.tell(problem && !job.text ? { error: problem.code || 'FAILED' } : { done: true, cut: job.cut, coded: Boolean(job.veil?.used().length), ...(job.model ? { model: job.model } : {}) });
     res.end();
   } catch (error) {
     if (!res.headersSent) return next(error);
@@ -305,7 +305,7 @@ router.use(refused);
 // while the module is still closed.
 const admin = express.Router();
 admin.use(requireAuth, requireTeacher, requireAdminUnlocked);
-admin.get('/', run(async () => ({ rules: await rules.get(), limits: rules.LIMITS, ready: workersAi.configured() })));
+admin.get('/', run(async () => ({ rules: await rules.get(), limits: rules.LIMITS, preset: rules.PRESET, ready: workersAi.configured() })));
 admin.put('/', run(async req => {
   const saved = await rules.set(req.body?.rules, req.body?.seen) || fail('另一位管理員剛更改了規範，請重新載入後再試。', 409, 'CHANGED');
   console.log('[ai-chat] rules saved', JSON.stringify({ by: me(req), answers: saved.answers, words: saved.words.length, daily: saved.daily }));
