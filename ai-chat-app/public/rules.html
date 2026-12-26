@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="/shared/loading.css?v=20261011-1">
+  <script src="/shared/loading.js?v=20261226-chat1"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title data-i18n="ac.r.pageTitle">學生使用 AI 的規範｜杯澳公立學校</title>
+  <script src="/shared/i18n.js?v=20260910-1"></script>
+  <script src="/shared/i18n/ai-chat.js?v=20261226-4"></script>
+  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-4">
+  <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+  <link rel="stylesheet" href="/shared/icons.css?v=20261226-3">
+</head>
+<body class="rules">
+  <div class="page">
+    <header class="bui-bar">
+      <a class="bui-back" href="/" data-i18n="ac.back">返回平台</a>
+      <h1 class="bui-title" data-i18n="ac.r.title">學生使用 AI 的規範</h1>
+      <span class="saved" id="state" role="status"></span>
+      <button type="submit" form="rules" class="save" id="save" data-icon="save" data-i18n="ac.r.save" disabled>儲存</button>
+    </header>
+    <div class="columns">
+      <form class="sheet" id="rules" hidden>
+        <p class="lead" data-i18n="ac.r.lead">只套用於學生，老師使用時不受限制。學生版還未開放，可先在這裏設定和試用。</p>
+        <label class="field"><b data-i18n="ac.r.role">角色和語氣</b>
+          <textarea name="role" rows="3" data-i18n-attr="placeholder:ac.r.roleHint"></textarea></label>
+        <fieldset class="field"><legend data-i18n="ac.r.answers">問題目怎樣做時</legend>
+          <label class="pick"><input type="radio" name="answers" value="hints"><span><b data-i18n="ac.r.hints">只給提示，不給答案</b><small data-i18n="ac.r.hintsNote">一步一步引導學生自己想出答案。</small></span></label>
+          <label class="pick"><input type="radio" name="answers" value="full"><span><b data-i18n="ac.r.full">可直接給答案</b><small data-i18n="ac.r.fullNote">學生問甚麼，就直接解答。</small></span></label>
+        </fieldset>
+        <label class="field"><b data-i18n="ac.r.topics">可談的範圍</b>
+          <textarea name="topics" rows="2" data-i18n-attr="placeholder:ac.r.topicsHint"></textarea></label>
+        <label class="field"><b data-i18n="ac.r.rules">其他規則</b>
+          <textarea name="rules" rows="4" data-i18n-attr="placeholder:ac.r.rulesHint"></textarea></label>
+        <label class="field"><b data-i18n="ac.r.words">敏感詞</b><small data-i18n="ac.r.wordsNote">每行一個。問題或回答出現這些字詞，平台會直接攔下。</small>
+          <textarea name="words" rows="4" spellcheck="false"></textarea></label>
+        <p class="count" id="count" role="status"></p>
+        <label class="field short"><b data-i18n="ac.r.daily">每位學生每日最多回答次數</b><small data-i18n="ac.r.dailyNote">0 即不限。</small>
+          <input name="daily" type="number" inputmode="numeric" min="0" max="500" step="1"></label>
+        <section class="always"><h2 data-i18n="ac.r.always">一直有效，不能在這裏關閉</h2>
+          <ul><li data-i18n="ac.r.always1">學生看不到任何人的成績或資料。</li><li data-i18n="ac.r.always2">學生姓名先換成代號才交給 AI。</li><li data-i18n="ac.r.always3">學生說不開心或有危險時，AI 會請他找老師、社工或家人。</li></ul></section>
+      </form>
+      <main class="trial" id="trial" aria-labelledby="trialTitle" hidden>
+        <div class="trialHead"><div><h2 id="trialTitle" data-i18n="ac.r.trial">試用框</h2><p data-i18n="ac.r.trialNote">以學生身分試問，未儲存也可以。對話不會保留。</p></div>
+          <button type="button" class="quiet" id="fresh" data-icon="redo" data-i18n="ac.r.restart">重新開始</button></div>
+        <div class="talk" id="talk" tabindex="-1"></div>
+        <form class="ask" id="ask">
+          <div class="box"><textarea id="text" rows="1" maxlength="8000"></textarea><button type="submit" class="go" id="go" data-icon="send" disabled></button></div>
+        </form>
+      </main>
+      <div class="talk" id="failed" hidden></div>
+    </div>
+  </div>
+  <script type="module" src="/ai-chat/js/rules.js?v=20261226-2"></script>
+</body>
+</html>

@@ -6,11 +6,11 @@ import { core, t, esc } from './common.js';
 const turn = (angle, length, x = 120, y = 120) => [x + Math.sin(angle * Math.PI / 180) * length, y - Math.cos(angle * Math.PI / 180) * length].map(n => n.toFixed(1));
 const step = question => question.time % 5 ? 1 : 5;
 
-function clockSvg(time, live) {
+function clockSvg(time, live, blank) {
   const hand = (angle, length, width, name) => { const [x, y] = turn(angle, length); return `<line x1="120" y1="120" x2="${x}" y2="${y}" stroke="${name === 'hour' ? '#162033' : '#0b7276'}" stroke-width="${width}" stroke-linecap="round"/>`; };
   const ticks = Array.from({ length: 60 }, (_, i) => { const [x1, y1] = turn(i * 6, 110), [x2, y2] = turn(i * 6, i % 5 ? 105 : 99); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#51606f" stroke-width="${i % 5 ? 1.2 : 2.6}"/>`; }).join('');
   const numbers = Array.from({ length: 12 }, (_, i) => { const [x, y] = turn((i + 1) * 30, 84); return `<text x="${x}" y="${y}" dy=".35em">${i + 1}</text>`; }).join('');
-  return `<svg class="mathtool round ${live ? 'live' : ''}" viewBox="0 0 240 240" ${live ? 'data-tool="clock"' : ''} role="img" aria-label="${esc(t('tool.clock'))}"><circle cx="120" cy="120" r="115" fill="#fff" stroke="#162033" stroke-width="5"/>${ticks}<g font-size="20" font-weight="700" text-anchor="middle" fill="#162033">${numbers}</g>${hand(time / 2, 54, 8, 'hour')}${hand((time % 60) * 6, 82, 5, 'minute')}<circle cx="120" cy="120" r="6" fill="#162033"/></svg>`;
+  return `<svg class="mathtool round ${live ? 'live' : ''}" viewBox="0 0 240 240" ${live ? 'data-tool="clock"' : ''} role="img" aria-label="${esc(t('tool.clock'))}"><circle cx="120" cy="120" r="115" fill="#fff" stroke="#162033" stroke-width="5"/>${ticks}<g font-size="20" font-weight="700" text-anchor="middle" fill="#162033">${numbers}</g>${blank ? '' : hand(time / 2, 54, 8, 'hour') + hand((time % 60) * 6, 82, 5, 'minute')}<circle cx="120" cy="120" r="6" fill="#162033"/></svg>`;
 }
 function lineSvg(question, chosen, right, live) {
   const ticks = core.lineTicks(question), n = ticks.length - 1;
@@ -54,8 +54,9 @@ export const typed = question => question.tool !== 'line' && question.mode === '
 export const startTool = question => typed(question) ? '' : question.tool === 'clock' ? question.time === 0 ? 180 : 0 : question.tool === 'fraction' ? [] : question.tool === 'chart' ? question.bars.map(() => 0) : null;
 
 // "live" can be worked; "right" also shows what was right; with neither it is a picture.
-export function toolSvg(question, value, { live = false, right = false } = {}) {
-  if (question.tool === 'clock') return clockSvg(question.mode === 'read' ? Math.max(0, question.time) : value ?? 0, live && question.mode !== 'read');
+// "blank" leaves out the hands of a clock that is to be drawn on paper.
+export function toolSvg(question, value, { live = false, right = false, blank = false } = {}) {
+  if (question.tool === 'clock') return clockSvg(question.mode === 'read' ? Math.max(0, question.time) : value ?? 0, live && question.mode !== 'read', blank && question.mode !== 'read');
   if (question.tool === 'line') return lineSvg(question, value, right ? core.lineAnswer(question) : undefined, live);
   if (question.tool === 'fraction') return shapeSvg(question, value, live);
   if (question.mode === 'read') return chartSvg(question, question.bars.map(bar => bar.value));

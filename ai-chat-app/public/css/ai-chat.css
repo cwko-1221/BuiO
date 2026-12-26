@@ -98,3 +98,65 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
   .narrow { padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .chats, .chats.open { transition: none; } .thinking span { animation: none; opacity: .7; } }
+
+/* Pictures with a question, and the pen that covers names. */
+.attach { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-left: -10px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--b-teal); }
+.attach:hover { background: var(--b-soft); } .attach:disabled { opacity: .4; }
+.tray { margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--b-line); border-radius: 18px; background: var(--b-surface); }
+.tray ul { display: flex; gap: 12px; margin: 0; padding: 0; overflow-x: auto; list-style: none; } .tray li { position: relative; flex: none; width: 124px; }
+.tray img { display: block; width: 124px; height: 92px; border: 1px solid var(--b-line); border-radius: 12px; object-fit: cover; background: #fff; }
+.tray .quiet { width: 100%; min-height: 40px; margin-top: 6px; padding: 0 6px; font-size: .9rem; }
+.tray .drop { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(51, 41, 31, .82); color: #fff; font-size: .85rem; }
+.tray p { margin: 10px 0 0; font-size: .9rem; line-height: 1.5; }
+.shots { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 2px 0 8px; } .shots button { padding: 0; border: 0; border-radius: 12px; background: none; } .shots img { display: block; max-width: 200px; max-height: 160px; border-radius: 12px; background: #fff; } .shots small { color: var(--b-muted); }
+.cover { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: flex; flex-direction: column; background: #2b241c; }
+.cover header { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: var(--b-surface); } .cover header p { flex: 1 1 240px; margin: 0; } .cover header .quiet:disabled { opacity: .45; } .cover header .new { min-height: 44px; padding: 0 20px; }
+.paper { display: grid; flex: 1; place-items: center; min-height: 0; padding: 12px; } .paper canvas, .paper img { display: block; max-width: 100%; max-height: calc(var(--tall, 100vh) - 130px); } .paper canvas { cursor: crosshair; touch-action: none; }
+
+/* A game the AI wrote: its card, and the stage beside the conversation. */
+.game { display: flex; align-items: center; gap: 14px; margin: 0 0 .8em; padding: 14px 16px; border: 1px solid var(--b-line); border-radius: 16px; background: var(--b-surface); }
+.game i { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: var(--b-teal-soft); color: var(--b-teal); } .game i::before { margin: 0; } .game.busy i { animation: think 1.4s infinite ease-in-out; }
+.game div { flex: 1; min-width: 0; } .game b, .game small { display: block; line-height: 1.5; } .game small { color: var(--b-muted); font-size: .9rem; }
+.game .play { flex: none; min-height: 48px; padding: 0 22px; border: 0; border-radius: 14px; background: var(--b-teal); color: #fff; font-weight: 700; }
+.stage { display: flex; flex: 0 0 56%; flex-direction: column; min-width: 0; border-left: 1px solid var(--b-line); background: var(--b-surface); }
+.stage header { display: flex; flex: none; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--b-line); } .stage h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 1.08rem; text-overflow: ellipsis; white-space: nowrap; } .stage header button { flex: none; }
+.floor { flex: 1; min-height: 0; } .floor iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.broken { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; padding: 10px 14px; background: #fdeee9; color: #8f2f1c; } .broken span { flex: 1 1 200px; } .broken .quiet { color: var(--b-ink); }
+.stage.wide { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 30; border: 0; padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 1500px) { .staged .chats { display: none; } }
+@media (max-width: 960px) { .stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 30; border: 0; padding-bottom: env(safe-area-inset-bottom); } .stage .wider { display: none; } }
+@media (max-width: 560px) { .game { flex-wrap: wrap; } .game .play { width: 100%; } .stage header { padding: 8px 10px; } }
+@media (prefers-reduced-motion: reduce) { .game.busy i { animation: none; } }
+
+/* The administrator's rules page: the rules beside a chat to try them in. */
+.save { flex: none; min-height: 46px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--b-teal); color: #fff; font-weight: 700; }
+.save:disabled { background: #cfc6b6; }
+.saved { flex: none; color: var(--b-muted); font-size: .9rem; }
+.sheet { flex: 1 1 50%; min-width: 0; padding: 24px 28px 40px; overflow-y: auto; }
+.sheet > * { max-width: 640px; }
+.lead { margin: 0 0 22px; }
+.field { display: block; margin: 0 0 22px; padding: 0; border: 0; }
+.field > b, .field > legend { display: block; margin: 0 0 6px; padding: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.4; }
+.field > small { display: block; margin: -2px 0 6px; color: var(--b-muted); font-size: .9rem; line-height: 1.5; }
+.field > textarea, .field > input { width: 100%; padding: 11px 14px; border: 1px solid #d9c9ae; border-radius: 14px; background: #fff; font: inherit; line-height: 1.65; }
+.field > textarea { display: block; min-height: 84px; resize: vertical; }
+.field ::placeholder { color: #7b6f61; opacity: 1; }
+.short > input { width: 130px; }
+.pick { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px; padding: 12px 14px; border: 1px solid var(--b-line); border-radius: 14px; background: var(--b-surface); cursor: pointer; }
+.pick input { flex: none; width: 20px; height: 20px; margin: 4px 0 0; accent-color: var(--b-teal); }
+.pick b, .pick small { display: block; line-height: 1.5; } .pick small { color: var(--b-muted); font-size: .9rem; }
+.count { margin: -14px 0 22px; color: var(--b-muted); font-size: .9rem; } .count:empty { display: none; } .count.bad { color: #8f2f1c; }
+.always { padding: 14px 18px; border-radius: 14px; background: var(--b-soft); } .always h2 { margin: 0 0 4px; font-size: 1rem; } .always ul { margin: 0; padding-left: 1.3em; font-size: .95rem; }
+.trial { flex: 1 1 50%; border-left: 1px solid var(--b-line); background: var(--b-surface); }
+.trialHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 18px 22px 12px; border-bottom: 1px solid var(--b-line); }
+.trialHead h2 { margin: 0; font-size: 1.15rem; line-height: 1.4; } .trialHead p { margin: 2px 0 0; color: var(--b-muted); font-size: .9rem; line-height: 1.5; } .trialHead button { flex: none; } .trialHead button:disabled { opacity: .5; }
+.tries { display: grid; gap: 10px; justify-items: start; padding: 22px; } .tries p { margin: 0; color: var(--b-muted); } .tries .quiet { padding: 9px 16px; text-align: left; font-weight: 500; }
+.mark { display: flex; align-items: center; gap: 12px; margin: 4px 0 20px; color: var(--b-muted); font-size: .88rem; } .mark::before, .mark::after { flex: 1; height: 1px; background: var(--b-line); content: ""; }
+.messages > .problem { margin: 0 0 24px; }
+@media (max-width: 860px) {
+  .rules { overflow: auto; } .rules .page { height: auto; min-height: 100vh; } .rules .bui-bar { position: sticky; top: 0; z-index: 5; } .rules .columns { flex-direction: column; }
+  .sheet { flex: none; padding: 18px 16px 26px; overflow: visible; }
+  .trial { flex: none; height: calc(var(--tall, 100vh) - 76px); min-height: 380px; border-top: 1px solid var(--b-line); border-left: 0; }
+  .saved { overflow: hidden; max-width: 34vw; font-size: .8rem; line-height: 1.3; text-align: right; }
+}
+@media (max-width: 560px) { .trial { height: calc(var(--tall, 100vh) - 92px); } .rules .bui-bar { flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; } .saved { order: 5; flex: 1 0 100%; max-width: none; margin-top: -4px; text-align: left; } .saved:empty { display: none; } .save { padding: 0 14px; } .trialHead { padding: 14px; } .tries { padding: 16px 14px; } }

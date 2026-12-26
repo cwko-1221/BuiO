@@ -472,6 +472,7 @@ function bindEvents() {
     }
   });
 
+  document.getElementById('aiRulesBtn')?.addEventListener('click', () => leaveFor('/admin/ai-rules'));
   document.querySelectorAll('[data-module-access]').forEach(input => input.addEventListener('change', async () => {
     const account = state.currentUser, id = input.dataset.moduleAccess;
     const row = input.closest('.module-access-row'), note = row.querySelector('[role="status"]');

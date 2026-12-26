@@ -254,6 +254,7 @@ app.use('/api/online-homework', require('./online-homework-app/routes'));
 
 // AI chat for teachers (Cloudflare Workers AI)
 app.use('/api/ai-chat', require('./ai-chat-app/routes'));
+app.use('/api/platform/ai-rules', require('./ai-chat-app/routes').admin);
 
 // Assessment report data (teacher-only, server-persisted Excel imports)
 app.use('/api/report', require('./report-app/routes/assessment'));
@@ -526,7 +527,15 @@ app.use('/ai-chat/css', assetStatic(path.join(__dirname, 'ai-chat-app', 'public'
 app.use('/ai-chat/js', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'js'), CACHE_APP));
 app.get('/ai-chat', requireSession, (req, res) => {
   if (req.session.role !== 'teacher') return res.redirect('/');
+  // The games the AI writes run in a frame of their own that may not go to any address.
+  res.set('Content-Security-Policy', "frame-src 'none'");
   res.sendFile(path.join('ai-chat-app', 'public', 'index.html'), { root: __dirname });
+});
+
+// Its rules, set by an administrator. Not under /ai-chat, so it opens while the module is closed.
+app.get('/admin/ai-rules', requireSession, (req, res) => {
+  if (req.session.role !== 'teacher' || !require('./shared/admin-auth').unlocked(req.session)) return res.redirect('/');
+  res.set('Cache-Control', 'no-store').sendFile(path.join('ai-chat-app', 'public', 'rules.html'), { root: __dirname });
 });
 
 // Game module static + page routes

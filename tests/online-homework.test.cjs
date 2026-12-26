@@ -320,6 +320,19 @@ test('AI answers are repaired, checked and refused safely', async t => {
   await ai.questions({ ...ask, counts: { choice: 2 } }, (step, percent) => seen.push([step, percent]));
   assert.deepEqual([...new Set(seen.map(item => item[0]))], ['write', 'check', 'more', 'recheck']);
   assert.ok(seen.every(([, percent], i) => percent <= 100 && (!i || percent >= seen[i - 1][1])), JSON.stringify(seen));
+  // Marking: the work is read as it stands, and a suggestion that makes no sense is asked for again.
+  let round2 = 0;
+  const work = { question: { type: 'write', prompt: '開心的事', min: 50 }, subject: 'chinese', grade: 'P3', images: [], typed: '我很高與。' };
+  reply = () => says(JSON.stringify(round2++ ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '已經', right: '己經' }, { wrong: '我', right: '我' }], reason: '太短', level: 2, comment: '寫得真誠，可以多寫什麼事。' } : { level: 9 }));
+  const said = await ai.suggestMark(work);
+  assert.deepEqual([said.mark, said.mistakes, said.comment], [0.25, [{ wrong: '高與', right: '高興' }], '寫得真誠，可以多寫甚麼事。']);
+  reply = () => says('{"rows":[]}');
+  assert.deepEqual(await ai.suggestMark({ ...work, images: [Buffer.from('x')], typed: '' }), { text: '' }, 'nothing to read, nothing to mark');
+  assert.match(calls.at(-1).url, /qwen/, 'photos are read by the model that keeps mistakes');
+  assert.equal(calls.at(-1).body.temperature, 0, 'and with nothing left to chance');
+  const reads = async (subject, rows) => { let first = true; reply = () => { const answer = first ? { rows } : { mistakes: [], reason: '好', level: 4, comment: '寫得好。' }; first = false; return says(JSON.stringify(answer)); }; return (await ai.suggestMark({ ...work, subject, images: [Buffer.from('x')], typed: '' })).text; };
+  assert.equal(await reads('chinese', ['今天我很高', '與。', '', '明天再去。']), '今天我很高與。\n明天再去。', 'lines of the paper become sentences again');
+  assert.equal(await reads('english', ['My friend is', 'Tom.', '', 'He is kind.']), 'My friend is Tom.\nHe is kind.');
   // A supporting sentence copied with a slip becomes the one in the text; an invented one is left for the teacher.
   const story = '皮皮是一隻小蜜蜂。牠每天早上都很早起牀，飛到花園採花蜜。其他蜜蜂都很欣賞牠。';
   const proof = evidence => ai.toQuestion({ type: 'choice', prompt: '皮皮怎樣？', options: ['勤勞', '懶惰'], answer: '勤勞', evidence }, ['choice'], story, false, 'chinese');
@@ -386,6 +399,7 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.equal((await ai.passage({ ...ask, length: 100, words: [] })).title, '郊遊', 'a withdrawn model hands over to the next');
   const refused = async (answer, code) => { reply = () => answer; await assert.rejects(ai.questions(ask), error => { assert.equal(error.code, code); return true; }); };
   await refused([429, { success: false, errors: [{ code: 3036 }] }], 'AI_QUOTA');
+  await refused([429, { success: false, errors: [{ code: 4006 }] }], 'AI_QUOTA');
   await refused([403, { success: false, errors: [{ code: 10000 }] }], 'AI_KEY');
   await refused(says('對不起，我不能。'), 'AI_FORMAT');
   await refused([500, 'x'], 'AI_BUSY');
@@ -597,6 +611,8 @@ test('work for the teacher waits for a mark and is given out only when complete'
     const question = q({ type, text: '請朗讀', photos: 2 });
     assert.deepEqual([core.maxTries(question), core.markOf(question, ['x']), core.markOf(question, ['x'], 0.25), core.answered(question, ['']), core.answered(question, [{ text: '', photos: [photo] }])], [1, null, 0.25, false, true]);
   }
+  const by = hand => core.photosMost(core.clean({ id: 'w', type: 'write', prompt: 'x', hand }));
+  assert.deepEqual([by('photo'), by('type'), by(undefined), by('x')], [3, 0, 3, 3], 'writing from before the choice takes both');
   assert.deepEqual([core.lengthOf('我愛香港。'), core.lengthOf("It's a sunny day!"), core.lengthOf('')], [4, 4, 0]);
   const groups = content => core.readingGroups({ subject: 'chinese', readAloud: false, passage: { text: '' }, questions: [q(content)] }).map(group => group.key);
   assert.deepEqual([groups({ type: 'speak', text: '春天來了。' }), groups({ type: 'speak', text: '春天來了。', model: false }), groups({ type: 'speak', text: '' })], [['s:q1'], [], []], 'a model reading only when wanted');

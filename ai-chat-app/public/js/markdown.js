@@ -46,17 +46,19 @@ function list(rows) {
   return html;
 }
 
-export function render(source) {
+/** `page(code, done)` may show a whole web page the AI wrote in place of its code. */
+export function render(source, page) {
   const rows = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
   let html = '', words = [];
   const flush = () => { if (words.length) html += `<p>${words.map(inline).join('<br>')}</p>`; words = []; };
   for (let i = 0; i < rows.length; i++) {
-    const fence = /^\s*(```|~~~)/.exec(rows[i]);
+    const fence = /^\s*(```|~~~)\s*(\w*)/.exec(rows[i]);
     if (fence) {
       flush();
       const code = [];
       while (++i < rows.length && !rows[i].trim().startsWith(fence[1])) code.push(rows[i]);
-      html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
+      const whole = code.join('\n');
+      html += page && (/^html?$/i.test(fence[2]) || /^\s*<(?:!doctype html|html)\b/i.test(whole)) ? page(whole, i < rows.length) : `<pre><code>${esc(whole)}</code></pre>`;
       continue;
     }
     const row = withoutMath(rows[i]);

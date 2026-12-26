@@ -348,6 +348,11 @@ function markHomework(questions, answers = {}, teacherMarks = {}) {
 // Work the teacher marks is typed, spoken, photographed or a mixture: plain text, or
 // { text, audio, photos }.
 const MAX_PHOTOS = 3;
+// Writing is done by hand and photographed, typed, or either. Homework from before this
+// was a choice takes both, so nothing already typed is lost.
+const HANDS = ['photo', 'type', 'both'];
+const handOf = question => HANDS.includes(question.hand) ? question.hand : 'both';
+const photosMost = question => question.type === 'photo' ? question.photos : question.type === 'write' && handOf(question) !== 'type' ? MAX_PHOTOS : 0;
 const shortAnswer = value => value && typeof value === 'object' && !Array.isArray(value) ? { text: String(value.text ?? ''), audio: mediaId(value.audio), photos: (Array.isArray(value.photos) ? value.photos : []).filter(mediaId).slice(0, MAX_PHOTOS) } : { text: Array.isArray(value) ? '' : String(value ?? ''), audio: '', photos: [] };
 // Length as teachers count it: characters in Chinese, words in English.
 const lengthOf = text => { const han = (String(text ?? '').match(/\p{Script=Han}/gu) || []).length; return han || (String(text ?? '').match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length; };
@@ -369,7 +374,7 @@ function correctText(question) {
     case 'fix': return textPieces(question).filter(piece => piece.accept).map(piece => `${piece.text} → ${piece.accept[0] || '✗'}`).join('\n');
     case 'punct': return question.text;
     case 'tool': return question.tool === 'clock' ? showTime(question.time) : question.mode === 'draw' ? question.bars.map(bar => `${bar.name} ${bar.value}`).join('、') : toolText({ ...question, tool: 'read' }, question.answer);
-    case 'speak': case 'write': case 'photo': return '';
+    case 'speak': case 'photo': return '';
     case 'fill': return parseBlanks(question.text).map(part => part.accept ? `【${part.accept[0]}】` : part.text).join('');
     case 'sort': return question.groups.map(group => `${group.name}：${group.items.join('、')}`).join('\n');
     case 'order': return question.items.join(question.layout === 'steps' ? ' → ' : wordGap(question.items));
@@ -569,6 +574,7 @@ function clean(input) {
     question.text = clip(input.text, 1000);
     question.model = input.model !== false;
   } else if (type === 'write') {
+    question.hand = handOf(input);
     question.min = count(input.min, 1000);
     question.words = list(input.words, 12, 30);
     if (clip(input.sample, 1500)) question.sample = clip(input.sample, 1500);
@@ -698,6 +704,6 @@ function problems(question, passage = '') {
 const SIMPLIFIED = new Set('们这个为说时过还进远从会对开关问间见现觉学习书写读语词课题师爱妈爷让认识谁请谢话电车东风飞马鸟鱼龙门头长张场块坏声图国园圆边达运动劳务员听级红绿蓝颜钱银铁错钟闹闪闭灯热乐兴华业丛两严丧临举义乌买乱争亏亚产亲仅价众优伞伟传伤伦伪体侠侧侦债倾偿储儿党兰养兽农决况冻减凤凭击则刚创删剧剑剂劝办励劲势发别'.split(''));
 const hasSimplified = text => Array.from(String(text || '')).some(char => SIMPLIFIED.has(char));
 
-return { GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
+return { HANDS, handOf, photosMost, GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
   sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, correctText, answerText, shuffled, clean, problems, quoted, supported, bare, hasSimplified };
 });

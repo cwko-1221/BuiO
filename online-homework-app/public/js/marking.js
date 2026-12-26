@@ -9,7 +9,10 @@ const STOCK = {
   en: { all: ['Well done! Keep it up!', 'Good ideas.', 'You are improving!', 'Please read the question again.'], write: ['Clear sentences and good word choice.', 'Lively description.', 'Add more details.', 'Check your spelling.', 'Check your punctuation.', 'Check your tenses.'], speak: ['Clear and loud.', 'You read with feeling.', 'Try reading more slowly.', 'Speak a little louder.', 'Watch the ending sounds.'], photo: ['Very creative!', 'Neat work.', 'Clear steps.', 'Write more neatly.', 'The photo is not clear.'], short: ['A complete answer.', 'Explain a little more.', 'Look for evidence in the text.'] },
 };
 
-export function openMarking(root, { data, account, questionId, save, back }) {
+// What the AI suggested, kept while the page is open: it costs a little each time.
+const advice = new Map();
+
+export function openMarking(root, { data, account, questionId, save, suggest, back }) {
   const { content } = data.homework;
   const questions = content.questions.filter(item => core.MANUAL.includes(item.type));
   const students = data.students.filter(item => item.state === 'submitted');
@@ -30,15 +33,62 @@ export function openMarking(root, { data, account, questionId, save, back }) {
       <div class="marking"><section class="panel"><div class="qhead">${questions.length > 1 ? `<select data-m="question" aria-label="${esc(t('questions'))}">${questions.map(item => `<option value="${esc(item.id)}" ${item === question ? 'selected' : ''}>${t('questionN', { n: content.questions.indexOf(item) + 1 })} · ${t(`type.${item.type}`)}</option>`).join('')}</select>` : `<span class="tag ${question.type}">${t(`type.${question.type}`)}</span>`}</div>
           <h3>${lines(promptOf(question))}</h3>${question.image ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}${boardOf(question)}${question.sample ? `<p class="correct"><small>${t('sample')}</small>${lines(question.sample)}</p>` : ''}
           <nav class="pupils" aria-label="${esc(t('byStudent'))}">${students.map((item, i) => `<button type="button" data-pupil="${i}" class="${i === at ? 'now' : ''} ${typeof markOf(item, question) === 'number' ? 'done' : ''}">${esc(item.className)} ${esc(item.classNo ?? '')} ${esc(item.name)}</button>`).join('')}</nav></section>
-        <section class="panel work"><div class="qhead"><h2>${esc(student.name)} <small>${esc(student.className)} ${esc(student.classNo ?? '')}</small></h2>${question.type === 'photo' ? `<button type="button" class="ghost" data-m="turn">${t('turnPhoto')}</button>` : ''}</div>
+        <section class="panel work"><div class="qhead"><h2>${esc(student.name)} <small>${esc(student.className)} ${esc(student.classNo ?? '')}</small></h2>${core.shortAnswer(student.answers[question.id]?.[0]).photos.length ? `<button type="button" class="ghost" data-m="turn">${t('turnPhoto')}</button>` : ''}</div>
           <div class="handedwork">${workHtml(question, student.answers[question.id]?.[0])}</div>
+          <div class="advice"></div>
           <div class="levels" role="group" aria-label="${esc(t('grade5'))}">${LEVELS.map(([amount, label], i) => `<button type="button" data-level="${amount}" class="l${i + 1} ${mark === amount ? 'on' : ''}" aria-pressed="${mark === amount}"><kbd>${i + 1}</kbd>${t(label)}</button>`).join('')}</div>
           <label class="field"><span>${t('comment')}</span><textarea data-m="note" rows="2" maxlength="500" placeholder="${esc(t('commentHow'))}">${esc(draft ?? noteOf(student))}</textarea></label>
           <div class="stock">${[...own.map((text, i) => `<span class="ownword"><button type="button" data-say="${esc(text)}">${esc(text)}</button><button type="button" class="icon" data-forget="${i}" aria-label="${esc(t('delete'))}">×</button></span>`), ...[...words[question.type], ...words.all].map(text => `<button type="button" data-say="${esc(text)}">${esc(text)}</button>`)].join('')}</div>
           <button type="button" class="link" data-m="keep">＋ ${t('keepComment')}</button>
           <div class="actions"><button type="button" class="ghost" data-m="before" ${at ? '' : 'disabled'}>← ${t('pupilBefore')}</button><button type="button" class="primary" data-m="after">${t(at < students.length - 1 ? 'pupilAfter' : 'finishMarking')} →</button></div><p class="muted">${t('markKeys')}</p></section></div>`;
+    paintAdvice();
     root.querySelector('.pupils .now')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (focus) root.querySelector(focus)?.focus();
+  }
+  // ---------------------------------------------------------------- the AI's suggestion
+  // It is only shown. A level and a comment are kept when the teacher takes them.
+  const keyOf = student => `${data.homework.id}/${question.id}/${student.id}`;
+  const readable = student => { const { text, photos } = core.shortAnswer(student.answers[question.id]?.[0]); return question.type !== 'speak' && Boolean(text.trim() || photos.length); };
+  const unseen = () => students.filter(student => typeof markOf(student, question) !== 'number' && readable(student) && !advice.has(keyOf(student)));
+  function adviceHtml(student) {
+    if (!suggest || !readable(student)) return '';
+    const now = advice.get(keyOf(student));
+    if (!now) {
+      const left = unseen().length;
+      return `<div class="row"><button type="button" class="ghost" data-m="advise" data-icon="magic">${t('advise')}</button>${left > 1 ? `<button type="button" class="ghost" data-m="adviseall">${t('adviseAll', { n: left })}</button>` : ''}</div><p class="muted">${t('adviseNote')}</p>`;
+    }
+    if (now.error) return `<p class="notice" role="alert">${esc(now.error)}</p><button type="button" class="ghost" data-m="advise">${t('retry')}</button>`;
+    if (!now.result) { const { step, percent } = now.progress || { step: 'waitTurn', percent: 0 }; return `<div class="aiprogress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="${esc(t(`step.${step}`))}"><p><span>${t(`step.${step}`)}</span><b>${percent}%</b></p><i><u style="width:${percent}%"></u></i></div>`; }
+    const { text, mark, reason, comment, mistakes, unclear } = now.result;
+    const again = `<button type="button" class="link" data-m="advise">${t('adviseAgain')}</button>`;
+    if (!text) return `<p class="notice">${t('adviseNone')}</p>${again}`;
+    return `<div class="suggested"><p><b data-icon="magic">${t('suggests', { level: t(LEVELS.find(([amount]) => amount === mark)[1]) })}</b> <span>${esc(reason)}</span></p><p class="says">${esc(comment)}</p>
+      ${mistakes.length ? `<p class="slips"><small>${t('slips')}</small>${mistakes.map(({ wrong, right }) => `<span>${esc(wrong)} → <b>${esc(right)}</b></span>`).join('')}</p>` : ''}${unclear ? `<p class="notice">${t('unclear', { n: unclear })}</p>` : ''}
+      ${core.shortAnswer(student.answers[question.id]?.[0]).photos.length ? `<details><summary>${t('asRead')}</summary><p>${lines(text)}</p></details><p class="muted">${t('asReadNote')}</p>` : ''}
+      <div class="row"><button type="button" class="primary" data-m="take">${t('takeBoth')}</button><button type="button" class="ghost" data-m="takewords">${t('takeWords')}</button>${again}</div></div>`;
+  }
+  // Only this box is drawn again, so a comment being typed is left alone.
+  function paintAdvice() { const box = root.querySelector('.advice'), open = box?.querySelector('details')?.open; if (!box) return; box.innerHTML = adviceHtml(students[at]); if (open) box.querySelector('details')?.setAttribute('open', ''); }
+  const line = [];
+  let running = 0;
+  async function work() {
+    const next = line.shift();
+    if (!next) return;
+    running++;
+    const { key, student, about, turn } = next;
+    const paint = now => { advice.set(key, now); if (root.querySelector('.marking')) paintAdvice(); };
+    try { paint({ result: await suggest(student, about, turn, progress => paint({ progress })) }); } catch (error) {
+      paint({ error: error.message });
+      // With nothing left for today or no connection, the rest would fail too.
+      if (['AI_QUOTA', 'AI_KEY', 'AI_NOT_SET'].includes(error.code) || error.offline) for (const { key: other } of line.splice(0)) advice.delete(other);
+    }
+    running--;
+    if (root.querySelector('.marking')) work(); else for (const { key: other } of line.splice(0)) advice.delete(other);
+  }
+  function advise(list, turn) {
+    for (const student of list) { const key = keyOf(student); advice.set(key, {}); line.push({ key, student, about: question, turn }); }
+    while (running < 2 && line.length) work();
+    paintAdvice();
   }
   // Marks go on in order while the teacher is already looking at the next pupil.
   function store(student, marks) {
@@ -76,6 +126,13 @@ export function openMarking(root, { data, account, questionId, save, back }) {
     else if (m === 'back') leave();
     else if (m === 'before') show(at - 1);
     else if (m === 'after') { if (at < students.length - 1) show(at + 1); else leave(); }
+    else if (m === 'advise') advise([students[at]], turned % 360);
+    else if (m === 'adviseall') advise([...new Set([students[at], ...unseen()])].filter(student => !advice.has(keyOf(student))));
+    else if (m === 'take' || m === 'takewords') {
+      const { mark, comment } = advice.get(keyOf(students[at])).result;
+      draft = comment; note.value = comment;
+      if (m === 'take') grade(mark); else store(students[at]);
+    }
     else if (m === 'turn') { turned += 90; root.querySelectorAll('.handedwork .photos img').forEach(image => { image.style.transform = `rotate(${turned}deg)`; }); }
     else if (m === 'keep') { const text = note.value.trim(); if (!text) { toast(t('commentFirst'), true); return; } own = [text, ...own.filter(item => item !== text)].slice(0, 20); keepOwn(); draft = note.value; render(); }
   };

@@ -334,7 +334,7 @@ function cleanAnswers(questions, input) {
         case 'short': case 'speak': case 'write': case 'photo': {
           const given = core.shortAnswer(value), words = clip(given.text, question.type === 'write' ? 6000 : 2000);
           const audio = isId(given.audio) && (question.type === 'speak' || (question.type === 'short' && question.voice !== false)) ? given.audio : '';
-          const photos = question.type === 'photo' ? [...new Set(given.photos.filter(isId))].slice(0, question.photos) : [];
+          const photos = [...new Set(given.photos.filter(isId))].slice(0, core.photosMost(question));
           return audio || photos.length ? { text: words, ...(audio ? { audio } : {}), ...(photos.length ? { photos } : {}) } : words;
         }
         case 'mark': case 'fix': {

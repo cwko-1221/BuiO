@@ -20,7 +20,7 @@ export async function start(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-online-homework-live-'));
   const file = path.join(dir, 'db.json');
   const passwordhash = bcrypt.hashSync('fixture-password', 4);
-  fs.writeFileSync(file, JSON.stringify(name === 'ai-chat' ? fixture.make({ passwordhash }) : { users: [['T1', '陳老師'], ['S1', '小明'], ['S2', '小美']].map(([studentid, name], i) => ({ studentid, name, role: i ? 'student' : 'teacher', classname: 'P3', classno: i, chinesegroup: 'A組', englishgroup: 'A組', mathgroup: 'A組', language: 'zh-HK', passwordhash })) }));
+  fs.writeFileSync(file, JSON.stringify(name.startsWith('ai-') ? fixture.make({ passwordhash }) : { users: [['T1', '陳老師'], ['S1', '小明'], ['S2', '小美']].map(([studentid, name], i) => ({ studentid, name, role: i ? 'student' : 'teacher', classname: 'P3', classno: i, chinesegroup: 'A組', englishgroup: 'A組', mathgroup: 'A組', language: 'zh-HK', passwordhash })) }));
 
   const PASSAGE = '星期天，爺爺帶我去郊遊。\n爺爺從背包裏拿出兩個膠袋，一個放垃圾，一個放可以回收的東西。\n回家前，我們把膠樽放進回收箱。';
   const jpeg = (await sharp({ create: { width: 512, height: 512, channels: 3, background: '#8fc3a5' } }).jpeg().toBuffer()).toString('base64');
@@ -40,10 +40,12 @@ export async function start(name) {
     let body = '';
     req.on('data', part => { body += part; });
     req.on('end', () => {
+      // The day's usage: refused, as it is for a key without that permission.
+      if (req.url === '/graphql') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(chat.used === undefined ? { data: null, errors: [{ message: 'not authorized for that account' }] } : { data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: [{ sum: { totalNeurons: chat.used } }] }] } } })); return; }
       const { messages, prompt, stream } = JSON.parse(body);
       asked.push(body);
       if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages); return; }
-      const answer = prompt ? null : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
+      const answer = prompt ? null : /逐字抄錄員/.test(messages[0].content) ? { rows: ['昨天我很高與，因為', '爸爸送我一本新書。'] } : /協助香港小學老師批改/.test(messages[0].content) ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '沒有的字', right: '有' }], reason: '內容切題，但偏短。', level: 3, comment: '你寫出了收到新書的快樂。可以多寫一句書的內容。' } : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
         { type: 'choice', prompt: '爺爺拿出了甚麼？', options: ['兩個膠袋', '一把雨傘', '三本書', '一個水壺'], answer: '兩個膠袋', hint: '看看第二段。', explain: '第二段說爺爺拿出兩個膠袋。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'fill', prompt: '按課文填充', text: '爺爺從[背包]裏拿出兩個[膠袋]。', hint: '看看第二段。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'sort', prompt: '把物件分類', groups: [{ name: '可以回收', items: ['膠樽', '報紙'] }, { name: '不可回收', items: ['果皮', '紙巾'] }], evidence: '一個放可以回收的東西' },
@@ -82,7 +84,7 @@ export async function start(name) {
   const log = [];
   const speechLog = path.join(dir, 'speech.log');
   const spoken = () => fs.existsSync(speechLog) ? fs.readFileSync(speechLog, 'utf8').trim().split('\n') : [];
-  const server = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: String(port), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-live', GOOGLE_CREDENTIALS_JSON: '',
+  const server = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: String(port), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-live', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
     CLOUDFLARE_ACCOUNT_ID: 'stand-in', CLOUDFLARE_AI_TOKEN: 'stand-in', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}` } });
   for (const stream of [server.stdout, server.stderr]) stream.on('data', part => log.push(String(part)));
   const errors = [];

@@ -23,6 +23,10 @@ test('the AI’s words become tidy pages and can never run as code', async () =>
   assert.equal(render('算式：$\\frac{3}{4} \\times 2$，價錢 $5 和 $10'), '<p>算式：3/4 × 2，價錢 $5 和 $10</p>');
   assert.equal(render('3 * 4 = 12，2 * 6 = 12，____'), '<p>3 * 4 = 12，2 * 6 = 12，____</p>');
   assert.equal(render('> 注意\n\n---\n```\n<b>\n```'), '<blockquote><p>注意</p></blockquote><hr><pre><code>&lt;b&gt;</code></pre>');
+  const page = (code, done) => `[${done}:${code}]`;
+  assert.equal(render('玩\n```html\n<b>1</b>\n```\n完', page), '<p>玩</p>[true:<b>1</b>]<p>完</p>');
+  assert.equal(render('```\n<!DOCTYPE html>\n<p>', page), '[false:<!DOCTYPE html>\n<p>]');
+  assert.equal(render('```js\nx\n```', page), '<pre><code>x</code></pre>');
   assert.equal(render('3. 第三題\n4. 第四題'), '<ol start="3"><li>第三題</li><li>第四題</li></ol>');
   for (const bad of ['<img src=x onerror=alert(1)>', '[x](javascript:alert(1))', '`<script>`', '[a](https://x.hk/"onmouseover="y)', '| <svg onload=x> |\n|---|', '# <iframe>', '- <a href="javascript:1">'])
     assert.doesNotMatch(render(bad), /<(?!\/?(?:p|code|a|h2|ul|li|div|table|thead|tbody|tr|th|td|br)\b)|href="(?!https?:)|<a [^>]*onmouse[^&]*="/, bad);
@@ -66,6 +70,24 @@ test('pupils’ names become codes on the way out and names again on the way bac
   }
 });
 
+test('words the school does not allow are found, and ordinary ones are not', () => {
+  const rules = require('../ai-chat-app/rules');
+  const kept = rules.clean({ role: '  老師  ', answers: 'other', words: '殺人，賭博\n ass \n***\n賭博、Bad Word', daily: '12.7', extra: 1 });
+  assert.deepEqual(kept, { role: '老師', answers: 'hints', topics: '', rules: '', words: ['殺人', '賭博', 'ass', 'Bad Word'], daily: 12 });
+  assert.deepEqual([rules.clean(null).daily, rules.clean({ daily: -3 }).daily, rules.clean({ daily: 1e9 }).daily, rules.clean({ words: Array(900).fill(0).map((_, i) => `w${i}`) }).words.length], [0, 0, 500, 200]);
+  const find = rules.finder(kept.words);
+  for (const [text, word] of [['不可殺人', '殺人'], ['殺 *人*', '殺人'], ['殺\u200b人', '殺人'], ['You ASS!', 'ass'], ['ａｓｓ', 'ass'], ['a bad  word here', 'Bad Word']]) assert.equal(find(text), word, text);
+  for (const text of ['class assessment', '殺。人', '抹殺\n人物', 'badword', '']) assert.equal(find(text), '', text);
+  assert.deepEqual([find('an ass', true), find('an ass', false), rules.finder([])('ass')], ['', 'ass', ''], 'a word still being written may become another');
+  assert.deepEqual(rules.sums(['502-167=345，啱唔啱？', '24÷6 同 25 ÷ 6，佔 3/4', '３ × ４']), ['502 - 167 = 335；個位是 2 - 7（進位或借位後得 5），十位是 0 - 6（進位或借位後得 3），百位是 5 - 1（進位或借位後得 3）', '24 ÷ 6 = 4', '25 ÷ 6 = 4 餘 1', '3 × 4 = 12']);
+  assert.deepEqual(rules.sums(['2026-12-26 的功課', '5÷0', '寫一個故事']).filter(sum => /÷ 0|故事/.test(sum)), []);
+  const verdicts = (...said) => rules.sums(['502-167=? 我唔識計', ...said]).slice(1);
+  assert.deepEqual([verdicts('十位係 3'), verdicts('個位是4？'), verdicts('好', '跟住呢', '十位係 3', '即係 335，啱唔啱？'), verdicts('十位係 12'), verdicts('借位後係 12')], [['對方說十位是 3：正確，要先說答對了'], ['對方說個位是 4：不正確'], ['對方說 502 - 167 是 335：正確，要先說答對了'], [], []]);
+  assert.equal(rules.instructions(rules.clean({ answers: 'full' })), '');
+  const told = rules.instructions(rules.clean({ role: '導師', answers: 'hints', topics: '數學', rules: '簡短', words: ['賭博'] }));
+  for (const part of ['導師', '不可直接給答案', '數學', '簡短', '賭博', '必須遵守']) assert.ok(told.includes(part), part);
+});
+
 test('figures given without a look-up are recognised, and ordinary writing is left alone', () => {
   const { unsupported, needsRecords, wantsChange } = require('../ai-chat-app/grounding');
   assert.ok(unsupported(['X001的數學成績怎樣？', 'X001數學 76 分', '佢欠交功課多唔多？'], 'X001沒有欠交功課。'));
@@ -73,7 +95,7 @@ test('figures given without a look-up are recognised, and ordinary writing is le
   assert.ok(unsupported(['P3 全班數學練習邊個最弱？'], '最弱的是減法，答對率 51%。'));
   assert.ok(unsupported(['How is X001 doing in maths?'], 'X001 scored 40%.'));
   assert.ok(needsRecords(['小三班有幾多人欠交功課？']));
-  for (const text of ['為小三設計一節乘法練習的教案', '寫3條小三乘法應用題，附答案', '用小四學生明白的說法解釋分數', '寫 6 句給小五學生作文的評語', '為小四數學科擬一張工作紙，共10題']) {
+  for (const text of ['為小三設計一節乘法練習的教案', '寫3條小三乘法應用題，附答案', '用小四學生明白的說法解釋分數', '寫 6 句給小五學生作文的評語', '為小四數學科擬一張工作紙，共10題', '整一個 P3 數學互動遊戲', 'Make a Primary 3 maths game']) {
     assert.ok(!needsRecords([text]), text);
     assert.ok(!unsupported([text], '1. 3 × 4 = 12'), text);
   }
@@ -93,7 +115,7 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   const pool = { query: async (text, values) => values ? db.query(text, values) : (await db.exec(text)).at(-1) };
   const filename = path.join(root, 'ai-chat-app/repository.js'), native = createRequire(filename), module = { exports: {} };
   const stand = { '../config': { db: { mode } }, '../db/jsonStore': { load: () => data, save() {} }, '../math-app/db/database': { getPool: () => pool } };
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => stand[name] || native(name), structuredClone, Date, Promise });
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => stand[name] || native(name), structuredClone, Date, Promise, Buffer });
   const repo = module.exports, plain = value => JSON.parse(JSON.stringify(value));
   const made = await repo.create('T1', '教案', [{ role: 'user', text: '教案' }]);
   await repo.save(made.id, 'T1', [{ role: 'user', text: '教案' }, { role: 'assistant', text: '好' }]);
@@ -110,6 +132,31 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   assert.equal((await repo.list('T1')).length, 1);
   for (let i = 0; i < repo.KEEP + 2; i++) await repo.create('T2', `${i}`, []);
   assert.deepEqual([(await repo.list('T2')).length, (await repo.list('T1')).length], [repo.KEEP, 1], 'only the teacher with too many loses the oldest');
+  await repo.countAnswer('T1'); await repo.countAnswer('T1'); await repo.countAnswer('T2');
+  assert.deepEqual([await repo.answersToday('T1'), await repo.answersToday('T2'), await repo.answersToday('S1')], [2, 1, 0]);
+
+  // Pictures go with their conversation, and only its owner sees them.
+  const [one, two] = await repo.addPictures(made.id, [Buffer.from('one'), Buffer.from('two')]);
+  assert.deepEqual([String(await repo.picture(one, 'T1')), String(await repo.picture(two, 'T1')), await repo.picture(one, 'T2'), await repo.picture("x' OR 1=1", 'T1')], ['one', 'two', null, null]);
+  const long = new Date(Date.now() - 15 * 86400000).toISOString();
+  if (db) await db.query('UPDATE AiChatPictures SET CreatedAt=$2 WHERE ID=$1', [one, long]); else data.aiChatPictures[0].createdAt = long;
+  const [three] = await repo.addPictures(made.id, [Buffer.from('three')]);
+  assert.deepEqual([await repo.picture(one, 'T1'), String(await repo.picture(three, 'T1'))], [null, 'three'], 'gone after two weeks');
+  await repo.remove(made.id, 'T1');
+  assert.equal(await repo.picture(three, 'T1'), null);
+  assert.equal(db ? (await db.query('SELECT 1 FROM AiChatPictures')).rows.length : data.aiChatPictures.length, 0);
+  if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichatpictures'")).rows[0].on, true);
+
+  // The administrator's rules, kept beside the other platform settings.
+  const file = path.join(root, 'ai-chat-app/rules.js'), own = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module: own, exports: own.exports, require: name => stand[name] || createRequire(file)(name), Date });
+  const rules = own.exports;
+  assert.deepEqual([(await rules.get()).answers, (await rules.get()).updatedAt], ['hints', null]);
+  const saved = await rules.set({ answers: 'hints', words: ['賭博'], daily: 5 }, null);
+  assert.deepEqual(plain(await rules.get()), plain(saved));
+  assert.equal(await rules.set({ role: '另一位' }, null), null, 'somebody saved in the meantime');
+  assert.deepEqual([(await rules.get()).role, (await rules.set({ role: '新' }, saved.updatedAt)).role], ['', '新']);
+  if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichatdays'")).rows[0].on, true);
   if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichats'")).rows[0].on, true);
 });
 
@@ -160,7 +207,7 @@ test('the running site writes answers out, keeps them and is for teachers only',
       res.on('close', () => { if (!res.writableFinished) gone++; open = false; });
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const send = data => res.write(`data: ${JSON.stringify(data)}\n\n`);
-      const words = plan.mode === 'slow' ? Array.from({ length: 60 }, (_, i) => `字${i}。`) : ['第一', '句。', '第二句。'];
+      const words = plan.mode === 'page' ? ['好玩：\n```html\n<title>遊戲</title>', `<p>${asked.length}</p>`, '\n```\n點一點。'] : plan.mode === 'slow' ? Array.from({ length: 60 }, (_, i) => `字${i}。`) : ['第一', '句。', '第二句。'];
       for (const [i, content] of words.entries()) {
         if (!open) return;
         // Characters are cut in the middle on purpose.
@@ -178,7 +225,7 @@ test('the running site writes answers out, keeps them and is for teachers only',
   fs.writeFileSync(file, JSON.stringify({ users: [['T1', '陳老師'], ['T2', '李老師'], ['S1', '陳大文']].map(([studentid, name]) => ({ studentid, name, role: studentid[0] === 'T' ? 'teacher' : 'student', classname: 'P3', classno: 1, language: 'zh-HK', passwordhash })) }));
   const port = String(4700 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-chat-test', GOOGLE_CREDENTIALS_JSON: '',
-    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two' } });
+    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two', CLOUDFLARE_AI_READ_MODEL: '@cf/reader' } });
   t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
@@ -216,10 +263,42 @@ test('the running site writes answers out, keeps them and is for teachers only',
   const sent = asked.length;
   assert.deepEqual([(await say(T, { text: '  ' })).status, (await say(T, { text: 'x'.repeat(8001) })).status], [400, 400]);
 
+  // A picture: turned the right way up, without where it was taken, and read by the model
+  // that copies handwriting as it stands.
+  const sharp = require('sharp');
+  const photo = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#fff' } }).withMetadata({ orientation: 6 }).withExif({ IFD0: { Copyright: 'SECRET-PLACE' } }).jpeg().toBuffer();
+  const shot = await say(T, { text: '批改這張數學工作紙', pictures: [`data:image/jpeg;base64,${photo.toString('base64')}`] });
+  const [words, seen] = asked.at(-1).messages.at(-1).content;
+  assert.deepEqual([shot.end.done, asked.at(-1).model, words.type, words.text, seen.type], [true, 'reader', 'text', '批改這張數學工作紙', 'image_url'], JSON.stringify(shot));
+  const arrived = Buffer.from(seen.image_url.url.split(',')[1], 'base64'), size = await sharp(arrived).metadata();
+  assert.deepEqual([size.format, size.width <= 1600 && size.height <= 1600, size.exif], ['jpeg', true, undefined]);
+  assert.ok(!arrived.includes('SECRET-PLACE'));
+  const [held] = (await call(T, `/api/ai-chat/${shot.chat.id}`)).chat.messages[0].pictures, at = `/api/ai-chat/${shot.chat.id}/pictures/${held}`;
+  const mine = await raw(T, at);
+  assert.deepEqual([mine.status, mine.headers.get('content-type'), (await raw(U, at)).status, (await raw(S, at)).status, (await raw('', at)).status], [200, 'image/jpeg', 404, 403, 401]);
+  assert.ok(Buffer.from(await mine.arrayBuffer()).equals(arrived));
+  await say(T, { chat: shot.chat.id, text: '第二題為甚麼錯？' });
+  assert.deepEqual([asked.at(-1).model, asked.at(-1).messages[1].content[1].type, asked.at(-1).messages.at(-1).content], ['reader', 'image_url', '第二題為甚麼錯？'], 'still there for the next question');
+  assert.deepEqual([(await say(T, { text: '看', pictures: ['bm90IGEgcGljdHVyZQ=='] })).code, (await say(T, { text: '看', pictures: Array(5).fill('x') })).code], ['PICTURE', 'PICTURES']);
+  await call(T, `/api/ai-chat/${shot.chat.id}`, 'DELETE');
+  assert.equal((await raw(T, at)).status, 404);
+
+  // A game: room to write it whole, and only its newest version goes back.
+  plan.mode = 'page';
+  const game = await say(T, { text: '製作一個小三數學互動遊戲' });
+  assert.deepEqual([game.end.done, asked.at(-1).max_completion_tokens, asked.at(-1).model], [true, 12000, 'one'], JSON.stringify(game));
+  await say(T, { chat: game.chat.id, text: '字大一點' });
+  await say(T, { chat: game.chat.id, text: '再改' });
+  assert.deepEqual(asked.at(-1).messages.filter(message => message.role === 'assistant').map(message => /<p>/.test(message.content)), [false, true]);
+  assert.equal(asked.at(-1).max_completion_tokens, 12000);
+  assert.equal((await raw(T, '/ai-chat')).headers.get('content-security-policy'), "frame-src 'none'");
+  plan.mode = 'ok';
+  const count = asked.length;
+
   // A used-up allowance is said plainly; the question stays and can be tried again.
   plan.mode = 'quota';
   const refused = await say(T, { text: '第二個問題' });
-  assert.deepEqual([refused.end, asked.length], [{ error: 'AI_QUOTA' }, sent + 1], 'a dearer model is not tried when the allowance is gone');
+  assert.deepEqual([refused.end, asked.length], [{ error: 'AI_QUOTA' }, count + 1], 'a dearer model is not tried when the allowance is gone');
   plan.mode = 'withdrawn';
   assert.equal((await say(T, { chat: refused.chat.id, text: '補充' })).text, '第一句。第二句。');
   assert.deepEqual([asked.at(-1).model, asked.at(-1).messages.slice(1)], ['two', [{ role: 'user', content: '第二個問題\n\n補充' }]]);
@@ -273,7 +352,7 @@ test('the assistant looks records up, and only what this teacher may see', async
   const school = make({ passwordhash: require('bcrypt').hashSync('fixture-password', 4) });
   school.platformSettings.moduleAccess = { 'science-lab': true };
   fs.writeFileSync(file, JSON.stringify(school));
-  const port = String(5000 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
+  const port = String(5100 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-agent-test', GOOGLE_CREDENTIALS_JSON: '',
     CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
   t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -344,4 +423,66 @@ test('the assistant looks records up, and only what this teacher may see', async
   assert.ok(!everything.includes(LEFT) && !everything.includes('陳老師'));
   const kept = (await (await fetch(`${base}/api/ai-chat/${first.chat}`, { headers: { cookie } })).json()).chat.messages;
   assert.deepEqual([kept[1].steps.length, kept[1].coded, kept[1].people, kept[1].text], [2, true, undefined, '黃詠詩考獲 230 分。']);
+});
+
+test('an administrator sets and tries the rules for pupils, and teachers are not held to them', async t => {
+  const asked = [];
+  let answer = '好的。';
+  const cloud = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', async () => { asked.push(JSON.parse(body)); res.writeHead(200, { 'Content-Type': 'text/event-stream' }); for (const content of answer.match(/[\s\S]/gu)) { if (res.destroyed) return; res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`); } res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); });
+  });
+  await new Promise(resolve => cloud.listen(0, '127.0.0.1', resolve));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-ai-rules-')), file = path.join(dir, 'db.json');
+  const school = make({ passwordhash: require('bcrypt').hashSync('fixture-password', 4) });
+  school.platformSettings.moduleAccess = { 'ai-chat': true };
+  fs.writeFileSync(file, JSON.stringify(school));
+  const port = String(5400 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-rules-test', ADMIN_PASSWORD: '246810', GOOGLE_CREDENTIALS_JSON: '',
+    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
+  t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
+  const json = { 'Content-Type': 'application/json' };
+  const signIn = async studentId => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: json, body: JSON.stringify({ studentId, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+  let [T1, T2, pupil] = await Promise.all(['T1', 'T2', 'S1000001'].map(signIn));
+  const send = async (cookie, method, url, body) => { const response = await fetch(base + url, { method, redirect: 'manual', headers: { ...json, cookie }, ...(body ? { body: JSON.stringify(body) } : {}) }); const raw = await response.text(); return { status: response.status, raw, data: raw.startsWith('{') ? JSON.parse(raw) : null, events: raw.split('\n').filter(row => row.startsWith('data:')).map(row => JSON.parse(row.slice(5))) }; };
+  const api = '/api/platform/ai-rules';
+  assert.deepEqual([(await send('', 'GET', api)).status, (await send(pupil, 'GET', api)).status, (await send(T1, 'GET', api)).status, (await send(T1, 'PUT', api, { rules: {} })).status, (await send(T1, 'POST', `${api}/try`, {})).status, (await send(T1, 'GET', '/admin/ai-rules')).status], [401, 403, 403, 403, 403, 302], 'only with the Admin password');
+  // The unlocked state travels in the cookie.
+  const unlocked = await fetch(`${base}/api/auth/unlock-admin`, { method: 'POST', headers: { ...json, cookie: T1 }, body: JSON.stringify({ password: '246810' }) });
+  assert.equal(unlocked.status, 200);
+  T1 = unlocked.headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+
+  // It opens while the module is closed, and trying saves nothing.
+  assert.deepEqual([(await send(T1, 'GET', '/admin/ai-rules')).status, (await send(T1, 'GET', '/api/ai-chat')).status], [200, 410]);
+  const first = (await send(T1, 'GET', api)).data.rules;
+  assert.deepEqual([first.updatedAt, first.answers], [null, 'hints']);
+  const rules = { role: '你是黃詠詩的老師', answers: 'hints', topics: '', rules: '', words: ['賭博'], daily: 1 };
+  const tried = await send(T1, 'POST', `${api}/try`, { rules, messages: [{ role: 'user', text: '345+278?' }] });
+  assert.deepEqual([tried.events.at(-1).done, tried.events.map(event => event.text || '').join('')], [true, '好的。']);
+  assert.match(asked.at(-1).messages[0].content, /小學生（小一至小六）[\s\S]*不可直接給答案[\s\S]*賭博/);
+  assert.equal(asked.at(-1).tools, undefined, 'a pupil has nothing to look up');
+  assert.doesNotMatch(JSON.stringify(asked), /黃詠詩/, 'a name in the rules is hidden as well');
+  assert.deepEqual([(await send(T1, 'POST', `${api}/try`, { rules, messages: [{ role: 'user', text: '賭 博好嗎' }] })).data.code, (await send(T1, 'POST', `${api}/try`, { rules, messages: [] })).data.code], ['BLOCKED', 'EMPTY']);
+  assert.deepEqual([(await send(T1, 'GET', api)).data.rules.updatedAt, JSON.parse(fs.readFileSync(file, 'utf8')).aiChats?.length || 0], [null, 0]);
+
+  // A withdrawn answer: nothing after the word is sent.
+  answer = '有人會去賭博輸錢。';
+  const stopped = await send(T1, 'POST', `${api}/try`, { rules, messages: [{ role: 'user', text: '寫一個故事' }] });
+  let shown = '';
+  for (const event of stopped.events) shown = event.clear ? '' : shown + (event.text || '');
+  assert.deepEqual([shown, stopped.events.at(-1)], ['', { error: 'AI_BLOCKED' }]);
+  assert.doesNotMatch(stopped.raw, /博輸/);
+
+  // Saved, and not for teachers: neither the words, nor the hints, nor the daily limit.
+  const saved = await send(T1, 'PUT', api, { rules, seen: null });
+  assert.equal(saved.data.rules.daily, 1);
+  assert.deepEqual([(await send(T1, 'PUT', api, { rules, seen: null })).status, (await send(T2, 'GET', api)).status], [409, 403]);
+  await send(T1, 'PUT', '/api/platform/modules/ai-chat', { hidden: false });
+  for (const text of ['寫一課教學生遠離賭博', '再寫一課']) {
+    const free = await send(T2, 'POST', '/api/ai-chat/send', { text });
+    assert.deepEqual([free.events.at(-1).done, free.events.map(event => event.text || '').join('')], [true, answer]);
+    assert.doesNotMatch(asked.at(-1).messages[0].content, /不可直接給答案|學校管理員訂明/);
+  }
 });

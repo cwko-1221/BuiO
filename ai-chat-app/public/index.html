@@ -7,8 +7,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="ac.pageTitle">AI 聊天助手｜杯澳公立學校</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/ai-chat.js?v=20261226-2"></script>
-  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-2">
+  <script src="/shared/i18n/ai-chat.js?v=20261226-4u"></script>
+  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-4">
+  <link rel="stylesheet" href="/ai-chat/css/usage.css?v=20261226-2">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226">
   <link rel="stylesheet" href="/shared/icons.css?v=20261226-3">
 </head>
@@ -17,9 +18,11 @@
     <header class="bui-bar">
       <a class="bui-back" href="/" data-i18n="ac.back">返回平台</a>
       <h1 class="bui-title" data-i18n="ac.title">AI 聊天助手</h1>
+      <button type="button" class="usage" id="usage" aria-expanded="false" aria-controls="usagePanel" hidden></button>
       <button type="button" class="quiet narrow" id="openChats" data-icon="chat" aria-expanded="false" data-i18n="ac.chats">對話紀錄</button>
     </header>
     <div class="columns">
+      <section class="usage-panel" id="usagePanel" hidden></section>
       <nav class="chats" id="chats" aria-label="對話紀錄" data-i18n-attr="aria-label:ac.chats">
         <button type="button" class="new" id="newChat" data-icon="plus" data-i18n="ac.newChat">新對話</button>
         <div class="list" id="list"></div>
@@ -29,15 +32,19 @@
       <main>
         <div class="talk" id="talk" tabindex="-1"><p class="empty" data-i18n="ac.booting">正在載入…</p></div>
         <form class="ask" id="ask" hidden>
+          <div class="tray" id="tray" hidden></div>
           <div class="box">
+            <button type="button" class="attach" id="attach" data-icon="image" data-i18n-attr="aria-label:ac.photo.add,title:ac.photo.add"></button>
+            <input type="file" id="file" accept="image/*" multiple hidden>
             <textarea id="text" rows="1" maxlength="8000"></textarea>
             <button type="submit" class="go" id="go" data-icon="send" disabled></button>
           </div>
-          <p class="note" data-i18n="ac.note">AI 可能出錯，使用前請核對。學生姓名會先換成代號才交給 AI。</p>
+          <p class="note" data-i18n="ac.note">AI 可能出錯，使用前請核對。文字中的學生姓名會先換成代號才交給 AI。</p>
         </form>
       </main>
     </div>
   </div>
-  <script type="module" src="/ai-chat/js/chat.js?v=20261226-2"></script>
+  <script type="module" src="/ai-chat/js/chat.js?v=20261226-4"></script>
+  <script type="module" src="/ai-chat/js/usage.js?v=20261226-2"></script>
 </body>
 </html>

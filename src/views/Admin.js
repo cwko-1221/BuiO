@@ -282,6 +282,11 @@ export function renderAdminPage(redraw) {
 
     ${renderModuleAccess()}
 
+    <section class="glass-card ai-rules-link" aria-labelledby="aiRulesHeading">
+      <div><h3 id="aiRulesHeading">${t('ai_rules_title')}</h3><p>${t('ai_rules_desc')}</p></div>
+      <button type="button" id="aiRulesBtn" class="primary-action">${t('ai_rules_btn')}</button>
+    </section>
+
     ${renderHomeworkTermSettings()}
     
     <div class="glass-card" style="margin-bottom:2rem; padding:1.5rem;">

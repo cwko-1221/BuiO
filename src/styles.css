@@ -1097,6 +1097,9 @@ input:focus {
   .teacher-account-row { grid-template-columns: minmax(0, 1fr); }
 }
 
+.ai-rules-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; padding: 1.5rem; }
+.ai-rules-link h3 { margin: 0 0 0.35rem; }
+.ai-rules-link p { margin: 0; color: var(--muted); line-height: 1.55; }
 .module-access { margin-bottom: 2rem; padding: 1.5rem; }
 .module-access h3 { margin: 0 0 0.35rem; }
 .module-access > p { margin: 0 0 1rem; color: var(--muted); line-height: 1.55; }

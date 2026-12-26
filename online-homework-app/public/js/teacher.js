@@ -6,6 +6,7 @@ import { toolReview, toolData } from './tools.js';
 import { createPlayer } from './player.js';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
+import { openWorksheet } from './worksheet.js';
 import { mountAudienceEditor } from '/shared/classroom-audience-editor.mjs';
 
 const app = document.getElementById('app');
@@ -110,7 +111,7 @@ const DEFAULTS = {
   choice: { options: ['', '', '', ''], answer: 0 }, multi: { options: ['', '', '', ''], answers: [] }, listen: { script: '', plays: 2, options: ['', '', ''], answer: 0 },
   spot: { areas: [], pick: 0 }, label: { labels: [], extras: [] }, fill: { text: '', bank: false, extras: [] }, sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] },
   order: { items: [], alternatives: [], layout: 'sentence' }, match: { pairs: [['', ''], ['', ''], ['', '']] }, dictation: { word: '', lang: 'zh', write: true }, calc: { answer: '', expression: '', unit: '' }, short: { sample: '' },
-  mark: { text: '' }, fix: { text: '' }, punct: { text: '' }, tool: { tool: 'clock' }, speak: { text: '', model: true }, write: { min: 80, words: [], sample: '' }, photo: { photos: 2 },
+  mark: { text: '' }, fix: { text: '' }, punct: { text: '' }, tool: { tool: 'clock' }, speak: { text: '', model: true }, write: { hand: 'photo', min: 80, words: [], sample: '' }, photo: { photos: 2 },
 };
 const TOOL = {
   clock: { mode: 'set', time: 225 }, line: { from: '0', to: '10', parts: 10, answer: '', ends: false }, fraction: { shape: 'bar', parts: 8, answer: '' },
@@ -183,7 +184,7 @@ function typeFields(question) {
     case 'punct': return `${field(t('punctText'), area('text', question.text, 3, `maxlength="1500" placeholder="${esc(t(content.subject === 'english' ? 'punctExampleEn' : 'punctExample'))}"`), t('punctTextHow'))}<div class="preview">${previewOf(question)}</div>`;
     case 'tool': return `${toolEditor(question)}<div class="preview toolbox">${previewOf(question)}</div>`;
     case 'speak': return `${field(t('speakText'), area('text', question.text, 4, 'maxlength="1000"'), t('speakTextHow'))}<label class="tick"><input type="checkbox" data-check-field="model" ${question.model === false ? '' : 'checked'}> ${t('giveModel')}</label><p class="muted">${t('manualNote')}</p>`;
-    case 'write': return `<div class="row">${field(t('writeMin'), numberBox('min', question.min || 0, 0, 1000), t('writeMinHow'))}${field(t('writeWords'), inputBox('words', (question.words || []).join('、'), 'data-list="1"'), t('commaNote'))}</div>${field(t('sampleWriting'), area('sample', question.sample || '', 3, 'maxlength="1500"'), t('sampleSeen'))}<p class="muted">${t('manualNote')}</p>`;
+    case 'write': return `<div class="row">${field(t('hand'), `<select data-f="hand">${options(core.HANDS, core.handOf(question), value => t(`hand.${value}`))}</select>`)}${field(t('writeMin'), numberBox('min', question.min || 0, 0, 1000), t('writeMinHow'))}${field(t('writeWords'), inputBox('words', (question.words || []).join('、'), 'data-list="1"'), t('commaNote'))}</div>${field(t('sampleWriting'), area('sample', question.sample || '', 3, 'maxlength="1500"'), t('sampleSeen'))}<p class="muted">${t('manualNote')}</p>`;
     case 'photo': return `<div class="row">${field(t('photoMost'), `<select data-f="photos" data-number="1">${options([1, 2, 3], question.photos, n => t('photosN', { n }))}</select>`)}</div><p class="muted">${t('photoNote')}</p>`;
     case 'listen': return `${field(t('script'), area('script', question.script, 3, `maxlength="1500" placeholder="${esc(t('scriptExample'))}"`), t('scriptHow'))}${soundRow(question.audio)}<div class="row">${playsField(question.plays, 'data-f="plays" data-number="1"')}</div>${optionRows(question)}`;
     case 'spot': case 'label': return boardEditor(question);
@@ -344,6 +345,7 @@ const askBody = counts => ({ topic: topicNow(), passage: passageNow(), listening
   task: { genre: ai.writing && t(`genre.${ai.writing}`), min: ai.min, give: ai.give, kind: ai.kind, length: ai.long } });
 function drawAll() { drawPassage(); drawWords(); drawQuestions(); drawAdders(); drawAi(); drawSpeech(); }
 const areaOptions = () => options(areas.idsOf(content.subject), content.category, id => areaName({ ...content, category: id }, true));
+const printLink = (id, from) => `<a class="ghost" href="#print/${id}/${from}" data-icon="file">${t('sheet.open')}</a>`;
 async function edit(id) {
   ({ homework, mine, clips } = await api(`/${id}`));
   speech = homework.speech; savedSpeech = JSON.stringify(speech); heard = ''; addText = false;
@@ -354,7 +356,7 @@ async function edit(id) {
   // Questions made before quotes were put right are put right when opened.
   let mended = false;
   if (draft && content.passage.text) for (const question of content.questions) if (question.evidence) { const said = core.supported(content.passage.text, question.evidence); if (said !== question.evidence) { question.evidence = said; mended = true; } }
-  app.innerHTML = `<header class="top"><button type="button" class="ghost" data-do="leave">← ${t('backList')}</button><h1>${esc(t(draft ? 'editTitle' : 'viewTitle'))}</h1><span class="saved" role="status"></span>${button('try', t('trial'))}${draft ? button('publish', `${t('publish')} →`, 'primary') : `<a class="primary" href="#results/${id}">${t('results')}</a>`}</header>
+  app.innerHTML = `<header class="top"><button type="button" class="ghost" data-do="leave">← ${t('backList')}</button><h1>${esc(t(draft ? 'editTitle' : 'viewTitle'))}</h1><span class="saved" role="status"></span>${printLink(id, 'edit')}${button('try', t('trial'))}${draft ? button('publish', `${t('publish')} →`, 'primary') : `<a class="primary" href="#results/${id}">${t('results')}</a>`}</header>
     <div class="editor"><section class="panel setup">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}${field(t('category'), `<select data-c="category">${areaOptions()}</select>`)}`
       : `<div><h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div></div>`}</section>
       <aside class="panel" id="ai"></aside>
@@ -744,7 +746,7 @@ async function editorClick(event) {
     again: () => working(target, t('asking'), async () => {
       const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), topic: topicNow() || content.title }, ({ percent }) => { target.innerHTML = `<span class="spin"></span>${percent}%`; });
       const now = content.questions.indexOf(question);
-      if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], byAi: true }); redraw(); }
+      if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], ...(question.type === 'write' ? { hand: core.handOf(question) } : {}), byAi: true }); redraw(); }
     }),
     // The numbers of questions, and the points to test.
     less: () => count(-1), more: () => count(1),
@@ -847,7 +849,7 @@ function drawResults() {
   const percents = done.map(item => item.result.percent).filter(value => value !== null);
   const manual = question => core.MANUAL.includes(question.type);
   const opened = new Set([...app.querySelectorAll('details[open]')].map(node => node.dataset.q));
-  app.innerHTML = `<header class="top"><a class="ghost" href="#">← ${t('backList')}</a><h1>${esc(data.homework.content.title)}</h1><a class="ghost" href="#edit/${data.homework.id}">${t('seeQuestions')}</a>${data.mine ? `${button('settings', t(data.homework.status === 'closed' ? 'reopen' : 'settings'))}${data.homework.status === 'published' ? button('close', t('closeIt')) : ''}` : ''}${button('refresh', t('refresh'))}</header>
+  app.innerHTML = `<header class="top"><a class="ghost" href="#">← ${t('backList')}</a><h1>${esc(data.homework.content.title)}</h1><a class="ghost" href="#edit/${data.homework.id}">${t('seeQuestions')}</a>${printLink(data.homework.id, 'results')}${data.mine ? `${button('settings', t(data.homework.status === 'closed' ? 'reopen' : 'settings'))}${data.homework.status === 'published' ? button('close', t('closeIt')) : ''}` : ''}${button('refresh', t('refresh'))}</header>
     <div class="wrap wide"><p class="meta"><span class="status ${data.homework.status}">${t(`status.${data.homework.status}`)}</span> ${esc(window.BuiI18n.server(data.audienceText))}${data.homework.dueDate ? ` · ${t('dueOn', { date: showDate(data.homework.dueDate) })}` : ''}</p>
     <div class="stats"><div><b>${done.length} / ${students.length}</b><span>${t('handed')}</span></div><div><b>${percents.length ? `${Math.round(percents.reduce((a, b) => a + b, 0) / percents.length)}%` : '—'}</b><span>${t('average')}</span></div><div><b>${done.filter(item => item.result.waiting).length}</b><span>${t('toMark')}</span></div></div>
     ${data.mine && done.some(item => item.result.waiting) ? `<div class="notice markcall"><strong>${t('toMarkN', { n: done.filter(item => item.result.waiting).length })}</strong>${button('mark', t('startMarking'), 'primary', 'data-icon="pencil"')}</div>` : ''}
@@ -860,8 +862,12 @@ function drawResults() {
     <h2>${t('byStudent')}</h2><div class="tablebox"><table><thead><tr><th>${t('class')}</th><th>${t('student')}</th><th>${t('progress')}</th><th>${t('scoreHead')}</th><th></th></tr></thead><tbody>${students.map(student => `<tr class="${student.state}"><td>${esc(student.className)} ${esc(student.classNo ?? '')}</td><td>${esc(student.name)}</td><td>${student.state === 'submitted' ? `✓ ${t(student.late ? 'handedLate' : 'handed')}` : student.state === 'working' ? t('doneN', { n: student.answeredCount, total: questions.length }) : t('notBegun')}</td><td>${student.state === 'submitted' ? `${student.result.percent === null ? '—' : `${student.result.percent}%`}${student.result.waiting ? ` <em>${t('toMark')}</em>` : ''}` : ''}</td><td>${student.state === 'submitted' ? button('see', t('see'), 'ghost', `data-student="${esc(student.id)}"`) : ''}</td></tr>`).join('') || `<tr><td colspan="5">${t('noStudents')}</td></tr>`}</tbody></table></div></div>`;
 }
 async function saveMarks(student, body) { Object.assign(student, await api(`/${data.homework.id}/marks/${encodeURIComponent(student.id)}`, { method: 'PUT', body }).then(({ result, teacherMarks }) => ({ result, teacherMarks }))); }
+async function suggestMark(student, question, turn, progress) {
+  const { job } = await api(`/${data.homework.id}/suggest/${encodeURIComponent(student.id)}`, { method: 'POST', body: { questionId: question.id, turn } });
+  return finished(job, progress);
+}
 function marking(questionId) {
-  openMarking(app, { data, account: meta.account, questionId, save: saveMarks, back: () => { results(data.homework.id).catch(error => toast(error.message, true)); window.scrollTo(0, 0); } });
+  openMarking(app, { data, account: meta.account, questionId, save: saveMarks, suggest: meta.ai && data.mine ? suggestMark : null, back: () => { results(data.homework.id).catch(error => toast(error.message, true)); window.scrollTo(0, 0); } });
 }
 async function mark(studentId, questionId, amount) {
   await saveMarks(data.students.find(item => item.id === studentId), { marks: { [questionId]: amount } });
@@ -899,16 +905,18 @@ async function results(id) {
 }
 
 let shown = '';
+const pageTitle = document.title;
 async function route() {
   // Coming back with unsaved work must not lose it.
   if (shown.startsWith('edit') && saveState !== 'saved' && editable() && !await save()) { if (location.hash.slice(1) !== shown) history.replaceState(null, '', `#${shown}`); toast(t('save.failed'), true); return; }
   document.querySelectorAll('dialog').forEach(node => node.close());
   app.onclick = app.oninput = app.onchange = app.onpointerdown = app.onkeydown = null;
   shown = location.hash.slice(1);
-  const [page, id] = shown.split('/');
+  const [page, id, from] = shown.split('/');
+  document.title = pageTitle;
   try {
     if (!meta) { meta = await api('/meta'); setAccount(meta.account); }
-    if (page === 'edit') await edit(id); else if (page === 'results') await results(id); else { homework = null; await list(); }
+    if (page === 'edit') await edit(id); else if (page === 'results') await results(id); else if (page === 'print') { ({ homework } = await api(`/${id}`)); mine = false; openWorksheet(app, { content: homework.content, back: `#${from === 'results' ? 'results' : 'edit'}/${id}` }); } else { homework = null; await list(); }
     window.scrollTo(0, 0);
   } catch (error) {
     app.innerHTML = `<header class="top"><a class="ghost" href="${id ? '#' : '/'}">← ${t(id ? 'backList' : 'backHome')}</a><h1>${t('title')}</h1></header><div class="wrap"><div class="empty" role="alert"><p>${esc(error.message)}</p>${button('retry', t('retry'), 'primary')}</div></div>`;

@@ -71,7 +71,7 @@ router.post('/mine/:id/recordings', run(async req => {
   const { homework, submission } = await repo.openForStudent(req.params.id, student, { writing: true });
   if (submission?.status === 'submitted') repo.fail('這份功課已經交了。', 409, 'SUBMITTED');
   const question = homework.content.questions.find(item => item.id === questionId);
-  if (question?.type === 'photo') {
+  if (question && core.photosMost(question)) {
     const photo = /^data:image\/[\w.+-]{1,40};base64,([\s\S]+)$/.exec(req.body.data || '');
     const bytes = photo && Buffer.from(photo[1], 'base64');
     if (!bytes || bytes.length > 10_000_000) repo.fail('不能讀取這張相片，請再拍一次。');
@@ -220,6 +220,25 @@ router.get('/:id/results', run(async req => {
   const results = await repo.results(req.params.id);
   if (results.homework.ownerId !== me(req).id && results.homework.status === 'draft') repo.fail('找不到這份功課。', 404);
   return { ...results, mine: results.homework.ownerId === me(req).id };
+}));
+// What the AI would give one piece of work. Nothing is stored: the teacher takes it or not.
+router.post('/:id/suggest/:studentId', run(async req => {
+  if (!ai.configured()) repo.fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
+  const owner = me(req).id;
+  const { homework, students } = await repo.results(req.params.id);
+  repo.requireOwner(homework, owner);
+  const question = homework.content.questions.find(item => item.id === req.body?.questionId), student = students.find(item => item.id === req.params.studentId);
+  if (!['write', 'short', 'photo'].includes(question?.type) || student?.state !== 'submitted') repo.fail('找不到這份作品。', 404);
+  const given = core.shortAnswer(student.answers[question.id]?.[0]);
+  if (!given.text.trim() && !given.photos.length) repo.fail('這份作品沒有文字或相片。');
+  if ([...jobs.values()].filter(job => job.owner === owner && job.line.startsWith('mark:') && !job.done).length >= 3) repo.fail('AI 正在看其他作品，請稍等。', 429, 'AI_RUNNING');
+  const turn = [90, 180, 270].includes(req.body.turn) ? req.body.turn : undefined;
+  return startJob(owner, `mark:${owner}:${question.id}:${student.id}`, '上一個 AI 要求仍在處理，請稍等。', async job => {
+    const files = (await Promise.all(given.photos.map(repo.getMedia))).filter(file => file?.ownerId === student.id);
+    const images = await Promise.all(files.map(async file => (await media.image(file.bytes, { side: 2100, turn, enlarge: true })).bytes));
+    if (!images.length && !given.text.trim()) repo.fail('找不到這份作品的相片。', 404);
+    return ai.suggestMark({ question, subject: homework.content.subject, grade: homework.content.grade, images, typed: given.text }, (step, percent) => { job.progress = { step, percent: Math.round(percent) }; });
+  });
 }));
 router.put('/:id/marks/:studentId', run(async req => {
   const homework = await repo.get(req.params.id);

@@ -67,6 +67,7 @@ try {
   await clear();
   await teacher.click('[data-add="write"]');
   await last.locator('[data-f="prompt"]').fill('寫一寫你最喜愛的季節。');
+  await last.locator('[data-f="hand"]').selectOption('both');
   await last.locator('[data-f="min"]').fill('20');
   await last.locator('[data-f="words"]').fill('溫暖、郊遊');
   await clear();

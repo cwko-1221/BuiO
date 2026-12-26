@@ -179,10 +179,13 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
         return `${question.text ? `<div class="readout">${readButton(`s:${question.id}`)}${core.passageLines(question.text).map(row => `<p>${row.map(text => `<span data-line="${line++}">${esc(text)}</span>`).join('')}</p>`).join('')}</div>` : ''}
           ${checked ? player || `<p>${esc(value.text)}</p>` : `<div class="voice">${canRecord() ? voiceHtml(player, t('startSpeaking'), t('speakHow')) : `<small>${t('noRecorder')}</small>`}${!canRecord() || noMic ? `<button type="button" class="ghost" data-cannot>${t('cannotRecord')}</button>` : ''}</div>`}`;
       }
-      case 'write': return `${question.words.length ? `<div class="usewords"><small>${t('useWords')}</small>${question.words.map(word => `<span data-use="${esc(word)}">${esc(word)}</span>`).join('')}</div>` : ''}
-        <textarea class="answer writing" data-value rows="10" maxlength="6000" placeholder="${esc(t('writeHere'))}" aria-label="${esc(t('yourAnswer'))}" ${off}>${esc(value.text)}</textarea><p class="wordcount" data-count></p>`;
-      case 'photo': return `<div class="photos">${value.photos.map((id, i) => `<figure><img data-photo="${esc(id)}" alt="${esc(t('photoN', { n: i + 1 }))}">${checked ? '' : `<button type="button" class="icon" data-dropphoto="${i}" aria-label="${esc(t('takeAway'))}">✕</button>`}</figure>`).join('')}</div>
-        ${checked || value.photos.length >= question.photos ? '' : `<label class="recbtn camera" data-icon="camera"><input type="file" accept="image/*" ${question.photos - value.photos.length > 1 ? 'multiple' : ''} data-photos ${reading ? 'disabled' : ''}>${t(reading ? 'photoReading' : value.photos.length ? 'photoMore' : 'photoTake')}</label> <small class="muted">${t('photoHow', { n: question.photos })}</small>`}
+      case 'write': {
+        const hand = core.handOf(question);
+        return `${question.words.length ? `<div class="usewords"><small>${t('useWords')}</small>${question.words.map(word => `<span data-use="${esc(word)}">${esc(word)}</span>`).join('')}</div>` : ''}
+        ${hand === 'type' ? '' : `${checked || hand === 'both' ? '' : `<p class="how">${t(question.min ? 'onPaperOf' : 'onPaper', { min: question.min })}</p>`}${photoHtml(question)}`}
+        ${hand === 'photo' && !value.text ? '' : checked && !value.text ? '' : `<textarea class="answer writing" data-value rows="${hand === 'type' ? 10 : 6}" maxlength="6000" placeholder="${esc(t(hand === 'type' ? 'writeHere' : 'orWriteHere'))}" aria-label="${esc(t('yourAnswer'))}" ${off}>${esc(value.text)}</textarea><p class="wordcount" data-count></p>`}`;
+      }
+      case 'photo': return `${photoHtml(question)}
         ${checked && !value.text ? '' : `<textarea class="answer" data-value rows="2" maxlength="1000" placeholder="${esc(t('photoWords'))}" aria-label="${esc(t('photoWords'))}" ${off}>${esc(value.text)}</textarea>`}`;
       default: {
         const player = value.audio ? `<audio class="sound" controls data-sound="${esc(value.audio)}" aria-label="${esc(t('spokenAnswer'))}"></audio>` : '';
@@ -192,6 +195,11 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       }
     }
   }
+  const photoHtml = question => {
+    const most = core.photosMost(question);
+    return `<div class="photos">${value.photos.map((id, i) => `<figure><img data-photo="${esc(id)}" alt="${esc(t('photoN', { n: i + 1 }))}">${checked ? '' : `<button type="button" class="icon" data-dropphoto="${i}" aria-label="${esc(t('takeAway'))}">✕</button>`}</figure>`).join('')}</div>
+      ${checked || value.photos.length >= most ? '' : `<label class="recbtn camera" data-icon="camera"><input type="file" accept="image/*" ${most - value.photos.length > 1 ? 'multiple' : ''} data-photos ${reading ? 'disabled' : ''}>${t(reading ? 'photoReading' : value.photos.length ? 'photoMore' : 'photoTake')}</label> <small class="muted">${t('photoHow', { n: most })}<span class="canpaste"> ${t('photoPaste')}</span></small>`}`;
+  };
   const voiceHtml = (player, start, how) => taking ? `<button type="button" class="recbtn on" data-recstop><i aria-hidden="true"></i>${t('stopRecord')} <b data-clock>0:00 / ${clock(core.MAX_RECORDING)}</b></button>`
     : value.audio ? `${player}<button type="button" class="ghost" data-icon="mic" data-rec>${t('recordAgain')}</button><button type="button" class="link" data-recdrop>${t('dropAudio')}</button>`
       : `<button type="button" class="recbtn" data-icon="mic" data-rec>${start}</button><small>${how}</small>`;
@@ -311,13 +319,20 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     const question = questions[at], answer = value;
     reading = files.length;
     render();
-    for (const file of [...files].slice(0, question.photos - answer.photos.length)) {
+    for (const file of [...files].slice(0, core.photosMost(question) - answer.photos.length)) {
       try { answer.photos = [...answer.photos, hold(question, await shrink(file))]; } catch { toast(t('photoBad'), true); }
     }
     reading = 0;
     drafts[question.id] = { ...answer }; onDraft(drafts);
     if (root.querySelector('.player')) render('[data-check]');
   }
+  // A copied picture can be pasted anywhere on the page. One handler, whichever homework is open.
+  document.onpaste = event => {
+    const question = questions[at], files = [...event.clipboardData?.files || []].filter(file => file.type.startsWith('image/'));
+    if (!files.length || !root.isConnected || !root.querySelector('.player') || !question || checked || reading || value.photos?.length >= core.photosMost(question) || !core.photosMost(question)) return;
+    event.preventDefault();
+    addPhotos(files);
+  };
   async function fillSounds() {
     for (const node of root.querySelectorAll('[data-photo]')) node.src = taken.get(node.dataset.photo)?.url || await (recordings.url || media)(node.dataset.photo);
     for (const node of root.querySelectorAll('[data-sound]')) node.src = taken.get(node.dataset.sound)?.url || await (recordings.url || media)(node.dataset.sound);

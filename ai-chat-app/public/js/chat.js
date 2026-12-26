@@ -1,37 +1,20 @@
-import { render } from './markdown.js?v=20261226-2';
+import { t, esc, $, call, events, stepsHtml, thinking, problemText, toast } from './core.js?v=20261226-1';
+import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-1';
+import { shrink, cover, view } from './pictures.js?v=20261226-1';
 
-const t = (key, vars) => window.BuiI18n.t(`ac.${key}`, vars);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const $ = id => document.getElementById(id);
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
 const LOOKUPS = [['pupil', 'person'], ['weak', 'target'], ['missing', 'warning'], ['exam', 'medal']];
-const STARTS = [['plan', 'book'], ['sheet', 'pencil'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
+const STARTS = [['plan', 'book'], ['sheet', 'pencil'], ['photo', 'image'], ['play', 'play'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
 
 let account = '', ready = false, chats = [], keep = 100;
 let chat = null;            // { id, title, messages }
 let live = null;            // the answer being written: { id, text, steps }
+let photos = [];            // data addresses of the pictures to go with the next question
+const PHOTOS = 4;
 let turn = 0;               // goes up whenever another conversation is opened
 
-async function api(path, options = {}) {
-  let response;
-  try {
-    response = await fetch(`/api/ai-chat${path}`, { credentials: 'include', cache: 'no-store', ...options,
-      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(account ? { 'X-BuiO-Account': account } : {}), ...options.headers } });
-  } catch { throw new Error(t('offline')); }
-  if (response.status === 401) throw new Error(t('signIn'));
-  if (options.stream && response.ok) return response;
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.success) throw Object.assign(new Error(data.message || t('error.FAILED')), data);
-  return data;
-}
-let toastTimer;
-function toast(message, bad = false) {
-  let node = document.querySelector('.toast');
-  if (!node) { node = document.createElement('div'); node.className = 'toast'; node.setAttribute('role', 'status'); document.body.append(node); }
-  node.textContent = message; node.classList.toggle('bad', bad); node.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { node.hidden = true; }, bad ? 6000 : 2600);
-}
+const api = (path, options) => call(`/api/ai-chat${path}`, options, account);
 
 // ---------------------------------------------------------------- past conversations
 function drawList() {
@@ -45,7 +28,7 @@ function showSide(open) { side.classList.toggle('open', open); $('veil').hidden 
 
 // ---------------------------------------------------------------- the conversation
 const isLive = () => Boolean(live && chat && live.id === chat.id);
-const canSend = () => ready && !live && Boolean(box.value.trim());
+const canSend = () => ready && !live && Boolean(box.value.trim() || photos.length);
 function buttons() {
   const stopping = isLive();
   go.dataset.icon = stopping ? 'stop' : 'send';
@@ -54,16 +37,15 @@ function buttons() {
   go.classList.toggle('stop', stopping);
   go.disabled = stopping ? false : !canSend();
 }
-// What was looked up for an answer, so that a teacher can see where it comes from.
-function stepsHtml(steps, coded) {
-  if (!steps?.length) return '';
-  return `<p class="steps"><span>${esc(t('looked'))}</span>${steps.map(({ name, who }) => `<b>${esc(t(`tool.${name}`))}${who ? `<small>${esc(who)}</small>` : ''}</b>`).join('')}${coded ? `<em data-icon="lock">${esc(t('coded'))}</em>` : ''}</p>`;
-}
 const action = (name, icon, label, extra = '') => `<button type="button" class="quiet" data-do="${name}" data-icon="${icon}" ${extra}>${esc(t(label))}</button>`;
+// Pictures just sent are still here; those of an opened conversation come from the server.
+const source = picture => (/^data:/.test(picture) ? picture : `/api/ai-chat/${chat.id}/pictures/${picture}`);
+const questionHtml = ({ text, pictures }) => `<article class="question" aria-label="${esc(t('you'))}">${pictures?.length ? `<span class="shots">${pictures.map(picture => `<button type="button" data-view aria-label="${esc(t('photo.view'))}"><img src="${esc(source(picture))}" alt=""></button>`).join('')}</span>` : ''}${esc(text)}</article>`;
 function answerHtml(message, i, last) {
+  const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
-  return `<article class="answer" aria-label="${esc(t('ai'))}">${stepsHtml(message.steps, message.coded)}<div class="words">${render(message.text)}</div>${cut}
-    <div class="tools">${message.cut && last ? action('more', 'pencil', 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}</div></article>`;
+  return `<article class="answer" aria-label="${esc(t('ai'))}">${stepsHtml(message.steps, message.coded)}<div class="words" data-i="${i}">${renderAnswer(message.text)}</div>${cut}
+    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}</div></article>`;
 }
 const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
 function draw() {
@@ -73,7 +55,7 @@ function draw() {
   } else {
     const { messages } = chat, last = messages.length - 1;
     talk.innerHTML = `<div class="messages">${messages.map((message, i) => message.role === 'user'
-      ? `<article class="question" aria-label="${esc(t('you'))}">${esc(message.text)}</article>` : answerHtml(message, i, i === last && !isLive())).join('')}
+      ? questionHtml(message) : answerHtml(message, i, i === last && !isLive())).join('')}
       ${isLive() ? `<article class="answer live" aria-label="${esc(t('ai'))}"><div id="liveSteps"></div><div class="words" id="live"></div></article>`
     : messages[last]?.role === 'user' ? `<div class="problem" role="alert"><p>${esc(chat.problem || t('noAnswer'))}</p>${action('again', 'redo', 'retry')}</div>` : ''}</div>`;
     if (isLive()) paint();
@@ -91,41 +73,24 @@ function paint() {
   if (!node || !live) return;
   const steps = stepsHtml(live.steps), above = $('liveSteps');
   if (above.dataset.shown !== String(live.steps?.length || 0)) { above.innerHTML = steps; above.dataset.shown = live.steps?.length || 0; }
-  if (live.text) node.innerHTML = render(live.text);
-  else node.innerHTML = `<p class="thinking"><span></span><span></span><span></span>${esc(t(live.waiting ? 'writing' : live.steps?.length ? 'reading' : 'thinking'))}</p>`;
+  if (live.text) node.innerHTML = renderAnswer(live.text, true);
+  else node.innerHTML = thinking(live.waiting ? 'writing' : live.steps?.length ? 'reading' : 'thinking');
   down();
 }
 // Drawing at most a dozen times a second is enough to read, and light on a tablet.
 const later = () => { if (!painting) painting = setTimeout(paint, 80); };
 
-async function* events(response) {
-  const decoder = new TextDecoder();
-  let left = '';
-  const take = function* (rows) { for (const row of rows) if (row.startsWith('data:')) { try { yield JSON.parse(row.slice(5)); } catch { /* half a line */ } } };
-  if (!response.body?.getReader) { yield* take((await response.text()).split('\n')); return; }
-  const reader = response.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    left += decoder.decode(value, { stream: true });
-    const rows = left.split('\n');
-    left = rows.pop();
-    yield* take(rows);
-  }
-  yield* take([left]);
-}
-
-async function ask(text, again = false) {
+async function ask(text, again = false, pictures = []) {
   const mine = turn, before = chat && { ...chat, messages: [...chat.messages] };
-  if (chat) { delete chat.problem; if (again) while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); else chat.messages.push({ role: 'user', text }); }
-  else chat = { id: '', title: text, messages: [{ role: 'user', text }] };
+  if (chat) { delete chat.problem; if (again) while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); else chat.messages.push({ role: 'user', text, pictures }); }
+  else chat = { id: '', title: text, messages: [{ role: 'user', text, pictures }] };
   const here = chat, job = live = { id: chat.id, text: '', steps: [] };
-  if (!again) { box.value = ''; grow(); }
+  if (!again) { box.value = ''; photos = []; tray(); grow(); }
   follow = true;
   draw(); down();
   let ended = null;
   try {
-    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text }) }) });
+    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures }) }) });
     for await (const event of events(response)) {
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
@@ -140,7 +105,7 @@ async function ask(text, again = false) {
       if (live === job) live = null;
       if (turn !== mine) return;
       chat = before;
-      if (!again) { box.value = text; grow(); }
+      if (!again) { box.value = text; photos = pictures; tray(); grow(); }
       draw();
       toast(error.message, true);
       return;
@@ -149,9 +114,14 @@ async function ask(text, again = false) {
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
   if (job.text.trim()) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, coded: ended.coded, ...(ended.cut ? { cut: ended.cut } : {}) });
-  if (ended.error) { const key = `error.${ended.error}`; here.problem = t(key) === `ac.${key}` ? t('error.FAILED') : t(key); }
+  if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
+  // A new game opens by itself; those in an old conversation wait to be asked for.
+  const made = ended.done && !ended.cut && pagesIn(job.text).filter(page => page.done).pop();
+  if (made && turn === mine) play(made.code);
   if (turn === mine) { const stay = talk.scrollTop; draw(); if (follow) down(); else talk.scrollTop = stay; } else buttons();
 }
+
+const play = code => openGame(code, problem => { if (!live) void ask(t('game.fixText', { problem })); });
 
 // The answer goes on being written on the server when the connection drops or the
 // tablet sleeps. Look again until it is there.
@@ -181,7 +151,7 @@ async function open() {
   if (chat && id === chat.id) return;
   turn++;
   if (live?.rejoined) live = null;
-  showSide(false);
+  showSide(false); closeGame();
   if (!id) { chat = null; draw(); drawList(); talk.scrollTop = 0; return; }
   const mine = turn;
   // Going back to the conversation that is still being written.
@@ -218,10 +188,10 @@ function submit() {
   if (!canSend()) return;
   const paste = /〔(?:在這裏貼上文字|Paste the text here)〕/.exec(box.value);
   if (paste) { select([paste.index, paste.index + paste[0].length]); toast(t('fillFirst')); return; }
-  const text = box.value.replace(/[〔〕]/g, '').trim();
+  const text = box.value.replace(/[〔〕]/g, '').trim() || t('photo.default');
   if (text.length > 8000) { toast(t('tooLong'), true); return; }
   if (touch) box.blur();
-  void ask(text);
+  void ask(text, false, photos);
 }
 $('ask').addEventListener('submit', event => { event.preventDefault(); submit(); });
 go.addEventListener('click', event => {
@@ -230,6 +200,33 @@ go.addEventListener('click', event => {
   go.disabled = true;
   api('/stop', { method: 'POST' }).catch(error => { toast(error.message, true); buttons(); });
 });
+
+// ---------------------------------------------------------------- pictures
+function tray() {
+  $('tray').hidden = !photos.length;
+  $('tray').innerHTML = photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>` : '';
+  $('attach').disabled = photos.length >= PHOTOS;
+  buttons();
+}
+async function add(files) {
+  const list = [...files].filter(file => /^image\//.test(file.type) || /\.(?:jpe?g|png|webp|heic|heif)$/i.test(file.name));
+  if (list.length > PHOTOS - photos.length) toast(t('photo.most', { n: PHOTOS }), true);
+  for (const file of list.slice(0, PHOTOS - photos.length)) { try { const src = await shrink(file); if (photos.length < PHOTOS) photos.push(src); } catch (error) { toast(error.message, true); } }
+  tray();
+}
+$('attach').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => { const files = [...$('file').files]; $('file').value = ''; void add(files); });
+$('tray').addEventListener('click', async event => {
+  const drop = event.target.closest('[data-drop]'), black = event.target.closest('[data-cover]');
+  if (drop) { photos.splice(Number(drop.dataset.drop), 1); tray(); }
+  if (black) { const before = photos[Number(black.dataset.cover)], after = await cover(before); if (after) { photos = photos.map(src => (src === before ? after : src)); tray(); } }
+});
+box.addEventListener('paste', event => { const files = [...(event.clipboardData?.files || [])].filter(file => /^image\//.test(file.type)); if (files.length) { event.preventDefault(); void add(files); } });
+const main = document.querySelector('main');
+main.addEventListener('dragover', event => { if ([...event.dataTransfer.types].includes('Files')) event.preventDefault(); });
+main.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); void add(event.dataTransfer.files); } });
+// A picture is kept for two weeks; after that a word stands in its place.
+talk.addEventListener('error', event => { if (event.target.matches?.('.shots img')) { const gone = document.createElement('small'); gone.textContent = t('photo.gone'); event.target.closest('button').replaceWith(gone); } }, true);
 
 async function copy(node) {
   // Both forms: tables and headings stay in Word, plain words go everywhere else.
@@ -248,13 +245,17 @@ async function copy(node) {
 }
 talk.addEventListener('click', event => {
   const start = event.target.closest('[data-start]');
+  if (start?.dataset.start === 'photo' && !photos.length) $('file').click();
   if (start) { box.value = t(`${start.dataset.start}.text`); grow(); const first = blank(0); if (first) select(first); return; }
+  const game = event.target.closest('[data-game]'), shown = event.target.closest('[data-view]');
+  if (game) { play(pagesIn(chat.messages[Number(game.closest('.words').dataset.i)].text)[Number(game.dataset.game)].code); return; }
+  if (shown) { view(shown.querySelector('img').src); return; }
   const button = event.target.closest('[data-do]');
   if (!button) return;
   if (button.dataset.do === 'copy') { void copy(button.closest('.answer').querySelector('.words')); return; }
   if (live) return;
   if (button.dataset.do === 'again') void ask('', true);
-  if (button.dataset.do === 'more') { const keepDraft = box.value; void ask(t('moreText')); box.value = keepDraft; grow(); }
+  if (['more', 'shorter'].includes(button.dataset.do)) { const words = box.value, held = photos; void ask(t(button.dataset.do === 'more' ? 'moreText' : 'game.retryText')); box.value = words; photos = held; tray(); grow(); }
 });
 side.addEventListener('click', async event => {
   const remove = event.target.closest('[data-remove]');
