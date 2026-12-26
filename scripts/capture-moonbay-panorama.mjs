@@ -1,6 +1,7 @@
 // Captures a full panoramic, district-by-district, and mood/weather visual suite of Moonbay Coast
 // plus GPU cost metrics, for the Genshin-tier visual critic loop.
 // Usage: node scripts/capture-moonbay-panorama.mjs [roundName]
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
@@ -112,10 +113,10 @@ try {
     if (await fetch(baseURL + '/health/live').then(r => r.ok).catch(() => false)) break;
   }
 
-  browser = await chromium.launch({
+  browser = tabsInView(await chromium.launch({
     channel: 'chrome',
     args: ['--ignore-gpu-blocklist', '--enable-gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'],
-  });
+  }));
 
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, baseURL });
   await ctx.request.post('/api/auth/login', { data: { studentId: 'R1', password: 'fixture' } });

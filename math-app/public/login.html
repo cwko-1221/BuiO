@@ -8,8 +8,8 @@
     <meta name="description" content="國小四則運算適性學習系統 - 登入頁面" data-i18n-attr="content:m.loginDesc">
     <title data-i18n="m.loginTitle">登入 ✦ 杯澳四則特訓</title>
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/math.js?v=20260910-1"></script>
-    <link rel="stylesheet" href="/math-app/css/style.css?v=20260910-i18n-1">
+    <script src="/shared/i18n/math.js?v=20261226"></script>
+    <link rel="stylesheet" href="/math-app/css/style.css?v=20261226">
     <style>
         .back-btn {
             position: absolute;
@@ -22,11 +22,13 @@
         }
         .back-btn:hover { color: var(--text-primary); }
     </style>
+    <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+    <link rel="stylesheet" href="/shared/icons.css?v=20261226">
 </head>
 <body>
     <div class="page-container">
         <div class="login-wrapper" style="position: relative;">
-            <a href="/" class="back-btn" title="回首頁" data-i18n-attr="title:m.backHome">⬅️</a>
+            <a href="/" class="bui-back" data-i18n="m.hubBack">返回平台</a>
             <div class="login-card glass-card-static" id="login-card">
                 <img src="/math-app/images/logo.png" alt="校徽" class="login-img" data-i18n-attr="alt:m.logoAlt">
                 <h1 class="login-title" data-i18n="m.loginHeading">系統登入</h1>
@@ -48,7 +50,7 @@
                     </div>
 
                     <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-btn">
-                        <span data-i18n="m.loginBtn">🚀 登入</span>
+                        <span data-i18n="m.loginBtn" data-icon="enter">登入</span>
                     </button>
                 </form>
 

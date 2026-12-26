@@ -165,6 +165,8 @@ export class CoastClassmates {
   private nextMap = 0;
   private previousOverview = false;
   private limit = 0;
+  private viewportWidth: number;
+  private viewportHeight: number;
   private unavailable = false;
   /** The floor under a classmate, whether that is an island in the sky, the town or the seabed. */
   floor: (x: number, y: number, z: number) => number = fastGround3;
@@ -174,6 +176,8 @@ export class CoastClassmates {
   constructor(root: HTMLElement, scene: T.Scene, private readonly locale: Locale,
     local: Awaited<ReturnType<typeof loadWalker>>['peerSource'], private readonly mobile: boolean, prepare?: PrepareRig) {
     this.layer = root.querySelector<HTMLElement>('.coast3d-classmate-labels')!;
+    this.viewportWidth = root.clientWidth;
+    this.viewportHeight = root.clientHeight;
     this.map = root.querySelector<HTMLElement>('.coast3d-classmate-map')!;
     this.count = root.querySelector<HTMLElement>('.coast3d-classmate-count')!;
     // Remote classmates render with single-pass diffuse materials (no normal/roughness maps),
@@ -471,7 +475,7 @@ export class CoastClassmates {
   }
 
   private choose(local: { x: number; y: number; z: number }, camera: T.Camera, max: number) {
-    const candidates: { peer: Peer; distance: number }[] = [];
+    const candidates: { peer: Peer; priority: number }[] = [];
     for (const peer of this.peers.values()) {
       const { x, y, z } = peer.position;
       const distance = (x - local.x) ** 2 + (z - local.z) ** 2 + (y - local.y) ** 2;
@@ -482,12 +486,17 @@ export class CoastClassmates {
         const p = this.marker.set(x, y + .6, z).project(camera);
         if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1.22 || Math.abs(p.y) > 1.22) continue;
       }
-      candidates.push({ peer, distance });
+      // A tiny change in rank in a crowd used to destroy and recreate dressed rigs
+      // every 220 ms. Keep an existing classmate unless a newcomer is appreciably
+      // closer. Apply this only to ranking, never to the view or distance limits.
+      const metres = Math.sqrt(distance);
+      const priority = this.avatars.has(peer.presence.id) ? Math.max(metres * .8, metres - .8) : metres;
+      candidates.push({ peer, priority });
     }
     // Most walkers are about 10,000 triangles. The shared golden rig is about 29,000.
     let capacity = max;
     const nearby: {peer: Peer; modelId: string}[] = [];
-    for (const { peer } of candidates.sort((a, b) => a.distance - b.distance)) {
+    for (const { peer } of candidates.sort((a, b) => a.priority - b.priority)) {
       const modelId = walkerModelId(peer.presence.speciesId);
       const cost = modelId === 'golden-pup' ? 2 : 1;
       if (cost > capacity) continue;
@@ -536,13 +545,19 @@ export class CoastClassmates {
     this.models.trim(inUse, max + 1);
   }
 
+  resize(width: number, height: number) {
+    this.viewportWidth = width;
+    this.viewportHeight = height;
+  }
+
   private project(element: HTMLElement, camera: T.Camera) {
     const p = this.marker.project(camera);
     const hide = p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
-    element.hidden = hide;
+    if (element.hidden !== hide) element.hidden = hide;
     if (!hide) {
-      element.style.left = (50 + p.x * 50).toFixed(2) + '%';
-      element.style.top = (50 - p.y * 50).toFixed(2) + '%';
+      // Project in CSS pixels. Animating left/top forces a layout on every step.
+      const x = (.5 + p.x * .5) * this.viewportWidth, y = (.5 - p.y * .5) * this.viewportHeight;
+      element.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
     }
   }
 

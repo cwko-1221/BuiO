@@ -32,6 +32,8 @@ export interface QuestHostCallbacks {
   className?: string;
   petId?: string;
   onMarkersChange(markers: ReadonlyMap<string, QuestMarkerKind>): void;
+  /** Residents who would like something fetched today. */
+  favours?(): readonly string[];
   onModalToggle(open: boolean, npcId: string | null): void;
   onOpenStory(npcId: string): void;
   onRewardClaimed?(reward: { coins: number; xp: number; evolved: boolean; balance: number }): void;
@@ -372,6 +374,7 @@ export class CoastQuestController {
     const markers = new Map(this.getMarkers());
     // One thing at a time: nobody else calls for attention while a quest is being played.
     if (this.deeds?.active) for (const [npc, kind] of [...markers]) if (kind === 'available') markers.delete(npc);
+    if (!this.deeds?.active) for (const npc of this.host.favours?.() ?? []) if (!markers.has(npc)) markers.set(npc, 'favour');
     this.host.onMarkersChange(markers);
   }
 
@@ -398,6 +401,13 @@ export class CoastQuestController {
    * Returns true if the quest system handled the NPC interaction directly,
    * or false if view.ts should open the normal NPC story dialogue.
    */
+  /** Whether this resident has a quest to offer, or is needed now for the one being played. */
+  public offers(npcId: string): 'now' | 'offer' | '' {
+    const deed = this.deeds ? deedOf(npcId) : undefined, marker = this.getMarkers().get(npcId);
+    if (marker && marker !== 'available' || deed && this.deeds?.active?.card.id === deed.id || npcId === 'rabbit-mailman' && this.postman || npcId === 'penguin-keeper' && this.lantern || npcId === 'corgi-baker' && this.bakery) return 'now';
+    return deed || ['corgi-baker', 'penguin-keeper', 'rabbit-mailman'].includes(npcId) ? 'offer' : '';
+  }
+
   public handleNpcInteract(npcId: string): boolean {
     if (npcId === 'corgi-baker') {
       if (this.bakery?.stage === 'return-bakery') {

@@ -92,7 +92,7 @@ export class AudioEngine {
   }
 
   private syncMusicLoop() {
-    const canPlay = !!this.context
+    const canPlay = !!this.context && this.theme !== 'quiet'
       && this.context.state === 'running'
       && this.enabled
       && !this.musicPaused
@@ -204,6 +204,10 @@ export class AudioEngine {
     if(!this.context||this.context.state!=='running'||!this.sfxGain||!this.enabled||this.isDocumentHidden())return;
     this.tone(150-40*level,.10,'sine',.16*level,this.sfxGain,0);this.noise(.10,.10*level,this.sfxGain,0,0);
   }
+  /** Where the small sounds of the house and island are played, or nothing while sound is off. */
+  outlet() { return this.context && this.context.state === 'running' && this.sfxGain && this.enabled && !this.isDocumentHidden() && this.sfxLevel > 0 ? { context: this.context, node: this.sfxGain } : null; }
+  /** The same for music that is written elsewhere; the built-in loop rests while its theme is 'quiet'. */
+  musicOutlet() { return this.context && this.context.state === 'running' && this.music && this.enabled && !this.musicPaused && !this.isDocumentHidden() && this.musicLevel > 0 ? { context: this.context, node: this.music } : null; }
   private updateLevels() {
     if (!this.master || !this.music || !this.sfxGain) return;
     this.master.gain.value = this.enabled && !this.isDocumentHidden() ? .85 : 0;
@@ -211,7 +215,7 @@ export class AudioEngine {
     this.sfxGain.gain.value = this.sfxLevel;
   }
 
-  setTheme(theme: string) { const next=THEMES[theme]?theme:'bedroom';if(next===this.theme)return;this.stopMusicLoop();this.theme=next;this.step=0;this.syncMusicLoop(); }
+  setTheme(theme: string) { const next=THEMES[theme]||theme==='quiet'?theme:'bedroom';if(next===this.theme)return;this.stopMusicLoop();this.theme=next;this.step=0;this.syncMusicLoop(); }
   brawl(cue:string,pan=0,level=1){
     const context=this.context,destination=this.sfxGain;
     if(!context||!destination||context.state!=='running'||!this.enabled||this.isDocumentHidden()||this.brawlVoices>=24)return;

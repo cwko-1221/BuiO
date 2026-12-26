@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -54,7 +55,7 @@ const walk = async (page, id) => {
 try {
   const baseURL = `http://127.0.0.1:${port}`, deadline = Date.now() + 25000;
   while (true) { try { if ((await fetch(baseURL + '/health')).ok) break; } catch {} if (Date.now() > deadline) throw Error('Server startup timed out'); await new Promise(resolve => setTimeout(resolve, 100)); }
-  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', headless: true }));
   for (const [index, id] of ['S001', 'S002', 'S003', 'T001'].entries()) {
     const context = await browser.newContext({ baseURL, viewport: index === 1 ? { width: 1024, height: 768 } : { width: 1365, height: 900 }, hasTouch: index === 1 });
     assert.equal((await context.request.post('/api/auth/login', { data: { studentId: id, password: 'test' } })).status(), 200);

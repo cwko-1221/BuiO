@@ -439,6 +439,7 @@ const CACHE_APP    = { maxAge: 0, setHeaders: res => res.setHeader('Cache-Contro
 
 // One i18n runtime and one dictionary per module, shared by every page on the
 // platform so the hub's language switch reaches all of them.
+app.use('/shared/art', assetStatic(path.join(__dirname, 'shared', 'art'), CACHE_MEDIA));
 app.use('/shared', assetStatic(path.join(__dirname, 'shared'), CACHE_APP));
 app.use(['/src', /^\/boot-recovery\/[0-9]{13}\/src(?=\/)/], assetStatic(path.join(__dirname, 'src'), CACHE_APP));
 const portalDist = path.join(__dirname, 'tmp', 'portal-dist');
@@ -491,6 +492,7 @@ app.get('/english/practice', requireSession, (req, res) => res.sendFile(path.joi
 
 // Phonics Express static assets + role-aware pages
 app.use('/phonics/css', assetStatic(path.join(__dirname, 'phonics-app', 'public', 'css'), CACHE_APP));
+app.use('/phonics/words', assetStatic(path.join(__dirname, 'phonics-app', 'public', 'words'), CACHE_APP));
 app.use('/phonics/js', assetStatic(path.join(__dirname, 'phonics-app', 'public', 'js'), CACHE_APP));
 app.get('/phonics', requireSession, (req, res) => {
   const page = req.session.role === 'teacher' ? 'teacher.html' : 'index.html';

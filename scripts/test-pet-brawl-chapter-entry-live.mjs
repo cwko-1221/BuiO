@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +22,7 @@ const server=spawn(process.execPath,['server.js'],{cwd:path.resolve('.'),env:{..
 let logs='',browser;server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);const errors=[],failed=[],report=[];
 try{
  const baseURL='http://127.0.0.1:'+port;for(let n=0;n<200;n++){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({channel:'chrome',headless:true});const context=await browser.newContext({baseURL,viewport:{width:1194,height:834},hasTouch:true});
+ browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));const context=await browser.newContext({baseURL,viewport:{width:1194,height:834},hasTouch:true});
  assert.equal((await context.request.post('/api/auth/login',{data:{studentId:'S001',password:'test'}})).status(),200);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push({url:r.url(),status:r.status()});});
  await page.goto('/pet');await page.locator('[data-tab="brawl"]').click();await page.locator('.brawl-roster-head').waitFor();await page.locator('[data-brawl="mode"][data-id="campaign"]').click();

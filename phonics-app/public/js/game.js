@@ -160,10 +160,10 @@ function progressFor(levelId) {
 function renderSummary() {
   const progress = state.progress || { masteredWords: 0, totalWords: 0, totalStars: 0, attempts: 0 };
   $('#summaryRow').innerHTML = [
-    ['⭐', progress.totalStars, t('p.starsTotal')],
-    ['✅', `${progress.masteredWords}/${progress.totalWords}`, t('p.wordsMastered')],
-    ['🚂', progress.attempts, t('p.journeysDone')],
-  ].map(([icon, value, label]) => `<div class="summary-card"><span class="summary-icon">${icon}</span><div><strong>${value}</strong><span>${label}</span></div></div>`).join('');
+    ['star', progress.totalStars, t('p.starsTotal')],
+    ['check', `${progress.masteredWords}/${progress.totalWords}`, t('p.wordsMastered')],
+    ['train', progress.attempts, t('p.journeysDone')],
+  ].map(([icon, value, label]) => `<div class="summary-card"><span class="summary-icon"><i data-icon="${icon}"></i></span><div><strong>${value}</strong><span>${label}</span></div></div>`).join('');
 }
 
 function renderLevels() {
@@ -205,8 +205,10 @@ function renderWord() {
   const done = state.wordIndex;
   $('#journeyLabel').textContent = t('p.journeyLabel', { subtitle: levelSubtitle(state.level), n: done + 1, total: state.queue.length });
   $('#progressBar').style.width = `${done / state.queue.length * 100}%`;
-  $('#starCounter').textContent = `★ ${state.sessionStars}`;
-  $('#targetEmoji').textContent = entry.emoji;
+  $('#starCounter').textContent = state.sessionStars;
+  $('#targetPicture').src = entry.picture;
+  const next = state.queue[state.wordIndex + 1];
+  if (next) new Image().src = next.picture;
   $('#wordMode').textContent = t(entry.mode === 'syllable' ? 'p.modeSyllable' : 'p.modePhoneme');
   $('#targetHint').textContent = t('p.targetHint', { clue: clueFor(entry), blanks: '_ '.repeat(entry.segments.length).trim() });
   $('#listenWord').onclick = () => speakWord(entry);
@@ -242,7 +244,7 @@ function renderBank() {
       <div class="carriage" role="button" tabindex="0" aria-label="${escapeHtml(t('p.couple', { text: item.text }))}" draggable="true" data-segment="${index}">
         <span class="letters">${escapeHtml(item.text.replace('_', '·'))}</span><span class="ipa">/${escapeHtml(item.ipa)}/</span>
       </div>
-      <button class="mini-sound" type="button" data-sound-segment="${index}" aria-label="${escapeHtml(t('p.hearSound', { text: item.text }))}" ${state.ttsAvailable ? '' : 'disabled'}>🔊</button>
+      <button class="mini-sound" type="button" data-sound-segment="${index}" aria-label="${escapeHtml(t('p.hearSound', { text: item.text }))}" ${state.ttsAvailable ? '' : 'disabled'}><i data-icon="sound"></i></button>
     </div>`;
   }).join('');
   document.querySelectorAll('.carriage').forEach(button => {
@@ -291,7 +293,7 @@ async function connectSegment(index) {
   $('#targetHint').textContent = t('p.solvedHint', { spelling: entry.spelling, clue: clueFor(entry) });
   const stars = state.mistakes === 0 ? 3 : state.mistakes <= 2 ? 2 : 1;
   state.sessionStars += stars;
-  $('#starCounter').textContent = `★ ${state.sessionStars}`;
+  $('#starCounter').textContent = state.sessionStars;
   $('#trackZone').classList.add('departing');
   if (state.me.role !== 'teacher') {
     try {

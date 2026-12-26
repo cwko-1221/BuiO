@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import {catchFishingTouch} from './lib/fishing-touch-player.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -45,7 +46,7 @@ async function verify500Quest(p,expected){
 }
 
 try{
- const baseURL='http://127.0.0.1:'+port,until=Date.now()+30000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>until)throw Error('server startup');await new Promise(r=>setTimeout(r,100));}browser=await chromium.launch({channel:'chrome',headless:true});
+ const baseURL='http://127.0.0.1:'+port,until=Date.now()+30000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>until)throw Error('server startup');await new Promise(r=>setTimeout(r,100));}browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));
  for(const[i,id]of ['A001','A002'].entries()){const context=await browser.newContext({baseURL,viewport:i?{width:390,height:844}:{width:1024,height:768},hasTouch:true,deviceScaleFactor:1});contexts.push(context);await context.request.post('/api/auth/login',{data:{studentId:id,password:'test'}});const p=await context.newPage();pages.push(p);p.on('pageerror',e=>errors.push(e.stack||e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});p.on('response',r=>{if(r.url().includes('/pet/assets/')&&r.status()>=400)errors.push(r.status()+' '+r.url());});await p.goto('/pet');await p.locator('[data-tab="park"]').click();await ready(p);}
  const[a,b]=pages;assert.equal(await a.evaluate(()=>window.__petPark.dailyCap),5000);const first=await fish(a);const{MARKET_ITEMS}=await import('../pet-app/lib/park-market.mjs');const fishValue=Object.entries(first.items).reduce((s,[id,n])=>s+n*MARKET_ITEMS.find(i=>i.id===id).price,0);await sellAll(a,100+GAME_RULES.fishing.reward+fishValue);await a.evaluate(()=>{const s=window.__petPark.scene;s.cameras.main.stopFollow().setZoom(.9).centerOn(3830,2900);document.querySelector('.park-hud').style.visibility='hidden';});await a.waitForTimeout(250);await shot(a,'plaza-market-npcs');await a.evaluate(()=>{const s=window.__petPark.scene;s.cameras.main.startFollow(s.follow,true,.14,.14);s.resize();document.querySelector('.park-hud').style.visibility='';});pass('twenty native fish are in the journal; real touch fishing can end early with both catches saved, and trader sales credit the exact wallet amount once');
  const questDone=verify500Quest(a,100+GAME_RULES.fishing.reward+fishValue+500).then(()=>({pass:true}),error=>({error}));

@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -43,7 +44,7 @@ try {
   server = spawn(process.execPath, ['server.js'], { cwd: path.resolve('.'), env: { ...process.env, PORT: String(port), MOCK_AUTH: '0', NODE_ENV: 'development', PET_APP_DIST_DIR: process.env.PET_APP_DIST_DIR || path.resolve('pet-app/dist'), SESSION_SECRET: 'isolated-ranked-browser-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', d => logs += d); server.stderr.on('data', d => logs += d);
   const deadline = Date.now() + 20000; while (true) { try { if ((await fetch(baseURL + '/health')).ok) break; } catch {} if (Date.now() > deadline) throw new Error('Server startup timed out'); await new Promise(r => setTimeout(r, 100)); }
-  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', headless: true }));
   const anon = await browser.newContext({ baseURL }); assert.equal((await anon.request.get('/api/pet/brawl/ranking')).status(), 401);
   const teacher = await browser.newContext({ baseURL }); await teacher.request.post('/api/auth/login', { data: { studentId: 'T001', password: 'test' } });
   assert.equal((await teacher.request.get('/api/pet/brawl/ranking')).status(), 403);

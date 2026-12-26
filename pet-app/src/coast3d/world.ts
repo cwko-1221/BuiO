@@ -23,6 +23,7 @@ import { weather } from './ground';
 import { farHouse } from './far-house';
 import { coarser, grain } from './coarser';
 import { distributeGrove, groveDoors, groveLevels } from './grove-lod';
+import { InstanceView, tileBindings } from './instance-view';
 import { FADES, instanceDoor } from './fade';
 import { markResizedPicture } from './memory';
 import { rockMaterial, weatherRock } from './rock';
@@ -1206,6 +1207,12 @@ function buildFoundationGeometry(fp:PlinthFootprint, dropLocal:number, worldScal
 
 /** Piers, rails, stairs and street furniture joined into single meshes. */
 const FAR_THINGS=/^(dock-spans|plot-mesh|coastal-understory|stair-rails|stair-balusters|mail-and-market|foundation|walkways|stonework|banners|undergrowth|street)/;
+const PROP_RANGE=84;
+// The plaza, gardens and stairs are separate from the GLB tiles. From the harbour
+// their small details would still submit dozens of draws through the low-tier haze.
+const STREET_DETAIL={distance:120};
+const SPARE_REACH=[.46,.34,.22] as const;
+const SPARE_HOUSES=[.85,.68,.56] as const;
 export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, trials:TrialModel[]=[], sculpted=new Map<AssetId,Appearance>(),
   art:ArtMaterials, deferred:ReadonlySet<AssetId>, ground:GroundSet) {
   const tier=detectDeviceTier();
@@ -1241,6 +1248,9 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     outside.length=0;beyond.clear();
     // Seen from the Snow Kingdom the town lies deep in haze, however high one stands: its outline is enough.
     const away=nearX>286,trimmed=reducedScenery||away,lift=away?1.2:rangeLift;
+    // Large buildings and the ground keep their silhouettes. At the two most expensive
+    // settings for the CPU, shorten ordinary props' ranges as well as their tree detail.
+    const props=lift*(away?1:1-.14*sparer);
     for(const thing of afloat())FADES.set(thing,nearX<318,0,lookJump);
     for(const {root,bounds,range} of scenery){
       if(root instanceof T.InstancedMesh){
@@ -1248,7 +1258,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         // drawNearby already compacts fading props. For the skyline use
         // placement origins, shared by the roof, walls and windows.
         if(!trimmed||range.fades)continue;
-        const data=root.instanceMatrix.array,limitSq=(range.distance*lift)**2;
+        const data=root.instanceMatrix.array,limitSq=(range.distance*(range.distance===PROP_RANGE?props:lift))**2;
         let near=false;
         for(let i=0;i<root.count*16;i+=16){
           if((data[i+12]-nearX)**2+(data[i+14]-nearZ)**2<=limitSq){near=true;break;}
@@ -1259,7 +1269,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         if((bounds.center.x-nearX)**2+(bounds.center.z-nearZ)**2>(limit+bounds.radius)**2)outside.push(root);
       }else if(trimmed){
         // The ground itself stays, or the town would seem to have sunk.
-        const limit=range.distance*lift*(away&&root.name.startsWith('terrain')?9:1);
+        const limit=range.distance*(range.distance===PROP_RANGE?props:lift)*(away&&root.name.startsWith('terrain')?9:1);
         if((bounds.center.x-nearX)**2+(bounds.center.z-nearZ)**2>(limit+bounds.radius)**2)beyond.add(root);
       }
     }
@@ -1282,6 +1292,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     return things??[];
   }
   const hidden:T.Object3D[]=[];
+  const instances=new InstanceView();
+  group.add(instances.group);
   function hide(node:T.Object3D){
     if(node.visible){node.visible=false;hidden.push(node);}
   }
@@ -1295,26 +1307,33 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(size<Infinity)sizes.set(o,{size,scale});
     return size;
   }
-  function limitScenery(eye:T.Vector3,town?:T.Group){
+  function limitScenery(camera:T.Camera,town?:T.Group,shadows=false){
+    const eye=camera.position;
     // Back after a while away (the sea, the map): what changed meanwhile is simply there.
     const time=performance.now();if(time-lookedAt>500){lookJump=true;rangesDirty=true;}lookedAt=time;
-    const small=coarseDevice?115:175;
+    // Small quest props and distant NPCs used to account for dozens of draws even at
+    // the lowest setting. Keep the existing generous range when overhead is low.
+    const small=reducedScenery?115-16*sparer:coarseDevice?115:175;
     // Dynamic town models have local anchors. World-space pooled effects
     // stay at the origin and manage their own visibility.
     function trim(o:T.Object3D,thing=false){
       const site=o.userData.site as [number,number,number]|undefined,x=site?.[0]??o.position.x,z=site?.[1]??o.position.z;
       if(!x&&!z)return;
       // A tin or a litter bin is gone from a phone's screen long before a house is: at five pixels or so.
-      const limit=!thing||!coarseDevice?small:site?site[2]:Math.min(small,Math.max(36,sizeOf(o)*70));
-      if((eye.x-x)**2+(eye.z-z)**2>limit*limit)hide(o);
+      const distance=(eye.x-x)**2+(eye.z-z)**2;
+      if(distance<36*36)return;
+      const limit=!thing?small:site?Math.min(small,site[2]):coarseDevice||reducedScenery?Math.min(small,Math.max(36,sizeOf(o)*70)):small;
+      if(distance>limit*limit)hide(o);
     }
     if(town?.visible&&eye.x>318)hide(town);
     if(town?.visible)for(const child of town.children)if(child.visible)trim(child,true);
     for(const actor of residents)trim(actor);
     if(rangesDirty)updateRanges();
     for(const child of outside)hide(child);
+    if(group.visible)instances.apply(camera,shadows,hide);
   }
   function restoreScenery(){
+    instances.restore();
     for(const child of hidden)child.visible=true;
     hidden.length=0;
   }
@@ -1325,9 +1344,11 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       child.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false;o.matrixWorldNeedsUpdate=true;}});
     }
     group.updateMatrixWorld(true);
+    instances.clear();
     scenery.length=0;
     const box=new T.Box3();
     group.traverse(root=>{
+      if(root instanceof T.InstancedMesh&&root.parent?.name.startsWith('objects-'))instances.add(root);
       const range=ranges.get(root);
       if(range===undefined)return;
       const bounds=new T.Sphere();
@@ -1378,6 +1399,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   stonework.traverse(o=>{if(o instanceof T.Mesh)o.layers.enable(REFLECT_LAYER);});
   banners.traverse(o=>{if(o instanceof T.Mesh)o.layers.enable(REFLECT_LAYER);});
   group.add(sky.mesh,...pieces,...scarps,water,fountain.group,stonework,lagoon,banners,walkways);
+  for(const part of [stonework,lagoon,fountain.group,walkways,...banners.children])ranges.set(part,STREET_DETAIL);
   const officialCanopies: { bounds:T.Box3; meshes:{ mesh:T.Mesh; solid:T.Material|T.Material[]; fade:T.Material|T.Material[] }[] }[]=[];
   const sharedCanopyFade=new Map<T.Material,T.Material>();
   const getCanopyFade=(m:T.Material)=>{
@@ -1464,7 +1486,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   // One batch spans the whole map, so its faraway props are left out of the draw: past the end of their band they
   // have dissolved and would only cost vertices. Those inside the band are moved to `band`, drawn through the door;
   // the rest stay in `mesh` with their own opaque material.
-  type FadeBatch = { mesh:T.InstancedMesh; band:T.InstancedMesh; range:T.Vector2; all:Float32Array; colors:Float32Array|null; shown:number; banded:number };
+  type FadeBatch = { mesh:T.InstancedMesh; band:T.InstancedMesh; range:T.Vector2; all:Float32Array; colors:Float32Array|null; membership:Uint8Array };
   let fadeBatches:FadeBatch[]=[];
   // Props well outside the view are skipped too, except around the player, where shadows and
   // a quick turn need them. Wide >180° front hemisphere on desktop guarantees zero edge pop-in on fast turns.
@@ -1481,25 +1503,34 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       // Turning away from a caster must not remove its shadow on the next redraw.
       const keep=mesh.castShadow?(coarseDevice?54:66):surround;
       const near=mesh.instanceMatrix.array as Float32Array, far=band.instanceMatrix.array as Float32Array;
-      let count=0,banded=0;
+      let count=0,banded=0,nearChanged=false,farChanged=false;
       for(let i=0;i<total;i++){
         const at=i*16;
         const dx=all[at+12]-x,dz=all[at+14]-z,away=dx*dx+dz*dz;
-        if(away>limit*limit||!overview&&away>keep*keep&&dx*aimX+dz*aimZ<cone*Math.sqrt(away))continue;
-        const inBand=away>solid*solid, k=inBand?banded++:count++;
-        (inBand?far:near).set(all.subarray(at,at+16),k*16);
-        if(colors)((inBand?band:mesh).instanceColor!.array as Float32Array).set(colors.subarray(i*3,i*3+3),k*3);
+        const omit=away>limit*limit||!overview&&away>keep*keep&&dx*aimX+dz*aimZ<cone*Math.sqrt(away);
+        const next=omit?0:away>solid*solid?2:1,old=batch.membership[i];
+        if(old!==next){
+          nearChanged ||= old===1||next===1;
+          farChanged ||= old===2||next===2;
+          batch.membership[i]=next;
+        }
+        if(!next)continue;
+        // The prefix up to the first membership change is already in the right slots.
+        const inBand=next===2,k=inBand?banded++:count++;
+        if(!(inBand?farChanged:nearChanged))continue;
+        const out=inBand?far:near;
+        for(let j=0;j<16;j++)out[k*16+j]=all[at+j];
+        if(colors)(inBand?band:mesh).instanceColor!.setXYZ(k,colors[i*3],colors[i*3+1],colors[i*3+2]);
       }
-      // A full set after a full set is already in place.
-      const refresh=count!==total||batch.shown!==total;
-      for(const [m,n,changed] of [[mesh,count,refresh],[band,banded,banded||batch.banded]] as const){
+      if(!nearChanged&&!farChanged)continue;
+      for(const [m,n,changed] of [[mesh,count,nearChanged],[band,banded,farChanged]] as const){
         if(!changed)continue;
+        m.count=n;
+        if(!n)continue;
         m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,n*16);m.instanceMatrix.needsUpdate=true;
         if(m.instanceColor){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,n*3);m.instanceColor.needsUpdate=true;}
-        m.count=n;
-        if(n)m.computeBoundingSphere();
+        m.computeBoundingSphere();
       }
-      batch.shown=count;batch.banded=banded;
     }
   }
   const skylineTiles=new Map<string,Tile>(), midTiles=new Map<string,Tile>(), detailTiles=new Map<string,Tile>(), structureTiles=new Map<string,Tile>();
@@ -1511,8 +1542,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     // Tiles only bound frustum and fade culling now. Larger tiles keep Safari's
     // per-draw cost down: each repeated prop is a few instanced draws island-wide.
     const grove=ASSETS[id].shape==='leaf'||id==='pine';
-    // Trees have three levels of two parts each in every tile they stand in: on a tablet or phone, few and large ones.
-    const step=grove?CHUNK*(coarseDevice?10:2):isSky?CHUNK*5:CHUNK*16;
+    // Individual tree culling lets the desktop combine nearby groves without drawing the entire tile.
+    const step=grove?CHUNK*(coarseDevice?10:5):isSky?CHUNK*5:CHUNK*16;
     const x=Math.floor(p.x/step)*step,z=Math.floor(p.z/step)*step,key=prefix+step+':'+x+':'+z;
     if(!store.has(key)){const tile=new T.Group();tile.name='objects-'+key;store.set(key,{group:tile,x:x+step*.5,z:z+step*.5,box:new T.Box3()});group.add(tile);}
     return store.get(key)!.group;
@@ -1586,6 +1617,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(!collider)return;
     const actor=placement.source.startsWith('npc_done/');
     if(actor)residents.push(object);
+    else ranges.set(object,STREET_DETAIL);
     const h=size.y;
     const w=size.x*(actor ? .92 : .96),d=size.z*(actor ? .90 : .96);
     const shape=collider==='round'?'round':undefined;
@@ -1623,8 +1655,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     if(wood && dockPrimitives) {
       appendMiteredDockSpan(trail,dockPrimitives,dockJoints,dockBatches);
     } else {
-      const paved=new T.Mesh(shape,wood?board:flagStone);paved.receiveShadow=true;group.add(paved);
-      if(wood){const edge=new T.Mesh(dockEdge(shape),board);edge.receiveShadow=true;group.add(edge);}
+      const paved=new T.Mesh(shape,wood?board:flagStone);paved.receiveShadow=true;group.add(paved);ranges.set(paved,STREET_DETAIL);
+      if(wood){const edge=new T.Mesh(dockEdge(shape),board);edge.receiveShadow=true;group.add(edge);ranges.set(edge,STREET_DETAIL);}
     }
     if(wood && dockPrimitives) {
       const {aEdge:pAEdge,bEdge:pBEdge}=deckMiter(trail,-.09);
@@ -1694,6 +1726,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       const merged=mergeGeometries(own,false);
       if(!merged)continue;
       const mesh=new T.Mesh(merged,mat);mesh.name='dock-spans';mesh.castShadow=!coarseDevice;mesh.receiveShadow=true;group.add(mesh);
+      ranges.set(mesh,STREET_DETAIL);
     }
     geos.forEach(g=>g.dispose());
   }
@@ -1789,7 +1822,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   type RenderedAsset = { visuals: T.Object3D[]; colliders: IslandCollider[]; vegetation: Vegetation[] };
   const treeLevels=new Map<T.BufferGeometry,ReturnType<typeof groveLevels>>();
   const groves:ReturnType<typeof distributeGrove>[]=[];
-  // On a weak device a house across the bay is one shape in one paint (far-house.ts).
+  // A distant house is one shape in one paint (far-house.ts).
   const farHouses:{near:T.Object3D[];far:T.Object3D;spots:readonly Placement[];away:boolean;size:number}[]=[];
   const spanOf=(id:AssetId)=>Math.max(...ASSETS[id].size);
   const farShapes=new Map<AssetId,T.Mesh|null>();
@@ -1875,11 +1908,11 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
    */
   function swapFarHouses(x:number,z:number,overview:boolean,height:number){
     let changed=false;
-    const base=(phoneDevice?56:70)*(reducedScenery?[.85,.68,.56][sparer]:1);
+    const base=!coarseDevice&&!reducedScenery?126:(phoneDevice?56:70)*(reducedScenery?SPARE_HOUSES[sparer]:1);
     for(const house of farHouses){
       let distance=Infinity;
       for(const spot of house.spots)distance=Math.min(distance,Math.hypot(spot.x-x,spot.z-z,Math.max(0,height-(spot.y??terrain(spot.x,spot.z).y)-6)));
-      const leave=base*Math.max(.65,Math.min(1.3,house.size/8));
+      const leave=base*Math.max(!coarseDevice&&!reducedScenery?.9:.65,Math.min(1.3,house.size/8));
       const away=!overview&&distance>(house.away?leave-8:leave);
       if(away!==house.away){house.away=away;changed=true;}
     }
@@ -1897,6 +1930,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   function placeAsset(id: AssetId, anchors: Placement[], replace?: Appearance, capture?: T.Object3D[]) {
     if(id==='windmill-sails'&&!replace)return; // no stand-in while it streams
+    const tileShape=tileBindings();
     const asset:Asset=ASSETS[id];
     const fadeRange = bandOf(id);
     const put = (parent: T.Group, object: T.Object3D) => {
@@ -1912,13 +1946,13 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           if(object.instanceColor){band.instanceColor=new T.InstancedBufferAttribute(new Float32Array(object.instanceColor.array.length),3).setUsage(T.DynamicDrawUsage);object.instanceColor.setUsage(T.DynamicDrawUsage);}
           fadeWithDistance(object,range,false);
           fadeBatches.push({mesh:object,band,range:fadeRange,all:(object.instanceMatrix.array as Float32Array).slice(),
-            colors:object.instanceColor?(object.instanceColor.array as Float32Array).slice():null,shown:object.count,banded:0});
+            colors:object.instanceColor?(object.instanceColor.array as Float32Array).slice():null,membership:new Uint8Array(object.count).fill(1)});
         }else fadeWithDistance(object,range,true);
       }
       // Fading props can be skipped even at full quality once the shader
       // has shrunk them away. Taller navigation landmarks keep a longer range.
       if(id!=='windmill'&&id!=='windmill-sails'&&id!=='lighthouse'){
-        ranges.set(object,fadeRange?{distance:fadeRange.y,fades:true}:{distance:landmarkAssets.has(id)?108:84});
+        ranges.set(object,fadeRange?{distance:fadeRange.y,fades:true}:{distance:landmarkAssets.has(id)?108:PROP_RANGE});
         if(band)ranges.set(band,{distance:fadeRange!.y,fades:true});
       }
       parent.add(object);
@@ -1943,7 +1977,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const officialBatches=!stoneBatches&&replace?.official&&instancedOfficialAssets.has(id)&&placements.length>=2
       ? officialInstanceSources(model,id,sky.clock) : undefined;
     const castShadow=!noShadowAssets.has(id) && !(coarseDevice && coarseNoShadowAssets.has(id)) && (asset.size[2]>.70||id==='village-fence');
-    const farModel=coarseDevice&&replace?.official&&(asset.shape==='cottage'&&!/^harbour/.test(id)||farLandmarks.has(id)||/^harbour-house/.test(id))?farShape(id,model):null;
+    const farModel=replace?.official&&(asset.shape==='cottage'&&!/^harbour/.test(id)||farLandmarks.has(id)||/^harbour-house/.test(id))?farShape(id,model):null;
     const direct=!stoneBatches&&!officialBatches&&replace&&(replace.official||replace.preview||['cottage','observatory','gazebo','moon','basin','boat','cascade','orrery','bridge'].includes(asset.shape));
     const transform=new T.Object3D();
     if(previewGazebo) {
@@ -2105,12 +2139,12 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       const isClutter=clutterAssets.has(id),farOf=new Map<T.Group,{far:T.InstancedMesh[];near:T.Object3D[]}>();
       if(farModel)for(const [tile,local] of buckets){
         const shapes=farModel.children.length?farModel.children as T.Mesh[]:[farModel],near:T.Object3D[]=[];
-        const far=shapes.map(shape=>new T.InstancedMesh(shape.geometry,shape.material,local.length));
+        const far=shapes.map(shape=>new T.InstancedMesh(tileShape(shape.geometry),shape.material,local.length));
         const one=far.length>1?new T.Group().add(...far):far[0];
         farOf.set(tile,{far,near});put(tile,one);pairFar(id,near,one,local);
       }
       for(const [tile,local] of buckets) for(const part of officialBatches) {
-        const mesh=new T.InstancedMesh(part.geometry,part.material,local.length);
+        const mesh=new T.InstancedMesh(tileShape(part.geometry),part.material,local.length);
         const leafStart=vegetation.length,pair=farOf.get(tile);
         if(pair){pair.near.push(mesh);paired.add(mesh);}
         mesh.name=id+(part.canopy?'-canopy':'');mesh.castShadow=castShadow;mesh.receiveShadow=true;
@@ -2146,7 +2180,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
           if(levels&&coarseDevice&&!part.canopy&&!lessTrunks.has(levels)){lessTrunks.add(levels);const far=levels[1];(levels as unknown as T.BufferGeometry[])[1]=coarser(far,grain(far,14));}
           if(levels){
             const copies=levels.map((geometry,level)=>{
-              const lod=new T.InstancedMesh(geometry,part.material,local.length);
+              const lod=new T.InstancedMesh(tileShape(geometry),part.material,local.length);
               lod.name=mesh.name+'-lod'+(level+1);
               lod.layers.mask=mesh.layers.mask;lod.count=0;
               // Every level casts: a change of level must never change a shadow (detail.ts).
@@ -2166,7 +2200,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       for(const [tile,local] of buckets) for(const [index,stone] of stoneBatches.entries()) {
         const rocks=local.filter(p=>assignments.get(p)===index);
         if(!rocks.length)continue;
-        const instances=new T.InstancedMesh(stone.geometry,stone.material,rocks.length);
+        const instances=new T.InstancedMesh(tileShape(stone.geometry),stone.material,rocks.length);
         instances.name=stone.name;
         instances.castShadow=castShadow;
         instances.receiveShadow=true;
@@ -2188,7 +2222,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       if(!geometry)continue;
       const isClutter=clutterAssets.has(id);
       for(const [tile,local] of buckets) {
-        const mesh=new T.InstancedMesh(geometry,id==='shore-rock'||id==='cliff-rock'?stoneFaces:solidMaterial,local.length);
+        const mesh=new T.InstancedMesh(tileShape(geometry),id==='shore-rock'||id==='cliff-rock'?stoneFaces:solidMaterial,local.length);
         mesh.name=id+(canopy?'-canopy':'');mesh.castShadow=castShadow;mesh.receiveShadow=true;
         if(isClutter)mesh.layers.set(CLUTTER_LAYER);
         for(const [i,p] of local.entries()) {
@@ -2366,6 +2400,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     shade.customDepthMaterial=source.customDepthMaterial;shade.renderOrder=-1;
     return shade;
   };
+  const rocked=new T.Matrix4(),rockBack=new T.Matrix4();
   const fadedShade = new Map<Vegetation,T.Mesh>();
   const officialShade = new Map<T.Mesh,T.Mesh>();
   const ray=new T.Line3(), closest=new T.Vector3(), canopyRay=new T.Ray(), hit=new T.Vector3();
@@ -2502,6 +2537,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       } else if(!thin.to&&thin.share<=0&&solid.parent)solid.removeFromParent();
     }
   }
+  for(const part of group.children)if(part.name.startsWith('stair-'))ranges.set(part,STREET_DETAIL);
   freezeStatic();
   let reach=1,reducedScenery=false,sparer=0,reachAt=0;
   /** Props are left out past the end of their fade; while the drawn reach eases after a change, the wider of the two. */
@@ -2512,7 +2548,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const jump=force||overview!==lastChunkOverview||(x-lastChunkX)**2+(z-lastChunkZ)**2>400&&lastChunkX!==Infinity;
     if(jump){lookJump=true;rangesDirty=true;}
     fadeFocus.value.set(x,0,z);
-    const near=Math.max(.22,Math.min(reducedScenery?[.46,.36,.28][sparer]:detail.reach,1-(height-14)/46));
+    const near=Math.max(.22,Math.min(reducedScenery?SPARE_REACH[sparer]:detail.reach,1-(height-14)/46));
     if(Math.abs(near-reach)>.04||near>=detail.reach&&reach!==near){reach=near;force=true;}
     if(overview||jump)fadeReach.value=overview?1e4:reach;
     if(!force && overview===lastChunkOverview && (overview || (x-lastChunkX)**2+(z-lastChunkZ)**2+(height-lastChunkY)**2<4))return false;
@@ -2684,7 +2720,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         structures.push(geometry);piece.geometry=drawn;
       }
     },
-    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,level:number,still:boolean){
+    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,level:number,still:boolean,initial=false){
       const eye=camera.position,reduce=level>0,spare=Math.max(0,Math.min(2,level-1));
       // From a balloon more of the coastline and skyline is kept: the ranges a weak device keeps grow with the height,
       // a quarter at a time, each step faded in.
@@ -2695,12 +2731,21 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         reducedScenery=reduce;sparer=spare;rangesDirty=true;
         lastChunkX=Infinity;
       }
+      // The player has not seen the full-detail calibration frames. Enter directly
+      // at the selected reach instead of spending the first seconds fading down.
+      if(initial)showChunks(pet.x,pet.z,overview,true,pet.y);
       const time=performance.now();
       // A tree that settles at a level can fill a batch that was empty, and an empty batch is left out of the draw until
       // the ranges are looked at again: without that look the tree would be missing until the pet next moves.
       for(const grove of groves)if(grove.step(time))rangesDirty=true;
       // The props' drawn reach follows the height and the quality over about half a second, never in a step.
-      if(!overview&&fadeReach.value<1e3)fadeReach.value+=(reach-fadeReach.value)*Math.min(1,(time-reachAt)/400);
+      if(!overview&&fadeReach.value<1e3&&fadeReach.value!==reach){
+        const easing=reducedScenery&&reach<fadeReach.value?150:400;
+        fadeReach.value+=(reach-fadeReach.value)*Math.min(.35,(time-reachAt)/easing);
+        // Repack once the transition ends, even for a stationary player. Otherwise the old,
+        // wider band keeps drawing invisible props until the pet next travels two metres.
+        if(Math.abs(fadeReach.value-reach)<.005){fadeReach.value=reach;lastChunkX=Infinity;}
+      }
       reachAt=time;
       halos.visible=!overview&&SEA_VIEW.dark.value+SEA_VIEW.rain.value+SEA_VIEW.dusk.value>.01;
       // Over the Snow Kingdom the same clouds bring snow (snow/weather.ts).
@@ -2712,10 +2757,18 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       smoke.visible=!overview&&!still&&eye.y>.15;
       sunbeams.visible=!overview&&!still&&eye.y<52&&eye.y>.15;
       petSight.value.set(pet.x,overview?-1e4:pet.y+.51,pet.z);
-      grass.update(camera,pet,overview,reduce,still);
+      grass.update(camera,pet,overview,level,still,initial);
       const glow=1-T.MathUtils.smoothstep(eye.distanceTo(orrery.position),170,220);
       (orrery.userData.fade as {value:number}).value=glow;orrery.visible=!overview&&glow>0;
-    },gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
+    },
+    /** Rock the leaves of the tree that stands here, about its foot; 0 puts them back. One thinned out before the camera stays still. */
+    sway(x:number,z:number,tilt:number) {
+      for(const tree of vegetation){
+        const e=tree.home.elements;
+        if(tree.instance<0||faded.has(tree)||Math.abs(e[12]-x)>1.2||Math.abs(e[14]-z)>1.2)continue;
+        tree.chunk.setMatrixAt(tree.instance,tilt?dynamicMatrix.makeTranslation(e[12],e[13],e[14]).multiply(rocked.makeRotationZ(tilt)).multiply(rockBack.makeTranslation(-e[12],-e[13],-e[14])).multiply(tree.home):tree.home);tree.chunk.instanceMatrix.needsUpdate=true;
+      }
+    },mow:grass.mow,gazeboTread,softenCanopies,showChunks,aim,ghosts,canDressAsset,dressAsset,
     addResidents(models:TrialModel[],addObstacle:(box:IslandCollider)=>void) {
       for(const model of models) {
         const box=registerTrial(model);
@@ -2724,6 +2777,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       npcs.addResidents(models);
     },
     finish() {
+    instances.clear();
     housing.dispose();
     fountain.release();
     sky.release();
@@ -2748,9 +2802,13 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
 
 export function overviewCamera(aspect:number) {
   // Steep enough that the harbour in front never hides the first island behind it.
-  const pitch=.72,distance=400;
-  const camera=new T.PerspectiveCamera(40,aspect,60,760), focus=new T.Vector3(WIDTH/2,3,DEPTH/2), point=new T.Vector3();
-  const outline=[...COASTS.flatMap(coast=>coast.map(([x,z])=>[x,0,z] as const)),[184,30,30],[65,14,34],[184,26,238],[-34,4,238],[22,4,294],[-7,62,272]] as const;
+  // From far off, so that the Future City in front is drawn no larger than the town behind it.
+  // An upright phone looks down more steeply, which spreads the islands over its height.
+  const pitch=aspect<.8?1.16:.86,distance=620;
+  const camera=new T.PerspectiveCamera(40,aspect,150,2600), focus=new T.Vector3(WIDTH/2,3,DEPTH/2), point=new T.Vector3();
+  const outline=[...COASTS.flatMap(coast=>coast.map(([x,z])=>[x,0,z] as const)),[184,30,30],[65,14,34],[184,26,238],[-34,4,238],[22,4,294],[-7,62,272],
+    // A wide screen has room for the near shore of the Snow Kingdom.
+    ...(aspect>1.15?[[350,0,110],[350,0,215]]:[]) as [number,number,number][]] as const;
   // Frame the coastlines and the Future City whatever the shape of the screen.
   for(let pass=0;pass<7;pass++){
     camera.position.set(focus.x,focus.y+Math.sin(pitch)*distance,focus.z+Math.cos(pitch)*distance);

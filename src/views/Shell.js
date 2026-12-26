@@ -4,20 +4,17 @@ import { renderIcon } from './Login.js';
 import { renderDashboard } from './Dashboard.js';
 import { renderModulesPage } from './Modules.js';
 
-export function renderTopbar() {
+function greetingKey(hour = new Date().getHours()) {
+  return hour < 12 ? 'greeting' : hour < 18 ? 'greeting_afternoon' : 'greeting_evening';
+}
+
+/** Name and date. The home page sets it inside its picture; the other pages carry it on top. */
+export function renderGreeting() {
   const user = state.currentUser;
+  const date = new Date().toLocaleDateString(currentLanguage(), { weekday: 'long', month: 'long', day: 'numeric' });
   return `
-    <header class="topbar">
-      <div>
-        <h1>${t('greeting', { name: user.name })}</h1>
-        <p>${user.role === 'teacher' ? '' : (user.className ? user.className + ' · ' : '')}${new Date().toLocaleDateString(currentLanguage(), { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-      </div>
-      <div class="profile-chip">
-        ${renderIcon('user')}
-        <span>${user.id}</span>
-      </div>
-    </header>
-  `;
+        <p class="hero-date">${user.role !== 'teacher' && user.className ? user.className + ' · ' : ''}${date}</p>
+        <h1>${t(greetingKey(), { name: user.name })}</h1>`;
 }
 
 export function renderShell(optionalView) {
@@ -29,23 +26,22 @@ export function renderShell(optionalView) {
           <img src="/math-app/images/logo.png" class="brand-mark" alt="${t('school_logo_alt')}" />
           <div>
             <div class="school-name">${t('school_name')}</div>
-            <div class="platform-name">Learning Hub</div>
+            <div class="platform-name">${t('platform_name')}</div>
           </div>
         </div>
         <nav class="side-nav" aria-label="${t('nav_main_label')}">
-          <button class="${state.activeView === 'dashboard' ? 'active' : ''}" data-view="dashboard">${renderIcon('math')} ${t('nav_home')}</button>
+          <button class="${state.activeView === 'dashboard' ? 'active' : ''}" data-view="dashboard">${renderIcon('home')} ${t('nav_home')}</button>
           ${user.role === 'teacher' ? `<button class="${state.activeView === 'students' ? 'active' : ''}" data-view="students">${renderIcon('user')} ${t('nav_students')}</button>` : ''}
-          <button class="${state.activeView === 'modules' ? 'active' : ''}" data-view="modules">${renderIcon('board')} ${t('nav_modules')}</button>
+          <button class="${state.activeView === 'modules' ? 'active' : ''}" data-view="modules">${renderIcon('grid')} ${t('nav_modules')}</button>
           <button class="${state.activeView === 'settings' ? 'active' : ''}" data-view="settings">${renderIcon('settings')} ${t('nav_settings')}</button>
-          ${user.role === 'teacher' ? `<button id="adminBtn" class="${state.activeView === 'admin' ? 'active' : ''}">${renderIcon('settings')} ${t('nav_admin')}</button>` : ''}
+          ${user.role === 'teacher' ? `<button id="adminBtn" class="${state.activeView === 'admin' ? 'active' : ''}">${renderIcon('lock')} ${t('nav_admin')}</button>` : ''}
         </nav>
         <div class="sidebar-footer">
-          <span>${user.role === 'teacher' ? t('teacher_mode') : t('student_mode')}</span>
+          <span class="account-chip">${renderIcon('user')} ${user.id}</span>
           <button id="logoutBtn">${renderIcon('logout')} ${t('logout')}</button>
         </div>
       </aside>
       <main class="main-panel">
-        ${renderTopbar()}
         ${state.activeView === 'dashboard' ? renderDashboard() : ''}
         ${state.activeView === 'modules' ? renderModulesPage() : ''}
         ${optionalView}

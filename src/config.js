@@ -195,6 +195,8 @@ export const MODULES = ALL_MODULES.filter(module => !HIDDEN_MODULES.has(module.i
 // SVG 圖示
 // =============================================
 export const iconSvg = {
+  home: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-7.5L21 11"/><path d="M5.5 9.5V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.5"/><path d="M10 20.5V15a2 2 0 0 1 4 0v5.5"/></svg>`,
+  grid: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>`,
   paw: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 12.5c-2.7 1.5-4.2 3.7-3.5 5.8.8 2.3 3.6 2.5 7 1.1 3.4 1.4 6.2 1.2 7-1.1.7-2.1-.8-4.3-3.5-5.8-2.1-1.2-4.9-1.2-7 0Z"/><ellipse cx="6.5" cy="8" rx="2" ry="2.8"/><ellipse cx="11" cy="5.5" rx="2" ry="2.8"/><ellipse cx="17.5" cy="8" rx="2" ry="2.8"/></svg>`,
   pokeball: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h6.2M14.8 12H21"/><circle cx="12" cy="12" r="2.8"/></svg>`,
   flask: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-6 10a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3L14 8V3"/><path d="M7 16h10M9 13h6"/></svg>`,

@@ -41,7 +41,7 @@ BuiI18n.register({
   'sl.tDoneOn':      { 'zh-HK': '{date} 完成', 'en-US': 'completed {date}' },
   'sl.tLastOn':      { 'zh-HK': '{date} 最後操作', 'en-US': 'last worked on {date}' },
   'sl.tLegend':      { 'zh-HK': '★ 已完成及最佳星數　3/6 進行中的步驟　— 未開始。按學生姓名可看日期。', 'en-US': '★ completed, with best stars · 3/6 steps so far · — not started. Press a name to see dates.' },
-  'sl.leave':        { 'zh-HK': '離開實驗室', 'en-US': 'Leave the lab' },
+  'sl.leave':        { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
 
   'sl.catalogTitle': { 'zh-HK': '動手探索，<br /><em>讓發現發生。</em>', 'en-US': 'Get hands on,<br /><em>and let discovery happen.</em>' },
   'sl.catalogLead':  { 'zh-HK': '走進安全的模擬實驗，親手拖動、連接、加入、攪拌和調節器材，從現象找出科學規律。', 'en-US': 'Step into safe simulated experiments: drag, connect, pour, stir and adjust the apparatus yourself, and find the science behind what you see.' },

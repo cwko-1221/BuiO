@@ -1,0 +1,918 @@
+/* App-only adjustments. Native UIKit owns the safe rectangle; CSS owns the
+   page inside it. Never scale or crop an entire page to hide overflow. */
+html[data-buio-app] {
+  --buio-safe-top: env(safe-area-inset-top, 0px);
+  --buio-safe-right: env(safe-area-inset-right, 0px);
+  --buio-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --buio-safe-left: env(safe-area-inset-left, 0px);
+  -webkit-text-size-adjust: 100% !important;
+  text-size-adjust: 100% !important;
+}
+html[data-buio-app], html[data-buio-app] * { scrollbar-width: none !important; scrollbar-gutter: auto !important; }
+html[data-buio-app] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+html[data-buio-app] :is(input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]),
+html[data-buio-app] :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]) * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+html[data-buio-app] ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+html[data-buio-app] [data-buio-status-shield] { display: none; }
+html[data-buio-app][data-buio-layout="document"] [data-buio-status-shield] {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--buio-safe-top);
+  z-index: 2147483645;
+  pointer-events: none;
+  background: var(--buio-chrome-background, #f6f8fb);
+}
+html[data-buio-app][data-buio-layout="document"] body {
+  box-sizing: border-box;
+  padding-top: calc(var(--buio-body-pad-top, 0px) + var(--buio-safe-top)) !important;
+  padding-right: calc(var(--buio-body-pad-right, 0px) + var(--buio-safe-right)) !important;
+  padding-bottom: calc(var(--buio-body-pad-bottom, 0px) + var(--buio-safe-bottom)) !important;
+  padding-left: calc(var(--buio-body-pad-left, 0px) + var(--buio-safe-left)) !important;
+}
+html[data-buio-app] :is(button, [role="button"], .portal-link, .back-link, .primary-action, .secondary-action) {
+  min-height: 44px;
+  min-width: 44px;
+}
+html[data-buio-app] :is(dialog, .modal-card, .modal-content) {
+  max-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom) - 24px) !important;
+  max-width: calc(100vw - var(--buio-safe-left) - var(--buio-safe-right) - 24px);
+  overflow-y: auto;
+}
+html[data-buio-app][data-buio-layout="document"] :is(.navbar, .topbar) {
+  top: var(--buio-safe-top);
+}
+/* This module's header was position:relative: shifting it by the top inset
+   painted it over the title. Sticky positioning retains its space in flow. */
+html[data-buio-module="multiplication-checklist"] .topbar {
+  position: sticky !important;
+  top: var(--buio-safe-top) !important;
+  padding: 12px 16px;
+  min-height: 68px;
+  gap: 12px;
+  background: #fff;
+}
+html[data-buio-module="multiplication-checklist"] .main { width: calc(100% - 32px); padding-top: 22px; }
+html[data-buio-module="multiplication-checklist"] .hero h1 { font-size: clamp(25px, 5vw, 36px); line-height: 1.25; }
+html[data-buio-module="multiplication-checklist"] .brand { min-width: 0; gap: 9px; }
+html[data-buio-module="multiplication-checklist"] .brand strong { font-size: 14px; }
+html[data-buio-module="multiplication-checklist"] .brand span { font-size: 10px; }
+html[data-buio-module="multiplication-checklist"] .brand-mark { width: 36px; height: 42px; flex-shrink: 0; }
+html[data-buio-module="multiplication-checklist"] .back-link { white-space: nowrap; display: inline-flex; align-items: center; padding: 8px 12px; font-size: 13px; }
+
+/* Teacher App: a quiet workbench, with real account and module actions. */
+html[data-buio-teacher] body { background: #f3f6f8; }
+html[data-buio-teacher] .main-panel { gap: 18px; }
+html[data-buio-teacher] [data-buio-workbench] {
+  min-height: 0; padding: 20px !important; border-radius: 18px;
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px;
+  color: #fff; background: #126f70; box-shadow: none;
+}
+html[data-buio-teacher] [data-buio-workbench]::before { display: none; }
+html[data-buio-teacher] [data-buio-workbench] h2 { margin: 0; font-size: 21px; line-height: 1.35; }
+html[data-buio-teacher] [data-buio-workbench] p { margin: 6px 0 0; color: #deefec; font-size: 13px; line-height: 1.5; }
+html[data-buio-teacher] .buio-teacher-stat { display: grid; gap: 2px; text-align: right; flex-shrink: 0; }
+html[data-buio-teacher] .buio-teacher-stat strong { font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+html[data-buio-teacher] .buio-teacher-stat span { font-size: 12px; color: #deefec; }
+html[data-buio-teacher] .buio-tools-heading { margin: 4px 0 0 !important; gap: 8px; flex-direction: row; align-items: center; }
+html[data-buio-teacher] .buio-tools-heading h2 { font-size: 18px; margin: 0; }
+html[data-buio-teacher] .buio-text-action { border: 0; padding: 6px 0 6px 12px; color: #087174; background: transparent; font-weight: 700; font-size: 13px; }
+html[data-buio-teacher] .buio-quick-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+html[data-buio-teacher] .buio-quick-tools .module-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start;
+  min-width: 0; min-height: 144px; padding: 16px; gap: 12px;
+  border: 1px solid #e1e8ec; border-radius: 18px; background: #fff; box-shadow: 0 3px 10px #244f5410;
+}
+html[data-buio-teacher] .buio-quick-tools .module-card::before { display: none; }
+html[data-buio-teacher] .buio-quick-tools .module-icon { width: 42px; height: 42px; min-height: 42px; border-radius: 12px; color: #087174; background: #e7f3f1; display: grid; place-items: center; }
+html[data-buio-teacher] .buio-quick-tools .module-icon svg { width: 23px; height: 23px; }
+html[data-buio-teacher] .buio-quick-tools .module-copy { min-width: 0; }
+html[data-buio-teacher] .buio-quick-tools h3 { font-size: 17px; line-height: 1.4; margin: 0; }
+html[data-buio-teacher] .buio-quick-tools p { margin: 5px 0 0; font-size: 12px; color: #667484; line-height: 1.55; }
+html[data-buio-teacher] .buio-quick-tools :is(.module-kicker, .module-meta) { display: none; }
+html[data-buio-teacher] .buio-quick-tools .module-action {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 18px;
+  background: transparent; color: transparent; font-size: 0; margin: 0; box-shadow: none;
+}
+html[data-buio-teacher] .buio-quick-tools .module-action:focus-visible { outline: 3px solid #087174; outline-offset: 3px; }
+html[data-buio-teacher] .buio-quick-tools .module-card:active { background: #eef7f5; }
+
+html[data-buio-teacher] [data-buio-student-task] { border: 1px solid #dfe6eb; border-radius: 14px; background: #fff; min-width: 0; }
+html[data-buio-teacher] [data-buio-student-task] > summary { min-height: 48px; padding: 13px 16px; cursor: pointer; font-weight: 700; font-size: 14px; color: #087174; }
+html[data-buio-teacher] [data-buio-student-task] > .glass-card { border: 0; margin: 0 !important; padding: 16px !important; box-shadow: none; }
+html[data-buio-teacher] [data-buio-student-task] h3 { display: none; }
+html[data-buio-teacher] .buio-directory-controls { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 10px; margin: 16px 0 8px; }
+html[data-buio-teacher] .buio-directory-controls :is(input, select) { width: 100%; min-width: 0; min-height: 44px; padding: 10px; background: #f7f9fb; border: 1px solid #dce4eb; border-radius: 10px; font: inherit; font-size: 16px; }
+html[data-buio-teacher] .buio-directory-count { grid-column: 1 / -1; color: #677586; font-size: 12px; }
+html[data-buio-teacher] [data-buio-students] { gap: 10px; margin-top: 8px; }
+html[data-buio-teacher] .management-student-row { display: block; padding: 14px; border: 1px solid #e0e7ed; border-radius: 14px; background: #fff; }
+html[data-buio-teacher] .management-student-row[hidden] { display: none; }
+html[data-buio-teacher] .management-student-row > div:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+html[data-buio-teacher] .management-student-row > div:first-child > div:first-child { display: flex !important; flex-direction: column; gap: 3px !important; align-items: flex-start !important; min-width: 0; }
+html[data-buio-teacher] .management-student-row > div:first-child strong { font-size: 15px !important; line-height: 1.45; overflow-wrap: anywhere; }
+html[data-buio-teacher] .management-student-row > div:first-child > div:nth-child(2) { display: none; }
+html[data-buio-teacher] .buio-student-class { align-self: start; padding: 4px 8px; border-radius: 7px; color: #126f70; background: #eaf4f2; font-weight: 700; font-size: 12px; white-space: nowrap; }
+html[data-buio-teacher] .buio-student-editor > summary { min-height: 44px; padding: 13px 0 0; color: #087174; font-size: 13px; cursor: pointer; }
+html[data-buio-teacher] .student-edit-fields { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 12px 10px; margin: 12px 0; }
+html[data-buio-teacher] .student-edit-fields label { display: grid !important; grid-column: span 2; gap: 6px !important; min-width: 0; font-size: 12px; white-space: nowrap; }
+html[data-buio-teacher] .student-edit-fields label:nth-child(-n+2) { grid-column: span 3; }
+html[data-buio-teacher] .student-edit-fields :is(input,select) { min-width: 0 !important; width: 100% !important; max-width: 100%; min-height: 44px; padding: 8px !important; border-radius: 9px !important; }
+html[data-buio-teacher] .buio-student-editor > div:last-child { display: flex; justify-content: flex-end; border-top: 1px solid #edf0f3; padding-top: 10px; }
+html[data-buio-teacher] .delete-student-btn { font-size: 13px; padding: 8px 12px; box-shadow: none; }
+@media (max-width: 899px) {
+  html[data-buio-teacher] .app-shell { align-content: start; }
+  html[data-buio-teacher] .topbar { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+  html[data-buio-teacher] .topbar h1 { font-size: 23px !important; line-height: 1.35; }
+  html[data-buio-teacher] .topbar p { font-size: 13px; margin-top: 5px; }
+  html[data-buio-teacher] .profile-chip { font-size: 11px; border: 0; padding: 5px; background: transparent; max-width: 32%; overflow-wrap: anywhere; }
+  html[data-buio-teacher] .profile-chip svg { display: none; }
+  html[data-buio-teacher] .main-panel:has(#studentAcademicYear) > .topbar { display: none; }
+  html[data-buio-teacher] .main-panel > .section-head:has(#studentAcademicYear) { margin-top: 0 !important; align-items: flex-start !important; flex-wrap: wrap; gap: 12px; }
+  html[data-buio-teacher] .section-head:has(#studentAcademicYear) h2 { font-size: 23px; margin: 0; }
+  html[data-buio-teacher] .section-head:has(#studentAcademicYear) p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; }
+  html[data-buio-teacher] .section-head:has(#studentAcademicYear) > label { display: flex !important; align-items: center; font-size: 13px; }
+  html[data-buio-teacher] .work-panel:has([data-buio-students]) { padding: 16px !important; border-radius: 18px; }
+  html[data-buio-teacher] .work-panel:has([data-buio-students]) > h2 { font-size: 19px; margin: 0; }
+  html[data-buio-teacher] .module-grid.modules-page { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  html[data-buio-teacher] .module-grid.modules-page .module-card { min-height: 0; padding: 16px; border-radius: 16px; }
+}
+@media (min-width: 700px) {
+  html[data-buio-teacher] .buio-quick-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-buio-teacher] [data-buio-students] { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+/* Pet backgrounds reach the glass edges. Its header and bottom navigation,
+   rather than the entire canvas, carry the system-safe padding. */
+html[data-buio-module="pet"] :is(html, body, #app, .pet-shell, .teacher-shell) { height: 100%; }
+html[data-buio-module="pet"] :is(.pet-topbar, .teacher-header) {
+  padding-top: calc(8px + var(--buio-safe-top));
+  padding-left: max(16px, var(--buio-safe-left));
+  padding-right: max(16px, var(--buio-safe-right));
+  min-height: calc(64px + var(--buio-safe-top));
+}
+html[data-buio-module="pet"] .pet-nav {
+  padding-bottom: calc(8px + var(--buio-safe-bottom));
+  padding-left: max(8px, var(--buio-safe-left));
+  padding-right: max(8px, var(--buio-safe-right));
+}
+html[data-buio-module="pet"] .room-bar {
+  padding-left: max(16px, var(--buio-safe-left));
+  padding-right: max(16px, var(--buio-safe-right));
+}
+html[data-buio-module="pet"] .pet-status {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) max-content;
+  gap: 4px 8px;
+  overflow: visible;
+  border-radius: 18px;
+}
+html[data-buio-module="pet"] .pet-status:empty { display: none; }
+html[data-buio-module="pet"] .pet-status > .rarity { grid-column: 1; grid-row: 1; }
+html[data-buio-module="pet"] .pet-status > b {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  line-height: 1.3;
+}
+html[data-buio-module="pet"] .pet-status > .room-bar-stage {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+html[data-buio-module="pet"] .pet-status > .progress { grid-column: 1 / -1; grid-row: 2; min-width: 0; width: 100%; max-width: none; }
+html[data-buio-module="pet"] .pet-status > small { grid-column: 1 / -1; grid-row: 3; white-space: normal; }
+html[data-buio-module="pet"] .modal-root {
+  padding: max(12px, var(--buio-safe-top)) max(12px, var(--buio-safe-right)) max(12px, var(--buio-safe-bottom)) max(12px, var(--buio-safe-left));
+}
+html[data-buio-module="pet"] .brawl-hud {
+  top: max(8px, var(--buio-safe-top));
+  left: max(12px, var(--buio-safe-left));
+  right: max(12px, var(--buio-safe-right));
+}
+html[data-buio-module="pet"] .brawl-unlimited { left: max(12px, var(--buio-safe-left)); }
+html[data-buio-module="pet"] .brawl-story-panel {
+  max-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom) - 24px);
+  max-width: calc(100vw - var(--buio-safe-left) - var(--buio-safe-right) - 24px);
+  overflow-y: auto;
+}
+/* App fighter selection: browse portraits beside preparation, with a fixed
+   mode strip and launch action. Detailed kits and chapter text are disclosed
+   in a sheet instead of repeating them on every portrait. */
+html[data-buio-module="pet"] .brawl-lobby { overflow: hidden; }
+html[data-buio-module="pet"] [data-buio-brawl-menu] {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%; height: 100%; max-width: none;
+  padding: 6px max(10px, var(--buio-safe-right)) 6px max(10px, var(--buio-safe-left));
+}
+html[data-buio-module="pet"] [data-buio-brawl-menu] > [hidden] { display: none !important; }
+html[data-buio-module="pet"] .buio-brawl-toolbar { display: flex; gap: 6px; min-width: 0; }
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs {
+  flex: 1; min-width: 0; margin: 0; gap: 4px; flex-wrap: nowrap;
+  overflow-x: auto; overscroll-behavior-x: contain;
+}
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs button {
+  flex: 1 0 auto; min-height: 44px; padding: 6px 10px;
+  font-size: 12px; white-space: nowrap; border-radius: 12px;
+}
+html[data-buio-module="pet"] :is(.buio-brawl-info,.buio-brawl-ability,.buio-brawl-pages button,.buio-brawl-stage-info) {
+  min-width: 44px; min-height: 44px; padding: 4px 6px;
+  border: 1px solid #c9d5c5; border-radius: 10px;
+  color: #3d6053; background: #fffdf3; font-size: 12px; font-weight: 700;
+}
+html[data-buio-module="pet"] .buio-brawl-workspace {
+  display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(228px, 1fr);
+  gap: 10px; min-width: 0; min-height: 0;
+}
+html[data-buio-module="pet"] .buio-brawl-workspace[data-buio-single-panel] { grid-template-columns: minmax(0, 1fr); }
+html[data-buio-module="pet"] .buio-brawl-roster { display: grid; grid-template-rows: 44px minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-head {
+  margin: 0; gap: 2px; flex-wrap: nowrap; min-width: 0;
+}
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-head > b { font-size: 12px; margin-right: auto; white-space: nowrap; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-filters { gap: 2px; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-filters button { min-height: 44px; min-width: 44px; font-size: 11px; padding: 4px 6px; border-radius: 9px; }
+html[data-buio-module="pet"] .buio-brawl-pages { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+html[data-buio-module="pet"] .buio-brawl-pages span { min-width: 24px; text-align: center; font-size: 10px; white-space: nowrap; }
+html[data-buio-module="pet"] .buio-brawl-pages button { font-size: 25px; padding: 0; }
+html[data-buio-module="pet"] .buio-brawl-pages button:disabled { opacity: .35; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighters {
+  position: relative; display: grid; grid-auto-flow: column; grid-template-columns: none;
+  grid-template-rows: repeat(2, minmax(0, 1fr)); grid-auto-columns: 90px;
+  gap: 6px; min-width: 0; min-height: 0; height: 100%; max-height: none;
+  padding: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  align-content: stretch; scroll-snap-type: x proximity;
+}
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px; padding: 12px 4px 2px;
+  border-radius: 12px; gap: 0; scroll-snap-align: start; overflow: hidden;
+}
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter.selected { border-color: #446d60; box-shadow: inset 0 0 0 1px #446d60; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter img { width: 100%; height: var(--buio-fighter-art, 48px); flex-shrink: 0; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter h2 { max-width: 100%; margin: 0; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+html[data-buio-module="pet"] [data-buio-brawl-menu][lang="en"] .buio-brawl-roster .brawl-fighter h2 { height: 2.5em; min-height: 2.5em; flex-shrink: 0; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter :is(p,small,.brawl-skill-names,.brawl-owned) { display: none; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-rarity { top: 4px; right: 5px; font-size: 8px; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter.locked::after { content: '◇'; position: absolute; top: 3px; left: 5px; font-size: 11px; color: #7c6b59; }
+html[data-buio-module="pet"] .buio-brawl-preparation {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 6px; min-width: 0; min-height: 0; overflow-y: auto;
+  padding: 0; border-left: 1px solid #d6ddcd; padding-left: 10px;
+}
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 0; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head h2 { display: none; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head label { display: flex; min-width: 0; gap: 3px; font-size: 10px; white-space: nowrap; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head select { min-width: 0; max-width: 100%; width: 100%; min-height: 44px; padding: 4px; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head label:has(#brawlOpponent) { grid-column: 1 / -1; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(2,minmax(44px,1fr)); gap: 6px; min-height: 94px; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card { position: relative; display: grid; min-width: 0; min-height: 44px; border-radius: 12px; border: 2px solid #e0e5d6; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card[data-buio-stage-selected] { border-color: #446d60; background: #e1ecdc; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card > img { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: .22; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card > div { position: relative; padding: 5px; align-self: center; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card h3 { font-size: 12px; margin: 0; line-height: 1.3; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card .brawl-eyebrow { font-size: 8px !important; letter-spacing: 0; margin: 0 0 3px; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card :is(p:not(.brawl-eyebrow),ol,[data-brawl]) { display: none; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card .buio-brawl-stage-pick { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 44px; border: 0; border-radius: 10px; background: transparent; padding: 0; }
+html[data-buio-module="pet"] .buio-brawl-launch { display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 6px; }
+html[data-buio-module="pet"] .buio-brawl-start { min-height: 44px; border: 0; border-radius: 12px; background: #446d60; color: #fffdf0; font-size: 14px; font-weight: 800; padding: 5px 8px; }
+html[data-buio-module="pet"] .buio-brawl-start:disabled { background: #e0e5d8; color: #6d7b68; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-notice:empty { display: none; }
+html[data-buio-module="pet"] .buio-brawl-preparation :is(.pvp-panel,.rank-summary) { margin: 0; padding: 12px; }
+html[data-buio-module="pet"] .buio-brawl-preparation[data-buio-online],
+html[data-buio-module="pet"] [data-buio-single-panel] .buio-brawl-preparation { display: block; }
+html[data-buio-module="pet"] .buio-brawl-preparation[data-buio-online] .rank-summary { margin-bottom: 8px; }
+html[data-buio-module="pet"] .buio-brawl-preparation .pvp-panel { overflow-y: auto; }
+html[data-buio-module="pet"] .buio-brawl-preparation .pvp-panel-head { align-items: stretch; flex-direction: column; gap: 8px; }
+html[data-buio-module="pet"] .buio-brawl-preparation .pvp-panel-head h2 { font-size: 17px; }
+html[data-buio-module="pet"] .buio-brawl-preparation .pvp-panel :is(p,small) { font-size: 12px; }
+html[data-buio-module="pet"] .buio-brawl-dialog {
+  width: min(600px, calc(100vw - var(--buio-safe-left) - var(--buio-safe-right) - 24px));
+  max-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom) - 24px);
+  box-sizing: border-box; overflow-y: auto; padding: 16px; border: 1px solid #d6ddcd;
+  border-radius: 20px; background: #fffcf3; color: #344d48;
+}
+html[data-buio-module="pet"] .buio-brawl-dialog::backdrop { background: #152c36aa; }
+html[data-buio-module="pet"] .buio-brawl-dialog > header { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+html[data-buio-module="pet"] .buio-brawl-dialog h2 { font-size: 20px; margin: 0; }
+html[data-buio-module="pet"] .buio-brawl-dialog-close { min-width: 44px; min-height: 44px; border: 0; background: #ede9dc; border-radius: 50%; font-size: 25px; }
+html[data-buio-module="pet"] .buio-brawl-fighter-detail { position: relative; padding: 24px 8px 8px; }
+html[data-buio-module="pet"] .buio-brawl-fighter-detail > img { display: block; height: 120px; max-width: 100%; margin: auto; object-fit: contain; }
+html[data-buio-module="pet"] .buio-brawl-fighter-detail > h2 { text-align: center; }
+html[data-buio-module="pet"] .buio-brawl-stage-detail > img { width: 100%; max-height: 130px; object-fit: cover; border-radius: 12px; }
+html[data-buio-module="pet"] .buio-brawl-dialog .brawl-heading :is(h1,p) { font-size: 14px; }
+@media (max-height:599px), (max-width:600px) {
+  html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-head > b { display: none; }
+  html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter h2 { font-size: 11px; }
+}
+@media (max-height:599px) and (orientation:landscape) {
+  html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card .brawl-eyebrow { display: none; }
+  html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card h3 {
+    font-size: 11px; line-height: 1.25; display: -webkit-box;
+    -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  html[data-buio-module="pet"] .buio-brawl-preparation:has(#brawlOpponent) .brawl-stage-grid { grid-template-columns: repeat(4,minmax(0,1fr)); grid-template-rows: minmax(44px,1fr); min-height: 44px; }
+}
+@media (max-height:390px) and (orientation:landscape) {
+  html[data-buio-module="pet"] [data-buio-brawl-menu] { padding-top: 1px; padding-bottom: 1px; }
+}
+@media (orientation:portrait) and (max-width:700px) {
+  html[data-buio-module="pet"] .buio-brawl-workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) minmax(220px,.8fr); }
+  html[data-buio-module="pet"] .buio-brawl-preparation { border-left: 0; padding-left: 0; }
+}
+
+/* Homework data fits the viewport; keep every field and action available
+   by wrapping records instead of retaining desktop minimum widths. */
+@media (max-width: 1100px) {
+  html[data-buio-module="homework"] .shell { grid-template-columns: minmax(0,1fr); padding: 12px; gap: 12px; }
+  html[data-buio-module="homework"] .side { position: static; min-height: 0; padding: 14px; }
+  html[data-buio-module="homework"] .nav { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-top: 12px; }
+  html[data-buio-module="homework"] .nav button { padding: 6px; font-size: clamp(12px,2.8vw,14px); justify-content: center; text-align: center; }
+  html[data-buio-module="homework"] .panel { padding: 12px; }
+  html[data-buio-module="homework"] .panel h2 { font-size: clamp(18px,4vw,24px); }
+  html[data-buio-module="homework"] :is(.filters,.filters.three,.homework-export-settings) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  html[data-buio-module="homework"] :is(.field,.field input,.field select,.homework-title,.status-table,.missing-record-row,.class-analysis-record-row) { min-width: 0; max-width: 100%; }
+  html[data-buio-module="homework"] :is(.homework-card,.missing-record-list,.class-analysis-record-list,.table-wrap) { overflow-x: visible; }
+  html[data-buio-module="homework"] :is(.missing-record-row,.class-analysis-record-row) {
+    grid-template-columns: minmax(0,.85fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);
+    gap: 6px; padding: 10px 8px; font-size: clamp(12px,2.8vw,14px); overflow-wrap: anywhere;
+  }
+  html[data-buio-module="homework"] :is(.missing-record-row,.class-analysis-record-row) > * { min-width: 0; overflow-wrap: anywhere; }
+  html[data-buio-module="homework"] :is(.missing-record-status,.caught-up-check) { flex-wrap: wrap; gap: 4px; font-size: 12px; }
+  html[data-buio-module="homework"] .caught-up-check { min-height: 44px; }
+  html[data-buio-module="homework"] :is(.status-table,.analysis-table,.draft-comparison table) { width: 100%; min-width: 0; table-layout: fixed; }
+  html[data-buio-module="homework"] :is(th,td) { padding: 8px 5px; font-size: clamp(12px,2.8vw,14px); overflow-wrap: anywhere; }
+  html[data-buio-module="homework"] .status-options { gap: 4px; }
+  html[data-buio-module="homework"] .status-options label { min-height: 44px; padding: 6px; font-size: 12px; }
+  html[data-buio-module="homework"] :is(.actions,.homework-title) { display: flex; flex-wrap: wrap; gap: 8px; }
+  html[data-buio-module="homework"] .homework-title > * { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 380px) {
+  html[data-buio-module="homework"] :is(.filters,.filters.three,.homework-export-settings) { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Missing work is a reading-and-follow-up flow on a phone. A compact card
+   gives the full student name and assignment their own lines; the original
+   checkboxes and Save handlers keep their data attributes and behavior. */
+@media (max-width: 1100px) {
+  html[data-buio-module="homework"] body { background: #f3f6f8; }
+  html[data-buio-module="homework"] .shell { align-content: start; }
+  html[data-buio-module="homework"] .main { gap: 16px; }
+  html[data-buio-module="homework"] .top { flex-direction: row; align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  html[data-buio-module="homework"] .top h1 { font-size: 26px; line-height: 1.3; }
+  html[data-buio-module="homework"] .top p { font-size: 13px; margin-top: 4px; }
+  html[data-buio-module="homework"] .date-chip { font-size: 12px; padding: 6px 10px; border-radius: 8px; min-height: 0; }
+  html[data-buio-module="homework"] .panel { border-radius: 16px; box-shadow: 0 3px 12px #244f540b; background: #fff; }
+  html[data-buio-module="homework"] .panel:has(#teacherClassYear) { padding: 16px; }
+  html[data-buio-module="homework"] .panel:has(#teacherClassYear) .panel-head { margin-bottom: 12px; }
+  html[data-buio-module="homework"] .panel:has(#teacherClassYear) :is(.hint,.assignment) { display: none; }
+  html[data-buio-module="homework"] .filters.teacher-class-filter { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+  html[data-buio-module="homework"] .teacher-class-filter .field { gap: 5px; }
+  html[data-buio-module="homework"] .teacher-class-filter .field label { font-size: 12px; color: #667484; }
+  html[data-buio-module="homework"] .teacher-class-filter select { min-height: 44px; max-width: 180px; border-radius: 10px; }
+  html[data-buio-module="homework"] .teacher-class-total { align-self: center; font-size: 14px; justify-content: flex-end; white-space: nowrap; }
+  html[data-buio-module="homework"] .teacher-classes-panel { padding: 0; border: 0; box-shadow: none; background: transparent; backdrop-filter: none; gap: 16px; }
+  html[data-buio-module="homework"] .teacher-class-card { border-radius: 16px; border-color: #dfe7ec; background: #fff; }
+  html[data-buio-module="homework"] .teacher-class-card-head { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 14px; gap: 10px; background: #edf6f4; }
+  html[data-buio-module="homework"] .teacher-class-card-head > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  html[data-buio-module="homework"] .teacher-class-card-head h3 { display: inline; margin: 0; font-size: 16px; }
+  html[data-buio-module="homework"] .teacher-class-card-head > strong { font-size: 12px; }
+  html[data-buio-module="homework"] .class-badge { border-radius: 8px; background: #fff; font-size: 12px; min-height: 26px; }
+  html[data-buio-module="homework"] .missing-record-list { display: grid; padding: 12px; gap: 10px; }
+  html[data-buio-module="homework"] .missing-record-heading { display: none; }
+  html[data-buio-module="homework"] .missing-record-row:not(.missing-record-heading) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "student status" "homework homework" "date date";
+    align-items: start; min-width: 0; gap: 9px 12px; padding: 14px;
+    border: 1px solid #e1e8ee; border-radius: 12px; font-size: 14px;
+  }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(1) { grid-area: date; font-size: 12px; color: #677586; white-space: nowrap; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(2) { grid-area: student; line-height: 1.5; overflow-wrap: break-word; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(2) strong { font-size: 15px; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(2) small { display: block; margin: 3px 0 0; font-size: 12px; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(3) { grid-area: homework; padding: 10px 12px; border-radius: 8px; background: #f5f8fa; color: #354458; line-height: 1.5; }
+  html[data-buio-module="homework"] .missing-record-status { grid-area: status; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  html[data-buio-module="homework"] .status-tag { font-size: 11px; min-height: 0; padding: 4px 9px; }
+  html[data-buio-module="homework"] .caught-up-check { min-height: 44px; padding: 6px 8px; border-radius: 8px; background: #fff8e8; font-size: 12px; white-space: nowrap; }
+  html[data-buio-module="homework"] .caught-up-check input { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid #a9b6bc; border-radius: 5px; background: #fff; display: grid; place-content: center; }
+  html[data-buio-module="homework"] .caught-up-check input:checked { border-color: #087174; background: #087174; }
+  html[data-buio-module="homework"] .caught-up-check input:checked::after { content: '✓'; color: #fff; font-size: 14px; line-height: 1; }
+  html[data-buio-module="homework"] .teacher-class-card-actions { padding: 2px 12px 12px; }
+  html[data-buio-module="homework"] .teacher-class-save { width: 100%; border-radius: 10px; min-height: 44px; font-size: 14px; }
+}
+@media (min-width: 700px) and (max-width: 1100px) {
+  html[data-buio-module="homework"] .missing-record-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The teacher console keeps only its compact brand and tool navigation above
+   the scroll area. The long title/warning scrolls with the form itself. */
+html[data-buio-module="pet"] .teacher-header { padding-bottom: 10px; gap: 12px; }
+html[data-buio-module="pet"] .teacher-header .brand { flex: 1 1 auto; gap: 9px; padding: 0; }
+html[data-buio-module="pet"] .teacher-header .brand > span:last-child { display: grid; }
+html[data-buio-module="pet"] .teacher-header .brand b { font-size: 15px; }
+html[data-buio-module="pet"] .teacher-header .brand small { font-size: 11px; }
+html[data-buio-module="pet"] .teacher-header .brand-mark { width: 36px; height: 36px; font-size: 20px; border-radius: 12px; box-shadow: none; }
+html[data-buio-module="pet"] .teacher-summary { flex: 0 0 auto; gap: 6px; }
+html[data-buio-module="pet"] .teacher-summary > span { display: grid; grid-template-columns: minmax(0, 1fr); text-align: center; gap: 3px; min-width: 48px; min-height: 48px; padding: 7px; border-radius: 11px; box-shadow: none; background: #f3eee5; }
+html[data-buio-module="pet"] .teacher-summary b { font-size: 18px; line-height: 1.2; }
+html[data-buio-module="pet"] .teacher-summary small { display: block !important; grid-column: 1; font-size: 10px; white-space: nowrap; line-height: 1.3; }
+html[data-buio-module="pet"] .teacher-tool-tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 10px max(12px,var(--buio-safe-right)) 10px max(12px,var(--buio-safe-left)); }
+html[data-buio-module="pet"] .teacher-tool-tabs button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; font-size: 13px; border-radius: 11px; gap: 5px; text-align: center; }
+html[data-buio-module="pet"] .teacher-shell .grant-head { position: static !important; top: auto; z-index: auto; margin: 0; padding: 0 0 14px; background: transparent; gap: 8px; }
+html[data-buio-module="pet"] .teacher-shell .grant-head .eyebrow { font-size: 10px; letter-spacing: .12em; margin: 0; }
+html[data-buio-module="pet"] .teacher-shell .grant-head h1 { font-size: clamp(22px, 5vw, 28px); line-height: 1.35; }
+html[data-buio-module="pet"] .teacher-shell .grant-head .caution { padding: 12px; margin: 0; border-radius: 12px; font-size: 12px; line-height: 1.6; }
+html[data-buio-module="pet"] .teacher-shell .grant-panel { padding: 18px 16px; }
+@media (max-width: 700px) {
+  html[data-buio-module="pet"] .teacher-tool-tabs button { flex: 0 1 calc((100% - 12px) / 3); padding-inline: 4px; font-size: 12px; }
+  html[data-buio-module="pet"] .teacher-main { padding: 12px; gap: 12px; padding-bottom: calc(12px + var(--buio-safe-bottom)); }
+  html[data-buio-module="pet"] .teacher-shell :is(.grant-panel,.roster-panel) { border-radius: 16px; box-shadow: none; }
+  html[data-buio-module="pet"] .teacher-shell .field > span { font-size: 13px; }
+  html[data-buio-module="pet"] .teacher-shell .field input { min-height: 48px; border-radius: 12px; padding: 10px 12px; font-size: 16px; }
+  html[data-buio-module="pet"] .teacher-shell .amount-help { flex-wrap: wrap; font-size: 11px; gap: 8px; }
+  html[data-buio-module="pet"] .teacher-shell .segmented button { font-size: 13px; min-height: 44px; padding: 6px; }
+  html[data-buio-module="pet"] .teacher-shell .preset-row button { min-height: 44px; font-size: 14px; }
+}
+
+html[data-buio-module="science-lab"] .topbar {
+  padding-inline: max(12px, var(--buio-safe-left)) max(12px, var(--buio-safe-right));
+}
+html[data-buio-module="science-lab"] .portal-link { display: inline-flex !important; align-items: center; padding: 8px 10px; white-space: nowrap; }
+html[data-buio-module="science-lab"] :is(.lab-heading, .view-controls) { left: max(12px, var(--buio-safe-left)); }
+html[data-buio-module="science-lab"] .mission-panel { right: max(12px, var(--buio-safe-right)); }
+html[data-buio-module="science-lab"] :is(.view-controls, .variable-control, .observation-strip, .record-panel, .phenomenon-caption) { bottom: max(12px, var(--buio-safe-bottom)); }
+html[data-buio-module="science-lab"] .stage-screen {
+  padding: max(12px, var(--buio-safe-top)) max(16px, var(--buio-safe-right)) max(12px, var(--buio-safe-bottom)) max(16px, var(--buio-safe-left));
+}
+html[data-buio-module="science-lab"] .stage-inner { max-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom) - 24px); }
+html[data-buio-module="science-lab"] :is(.lab-screen, .catalog-screen) {
+  padding-left: max(12px, var(--buio-safe-left));
+  padding-right: max(12px, var(--buio-safe-right));
+  padding-bottom: max(12px, var(--buio-safe-bottom));
+}
+
+html[data-buio-module="whiteboard"] #root {
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: var(--buio-safe-top) var(--buio-safe-right) var(--buio-safe-bottom) var(--buio-safe-left);
+}
+html[data-buio-module="whiteboard"] #root > :first-child {
+  height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom)) !important;
+  min-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom)) !important;
+}
+html[data-buio-module="game"] .hud {
+  padding-left: max(12px, var(--buio-safe-left));
+  padding-right: max(12px, var(--buio-safe-right));
+}
+html[data-buio-module="game"] .screen:not(#gameScreen) {
+  box-sizing: border-box;
+  padding: var(--buio-safe-top) var(--buio-safe-right) var(--buio-safe-bottom) var(--buio-safe-left);
+}
+
+/* iOS zooms focused form fields with small fonts. Keep form text readable
+   without disabling the user's pinch zoom or changing canvas coordinates. */
+@media (max-width: 1100px) {
+  html[data-buio-app] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 600px) {
+  html[data-buio-module="chinese"] .row:has(> .btn),
+  html[data-buio-module="english"] .row:has(> .btn) { flex-wrap: wrap; gap: 8px; }
+  html[data-buio-module="chinese"] .btn,
+  html[data-buio-module="english"] .btn { white-space: nowrap; font-size: clamp(13px, 3.4vw, 15px); padding-inline: 12px; }
+  html[data-buio-module="chinese"] .row > .btn-primary,
+  html[data-buio-module="english"] .row > .btn-primary { flex: 1 0 100%; }
+  html[data-buio-module="chinese"] .row > .btn:not(.btn-primary),
+  html[data-buio-module="english"] .row > .btn:not(.btn-primary) { flex: 1 1 auto; }
+  html[data-buio-page="hub"] .session-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 12px;
+    padding: 14px;
+  }
+  html[data-buio-page="hub"] .session-info { min-width: 0; }
+  html[data-buio-page="hub"] .session-teacher { font-size: clamp(15px, 4vw, 17px); overflow-wrap: anywhere; }
+  html[data-buio-page="hub"] .session-meta {
+    font-size: clamp(12px, 3.2vw, 14px);
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  html[data-buio-page="hub"] :is(.primary-action, .secondary-action, .danger-action, .homework-total-records-toggle) {
+    white-space: nowrap;
+    font-size: clamp(13px, 3.4vw, 15px);
+    line-height: 1.3;
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  html[data-buio-page="hub"] .session-join-btn { flex-shrink: 0; width: auto; }
+  html[data-buio-page="hub"] .session-join-btn svg { flex: 0 0 18px; width: 18px; height: 18px; }
+  html[data-buio-page="hub"] .hero-copy > p { text-wrap: pretty; }
+  html[data-buio-module="math"] .navbar { flex-wrap: wrap; gap: 10px; }
+  html[data-buio-module="math"] .navbar-brand { white-space: nowrap; }
+  html[data-buio-module="math"] .navbar-user { margin-left: auto; }
+  html[data-buio-module="math"] .navbar-nav {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+  html[data-buio-module="math"] .navbar-nav :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+  html[data-buio-module="math"] .main-content > div > div { min-width: 0; max-width: 100%; }
+  html[data-buio-module="math"] #student-selector { width: 100%; min-width: 0; }
+}
+
+/* The website's phone login keeps a 520px promotional panel above the form,
+   and its sidebar stacks every navigation item vertically. In the app these
+   surfaces must leave space for the primary action and learning content. */
+@media (max-width: 900px), (max-height: 500px) and (max-width: 1100px) {
+  html[data-buio-page="hub"] :is(.login-shell, .app-shell) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 12px !important;
+    gap: 16px !important;
+    min-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom)) !important;
+  }
+  html[data-buio-page="hub"] .login-visual {
+    min-height: 0 !important;
+    padding: 16px !important;
+    gap: 12px;
+  }
+  html[data-buio-page="hub"] .lv-center-content { gap: 8px; padding: 8px 0; }
+  html[data-buio-page="hub"] .login-visual h1 {
+    font-size: clamp(1.4rem, 4vw, 2rem) !important;
+    line-height: 1.25;
+  }
+  html[data-buio-page="hub"] .lv-subtitle { font-size: .9rem; }
+  html[data-buio-page="hub"] :is(.lv-subject-pills, .lv-footer-badge) { display: none; }
+  html[data-buio-page="hub"] .login-panel { padding: 20px !important; min-width: 0; }
+  html[data-buio-page="hub"] .sidebar {
+    position: static !important;
+    padding: 12px !important;
+    min-height: 0 !important;
+    min-width: 0;
+  }
+  html[data-buio-page="hub"] .side-nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)) !important;
+    gap: 4px;
+    margin-top: 12px !important;
+  }
+  html[data-buio-page="hub"] .side-nav button { min-height: 44px; padding: 10px 8px; }
+  html[data-buio-page="hub"] .sidebar-footer { margin-top: 12px; }
+  html[data-buio-page="hub"] .topbar h1 { font-size: clamp(1.4rem, 4vw, 2rem) !important; }
+  html[data-buio-page="hub"] :is(.hero-board, .work-panel, .settings-form) {
+    padding: 20px !important;
+    min-width: 0;
+    min-height: 0;
+  }
+  html[data-buio-page="hub"] .module-card { min-height: 0; }
+}
+
+/* Compact app navigation: three student tabs or five teacher tabs, always
+   reachable at the bottom, with content scrolling underneath its own header. */
+@media (max-width: 899px) {
+  html[data-buio-page="hub"] .app-shell { padding-bottom: calc(88px + var(--buio-safe-bottom)) !important; }
+  html[data-buio-page="hub"] .sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    backdrop-filter: none !important;
+  }
+  html[data-buio-page="hub"] .sidebar-footer { margin: 0; }
+  html[data-buio-page="hub"] .sidebar-footer > span { display: none; }
+  html[data-buio-page="hub"] .sidebar-footer button { min-height: 44px; }
+  html[data-buio-page="hub"] .side-nav {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 100;
+    display: flex !important;
+    margin: 0 !important;
+    padding: 6px max(6px, var(--buio-safe-right)) calc(6px + var(--buio-safe-bottom)) max(6px, var(--buio-safe-left));
+    border-top: 1px solid var(--line);
+    background: #fff;
+  }
+  html[data-buio-page="hub"] .side-nav button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    font-size: 12px;
+    text-align: center;
+  }
+}
+
+html[data-buio-app] [data-buio-sheet] {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 300;
+  width: min(100%, 560px);
+  margin: 0 auto;
+  padding: 24px max(20px, var(--buio-safe-right)) calc(24px + var(--buio-safe-bottom)) max(20px, var(--buio-safe-left));
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  color: #22314a;
+  background: #fffcf6;
+  box-shadow: 0 -8px 40px #0003;
+}
+html[data-buio-app] [data-buio-sheet]::backdrop { background: #17212d88; }
+html[data-buio-app] [data-buio-sheet] h2 { margin: 0 44px 20px 0; font-size: 22px; }
+html[data-buio-app] .buio-sheet-close { position: absolute; top: 12px; right: 16px; width: 44px; border: 0; border-radius: 50%; background: #f0e9dc; font-size: 28px; }
+html[data-buio-app] .buio-sheet-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+html[data-buio-app] .buio-sheet-items button { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 12px; border: 1px solid #e6dbc9; border-radius: 16px; color: #22314a; background: #f6efe4; font: inherit; }
+html[data-buio-app] .buio-sheet-backdrop { position: fixed; inset: 0; z-index: 299; background: #17212d88; }
+html[data-buio-app] .pet-nav [data-buio-more] { display: none; }
+@media (max-width: 899px), (max-height: 599px) and (max-width: 1100px) {
+  html[data-buio-module="pet"] .pet-nav { justify-content: space-between; gap: 4px; overflow-x: hidden; }
+  html[data-buio-module="pet"] .pet-nav > [data-buio-secondary] { display: none; }
+  html[data-buio-module="pet"] .pet-nav > button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 52px;
+    padding-inline: 2px;
+  }
+  html[data-buio-module="pet"] .pet-nav [data-buio-more] { display: flex; }
+  html[data-buio-module="pet"] .pet-nav > button > span:last-child { font-size: 11px; white-space: nowrap; }
+  html[data-buio-module="pet"] .buio-more-icon { font-size: 20px; line-height: 1.2; }
+}
+@media (max-width: 560px) {
+  html[data-buio-module="pet"] .pet-status { grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; }
+  html[data-buio-module="pet"] .pet-status > .room-bar-stage { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+}
+/* Compact the room chrome itself; keep navigation along the bottom on both
+   phones and iPads instead of allocating a permanent right-hand column. */
+@media (orientation: landscape) {
+  html[data-buio-module="pet"] .pet-topbar {
+    min-height: calc(56px + var(--buio-safe-top));
+    padding-block: calc(4px + var(--buio-safe-top)) 4px;
+    gap: 8px;
+  }
+  html[data-buio-module="pet"] .brand { padding-block: 0; }
+  html[data-buio-module="pet"] .brand-mark { width: 36px; height: 36px; font-size: 20px; }
+  html[data-buio-module="pet"] .round-button { width: 44px; height: 44px; font-size: 18px; }
+  html[data-buio-module="pet"] .pet-status { min-height: 36px; padding: 4px 10px; gap: 2px 8px; border-width: 2px; }
+  html[data-buio-module="pet"] .pet-status > b { font-size: clamp(13px, 1.5vw, 16px); }
+  html[data-buio-module="pet"] .pet-status > .rarity { font-size: 10px; padding: 3px 6px; }
+  html[data-buio-module="pet"] .pet-status > .room-bar-stage { font-size: 12px; }
+  html[data-buio-module="pet"] .pet-status > .progress { grid-column: 1; grid-row: 2; }
+  html[data-buio-module="pet"] .pet-status > small { grid-column: 2 / -1; grid-row: 2; justify-self: end; font-size: 11px; }
+  html[data-buio-module="pet"] .wallet > span { min-height: 36px; min-width: 80px; padding: 3px 10px; border-width: 2px; }
+  html[data-buio-module="pet"] .wallet b { font-size: 14px; }
+  html[data-buio-module="pet"] .wallet small { font-size: 10px; }
+  html[data-buio-module="pet"] .wallet .icon { font-size: 18px; }
+  html[data-buio-module="pet"] .room-bar { padding-block: 4px 8px; }
+  html[data-buio-module="pet"] .room-bar-actions { gap: 6px; }
+  html[data-buio-module="pet"] .room-bar-actions button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border-width: 2px;
+    border-radius: 14px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  html[data-buio-module="pet"] .room-bar-actions button .icon { font-size: 18px; }
+  html[data-buio-module="pet"] .pet-nav { padding-top: 4px; padding-bottom: calc(8px + var(--buio-safe-bottom)); }
+  html[data-buio-module="pet"] .pet-nav > button {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border-width: 2px;
+    border-radius: 14px;
+  }
+  html[data-buio-module="pet"] .pet-nav > button > span { display: inline-block; }
+  html[data-buio-module="pet"] .pet-nav > button > span:last-child { white-space: nowrap; line-height: 1.2; }
+}
+@media (max-height: 599px) and (max-width: 1100px) and (orientation: landscape) {
+  html[data-buio-module="pet"] .pet-topbar .brand span:last-child { display: none; }
+  html[data-buio-module="pet"] .pet-status > :is(.progress, small) { display: none; }
+  html[data-buio-module="pet"] .pet-topbar { min-height: 52px; }
+  html[data-buio-module="pet"] .pet-nav > button { max-width: none; }
+}
+@media (min-width: 900px) {
+  html[data-buio-page="hub"] .app-shell { grid-template-columns: 220px minmax(0, 1fr) !important; }
+  html[data-buio-page="hub"] .sidebar {
+    position: sticky !important;
+    top: calc(16px + var(--buio-safe-top));
+    min-height: calc(100dvh - var(--buio-safe-top) - var(--buio-safe-bottom) - 44px);
+  }
+  html[data-buio-page="hub"] .side-nav { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+@media (max-height: 500px) and (min-width: 600px) and (max-width: 1100px) {
+  html[data-buio-page="hub"] .login-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr) !important;
+    align-items: start;
+  }
+}
+@media (max-height: 740px) and (max-width: 500px) {
+  html[data-buio-page="hub"] .login-visual .lv-center-content { display: none; }
+  html[data-buio-page="hub"] .login-visual { padding: 12px !important; }
+}
+
+/* Student game chrome: warm parchment, forest enamel and gold selection.
+   Portrait identity gets its own full-width line, rather than competing
+   with a wallet and sound control for a few remaining pixels. */
+html[data-buio-module="pet"] .pet-shell {
+  --buio-game-ink: #303e38;
+  --buio-game-green: #22634f;
+  --buio-game-gold: #d6a441;
+  --buio-game-line: #decda9;
+  --buio-game-paper: #fffbef;
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  html[data-buio-module="pet"] .pet-topbar {
+    display: grid; grid-template-columns: 36px minmax(0,1fr) 44px;
+    gap: 8px 10px; padding-bottom: 10px;
+    background: linear-gradient(150deg,#fff9ed,#f5ead5); border-bottom: 1px solid #dfcfaf;
+  }
+  html[data-buio-module="pet"] .pet-topbar .brand { grid-column: 1; grid-row: 1; padding: 0; }
+  html[data-buio-module="pet"] .pet-topbar .brand > span:last-child { display: none; }
+  html[data-buio-module="pet"] .pet-topbar .brand-mark { width: 34px; height: 34px; font-size: 21px; border-radius: 11px; box-shadow: 0 3px 0 #b65b35; }
+  html[data-buio-module="pet"] .pet-topbar .wallet { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
+  html[data-buio-module="pet"] .pet-topbar .wallet > span { display: flex; align-items: center; min-height: 36px; padding: 5px 12px; gap: 7px; border: 1px solid #ebd79d; border-radius: 20px; background: #fff9e5; box-shadow: 0 2px 0 #dfc88e; }
+  html[data-buio-module="pet"] .pet-topbar .wallet b { font-size: 16px; }
+  html[data-buio-module="pet"] .pet-topbar .wallet small { display: none; }
+  html[data-buio-module="pet"] .pet-topbar .wallet .icon { font-size: 17px; }
+  html[data-buio-module="pet"] .pet-topbar .round-button { grid-column: 3; grid-row: 1; width: 44px; height: 44px; border-radius: 14px; font-size: 20px; border: 1px solid #dfcfaf; box-shadow: 0 2px 0 #dfcfaf; }
+  html[data-buio-module="pet"] .pet-topbar .pet-status {
+    grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; min-height: 0;
+    grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px;
+    padding: 9px 12px; border: 1px solid #e6d9bd; border-radius: 14px;
+    background: #fffdf5; box-shadow: none;
+  }
+  html[data-buio-module="pet"] .pet-topbar .pet-status > b { grid-column: 1 / -1; grid-row: 1; font-size: 17px; white-space: normal; overflow-wrap: break-word; word-break: normal; line-height: 1.35; }
+  html[data-buio-module="pet"] .pet-topbar .pet-status > .rarity { grid-column: 1; grid-row: 2; justify-self: start; padding: 3px 7px; font-size: 9px; line-height: 1.2; }
+  html[data-buio-module="pet"] .pet-topbar .pet-status > .room-bar-stage { grid-column: 2; grid-row: 2; font-size: 11px; font-weight: 700; color: #756649; }
+  html[data-buio-module="pet"] .pet-topbar .pet-status > .progress { grid-column: 1 / -1; grid-row: 3; height: 4px; margin: 0; }
+  html[data-buio-module="pet"] .pet-topbar .pet-status > small { grid-row: 4; font-size: 10px; }
+  html[data-buio-module="pet"] .room-bar { padding-top: 6px; padding-bottom: 10px; }
+  html[data-buio-module="pet"] .room-bar-actions { gap: 7px; }
+  html[data-buio-module="pet"] .room-bar-actions button { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 7px 4px; border: 1px solid #e4d4b6; border-radius: 13px; font-size: 12px; background: linear-gradient(#fffdf6,#fbefd7); box-shadow: 0 3px 0 #ddc9a1; white-space: nowrap; }
+  html[data-buio-module="pet"] .room-bar-actions button .icon { font-size: 18px; }
+}
+html[data-buio-module="pet"] [data-buio-brawl-menu] { background: radial-gradient(ellipse at 10% 0,#f5e8c9,transparent 65%),#f4efdf; }
+html[data-buio-module="pet"] [data-buio-brawl-menu] button:not(.brawl-fighter) { min-height: 44px; }
+html[data-buio-module="pet"] .buio-brawl-toolbar .buio-brawl-info { font-size: 12px; }
+html[data-buio-module="pet"] .buio-brawl-launch .buio-brawl-start { font-size: 14px; }
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs button {
+  color: #5a604d; background: linear-gradient(#fffbee,#e9e0c9);
+  border: 1px solid #d9ccad; border-radius: 12px 12px 8px 8px;
+  box-shadow: inset 0 1px #fff,0 2px 0 #d4c5a4; font-weight: 850;
+}
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs button.active,
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs button.selected {
+  background: linear-gradient(#34785e,#205940); color: #fff9e6; border-color: #bca46d;
+  box-shadow: inset 0 1px #7ba48b,0 3px 0 #183f30;
+}
+html[data-buio-module="pet"] :is(.buio-brawl-info,.buio-brawl-ability,.buio-brawl-pages button,.buio-brawl-stage-info) { border-color: #d6c39c; background: linear-gradient(#fffdf4,#f0e3c6); color: #615333; box-shadow: 0 2px 0 #d5c19a; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-filters { gap: 0; padding: 0 3px; border-radius: 13px; background: #e5ddc7; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-filters button { border: 0; background: transparent; color: #72674c; box-shadow: none; min-height: 38px; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-roster-filters button.selected { background: #fffaf0; color: #674f21; box-shadow: 0 2px 3px #76624325; border-radius: 10px; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter { background: radial-gradient(ellipse at 50% 35%,#fff,#f1e5c6); border: 1px solid #e1d4b5; border-bottom: 3px solid #d8c5a0; }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter.selected { border-color: #c59735; box-shadow: inset 0 0 0 2px #f6d77d; background: radial-gradient(ellipse at 50% 35%,#fff9d9,#efda99); }
+html[data-buio-module="pet"] .buio-brawl-roster .brawl-fighter h2 { color: #3f4638; font-weight: 850; }
+html[data-buio-module="pet"] .buio-brawl-preparation { overflow-x: hidden; max-width: 100%; border-left-color: #d8c9aa; }
+html[data-buio-module="pet"] .buio-brawl-preparation > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head { width: 100%; align-items: stretch; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head .buio-game-choice-label { display: block; font-size: 0; white-space: normal; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-head select[hidden] { display: none !important; }
+html[data-buio-module="pet"] .buio-game-choice { display: grid; grid-template-columns: minmax(0,1fr) 12px; text-align: left; align-content: center; gap: 2px 5px; width: 100%; min-width: 0; height: 44px; min-height: 44px; padding: 5px 9px; border: 1px solid #d5c097; border-bottom: 3px solid #c4ac7f; border-radius: 12px; background: linear-gradient(#fffdf3,#f3e7cc); color: #4c543b; box-shadow: inset 0 1px #fff; }
+html[data-buio-module="pet"] .buio-choice-caption { grid-column: 1; font-size: 9px; color: #8a7955; line-height: 1.1; }
+html[data-buio-module="pet"] .buio-game-choice strong { grid-column: 1; min-width: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-buio-module="pet"] .buio-game-choice::after { content: ''; grid-column: 2; grid-row: 1 / 3; align-self: center; width: 7px; height: 7px; border-right: 2px solid #917945; border-bottom: 2px solid #917945; transform: rotate(45deg); }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-grid { width: 100%; min-width: 0; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card { overflow: hidden; background: #304c3d; border: 2px solid #b5b69a; box-shadow: 0 2px 0 #bcb08e; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card > img { opacity: .65; object-fit: cover; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card > div { align-self: stretch; display: grid; align-content: end; padding: 7px; background: linear-gradient(transparent,#152e26cf); min-width: 0; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card h3 { color: #fffbea; text-shadow: 0 1px 2px #132c24; }
+html[data-buio-module="pet"] .buio-brawl-preparation .brawl-stage-card[data-buio-stage-selected] { border-color: #f0c35a; box-shadow: inset 0 0 0 1px #fff5bd,0 2px 0 #a37e31; }
+html[data-buio-module="pet"] .buio-brawl-start { background: linear-gradient(#f6d17b,#dda53e); border: 1px solid #e9c56c; border-bottom: 3px solid #9b6b25; color: #593d1b; border-radius: 13px; text-shadow: 0 1px #ffe8a7; box-shadow: inset 0 1px #fff0b4; }
+html[data-buio-module="pet"] .buio-brawl-start:disabled { background: #e0dacb; border-color: #c6bcaa; color: #8a8272; box-shadow: none; text-shadow: none; }
+html[data-buio-module="pet"] .buio-game-choices { display: grid; gap: 9px; margin-top: 16px; }
+html[data-buio-module="pet"] .buio-game-option { display: block; width: 100%; min-height: 48px; padding: 12px 15px; border: 1px solid #dbc79e; border-bottom-width: 3px; border-radius: 13px; text-align: left; background: linear-gradient(#fffdf5,#f3e7cc); color: #4c533c; font-size: 15px; line-height: 1.4; }
+html[data-buio-module="pet"] .buio-game-option[aria-pressed="true"] { background: linear-gradient(#34785e,#205940); border-color: #bda568; color: #fff9e6; }
+html[data-buio-module="pet"] .buio-game-option:disabled { opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-buio-module="pet"] :is(.buio-game-choice,.buio-game-option,.buio-brawl-start):active { transform: translateY(1px); }
+}
+
+/* Teacher homework: dense reading rows, clear follow-up state and date
+   controls that respect their field width in iOS as well as desktop WebKit. */
+html[data-buio-module="homework"] .field input[type="date"] {
+  display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+  -webkit-appearance: none; appearance: none; min-height: 44px; text-align: left;
+}
+html[data-buio-module="homework"] input[type="date"]::-webkit-date-and-time-value { min-width: 0; text-align: left; }
+html[data-buio-module="homework"] input[type="date"]::-webkit-datetime-edit { min-width: 0; padding: 0; }
+html[data-buio-module="homework"] [data-buio-homework-filters] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; padding: 4px; border: 1px solid #e0e7ec; border-radius: 13px; background: #eaf0f2; }
+html[data-buio-module="homework"] [data-buio-homework-filters] button { min-width: 0; min-height: 44px; padding: 6px; border: 0; border-radius: 10px; background: transparent; color: #647183; font-size: 13px; font-weight: 700; }
+html[data-buio-module="homework"] [data-buio-homework-filters] button[aria-pressed="true"] { color: #087174; background: #fff; box-shadow: 0 2px 5px #23433e14; }
+html[data-buio-module="homework"] .missing-record-status > .status-tag { display: none; }
+html[data-buio-module="homework"] .missing-record-row[hidden],
+html[data-buio-module="homework"] [data-buio-homework-empty][hidden] { display: none !important; }
+html[data-buio-module="homework"] [data-buio-homework-empty] { padding: 12px 14px; margin: 0; color: #677586; font-size: 13px; }
+html[data-buio-module="homework"] [data-buio-analysis-note] > summary { display: list-item; min-height: 44px; padding-block: 12px; color: #087174; font-size: 12px; cursor: pointer; }
+html[data-buio-module="homework"] [data-buio-analysis-note] .hint { margin: 0 0 10px; font-size: 13px; line-height: 1.6; }
+html[data-buio-module="homework"] .class-analysis-record-status:has(.made-up) > .missing { display: none; }
+@media (max-width: 1100px) {
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 12px; }
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side .brand { grid-column: 1; grid-row: 1; min-width: 0; }
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side .brand img { width: 34px; height: 38px; }
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side .brand strong { font-size: 13px; }
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side .brand span { font-size: 10px; }
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side .back { grid-column: 2; grid-row: 1; min-height: 44px; margin: 0; padding: 8px 10px; font-size: 12px; white-space: nowrap; }
+  html[data-buio-module="homework"] .shell:not(.student-shell) .side .nav { grid-column: 1 / -1; margin: 0; }
+  html[data-buio-module="homework"] .missing-record-list { gap: 0 20px; padding: 0 14px; }
+  html[data-buio-module="homework"] .missing-record-row:not(.missing-record-heading) {
+    grid-template-columns: minmax(0,1fr) 88px;
+    grid-template-areas: "student status" "homework status" "date status";
+    gap: 4px 10px; padding: 12px 0; border: 0; border-bottom: 1px solid #e8edf0;
+    border-radius: 0; background: #fff;
+  }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(2) { line-height: 1.4; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(2) strong { font-size: 14px; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(3) { padding: 0; border-radius: 0; background: transparent; font-size: 14px; line-height: 1.4; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(1) { font-size: 11px; line-height: 1.4; }
+  html[data-buio-module="homework"] .missing-record-row > span:nth-child(1) small { display: inline; font-size: inherit; margin: 0; }
+  html[data-buio-module="homework"] .missing-record-status { align-self: center; }
+  html[data-buio-module="homework"] .caught-up-check { width: 88px; justify-content: center; padding: 6px; gap: 6px; background: #fff5e4; color: #986128; }
+  html[data-buio-module="homework"] .caught-up-check:has(input:checked) { background: #e9f5ef; color: #087174; }
+  html[data-buio-module="homework"] .teacher-class-card-head { padding: 12px 14px; }
+  html[data-buio-module="homework"] .teacher-class-card-actions { padding: 10px 14px 12px; }
+  html[data-buio-module="homework"] .panel:has(#classAnalysisFrom) .panel-head { margin-bottom: 8px; }
+  html[data-buio-module="homework"] .panel:has(#classAnalysisFrom) .filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  html[data-buio-module="homework"] .panel:has(#classAnalysisFrom) .field { min-width: 0; gap: 5px; }
+  html[data-buio-module="homework"] .panel:has(#classAnalysisFrom) .field label { font-size: 12px; color: #677586; }
+  html[data-buio-module="homework"] .class-analysis-student { border-radius: 12px; }
+  html[data-buio-module="homework"] .class-analysis-student > summary { display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 64px; }
+  html[data-buio-module="homework"] .class-analysis-student-name { flex: 1; min-width: 0; }
+  html[data-buio-module="homework"] .class-analysis-student-name strong { font-size: 14px; line-height: 1.4; overflow-wrap: break-word; }
+  html[data-buio-module="homework"] .class-analysis-student-name small { font-size: 11px; }
+  html[data-buio-module="homework"] .class-analysis-student-count { font-size: 12px; white-space: nowrap; }
+  html[data-buio-module="homework"] .class-analysis-record-list { padding: 0 12px; }
+  html[data-buio-module="homework"] .class-analysis-record-heading { display: none; }
+  html[data-buio-module="homework"] .class-analysis-record-row:not(.class-analysis-record-heading) { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "subject status" "homework status" "date status"; gap: 4px 10px; padding: 12px 0; border: 0; border-bottom: 1px solid #e8edf0; }
+  html[data-buio-module="homework"] .class-analysis-record-row > span:nth-child(1) { grid-area: date; font-size: 11px; color: #677586; white-space: nowrap; }
+  html[data-buio-module="homework"] .class-analysis-record-row > span:nth-child(2) { grid-area: subject; font-size: 12px; color: #677586; }
+  html[data-buio-module="homework"] .class-analysis-record-row > span:nth-child(3) { grid-area: homework; font-size: 14px; line-height: 1.4; }
+  html[data-buio-module="homework"] .class-analysis-record-row > span:nth-child(4) { grid-area: status; align-self: center; }
+}
+@media (max-width: 699px) {
+  html[data-buio-module="homework"] .missing-record-list { grid-template-columns: minmax(0,1fr); }
+  html[data-buio-module="homework"] .filters .field:has(input[type="date"]),
+  html[data-buio-module="homework"] .homework-export-settings .field:has(input[type="date"]) { grid-column: 1 / -1; }
+}
+
+/* Enamel button shadows need actual space inside scroll/clipping containers. */
+html[data-buio-module="pet"] [data-buio-brawl-menu] { grid-template-rows: 50px minmax(0,1fr); gap: 2px; }
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs { align-items: flex-start; padding: 2px 2px 4px; box-sizing: border-box; }
+html[data-buio-module="pet"] .buio-brawl-toolbar .brawl-mode-tabs button { flex-shrink: 0; line-height: 1.3; }
+html[data-buio-module="pet"] .buio-brawl-toolbar .buio-brawl-info { align-self: start; margin-top: 2px; }
+html[data-buio-module="pet"] .buio-brawl-launch { grid-template-columns: 48px minmax(0,1fr); padding: 2px 2px 4px; }
+html[data-buio-module="pet"] [data-buio-brawl-menu][lang="en"] .buio-brawl-launch { grid-template-columns: 64px minmax(0,1fr); }
+html[data-buio-module="pet"] .buio-brawl-launch .buio-brawl-stage-info { font-size: 12px; padding: 4px; line-height: 1.3; white-space: nowrap; }
+@media (min-height: 391px) {
+  html[data-buio-module="pet"] [data-buio-brawl-menu] { padding-bottom: 4px; }
+}
+@media (max-height: 390px) and (orientation: landscape) {
+  html[data-buio-module="pet"] [data-buio-brawl-menu] { gap: 2px; }
+  html[data-buio-module="pet"] .buio-brawl-preparation { gap: 2px; }
+}
+
+/* Start movement near the visible joystick, then drag relative to that touch.
+   The real element keeps native pointer capture and its original input code. */
+html[data-buio-module="pet"] .brawl-stick::before { content: ''; position: absolute; inset: -64px; border-radius: 50%; touch-action: none; }
+html[data-buio-module="pet"] .brawl-stick[data-buio-floating-stick] { z-index: 3; }

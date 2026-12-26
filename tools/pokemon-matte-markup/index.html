@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>全部 Pokémon · 灰色位置標示</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div><p class="eyebrow">POKÉMON · 灰色位置標示</p><h1>你指出位置，我逐項修正</h1><p>選一隻 Pokémon，在灰色殘留上圈選。落筆會自動暫停，標記會記住版本、方向與影格。</p></div><div class="save-box"><strong id="save-status" role="status">正在載入…</strong><button id="export">匯出標記備份</button></div></header>
+<div class="layout"><aside><label class="search-label" for="search">全部 Pokémon <span id="total"></span></label><input id="search" type="search" placeholder="搜尋名稱"><nav id="roster" aria-label="Pokémon 名單"></nav></aside>
+<main><div class="selection"><div><span class="eyebrow" id="position"></span><h2 id="name"></h2></div><label>版本 <select id="version"></select></label><div><button id="previous-species">上一隻</button><button id="next-species">下一隻 →</button></div></div>
+<div class="toolbar"><button id="play">▶ 播放</button><button id="previous-frame">上一格</button><button id="next-frame">下一格</button><label class="timeline"><input id="timeline" type="range" min="0" max="96" value="0"><span id="frame-label">第 1 格</span></label><label>背景 <select id="background"><option value="#684078">紫色</option><option value="#f7f4ec">暖白</option><option value="#101b22">深色</option></select></label></div>
+<div class="mark-tools"><span>標示方式</span><button id="ellipse" class="active" aria-pressed="true">圈選</button><button id="brush" aria-pressed="false">畫筆</button><button id="undo">撤回上一筆</button><label><input id="all-frames" type="checkbox" checked>這個方向其他影格也有</label><button id="clean">這隻已檢查，沒有灰色</button></div>
+<p id="loading" role="status">正在載入角色…</p><div id="views" class="views"></div>
+<section class="notes"><label for="note">補充說明</label><textarea id="note" rows="2" placeholder="例如：背面尾巴內側，行走時也會出現"></textarea><h3 id="mark-count">目前沒有標記</h3><div id="mark-list"></div></section>
+</main></div>
+<dialog id="zoom"><div class="zoom-head"><strong id="zoom-title"></strong><button id="close-zoom">完成放大標示 ✕</button></div><div id="zoom-stage"></div><p>可直接圈選或畫線；縮小後標記仍會保留。</p></dialog>
+<iframe id="source" title="角色預覽來源" aria-hidden="true" tabindex="-1"></iframe><script type="module" src="app.mjs"></script></body></html>

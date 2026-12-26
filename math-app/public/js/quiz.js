@@ -98,11 +98,11 @@
     // Categories arrive from the server already translated, so the icon table
     // is keyed off the same dictionary rather than Chinese literals.
     const categoryIcons = {
-        [t('m.catAdd')]: '➕',
-        [t('m.catSub')]: '➖',
-        [t('m.catMul')]: '✖️',
-        [t('m.catDiv')]: '➗',
-        [t('m.catAlgebra')]: '🧮'
+        [t('m.catAdd')]: 'plus',
+        [t('m.catSub')]: 'minus',
+        [t('m.catMul')]: 'times',
+        [t('m.catDiv')]: 'divide',
+        [t('m.catAlgebra')]: 'abacus'
     };
 
     // ========================================
@@ -168,7 +168,7 @@
                         ctx.lineJoin = 'round';
                         ctx.lineCap = 'round';
                         ctx.lineWidth = 3;
-                        ctx.strokeStyle = '#f1f5f9';
+                        ctx.strokeStyle = '#33291f';
                     }
                     resizeGuide(displayWidth, displayHeight);
                 }
@@ -182,7 +182,7 @@
                     ctx.lineJoin = 'round';
                     ctx.lineCap = 'round';
                     ctx.lineWidth = 3;
-                    ctx.strokeStyle = '#f1f5f9';
+                    ctx.strokeStyle = '#33291f';
                 }
                 resizeGuide(canvas.width, canvas.height);
             }
@@ -430,7 +430,7 @@
     }
 
     // ---- Printing the 直式 into the squares ----
-    const HINT_INK = '#fbbf24';
+    const HINT_INK = '#a8480f';
 
     function hintFont(cell) { return `700 ${Math.round(cell * 0.6)}px "Segoe UI", system-ui, sans-serif`; }
 
@@ -732,7 +732,7 @@
 
         // Update tag icon
         const tagEl = document.getElementById('question-tag');
-        tagEl.querySelector('span:first-child').textContent = categoryIcons[q.category] || '📐';
+        tagEl.querySelector('[data-icon]').dataset.icon = categoryIcons[q.category] || 'ruler';
 
         // Clear input
         const fractionFormat = fractionFormatFor(q);
@@ -860,7 +860,7 @@
         if (fractionNumeratorInput) fractionNumeratorInput.disabled = true;
         if (fractionDenominatorInput) fractionDenominatorInput.disabled = true;
         updateDots();
-        showFeedback(graded.isCorrect ? '✅' : '❌');
+        showFeedback(graded.isCorrect);
         await new Promise(resolve => setTimeout(resolve, 550));
 
         const nextUnanswered = answers.findIndex(answer => answer === null);
@@ -1028,8 +1028,9 @@
     // ========================================
     // Feedback Overlay
     // ========================================
-    function showFeedback(icon) {
-        feedbackIcon.textContent = icon;
+    function showFeedback(right) {
+        feedbackIcon.innerHTML = `<i data-icon="${right ? 'check' : 'cross'}"></i>`;
+        feedbackIcon.dataset.right = right;
         feedbackOverlay.classList.add('visible');
         setTimeout(() => {
             feedbackOverlay.classList.remove('visible');
@@ -1074,7 +1075,7 @@
             const item = document.createElement('div');
             item.className = 'result-item';
 
-            const icon = ans.isCorrect ? '✅' : '❌';
+            const icon = ans.isCorrect ? 'check' : 'cross';
             const iconClass = ans.isCorrect ? 'correct' : 'incorrect';
             const userAnsText = ans.skipped ? t('m.skipped') : ans.userAnswer;
             const correctAnsText = ans.correctAnswer !== null ? ans.correctAnswer : '?';
@@ -1083,7 +1084,7 @@
             left.className = 'result-item-left';
             const resultIcon = document.createElement('div');
             resultIcon.className = `result-item-icon ${iconClass}`;
-            resultIcon.textContent = icon;
+            resultIcon.innerHTML = `<i data-icon="${icon}"></i>`;
             const question = document.createElement('div');
             question.className = 'result-item-question';
             appendFormattedMathText(question, ans.questionText);

@@ -371,7 +371,7 @@ async function testWhiteboard() {
   const otherTeacher = await contextFor('T2');
   const page = await teacher.newPage();
   await page.goto('/whiteboard/class-teacher?room=lesson');
-  await expect(page.getByRole('heading', { name: 'Class Module', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '工作紙白板', exact: true })).toBeVisible();
   await expect.poll(async () => (await teacher.request.get('/api/whiteboard/sessions/lesson/audience')).status()).toBe(200);
   assert.deepEqual((await api(teacher, '/api/whiteboard/sessions/lesson/audience')).audienceRules, []);
   for (const context of [matching, excluded]) {
@@ -382,7 +382,7 @@ async function testWhiteboard() {
   const s2 = await socketFor('S2');
   await joinStudent(s1, 'Fixture One');
   await joinStudent(s2, 'Fixture Two');
-  await expect(page.getByText('2 Students Connected', { exact: true })).toBeVisible();
+  await expect(page.getByText('已連線 2 人', { exact: true })).toBeVisible();
   await checkTabletHeader(page);
 
   let dialog = await openWhiteboardDialog(page, []);
@@ -398,7 +398,7 @@ async function testWhiteboard() {
   await evicted;
   assert.equal(fixture.io.sockets.sockets.get(s1.id).rooms.has('lesson'), true);
   assert.equal(fixture.io.sockets.sockets.get(s2.id).rooms.has('lesson'), false, 'existing nonmatching sockets leave the room');
-  await expect(page.getByText('1 Student Connected', { exact: true })).toBeVisible();
+  await expect(page.getByText('已連線 1 人', { exact: true })).toBeVisible();
   assert.equal((await api(matching, '/api/whiteboard/sessions')).sessions.some(row => row.roomCode === 'lesson'), true);
   assert.equal((await api(excluded, '/api/whiteboard/sessions')).sessions.some(row => row.roomCode === 'lesson'), false);
   assert.equal((await api(excluded, '/api/room-type/lesson')).exists, false);

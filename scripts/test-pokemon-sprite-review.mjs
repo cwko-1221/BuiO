@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { chromium } from 'playwright';
+const dir='artifacts/pokemon-rpg-art-overhaul/user-animation-review';
+const browser=await chromium.launch({headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+try{
+ await page.goto('http://127.0.0.1:3189',{waitUntil:'networkidle'});
+ assert.equal(await page.locator('.card').count(),7);
+ await page.waitForTimeout(300);
+ const a=await page.locator('canvas').first().evaluate(c=>c.toDataURL());
+ await page.waitForTimeout(180);
+ const b=await page.locator('canvas').first().evaluate(c=>c.toDataURL());
+ assert.notEqual(a,b,'Animation must change actual canvas pixels');
+ await page.locator('#toggle').click();
+ const phase=await page.evaluate(()=>window.animationReview.phase);
+ await page.waitForTimeout(350);
+ assert.equal(await page.evaluate(()=>window.animationReview.phase),phase);
+ await page.locator('#step').click();
+ assert.equal(await page.evaluate(()=>window.animationReview.phase),(phase+1)%8);
+ await page.locator('#scale').selectOption('0.42');
+ await page.locator('#bg').selectOption('dark');
+ await page.screenshot({path:dir+'/gallery-complete.png',fullPage:true});
+ await page.locator('[data-filter="raw"]').click();
+ assert.equal(await page.locator('.card').count(),9);
+ await page.screenshot({path:dir+'/gallery-partial.png',fullPage:true});
+ await page.locator('[data-filter="all"]').click();
+ assert.equal(await page.locator('.card').count(),24);
+ await page.locator('[data-filter="complete"]').click();
+ const card=page.locator('.card').first();
+ const options=await card.locator('option').count();assert.ok(options>=2);
+ await card.locator('select').selectOption({index:options-1});
+ assert.match(await card.locator('.note').textContent(),/未去背/);
+ // Exercise the real review form without adding test verdicts to the user's review file.
+ let posted;
+ await page.route('**/api/reviews',async route=>{
+   if(route.request().method()==='POST'){posted=route.request().postDataJSON();await route.fulfill({json:{saved:true}});}else await route.continue();
+ });
+ await card.locator('textarea').fill('QA preview only');
+ await card.getByRole('button',{name:'需要修改',exact:true}).click();
+ await page.waitForTimeout(100);
+ assert.equal(posted.status,'changes');assert.equal(posted.note,'QA preview only');
+ const invalid=await page.request.post('http://127.0.0.1:3189/api/reviews',{data:{id:'unknown-qa-id',status:'accepted',note:''}});assert.equal(invalid.status(),400);
+ const gif=await page.request.get('http://127.0.0.1:3189/assets/pikachu-full-walk-v2-four-directions.gif');assert.equal(gif.status(),200);
+ await page.evaluate(()=>localStorage.removeItem('pokemon-sprite-user-reviews'));
+ assert.deepEqual(errors,[]);
+ const versions=await page.evaluate(()=>window.animationReview.manifest.species.reduce((sum,s)=>sum+s.versions.length,0));
+ const result={passed:true,completeCards:7,partialCards:9,totalCards:24,versions,checks:['animated canvas pixels','pause','single frame step','scale/background controls','all filters','older/raw version selection','review form payload','invalid review rejection','GIF served','no page errors'],userVerdictsWritten:0};
+ await fs.writeFile(dir+'/qa-result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+}finally{await browser.close()}

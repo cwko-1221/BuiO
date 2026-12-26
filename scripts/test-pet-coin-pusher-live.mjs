@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -93,7 +94,7 @@ try {
     try { return (await fetch(`${baseURL}/health`)).ok; }
     catch { return false; }
   }, `server did not start\n${serverLogs}`);
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = tabsInView(await chromium.launch({ headless: true, channel: 'chrome' }));
   const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 3 });
   const page = await context.newPage();
   await page.route('**/api/pet/coin-pusher/payout', async (route) => {
@@ -1706,13 +1707,13 @@ try {
   await waitFor(async () => !(await touchPage.locator('.coin-pusher-drop').isDisabled()),
     'touch exit test started before the iPad drop finished');
   await touchPage.locator('[data-action="coin-pusher-exit"]').tap();
-  await waitFor(async () => await touchPage.locator('#game-root canvas').isVisible(),
+  await waitFor(async () => await touchPage.locator('#life-root canvas').isVisible(),
     'touch exit did not return from the pusher to the bedroom');
   await touchContext.close();
 
   await page.locator('[data-action="coin-pusher-exit"]').click();
-  await waitFor(async () => await page.locator('#game-root canvas').isVisible(), 'exit did not return to the bedroom');
-  const bedroomCanvas = await page.locator('#game-root canvas').boundingBox();
+  await waitFor(async () => await page.locator('#life-root canvas').isVisible(), 'exit did not return to the bedroom');
+  const bedroomCanvas = await page.locator('#life-root canvas').boundingBox();
   assert.ok(bedroomCanvas && bedroomCanvas.width >= 300
     && bedroomCanvas.height >= Math.min(200, bedroomCanvas.width * 9 / 16) - 1,
   'bedroom canvas must be restored at its expected aspect-ratio size after exit');
@@ -1900,7 +1901,7 @@ try {
   const failurePagePaidDropsBeforeEscape = failurePageRequests.filter((url) => url.endsWith('/api/pet/coin-pusher/play')).length;
   await failurePage.locator('.coin-pusher-drop').focus();
   await failurePage.keyboard.press('Escape');
-  await waitFor(async () => failurePage.locator('#game-root canvas').isVisible(),
+  await waitFor(async () => failurePage.locator('#life-root canvas').isVisible(),
     'Escape from a focused HUD control must return the student to the bedroom');
   assert.equal(failurePageRequests.filter((url) => url.endsWith('/api/pet/coin-pusher/play')).length,
     failurePagePaidDropsBeforeEscape,

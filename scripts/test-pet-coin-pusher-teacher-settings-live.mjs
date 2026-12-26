@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -35,7 +36,7 @@ const errors = [], devices = [];
 bootServer();
 try {
   await wait(health,'server boot');
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = tabsInView(await chromium.launch({ headless: true, channel: 'chrome' }));
   vite = await createServer({ root: path.join(root,'pet-app'), server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', ssr: { noExternal: ['@dimforge/rapier3d'] } });
   const { CoinPusherModel } = await vite.ssrLoadModule('/src/game/CoinPusherModel.ts');
   const dimensions = await vite.ssrLoadModule('/src/game/CoinPusherDimensions.ts');

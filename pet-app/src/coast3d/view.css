@@ -42,6 +42,8 @@
 .coast3d-classmate-map { z-index: 3; }
 .coast3d-classmate-label {
   position: absolute;
+  left: 0;
+  top: 0;
   translate: -50% -100%;
   max-width: 8em;
   overflow: hidden;
@@ -312,7 +314,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  width: min(820px, calc(100% - 22px));
+  width: max-content;
+  max-width: calc(100% - 22px);
   gap: 7px;
 }
 .coast3d-destinations i {
@@ -389,6 +392,18 @@
   pointer-events: none;
 }
 .coast3d-map-quests[hidden] { display: none; }
+/* A map is read at a glance: lighter ground, and one quiet sign for each district. */
+.moonbay-3d[data-overview="true"] .moonbay-world canvas { filter: brightness(1.16); }
+.moonbay-3d .coast3d-map-area {
+  position: absolute; translate: -50% -100%; pointer-events: auto; display: inline-flex; align-items: center; min-height: 34px; padding: 4px 12px;
+  border: 0; border-radius: 17px; background: #fffdf2f0; box-shadow: 0 2px 8px #0b242959; color: #4a3a2b; font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap;
+}
+.coast3d-map-area i { width: 9px; height: 9px; margin-inline-end: 6px; border-radius: 50%; background: var(--district); }
+.moonbay-3d button.coast3d-map-area { min-height: 40px; padding-inline-end: 6px; border-radius: 20px; cursor: pointer; }
+.moonbay-3d button.coast3d-map-area[aria-expanded="true"] { background: #ffe9ae; }
+.coast3d-map-area b { display: grid; place-items: center; min-width: 26px; height: 26px; margin-inline-start: 8px; padding: 0 6px; border-radius: 13px; background: #f7cd57; color: #4a2603; font-size: 14px; }
+@media (max-width: 560px) { .moonbay-3d .coast3d-map-area.coast3d-map-area { min-height: 32px; padding: 2px 5px 2px 9px; font-size: 13px; } .moonbay-3d span.coast3d-map-area.coast3d-map-area { padding-right: 10px; } .coast3d-map-area b { min-width: 22px; height: 22px; margin-inline-start: 5px; font-size: 13px; } }
+.coast3d-map-area b[data-left="0"] { background: #dff0ec; color: #0a5f62; }
 .moonbay-3d .coast3d-map-qpin {
   position: absolute;
   translate: -50% -100%;
@@ -403,11 +418,10 @@
   background: linear-gradient(180deg, #ffe799 0%, #f3b138 100%);
   box-shadow: 0 4px 12px #0b242980, 0 0 0 1.5px #96570e99;
   color: #4a2603;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 800;
   white-space: nowrap;
   cursor: pointer;
-  animation: coast3d-qpin-bob 1.8s ease-in-out infinite;
 }
 .moonbay-3d .coast3d-map-qpin-target {
   background: linear-gradient(180deg, #9ff7e4 0%, #2eb09e 100%);
@@ -434,10 +448,6 @@
 }
 .coast3d-map-qpin-target .coast3d-map-qbadge { color: #167a6c; }
 .coast3d-map-qpin-turnin .coast3d-map-qbadge { color: #c85414; }
-@keyframes coast3d-qpin-bob {
-  0%, 100% { margin-top: 0; }
-  50% { margin-top: -4px; }
-}
 
 /* ---- Live 3D HUD Compass ---- */
 .coast3d-compass {
@@ -618,8 +628,7 @@
 @media (prefers-reduced-motion: reduce) {
   .coast3d-progress-bar { transition: none; }
   .coast3d-controls .coast3d-btn-interact[data-available="true"],
-  .coast3d-map-me-ring,
-  .coast3d-map-qpin { animation: none; }
+  .coast3d-map-me-ring { animation: none; }
 }
 .moonbay-3d[data-overview="true"] [data-coast="turn"] { display: none; }
 

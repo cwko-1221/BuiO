@@ -13,7 +13,7 @@ app.use('/shared',express.static(path.resolve('shared')));app.use('/whiteboard',
 await new Promise(r=>http.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+http.address().port,sleep=ms=>new Promise(r=>setTimeout(r,ms)),results=[];
 async function until(fn,label){const end=Date.now()+10000;while(!await fn()){if(Date.now()>end)throw Error(label);await sleep(20);}}
 async function gesture(page,{x=.1,y=.4,to=.8,steps=8,tool='Pen'}={}){
- await page.locator(tool==='Eraser'?'button[title="Eraser"]':'button[title="Pen"]').click();
+ await page.locator(tool==='Eraser'?'button[title="橡皮擦"]':'button[title="筆"]').click();
  await page.evaluate(({x,y,to,steps})=>{const c=document.querySelector('canvas[class*="_canvas_"]'),r=c.getBoundingClientRect();const send=(type,p,buttons)=>c.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:11,buttons,clientX:r.left+p*r.width,clientY:r.top+y*r.height}));send('pointerdown',x,1);for(let i=1;i<=steps;i++)send('pointermove',x+(to-x)*i/(steps+1),1);send('pointerup',to,0);},{x,y,to,steps});
 }
 async function mask(page,teacher=false){return page.evaluate(teacher=>{const src=teacher?window.__qaCanvases.find(c=>!c.isConnected&&c.width===800&&c.height===600):document.querySelector('canvas[class*="_canvas_"]');if(!src)throw Error('No drawing layer');const c=document.createElement('canvas');c.width=800;c.height=600;c.getContext('2d').drawImage(src,0,0,800,600);const p=c.getContext('2d').getImageData(0,0,800,600).data,out=[];for(let i=0;i<p.length;i+=4)if(p[i+3]>64&&p[i]<130&&p[i+1]<130&&p[i+2]<130)out.push(i/4);return out;},teacher);}
@@ -26,15 +26,15 @@ try{for(const[name,engine]of[['chromium',chromium],['webkit',webkit]]){
  await t.goto(base+'/whiteboard/class-teacher?room='+room);await until(()=>api.rooms.get(room)?.teacherSocket,'teacher membership');await s.goto(base+'/whiteboard/class-student?room='+room+'&name=S1');await s.locator('canvas[class*="_canvas_"]').waitFor();await until(()=>api.rooms.get(room)?.students.has('student:S1'),'membership');
  const cases=[];const check=async label=>{await sleep(120);const value=compare(await mask(s),await mask(t,true));cases.push({label,...value});};
  await gesture(s,{steps:0});await check('fast down/up without a delivered move');
- await t.getByRole('button',{name:'Clear All',exact:true}).click();await sleep(100);
+ await t.getByRole('button',{name:'清除全部',exact:true}).click();await sleep(100);
  await gesture(s,{});await gesture(s,{tool:'Eraser',x:.3,to:.6,steps:0});await check('fast erase across existing ink');
- await t.getByRole('button',{name:'Clear All',exact:true}).click();await sleep(100);await gesture(s,{y:.2});await until(()=>api.rooms.get(room).studentBoards.get('student:S1')?.strokes?.length,'checkpoint');
+ await t.getByRole('button',{name:'清除全部',exact:true}).click();await sleep(100);await gesture(s,{y:.2});await until(()=>api.rooms.get(room).studentBoards.get('student:S1')?.strokes?.length,'checkpoint');
  const snapshot=structuredClone(api.rooms.get(room).studentBoards.get('student:S1'));
  await gesture(s,{y:.7});await gesture(s,{tool:'Eraser',y:.2,x:.3,to:.6,steps:3});await sleep(100);
  const teacherSocket=[...io.sockets.sockets.values()].find(socket=>socket.request.session.studentId==='T1');teacherSocket.emit('student-board-snapshot',{...snapshot,studentId:'student:S1'});
  await check('older accepted checkpoint arrives after newer live ink and erase');await sleep(1900);await check('settled authoritative checkpoint');
  await t.locator('[class*="studentTile"]').filter({hasText:'S1'}).click();
- await t.getByRole('button',{name:'Eraser',exact:true}).click();
+ await t.getByRole('button',{name:'橡皮擦',exact:true}).click();
  const zoom=t.locator('canvas[class*="zoomCanvas"]'),zr=await zoom.boundingBox();
  await t.mouse.move(zr.x+zr.width*.15,zr.y+zr.height*.7);await t.mouse.down();
  await t.mouse.move(zr.x+zr.width*.5,zr.y+zr.height*.7,{steps:6});await sleep(80);

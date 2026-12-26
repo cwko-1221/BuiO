@@ -101,7 +101,7 @@ async function loadRooms() {
     if(!rooms.length){el.innerHTML=`<p class="muted"><span class="pulse-dot"></span>${escapeHtml(t('g.noRooms'))}</p>`;return;}
     for(const r of rooms){
       const row=document.createElement('button'); row.className='room-row';
-      row.innerHTML=`<span class="room-emoji">${r.phase==='lobby'?'⛺':'🏔️'}</span><span class="room-info"><b>${escapeHtml(teacherLabel(r.hostName))}</b><small>${escapeHtml(r.setTitle||'')} · ${escapeHtml(t('g.playerCount',{count:r.players}))}</small></span><span class="room-phase ${r.phase==='lobby'?'waiting':'playing'}">${escapeHtml(t(r.phase==='lobby'?'g.phaseLobby':'g.phaseLive'))}</span>`;
+      row.innerHTML=`<span class="room-emoji"><i data-icon="${r.phase==='lobby'?'tent':'mountain'}"></i></span><span class="room-info"><b>${escapeHtml(teacherLabel(r.hostName))}</b><small>${escapeHtml(r.setTitle||'')} · ${escapeHtml(t('g.playerCount',{count:r.players}))}</small></span><span class="room-phase ${r.phase==='lobby'?'waiting':'playing'}">${escapeHtml(t(r.phase==='lobby'?'g.phaseLobby':'g.phaseLive'))}</span>`;
       row.addEventListener('click',()=>joinRoom(r.code)); el.appendChild(row);
     }
   } catch {}
@@ -330,7 +330,7 @@ function updateHudAndNetwork(state){
   if(now-lastHudAt<100)return;
   lastHudAt=now;
   const left=Math.max(0,startMeta.durationSec-(now-startMeta.startedAt)/1000);
-  setHud('timerPill',`⏱ ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`);
+  setHud('timerPill',`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`);
   setHud('heightPill',t('g.height',{metres:Math.round(state.altitude)}));
   setHud('stagePill',`${String(state.zoneIndex+1).padStart(2,'0')} · ${state.zoneName}`);
   // The bar is a width, so it is rounded to whole percent: the eye cannot read finer and the
@@ -390,7 +390,7 @@ bindHold('btnLeft','left');bindHold('btnRight','right');bindHold('btnJump','jump
 $('resetBtn').addEventListener('click',()=>scene?.resetToCheckpoint('manual'));
 const audioBtn=$('audioBtn');
 function refreshAudioButton(){
-  audioBtn.textContent=gameAudio.muted?'🔇':'🔊';
+  audioBtn.textContent='';audioBtn.dataset.icon=gameAudio.muted?'mute':'sound';
   audioBtn.setAttribute('aria-pressed',String(gameAudio.muted));
   audioBtn.setAttribute('aria-label',t(gameAudio.muted?'g.audioOn':'g.audioOff'));
 }
@@ -540,8 +540,8 @@ function showResults(leaderboard,{personal=false,place=null}={}){
   startVersion++;
   closeQuestion();setAnswerCooldown(0);
   phaserGame?.destroy(true);phaserGame=null;scene=null;const list=$('resultsList');list.innerHTML='';
-  leaderboard.forEach(row=>{const d=document.createElement('div');d.className=`result-row${row.rank<=3?` top${row.rank}`:''}`;d.innerHTML=`<div class="rank">${['🥇','🥈','🥉'][row.rank-1]||row.rank}</div><div class="name">${escapeHtml(row.name)}${row.finished?' 🏁':''}</div><div class="stat">✓${row.correct} ✗${row.wrong}</div><div class="height">${Math.round((row.bestProgress??row.bestHeight??0)*100)}%</div>`;list.appendChild(d);});
-  $('resultEmoji').textContent=personal?'🏆':'🏁';
+  leaderboard.forEach(row=>{const d=document.createElement('div');d.className=`result-row${row.rank<=3?` top${row.rank}`:''}`;d.innerHTML=`<div class="rank">${row.rank < 4 ? `<i class="medal-${row.rank}" data-icon="medal" aria-label="${row.rank}"></i>` : row.rank}</div><div class="name">${escapeHtml(row.name)}${row.finished?' <i data-icon="flag"></i>':''}</div><div class="stat"><i data-icon="check"></i>${row.correct} <i data-icon="cross"></i>${row.wrong}</div><div class="height">${Math.round((row.bestProgress??row.bestHeight??0)*100)}%</div>`;list.appendChild(d);});
+  $('resultEmoji').innerHTML=`<i data-icon="${personal?'trophy':'flag'}"></i>`;
   $('resultSub').textContent=personal?t('g.resultPersonal',{place:ordinal(place)}):t('g.resultDone');
   show('resultScreen');
 }

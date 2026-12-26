@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { api } from './api';
 import { RealShop } from './real-shop';
 import { CoinPusherSettlementRetries, coinPusherPayoutEventId, rejectCoinPusherPayout, settledCoinPusherRemaining, type SettlementError } from './game/CoinPusherSettlement';
@@ -11,10 +11,13 @@ import { canFlyPet } from './coast/pet-model-ids';
 import { QuietRoom } from './quiet-room';
 import { prizeIcon, prizeLabel, type ArcadePrize } from './game/ArcadePrizes';
 import { audio } from './audio';
-import { BedroomScene } from './game/BedroomScene';
+import type { LifeStore, LifeView } from './life/view';
+import { GLYPH } from './life/glyphs';
+import type { PlayApp } from './life/play';
 import type { CoinPusherScene } from './game/CoinPusherScene';
 import type { BrawlController } from './brawl/controller';
 import { PvPClient } from './brawl/pvp-client';
+import portraits from './portraits.json';
 import { DISPLAY_PET_STAGE, displayPetStage, petForDisplay } from './game/petDisplay';
 import { advanceCoinPusherCascade, advanceCoinPusherTimingStreak, coinPusherCalloutCenterX, coinPusherCabinetFinish, COIN_PUSHER_CABINET_FINISHES, coinPusherCascadeLabel, coinPusherDropTimingCueLabel, coinPusherImpactPan, coinPusherRewardFlightLabels, coinPusherStampProgress, coinPusherTimingGuidanceLabel, coinPusherTimingRecordLabel, coinPusherTimingStreakLabel, planCoinPusherRewardFlightDelays, COIN_PUSHER_STAMP_THRESHOLDS } from './game/CoinPusherFeedback';
 import type { CoinPusherTimingStreakState } from './game/CoinPusherFeedback';
@@ -39,7 +42,11 @@ import rapierWasmUrl from '@dimforge/rapier3d/rapier_wasm3d_bg.wasm?url';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[character]!));
-const icon = (name: string) => `<span class="icon icon-${name}" aria-hidden="true"></span>`;
+const icon = (name: string) => `<span class="icon icon-${name}" aria-hidden="true">${GLYPH[name === 'coin' ? 'gold' : name] ?? ''}</span>`;
+// Every page of Pet Paradise, with the icons and colours of the phone in the pupil's room.
+const PAGES = [['home','home','#e8816a'],['park','map','#5aa9d8'],['visit','visit','#7f8fd6'],['collection','paw','#b48bd0'],['shop','shop','#8e78d2'],['realShop','prize','#d57aa5'],['coinPusher','coin','#e0a93a'],['brawl','fight','#dc6d5c'],['settings','gear','#8a94a3']] as const;
+/** The pet's face, framed alike for every kind (scripts/platform-art/portraits.mjs). */
+const portraitOf = (kind: { id: string; art: string[] }) => { const file = (portraits as Record<string, string>)[kind.id]; return file ? `/pet/assets/art/portraits/${file}` : kind.art[DISPLAY_PET_STAGE - 1]; };
 const MYSTERY_PET_IDS = new Set([
   'nezuko-kamado', 'dragon-ball-goku', 'crayon-shin-chan',
   'doraemon', 'hello-kitty', 'argentina-number-10', 'portugal-number-7', 'pikachu',
@@ -142,15 +149,24 @@ const REFUSALS: Record<string, string> = {
 
 export class StudentApp {
   private moonbay?: Coast3dView;
+  private life?: LifeView; private lifeStore?: LifeStore; private lifeRead?: ReturnType<typeof api.life>; private lifeModule?: Promise<typeof import('./life/view')>; private lifeTurn = 0; private toHall = false;
+  private phaserInUse = false;
+  /** Only battles use the Phaser canvas. Stopping a scene
+   * alone leaves the game loop clearing and presenting an empty canvas every refresh. */
+  private usePhaser(active: boolean) {
+    this.phaserInUse = active;
+    if (!active || this.accessLocked) this.game?.loop.sleep();
+    else if (this.game?.isBooted) this.game.loop.wake();
+  }
   private parkGeneration = 0;
   private parkRecovery?: () => void;
-  private restoreTabWhenAllowed?: 'park' | 'coinPusher';
+  private restoreTabWhenAllowed?: 'park' | 'coinPusher' | 'home';
   private accessLocked = false;
   private accessOpened = false;
   private pvp?:PvPClient;
   private brawlController?: BrawlController;
   private brawlGeneration = 0;
-  identity: Identity; state!: Bootstrap; locale: Locale; game?: Phaser.Game; tab = 'home'; selectedFurniture = ''; roomPlacements: RoomPlacement[] = [];
+  identity: Identity; state!: Bootstrap; locale: Locale; game?: Phaser.Game; tab = 'home';
   pendingGrantIds: string[] = [];
   coinPusherView?: CoinPusherScene;
   private releaseCoinPusherBrowserInteractions?: () => void;
@@ -211,6 +227,7 @@ export class StudentApp {
   setAccessLocked(locked: boolean) {
     this.accessLocked = locked;
     this.moonbay?.setLocked(locked);
+    this.life?.setLocked(locked);
     const restoreTab = this.restoreTabWhenAllowed;
     if (!locked && restoreTab && this.state) {
       this.restoreTabWhenAllowed = undefined;
@@ -229,7 +246,7 @@ export class StudentApp {
     else {
       const reopening = this.accessOpened;
       this.accessOpened = true;
-      if (this.game?.isBooted && !this.moonbay) this.game.loop.wake();
+      this.usePhaser(this.phaserInUse);
       if (this.coinPusherPendingDrop && !this.coinPusherPendingDrop.applied) void this.dropCoinPusher(this.coinPusherPendingDrop.worldX, true);
       this.retryPendingCoinPusherPayouts();
       if(reopening&&this.state)void api.bootstrap().then(state=>{this.state=state;this.updateWallet();}).catch(()=>{});
@@ -259,6 +276,7 @@ export class StudentApp {
     if (viewport && !viewport.content.includes('viewport-fit=cover')) {
       viewport.content = `${viewport.content}, viewport-fit=cover`;
     }
+    this.lifeRead = api.life(); this.lifeRead.catch(() => {}); this.loadLifeModule().catch(() => {});
     this.state = await api.bootstrap();
     this.pvp=new PvPClient(this.identity);
     this.pvp.setAccessLocked(this.accessLocked);
@@ -272,7 +290,7 @@ export class StudentApp {
     const grantNotifications = api.grantNotifications().catch((error) => {
       console.warn('[pet] Could not load grant notifications', error); return { success: true as const, grants: [] as TeacherGrantNotification[] };
     });
-    this.roomPlacements = this.state.room.placements.map((item) => ({...item})); this.renderShell();
+    this.renderShell();
     if (!this.state.profile.starterEggClaimed) this.renderHatch(); else {
       // A failed WASM/module evaluation is cached by the browser. An explicit retry therefore
       // reloads the app once, preserving the student's session and returning directly to the
@@ -288,22 +306,26 @@ export class StudentApp {
     void grantNotifications.then(({ grants }) => { if (grants.length) this.renderGrantNotifications(grants); });
   }
   renderShell() {
-    app.innerHTML = `<div class="pet-shell">
+    const zh = this.locale === 'zh-HK';
+    app.innerHTML = `<div class="pet-shell" data-tab-open="${this.tab}">
       <header class="pet-topbar">
+        <button class="pet-back" data-action="go-home">${icon('left')}<span>${this.t('home')}</span></button>
         <a class="brand" href="/" aria-label="BuiO"><span class="brand-mark">B</span><span><b>${this.t('title')}</b><small>${escapeHtml(this.identity.name)} · ${escapeHtml(this.identity.className || '')}</small></span></a>
         <div class="pet-status" id="petStatus"></div>
         <div class="wallet"><span>${icon('coin')}<b id="coinBalance">${this.state.wallet.balance.toLocaleString()}</b><small>${this.t('coins')}</small></span></div>
-        <button class="round-button" data-action="audio" aria-label="Sound">${icon(audio.enabled?'sound':'mute')}</button>
+        <button class="round-button" data-action="audio" aria-label="${zh?'聲音':'Sound'}">${icon(audio.enabled?'sound':'mute')}</button>
+        <button class="round-button" data-action="pet-menu" aria-controls="petMenu" aria-expanded="false" aria-label="${zh?'手機':'Phone'}">${icon('phone')}</button>
       </header>
       <main class="pet-main" id="petMain" data-layout="room">
         <section class="room-stage">
           <div class="room-bar" id="roomBar"></div>
-          <section class="play-surface" id="playSurface"><div id="game-root"></div><div id="coin-pusher-root"></div><div id="park-root" hidden></div><div id="gameHud" class="game-hud"></div><div id="celebrationLayer" class="celebration-layer" aria-hidden="true"></div></section>
+          <section class="play-surface" id="playSurface"><div id="game-root"></div><div id="coin-pusher-root"></div><div id="park-root" hidden></div><div id="life-root" hidden></div><div id="gameHud" class="game-hud"></div><div id="celebrationLayer" class="celebration-layer" aria-hidden="true"></div></section>
         </section>
         <aside class="side-panel" id="sidePanel"></aside>
       </main>
-      <nav class="pet-nav" aria-label="Pet Paradise">
-        ${[['home','home'],['park','visit'],['collection','collection'],['shop','shop'],['realShop','shop'],['coinPusher','coin-pusher'],['brawl','brawl'],['visit','visit'],['settings','settings']].map(([tab,glyph])=>`<button data-tab="${tab}" class="${tab===this.tab?'active':''}" aria-current="${tab===this.tab?'page':'false'}">${icon(glyph)}<span class="pet-nav-label">${this.t(tab as keyof typeof UI['zh-HK'])}</span></button>`).join('')}
+      <nav class="pet-nav" id="petMenu" aria-label="${this.t('title')}">
+        ${PAGES.map(([tab,glyph,colour])=>`<button data-tab="${tab}" class="${tab===this.tab?'active':''}" aria-current="${tab===this.tab?'page':'false'}"><span class="icon" style="background:${colour}" aria-hidden="true">${GLYPH[glyph]}</span><span class="pet-nav-label">${this.t(tab)}</span></button>`).join('')}
+        <a class="pet-leave" href="/">${icon('left')}${zh?'返回 BuiO 主頁':'Back to BuiO'}</a>
       </nav>
       <div class="toast-stack" id="toasts" aria-live="polite"></div>
       <div class="modal-root" id="modalRoot"></div>
@@ -431,7 +453,9 @@ export class StudentApp {
     this.coinPusherPreloadTimer=undefined;
   };
   private handleClick = async (event: Event) => {
-    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action],[data-tab]'); if (!button) return;
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action],[data-tab]');
+    if (button?.dataset.action !== 'pet-menu' && !(event.target as HTMLElement).closest('.pet-nav')) this.showMenu(false);
+    if (!button) return;
     this.acknowledge(button); // visible response inside 100ms, before any await
     try {
       await audio.unlock(); audio.sfx('tap');
@@ -443,6 +467,8 @@ export class StudentApp {
         return this.openTab(button.dataset.tab);
       }
       const action = button.dataset.action!;
+      if (action === 'pet-menu') return this.showMenu(button.getAttribute('aria-expanded') !== 'true');
+      if (action === 'go-home') return this.openTab('home');
       if (action === 'coin-pusher-exit' && this.coinPusherBusy) { this.setCoinPusherStatus(this.coinPusherExitWaitMessage()); return; }
       if (action === 'audio') { audio.setEnabled(!audio.enabled); button.innerHTML = icon(audio.enabled?'sound':'mute'); button.setAttribute('aria-pressed',String(audio.enabled)); return; }
       if (action === 'coin-pusher-exit') {
@@ -460,44 +486,39 @@ export class StudentApp {
       if (action === 'coin-pusher-init-retry') return this.retryCoinPusherInitialization();
       if (action === 'hatch') return await this.hatch(button as HTMLButtonElement);
       if (action === 'feed') return await this.feed(button.dataset.id!);
-      if (action === 'play') { this.game?.events.emit('pet:emote','happy'); audio.sfx('happy',this.state.catalog.pets.findIndex((pet)=>pet.id===this.activePet()?.speciesId)); return; }
-      if (action === 'sleep') { this.game?.events.emit('pet:emote','sleep'); return; }
+      if (action === 'play') { this.life?.emote('happy'); audio.sfx('happy',this.state.catalog.pets.findIndex((pet)=>pet.id===this.activePet()?.speciesId)); return; }
+      if (action === 'sleep') { this.life?.emote('sleep'); return; }
       if (action === 'activate') return await this.activate(button.dataset.id!);
       if (action === 'buy-random-egg') return await this.buyEgg({kind:'random'},button as HTMLButtonElement);
       if (action === 'buy-direct-egg') return await this.buyEgg({kind:'direct',speciesId:button.dataset.id},button as HTMLButtonElement);
       if (action === 'buy-item') return await this.buyItem(button.dataset.id!,button as HTMLButtonElement);
       if (action === 'shop-category') return await this.renderShop(button.dataset.id!);
-      if (action === 'decorate') return await this.renderDecorator();
-      if (action === 'open-themes') return await this.renderThemePicker();
-      if (action === 'set-theme') {
-        this.state.room.themeId=button.dataset.id!;
-        document.querySelector('#modalRoot')!.innerHTML='';
-        this.startBedroom(); this.renderDecorator(); return;
-      }
+      if (action === 'decorate') { this.life?.edit(true); return; }
       if (action === 'set-visibility') return await this.setVisibility(button.dataset.id as 'private'|'class');
       if (action === 'open-feed') return await this.renderFeedPicker();
       if (action === 'open-outfit') return await this.renderOutfitPicker();
       if (action === 'ack-grants') return await this.acknowledgeGrantNotifications(button as HTMLButtonElement);
-      if (action === 'close-modal') { document.querySelector('#modalRoot')!.innerHTML=''; if(this.tab==='coinPusher'){const collectionButton=document.querySelector<HTMLButtonElement>('.coin-pusher-collection');collectionButton?.setAttribute('aria-expanded','false');collectionButton?.focus({preventScroll:true});} return; }
-      if (action === 'add-furniture') { this.game?.events.emit('room:add-item',button.dataset.id); return; }
-      if (action === 'grow-item') { if(this.selectedFurniture)this.game?.events.emit('room:grow-selected',this.selectedFurniture); return; }
-      if (action === 'shrink-item') { if(this.selectedFurniture)this.game?.events.emit('room:shrink-selected',this.selectedFurniture); return; }
-      if (action === 'rotate-item') { if(this.selectedFurniture)this.game?.events.emit('room:rotate-selected',this.selectedFurniture); return; }
-      if (action === 'remove-item') { if(this.selectedFurniture)this.game?.events.emit('room:remove-selected',this.selectedFurniture); return; }
-      if (action === 'save-room') return await this.saveRoom();
+      if (action === 'close-modal') { document.querySelector('#modalRoot')!.innerHTML=''; if(this.tab==='home'&&!this.visiting)void this.life?.arrive(); if(this.tab==='coinPusher'){const collectionButton=document.querySelector<HTMLButtonElement>('.coin-pusher-collection');collectionButton?.setAttribute('aria-expanded','false');collectionButton?.focus({preventScroll:true});} return; }
       if (action === 'visit-room') return await this.visitRoom(button.dataset.id!);
-      if (action === 'reaction') return await this.react(button.dataset.owner!,button.dataset.id!);
       if (action === 'back-home') return await this.openHome();
       if (action === 'equip-wearable') return await this.equipWearable(button.dataset.id!);
       if (action === 'unequip-slot') return await this.clearSlot(button.dataset.id!);
     } catch (error) { this.toast((error as Error).message,true); }
   };
+  /** The phone, on the pages outside the room. In the room the phone in the pupil's pocket does this. */
+  private showMenu(open: boolean) {
+    const menu = document.querySelector<HTMLElement>('#petMenu'), button = document.querySelector<HTMLElement>('[data-action="pet-menu"]');
+    if (!menu || !button || menu.hasAttribute('data-open') === open) return;
+    menu.toggleAttribute('data-open', open); button.setAttribute('aria-expanded', String(open));
+    if (open) menu.querySelector<HTMLElement>('.active')?.focus({ preventScroll: true }); else if (menu.contains(document.activeElement)) button.focus({ preventScroll: true });
+  }
   private handleKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && document.querySelector('.pet-nav[data-open]')) { event.preventDefault(); this.showMenu(false); return; }
     const prizeDialog = document.querySelector<HTMLElement>('#modalRoot .arcade-prize-picker');
     if (prizeDialog) {
       if (event.key === 'Escape') {
         event.preventDefault(); document.querySelector('#modalRoot')!.innerHTML = '';
-        document.querySelector<HTMLButtonElement>(this.tab === 'coinPusher' ? '.coin-pusher-collection' : '#roomBar [data-action="arcade-prize-bag"]')?.focus({ preventScroll: true });
+        document.querySelector<HTMLButtonElement>(this.tab === 'coinPusher' ? '.coin-pusher-collection' : '#life-root [data-action="arcade-prize-bag"]')?.focus({ preventScroll: true });
       } else if (event.key === 'Tab') {
         const buttons = [...prizeDialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -541,7 +562,7 @@ export class StudentApp {
       this.dropCoinPusher(this.coinPusherKeyboardLaneX);
     }
   };
-  private handleChange = (event: Event) => { const target=event.target as HTMLInputElement|HTMLSelectElement;if(target.id==='roomVisibility')this.state.room.visibility=target.value as 'private'|'class';if(target.id==='roomTheme')this.state.room.themeId=target.value; };
+  private handleChange = (event: Event) => { const target=event.target as HTMLInputElement|HTMLSelectElement;if(target.id==='roomVisibility')this.state.room.visibility=target.value as 'private'|'class'; };
   private handleInput = (event: Event) => { const target=event.target as HTMLInputElement;if(target.dataset.setting==='music'){audio.setLevels(Number(target.value),audio.sfxLevel);}if(target.dataset.setting==='sfx'){audio.setLevels(audio.musicLevel,Number(target.value));} };
   private acknowledge(element: HTMLElement) {
     element.classList.remove('is-pressed'); void element.offsetWidth; element.classList.add('is-pressed');
@@ -554,17 +575,16 @@ export class StudentApp {
     this.destroyPark(tab !== 'park');
     if(tab!=='brawl'){this.brawlGeneration++;this.brawlController?.destroy();this.brawlController=undefined;}
     if(tab!=='coinPusher')this.cancelCoinPusherPreload();
+    this.showMenu(false);document.querySelector<HTMLElement>('.pet-shell')?.setAttribute('data-tab-open',tab);
     this.tab=tab;document.querySelectorAll('[data-tab]').forEach((item)=>{const on=(item as HTMLElement).dataset.tab===tab;item.classList.toggle('active',on);item.setAttribute('aria-current',on?'page':'false');});
     if(tab==='realShop'){this.setLayout('full');const panel=document.querySelector('#sidePanel')!;panel.innerHTML='<div class="panel-scroll" id="studentRealShop"></div>';void new RealShop(panel.querySelector<HTMLElement>('#studentRealShop')!,this.locale,false,this.identity.id,this.state.wallet.balance,balance=>{this.state.wallet.balance=balance;this.updateWallet();}).init();}
     else if(tab==='park')void this.openPark();else if(tab==='home')this.openHome();else if(tab==='collection')this.renderCollection();else if(tab==='shop')this.renderShop('eggs');else if(tab==='coinPusher')this.renderCoinPusher();else if(tab==='brawl')void this.renderBrawl();else if(tab==='visit')this.renderVisits();else this.renderSettings();
   }
   private destroyPark(clearRestore = true) {
-    const leavingPark = !!this.moonbay;
     this.parkGeneration++;
     this.parkRecovery?.(); this.parkRecovery = undefined;
     this.moonbay?.destroy(); this.moonbay = undefined;
     const root = document.querySelector<HTMLElement>('#park-root'); if (root) { root.hidden = true; root.innerHTML = ''; }
-    if (leavingPark && !this.accessLocked && this.game?.isBooted) this.game.loop.wake();
     if (clearRestore) writePreference('pet-park-open:' + this.identity.id, null, 'sessionStorage');
   }
   private async openPark() {
@@ -584,7 +604,7 @@ export class StudentApp {
       writePreference('pet-park-open:' + this.identity.id, '1', 'sessionStorage');
       const { Coast3dView } = await import('./coast3d/view');
       if (generation !== this.parkGeneration || this.tab !== 'park') return;
-      this.destroyCoinPusher(true); this.game?.scene.stop('Bedroom'); this.game?.loop.sleep(); this.setLayout('room');
+      this.destroyCoinPusher(true); this.closeLife(); this.usePhaser(false); this.setLayout('room');
       document.querySelector('.pet-shell')?.setAttribute('data-screen', 'coast');
       document.querySelector<HTMLElement>('#roomBar')!.replaceChildren();
       document.querySelector<HTMLElement>('#game-root')!.style.display = 'none';
@@ -599,6 +619,11 @@ export class StudentApp {
         petId: pet?.id,
         outfit: pet?.equippedWearables,
         onQuestReward: () => { void this.reload().then(() => this.updatePetStatusBar()).catch(() => {}); },
+        // Gathering, neighbours and pockets. Should their data not come, the town still opens without them.
+        life: async () => {
+          const [{ TownLife }] = await Promise.all([import('./life/town'), this.openLifeStore()]);
+          return world => new TownLife(world, this.lifeApp());
+        },
         close: () => this.openTab('home'),
         retry: () => this.openTab('park', true),
         replaced: () => {
@@ -640,42 +665,37 @@ export class StudentApp {
     const loadingDone = (window as any).BuiLoading?.begin(this.locale==='zh-HK'?'正在準備對戰素材…':'Preparing battle assets…');
     const generation=++this.brawlGeneration;
     this.brawlController?.destroy();this.brawlController=undefined;
-    this.destroyCoinPusher(true);this.setLayout('room');this.ensureGame();if(!this.accessLocked&&this.game!.isBooted)this.game!.loop.wake();this.game!.scene.stop('Bedroom');
+    this.destroyCoinPusher(true);this.setLayout('room');this.closeLife();
     document.querySelector('#roomBar')!.innerHTML='';document.querySelector('#gameHud')!.innerHTML='';
     document.querySelector<HTMLElement>('#game-root')!.style.display='block';document.querySelector<HTMLElement>('#coin-pusher-root')!.style.display='none';
-    try {const {BrawlController}=await import('./brawl/controller');if(generation!==this.brawlGeneration||this.tab!=='brawl')return;
+    try {const [{BrawlController}]=await Promise.all([import('./brawl/controller'),this.ensureGame()]);this.usePhaser(this.tab==='brawl');if(generation!==this.brawlGeneration||this.tab!=='brawl')return;
       this.brawlController=new BrawlController(this.game!,this.identity,()=>this.state,()=>this.reload(),()=>this.openTab('shop'),this.pvp);
       this.brawlController.setAccessLocked(this.accessLocked);
       await this.brawlController.open();if(this.pvp?.session&&!['finished','cancelled'].includes(this.pvp.session.phase))this.brawlController.openOnline(this.pvp.session);this.refreshStage();
     }catch(error){if(generation===this.brawlGeneration)(window as any).BuiLoading?.recover(error);}
     finally { loadingDone?.(); }
   }
-  private ensureGame() {
+  private async ensureGame() {
+    if (this.game) return;
+    const { default: Engine } = await import('phaser');
     if (this.game) return;
     document.querySelector('#game-root')!.innerHTML=''; // clear the pre-hatch poster
     // Scale.FIT (contain) rather than ENVELOP (cover).
     //
-    // Cover was chosen to kill the letterbox bars, and it did — by cropping the top and bottom of
-    // the design surface whenever the play surface was wider than 16:9, which it is as soon as
-    // the decorating strip appears. That was harmless when the room was a diamond floating in the
-    // middle. It is not harmless now: the floor runs to the bottom of the frame, so cover cut off
-    // the front rows of the placement grid and a child could not reach them at all.
-    //
-    // The bars come back, so the surface behind the canvas is painted with the room's own colour
-    // and they read as the room continuing rather than as black edges.
+    // Battles are staged on a fixed 16:9 surface, so none of it may be cropped away.
     const config: Phaser.Types.Core.GameConfig = {
       parent:'game-root', transparent:true,
       render:{antialias:true,pixelArt:false},
       loader:{maxParallelDownloads:4,timeout:20000,maxRetries:1},
-      scale:{ mode:Phaser.Scale.FIT, autoCenter:Phaser.Scale.CENTER_BOTH, parent:'game-root', width:1280, height:720, expandParent:false },
+      scale:{ mode:Engine.Scale.FIT, autoCenter:Engine.Scale.CENTER_BOTH, parent:'game-root', width:1280, height:720, expandParent:false },
       physics:{default:'arcade',arcade:{debug:false,gravity:{x:0,y:0}}}, audio:{noAudio:true},
     };
     try {
-      this.game = new Phaser.Game({ ...config, type: Phaser.AUTO });
+      this.game = new Engine.Game({ ...config, type: Engine.AUTO });
     } catch (error) {
       // Phaser's startup probe can pass even when its game canvas cannot acquire a context.
       if (!(error instanceof Error) || error.message !== 'WebGL unsupported') throw error;
-      this.game = new Phaser.Game({ ...config, type: Phaser.CANVAS });
+      this.game = new Engine.Game({ ...config, type: Engine.CANVAS });
     }
     // The play surface also changes size without a window resize (panel slides in,
     // class toggles, iPad rotation), so observe it directly and re-envelop.
@@ -684,15 +704,12 @@ export class StudentApp {
       this.surfaceObserver = new ResizeObserver(() => this.game?.scale.refresh());
       this.surfaceObserver.observe(surface);
     }
-    // A handle on the running game. The room is the one part of this app that cannot be
-    // inspected from the DOM — everything inside the canvas is invisible to a test — so the
-    // browser checks reach the live scene through here to assert what is actually on screen.
+    // A handle on the running game for the browser checks, which cannot see inside the canvas.
     (window as unknown as { __petGame?: Phaser.Game }).__petGame = this.game;
-    this.game.scene.add('Bedroom',BedroomScene,false);
-    this.game.events.on(Phaser.Core.Events.READY,()=>{if(this.accessLocked||this.moonbay)this.game?.loop.sleep();});
-    document.addEventListener('visibilitychange',()=>{if(this.accessLocked||this.moonbay)this.game?.loop.sleep();});
-    this.game.events.on('room:placements',(placements:RoomPlacement[])=>{this.roomPlacements=placements.map((item)=>({...item}));this.refreshDecorStrip();});
-    this.game.events.on('room:selected',(id:string)=>{this.selectedFurniture=id;document.querySelector('#furnitureActions')?.classList.add('visible');});
+    const sleepIfHidden=()=>{if(this.accessLocked||!this.phaserInUse)this.game?.loop.sleep();};
+    this.game.events.on(Engine.Core.Events.READY,sleepIfHidden);
+    document.addEventListener('visibilitychange',sleepIfHidden);
+    this.game.events.once('destroy',()=>document.removeEventListener('visibilitychange',sleepIfHidden));
   }
   /**
    * Re-measure the play surface and resize the canvas to it.
@@ -706,6 +723,7 @@ export class StudentApp {
   private refreshStage() {
     const scale = this.game?.scale; if (!scale) return;
     const apply = () => {
+      if (this.game?.scale !== scale) return; // the battle ended before this frame
       const surface = document.querySelector('#playSurface') as HTMLElement | null;
       if (!surface) return;
       const { width, height } = surface.getBoundingClientRect();
@@ -717,29 +735,70 @@ export class StudentApp {
     requestAnimationFrame(apply);
   }
 
-  private startBedroom(roomOverride?: any, petOverride?: PetInstance) {
-    this.destroyCoinPusher(true);
-    this.ensureGame(); if(!this.accessLocked&&this.game!.isBooted)this.game!.loop.wake(); const sourcePet=petOverride||this.activePet();if(!sourcePet)return;const pet=petForDisplay(sourcePet);const definition=this.definition(sourcePet)!;
-    document.querySelector<HTMLElement>('#game-root')!.style.display='block';
-    document.querySelector<HTMLElement>('#coin-pusher-root')!.style.display='none';
-    const originalRoom=this.state.room;if(roomOverride)this.state.room={themeId:roomOverride.themeId,visibility:roomOverride.visibility,placements:roomOverride.placements};
-    // Contain leaves bars above and below the room on a wide surface. Paint what is behind the
-    // canvas with the room's own wall colour so they read as the room carrying on rather than as
-    // the picture stopping.
-    const theme=this.state.catalog.rooms.find((entry)=>entry.id===this.state.room.themeId);
-    const surface=document.querySelector('#playSurface') as HTMLElement|null;
-    if(surface&&theme){
-      surface.style.backgroundColor=theme.primary;
-      surface.style.backgroundImage=`url('${theme.backdrop}')`;
-      surface.style.backgroundSize='cover';
-      surface.style.backgroundPosition='center';
-      surface.style.backgroundRepeat='no-repeat';
+  private loadLifeModule() { return this.lifeModule ??= import('./life/view').catch(error => { this.lifeModule = undefined; throw error; }); }
+  /** What the pupil has gathered and whom they know, shared by the room and the town. */
+  private async openLifeStore() {
+    if (this.lifeStore) return;
+    const { LifeStore } = await import('./life/store');
+    const store = new LifeStore(this.identity.id, { read: () => { const first = this.lifeRead ?? api.life(); this.lifeRead = undefined; return first; }, send: (batch, last) => api.lifeAct(batch, last) }, () => this.state.catalog, () => this.state.inventory);
+    try { await store.load(); } catch (error) { store.dispose(); throw error; }
+    if (this.lifeStore) { store.dispose(); return; }
+    store.onAstray = () => { void this.reload().catch(() => {}); }; this.lifeStore = store;
+  }
+  private lifeApp(): PlayApp {
+    return {
+      locale: this.locale, me: this.identity.name, store: this.lifeStore!, audio, state: () => this.state,
+      petName: () => { const pet = this.activePet(), definition = this.definition(pet); return pet && definition ? this.petName(definition, displayPetStage(pet.stage)) : ''; },
+      petArt: () => this.definition(this.activePet())?.art[DISPLAY_PET_STAGE - 1] ?? '',
+      // The museum's hall is one of the 3D rooms, so from the town the way there is through the home tab.
+      go: (tab, detail) => { if (tab === 'hall') { this.toHall = true; tab = 'home'; } this.openTab(tab); if (tab === 'shop' && detail) this.renderShop(detail); },
+      toast: (text, error) => this.toast(text, error),
+      level: () => { const pet = this.activePet(); if (!pet) return null; const next = this.state.catalog.evolutionThresholds[pet.stage] || pet.xp, from = this.state.catalog.evolutionThresholds[pet.stage - 1] || 0; return { stage: displayPetStage(pet.stage), part: pet.stage === 4 || next <= from ? 1 : (pet.xp - from) / (next - from), today: pet.dailyXpDate === this.state.serverDay ? pet.dailyXp : 0 }; },
+    };
+  }
+  /**
+   * The bedroom and classmates' rooms are one 3D view. It stays, paused, while a browsing
+   * tab covers it, and gives its graphics memory back to the coast, the arcade and battles.
+   */
+  private async showLife(enter: (life: LifeView) => Promise<void>) {
+    const turn = ++this.lifeTurn, root = document.querySelector<HTMLElement>('#life-root')!, zh = this.locale === 'zh-HK';
+    this.destroyCoinPusher(true); this.releaseGame(); document.querySelector<HTMLElement>('#game-root')!.style.display = 'none'; root.hidden = false; document.querySelector('.room-stage')?.classList.add('life-open');
+    const surface = document.querySelector<HTMLElement>('#playSurface'); if (surface) surface.style.background = '';
+    if (!this.life) {
+      const done = (window as any).BuiLoading?.begin(zh ? '正在佈置房間…' : 'Getting your room ready…');
+      try {
+        const { LifeView } = await this.loadLifeModule();
+        await this.openLifeStore();
+        if (turn !== this.lifeTurn) return;
+        root.replaceChildren();
+        this.life = new LifeView(root, {
+          ...this.lifeApp(),
+          pet: () => { const pet = this.activePet(); return pet && petForDisplay(pet); },
+          ask: what => what === 'feed' ? this.renderFeedPicker() : this.canDress(this.activePet()) ? this.renderOutfitPicker() : this.toast(zh ? '這隻寵物暫時未有服飾。' : 'There are no outfits for this pet yet.'),
+          saveRoom: async () => { const { themeId, visibility, placements } = this.state.room; await api.saveRoom({ themeId, visibility, placements }); },
+          react: async (owner, reaction) => { const result = await api.react(owner, reaction); this.celebrate('reaction'); return result.reactions; },
+          scene: () => document.querySelector('.pet-shell')?.setAttribute('data-screen', 'life-room'),
+        });
+        this.life.setLocked(this.accessLocked);
+        (window as unknown as { __petLife?: LifeView }).__petLife = this.life; // for the browser checks
+      } catch (error) {
+        if (turn !== this.lifeTurn) return;
+        if ((error as { status?: number }).status === 423) { this.restoreTabWhenAllowed = 'home'; return; }
+        console.warn('[life] Could not open the room', error);
+        root.innerHTML = `<div class="life-sorry"><p>${window.WebGL2RenderingContext ? zh ? '房間暫時未能打開。' : 'Your room could not be opened.' : zh ? '這部裝置未能顯示立體房間，其他功能仍可使用。' : 'This device cannot show the 3D room. Everything else still works.'}</p><button class="primary" data-action="back-home">${zh ? '再試一次' : 'Try again'}</button></div>`;
+        return;
+      } finally { done?.(); }
     }
-    this.game!.scene.stop('Bedroom');this.game!.scene.start('Bedroom',{bootstrap:this.state,activePet:pet,petDefinition:definition});
-    // The canvas is sized from its container. If anything started the scene while the stage
-    // was still hidden the canvas would be zero-sized, so re-measure once it is on screen.
-    this.refreshStage();
-    if(roomOverride)this.state.room=originalRoom;audio.setTheme('bedroom');
+    this.life.show(); await enter(this.life);
+  }
+  private hideLife() { this.lifeTurn++; this.life?.hide(); const root = document.querySelector<HTMLElement>('#life-root'); if (root) root.hidden = true; document.querySelector('.room-stage')?.classList.remove('life-open'); }
+  private closeLife() {
+    this.hideLife(); if (!this.life) return; this.life.dispose(); this.life = undefined; audio.setTheme('bedroom');
+    delete (window as unknown as { __petLife?: LifeView }).__petLife;
+  }
+  private releaseGame() {
+    if (!this.game) return; this.game.destroy(true); this.game = undefined; this.surfaceObserver?.disconnect(); this.surfaceObserver = undefined;
+    delete (window as unknown as { __petGame?: Phaser.Game }).__petGame;
   }
   private openHome() {
     // A refresh restores the park after the initial bedroom bootstrap; explicit navigation clears it in openTab.
@@ -747,14 +806,9 @@ export class StudentApp {
     this.brawlGeneration++;this.brawlController?.destroy();this.brawlController=undefined;
     if(!this.state.profile.starterEggClaimed&&!this.state.pets.length){this.tab='home';this.destroyCoinPusher();this.renderHatch();return;}
     this.visiting=undefined;this.tab='home';
-    this.game?.events.emit('room:set-editing',false);
-    document.querySelector('#petMain')?.removeAttribute('data-mode');
-    // Reveal the stage BEFORE booting the scene. Coming back from a browsing tab the layout
-    // is still "full", which hides .room-stage entirely; a scene started into a display:none
-    // container gets a zero-sized canvas and renders nothing until something forces a resize,
-    // which is why the room came up blank until the tab was tapped a second time.
-    this.setLayout('room');
-    this.startBedroom();this.renderHomePanel();document.querySelector('#gameHud')!.innerHTML='';
+    this.renderHomePanel();document.querySelector('#gameHud')!.innerHTML='';
+    const hall=this.toHall;this.toHall=false;
+    void this.showLife(life=>hall?life.hall('town'):life.arrive());
     const returnFocus=this.coinPusherReturnFocus;
     this.coinPusherReturnFocus=undefined;
     if(returnFocus?.isConnected) requestAnimationFrame(()=>returnFocus.focus({preventScroll:true}));
@@ -762,7 +816,7 @@ export class StudentApp {
   private renderHatch() {
     // Opening the Brawl lobby may create Phaser before the first pet exists.
     // Release that canvas before the poster replaces its parent content.
-    if(this.game){this.game.destroy(true);this.game=undefined;this.surfaceObserver?.disconnect();this.surfaceObserver=undefined;delete (window as unknown as {__petGame?:Phaser.Game}).__petGame;}
+    this.releaseGame();this.closeLife();
     // Before the first hatch there is no Phaser scene, so the play surface would otherwise be a
     // dead rectangle on the very first screen a child sees. Dress it with a CSS hero instead.
     document.querySelector('#game-root')!.innerHTML=`<div class="stage-poster"><div class="poster-egg"><span></span></div><div class="poster-sparks" aria-hidden="true">${Array.from({length:10},(_,index)=>`<i style="--i:${index}"></i>`).join('')}</div></div>`;
@@ -771,12 +825,12 @@ export class StudentApp {
     // The poster lives in the play surface, so the copy sits in the bar above it — the side
     // panel is not rendered in room layout.
     this.setLayout('room');
-    document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-identity hatch-bar"><div class="hatch-copy"><p class="eyebrow">FIRST FRIEND</p><h1>${this.t('hatchTitle')}</h1><p class="muted">${this.t('hatchCopy')}</p></div><div class="odds">${this.t('probability')}</div><button class="primary jumbo" data-action="hatch">${this.t('hatch')}</button></div>`;
+    document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-identity hatch-bar"><div class="hatch-copy"><h1>${this.t('hatchTitle')}</h1><p class="muted">${this.t('hatchCopy')}</p></div><div class="odds">${this.t('probability')}</div><button class="primary jumbo" data-action="hatch">${this.t('hatch')}</button></div>`;
   }
   private async hatch(button: HTMLButtonElement) {
-    button.disabled=true;button.classList.add('loading');const result=await api.hatch(idempotencyKey());audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.startBedroom();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);
+    button.disabled=true;button.classList.add('loading');const result=await api.hatch(idempotencyKey());audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.openHome();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);
   }
-  private renderReveal(speciesId:string,rarity:string,refund:number){const definition=this.state.catalog.pets.find((pet)=>pet.id===speciesId)!;const stage=DISPLAY_PET_STAGE;this.modal(`<div class="reveal-card ${rarity}"><p class="eyebrow">${rarity.toUpperCase()}</p><img src="${definition.art[stage-1]}" alt=""><h2>${escapeHtml(this.petName(definition,stage))}</h2><p>${refund?`重複品種，退回 ${refund} 金幣`:`天賦：${escapeHtml(this.name(definition.talent))}`}</p><button class="primary" data-action="back-home">${this.t('back')}</button></div>`);}
+  private renderReveal(speciesId:string,rarity:string,refund:number){const definition=this.state.catalog.pets.find((pet)=>pet.id===speciesId)!;const stage=DISPLAY_PET_STAGE;this.modal(`<div class="reveal-card ${rarity}"><p class="eyebrow">${this.rarityName(rarity)}</p><img src="${definition.art[stage-1]}" alt=""><h2>${escapeHtml(this.petName(definition,stage))}</h2><p>${refund?`重複品種，退回 ${refund} 金幣`:`天賦：${escapeHtml(this.name(definition.talent))}`}</p><button class="primary" data-action="back-home">${this.t('back')}</button></div>`);}
   private renderGrantNotifications(grants: TeacherGrantNotification[]) {
     const zh=this.locale==='zh-HK';this.pendingGrantIds=grants.map((grant)=>grant.transactionId);
     const total=grants.reduce((sum,grant)=>sum+grant.amount,0);
@@ -812,9 +866,10 @@ export class StudentApp {
     } else {
       document.querySelector('#roomBar')!.innerHTML = '';
       document.querySelector('#petStatus')!.innerHTML = ''; // no pet context off the room tab
-      // Nothing is visible, so stop rendering it: a hidden Phaser scene running at 60fps is
+      // Nothing is visible, so stop rendering it: a hidden scene running at 60fps is
       // pure battery cost on a tablet.
-      this.game?.scene.stop('Bedroom');
+      this.hideLife();
+      this.usePhaser(false);
       this.destroyCoinPusher(true);
     }
     // The canvas is sized to its container, so it has to be told the container changed.
@@ -827,25 +882,15 @@ export class StudentApp {
     const progress=pet.stage===4?100:Math.round(((pet.xp-previous)/(next-previous))*100);const stage=displayPetStage(pet.stage);
     const dailyXp=pet.dailyXpDate===this.state.serverDay?pet.dailyXp:0;
     const el=document.querySelector('#petStatus');
-    if(el)el.innerHTML=`<span class="rarity ${definition.rarity}">${definition.rarity}</span><b>${escapeHtml(this.petName(definition,stage))}</b><span class="room-bar-stage">Stage ${stage}/4</span><div class="progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div><small>${pet.xp.toLocaleString()} XP · ${this.t('daily')} ${dailyXp}/${this.state.catalog.dailyXpCap}</small>`;
+    if(el)el.innerHTML=`<span class="rarity ${definition.rarity}">${this.rarityName(definition.rarity)}</span><b>${escapeHtml(this.petName(definition,stage))}</b><div class="progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div><small>${pet.xp.toLocaleString()} XP · ${this.t('daily')} ${dailyXp}/${this.state.catalog.dailyXpCap}</small>`;
   }
 
   private renderHomePanel() {
     const pet=this.activePet();const definition=this.definition(pet);if(!pet||!definition){this.renderHatch();return;}
     this.setLayout('room');
-    const actions: [string,string,string][] = [
-      ['play','play',this.t('play')],
-      ['sleep','moon',this.t('sleep')],
-      ['decorate','decorate',this.t('decorate')],
-      ['open-feed','food',this.t('feed')],
-    ];
-    if (!this.state.catalog.wearablesPaused) {
-      actions.push(['open-outfit','spark',this.locale==='zh-HK'?'換裝':'Outfit']);
-    }
-    actions.push(['arcade-prize-bag','spark',this.locale==='zh-HK'?'獎品袋':'Prize bag']);
-    // Identity rides in the top bar alongside the coin pill; the room bar carries only actions.
+    // Identity rides in the top bar; the room's own buttons are part of the room view.
     this.updatePetStatusBar();
-    document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-actions">${actions.map(([action,glyph,label])=>`<button data-action="${action}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</div>`;
+    document.querySelector('#roomBar')!.innerHTML='';
   }
 
   /**
@@ -1043,27 +1088,27 @@ export class StudentApp {
     const result = await api.feed(pet.id, foodId, idempotencyKey());
     audio.sfx('feed');
     const stillWithPet = () => this.tab === 'home' && !this.visiting && this.activePet()?.id === pet.id;
-    if (stillWithPet()) this.game?.events.emit('pet:emote', result.evolved ? 'evolve' : 'eat');
+    if (stillWithPet()) { document.querySelector('#modalRoot')!.innerHTML = ''; this.life?.emote(result.evolved ? 'star' : 'eat'); }
     if (result.evolved) { audio.sfx('evolve'); this.celebrate('evolve'); }
     await this.reload();
     if (!stillWithPet()) return;
-    this.renderHomePanel();
-    this.renderFeedPicker();
+    this.updatePetStatusBar();
   }
   private async activate(petId:string){await api.activatePet(petId);await this.reload();audio.sfx('happy');this.renderCollection();}
-  private renderCollection() { this.setLayout('full');const owned=new Map(this.state.pets.map((pet)=>[pet.speciesId,pet]));const forms=this.state.catalog.pets.length*4;document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><p class="eyebrow">${this.state.catalog.pets.length} SPECIES · ${forms} FORMS</p><h1>${this.t('collection')}</h1><div class="collection-grid">${this.state.catalog.pets.map((definition)=>{const pet=owned.get(definition.id);const stage=pet?displayPetStage(pet.stage):DISPLAY_PET_STAGE;const mystery=MYSTERY_PET_IDS.has(definition.id);const flyBadge=!mystery&&canFlyPet(definition.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="pet-card ${definition.rarity} ${pet?'':'locked'} ${mystery?'mystery-pet':''}" data-species-id="${definition.id}"><div class="pet-art"><img src="${definition.art[stage-1]}" alt="" loading="lazy"></div><div class="pet-badges"><span class="rarity ${definition.rarity}">${definition.rarity}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(definition,stage))}</h3><p>${pet?`Stage ${stage} · ${pet.xp} XP`:this.t('locked')}</p>${pet?`<button data-action="activate" data-id="${pet.id}" ${pet.id===this.state.profile.activePetId?'disabled':''}>${pet.id===this.state.profile.activePetId?this.t('active'):this.t('choose')}</button>`:''}</article>`}).join('')}</div></div>`; }
+  private rarityName(rarity:string) {const [zh,en]=({common:['普通','Common'],rare:['稀有','Rare'],epic:['史詩','Epic']} as Record<string,[string,string]>)[rarity]??[rarity,rarity];return this.locale==='zh-HK'?zh:en;}
+  private renderCollection() { this.setLayout('full');const owned=new Map(this.state.pets.map((pet)=>[pet.speciesId,pet]));document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><h1>${this.t('collection')}</h1><p class="muted">${this.locale==='zh-HK'?`已收集 ${owned.size} / ${this.state.catalog.pets.length} 種寵物`:`${owned.size} of ${this.state.catalog.pets.length} pets collected`}</p><div class="collection-grid">${this.state.catalog.pets.map((definition)=>{const pet=owned.get(definition.id);const stage=pet?displayPetStage(pet.stage):DISPLAY_PET_STAGE;const mystery=MYSTERY_PET_IDS.has(definition.id);const flyBadge=!mystery&&canFlyPet(definition.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="pet-card ${definition.rarity} ${pet?'':'locked'} ${mystery?'mystery-pet':''}" data-species-id="${definition.id}"><div class="pet-art"><img src="${portraitOf(definition)}" alt="" width="320" height="320" loading="lazy"></div><div class="pet-badges"><span class="rarity ${definition.rarity}">${this.rarityName(definition.rarity)}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(definition,stage))}</h3><p>${pet?this.locale==='zh-HK'?`經驗 ${pet.xp}`:`${pet.xp} XP`:this.t('locked')}</p>${pet?`<button data-action="activate" data-id="${pet.id}" ${pet.id===this.state.profile.activePetId?'disabled':''}>${pet.id===this.state.profile.activePetId?this.t('active'):this.t('choose')}</button>`:''}</article>`}).join('')}</div></div>`; }
   private renderShop(category='eggs') {
     this.setLayout('full');const categories=this.locale==='zh-HK'
       ?[['eggs','寵物蛋'],['food','食物'],['wearables','服飾'],['rooms','房間'],['furniture','家具']]
       :[['eggs','Eggs'],['food','Food'],['wearables','Outfits'],['rooms','Rooms'],['furniture','Furniture']];
     let cards='';const pet=this.activePet();
-    if(category==='eggs')cards=`<article class="shop-feature"><div class="shop-egg"></div><div><span class="rarity common">${this.t('probability')}</span><h3>${this.t('randomEgg')}</h3><p>${this.locale==='zh-HK'?'隨機獲得已開放寵物之一；未擁有品種優先。':'Receive one of the released pets; unseen species are favoured.'}</p><button class="primary" data-action="buy-random-egg">${this.t('buy')} · ${this.state.catalog.egg.randomPrice} ${this.t('coins')}</button></div></article><h2>${this.t('directPet')}</h2><div class="shop-grid">${this.state.catalog.pets.map((item)=>{const owned=this.state.pets.some((pet)=>pet.speciesId===item.id);const mystery=MYSTERY_PET_IDS.has(item.id);const flyBadge=!mystery&&canFlyPet(item.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="shop-card ${mystery?'mystery-pet':''}"><img src="${item.art[0]}" alt="" loading="lazy"><div class="pet-badges"><span class="rarity ${item.rarity}">${item.rarity}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(item,1))}</h3><button data-action="buy-direct-egg" data-id="${item.id}" ${owned?'disabled':''}>${owned?this.t('owned'):`${this.t('buy')} · ${item.directPrice ?? (item.rarity==='common'?1200:2200)}`}</button></article>`;}).join('')}</div>`;
+    if(category==='eggs')cards=`<article class="shop-feature"><div class="shop-egg"></div><div><span class="rarity common">${this.t('probability')}</span><h3>${this.t('randomEgg')}</h3><p>${this.locale==='zh-HK'?'隨機獲得已開放寵物之一；未擁有品種優先。':'Receive one of the released pets; unseen species are favoured.'}</p><button class="primary" data-action="buy-random-egg">${this.t('buy')} · ${this.state.catalog.egg.randomPrice} ${this.t('coins')}</button></div></article><h2>${this.t('directPet')}</h2><div class="shop-grid">${this.state.catalog.pets.map((item)=>{const owned=this.state.pets.some((pet)=>pet.speciesId===item.id);const mystery=MYSTERY_PET_IDS.has(item.id);const flyBadge=!mystery&&canFlyPet(item.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="shop-card ${mystery?'mystery-pet':''}"><img src="${portraitOf(item)}" alt="" loading="lazy"><div class="pet-badges"><span class="rarity ${item.rarity}">${this.rarityName(item.rarity)}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(item,1))}</h3><button data-action="buy-direct-egg" data-id="${item.id}" ${owned?'disabled':''}>${owned?this.t('owned'):`${this.t('buy')} · ${item.directPrice ?? (item.rarity==='common'?1200:2200)}`}</button></article>`;}).join('')}</div>`;
     const list = category==='food'?this.state.catalog.foods:category==='wearables'?this.state.catalog.wearables:category==='rooms'?this.state.catalog.rooms.filter((room)=>!room.pending||this.inventory(`room:${room.id}`)>0).map((item)=>({...item,id:`room:${item.id}`,category:'room_theme'})):category==='furniture'?this.state.catalog.furniture:[];
     if(category!=='eggs')cards=`<div class="shop-grid">${list.map((item:any)=>{const owned=this.inventory(item.id)>0;const art=item.art||'';return `<article class="shop-card ${owned?'owned':''}">${art?`<img src="${art}" alt="" loading="lazy">`:`<div class="item-glyph ${item.category}">${icon(item.category==='food'?'food':item.kind||'spark')}</div>`}<h3>${escapeHtml(this.name(item.name))}</h3><p>${item.xp?`+${item.xp} XP`:item.category==='wearable'?OUTFIT_SLOTS.find(slot=>slot.key===item.slot)?.[this.locale==='zh-HK'?'zh':'en']:item.kind||item.category}</p><button data-action="buy-item" data-id="${item.id}" ${owned&&!['food','furniture'].includes(item.category)?'disabled':''}>${owned&&!['food','furniture'].includes(item.category)?this.t('owned'):`${this.t('buy')} · ${item.price} ${this.t('coins')}`}</button></article>`}).join('')}</div>`;
     const wearablesNotice = category === 'wearables'
       ? '<p class="muted">'+(this.locale==='zh-HK'?'3D 飾物可在房間及海岸小鎮顯示。適用於':'3D outfits appear in your room and Moonbay Coast. Compatible pets: ')+
         this.state.catalog.pets.filter(p=>this.state.catalog.wearablePetIds?.includes(p.id)).map(p=>escapeHtml(this.petName(p,1))).join('、')+'</p>' : '';
-    document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><p class="eyebrow">MAGIC MARKET</p><h1>${this.t('shop')}</h1><div class="filter-row" role="tablist">${categories.map(([id,label])=>`<button data-action="shop-category" data-id="${id}" role="tab" aria-selected="${category===id}" class="${category===id?'active':''}">${label}</button>`).join('')}</div>${wearablesNotice}${cards}</div>`;
+    document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><h1>${this.t('shop')}</h1><div class="filter-row" role="tablist">${categories.map(([id,label])=>`<button data-action="shop-category" data-id="${id}" role="tab" aria-selected="${category===id}" class="${category===id?'active':''}">${label}</button>`).join('')}</div>${wearablesNotice}${cards}</div>`;
   }
   private renderCoinPusher() {
     const zh=this.locale==='zh-HK';
@@ -1077,7 +1122,7 @@ export class StudentApp {
     this.releaseCoinPusherBrowserInteractions = lockCoinPusherBrowserInteractions();
     // The pusher uses the selected room's clean room art, not the editable bedroom scene:
     // furniture placements and the pet stay in the actual room and are never drawn here.
-    if(this.game?.scene.isActive('Bedroom'))this.game.scene.sleep('Bedroom');
+    this.closeLife();this.releaseGame();
     const bedroomCanvas=document.querySelector<HTMLElement>('#game-root');
     if(bedroomCanvas)bedroomCanvas.style.display='none';
     const theme=this.state.catalog.rooms.find((entry)=>entry.id===this.state.room.themeId);
@@ -2001,42 +2046,8 @@ export class StudentApp {
       backButton.title=blocked?this.coinPusherExitWaitMessage():(this.locale==='zh-HK'?'返回房間':'Back to room');
     }
   }
-  private async buyEgg(body:any,button:HTMLButtonElement){button.disabled=true;let result;try{result=await api.buyEgg(body,idempotencyKey());}catch(error){button.disabled=false;throw error;}audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.startBedroom();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);}
+  private async buyEgg(body:any,button:HTMLButtonElement){button.disabled=true;let result;try{result=await api.buyEgg(body,idempotencyKey());}catch(error){button.disabled=false;throw error;}audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);}
   private async buyItem(itemId:string,button:HTMLButtonElement){button.disabled=true;try{await api.purchase({itemId,quantity:1},idempotencyKey());}catch(error){button.disabled=false;throw error;}audio.sfx('buy');await this.reload();this.updateWallet();this.renderShop(button.closest('.panel-scroll')?.querySelector('.filter-row .active')?.getAttribute('data-id')||'eggs');this.toast(this.locale==='zh-HK'?'購買成功！':'Purchase complete!');}
-  private renderDecorator(){
-    this.game?.events.emit('room:set-editing',true);
-    const zh=this.locale==='zh-HK';
-    const owned=this.state.catalog.furniture.filter((item)=>this.inventory(item.id)>0);
-    const theme=this.state.catalog.rooms.find((room)=>room.id===this.state.room.themeId);
-    const inventory=owned.length
-      ?`<div class="decor-strip">${owned.map((item)=>{const left=this.remaining(item.id);return `<button data-action="add-furniture" data-id="${item.id}" ${left?'':'disabled'}><span>${escapeHtml(this.name(item.name).split(/[・·‧·]/).pop()!.trim())}</span><small>×${left}</small></button>`;}).join('')}</div>`
-      :`<div class="decor-strip empty"><span>${zh?'還沒有家具。':'No furniture yet.'}</span><button data-tab="shop" class="secondary">${zh?'去商店選購家具':'Browse furniture'}</button></div>`;
-    // Decorating happens in the room, so the controls stay a bar above it rather than a side
-    // column — the child needs to see the whole floor while placing.
-    this.setLayout('room');
-    document.querySelector('#petMain')?.setAttribute('data-mode','editing');
-    // No <select> anywhere: a native option list is rendered by the OS and cannot be styled,
-    // so it breaks the illusion the moment it opens. Visibility is a two-state toggle and the
-    // theme opens the same framed picker the rest of the app uses.
-    // Visit privacy lives in Settings, not here — it is a standing account setting rather
-    // than part of arranging a room, and it kept this bar from being about placing furniture.
-    document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-identity decor-head"><h1>${this.t('decorate')}</h1><button class="chooser" data-action="open-themes"><small>${zh?'主題':'Theme'}</small><b>${escapeHtml(theme?this.name(theme.name):'—')}</b></button><div class="decor-tools" id="furnitureActions"><button data-action="grow-item">＋ ${zh?'放大':'Bigger'}</button><button data-action="shrink-item">－ ${zh?'縮小':'Smaller'}</button><button data-action="rotate-item">↻ ${zh?'旋轉':'Rotate'}</button><button data-action="remove-item">× ${zh?'收回':'Remove'}</button></div><button class="primary" data-action="save-room">${this.t('save')}</button><button class="secondary" data-action="back-home">${zh?'取消':'Cancel'}</button></div>${inventory}`;
-  }
-
-  /**
-   * Update the counts in place as pieces are placed and removed. Patching the existing
-   * buttons rather than re-rendering the strip keeps its horizontal scroll position, which
-   * matters when there are ten pieces and the child is mid-scroll.
-   */
-  private refreshDecorStrip(){
-    const strip=document.querySelector('.decor-strip'); if(!strip) return;
-    strip.querySelectorAll<HTMLButtonElement>('[data-action="add-furniture"]').forEach((button)=>{
-      const left=this.remaining(button.dataset.id!);
-      const count=button.querySelector('small'); if(count) count.textContent=`×${left}`;
-      button.disabled=left<=0;
-    });
-  }
-
   /**
    * Visit privacy is a standing account setting, so it persists the moment it changes rather
    * than waiting for a room save. The room endpoint takes the whole room, so the current
@@ -2048,48 +2059,18 @@ export class StudentApp {
     this.state.room.visibility=visibility;
     this.renderSettings();
     try{
-      this.state.room=await api.saveRoom({themeId:this.state.room.themeId,visibility,placements:this.roomPlacements});
+      await api.saveRoom({themeId:this.state.room.themeId,visibility,placements:this.state.room.placements});
       this.toast(this.locale==='zh-HK'?'已更新參觀權限。':'Visit setting updated.');
     }catch(error){
       this.state.room.visibility=previous; this.renderSettings(); throw error;
     }
   }
 
-  /** Copies still free to place: owned minus whatever is already in the room right now. */
-  private remaining(itemId:string){
-    return this.inventory(itemId)-this.roomPlacements.filter((placement)=>placement.itemId===itemId).length;
+  private async renderVisits(){this.setLayout('full');document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><h1>${this.t('visit')}</h1><div class="loading-card">${this.locale==='zh-HK'?'正在尋找開放房間…':'Finding open rooms…'}</div></div>`;const data=await api.classRooms();document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><p class="eyebrow">${escapeHtml(data.className||'CLASS')}</p><h1>${this.t('visit')}</h1><div class="visit-grid">${data.rooms.length?data.rooms.map((room:any)=>`<article class="visit-card"><div class="avatar-letter">${escapeHtml(room.ownerName).slice(0,1)}</div><div><h3>${escapeHtml(room.ownerName)}</h3><p>${room.activePet?escapeHtml(this.petName(this.state.catalog.pets.find((pet)=>pet.id===room.activePet.speciesId)!,displayPetStage(room.activePet.stage))):this.locale==='zh-HK'?'尚未孵化':'No pet yet'}</p></div><button data-action="visit-room" data-id="${room.ownerStudentId}">${this.t('visitRoom')}</button></article>`).join(''):`<div class="empty-state">${this.locale==='zh-HK'?'暫時沒有同學開放房間。':'No classmates have opened their rooms yet.'}</div>`}</div></div>`;}
+  private async visitRoom(studentId:string){
+    const data=await api.room(studentId);this.visiting=data.room;this.setLayout('room');
+    const pet=data.room.activePet;await this.showLife(life=>life.visit({...data.room,activePet:pet?petForDisplay(pet):null}));
   }
-
-  private renderThemePicker(){
-    const zh=this.locale==='zh-HK';
-    const themes=this.state.catalog.rooms.filter((room)=>this.inventory(`room:${room.id}`)>0);
-    const body=`<div class="theme-grid">${themes.map((room)=>`<button class="theme-card ${room.id===this.state.room.themeId?'on':''}" data-action="set-theme" data-id="${room.id}"><img src="${room.art}" alt="" loading="lazy"><b>${escapeHtml(this.name(room.name))}</b></button>`).join('')}</div>`;
-    this.picker(zh?'房間主題':'Room theme',body);
-  }
-  private async saveRoom(){
-    const button=document.querySelector<HTMLButtonElement>('[data-action="save-room"]');
-    if(button){button.disabled=true;button.classList.add('loading');}
-    try{
-      const result=await api.saveRoom({themeId:this.state.room.themeId,visibility:this.state.room.visibility,placements:this.roomPlacements});
-      this.state.room=result;
-      this.roomPlacements=result.placements.map((item:RoomPlacement)=>({...item}));
-      audio.sfx('decorate');
-      // Saving a room touches no wallet, inventory or pet state, so there is nothing to
-      // re-fetch; and the scene already shows this exact arrangement. The old path did a full
-      // bootstrap round trip and then restarted the Phaser scene — re-running preload and
-      // rebuilding every furniture object — for no visible change. That was the delay.
-      this.game?.events.emit('room:set-editing',false);
-      document.querySelector('#petMain')?.removeAttribute('data-mode');
-      this.tab='home'; this.renderHomePanel();
-      this.toast(this.locale==='zh-HK'?'房間已儲存。':'Room saved.');
-    }catch(error){
-      if(button){button.disabled=false;button.classList.remove('loading');}
-      throw error;
-    }
-  }
-  private async renderVisits(){this.setLayout('full');document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><p class="eyebrow">CLASS VISITS</p><h1>${this.t('visit')}</h1><div class="loading-card">${this.locale==='zh-HK'?'正在尋找開放房間…':'Finding open rooms…'}</div></div>`;const data=await api.classRooms();document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><p class="eyebrow">${escapeHtml(data.className||'CLASS')}</p><h1>${this.t('visit')}</h1><div class="visit-grid">${data.rooms.length?data.rooms.map((room:any)=>`<article class="visit-card"><div class="avatar-letter">${escapeHtml(room.ownerName).slice(0,1)}</div><div><h3>${escapeHtml(room.ownerName)}</h3><p>${room.activePet?escapeHtml(this.petName(this.state.catalog.pets.find((pet)=>pet.id===room.activePet.speciesId)!,displayPetStage(room.activePet.stage))):this.locale==='zh-HK'?'尚未孵化':'No pet yet'}</p></div><button data-action="visit-room" data-id="${room.ownerStudentId}">${this.t('visitRoom')}</button></article>`).join(''):`<div class="empty-state">${this.locale==='zh-HK'?'暫時沒有同學開放房間。':'No classmates have opened their rooms yet.'}</div>`}</div></div>`;}
-  private async visitRoom(studentId:string){const data=await api.room(studentId);this.visiting=data.room;this.setLayout('room');if(data.room.activePet)this.startBedroom(data.room,data.room.activePet);document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-identity visitor-panel"><p class="eyebrow">VISITING</p><h1>${escapeHtml(data.room.ownerName)}</h1><p>${this.locale==='zh-HK'?'只可觀看和送出每日一個表情；沒有留言或聊天。':'View the room and send one daily reaction. There are no messages or chat.'}</p><div class="reaction-row">${this.state.catalog.reactions.map((reaction,index)=>`<button data-action="reaction" data-owner="${studentId}" data-id="${reaction}"><span>${['♥','★','!','👏','✿','✦'][index]}</span><small>${data.room.reactions?.[reaction]||0}</small></button>`).join('')}</div><button class="secondary" data-action="back-home">${this.t('back')}</button></div>`;}
-  private async react(owner:string,reaction:string){const result=await api.react(owner,reaction);audio.sfx('reaction');this.celebrate('reaction');document.querySelectorAll('[data-action="reaction"]').forEach((button)=>{const id=(button as HTMLElement).dataset.id!;button.querySelector('small')!.textContent=String(result.reactions[id]||0);});}
   /** Put a piece on. Anything already in that slot comes off, since a slot holds one thing. */
   private async equipWearable(wearableId:string){
     const pet=this.activePet()!; if(!this.canDress(pet)) return; const definition=this.state.catalog.wearables.find((item)=>item.id===wearableId)!;
@@ -2106,9 +2087,10 @@ export class StudentApp {
   private async saveOutfit(petId:string,outfit:string[]){
     if (this.state.catalog.wearablesPaused) return;
     await api.setOutfit(petId,outfit); audio.sfx('happy');
-    await this.reload(); this.startBedroom(); this.renderHomePanel(); this.renderOutfitPicker();
+    // The room shows the new outfit when the wardrobe closes (see close-modal).
+    await this.reload(); this.renderOutfitPicker();
   }
-  private renderSettings(){this.setLayout('full');const seg=(value:'private'|'class',label:string)=>`<button data-action="set-visibility" data-id="${value}" class="seg ${this.state.room.visibility===value?'on':''}">${escapeHtml(label)}</button>`;document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll settings-panel"><p class="eyebrow">COMFORT & ACCESS</p><h1>${this.t('settings')}</h1><div class="setting-row"><div><b>${this.locale==='zh-HK'?'房間參觀權限':'Room visits'}</b><small>${this.locale==='zh-HK'?'開放後，只有同班同學可以參觀你的房間。':'When opened, only classmates can visit your room.'}</small></div><div class="segmented-toggle">${seg('private',this.t('private'))}${seg('class',this.t('class'))}</div></div><label class="field"><span>${this.locale==='zh-HK'?'音樂音量':'Music volume'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.musicLevel}" data-setting="music"></label><label class="field"><span>${this.locale==='zh-HK'?'音效音量':'Sound effects'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.sfxLevel}" data-setting="sfx"></label><label class="toggle"><input type="checkbox" id="motionToggle" ${document.documentElement.classList.contains('reduced-motion')?'checked':''}><span>${this.locale==='zh-HK'?'減少動畫':'Reduce motion'}</span></label><p class="privacy-note">${this.locale==='zh-HK'?'私隱：房間預設私人；公開後只有同班學生可參觀。系統沒有聊天、留言、交易或排行榜。':'Privacy: rooms are private by default. Only classmates can visit when opened. There is no chat, messaging, trading or leaderboard.'}</p></div>`;document.querySelector('#motionToggle')?.addEventListener('change',(event)=>{const on=(event.target as HTMLInputElement).checked;writePreference('pet-reduced-motion',on?'1':'0');document.documentElement.classList.toggle('reduced-motion',on);});}
+  private renderSettings(){this.setLayout('full');const seg=(value:'private'|'class',label:string)=>`<button data-action="set-visibility" data-id="${value}" class="seg ${this.state.room.visibility===value?'on':''}">${escapeHtml(label)}</button>`;document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll settings-panel"><h1>${this.t('settings')}</h1><div class="setting-row"><div><b>${this.locale==='zh-HK'?'房間參觀權限':'Room visits'}</b><small>${this.locale==='zh-HK'?'開放後，只有同班同學可以參觀你的房間。':'When opened, only classmates can visit your room.'}</small></div><div class="segmented-toggle">${seg('private',this.t('private'))}${seg('class',this.t('class'))}</div></div><label class="field"><span>${this.locale==='zh-HK'?'音樂音量':'Music volume'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.musicLevel}" data-setting="music"></label><label class="field"><span>${this.locale==='zh-HK'?'音效音量':'Sound effects'}</span><input type="range" min="0" max="1" step="0.05" value="${audio.sfxLevel}" data-setting="sfx"></label><label class="toggle"><input type="checkbox" id="motionToggle" ${document.documentElement.classList.contains('reduced-motion')?'checked':''}><span>${this.locale==='zh-HK'?'減少動畫':'Reduce motion'}</span></label><p class="privacy-note">${this.locale==='zh-HK'?'私隱：房間預設私人；公開後只有同班學生可參觀。系統沒有聊天、留言、交易或排行榜。':'Privacy: rooms are private by default. Only classmates can visit when opened. There is no chat, messaging, trading or leaderboard.'}</p></div>`;document.querySelector('#motionToggle')?.addEventListener('change',(event)=>{const on=(event.target as HTMLInputElement).checked;writePreference('pet-reduced-motion',on?'1':'0');document.documentElement.classList.toggle('reduced-motion',on);});}
   private renderPicker(title: string, body: string, variant: string) {
     this.modal(`<section class="picker ${variant}" role="dialog" aria-modal="true" aria-labelledby="arcadePickerTitle"><header class="picker-head"><h2 id="arcadePickerTitle">${escapeHtml(title)}</h2><button class="round-button" data-action="close-modal" aria-label="${this.locale === 'zh-HK' ? '關閉' : 'Close'}">✕</button></header><div class="picker-body">${body}</div></section>`, `framed ${variant}`);
     document.querySelector<HTMLButtonElement>('#modalRoot button')?.focus({ preventScroll: true });
@@ -2204,12 +2186,14 @@ export class StudentApp {
     try {
       await api.redeemArcadePrize(prizeId, itemId);
       await this.reload(); audio.sfx('buy');
-      if (this.tab === 'home') { this.startBedroom(); this.renderHomePanel(); }
       await this.openArcadePrizeBag();
       this.toast(this.locale === 'zh-HK' ? '兌換成功！已放入你的收藏，沒有扣幣。' : 'Reward unlocked! No coins spent.');
     } catch (error) { button.disabled = false; throw error; }
   }
-  private async reload(){this.state=await api.bootstrap();this.roomPlacements=this.state.room.placements.map((item)=>({...item}));this.updateWallet();void this.pvp?.ping(true).catch(()=>{});}
+  private async reload(){
+    // What was made or moved on this device must reach the server before its answer replaces it here.
+    await Promise.race([Promise.all([this.life?.saveNow(),this.lifeStore?.flush()]),new Promise(done=>window.setTimeout(done,4000))]);
+    const next=await api.bootstrap();if(this.life?.unsaved)next.room=this.state.room;this.state=next;this.updateWallet();this.life?.restock();void this.pvp?.ping(true).catch(()=>{});}
   private destroyCoinPusher(preserveModel=false){
     this.releaseCoinPusherBrowserInteractions?.();
     this.releaseCoinPusherBrowserInteractions=undefined;
@@ -2256,7 +2240,11 @@ export class StudentApp {
     const root=document.querySelector<HTMLElement>('#coin-pusher-root');
     if(root)root.style.display='none';
   }
-  private updateWallet(){const balance=this.state.wallet.balance.toLocaleString();this.setValue('#coinBalance',balance);this.setValue('#coinBalanceHud',balance);this.syncCoinPusherControls();}
+  private updateWallet(){
+    // The hub's home page greets the pupil with their pet; it reads this rather than asking the server.
+    const mine=this.activePet(),kind=mine&&this.definition(mine);
+    if(mine&&kind)writePreference('buio-pet-face:'+this.identity.id,JSON.stringify({name:this.petName(kind,displayPetStage(mine.stage)),src:portraitOf(kind)}));
+this.life?.purse();const balance=this.state.wallet.balance.toLocaleString();this.setValue('#coinBalance',balance);this.setValue('#coinBalanceHud',balance);this.syncCoinPusherControls();}
   private setValue(selector:string,value:string){const node=document.querySelector<HTMLElement>(selector);if(!node)return;if(node.textContent===value){node.textContent=value;return;}node.textContent=value;node.classList.remove('bump');void node.offsetWidth;node.classList.add('bump');window.setTimeout(()=>node.classList.remove('bump'),400);}
   private toast(message:string,error=false){
     if ((window as any).BuiLoading?.notify(message)) return;
@@ -2305,7 +2293,7 @@ export class TeacherApp {
       <main class="teacher-main" id="teacherCoinMain">
         <section class="grant-panel" aria-labelledby="grantHeading">
           <div class="grant-head">
-            <p class="eyebrow">TEACHER COIN CENTRE</p>
+            
             <h1 id="grantHeading">${this.t('teacherTitle')}</h1>
             <p class="caution">${zh?'正數會增加金幣，負數會扣除金幣；調整後不能撤回。扣款不會令學生餘額低於 0，確認前請核對「人數 × 每人金額 = 總變動」。':'Positive amounts add coins and negative amounts deduct them. Adjustments cannot be undone, and deductions never take a wallet below zero.'}</p>
           </div>

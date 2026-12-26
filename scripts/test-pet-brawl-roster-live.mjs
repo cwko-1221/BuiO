@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +22,7 @@ const ready=async p=>p.waitForFunction(()=>window.__petGame?.scene.isActive('Bra
 const leave=async p=>{await p.keyboard.press('Escape');await p.locator('[data-brawl="lobby"]').click();await p.locator('.brawl-roster-head').waitFor();};
 try{
   const baseURL=`http://127.0.0.1:${port}`;for(let n=0;n<200;n++){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
-  browser=await chromium.launch({channel:'chrome',headless:true});const contexts=[],pages=[];
+  browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));const contexts=[],pages=[];
   for(const id of ['S001','S002','S003']){const c=await browser.newContext({baseURL,viewport:{width:1024,height:768},hasTouch:true});assert.equal((await c.request.post('/api/auth/login',{data:{studentId:id,password:'test'}})).status(),200);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('requestfailed',r=>{if(!r.failure()?.errorText.includes('ERR_ABORTED'))failed.push(r.url());});p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('403')&&!m.text().includes('401'))errors.push(m.text());});await p.goto('/pet');await p.locator('[data-tab="brawl"]').waitFor();contexts.push(c);pages.push(p);}
   const [a,b,c]=pages;await a.locator('[data-tab="brawl"]').click();await a.locator('.brawl-fighter').first().waitFor();assert.equal(await a.locator('.brawl-fighter').count(),28);assert.equal(await a.locator('.brawl-fighter.locked').count(),0);
   const sizes=await a.locator('.brawl-mode-tabs button,.brawl-roster-filters button').evaluateAll(bs=>bs.map(b=>({text:b.textContent,height:b.getBoundingClientRect().height})));assert.ok(sizes.every(b=>b.height>=60));

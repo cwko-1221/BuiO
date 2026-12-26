@@ -3,6 +3,7 @@ import { createBoardDelta } from '../utils/boardDelta.mjs';
 import React, { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Pen, Eraser, Trash2, Lock, Shapes, Triangle, Square, Circle, Diamond } from 'lucide-react';
+import { say } from '../utils/say';
 import styles from './ClassStudent.module.css';
 import { drawShape, shapeContainsPoint } from '../utils/drawing';
 import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
@@ -13,11 +14,11 @@ import { createBoardSnapshots } from '../utils/boardSnapshots.mjs';
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin;
 const PEN_COLORS = ['#111827', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#2563eb', '#7c3aed', '#ec4899'];
 const SHAPE_OPTIONS = [
-    { id: 'triangle', label: 'Triangle', icon: Triangle },
-    { id: 'square', label: 'Square', icon: Square },
-    { id: 'circle', label: 'Circle', icon: Circle },
-    { id: 'parallelogram', label: 'Parallelogram', glyph: '▱' },
-    { id: 'diamond', label: 'Diamond', icon: Diamond },
+    { id: 'triangle', label: ['三角形', 'Triangle'], icon: Triangle },
+    { id: 'square', label: ['正方形', 'Square'], icon: Square },
+    { id: 'circle', label: ['圓形', 'Circle'], icon: Circle },
+    { id: 'parallelogram', label: ['平行四邊形', 'Parallelogram'], glyph: '▱' },
+    { id: 'diamond', label: ['菱形', 'Diamond'], icon: Diamond },
 ];
 
 function appendStrokePoint(stroke, x, y) {
@@ -935,7 +936,7 @@ export default function ClassStudent() {
     };
 
     if (!roomId) {
-        return <div style={{ padding: '2rem', textAlign: 'center' }}>No Room ID provided. Please scan a valid QR code or enter via Home page.</div>;
+        return <div style={{ padding: '2rem', textAlign: 'center' }}>{say('沒有房間號碼。請掃描老師的二維碼，或由白板首頁輸入。', 'No room code. Please scan the QR code or enter it on the whiteboard home page.')}</div>;
     }
 
     if (!joined) {
@@ -943,11 +944,11 @@ export default function ClassStudent() {
             <div className={styles.joinContainer}>
                 <div className={styles.joinCard}>
                     <div className={styles.roomBadgeWrapper}>
-                        <span className={styles.roomBadge}>Room: {roomId}</span>
+                        <span className={styles.roomBadge}>{say('房間', 'Room')} {roomId}</span>
                     </div>
-                    <h2 className={styles.modalTitle}>Join Class Module</h2>
+                    <h2 className={styles.modalTitle}>{say('加入白板', 'Join the Board')}</h2>
                     <p className={styles.modalDesc}>
-                        Enter your name to start working on the worksheet.
+                        {say('輸入姓名便可開始書寫。', 'Enter your name to start writing.')}
                     </p>
 
                     <form onSubmit={(e) => {
@@ -957,7 +958,7 @@ export default function ClassStudent() {
                         <input
                             type="text"
                             className={styles.inputField}
-                            placeholder="Your full name"
+                            placeholder={say('你的姓名', 'Your full name')}
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             disabled={!!error}
@@ -969,7 +970,7 @@ export default function ClassStudent() {
                             className={styles.joinBtn}
                             disabled={!name.trim() || !!error}
                         >
-                            Start Writing
+                            {say('開始書寫', 'Start Writing')}
                         </button>
                     </form>
                 </div>
@@ -983,7 +984,7 @@ export default function ClassStudent() {
             {buzzerState?.roundId && (
                 <div className={styles.buzzerRow} aria-live="polite">
                     <div className={styles.buzzerStatus}>
-                        <strong>{buzzerState.active ? '⚡ 限時搶答' : '⚡ 搶答結果'}</strong>
+                        <strong>{buzzerState.active ? '限時搶答' : '搶答結果'}</strong>
                         <span>
                             {buzzerState.active
                                 ? buzzerSubmitted ? `已提交 · 倒數 ${buzzerSecondsLeft} 秒` : `倒數 ${buzzerSecondsLeft} 秒`
@@ -1020,14 +1021,14 @@ export default function ClassStudent() {
                         setShowShapePicker(false);
                         setShowColorPicker((visible) => !visible);
                     }}
-                    title="Pen"
-                    aria-label="Pen and pen colors"
+                    title={say('筆', 'Pen')}
+                    aria-label={say('筆及顏色', 'Pen and pen colors')}
                     aria-expanded={showColorPicker}
                 >
                     <Pen size={20} color={penColor} />
                 </button>
                 {showColorPicker && (
-                    <div className={styles.colorPicker} role="group" aria-label="Pen colors">
+                    <div className={styles.colorPicker} role="group" aria-label={say('筆的顏色', 'Pen colors')}>
                         {PEN_COLORS.map((color) => (
                             <button
                                 key={color}
@@ -1039,7 +1040,7 @@ export default function ClassStudent() {
                                     setActiveTool('pen');
                                     setShowColorPicker(false);
                                 }}
-                                aria-label={`Choose ${color} pen`}
+                                aria-label={say(`選用 ${color} 筆`, `Choose ${color} pen`)}
                                 aria-pressed={penColor === color}
                             />
                         ))}
@@ -1052,14 +1053,14 @@ export default function ClassStudent() {
                         setShowColorPicker(false);
                         setShowShapePicker((visible) => !visible);
                     }}
-                    title="Shapes"
-                    aria-label="Shapes"
+                    title={say('圖形', 'Shapes')}
+                    aria-label={say('圖形', 'Shapes')}
                     aria-expanded={showShapePicker}
                 >
                     <Shapes size={20} />
                 </button>
                 {showShapePicker && (
-                    <div className={styles.shapePicker} role="group" aria-label="Shapes">
+                    <div className={styles.shapePicker} role="group" aria-label={say('圖形', 'Shapes')}>
                         {SHAPE_OPTIONS.map(({ id, label, icon: ShapeIcon, glyph }) => (
                             <button
                                 key={id}
@@ -1070,8 +1071,8 @@ export default function ClassStudent() {
                                     setActiveTool('shape');
                                     setShowShapePicker(false);
                                 }}
-                                title={label}
-                                aria-label={label}
+                                title={say(...label)}
+                                aria-label={say(...label)}
                                 aria-pressed={selectedShape === id}
                             >
                                 {ShapeIcon ? <ShapeIcon size={20} /> : <span className={styles.shapeGlyph}>{glyph}</span>}
@@ -1086,7 +1087,7 @@ export default function ClassStudent() {
                         setShowColorPicker(false);
                         setShowShapePicker(false);
                     }}
-                    title="Eraser"
+                    title={say('橡皮擦', 'Eraser')} aria-label={say('橡皮擦', 'Eraser')}
                 >
                     <Eraser size={20} />
                 </button>
@@ -1094,7 +1095,7 @@ export default function ClassStudent() {
                 <div className={styles.divider}></div>
 
                 {/* Slide to Clear */}
-                <div className={styles.sliderContainer} title="Slide to Clear All">
+                <div className={styles.sliderContainer} title={say('滑動清除全部', 'Slide to Clear All')}>
                     <div className={styles.sliderTrack}>
                         <div 
                             className={styles.sliderFill} 
@@ -1111,7 +1112,7 @@ export default function ClassStudent() {
                             className={styles.clearSlider}
                         />
                         <div className={styles.sliderLabel} style={{ opacity: 1 - (clearProgress / 50) }}>
-                             Slide to Clear
+                             {say('滑動清除', 'Slide to Clear')}
                         </div>
                     </div>
                     <div className={styles.sliderIcon}>
@@ -1140,7 +1141,7 @@ export default function ClassStudent() {
                 />
                 {buzzerLocked && (
                     <div className={styles.buzzerBoardLock} aria-live="polite">
-                        <span aria-hidden="true">🔒</span>
+                        <Lock size={28} aria-hidden="true" />
                         <strong>{buzzerSubmitted ? '已提交' : '搶答時間結束'}</strong>
                     </div>
                 )}
@@ -1151,7 +1152,7 @@ export default function ClassStudent() {
                 <div className={styles.lockOverlay}>
                     <div className={styles.lockContent}>
                         <Lock size={64} strokeWidth={1.5} />
-                        <p>Board Locked by Teacher</p>
+                        <p>{say('老師已鎖定白板', 'Board locked by teacher')}</p>
                     </div>
                 </div>
             )}

@@ -7,19 +7,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="m.pickerTitle">選擇題型 ✦ 杯澳四則特訓</title>
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/math.js?v=20260920-sun-tier-1"></script>
-    <link rel="stylesheet" href="/math-app/css/style.css?v=20260910-i18n-1">
+    <script src="/shared/i18n/math.js?v=20261226"></script>
+    <link rel="stylesheet" href="/math-app/css/style.css?v=20261226">
     <style>
         body { min-height: 100vh; }
         .picker-wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px 60px; }
-        .picker-topbar { display: flex; align-items: center; gap: 12px; padding: 14px 0 24px; }
-        .picker-topbar h1 { margin: 0; font-size: 1.15rem; flex: 1; }
-        .picker-topbar .btn-back { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
-            color: var(--text-primary); padding: 8px 14px; border-radius: 10px; cursor: pointer;
-            font-size: 0.9rem; text-decoration: none; }
 
         .picker-hero { padding: 22px 24px; border-radius: 18px;
-            background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(139,92,246,0.10));
+            background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(11, 114, 118,0.10));
             border: 1px solid rgba(56,189,248,0.25); margin-bottom: 20px; }
         .picker-hero h2 { margin: 0 0 4px; font-size: 1.3rem; }
         .picker-hero p { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
@@ -27,27 +22,29 @@
         .cat-section { margin-top: 22px; }
         .cat-heading { margin: 0 0 10px; font-size: 1rem; color: var(--text-muted); font-weight: 600; letter-spacing: 0.02em; }
         .tag-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-        .tag-btn { padding: 14px 16px; border-radius: 12px; cursor: pointer; border: 1px solid rgba(255,255,255,0.08);
-            background: rgba(255,255,255,0.04); color: inherit; text-align: left; font-size: 0.9rem;
+        .tag-btn { padding: 14px 16px; border-radius: 12px; cursor: pointer; border: 1px solid rgba(107, 76, 38, 0.08);
+            background: #fffdf8; color: inherit; text-align: left; font-size: 0.9rem;
             transition: transform 0.1s, border-color 0.2s, background 0.2s; line-height: 1.4;
             display: flex; flex-direction: column; gap: 4px; }
-        .tag-btn:hover { transform: translateY(-1px); border-color: rgba(139,92,246,0.5);
-            background: rgba(139,92,246,0.12); }
+        .tag-btn:hover { transform: translateY(-1px); border-color: rgba(11, 114, 118,0.5);
+            background: rgba(11, 114, 118,0.12); }
         .tag-btn .cat { font-size: 0.75rem; color: var(--text-muted); }
 
         .picker-msg { padding: 40px 16px; text-align: center; color: var(--text-muted); }
     </style>
+    <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+    <link rel="stylesheet" href="/shared/icons.css?v=20261226">
 </head>
 <body>
+    <header class="bui-bar">
+        <a class="bui-back" href="/math" data-i18n="m.backMaths">返回數學練習</a>
+        <h1 class="bui-title" data-i18n="m.pickerHeading">選擇題型練習</h1>
+    </header>
     <div class="picker-wrap">
-        <header class="picker-topbar">
-            <a class="btn-back" href="/math" data-i18n="m.pickerBack">← 返回</a>
-            <h1 data-i18n="m.pickerHeading">🎯 選擇題型練習</h1>
-        </header>
 
         <section class="picker-hero">
             <h2 data-i18n="m.pickerLead1">選一個題型開始練習</h2>
-            <p data-i18n="m.pickerLead2">系統會生成 10 條該題型的題目，答完會納入你的統計。</p>
+            <p data-i18n="m.pickerLead2">系統會生成該題型的題目，答完會納入你的統計。</p>
         </section>
 
         <div id="content"><p class="picker-msg" data-i18n="m.loadingDots">載入中…</p></div>
@@ -66,7 +63,7 @@
             if (!st.done) {
                 content.innerHTML =
                     `<div class="picker-msg">${BuiI18n.t('m.pickerLocked', { count: st.todayCount, need: st.need })}`
-                    + `<a class="btn-back" href="/math">${escapeHtml(BuiI18n.t('m.pickerBackDaily'))}</a></div>`;
+                    + `<a class="bui-back" href="/math">${escapeHtml(BuiI18n.t('m.pickerBackDaily'))}</a></div>`;
                 return;
             }
 

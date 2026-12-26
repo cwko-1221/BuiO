@@ -12,7 +12,7 @@ BuiI18n.register({
   'h.navAnalysis':   { 'zh-HK': '學生分析', 'en-US': 'Student analysis' },
   'h.navClassAnalysis': { 'zh-HK': '班級分析', 'en-US': 'Class analysis' },
   'h.navSummaryExport': { 'zh-HK': '匯出總表', 'en-US': 'Export summary' },
-  'h.back':          { 'zh-HK': '← 返回平台主頁', 'en-US': '← Back to the platform' },
+  'h.back':          { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
   'h.title':         { 'zh-HK': '欠交功課', 'en-US': 'Missing Homework' },
   'h.subtitleTeacher': { 'zh-HK': '教師管理與學生跟進', 'en-US': 'Teacher management and student follow-up' },
   'h.subtitleMonitor': { 'zh-HK': '科長填報', 'en-US': 'Monitor’s daily return' },

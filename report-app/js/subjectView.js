@@ -342,13 +342,13 @@ const SubjectView = {
                 plugins: {
                     legend: {
                         display: datasets.length <= 15,
-                        labels: { color: '#94A3B8', font: { size: 10 }, boxWidth: 12 }
+                        labels: { color: '#5a4d3f', font: { size: 10 }, boxWidth: 12 }
                     }
                 },
                 interaction: { mode: 'nearest', intersect: false },
                 scales: {
-                    x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5a4d3f', font: { size: 10 } }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });
@@ -390,10 +390,10 @@ const SubjectView = {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 plugins: {
-                    legend: { labels: { color: '#94A3B8', font: { size: 10 } } },
+                    legend: { labels: { color: '#5a4d3f', font: { size: 10 } } },
                     datalabels: {
                         display: true,
-                        color: '#F8FAFC',
+                        color: '#33291f',
                         font: { weight: 'bold', size: 13 },
                         formatter: val => val > 0 ? val : ''
                     }
@@ -401,10 +401,10 @@ const SubjectView = {
                 scales: {
                     x: {
                         stacked: true,
-                        ticks: { color: '#64748B', font: { size: 10 }, maxRotation: isAllGrades ? 90 : undefined, minRotation: isAllGrades ? 90 : undefined },
-                        grid: { color: 'rgba(255,255,255,0.05)' }
+                        ticks: { color: '#5a4d3f', font: { size: 10 }, maxRotation: isAllGrades ? 90 : undefined, minRotation: isAllGrades ? 90 : undefined },
+                        grid: { color: 'rgba(107,76,38,0.12)' }
                     },
-                    y: { stacked: true, ticks: { color: '#64748B' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: t('r.headcount'), color: '#64748B' } }
+                    y: { stacked: true, ticks: { color: '#5a4d3f' }, grid: { color: 'rgba(107,76,38,0.12)' }, title: { display: true, text: t('r.headcount'), color: '#5a4d3f' } }
                 }
             }
         });
@@ -492,13 +492,13 @@ const SubjectView = {
             },
             options: {
                 responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { labels: { color: '#94A3B8', font: { size: 11 } } } },
+                plugins: { legend: { labels: { color: '#5a4d3f', font: { size: 11 } } } },
                 scales: {
                     x: {
-                        ticks: { color: '#64748B', font: { size: 10 }, maxRotation: isAllGrades ? 90 : undefined, minRotation: isAllGrades ? 90 : undefined },
-                        grid: { color: 'rgba(255,255,255,0.05)' }
+                        ticks: { color: '#5a4d3f', font: { size: 10 }, maxRotation: isAllGrades ? 90 : undefined, minRotation: isAllGrades ? 90 : undefined },
+                        grid: { color: 'rgba(107,76,38,0.12)' }
                     },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });

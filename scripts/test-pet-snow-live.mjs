@@ -1,6 +1,7 @@
 // The Snow Kingdom on the real server, in a real browser: every path can be walked, the lift goes up, skis and a
 // snowmobile come down, the Dragon Run is timed, two pupils race down it on snowmobiles, and a classmate sees the skier, the snowmobile and the snowman.
 // BUIO_SNOW_DEVICE=desktop|tablet (default desktop); BUIO_SNOW_DIST reuses a preview build.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -31,12 +32,13 @@ const until = async (check, label, ms) => {
 let browser, passed = 0; const pass = name => { passed++; console.log('PASS', name); };
 try {
   await until(() => fetch(baseURL + '/health/live').then(r => r.ok), 'server', 60000);
-  browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const errors = [], shape = { tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
   const student = async id => {
     const ctx = await browser.newContext({ ...shape, baseURL });
     assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: id, password: 'fixture' } })).status(), 200);
     await ctx.request.post('/api/pet/starter-egg/hatch', { headers: { 'Idempotency-Key': 'hatch-' + id }, data: {} });
+    await ctx.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /moonbay/.test(m.text())) errors.push(m.text()); });
     await page.goto('/pet'); await page.getByRole('button', { name: '海岸小鎮', exact: true }).click();
     await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 120000 });

@@ -116,7 +116,9 @@ export interface Catalog {
   wearablesPaused?: boolean;
   /** The species whose wearable art is finished; only these may open the dressing room. */
   wearablePetIds?: string[];
-  furniture: FurnitureDefinition[]; evolutionThresholds: number[]; dailyXpCap: number;
+  furniture: FurnitureDefinition[];
+  /** Pieces made at the workbench or given as presents; never for sale. */
+  handmade: FurnitureDefinition[]; evolutionThresholds: number[]; dailyXpCap: number;
   animation: AnimationLayout | null;
   /** Optional species-specific layouts; older pets continue using the shared 5x4 sheet. */
   animationByPet?: Record<string, AnimationLayout>;

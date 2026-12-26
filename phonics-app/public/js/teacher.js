@@ -54,7 +54,7 @@ function renderTotals(students) {
   const mastered = students.reduce((sum, item) => sum + item.masteredWords, 0);
   const stars = students.reduce((sum, item) => sum + item.totalStars, 0);
   $('#teacherTotals').innerHTML = [
-    ['👥', students.length, t('p.studentCount')], ['🚂', active, t('p.startedCount')], ['⭐', stars, t('p.classStars')],
+    ['people', students.length, t('p.studentCount')], ['train', active, t('p.startedCount')], ['star', stars, t('p.classStars')],
   ].map(([icon, value, label]) => `<div class="summary-card"><span class="summary-icon">${icon}</span><div><strong>${value}</strong><span>${label}${label === t('p.classStars') ? t('p.masteredSuffix', { count: mastered }) : ''}</span></div></div>`).join('');
 }
 
@@ -64,7 +64,7 @@ function renderRows(students) {
     <td>${escapeHtml(student.className || '—')} (${student.classNo ?? '—'})</td>
     <td>${student.attempts}</td>
     <td>${student.masteredWords}/${student.totalWords}</td>
-    <td>⭐ ${student.totalStars}</td>
+    <td><span data-icon="star">${student.totalStars}</span></td>
     <td>${escapeHtml(formatDate(student.lastAttemptAt))}</td>
   </tr>`).join('') : `<tr><td class="empty-row" colspan="6">${escapeHtml(t('p.noStudents'))}</td></tr>`;
 }

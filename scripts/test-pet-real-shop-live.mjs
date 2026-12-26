@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -70,7 +71,7 @@ async function verifyTeacherFormScroll(page) {
 }
 try {
   for (let n = 0; n < 100; n++) { try { if ((await fetch(`${baseURL}/health`)).ok) break; } catch {} if (n === 99) throw Error(logs); await new Promise(resolve => setTimeout(resolve, 150)); }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = tabsInView(await chromium.launch({ headless: true, channel: 'chrome' }));
   const teacher = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } });
   assert.equal((await teacher.request.post('/api/auth/login', { data: { studentId: 'T001', password: 'teacher123' } })).status(), 200);
   const page = await teacher.newPage(); page.on('pageerror', e => errors.push(e.message));

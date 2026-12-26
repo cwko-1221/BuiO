@@ -6,7 +6,7 @@ BuiI18n.register({
   'r.pageDesc':      { 'zh-HK': '學生考評數據可視化分析系統 — 個別學生、全班、科目分析', 'en-US': 'Visual analysis of assessment data — by student, class and subject' },
   'r.brand':         { 'zh-HK': '考評報告分析', 'en-US': 'Assessment Analysis' },
   'r.teacher':       { 'zh-HK': '老師', 'en-US': 'Teacher' },
-  'r.home':          { 'zh-HK': '🏠 回主頁', 'en-US': '🏠 Home' },
+  'r.home':          { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
   'r.logoText':      { 'zh-HK': '考評分析', 'en-US': 'Assessment' },
 
   'r.locked':        { 'zh-HK': '系統已鎖定', 'en-US': 'Locked' },

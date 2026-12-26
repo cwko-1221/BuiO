@@ -1,8 +1,9 @@
-import { t, currentLanguage, readSettings } from '../i18n.js';
+import { t, currentLanguage } from '../i18n.js';
 import { state, updateState } from '../store.js';
 import { MODULES } from '../config.js';
 import { renderIcon } from './Login.js';
-import { renderModuleCard } from './Modules.js';
+import { artUrl, renderModuleCard } from './Modules.js';
+import { renderGreeting } from './Shell.js';
 import { getActiveSessions } from '../services.js'; // We need to export this from main.js or services.js
 
 export function renderDashboard() {
@@ -15,39 +16,54 @@ function renderStudentDashboard() {
     ? `<div class="sso-status ok">${renderIcon('check')} ${t('math_sso_ok')}</div>`
     : '';
 
+  const live = sessions.length > 0;
+  const classes = `
+    <section class="section-head">
+      <div>
+        <h2>${t('board_class')}</h2>
+        ${live ? `<p>${t('board_class_desc')}</p>` : ''}
+      </div>
+    </section>
+    ${renderStudentSessionPanel(sessions)}`;
+
   return `
-    <section class="hero-board">
+    <section class="hero-board" style="--hero:url('${artUrl('school-hero')}');--hero-tall:url('${artUrl('school-tall')}')">
       <div class="hero-copy">
-        <h2>${t('today_advice')}</h2>
+        ${renderGreeting()}
         <p>${t('student_advice_desc')}</p>
-        ${renderHomeworkReward()}
-        ${renderOnlineHomework()}
-        ${renderHomeworkReminder()}
-        ${mathStatusHtml}
         <div class="action-row">
           <button class="primary-action" id="openMathBtn">${renderIcon('math')} ${t('start_math')}</button>
+          ${renderPetVisit()}
         </div>
       </div>
     </section>
 
+    <div class="today-notes">
+      ${renderHomeworkReward()}
+      ${renderOnlineHomework()}
+      ${renderHomeworkReminder()}
+      ${mathStatusHtml}
+    </div>
+
+    ${live ? classes : ''}
     <section class="section-head">
       <div>
-        <h2>${t('board_class')}</h2>
-        <p>${t('board_class_desc')}</p>
-      </div>
-    </section>
-    ${renderStudentSessionPanel(sessions)}
-
-    <section class="section-head" style="margin-top:2rem">
-      <div>
         <h2>${t('my_modules')}</h2>
-        <p>${t('my_modules_desc')}${readSettings().roomCode || state.currentUser?.name || t('no_room')}</p>
       </div>
     </section>
     <div class="module-grid">
       ${MODULES.map(renderModuleCard).join('')}
     </div>
+    ${live ? '' : classes}
   `;
+}
+
+// The pet pages leave the active pet's name and picture on the device; nothing is asked of the server for it.
+function renderPetVisit() {
+  let pet = null;
+  try { pet = JSON.parse(localStorage.getItem('buio-pet-face:' + state.currentUser.id)); } catch { /* private browsing */ }
+  if (!pet || typeof pet.name !== 'string' || !/^\/pet\/assets\/[\w./-]+$/.test(pet.src || '')) return '';
+  return `<a class="pet-visit" href="/pet"><img src="${pet.src}" width="44" height="44" alt=""><span>${t('visit_my_pet', { name: escapeReminder(pet.name) })}</span></a>`;
 }
 
 function renderHomeworkReward() {
@@ -180,10 +196,10 @@ function renderTeacherDashboard() {
   const buzzerSession = sessions.find(s => s.type === 'buzzer');
 
   return `
-    <section class="hero-board teacher">
+    <section class="hero-board teacher" style="--hero:url('${artUrl('school-hero')}');--hero-tall:url('${artUrl('school-tall')}')">
       <div class="hero-copy">
-        <h2>${t('teacher_welcome_title')}</h2>
-        <p>${t('teacher_welcome_desc')}</p>
+        ${renderGreeting()}
+        <p>${t('teacher_welcome_desc')} ${t('teacher_student_count', { count: state.studentsList.filter(s => s.role !== 'teacher').length })}</p>
         <div class="action-row">
           <button class="primary-action" id="openBuzzerBtn">${renderIcon('clock')} ${t(buzzerSession ? 'rejoin_buzzer' : 'open_buzzer')}</button>
           ${mySession
@@ -198,17 +214,14 @@ function renderTeacherDashboard() {
           </div>
         ` : ''}
       </div>
-      <div class="class-snapshot">
-        <div><strong>${state.studentsList.filter(s => s.role !== 'teacher').length}</strong><span>${t('students_count_span')}</span></div>
-      </div>
     </section>
 
-    <section class="section-head" style="margin-top:2rem">
+    <section class="section-head">
       <div>
         <h2>${t('module_management')}</h2>
       </div>
     </section>
-    <div class="module-grid compact-grid">
+    <div class="module-grid">
       ${MODULES.filter(m => m.roleAccess.includes('teacher')).map(renderModuleCard).join('')}
     </div>
   `;

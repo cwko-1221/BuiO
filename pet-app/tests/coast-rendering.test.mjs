@@ -11,9 +11,12 @@ const server = await createServer({
 });
 after(() => server.close());
 const load = file => server.ssrLoadModule('/src/coast3d/' + file + '.ts');
-const { SceneryGovernor, affordable, startingLevel } = await load('governor');
+const { SceneryGovernor, FrameCapProbe, affordable, startingLevel, PHONE_MIN_FRAME_MS } = await load('governor');
 const { Fades } = await load('fade');
 const { distributeGrove } = await load('grove-lod');
+const { InstanceView, sameFraming, tileBindings } = await load('instance-view');
+const { FrameHistory } = await load('frame-history');
+const { programsReady } = await server.ssrLoadModule('/src/game/programs-ready.ts');
 const { releasePictures, memoryLevel, spareMore, mayReopen } = await load('memory');
 const { detectDeviceTier, wideScreen } = await load('device');
 const { predictLayer, streamBudget, frameSlices, floorStrips } = await load('realms/stream');
@@ -149,6 +152,281 @@ test('an occasional double frame is not sustained overload', () => {
   assert.equal(g.level, 0);
 });
 
+test('a shader wait follows the live programs and stops when the room is closed', async () => {
+  const room = new AbortController();
+  const renderer = { info: { programs: [] } };
+  let checks = 0;
+  const pending = { isReady() { checks++; return false; } };
+  renderer.info.programs.push(pending);
+  const job = programsReady(renderer,room.signal);
+  assert.equal(checks,1);
+  // Leaving before the parallel compiler has finished releases the material.
+  room.abort();
+  renderer.info.programs = [{ isReady() { assert.fail('polled after leaving'); } }];
+  await job;
+  assert.equal(checks,1);
+
+  const coast = new AbortController();
+  renderer.info.programs = [pending];
+  const second = programsReady(renderer,coast.signal);
+  renderer.info.programs = [{isReady() { checks++;return true; }}];
+  await second;
+  assert.equal(checks,3);
+  renderer.info.programs = null;
+  await programsReady(renderer,coast.signal);
+});
+
+test('the camera clips individual instances and preserves source slots, colours, shadows and fades', () => {
+  const camera=new T.PerspectiveCamera(60, 1, .1, 200);
+  const world=new T.Group(), tile=new T.Group(), clips=new InstanceView();
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),4);
+  world.add(tile,clips.group);tile.add(mesh);
+  mesh.castShadow=true;
+  const place=(i,x,z)=>mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,0,z));
+  place(0,-70,-10);place(1,0,-10);place(2,0,25);place(3,6,-10);
+  mesh.setColorAt(1,new T.Color(0xff6600));
+  mesh.setColorAt(3,new T.Color(0x123456));
+  world.updateMatrixWorld(true);
+  const source=mesh.instanceMatrix.array.slice();
+  clips.add(mesh);
+  const render=(shadow=false)=>{
+    camera.updateMatrixWorld();
+    clips.apply(camera,shadow,m=>{m.visible=false;});
+    const result=mesh.visible?mesh:clips.group.children[0];
+    clips.restore();mesh.visible=true;
+    return result;
+  };
+  const visible=render(),v=visible.instanceMatrix.version;
+  assert.equal(visible.count,2,'the edge of the camera has a margin');
+  assert.deepEqual(visible.instanceMatrix.array.slice(0,16),source.slice(16,32));
+  assert.deepEqual(visible.instanceColor.array.slice(3,6),mesh.instanceColor.array.slice(9,12));
+  assert.equal(render().instanceMatrix.version,v,'still view reuses the GPU buffer');
+  assert.equal(render(true),mesh,'off screen shadow casters are preserved');
+  camera.rotation.y=Math.PI;
+  assert.equal(render().count,1);
+  assert.deepEqual(mesh.instanceMatrix.array,source);
+  place(2,0,-25);mesh.instanceMatrix.needsUpdate=true;
+  assert.equal(render(),undefined,'a batch can leave the frame while the camera is still');
+  mesh.onBeforeRender=()=>{};
+  assert.equal(render(),mesh,'a fade uses the original mesh');
+  let disposed=false;
+  visible.addEventListener('dispose',()=>{disposed=true;});
+  clips.clear();assert.ok(disposed);
+  mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
+});
+
+test('tiles keep separate vertex array bindings without duplicating the underlying buffers', () => {
+  const bind=tileBindings(), source=new T.BoxGeometry();
+  source.computeBoundingSphere();
+  source.setDrawRange(0,24);
+  const a=bind(source),b=bind(source),c=bind(source);
+  assert.equal(a,source);
+  assert.equal(new Set([a.id,b.id,c.id]).size,3);
+  for(const tile of [b,c]){
+    assert.equal(tile.index,source.index);
+    for(const [k,attr] of Object.entries(source.attributes))assert.equal(tile.getAttribute(k),attr);
+    assert.deepEqual(tile.groups,source.groups);
+    assert.deepEqual(tile.drawRange,source.drawRange);
+    assert.deepEqual(tile.boundingSphere,source.boundingSphere);
+  }
+  for(const tile of [a,b,c])tile.dispose();
+});
+
+test('on-device worst second tracks submitted frames across long stalls, maps and recovery', () => {
+  const h=new FrameHistory();
+  const frame=(t,area='harbour')=>h.frame(t,area,{x:146.2,z:256.1},150);
+  for(let t=0;t<1000;t+=16)frame(t);
+  assert.equal(h.worst,undefined);
+  frame(1400);
+  assert.equal(h.worst.frames,38); // (400,1400] includes the frame at 1400.
+  assert.equal(h.worst.district,'harbour');
+  h.pause();
+  for(let t=9000;t<=10200;t+=20)frame(t,'square');
+  assert.equal(h.worst.frames,38);
+  h.pause();
+  for(let t=63000;t<=64000;t+=20)frame(t,'square');
+  assert.equal(h.worst.frames,50);
+  assert.equal(h.worst.district,'square');
+});
+
+test('the phone limiter does not halve 96 or 100 Hz to below 55 fps', () => {
+  assert.ok(PHONE_MIN_FRAME_MS > 0);
+  for (const hz of [60, 75, 90, 96, 100, 108, 110, 115, 120, 144, 165, 240]) {
+    let last = 0, rendered = 0;
+    for (let i = 1; i <= hz * 10; i++) {
+      const at = Math.round(i * 10000 / hz) / 10;
+      if (at - last >= PHONE_MIN_FRAME_MS) { rendered++; last = at; }
+    }
+    assert.ok(rendered >= 550, hz + ' Hz: ' + rendered / 10);
+    if (hz === 120) assert.equal(rendered, 600);
+  }
+});
+
+test('the follow camera can ease through small lens changes within the culling margin', () => {
+  const camera=new T.PerspectiveCamera(48, 1.7, .1, 620);
+  const reference=camera.projectionMatrix.clone();
+  for(const aspect of [.55, 1, 1.7, 2.3]){
+    camera.aspect=aspect;
+    for(let i=0;i<=80;i++){
+      camera.fov=48-i*.1;
+      camera.updateProjectionMatrix();
+      if(!sameFraming(camera.projectionMatrix,reference))continue;
+      for(const k of [0,5]){
+        const half=m=>Math.atan(1/m.elements[k]);
+        assert.ok(Math.abs(half(camera.projectionMatrix)-half(reference))<.008);
+      }
+    }
+  }
+  camera.fov=47.9;camera.aspect=1.7;camera.updateProjectionMatrix();
+  assert.ok(sameFraming(camera.projectionMatrix,reference));
+  camera.fov=46;camera.updateProjectionMatrix();
+  assert.ok(!sameFraming(camera.projectionMatrix,reference),'measure cumulative change from the last refresh');
+  camera.fov=48;camera.far=700;camera.updateProjectionMatrix();
+  assert.ok(!sameFraming(camera.projectionMatrix,reference));
+});
+
+test('persistent 48–54 fps is pressure even with no individual frame above 21 ms', () => {
+  for (const fps of [48, 50, 54]) {
+    const {g, run} = replay();
+    run(1000/fps, 150);
+    assert.ok(g.level > 0, fps + ' fps');
+    assert.ok(g.pixels < 520000);
+  }
+  const {g, run} = replay();
+  for (let i = 0; i < 500; i++) { run(19); run(14.33); }
+  assert.equal(g.level, 0);
+  assert.equal(g.cuts, 0);
+});
+
+test('slow CPU work lowers scenery, not the resolution of the town', () => {
+  const g = new SceneryGovernor({pixels:640000,least:300000});
+  let now = 0;
+  for (let i = 0; i < 400; i++) g.tick(20, now+=20, true, 17);
+  assert.equal(g.level, 3);
+  assert.equal(g.pixels, 640000);
+  for (let i = 0; i < 180; i++) g.tick(25, now+=25, true, 5);
+  assert.ok(g.pixels < 640000);
+});
+
+test('over-budget CPU submissions get prompt relief, then the initial detail can return', () => {
+  const g=new SceneryGovernor({pixels:640000,least:300000});
+  let t=0;
+  for(let i=0;i<10;i++)g.tick(25,t+=25,true,22,true);
+  assert.equal(g.level,3);
+  assert.equal(g.pixels,640000);
+  const cold=new SceneryGovernor({pixels:520000,least:260000,base:2,initial:3});
+  assert.equal(cold.level,3);
+  for(let i=0;i<3700;i++)cold.tick(16.67,t+=16.67,true,8,true);
+  assert.equal(cold.level,2);
+});
+
+test('persistent extra GPU time still gets relief after exhausting CPU-side options', () => {
+  const g=new SceneryGovernor({pixels:520000,least:260000});
+  let now=0;
+  for(let i=0;i<220;i++)g.tick(40,now+=40,true,15);
+  assert.equal(g.level,3);
+  assert.ok(g.pixels<520000);
+});
+
+test('a crowd can saturate the CPU before the streaming average catches up', () => {
+  const g=new SceneryGovernor({pixels:520000,least:260000});
+  let now=0, average=5;
+  function frame(gap,work) {
+    g.tick(gap,now+=gap,true,average);
+    g.submitted(work);average+=.08*(work-average);
+  }
+  for(let i=0;i<100;i++)frame(16.67,5);
+  // Previous frame costs around 22–24 ms, but the long average is still ~14 ms.
+  for(const gap of [16.7,16.7,16.7,33.3,33.3,16.7,33.3,33.3])frame(gap,24);
+  assert.ok(average<16.7);
+  assert.equal(g.level,3);
+  assert.equal(g.cuts,0);
+  g.pause();
+  assert.equal(g.shortWork,0);
+});
+
+test('recommendations require stable travel, including after a pause or a partial load', () => {
+  const g=new SceneryGovernor({pixels:520000,least:260000,recoverTo:520000});
+  let now=0;
+  const run=(ms,n,active=true,settled=true)=>{
+    for(let i=0;i<n;i++)g.tick(ms,now+=ms,settled,4,active);
+  };
+  run(25,40);
+  assert.ok(g.cuts>0);
+  run(16.67,2000,false);
+  run(16.67,2000,true,false);
+  run(16.67,600);
+  g.pause();now+=500000;
+  run(16.67,600);
+  assert.equal(g.takeRecommendation(),undefined);
+  run(16.67,350);
+  assert.equal(g.takeRecommendation(),g.pixels);
+  assert.equal(g.takeRecommendation(),undefined,'persist only once');
+  const phone=new SceneryGovernor({pixels:520000,least:260000});
+  for(let i=0;i<19000;i++)phone.tick(16.67,now+=16.67,true,4,false);
+  assert.equal(phone.takeRecommendation(),undefined);
+  for(let i=0;i<19000;i++)phone.tick(16.67,now+=16.67,true,4,true);
+  assert.equal(phone.takeRecommendation(),598000);
+  assert.equal(phone.takeRecommendation(),undefined);
+});
+
+test('desktop adapts at sustained 50 fps and does not recover on slow GPU frames with light JS', () => {
+  const g = new SceneryGovernor({pixels:0,least:0});
+  let now = 0;
+  const run = (gap, frames) => { while (frames--) g.tick(gap, now+=gap, true, 4); };
+  run(16.67, 100); run(50, 1); run(16.67, 120);
+  assert.equal(g.level, 0);
+  run(20, 100);
+  assert.ok(g.level > 0);
+  run(20, 2500);
+  assert.equal(g.level, 3);
+  run(16.67, 4300);
+  assert.equal(g.level, 0);
+});
+
+test('sharpness recovers cautiously during active play and backs off after an unsuccessful raise', () => {
+  const g = new SceneryGovernor({pixels:520000,least:260000,recoverTo:520000});
+  let now = 0;
+  const run = (gap, frames, work = 4, active = true, settled = true) => {
+    while (frames--) g.tick(gap, now+=gap, settled, work, active);
+  };
+  run(25, 35);
+  const lowered = g.pixels;
+  assert.ok(lowered < 520000);
+  run(16.67, 6000, 4, false);
+  run(16.67, 6000, 4, true, false);
+  run(16.67, 6000, 14);
+  assert.equal(g.pixels, lowered);
+  run(16.67, 1200);
+  g.pause(); now += 600000;
+  run(16.67, 1200);
+  assert.equal(g.pixels, lowered, 'time away is not evidence of headroom');
+  run(16.67, 1800);
+  assert.ok(g.pixels > lowered && g.pixels <= lowered * 1.16);
+  run(25, 35);
+  assert.ok(g.pixels <= lowered);
+  run(16.67, 9000);
+  assert.ok(g.pixels <= lowered, 'the failed higher setting is not retried');
+});
+
+test('one dropped frame every ten seconds does not trap a recovered phone at low quality', () => {
+  const replay=every=>{
+    const g=new SceneryGovernor({pixels:520000,least:260000,recoverTo:520000});
+    let now=0;
+    for(let i=0;i<45;i++)g.tick(25,now+=25,true,5,true);
+    const low=g.pixels;
+    for(let i=1;i<=10800;i++){
+      const gap=i%every===0?33.33:16.67;
+      g.tick(gap,now+=gap,true,5,true);
+    }
+    return {g,low};
+  };
+  const rare=replay(600),frequent=replay(60);
+  assert.equal(rare.g.level,0);
+  assert.ok(rare.g.pixels>rare.low);
+  assert.equal(frequent.g.pixels,frequent.low);
+});
+
 test('a phone that slows as it warms keeps its pace, however sharp it began', () => {
   for (const pixels of [1600000, 520000]) {
     const { g } = replay({ pixels }), { rate } = warmPhone(g);
@@ -169,7 +447,7 @@ test('a strong phone keeps all it began with', () => {
   assert.equal(g.level, 0);
 });
 
-test('passing trouble thins the scenery but never costs pixels, which would not come back', () => {
+test('passing trouble thins the scenery without sacrificing pixels', () => {
   const { g, run } = replay();
   for (let i = 0; i < 3; i++) { run(33.4, 2); run(50.1); run(16.7, 4); run(33.4, 2); run(16.7, 120); }
   assert.ok(g.level > 0);
@@ -217,8 +495,57 @@ test('a display held to thirty is judged by its own beat, and by sixty again onc
   assert.equal(g.level, 0);
   run(16.66, 18);
   assert.equal(g.held, false);
+  assert.equal(g.level, 0);
+  assert.equal(g.cuts, 0, '30 Hz samples no longer count against 60 Hz');
   run(50, 40);
   assert.ok(g.pixels < 520000);
+});
+
+test('a cap check observes five live frames without waiting for the GPU or leaking fences', t => {
+  let now=0, check, pending=0, status=1;
+  globals(t,{
+    performance:{now:()=>now},
+    setTimeout:(fn,ms)=>{assert.equal(ms,11);check=fn;return 1;},
+    clearTimeout:()=>{check=undefined;},
+  });
+  const gl={
+    ALREADY_SIGNALED:1,CONDITION_SATISFIED:2,SYNC_GPU_COMMANDS_COMPLETE:3,TIMEOUT_EXPIRED:4,
+    fenceSync(){pending++;return {};},deleteSync(){pending--;},
+    isContextLost:()=>false,
+    clientWaitSync(sync,flags,timeout){assert.equal(timeout,0);return status;},
+  };
+  const run=states=>{
+    const probe=new FrameCapProbe();
+    for(const state of states){
+      status=state;
+      const at=now;
+      now+=4;
+      assert.equal(probe.afterFrame(gl,33.33,at),undefined);
+      assert.equal(pending,1);
+      now+=11;check();now=at+33.33;
+      assert.equal(pending,0);
+    }
+    return probe.afterFrame(gl,33.33,now);
+  };
+  assert.equal(run([1,2,1,4,4]),true);
+  assert.equal(run([4,1,4,4,1]),false);
+  const probe=new FrameCapProbe();
+  assert.equal(probe.afterFrame(gl,16.67,now),false);
+  probe.afterFrame(gl,33.33,now-4);
+  probe.dispose();
+  assert.equal(pending,0);
+  assert.equal(check,undefined);
+});
+
+test('a pending display check keeps quality stable and can be cancelled on navigation', () => {
+  const g=new SceneryGovernor({pixels:520000,least:260000});
+  let t=0;
+  for(let i=0;i<16;i++)g.tick(33.33,t+=33.33,true,5);
+  assert.equal(g.wantsProbe,true);
+  assert.equal(g.cuts,0);
+  assert.equal(g.level,0);
+  g.pause();
+  assert.equal(g.wantsProbe,false);
 });
 
 test('Low Power Mode begun during play is recognised before it costs anything', () => {
@@ -365,6 +692,34 @@ function globals(t, values) {
     t.after(() => old ? Object.defineProperty(globalThis, name, old) : Reflect.deleteProperty(globalThis, name));
   }
 }
+
+test('near-tied classmates keep their rigs but yield to a closer pupil and the weighted cap', async t => {
+  globals(t,{window:{}});
+  const {CoastClassmates}=await load('classmates');
+  const spot=(id,metres)=>({presence:{id,speciesId:'cloud-ear-dog'},position:new T.Vector3(0,0,-metres)});
+  const a=spot(1,4),b=spot(2,3.8),shown=new Map([[1,{}]]),wanted=[];
+  const town=Object.assign(Object.create(CoastClassmates.prototype),{
+    peers:new Map([[1,a],[2,b]]),avatars:shown,marker:new T.Vector3(),
+    models:{get(id){wanted.push(id);},trim(){}},dropAvatar(id){shown.delete(id);},
+  });
+  const eye=new T.PerspectiveCamera(50,1,.1,120);
+  const choose=capacity=>town.choose(new T.Vector3(),eye,capacity);
+  choose(1);
+  assert.equal(shown.has(1),true);
+  assert.equal(wanted.length,0);
+  b.position.z=-2;
+  choose(1);
+  assert.equal(shown.size,0);
+  assert.deepEqual(wanted,['blue-puppy']);
+  b.presence.speciesId='golden-retriever-dog';
+  a.position.z=-36;
+  shown.set(1,{});
+  choose(1);
+  assert.equal(shown.size,0);
+  assert.equal(wanted.length,1);
+  choose(2);
+  assert.deepEqual(wanted,['blue-puppy','golden-pup']);
+});
 
 test('iPad with a desktop UA, pointer, split view and disabled storage keeps its safety limits', t => {
   const screen = { width: 1024, height: 768 };

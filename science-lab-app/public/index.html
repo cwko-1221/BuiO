@@ -29,6 +29,7 @@
     </div>
 
     <header id="topbar" class="topbar" hidden>
+      <a class="portal-link" href="/" aria-label="返回學習平台" data-i18n-attr="aria-label:sl.leaveAria" data-i18n="sl.leave">返回平台</a>
       <button id="homeButton" class="brand-button" type="button" aria-label="返回實驗目錄" data-i18n-attr="aria-label:sl.homeAria">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 48 48"><path d="M17 6h14v4l-3 7v5l10 16a3 3 0 0 1-3 4H13a3 3 0 0 1-3-4l10-16v-5l-3-7z"/><path d="M15 34c6-5 11 5 18-2"/></svg>
@@ -50,16 +51,14 @@
         <button id="settingsButton" class="icon-button" type="button" aria-label="設定" title="設定" data-i18n-attr="aria-label:sl.settings;title:sl.settings">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-4v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V3h4v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.1v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>
         </button>
-        <a class="portal-link" href="/" aria-label="返回學習平台" data-i18n-attr="aria-label:sl.leaveAria" data-i18n="sl.leave">離開實驗室</a>
       </div>
     </header>
 
     <main id="mainContent" hidden>
       <section id="catalogScreen" class="catalog-screen" aria-labelledby="catalogTitle">
         <div class="catalog-hero">
-          <p class="eyebrow"><span>●</span> PRIMARY SCIENCE · 3D INQUIRY</p>
           <h1 id="catalogTitle" data-i18n-html="sl.catalogTitle">動手探索，<br /><em>讓發現發生。</em></h1>
-          <p data-i18n="sl.catalogLead">走進 5 個安全的模擬實驗，親手拖動、連接、加入、攪拌和調節器材，從現象找出科學規律。</p>
+          <p data-i18n="sl.catalogLead">走進安全的模擬實驗，親手拖動、連接、加入、攪拌和調節器材，從現象找出科學規律。</p>
           <div class="hero-actions">
             <button id="continueButton" class="primary-button" type="button">
               <span data-i18n="sl.startFirst">開始第一個實驗</span><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -67,14 +66,13 @@
             <button id="tourButton" class="text-button" type="button" data-i18n="sl.tour">30 秒使用導覽</button>
           </div>
           <div class="hero-proof" aria-label="模組特色" data-i18n-attr="aria-label:sl.proofAria">
-            <span><b>5</b> <i data-i18n="sl.proofInquiries">個完整探究</i></span><i></i><span><b>5</b> <i data-i18n="sl.proofFields">大科學範疇</i></span><i></i><span><b>100%</b> <i data-i18n="sl.proofSafe">安全模擬</i></span>
+            <span><b>9</b> <i data-i18n="sl.proofInquiries">個完整探究</i></span><span><b>5</b> <i data-i18n="sl.proofFields">大科學範疇</i></span><span><b>100%</b> <i data-i18n="sl.proofSafe">安全模擬</i></span>
           </div>
         </div>
 
         <div class="catalog-panel">
           <div class="catalog-toolbar">
             <div>
-              <p class="section-kicker">EXPERIMENT MAP</p>
               <h2 data-i18n="sl.chooseStation">選擇探究站</h2>
             </div>
             <div class="filter-row" role="group" aria-label="篩選實驗" data-i18n-attr="aria-label:sl.filterAria">

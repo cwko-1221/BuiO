@@ -1181,7 +1181,7 @@
                                 <span class="bell-card-meta">${escapeHtml(item.schoolYear)}${escapeHtml(classNote)} · ${translate('r.bellStudentN', { count: item.stats.n })}</span>
                             </div>
                             <button type="button" class="btn-bell-download" data-bell-download="${idx}" title="${escapeHtml(translate('r.bellDownloadPng'))}">
-                                ⬇️ <span>PNG</span>
+                                <i data-icon="download"></i><span>PNG</span>
                             </button>
                         </div>
                         <div class="bell-canvas-wrap ${singleMode ? 'single' : ''}">

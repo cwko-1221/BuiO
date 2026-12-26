@@ -24,7 +24,7 @@
   gap: 8px;
   z-index: 2;
 }
-.moonbay-area, .moonbay button, .moonbay-hint, .moonbay-status {
+.moonbay-area, .moonbay button:where(:not(.life-root *)), .moonbay-hint, .moonbay-status {
   background: var(--coast-paper);
   border: 1px solid #bfa572;
   border-radius: 15px;
@@ -41,7 +41,7 @@
 .moonbay[data-compact="true"] .moonbay-map button {
   position: static; transform: none; white-space: normal; padding: 4px;
 }
-.moonbay button {
+.moonbay button:where(:not(.life-root *)) {
   pointer-events: auto;
   min-height: 44px;
   padding: 7px 12px;
@@ -51,7 +51,7 @@
   font-weight: 750;
   touch-action: manipulation;
 }
-.moonbay button[aria-pressed="true"], .moonbay button:active { background: #ffe0a2; }
+.moonbay button[aria-pressed="true"]:where(:not(.life-root *)), .moonbay button:active:where(:not(.life-root *)) { background: #ffe0a2; }
 .moonbay button:focus-visible { outline: 3px solid #367785; outline-offset: 2px; }
 .moonbay-actions { display: flex; gap: 7px; flex: 0 0 auto; }
 .moonbay-map { pointer-events: none; z-index: 1; }

@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -23,7 +24,7 @@ async function leave(){await page.keyboard.press('Escape');await page.locator('[
 async function shot(name){await page.screenshot({path:path.join(out,name+'.png')});}
 try{
   const baseURL=`http://127.0.0.1:${port}`;for(let i=0;i<200;i++){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
-  browser=await chromium.launch({channel:'chrome',headless:true});const context=await browser.newContext({baseURL,viewport:{width:1440,height:900}});
+  browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));const context=await browser.newContext({baseURL,viewport:{width:1440,height:900}});
   await context.addInitScript(()=>{
     window.__audioTaps=[];const connect=AudioNode.prototype.connect;
     AudioNode.prototype.connect=function(target,...args){if(target===this.context.destination){const ctx=this.context,analyser=ctx.createAnalyser(),stream=ctx.createMediaStreamDestination(),recorder=new MediaRecorder(stream.stream),chunks=[];analyser.fftSize=2048;connect.call(this,analyser);connect.call(analyser,stream);recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.start(100);window.__audioTaps.push({ctx,analyser,stream,recorder,chunks});}return connect.call(this,target,...args);};

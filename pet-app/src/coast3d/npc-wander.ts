@@ -43,12 +43,15 @@ export interface WanderAgent {
   markerBaseY: number;
 }
 
-export type QuestMarkerKind = 'available' | 'target' | 'turnin';
+/** `favour`: this resident would like something fetched, a small thing beside a quest. */
+export type QuestMarkerKind = 'available' | 'target' | 'turnin' | 'favour';
 
 export interface NpcWanderSystem {
   agents: readonly WanderAgent[];
   addResidents(trials:readonly TrialModel[]):void;
   refreshStaticObstacles(): void;
+  /** Where a resident is just now. */
+  at(id: string): { x: number; y: number; z: number } | null;
   findNearest(x: number, z: number, maxRange: number, y?:number): { id: string; x: number; y: number; z: number; distance: number } | null;
   setTalking(id: string | null): void;
   setQuestMarkers(markers: ReadonlyMap<string, QuestMarkerKind>): void;
@@ -194,6 +197,8 @@ function makeQuestMarkerMaterial(kind: QuestMarkerKind): T.SpriteMaterial {
         ? { top: '#ffe47a', bot: '#f2a929', rim: '#8a500c', glyph: '!', text: '#4a2500' }
         : kind === 'target'
           ? { top: '#7ef0d6', bot: '#2aa897', rim: '#11544b', glyph: '?', text: '#ffffff' }
+          : kind === 'favour'
+            ? { top: '#fffdf5', bot: '#f3e6cd', rim: '#a98b63', glyph: '…', text: '#7a5a34' }
           : { top: '#ffd280', bot: '#eb7a34', rim: '#7c340b', glyph: '★', text: '#fffdf2' };
 
     ctx.clearRect(0, 0, 128, 128);
@@ -372,7 +377,7 @@ export function createNpcWanderSystem(
     prev.crossFadeTo(next, 0.24, false);
   }
 
-  let talkingId: string | null = null;
+  let talkingId: string | null = null, markers: ReadonlyMap<string, QuestMarkerKind> = new Map();
 
   return {
     agents,
@@ -381,6 +386,7 @@ export function createNpcWanderSystem(
       staticObstacles = readStaticObstacles();
       for (const a of agents) a.localObstacles = filterLocalObstacles(a.homeX, a.homeZ, a.wanderRadius, a.radius);
     },
+    at(id) { const a = agents.find(agent => agent.id === id); return a ? { x: a.x, y: a.y, z: a.z } : null; },
     findNearest(x, z, maxRange, y) {
       let best: { id: string; x: number; y: number; z: number; distance: number } | null = null;
       for (let i = 0; i < agents.length; i++) {
@@ -394,8 +400,11 @@ export function createNpcWanderSystem(
     },
     setTalking(id) {
       talkingId = id;
+      // While a resident speaks, the sign over their head has done its work.
+      for (const a of agents) if (a.marker) a.marker.visible = markers.has(a.id) && a.id !== id;
     },
-    setQuestMarkers(markers) {
+    setQuestMarkers(shown) {
+      markers = shown;
       for (const a of agents) {
         const kind = markers.get(a.id);
         if (!kind) {
@@ -417,8 +426,8 @@ export function createNpcWanderSystem(
           a.object.add(a.marker);
         } else {
           a.marker.material = mat;
-          a.marker.visible = true;
         }
+        a.marker.visible = a.id !== talkingId;
       }
     },
     update(dt, player, syncCollider, reducedMotion = false) {

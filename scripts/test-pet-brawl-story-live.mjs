@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -61,7 +62,7 @@ async function advanceToBeat(limit=36000){
 try{
   const baseURL=`http://127.0.0.1:${port}`,deadline=Date.now()+20000;
   while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>deadline)throw Error('Server startup timed out');await new Promise(r=>setTimeout(r,100));}
-  browser=await chromium.launch({channel:'chrome',headless:true});
+  browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));
   const context=await browser.newContext({baseURL,viewport:{width:1180,height:820},hasTouch:true});
   await context.request.get('/api/auth/me');page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/pet');await page.locator('[data-tab="brawl"]').click();await page.locator('.brawl-fighter').first().waitFor();

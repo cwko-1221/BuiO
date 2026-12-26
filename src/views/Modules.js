@@ -1,7 +1,10 @@
 import { t } from '../i18n.js';
 import { state } from '../store.js';
 import { MODULES } from '../config.js';
-import { renderIcon } from './Login.js';
+
+// Drawn by scripts/platform-art/render.mjs. Raise ART when the pictures change: they are kept for 30 days.
+export const ART = '20261226';
+export const artUrl = name => `/shared/art/${name}.webp?v=${ART}`;
 
 export function renderModulesPage() {
   return `
@@ -11,7 +14,7 @@ export function renderModulesPage() {
         <p>${t('all_modules_desc')}</p>
       </div>
     </section>
-    <div class="module-grid modules-page">
+    <div class="module-grid">
       ${MODULES.map(renderModuleCard).join('')}
     </div>
   `;
@@ -21,22 +24,13 @@ export function renderModuleCard(module) {
   const user = state.currentUser;
   if (!module.roleAccess.includes(user.role)) return '';
   if (module.id === 'homework' && user.role === 'student' && !state.homeworkAccess) return '';
-  const disabled = module.disabled;
   return `
-    <article class="module-card ${module.accent} ${disabled ? 'disabled' : ''}">
-      <div class="module-icon">${renderIcon(module.icon)}</div>
-      <div class="module-copy">
-        <div class="module-kicker">${module.shortName}</div>
-        <h3>${t(module.name)}</h3>
-        <p>${t(module.description)}</p>
-      </div>
-      <div class="module-meta">
-        ${module.metric ? `<span>${t(module.metric)}</span>` : ''}
-        <strong>${t(module.status)}</strong>
-      </div>
-      <button class="module-action" ${disabled ? 'disabled' : ''} data-open-module="${module.id}">
-        ${module.disabled ? t('module_chinese_metric') : t('enter_module')}
-      </button>
-    </article>
+    <button type="button" class="module-card" data-open-module="${module.id}" ${module.disabled ? 'disabled' : ''}>
+      <span class="module-art"><img src="${artUrl(module.art || module.id)}" width="800" height="500" alt="" decoding="async"></span>
+      <span class="module-copy">
+        <strong>${t(module.name)}</strong>
+        <span>${t(module.description)}</span>
+      </span>
+    </button>
   `;
 }

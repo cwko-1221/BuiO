@@ -92,7 +92,7 @@
             // (which just serves this dashboard back to them).
             if (data.student.role === 'teacher') {
                 const backLink = document.getElementById('back-home-link');
-                if (backLink) backLink.href = '/';
+                if (backLink) { backLink.href = '/'; backLink.textContent = t('m.hubBack'); }
             }
 
             if (data.student.role === 'teacher') {
@@ -214,7 +214,8 @@
         box.className = 'tier-policy-message' + (kind ? ' ' + kind : '');
     }
 
-    const TIER_EMOJI = { bronze: '🥉', silver: '🥈', gold: '🥇', diamond: '💎', fire: '🔥', sun: '☀️' };
+    const TIER_COLOUR = { bronze: '#9a5a1c', silver: '#66707c', gold: '#94700a', diamond: '#1d6f9c', fire: '#b9432e', sun: '#b05a00' };
+    const tierIcon = id => `<i data-icon="${id === 'diamond' ? 'gem' : id === 'fire' ? 'flame' : id === 'sun' ? 'sun' : 'medal'}" style="color:${TIER_COLOUR[id]}"></i>`;
 
     function renderTierPolicy() {
         const host = document.getElementById('tier-policy-rows');
@@ -246,8 +247,8 @@
                 box.dataset.tier = tier.id;
                 box.addEventListener('change', () => saveTierPolicyRow(el, row));
                 label.appendChild(box);
-                label.appendChild(document.createTextNode(
-                    (TIER_EMOJI[tier.id] || '') + ' ' + tier.name));
+                label.insertAdjacentHTML('beforeend', TIER_COLOUR[tier.id] ? tierIcon(tier.id) : '');
+                label.appendChild(document.createTextNode(tier.name));
                 switches.appendChild(label);
             }
             el.appendChild(switches);
@@ -390,8 +391,6 @@
             byTier.get(t).push(s);
         }
 
-        const emojiFor = { bronze: '🥉', silver: '🥈', gold: '🥇', diamond: '💎', fire: '🔥', sun: '☀️' };
-
         for (const tier of tierOrder) {
             const list = byTier.get(tier.id) || [];
             if (!list.length) continue;                    // grade doesn't have this tier
@@ -412,7 +411,7 @@
                     : t('m.tierHeading', { tier: tier.name });
                 cell.innerHTML = `
                     <div class="radar-tier-head">
-                        <span class="radar-tier-badge">${emojiFor[tier.id] || tier.name}</span>
+                        <span class="radar-tier-badge">${TIER_COLOUR[tier.id] ? tierIcon(tier.id) : tier.name}</span>
                         <span>${heading}</span>
                         <span class="radar-tier-subtitle">${t('m.skillCount', { count: chartList.length })}</span>
                     </div>
@@ -473,10 +472,10 @@
                 datasets: [{
                     label: t('m.accuracyAxis'),
                     data: list.map(s => s.accuracyRate),
-                    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-                    borderColor: 'rgba(139, 92, 246, 0.8)',
+                    backgroundColor: 'rgba(11, 114, 118, 0.15)',
+                    borderColor: 'rgba(11, 114, 118, 0.8)',
                     borderWidth: 2,
-                    pointBackgroundColor: 'rgba(139, 92, 246, 1)',
+                    pointBackgroundColor: 'rgba(11, 114, 118, 1)',
                     pointBorderColor: '#fff',
                     pointBorderWidth: 1,
                     pointRadius: 3,
@@ -525,14 +524,14 @@
                         max: 100,
                         ticks: {
                             stepSize: 20,
-                            color: '#64748b',
+                            color: '#6d6051',
                             backdropColor: 'transparent',
                             font: { size: 10 },
                         },
-                        grid:       { color: 'rgba(255, 255, 255, 0.06)' },
-                        angleLines: { color: 'rgba(255, 255, 255, 0.06)' },
+                        grid:       { color: 'rgba(107, 76, 38, 0.16)' },
+                        angleLines: { color: 'rgba(107, 76, 38, 0.16)' },
                         pointLabels: {
-                            color: '#cbd5e1',
+                            color: '#55483a',
                             font: { size: fontSize, weight: 500 },
                         },
                     },
@@ -548,8 +547,8 @@
 
         // Category icons
         const icons = {
-            [t('m.catAdd')]: '➕', [t('m.catSub')]: '➖', [t('m.catMul')]: '✖️',
-            [t('m.catDiv')]: '➗', [t('m.catAlgebra')]: '🧮'
+            [t('m.catAdd')]: 'plus', [t('m.catSub')]: 'minus', [t('m.catMul')]: 'times',
+            [t('m.catDiv')]: 'divide', [t('m.catAlgebra')]: 'abacus'
         };
 
         for (const s of stats) {
@@ -558,13 +557,13 @@
             if (rate < 50) barClass = 'low';
             else if (rate < 70) barClass = 'medium';
 
-            const icon = icons[s.category] || '📐';
+            const icon = icons[s.category] || 'ruler';
             const label = s.tagName.length > 16 ? s.tagName.substring(0, 16) + '…' : s.tagName;
 
             const item = document.createElement('div');
             item.className = 'tag-bar-item';
             item.innerHTML = `
-                <div class="tag-bar-label" title="${s.tagName}">${icon} ${label}</div>
+                <div class="tag-bar-label" title="${s.tagName}"><i data-icon="${icon}"></i>${label}</div>
                 <div class="tag-bar-track">
                     <div class="tag-bar-fill ${barClass}" style="width: 0%;" data-width="${rate}%"></div>
                 </div>
@@ -597,7 +596,7 @@
             if (data.weaknesses.length === 0) {
                 container.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state-icon">🏆</div>
+                        <div class="empty-state-icon"><i data-icon="trophy"></i></div>
                         <div class="empty-state-text">${t('m.noWeakness')}</div>
                     </div>
                 `;
@@ -608,7 +607,7 @@
                 const item = document.createElement('div');
                 item.className = 'weakness-item';
                 item.innerHTML = `
-                    <div class="weakness-icon">⚠️</div>
+                    <div class="weakness-icon"><i data-icon="warning"></i></div>
                     <div class="weakness-info">
                         <div class="weakness-name">${w.tagName}</div>
                         <div class="weakness-detail">${t('m.weaknessDetail', { suggestion: w.suggestion, count: w.totalAttempted })}</div>
@@ -651,7 +650,7 @@
         if (timeData.length === 0) {
             container.innerHTML = `
                 <div class="empty-state">
-                    <div class="empty-state-icon">📊</div>
+                    <div class="empty-state-icon"><i data-icon="chart"></i></div>
                     <div class="empty-state-text">${t('m.noRecords')}</div>
                 </div>
             `;
@@ -716,16 +715,16 @@
                 scales: {
                     x: {
                         beginAtZero: true,
-                        title: { display: true, text: t('m.secondsAxis'), color: '#64748b' },
-                        ticks: { color: '#64748b' },
-                        grid: { color: 'rgba(255,255,255,0.04)' }
+                        title: { display: true, text: t('m.secondsAxis'), color: '#6d6051' },
+                        ticks: { color: '#6d6051' },
+                        grid: { color: 'rgba(107, 76, 38, 0.16)' }
                     },
                     y: {
                         // Reserve a fixed-width column for the tick labels so
                         // multi-line tag names line up neatly on the right edge.
                         afterFit: (scale) => { scale.width = 220; },
                         ticks: {
-                            color: '#cbd5e1',
+                            color: '#55483a',
                             font: { size: 11 },
                             padding: 12,
                             autoSkip: false,

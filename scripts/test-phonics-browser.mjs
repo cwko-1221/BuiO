@@ -78,8 +78,8 @@ try {
   await page.getByLabel('學號 / 教師號').fill('S001');
   await page.getByLabel('密碼').fill('123456');
   await page.getByRole('button', { name: '進入平台' }).click();
-  const phonicsCard = page.locator('article').filter({ hasText: '音素列車' });
-  await assert.doesNotReject(() => phonicsCard.getByRole('button', { name: '進入模組' }).click());
+  const phonicsCard = page.locator('[data-open-module="phonics"]');
+  await assert.doesNotReject(() => phonicsCard.click());
   await page.getByRole('heading', { name: '逐節聽音，開動拼讀列車！' }).waitFor();
   await page.locator('.level-card').first().waitFor();
   assert.equal(await page.locator('.level-card').count(), 8, 'student sees eight journeys');
@@ -87,6 +87,7 @@ try {
   await page.getByRole('button', { name: /First Sounds/ }).click();
   assert.equal(await page.locator('.mini-sound').count(), 3, 'each carriage exposes an IPA single-sound control');
   assert.equal(await page.locator('.mini-sound:disabled').count(), 3, 'sound controls disable cleanly without Google credentials');
+  assert.ok(await page.locator('#targetPicture').evaluate(async image => { await image.decode(); return image.naturalWidth === 256; }), 'the word has its own picture');
   const track = page.locator('#trackZone');
   await page.locator('.carriage[data-segment="0"]').dragTo(track);
   await page.waitForFunction(() => document.querySelector('#blendReadout strong')?.textContent !== '—');

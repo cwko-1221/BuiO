@@ -42,15 +42,25 @@ try {
     if (n === 99) throw new Error('Fixture server failed to start');
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await chromium.launch({ headless: true, channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
   for (const [studentId, locale] of [['NAVZH', 'zh-HK'], ['NAVEN', 'en-US']]) {
     const context = await browser.newContext({ baseURL, viewport: viewports[0], reducedMotion: 'reduce' });
     assert.equal((await context.request.post('/api/auth/login', { data: { studentId, password: 'navigation123' } })).status(), 200);
     assert.equal((await context.request.post('/api/pet/starter-egg/hatch', { headers: { 'Idempotency-Key': `hatch-${studentId}` }, data: {} })).status(), 201);
     const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
-    await page.goto('/pet'); await page.locator('.pet-nav button').first().waitFor();
+    await page.goto('/pet');
+    // The room has no bar of its own: its phone opens the first page, and every page carries the same phone at the top.
+    await page.waitForFunction(() => window.__petLife?.at === 'room' && !window.__petLife.moving, null, { timeout: 60000 });
+    assert.equal(await page.locator('.pet-nav').isVisible(), false, 'no bar of pages under the room');
+    await page.locator('#life-root [data-act="phone"]').click(); await page.locator('.life-apps [data-id="collection"]').click();
+    await page.locator('.pet-card').first().waitFor();
+    const menu = page.locator('[data-action="pet-menu"]');
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
+      assert.equal(await page.locator('.pet-nav').isVisible(), false, `${viewport.width}: no bar of pages under a page`);
+      const opener = await menu.boundingBox();
+      assert.ok(opener.width >= 44 && opener.height >= 44 && opener.x >= 0 && opener.x + opener.width <= viewport.width, `${viewport.width}: the phone button stays within reach`);
+      await menu.click(); await page.locator('.pet-nav').waitFor(); await page.waitForTimeout(350);
       const state = await page.locator('.pet-nav').evaluate(nav => {
         const rect = element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
         const buttons = [...nav.querySelectorAll('button')].map(button => {
@@ -67,7 +77,7 @@ try {
       try {
         assert.equal(state.buttons.length, 9, label);
         assert.ok(state.contentWidth <= state.width + 1, `${label}: all nine buttons must fit without horizontal scrolling`);
-        assert.ok(state.rect.bottom <= viewport.height + 1 && state.mainHeight >= 100, `${label}: navigation must stay in the viewport and leave room for the pet`);
+        assert.ok(state.rect.y >= -1 && state.rect.bottom <= viewport.height + 1, `${label}: the phone must stay in the viewport`);
         for (const button of state.buttons) {
           const r = button.rect, text = button.label;
           assert.ok(r.width >= 44 && r.height >= 44, `${label} ${button.tab}: touch target must be at least 44px`);
@@ -87,8 +97,10 @@ try {
       const rows = new Set(state.buttons.map(button => Math.round(button.rect.y))).size;
       results.push({ locale, ...viewport, rows, navigationHeight: Math.round(state.rect.height), allVisible: true });
       if (capture.has(viewport.width)) await page.screenshot({ path: path.join(artifacts, `${locale}-${viewport.width}x${viewport.height}.png`) });
+      await page.keyboard.press('Escape'); await page.locator('.pet-nav').waitFor({ state: 'hidden' });
       if ([1024, 390, 667].includes(viewport.width)) {
-        for (const tab of ['realShop', 'collection', 'settings', 'home']) {
+        for (const tab of ['realShop', 'settings', 'collection']) {
+          await menu.click();
           await page.locator(`.pet-nav [data-tab="${tab}"]`).click();
           await page.waitForFunction(tab => document.querySelector(`.pet-nav [data-tab="${tab}"]`)?.getAttribute('aria-current') === 'page', tab);
         }

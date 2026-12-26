@@ -3,6 +3,7 @@ import { paintStrokes, paintStrokeSegment } from '../utils/paintBoard';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
+import { say } from '../utils/say';
 import styles from './ClassTeacher.module.css';
 import { renderShapeLayer } from '../utils/drawing';
 import { pngFromWire } from '../utils/pngWire';
@@ -621,7 +622,7 @@ export default function ClassTeacher() {
 
         // Validate file type
         if (!file.type.startsWith('image/')) {
-            alert('Please select an image file.');
+            alert(say('請選擇圖片檔案。', 'Please select an image file.'));
             return;
         }
 
@@ -673,8 +674,8 @@ export default function ClassTeacher() {
     const joinUrl = `${window.location.origin}/class-student?room=${roomId}`;
 
     const zoomedStudentName = zoomedStudent === 'teacher' 
-        ? '👨‍🏫 Teacher Board' 
-        : (zoomedStudent ? (students.find(s => s.socketId === zoomedStudent)?.name || 'Unknown Student') : '');
+        ? say('老師白板', 'Teacher Board')
+        : (zoomedStudent ? (students.find(s => s.socketId === zoomedStudent)?.name || say('未知學生', 'Unknown Student')) : '');
 
     return (
         <div className={styles.container}>
@@ -682,13 +683,13 @@ export default function ClassTeacher() {
             {/* Header */}
             <header className={styles.header}>
                 <div className={styles.headerLeft}>
-                    <h1>Class Module</h1>
-                    <div className={styles.roomBadge}>Room: {roomId}</div>
+                    <h1>{say('工作紙白板', 'Worksheet Board')}</h1>
+                    <div className={styles.roomBadge}>{say('房間', 'Room')} {roomId}</div>
                 </div>
 
                 <div className={styles.headerCenter}>
                     <span className={styles.studentCount}>
-                        {students.length} Student{students.length !== 1 ? 's' : ''} Connected
+                        {say(`已連線 ${students.length} 人`, `${students.length} Student${students.length !== 1 ? 's' : ''} Connected`)}
                     </span>
                 </div>
 
@@ -700,20 +701,20 @@ export default function ClassTeacher() {
                         disabled={connectionStatus !== 'connected' || !!buzzerState?.active}
                         title={buzzerState?.active ? '搶答進行中' : '設定限時搶答'}
                     >
-                        {buzzerState?.active ? `⚡ 搶答中 ${buzzerSecondsLeft}s` : '⚡ 搶答'}
+                        {buzzerState?.active ? `搶答中 ${buzzerSecondsLeft}s` : '搶答'}
                     </button>
                     <button
                         className={styles.teachingBtn}
                         onClick={() => setZoomedStudent('teacher')}
                     >
-                        👨‍🏫 Teaching
+                        {say('老師示範', 'Teaching')}
                     </button>
                     <button
                         className={styles.uploadBtn}
                         onClick={handleUploadClick}
                         disabled={connectionStatus !== 'connected' || uploading}
                     >
-                        {uploading ? 'Uploading...' : uploadedImage ? '📄 Change Image' : '📤 Upload Image'}
+                        {uploading ? say('上載中…', 'Uploading…') : uploadedImage ? say('更換圖片', 'Change Image') : say('上載圖片', 'Upload Image')}
                     </button>
                     <input
                         ref={fileInputRef}
@@ -728,19 +729,19 @@ export default function ClassTeacher() {
                         onClick={toggleLock}
                         disabled={connectionStatus !== 'connected'}
                     >
-                        {locked ? '🔓 Unlock' : '🔒 Lock'}
+                        {locked ? say('解鎖', 'Unlock') : say('鎖定', 'Lock')}
                     </button>
 
                     <button className={styles.clearBtn} onClick={clearAllBoards} disabled={connectionStatus !== 'connected'}>
-                        Clear All
+                        {say('清除全部', 'Clear All')}
                     </button>
 
                     <div
                         className={styles.qrContainer}
                         onClick={() => setShowLargeQR(true)}
-                        title="Click to enlarge"
+                        title={say('按下放大', 'Click to enlarge')}
                     >
-                        <div className={styles.qrLabel}>Scan to Join</div>
+                        <div className={styles.qrLabel}>{say('掃描加入', 'Scan to Join')}</div>
                         <QRCodeSVG value={joinUrl} size={64} />
                     </div>
                 </div>
@@ -752,7 +753,7 @@ export default function ClassTeacher() {
                     <section className={styles.buzzerResults} aria-live="polite">
                         <div className={styles.buzzerResultsHeader}>
                             <div>
-                                <h2>⚡ 搶答結果</h2>
+                                <h2>搶答結果</h2>
                                 <p>顯示最先搶答的 {buzzerState?.displayCount || 0} 位學生；共收到 {buzzerState?.responseCount || 0} 次搶答</p>
                             </div>
                             <button className={styles.buzzerCloseBtn} onClick={dismissBuzzerResults}>關閉結果</button>
@@ -829,12 +830,12 @@ export default function ClassTeacher() {
                     </section>
                 ) : students.length === 0 ? (
                     <div className={styles.emptyState}>
-                        <div className={styles.emptyIcon}>{uploadedImage ? '📄' : '📤'}</div>
-                        <h2>{uploadedImage ? 'Image uploaded! Waiting for students...' : 'Upload an image to start'}</h2>
+                        <img className={styles.emptyIcon} src="/shared/art/whiteboard.webp?v=20261226" alt="" />
+                        <h2>{uploadedImage ? say('圖片已上載，等待學生加入…', 'Image uploaded. Waiting for students…') : say('先上載一張圖片', 'Upload an image to start')}</h2>
                         <p>
                             {uploadedImage
-                                ? 'Share the room code or QR code for students to join.'
-                                : 'Click "Upload Image" to set a worksheet, then share the room code.'}
+                                ? say('請學生掃描二維碼或輸入房間號碼。', 'Share the room code or QR code for students to join.')
+                                : say('按「上載圖片」加入工作紙，再讓學生加入。', 'Click “Upload Image” to set a worksheet, then share the room code.')}
                         </p>
                     </div>
                 ) : (
@@ -878,17 +879,17 @@ export default function ClassTeacher() {
                         disabled={page === 0}
                         onClick={() => setPage(p => p - 1)}
                     >
-                        ← Previous
+                        {say('上一頁', 'Previous')}
                     </button>
                     <span className={styles.pageIndicator}>
-                        Page {page + 1} of {totalPages}
+                        {say(`第 ${page + 1} 頁，共 ${totalPages} 頁`, `Page ${page + 1} of ${totalPages}`)}
                     </span>
                     <button
                         className={styles.pageBtn}
                         disabled={page >= totalPages - 1}
                         onClick={() => setPage(p => p + 1)}
                     >
-                        Next →
+                        {say('下一頁', 'Next')}
                     </button>
                 </div>
             )}
@@ -897,7 +898,7 @@ export default function ClassTeacher() {
                 <div className={styles.buzzerSetupOverlay} onClick={() => setShowBuzzerSetup(false)}>
                     <section className={styles.buzzerSetupCard} onClick={event => event.stopPropagation()} aria-labelledby="buzzerSetupTitle">
                         <button className={styles.buzzerSetupClose} onClick={() => setShowBuzzerSetup(false)} aria-label="關閉">×</button>
-                        <h2 id="buzzerSetupTitle">⚡ 設定搶答</h2>
+                        <h2 id="buzzerSetupTitle">設定搶答</h2>
                         <p>時間結束後，自動顯示最先搶答的學生。</p>
                         <label>
                             顯示人數
@@ -924,11 +925,11 @@ export default function ClassTeacher() {
                                 <button 
                                     className={`${styles.zoomToolBtn} ${teacherActiveTool === 'pen' ? styles.zoomToolActive : ''}`}
                                     onClick={() => setTeacherActiveTool('pen')}
-                                >Pen</button>
+                                >{say('筆', 'Pen')}</button>
                                 <button 
                                     className={`${styles.zoomToolBtn} ${teacherActiveTool === 'eraser' ? styles.zoomToolActive : ''}`}
                                     onClick={() => setTeacherActiveTool('eraser')}
-                                >Eraser</button>
+                                >{say('橡皮擦', 'Eraser')}</button>
                                 {zoomedStudent === 'teacher' && (
                                     <button 
                                         className={styles.zoomToolBtn}
@@ -940,7 +941,7 @@ export default function ClassTeacher() {
                                                 markChanged('teacher');
                                             }
                                         }}
-                                    >Clear</button>
+                                    >{say('清除', 'Clear')}</button>
                                 )}
                             </div>
                             <button className={styles.closeZoomBtn} onClick={() => setZoomedStudent(null)}>×</button>
@@ -949,7 +950,7 @@ export default function ClassTeacher() {
                             {zoomedStudent === 'teacher' && uploadedImage && (
                                 <img
                                     src={uploadedImage}
-                                    alt="Uploaded lesson"
+                                    alt={say('課堂圖片', 'Uploaded lesson')}
                                     className={styles.teacherBoardImage}
                                 />
                             )}
@@ -973,15 +974,15 @@ export default function ClassTeacher() {
                 <div className={styles.qrModalOverlay} onClick={() => setShowLargeQR(false)}>
                     <div className={styles.qrModalContent} onClick={e => e.stopPropagation()}>
                         <button className={styles.closeQRBtn} onClick={() => setShowLargeQR(false)}>×</button>
-                        <h2 className={styles.qrModalTitle}>Scan to Join Class Module</h2>
+                        <h2 className={styles.qrModalTitle}>{say('掃描加入工作紙白板', 'Scan to Join Worksheet Board')}</h2>
                         <div className={styles.largeQRCodeWrapper}>
                             <QRCodeSVG value={joinUrl} size={300} />
                         </div>
                         <div className={styles.qrModalRoomCode}>
-                            Room Code: <strong>{roomId}</strong>
+                            {say('房間號碼：', 'Room Code: ')}<strong>{roomId}</strong>
                         </div>
                         <p className={styles.qrModalInstructions}>
-                            Point your device camera here to instantly join the session
+                            {say('用裝置鏡頭對準二維碼即可加入', 'Point your device camera here to join')}
                         </p>
                     </div>
                 </div>

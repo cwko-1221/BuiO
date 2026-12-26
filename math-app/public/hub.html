@@ -7,72 +7,54 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="m.hubTitle">杯澳四則特訓 ✦ 學生首頁</title>
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/math.js?v=20260910-1"></script>
-    <link rel="stylesheet" href="/math-app/css/style.css?v=20260910-i18n-1">
+    <script src="/shared/i18n/math.js?v=20261226"></script>
+    <link rel="stylesheet" href="/math-app/css/style.css?v=20261226">
     <style>
         body { min-height: 100vh; display: flex; flex-direction: column; }
-        .hub-wrap { max-width: 900px; margin: 0 auto; padding: 24px 20px 60px; width: 100%; }
-        .hub-topbar { display: flex; align-items: center; gap: 12px; padding: 14px 0 24px; }
-        .hub-topbar h1 { margin: 0; font-size: 1.15rem; flex: 1; }
-        .hub-topbar .btn-back { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
-            color: var(--text-primary); padding: 8px 14px; border-radius: 10px; cursor: pointer;
-            font-size: 0.9rem; text-decoration: none; }
-        .hub-hero { padding: 26px 24px; border-radius: 18px;
-            background: linear-gradient(135deg, rgba(139,92,246,0.18), rgba(56,189,248,0.10));
-            border: 1px solid rgba(139,92,246,0.25); margin-bottom: 24px; }
-        .hub-hero h2 { margin: 0 0 4px; font-size: 1.4rem; }
-        .hub-hero p { margin: 0; color: var(--text-muted); font-size: 0.95rem; }
-
-        .hub-cards { display: grid; gap: 16px; grid-template-columns: 1fr; }
+        .hub-wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; width: 100%; }
+        .bui-hero { margin: 4px 0 24px; }
+        .hub-cards { display: grid; gap: 18px; }
         @media (min-width: 720px) { .hub-cards { grid-template-columns: 1fr 1fr; } }
-        .hub-cards .primary { grid-column: 1 / -1; }
-
-        .hub-card { position: relative; padding: 22px 24px; border-radius: 16px;
-            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
-            display: flex; flex-direction: column; gap: 10px;
-            transition: transform 0.15s, border-color 0.2s, background 0.2s;
-            cursor: pointer; color: inherit; text-decoration: none; }
-        .hub-card:not(.locked):hover { transform: translateY(-2px); border-color: rgba(139,92,246,0.5);
-            background: rgba(255,255,255,0.08); }
-        .hub-card .icon { font-size: 2rem; }
-        .hub-card h3 { margin: 0; font-size: 1.15rem; }
-        .hub-card p { margin: 0; color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; }
-        .hub-card.locked { cursor: not-allowed; opacity: 0.55; filter: grayscale(0.35); }
-        .hub-card.locked::after { content: attr(data-lock-label);
-            position: absolute; top: 12px; right: 14px; font-size: 0.7rem;
-            color: #fca5a5; background: rgba(220,38,38,0.15);
-            border: 1px solid rgba(220,38,38,0.3); padding: 3px 8px; border-radius: 999px; }
-
-        .hub-card.primary { background: linear-gradient(135deg, #7c3aed, #2563eb); border: none; }
-        .hub-card.primary h3, .hub-card.primary p { color: white; }
-        .hub-card.primary p { opacity: 0.9; }
-
-        .status-line { margin-top: 4px; font-size: 0.85rem; color: #fbbf24; font-weight: 500; }
-        .status-line.done { color: #34d399; }
+        .hub-card { position: relative; display: grid; grid-template-columns: 64px 1fr; gap: 4px 16px; align-items: center; padding: 22px; border-radius: 20px;
+            background: #fffdf8; border: 1px solid #e8dcc8; box-shadow: 0 6px 18px rgba(107,76,38,.09); color: inherit; text-decoration: none; transition: transform .18s; }
+        .hub-card:not(.locked):hover { transform: translateY(-3px); }
+        .hub-card > i { grid-row: 1 / 3; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #dff0ec; color: #0b7276; font-size: 30px; }
+        .hub-card h3 { margin: 0; font-size: 1.25rem; align-self: end; }
+        .hub-card p { margin: 0; color: var(--text-muted); font-size: 1rem; line-height: 1.55; align-self: start; }
+        .hub-card.primary { background: #0b7276; border-color: #0b7276; }
+        .hub-card.primary h3, .hub-card.primary p { color: #fff; }
+        .hub-card.primary > i { background: #fff; }
+        .hub-card.locked { cursor: not-allowed; background: #f3efe2; box-shadow: none; }
+        .hub-card.locked > i { background: #e6dfcf; color: #6d6051; }
+        .hub-card.locked::after { content: attr(data-lock-label); grid-column: 2; justify-self: start; margin-top: 6px; padding: 5px 12px; border-radius: 14px;
+            background: #fff0dc; color: #84420f; font-size: .92rem; font-weight: 700; }
+        #user-tag { color: var(--text-muted); font-size: .95rem; }
+        @media (max-width: 560px) { #user-tag { display: none; } }
     </style>
+    <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+    <link rel="stylesheet" href="/shared/icons.css?v=20261226">
 </head>
 <body>
+    <header class="bui-bar">
+        <a class="bui-back" href="/" data-i18n="m.hubBack">返回平台</a>
+        <h1 class="bui-title" data-i18n="m.appName">杯澳四則特訓</h1>
+        <span id="user-tag"></span>
+    </header>
     <div class="hub-wrap">
-        <header class="hub-topbar">
-            <a class="btn-back" href="/" data-i18n="m.hubBack">← 返回主頁</a>
-            <h1 data-i18n="m.hubBrand">🧮 杯澳四則特訓</h1>
-            <span id="user-tag" style="font-size:0.85rem;color:var(--text-muted)"></span>
-        </header>
-
-        <section class="hub-hero">
+        <section class="bui-hero" style="--hero:url('/shared/art/math-hero.webp?v=20261226');--hero-wall:#f7d39d">
             <h2 id="greeting" data-i18n="m.todayPractice">今日練習</h2>
             <p id="hero-status" data-i18n="m.hubLoading">載入中…</p>
         </section>
 
         <div class="hub-cards">
             <a class="hub-card primary" href="/quiz.html">
-                <span class="icon">🎲</span>
+                <i data-icon="pencil"></i>
                 <h3 data-i18n="m.dailyTitle">隨機練習（每日必做）</h3>
-                <p data-i18n="m.dailyLead">系統會根據你的弱點自動配題 10 條 — 完成後即可解鎖下方選項。</p>
+                <p data-i18n="m.dailyLead">系統會根據你的弱點自動出題，完成後即可解鎖下方選項。</p>
             </a>
 
-            <a class="hub-card" id="card-dashboard" href="/dashboard.html" data-i18n-attr="data-lock-label:m.lockLabel" data-lock-label="🔒 需先完成今日隨機練習">
-                <span class="icon">📊</span>
+            <a class="hub-card" id="card-dashboard" href="/dashboard.html" data-i18n-attr="data-lock-label:m.lockLabel" data-lock-label="需先完成今日隨機練習">
+                <i data-icon="radar"></i>
                 <h3 data-i18n="m.radarTitle">查看能力雷達圖</h3>
                 <p data-i18n="m.radarLead">看到弱點在哪？點擊雷達圖上的題型即可即時做 3 條練習。</p>
             </a>
@@ -95,7 +77,7 @@
             const heroStatus = document.getElementById('hero-status');
             if (st.done) {
                 heroStatus.innerHTML = BuiI18n.t('m.dailyDone', { count: st.todayCount });
-                heroStatus.style.color = '#34d399';
+                heroStatus.style.color = '#1c5f42';
             } else {
                 heroStatus.innerHTML = BuiI18n.t('m.dailyProgress', { count: st.todayCount, need: st.need });
                 document.getElementById('card-dashboard').classList.add('locked');

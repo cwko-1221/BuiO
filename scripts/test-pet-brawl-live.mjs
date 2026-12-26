@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -41,7 +42,7 @@ async function leave(){await page.keyboard.press('Escape');await page.locator('[
 try{
   const baseURL=`http://127.0.0.1:${port}`,deadline=Date.now()+20000;
   while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>deadline)throw new Error('Server startup timed out');await new Promise(r=>setTimeout(r,100));}
-  browser=await chromium.launch({channel:'chrome',headless:true});
+  browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));
   const context=await browser.newContext({baseURL,viewport:{width:1440,height:900},hasTouch:true});
   assert.equal((await context.request.get('/api/pet/brawl/progress')).status(),401);
   await context.request.get('/api/auth/me');
@@ -118,10 +119,10 @@ try{
   const final=JSON.parse(await fs.readFile(dbFile,'utf8'));assert.equal(final.petCurrencyLedger.filter(l=>l.kind==='brawl_win').length,1);assert.equal(final.petInstances.find(p=>p.petId===petId).xp,2210);
   assert.equal(final.petBrawlRuns.filter(r=>r.result?.outcome==='won').length,1);assert.ok(final.petBrawlProgress[0].state['sunny-training:easy']);
   assert.equal(await page.evaluate(()=>new Promise((resolve,reject)=>{const q=indexedDB.open('buio-pet-brawl',1);q.onsuccess=()=>{const r=q.result.transaction('sessions').objectStore('sessions').get('S001');r.onsuccess=()=>resolve(r.result===undefined);r.onerror=reject;};})),true);
-  await page.locator('[data-tab="home"]').click();await page.waitForFunction(()=>window.__petGame.scene.isActive('Bedroom'));assert.equal(await page.locator('#brawl-root').count(),0);assert.equal(await page.evaluate(()=>window.__petGame.scene.isActive('Brawl')),false);assert.equal(await page.evaluate(()=>Object.keys(window.__petGame.textures.list).some(k=>k.startsWith('brawl-'))),false);
+  await page.locator('[data-tab="home"]').click();await page.waitForFunction(()=>window.__petLife?.at==='room');assert.equal(await page.locator('#brawl-root').count(),0);assert.equal(await page.evaluate(()=>!!window.__petGame),false,'the battle canvas and its textures are released');
   pass('full campaign → failed network settlement → retry → exactly one wallet/XP reward → room cleanup');
   const newcomer=await browser.newContext({baseURL,viewport:{width:1180,height:820}});await newcomer.request.post('/api/auth/login',{data:{studentId:'S002',password:'test'}});const np=await newcomer.newPage();np.on('pageerror',e=>errors.push(e.message));
-  await np.goto('/pet');await np.locator('[data-action="hatch"]').waitFor();await np.locator('[data-tab="brawl"]').click();await np.locator('[data-brawl="mode"][data-id="practice"]').click();assert.equal(await np.locator('[data-brawl="start"]:enabled').count(),0);await np.locator('[data-tab="home"]').click();await np.locator('[data-action="hatch"]').click();await np.locator('.reveal-card').waitFor();await np.locator('[data-action="back-home"]').click();await np.waitForFunction(()=>window.__petGame?.scene.isActive('Bedroom')&&document.querySelector('#game-root canvas')?.clientWidth>0);await np.locator('[data-tab="brawl"]').click();await np.locator('[data-brawl="mode"][data-id="practice"]').click();await np.locator('[data-brawl="start"]').first().click();await np.waitForFunction(()=>window.__petGame?.scene.isActive('Brawl')&&!document.querySelector('.brawl-loading'));await np.keyboard.press('Escape');await np.locator('[data-brawl="lobby"]').click();await np.locator('[data-tab="home"]').click();await np.waitForFunction(()=>window.__petGame.scene.isActive('Bedroom'));assert.equal(await np.locator('#game-root canvas').count(),1);await np.screenshot({path:path.join(artifacts,'first-hatch-owned-practice.png')});await newcomer.close();
+  await np.goto('/pet');await np.locator('[data-action="hatch"]').waitFor();await np.locator('[data-tab="brawl"]').click();await np.locator('[data-brawl="mode"][data-id="practice"]').click();assert.equal(await np.locator('[data-brawl="start"]:enabled').count(),0);await np.locator('[data-tab="home"]').click();await np.locator('[data-action="hatch"]').click();await np.locator('.reveal-card').waitFor();await np.locator('[data-action="back-home"]').click();await np.waitForFunction(()=>window.__petLife?.at==='room'&&document.querySelector('#life-root canvas')?.clientWidth>0);await np.locator('[data-tab="brawl"]').click();await np.locator('[data-brawl="mode"][data-id="practice"]').click();await np.locator('[data-brawl="start"]').first().click();await np.waitForFunction(()=>window.__petGame?.scene.isActive('Brawl')&&!document.querySelector('.brawl-loading'));await np.keyboard.press('Escape');await np.locator('[data-brawl="lobby"]').click();await np.locator('[data-tab="home"]').click();await np.waitForFunction(()=>window.__petGame.scene.isActive('Bedroom'));assert.equal(await np.locator('#game-root canvas').count(),1);await np.screenshot({path:path.join(artifacts,'first-hatch-owned-practice.png')});await newcomer.close();
   pass('new student cannot borrow; hatches an owned starter, practices and returns to the rebuilt room canvas');
   assert.deepEqual(errors,[]);
   assert.deepEqual(consoleErrors,[]);

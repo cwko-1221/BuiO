@@ -1,10 +1,11 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {MAP_ZONES} from '../pokemon-rpg-app/src/data/world.mjs';
 const base=process.env.ADVENTURE_TEST_URL||'http://127.0.0.1:3190';
 const dir='artifacts/pokemon-rpg-art-overhaul/world-adventure-v1';await fs.mkdir(dir,{recursive:true});
-const browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:1440,height:900}});
+const browser=tabsInView(await chromium.launch({headless:true})),page=await browser.newPage({viewport:{width:1440,height:900}});
 const errors=[],missing=[];page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)missing.push({url:r.url(),status:r.status()})});
 async function closeDialogue(){for(let i=0;i<16&&await page.getByTestId('dialogue-overlay').count();i++){await page.keyboard.press('e');await page.waitForTimeout(35)}}
 async function closeModal(){if(await page.getByTestId('close-modal-btn').count())await page.getByTestId('close-modal-btn').click()}

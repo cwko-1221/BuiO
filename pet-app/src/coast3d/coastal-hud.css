@@ -4,11 +4,11 @@
   display:none;
 }
 .moonbay-3d {
-  --sea-glass: #102f49bd;
+  --sea-glass: #fffdf2f0;
   --moon-gold: #ffe3a0;
-  --sky-ink: #fffdf4;
-  --sky-line: 1px solid #fff2c484;
-  --sky-shadow: 0 2px 10px #00223a30;
+  --sky-ink: #5a4636;
+  --sky-line: 0 solid #0000;
+  --sky-shadow: 0 3px 0 #5a453030;
 }
 .moonbay-3d .moonbay-area, .moonbay-3d .moonbay-actions button,
 .moonbay-3d .moonbay-hint, .moonbay-3d .coast3d-compass-readout,
@@ -17,27 +17,24 @@
   background:var(--sea-glass);
   border:var(--sky-line);
   box-shadow:var(--sky-shadow);
-  text-shadow:0 1px 3px #04142380;
+  text-shadow:none;
 }
 .moonbay-3d .moonbay-area{
   position:relative;
-  padding:6px 34px 7px 48px;
+  padding:6px 22px 7px 48px;
   border:0;
-  border-left:2px solid var(--moon-gold);
-  border-radius:1px;
-  background:linear-gradient(90deg,#0a2846cf,#15475ea1 76%,transparent);
-  box-shadow:none;
+  border-radius:22px;
 }
 .moonbay-3d .moonbay-area::before{
   content:"";position:absolute;left:13px;top:50%;translate:0 -65%;
-  width:21px;height:21px;border-radius:50%;box-shadow:-5px 2px 0 var(--moon-gold);
+  width:21px;height:21px;border-radius:50%;box-shadow:-5px 2px 0 #e9ac35;
   transform:rotate(-18deg);margin:0;
 }
 .moonbay-3d .moonbay-area::after{
-  content:"✦";position:absolute;left:23px;top:50%;translate:0 -64%;color:var(--moon-gold);font-size:15px;
+  content:"✦";position:absolute;left:23px;top:50%;translate:0 -64%;color:#e9ac35;font-size:15px;
 }
-.moonbay-3d .moonbay-area strong{font-family:Georgia,"Noto Serif TC","PMingLiU",serif;letter-spacing:.08em}
-.moonbay-3d .moonbay-area small{color:#d3fbff}
+.moonbay-3d .moonbay-area strong{letter-spacing:.04em}
+.moonbay-3d .moonbay-area small{color:#6f5d47}
 .moonbay-3d .moonbay-actions button{
   display:flex;align-items:center;justify-content:center;gap:6px;border-radius:24px;
   min-width:44px;font-size:13px;
@@ -46,7 +43,7 @@
   width:19px;height:19px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;
 }
 .moonbay-3d .moonbay-actions button:is([aria-pressed=true],[aria-expanded=true],:hover){
-  color:#143854;background:#fff3cf;text-shadow:none;
+  color:#5a4636;background:#f7cd57;
 }
 .moonbay-3d .coast3d-controls{bottom:max(22px,env(safe-area-inset-bottom))}
 .moonbay-3d .coast3d-controls button:not([data-deed],[data-ride=true]){
@@ -55,7 +52,7 @@
 .moonbay-3d .coast3d-controls button svg{width:21px;height:21px}
 .moonbay-3d .coast3d-controls button[data-available=false]{opacity:.68}
 .moonbay-3d .coast3d-compass-ring{
-  background:radial-gradient(#194562b5,#0d2941c4);border:var(--sky-line);
+  background:radial-gradient(#194562d9,#0d2941e6);border:3px solid #fffdf2;
   box-shadow:inset 0 0 0 3px #f5dd9726,var(--sky-shadow);
 }
 .moonbay-3d .coast3d-compass-dial span{color:white}
@@ -66,7 +63,7 @@
 .moonbay-3d .coast-light {
   display:none;position:absolute;z-index:4;right:var(--coast-side);
   top:calc(max(var(--coast-side),env(safe-area-inset-top)) + 51px);
-  gap:3px;padding:4px;border:var(--sky-line);background:#102f49e8;border-radius:26px;
+  gap:3px;padding:4px;background:var(--sea-glass);box-shadow:var(--sky-shadow);border-radius:26px;
 }
 .moonbay-3d .coast-light button{background:none;border:none;box-shadow:none;border-radius:23px;color:var(--sky-ink)}
 .moonbay-3d .coast-light button:is(:hover,[aria-pressed=true]){background:var(--moon-gold);color:#122841}

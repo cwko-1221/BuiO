@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -65,7 +66,7 @@ const gestureContract = () => page.evaluate(() => {
 });
 try {
   await wait(async () => { try { return (await fetch(baseURL + '/health')).ok; } catch { return false; } }, 'server boot');
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = tabsInView(await chromium.launch({ headless: true, channel: 'chrome' }));
   for (const [name, viewport, mobile] of [
     ['desktop', { width: 1440, height: 900 }, false],
     ['ipad-landscape', { width: 1024, height: 768 }, true],
@@ -146,7 +147,7 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('[data-brawl="lobby"]').click();
     await page.locator('[data-tab="home"]').click();
-    await page.waitForFunction(() => window.__petGame.scene.isActive('Bedroom'));
+    await page.waitForFunction(() => window.__petLife?.at==='room');
     assert.equal(await page.locator('meta[name="viewport"]').getAttribute('content'), originalViewport);
     const restored = await page.evaluate(() => {
       const event = new Event('gesturestart', { bubbles: true, cancelable: true });

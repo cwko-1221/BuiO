@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -70,7 +71,7 @@ try {
     if (attempt === 79) throw new Error(`Server did not start.\n${logs}`);
     await new Promise((resolve) => setTimeout(resolve, 125));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = tabsInView(await chromium.launch({ headless: true, channel: 'chrome' }));
   const context = await browser.newContext({ baseURL, viewport: { width: 1180, height: 820 } });
   const page = await context.newPage();
   const browserErrors = [];

@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import {MARKET_ITEMS} from '../pet-app/lib/park-market.mjs';
 import {castFishingSwipe,catchFishingTouch} from './lib/fishing-touch-player.mjs';
 import assert from 'node:assert/strict';
@@ -34,7 +35,7 @@ async function waitForRealBite(){
 }
 try{
  const baseURL='http://127.0.0.1:'+port,until=Date.now()+30000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>until)throw Error('server startup');await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({channel:'chrome',headless:true});const context=await browser.newContext({baseURL,viewport:{width:1024,height:768},hasTouch:true});await context.request.post('/api/auth/login',{data:{studentId:'A001',password:'test'}});page=await context.newPage();
+ browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));const context=await browser.newContext({baseURL,viewport:{width:1024,height:768},hasTouch:true});await context.request.post('/api/auth/login',{data:{studentId:'A001',password:'test'}});page=await context.newPage();
  await page.addInitScript(()=>{window.__fishingMarks=0;const original=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(text,...args){if(text==='!'&&this.canvas.getAttribute('aria-label')==='池畔慢釣')window.__fishingMarks++;return original.call(this,text,...args);};});
  page.on('pageerror',e=>errors.push(e.stack||e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('response',r=>{if(r.url().includes('/pet/assets/')&&r.status()>=400)errors.push(r.status()+' '+r.url());});await page.goto('/pet');await page.locator('[data-tab="park"]').click();await ready();await start();
  assert.equal((await state()).leisure.school.length,9);

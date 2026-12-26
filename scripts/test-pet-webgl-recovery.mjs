@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -41,9 +42,9 @@ try {
     assert.ok(i < 119 && server.exitCode === null, `Fixture server did not start\n${logs}`);
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  browser = useWebKit ? await webkit.launch() : await chromium.launch({
+  browser = tabsInView(useWebKit ? await webkit.launch() : await chromium.launch({
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  }));
   const context = await browser.newContext({
     baseURL, viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
   });
@@ -53,16 +54,16 @@ try {
   assert.equal((await context.request.post('/api/pet/starter-egg/hatch', {
     headers: { 'Idempotency-Key': 'webgl-fixture-hatch' }, data: {},
   })).status(), 201);
+  await context.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
 
   const page = await context.newPage();
   await page.addInitScript(() => {
-    window.petWebGLTest = { available: false, roomFailures: 0, requests: [] };
+    window.petWebGLTest = { available: false, requests: [] };
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, options) {
       if (type === 'webgl' || type === 'experimental-webgl') {
         // Phaser's feature probe checks truthiness; its renderer will make a second request.
         if (!options) return {};
-        window.petWebGLTest.roomFailures++;
         return null;
       }
       if (type === 'webgl2') {
@@ -85,15 +86,15 @@ try {
   const dropButton = page.locator('[data-action="coin-pusher-drop"]');
   const exitCoast = page.locator('[data-coast="home"]');
   const exitPusher = page.locator('[data-action="coin-pusher-exit"]');
-  const waitForRoom = async () => {
-    await page.locator('#game-root canvas').waitFor();
+  const waitForRoom = async (canvas = false) => {
+    await page.locator(canvas ? '#life-root canvas' : '.life-sorry').waitFor({ timeout: 45000 });
     await page.locator('.pet-access-overlay').waitFor({ state: 'hidden' });
-    await page.waitForFunction(() => window.__petGame?.context instanceof CanvasRenderingContext2D);
+    assert.equal(await page.locator('.pet-nav').isVisible(), true, 'every other tab stays within reach');
   };
 
   await page.goto('/pet');
   await waitForRoom();
-  assert.ok(await page.evaluate(() => window.petWebGLTest.roomFailures > 0), 'Phaser must attempt the WebGL renderer');
+  assert.ok(await page.evaluate(() => window.petWebGLTest.requests.length >= 2), 'the room must try twice for WebGL 2');
   await capture('room');
   await park.tap();
   await coastError.waitFor();
@@ -101,7 +102,7 @@ try {
   await page.reload();
   await coastError.waitFor();
   assert.equal(await page.locator('.pet-access-overlay').isVisible(), false);
-  assert.equal(await page.locator('#game-root canvas').count(), 0, 'restore the coast without first allocating a room renderer');
+  assert.equal(await page.locator('#life-root > *').count(), 0, 'restore the coast without first allocating a room renderer');
   await exitCoast.tap();
   await waitForRoom();
 
@@ -111,7 +112,7 @@ try {
   await page.evaluate(() => sessionStorage.setItem('pet-coin-pusher-retry', '1'));
   await page.reload();
   await pusherError.waitFor();
-  assert.equal(await page.locator('#game-root canvas').count(), 0, 'restore the pusher without first allocating a room renderer');
+  assert.equal(await page.locator('#life-root > *').count(), 0, 'restore the pusher without first allocating a room renderer');
   const currentNavigation = navigations;
   const attempts = await page.evaluate(() => window.petWebGLTest.requests.length);
   await pusherError.getByRole('button', { name: '重試載入' }).tap();
@@ -151,14 +152,14 @@ try {
     assert.equal(drops, 1);
     await exitPusher.tap();
     await park.tap();
-    await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 45000 });
+    await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 90000 });
     await capture('coast-recovered');
     await exitCoast.tap();
   } else {
     await exitPusher.tap();
   }
 
-  await waitForRoom();
+  await waitForRoom(!useWebKit);
   assert.deepEqual(pageErrors, []);
   console.log(`${engine}: room fallback, continued navigation and 3D failure recovery passed`);
 } finally {

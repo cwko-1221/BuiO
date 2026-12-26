@@ -87,6 +87,7 @@ function shell(content, { messagePosition = 'top' } = {}) {
   const bottomNotice = messagePosition === 'bottom' && state.message ? `<div class="student-message-bottom">${notice()}</div>` : '';
   return `<div class="shell ${teacher ? '' : 'student-shell'}">
     <aside class="side">
+      <a class="bui-back" href="/">${escapeHtml(t('h.back'))}</a>
       <div class="brand"><img src="/math-app/images/logo.png" alt="${escapeHtml(t('h.logoAlt'))}"><div><strong>${escapeHtml(t('h.school'))}</strong><span>LEARNING HUB</span></div></div>
       ${teacher ? `<nav class="nav" aria-label="${escapeHtml(t('h.navAria'))}">
         <button data-view="classes" class="${state.view === 'classes' ? 'active' : ''}">${escapeHtml(t('h.navClasses'))}</button>
@@ -96,7 +97,6 @@ function shell(content, { messagePosition = 'top' } = {}) {
         <button data-view="class-analysis" class="${state.view === 'class-analysis' ? 'active' : ''}">${escapeHtml(t('h.navClassAnalysis'))}</button>
         <button data-view="summary-export" class="${state.view === 'summary-export' ? 'active' : ''}">${escapeHtml(t('h.navSummaryExport'))}</button>
       </nav>` : ''}
-      <a class="back" href="/">${escapeHtml(t('h.back'))}</a>
     </aside>
     <main class="main">
       <header class="top"><div><h1>${escapeHtml(t('h.title'))}</h1><p>${escapeHtml(t(teacher ? 'h.subtitleTeacher' : 'h.subtitleMonitor'))}</p></div><span class="date-chip">${today}</span></header>

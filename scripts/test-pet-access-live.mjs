@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -48,7 +49,7 @@ const arcadeSession = p => p.evaluate(() => new Promise((resolve,reject) => { co
 const lockScreen = p => p.locator('.pet-access-overlay:not([hidden]) #petAccessTitle');
 const lockPost = (context, body) => context.request.post('/api/pet/teacher/access', { data: body });
 try {
-  await startServer(); browser = await chromium.launch({ channel: 'chrome', headless: true });
+  await startServer(); browser = tabsInView(await chromium.launch({ channel: 'chrome', headless: true }));
   const contexts = [];
   for (const id of ['T001', 'S001', 'S002']) {
     const context = await browser.newContext({ baseURL, viewport: { width: 1194, height: 834 }, hasTouch: true, timezoneId: id === 'T001' ? 'America/New_York' : 'Asia/Hong_Kong' });

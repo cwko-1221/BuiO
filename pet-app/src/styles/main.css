@@ -228,7 +228,6 @@ img { max-width: 100%; }
    full — the room is not shown at all; the panel takes the screen.
    The panel used to be a permanent second column, which on an iPad surrendered ~340px of
    room width on every screen, including the one where the room is the entire point. */
-.icon-brawl::before { content: '✦'; color: #b77738; }
 .pet-main {
   flex: 1; min-height: 0;
   display: grid;
@@ -387,53 +386,55 @@ img { max-width: 100%; }
 .muted { color: var(--ink-soft); font-size: var(--fs-micro); line-height: 1.6; }
 
 /* ----------------------------------------------------------------- nav --- */
-/* Keep every destination visible; the responsive column count is set with the
-   game-style controls below. Rows stay centred when a row is not full. */
-.pet-nav {
-  flex: 0 0 auto; min-width: 0;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1);
-  padding: var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom));
-  background: rgba(255, 252, 246, .97);
-  border-top: 1px solid var(--line);
-  z-index: 30;
+/* The phone: every page as an app, over the page that is open. */
+.pet-nav { display: none; }
+.pet-nav[data-open] {
+  position: fixed; z-index: 60;
+  top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow-y: auto;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 8px;
+  padding: 28px 22px 22px;
+  border: 8px solid #fffdf6; border-radius: 42px;
+  background: linear-gradient(#e3f1e0, #f7eed2);
+  box-shadow: 0 0 0 100vmax rgba(74, 52, 34, .42), 0 16px 40px rgba(74, 52, 34, .35);
+  animation: phone-in var(--t-slow) var(--ease);
 }
+@keyframes phone-in { from { opacity: 0; transform: translate(-50%, -46%); } }
 .pet-nav button {
-  position: relative;
-  /* Share width evenly up to a comfortable cap, then let the group centre itself. */
-  flex: 1 1 0; min-width: 0; max-width: 190px;
-  min-height: 56px;
-  display: flex; align-items: center; justify-content: center; gap: var(--s1);
-  border: 0; border-radius: var(--r-md);
-  background: transparent; color: var(--ink-quiet);
-  font-size: var(--fs-micro); font-weight: 800; cursor: pointer;
-  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+  display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 4px;
+  border: 0; border-radius: 18px; background: none; color: #5a4636; cursor: pointer;
 }
-.pet-nav button:hover { background: var(--chip); }
-.pet-nav button.active {
-  background: #fff0dc; color: #8f3b22; /* 6.66:1 */
-  box-shadow: inset 0 0 0 1px #f0d3ae;
+.pet-nav button .icon {
+  width: 62px; height: 62px; border-radius: 21px; color: #fff; font-size: 35px;
+  box-shadow: 0 3px 0 #5a453026;
 }
-.pet-nav button.active .icon { animation: nav-pop var(--t-slow) var(--ease); }
-@keyframes nav-pop { 0% { transform: translateY(3px) scale(.85); } 60% { transform: translateY(-2px) scale(1.08); } }
+.pet-nav button:active .icon { transform: scale(.93); }
+.pet-nav button.active { background: #fffdf6; }
+.pet-nav-label { font-size: 15px; font-weight: 700; line-height: 1.25; text-align: center; }
+.pet-leave {
+  grid-column: 1 / -1; justify-self: center;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px;
+  border-radius: 24px; background: #fffdf6; color: #5a4636; font-weight: 800; text-decoration: none;
+}
+@media (max-height: 480px) {
+  .pet-nav[data-open] { width: min(620px, calc(100vw - 32px)); grid-template-columns: repeat(5, 1fr); padding: 14px 16px; gap: 8px; border-radius: 30px; }
+  .pet-nav button .icon { width: 50px; height: 50px; border-radius: 17px; font-size: 28px; }
+}
+
+/* In the room the way out is BuiO; on every other page it is the room. */
+.pet-back {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px 0 14px;
+  border: var(--stroke) solid var(--stroke-col); border-radius: var(--r-pill);
+  background: var(--game-face); box-shadow: var(--raise); color: var(--ink); font-size: 1rem; font-weight: 800; white-space: nowrap; cursor: pointer;
+}
+.pet-back:active { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--edge-cream); }
+.pet-shell:not([data-tab-open="home"]) > .pet-topbar .brand, .pet-shell[data-tab-open="home"] > .pet-topbar .pet-back { display: none; }
+/* A very narrow phone keeps the arrow alone, so that the phone button is never pushed off. */
+@media (max-width: 350px) { .pet-back { width: 52px; padding: 0; justify-content: center; } .pet-back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .pet-nav[data-open] { padding-inline: 10px; gap: 6px; } .pet-nav button { padding-inline: 2px; } .pet-nav-label { font-size: 13px; } }
 
 /* --------------------------------------------------------------- icons --- */
 .icon { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; line-height: 1; }
-.icon:before { display: block; }
-.icon-coin:before { content: "●"; color: #d99b1c; }
-.icon-spark:before { content: "✦"; color: var(--violet); }
-.icon-sound:before { content: "♪"; }
-.icon-mute:before { content: "×"; }
-.icon-home:before { content: "⌂"; }
-.icon-collection:before { content: "◆"; }
-.icon-shop:before { content: "▣"; }
-.icon-coin-pusher:before { content: "◉"; color: #c48616; text-shadow: 0 1px #fff4b2; }
-.icon-map:before { content: "⌖"; }
-.icon-visit:before { content: "♧"; }
-.icon-settings:before { content: "⚙"; }
-.icon-play:before { content: "♥"; }
-.icon-moon:before { content: "☾"; }
-.icon-decorate:before { content: "✎"; }
-.icon-food:before { content: "●"; }
+.icon svg { display: block; width: 1.2em; height: 1.2em; }
 .icon-attack:before { content: "✷"; }
 .icon-explore:before { content: "➜"; }
 .icon-support:before { content: "✚"; }
@@ -785,7 +786,7 @@ button:not(:disabled):active { transform: translateY(2px) scale(.985); }
 
 /* ------------------------------------------------------ card grid views --- */
 .collection-grid, .shop-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--s2);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: var(--s2);
 }
 .pet-card, .shop-card {
   position: relative; display: flex; flex-direction: column; gap: var(--s1);
@@ -795,11 +796,11 @@ button:not(:disabled):active { transform: translateY(2px) scale(.985); }
 }
 .pet-card:hover, .shop-card:hover { transform: translateY(-2px); box-shadow: var(--lift-2); }
 .pet-card.epic { border-color: #ceb5ef; }
-/* Desaturate only the artwork. Dimming the whole card would drag the label text under
+/* Quieten only the artwork, and leave it its colours: a pet still to be found should tempt. Dimming the whole card would drag the label text under
    4.5:1 — locked is a state of the pet, not of its name. */
 .pet-card.locked { background: var(--chip); }
-.pet-card.locked .pet-art { filter: saturate(.1); }
-.pet-card.locked .pet-art img { opacity: .78; }
+.pet-card.locked .pet-art { filter: saturate(.62); }
+.pet-card.locked .pet-art img { opacity: .88; }
 .pet-card.mystery-pet .pet-art img {
   filter: brightness(0) saturate(0);
   opacity: .92;
@@ -1449,60 +1450,6 @@ html.reduced-motion *, html.reduced-motion *:before, html.reduced-motion *:after
 }
 .round-button:active { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--edge-cream); }
 
-/* --- bottom navigation: fit nine destinations without squeezing labels --- */
-.pet-nav {
-  --pet-nav-columns: 9;
-  --pet-nav-gap: clamp(6px, .8vw, 12px);
-  background: none;
-  border-top: 0;
-  padding: 8px max(8px, env(safe-area-inset-right), 1.5vw)
-    calc(12px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left), 1.5vw);
-  gap: var(--pet-nav-gap);
-}
-.pet-nav button {
-  flex: 0 1 calc((100% - (var(--pet-nav-columns) - 1) * var(--pet-nav-gap)) / var(--pet-nav-columns));
-  flex-direction: column; gap: 2px;
-  padding: 6px 4px;
-  background: var(--game-face);
-  border: var(--stroke) solid var(--stroke-col);
-  border-radius: clamp(12px, 1.6vw, 24px);
-  box-shadow: var(--raise);
-  color: var(--ink-quiet);
-  min-height: clamp(52px, 6vw, 64px); max-width: 150px;
-  font-size: clamp(11px, 1.1vw, 14px); font-weight: 800;
-  transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease),
-              background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-}
-.pet-nav button .icon { flex: 0 0 auto; font-size: clamp(18px, 2vw, 22px); }
-.pet-nav-label {
-  display: block; min-width: 0; max-width: 100%;
-  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
-  line-height: 1.2; text-align: center;
-}
-.pet-nav button:hover { background: linear-gradient(#fffdf7, #fbeacd); }
-.pet-nav button:active { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--edge-cream); }
-.pet-nav button.active {
-  background: var(--game-face-hot);
-  box-shadow: var(--raise-hot);
-  color: #6d3410;                      /* 6.1:1 on the pill's lightest stop */
-}
-.pet-nav button.active:active { box-shadow: 0 0 0 var(--edge-gold); }
-
-@media (max-width: 719px) {
-  .pet-nav { --pet-nav-columns: 5; }
-}
-@media (max-width: 479px) {
-  .pet-nav { --pet-nav-columns: 3; }
-  .pet-nav button { flex-direction: row; min-height: 44px; gap: 4px; padding: 6px 4px; }
-  .pet-nav-label { text-align: left; }
-}
-/* A wide, short screen needs only one compact row, with icons and names kept. */
-@media (min-width: 480px) and (max-height: 520px) {
-  .pet-nav { --pet-nav-columns: 9; padding-top: 6px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-  .pet-nav button { min-height: 44px; padding: 3px 1px; font-size: clamp(10px, 1.4vw, 11px); }
-  .pet-nav button .icon { font-size: clamp(16px, 2.2vw, 18px); }
-}
-
 /* --- room bar: a floating tray over the world ---------------------------- */
 .room-bar {
   background: none;
@@ -1560,9 +1507,8 @@ html.reduced-motion *, html.reduced-motion *:before, html.reduced-motion *:after
 
 /* --- respect reduced motion --------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .pet-nav button, .room-bar-actions button, .decor-strip button, .round-button { transition: none; }
+  .room-bar-actions button, .decor-strip button, .round-button { transition: none; }
 }
-.reduced-motion .pet-nav button,
 .reduced-motion .room-bar-actions button,
 .reduced-motion .decor-strip button { transition: none; }
 
@@ -1807,6 +1753,14 @@ html.coast-input-locked img { -webkit-user-drag: none; }
 .pet-shell[data-screen="coin-pusher"] > .pet-topbar,
 .pet-shell[data-screen="coin-pusher"] > .pet-nav { display: none; }
 .pet-shell[data-screen="coin-pusher"] { background: transparent; }
+.pet-shell[data-screen="life"] > .pet-topbar,
+.pet-shell[data-screen="life"] > .pet-nav { display: none; }
+/* The room fills the screen as the town does. The phone in the pupil's pocket lists every other page. */
+.pet-shell[data-screen="life-room"]:not(:has(.life-sorry, .life-curtain button)) > :is(.pet-topbar, .pet-nav) { display: none; }
+.life-open > .play-surface { grid-row: 2; }
+#life-root { position: absolute; inset: 0; background: #8fd0ba; }
+#life-root[hidden] { display: none; }
+.life-sorry { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; color: #fff; font-size: 1.1rem; font-weight: 700; }
 .pet-shell[data-screen="coin-pusher"] .pet-main { overscroll-behavior: none; }
 .pet-main[data-mode="coin-pusher"] {
   position: relative; display: block; flex: 1 1 auto; min-height: 0; overflow: hidden;
@@ -2363,3 +2317,7 @@ html.coast-input-locked img { -webkit-user-drag: none; }
 }
 @media (max-width: 340px) { .coin-pusher-hud { grid-template-areas: "back brand collection sound" "wallet wallet drop reset"; } }
 @media (max-height: 520px) and (orientation: landscape) { .arcade-prize-bag-link { min-height: 36px; flex-basis: 36px; font-size: 20px; } }
+
+.gear-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:8px; margin-bottom:12px; }
+.gear-choices button { min-height:46px; padding:8px; background:#fff7e6; border:1px solid #dfc499; border-radius:14px; color:#684529; font-weight:700; }
+.gear-choices button:hover,.gear-choices button[aria-pressed=true] { color:white; background:#226c69; border-color:#17504f; }

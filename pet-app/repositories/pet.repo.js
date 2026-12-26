@@ -9,7 +9,7 @@ const { catalog, indexes, WEARABLE_PET_IDS, WEARABLE_SLOTS, wearablePlaces } = r
 const JSON_KEYS = [
   'petProfiles', 'petWallets', 'petCurrencyLedger', 'petInstances',
   'petInventory', 'petRoomLayouts', 'petRoomReactions', 'petCoinPusherPlays', 'petCoinPusherPayouts',
-  'petIdempotency', 'petArcadePrizes', 'petBrawlRuns', 'petBrawlProgress', 'petBrawlDailyRewards', 'petCoinPusherSettings', 'petBrawlRanks',
+  'petIdempotency', 'petArcadePrizes', 'petBrawlRuns', 'petBrawlProgress', 'petBrawlDailyRewards', 'petCoinPusherSettings', 'petBrawlRanks', 'petLifeStates',
 ];
 
 const hkDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', {
@@ -77,6 +77,10 @@ async function ensureSchema() {
       Placements JSONB NOT NULL DEFAULT '[]'::jsonb, UpdatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       CHECK (Visibility IN ('private','class'))
     );
+    CREATE TABLE IF NOT EXISTS PetLifeState (
+      StudentID VARCHAR(20) PRIMARY KEY REFERENCES Users(StudentID) ON DELETE CASCADE,
+      State JSONB NOT NULL, UpdatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS PetRoomReactions (
       OwnerStudentID VARCHAR(20) NOT NULL REFERENCES Users(StudentID) ON DELETE CASCADE,
       VisitorStudentID VARCHAR(20) NOT NULL REFERENCES Users(StudentID) ON DELETE CASCADE,
@@ -131,33 +135,18 @@ function starterInventoryRows(studentId) {
   return rows;
 }
 
-/**
- * The starter room is the first thing a child sees, so it is arranged the way a decorated room
- * actually reads rather than scattered across the floor: the bed tucked into the back corner
- * with a side table and lamp flanking it, wall art centred above, a rug defining the open
- * middle, and the toy out in the play area where the pet stands.
- *
- * Grid is ROOM_COLUMNS x ROOM_ROWS with the origin at the back-left corner of the floor.
- * Footprints must not overlap within a layer — validatePlacements() rejects the whole save
- * if they do.
- */
-/**
- * The floor plan, shared with the client's BedroomScene. Seen straight on the room is wider
- * than it was isometrically, so this only ever grew — every arrangement saved under the old
- * 12 x 10 grid still fits and needs no migration.
- */
-const ROOM_COLUMNS = 14;
-const ROOM_ROWS = 10;
-
+/** The room a child first walks into. Positions follow lib/room-rules.mjs, which a test checks this against. */
 function starterPlacements() {
   return [
-    // itemId,                        x, y, rotation, layer      footprint  reasoning
-    ['sunny-oak-furniture-1', 0, 1, 0, 'furniture'], // [3,2] bed against the back-left wall
-    ['sunny-oak-furniture-3', 3, 1, 0, 'furniture'], // [1,1] side table at the head of the bed
-    ['sunny-oak-furniture-5', 0, 3, 0, 'furniture'], // [1,1] night light at the foot of the bed
-    ['sunny-oak-furniture-7', 1, 0, 0, 'wall'],      // [1,1] wall art above the bed
-    ['sunny-oak-furniture-2', 4, 4, 0, 'rug'],       // [4,3] rug anchoring the open middle
-    ['sunny-oak-furniture-9', 6, 7, 0, 'furniture'], // [1,1] toy out in the play area
+    ['sunny-oak-furniture-1', 0.5, 0, 0, 'furniture'], // bed under the left window
+    ['sunny-oak-furniture-3', 3.5, 0, 0, 'furniture'], // bedside table
+    ['sunny-oak-furniture-5', 3.5, 0, 0, 'surface'],   // with the lamp on it
+    ['sunny-oak-furniture-7', 6.5, 2, 0, 'wall'],      // clock between the windows
+    ['sunny-oak-furniture-6', 9.5, 0, 0, 'furniture'], // drawers under the right window
+    ['sunny-oak-furniture-10', 10, 0, 0, 'surface'],   // with the alarm clock on them
+    ['sunny-oak-furniture-2', 5, 4, 0, 'rug'],
+    ['sunny-oak-furniture-4', 9.5, 5, 270, 'furniture'], // stool beside the rug
+    ['sunny-oak-furniture-9', 12.5, 0.5, 0, 'furniture'], // cushions in the corner
   ].map(([itemId, x, y, rotation, layer]) => ({ id: makeId(), itemId, x, y, rotation, layer }));
 }
 
@@ -751,29 +740,14 @@ async function setOutfit(studentId, petId, wearableIds) {
   return { petId, equippedWearables: wearableIds };
 }
 
-const { sizedFootprint, SIZE_STEPS } = require('../lib/furniture-sets');
-
-function validatePlacements(placements, inventoryRows) {
-  if (!Array.isArray(placements) || placements.length > 80) throw Object.assign(new Error('Room may contain at most 80 items'), { status: 400 });
-  const owned = new Map(inventoryRows.map((row) => [row.itemId, Number(row.quantity)]));
-  const used = new Map(); const occupied = new Set();
-  return placements.map((placement) => {
-    const item = indexes.furniture.get(placement.itemId);
-    if (!item || !owned.has(item.id)) throw Object.assign(new Error('Furniture not owned'), { status: 409 });
-    used.set(item.id, (used.get(item.id) || 0) + 1);
-    if (used.get(item.id) > owned.get(item.id)) throw Object.assign(new Error('Too many copies of furniture placed'), { status: 409 });
-    const x = Number(placement.x); const y = Number(placement.y); const rotation = Number(placement.rotation) || 0;
-    const size = Math.round(Number(placement.size) || 0);
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= ROOM_COLUMNS || y >= ROOM_ROWS
-      || size < SIZE_STEPS.min || size > SIZE_STEPS.max || ![0,90,180,270].includes(rotation)) throw Object.assign(new Error('Furniture is outside the room grid'), { status: 400 });
-    let [width, height] = sizedFootprint(item.footprint, size); if (rotation === 90 || rotation === 270) [width, height] = [height, width];
-    if (x + width > ROOM_COLUMNS || y + height > ROOM_ROWS) throw Object.assign(new Error('Furniture footprint is outside the room grid'), { status: 400 });
-    if (item.layer !== 'wall') for (let px = x; px < x + width; px += 1) for (let py = y; py < y + height; py += 1) {
-      const key = `${item.layer}:${px}:${py}`; if (occupied.has(key)) throw Object.assign(new Error('Furniture footprints overlap'), { status: 409 }); occupied.add(key);
-    }
-    return { id: String(placement.id || makeId()), itemId: item.id, x, y, rotation, size, layer: item.layer };
-  });
+// The same rules the room itself is played by.
+let roomRules;
+async function validatePlacements(placements, inventoryRows, houseSize = 0) {
+  const { checkedLayout, ROOM_SIZES } = await (roomRules ??= import('../lib/room-rules.mjs'));
+  return checkedLayout(placements, new Map(inventoryRows.map((row) => [row.itemId, Number(row.quantity)])), ROOM_SIZES[houseSize] || ROOM_SIZES[0], makeId);
 }
+/** What a visitor needs to know of the house besides its furniture. */
+const houseOf = (state) => ({ size: Number(state?.house?.size) || 0, wall: state?.styles?.wall || null, floor: state?.styles?.floor || null, name: state?.homeName || '' });
 
 async function saveRoom(studentId, { themeId, visibility, placements }) {
   if (!indexes.rooms.has(themeId) || !['private','class'].includes(visibility)) throw Object.assign(new Error('Invalid room settings'), { status: 400 });
@@ -781,14 +755,20 @@ async function saveRoom(studentId, { themeId, visibility, placements }) {
   if (config.db.mode === 'postgres') {
     const inventory = await getPool().query(`SELECT ItemID AS "itemId",Quantity AS quantity FROM PetInventory WHERE StudentID=$1 AND Quantity>0`, [studentId]);
     if (!inventory.rows.some((row) => row.itemId === `room:${themeId}`)) throw Object.assign(new Error('Room theme not owned'), { status: 409 });
-    const clean = validatePlacements(placements, inventory.rows);
+    const { rows: [life] } = await getPool().query(`SELECT State->'house' AS house FROM PetLifeState WHERE StudentID=$1`, [studentId]);
+    const clean = await validatePlacements(placements, inventory.rows, Number(life?.house?.size) || 0);
     await getPool().query(`UPDATE PetRoomLayouts SET ThemeID=$2,Visibility=$3,Placements=$4::jsonb,UpdatedAt=NOW() WHERE StudentID=$1`, [studentId, themeId, visibility, JSON.stringify(clean)]);
     return { themeId, visibility, placements: clean };
   }
   const data = ensureJsonData(); const inventory = data.petInventory.filter((row) => row.studentId === studentId && row.quantity > 0);
   if (!inventory.some((row) => row.itemId === `room:${themeId}`)) throw Object.assign(new Error('Room theme not owned'), { status: 409 });
-  const clean = validatePlacements(placements, inventory); const room = data.petRoomLayouts.find((row) => row.studentId === studentId);
+  const clean = await validatePlacements(placements, inventory, houseOf(data.petLifeStates.find((row) => row.studentId === studentId)?.state).size); const room = data.petRoomLayouts.find((row) => row.studentId === studentId);
   Object.assign(room, { themeId, visibility, placements: clean, updatedAt: nowIso() }); store.save(); return clone(room);
+}
+
+async function readHouse(studentId) {
+  if (config.db.mode === 'postgres') return houseOf((await getPool().query(`SELECT State AS state FROM PetLifeState WHERE StudentID=$1`, [studentId])).rows[0]?.state);
+  return houseOf(ensureJsonData().petLifeStates.find((row) => row.studentId === studentId)?.state);
 }
 
 async function getRoomSnapshot(studentId, { create = true } = {}) {
@@ -802,7 +782,7 @@ async function getRoomSnapshot(studentId, { create = true } = {}) {
   await ensureStudent(studentId);
   const bootstrap = await getBootstrap(studentId);
   const activePet = bootstrap.pets.find((pet) => pet.id === bootstrap.profile.activePetId) || bootstrap.pets[0] || null;
-  return { ownerStudentId: studentId, themeId: bootstrap.room.themeId, visibility: bootstrap.room.visibility, placements: bootstrap.room.placements || [], activePet, reactions: await reactionCounts(studentId) };
+  return { ownerStudentId: studentId, themeId: bootstrap.room.themeId, visibility: bootstrap.room.visibility, placements: bootstrap.room.placements || [], house: await readHouse(studentId), activePet, reactions: await reactionCounts(studentId) };
 }
 
 /** Read the visible room and its active released pet together, using one pool slot per request. */
@@ -815,6 +795,7 @@ async function listVisitableRooms(studentIds) {
     const { rows } = await getPool().query(`SELECT
       layout.StudentID AS "ownerStudentId", layout.ThemeID AS "themeId", layout.Visibility AS visibility, layout.Placements AS placements,
       row_to_json(active) AS "activePet",
+      (SELECT json_build_object('house',life.State->'house','styles',life.State->'styles','homeName',life.State->'homeName') FROM PetLifeState life WHERE life.StudentID=layout.StudentID) AS house,
       COALESCE((SELECT json_object_agg(reaction, count) FROM (
         SELECT Reaction AS reaction, COUNT(*)::int AS count
         FROM PetRoomReactions WHERE OwnerStudentID=layout.StudentID GROUP BY Reaction
@@ -832,6 +813,7 @@ async function listVisitableRooms(studentIds) {
     return rows.map(room => ({
       ...room,
       placements: room.placements || [],
+      house: houseOf(room.house),
       activePet: room.activePet ? publicPet(room.activePet) : null,
     }));
   }
@@ -848,7 +830,7 @@ async function listVisitableRooms(studentIds) {
       for (const row of data.petRoomReactions.filter((entry) => entry.ownerStudentId === room.studentId)) {
         reactions[row.reaction] = (reactions[row.reaction] || 0) + 1;
       }
-      return clone({ ownerStudentId: room.studentId, themeId: room.themeId, visibility: room.visibility, placements: room.placements || [], activePet: active ? publicPet(active) : null, reactions });
+      return clone({ ownerStudentId: room.studentId, themeId: room.themeId, visibility: room.visibility, placements: room.placements || [], house: houseOf(data.petLifeStates.find((row) => row.studentId === room.studentId)?.state), activePet: active ? publicPet(active) : null, reactions });
     });
 }
 
@@ -1090,7 +1072,7 @@ function purgeJsonStudent(studentId) {
   const data = ensureJsonData();
   if (Array.isArray(data.petRealVouchers)) data.petRealVouchers = data.petRealVouchers.filter(row => row.studentId !== studentId);
   if (Array.isArray(data.petParkProgress)) data.petParkProgress = data.petParkProgress.filter(row => row.studentId !== studentId);
-  const ownedByStudentId = ['petProfiles', 'petWallets', 'petCurrencyLedger', 'petInstances', 'petInventory', 'petRoomLayouts', 'petCoinPusherPlays', 'petCoinPusherPayouts', 'petArcadePrizes', 'petBrawlRuns', 'petBrawlProgress', 'petBrawlDailyRewards', 'petBrawlRanks'];
+  const ownedByStudentId = ['petProfiles', 'petWallets', 'petCurrencyLedger', 'petInstances', 'petInventory', 'petRoomLayouts', 'petCoinPusherPlays', 'petCoinPusherPayouts', 'petArcadePrizes', 'petBrawlRuns', 'petBrawlProgress', 'petBrawlDailyRewards', 'petBrawlRanks', 'petLifeStates'];
   for (const key of ownedByStudentId) data[key] = data[key].filter((row) => row.studentId !== studentId);
   // Idempotency records are namespaced by the actor that created them.
   data.petIdempotency = data.petIdempotency.filter((row) => row.actorId !== studentId);
@@ -1122,5 +1104,5 @@ module.exports = {
   getCoinPusherSettings, updateCoinPusherSettings,
   walletBalances, activePetLooks, grantCoins, listUnseenTeacherGrants, acknowledgeTeacherGrants,
   grantUnlimitedMoney, purgeJsonStudent,
-  hkDay, chooseRarity, chooseSpecies, stageForXp, validatePlacements,
+  hkDay, chooseRarity, chooseSpecies, stageForXp, validatePlacements, starterPlacements,
 };

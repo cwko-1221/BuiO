@@ -1,6 +1,7 @@
 // The 3D accessories on the real server, as a student meets them: each is bought in the shop, put on from the
 // wardrobe and taken off again; then every species that may dress is drawn in all of them, at home and by the coast.
 // BUIO_GEAR_DEVICE=tablet|phone|desktop, BUIO_GEAR_DIST=<built app>, BUIO_GEAR_SHOTS=<folder>, BUIO_GEAR_PETS=id,id.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -36,10 +37,11 @@ const until = async (check, label, ms = 15000) => { for (const end = Date.now() 
 const errors = []; let browser, page, passed = 0; const pass = name => { passed++; console.log('PASS', name); };
 try {
   await until(() => fetch(baseURL + '/health/live').then(r => r.ok), 'server', 60000);
-  browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const shape = { phone: devices['iPhone 13'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
   const ctx = await browser.newContext({ ...shape, baseURL });
   assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: 'G1', password: 'fixture' } })).status(), 200);
+  await ctx.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
   page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.stack ?? e.message));
   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
   page.on('console', m => { if (m.type() === 'error' || /Gear load failed|Outfit preview unavailable/.test(m.text())) errors.push(m.text().slice(0, 500)); });
@@ -47,7 +49,7 @@ try {
   const shot = (name, target = page) => target.screenshot({ path: path.join(output, name + '.png') });
   const tab = async id => page.locator(`nav [data-tab="${id}"], [data-tab="${id}"]`).first().click();
 
-  await page.goto('/pet'); await page.locator('#game-root canvas').first().waitFor({ timeout: 20000 });
+  await page.goto('/pet'); await page.locator('#life-root canvas').first().waitFor({ timeout: 20000 });
   assert.deepEqual((await account()).worn, [], 'the retired outfits are no longer worn');
 
   // ---- the shop
@@ -99,7 +101,7 @@ try {
     assert.equal((await ctx.request.post(`/api/pet/pets/pet-${i}/activate`)).status(), 200);
     for (const [n, worn] of sets.entries()) {
       assert.equal((await ctx.request.put(`/api/pet/pets/pet-${i}/outfit`, { data: { wearableIds: worn } })).status(), 200);
-      await page.reload(); await page.locator('#game-root canvas').first().waitFor({ timeout: 60000 }); if (n === 1) { await page.waitForTimeout(3500); await shot(`${id}-room`); }
+      await page.reload(); await page.locator('#life-root canvas').first().waitFor({ timeout: 60000 }); if (n === 1) { await page.waitForTimeout(3500); await shot(`${id}-room`); }
       await wardrobe(); const image = await portrait(); assert.ok(!pictures.includes(image)); pictures.push(image);
       await writeFile(path.join(output, `${id}-${n}.png`), Buffer.from(image.split(',')[1], 'base64'));
     }

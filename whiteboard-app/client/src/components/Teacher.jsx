@@ -4,6 +4,7 @@ import { pngFromWire } from '../utils/pngWire';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
+import { say } from '../utils/say';
 import styles from './Teacher.module.css';
 import { renderShapeLayer } from '../utils/drawing';
 import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
@@ -442,8 +443,8 @@ export default function Teacher() {
     const joinUrl = `${window.location.origin}/student?room=${roomId}`;
 
     const zoomedStudentName = zoomedStudent === 'teacher' 
-        ? '👨‍🏫 Teacher Board' 
-        : (zoomedStudent ? (students.find(s => s.socketId === zoomedStudent)?.name || 'Unknown Student') : '');
+        ? say('老師白板', 'Teacher Board')
+        : (zoomedStudent ? (students.find(s => s.socketId === zoomedStudent)?.name || say('未知學生', 'Unknown Student')) : '');
 
     return (
         <div className={styles.container}>
@@ -451,13 +452,13 @@ export default function Teacher() {
             {/* Header */}
             <header className={styles.header}>
                 <div className={styles.headerLeft}>
-                    <h1>Interactive Board</h1>
-                    <div className={styles.roomBadge}>Room: {roomId}</div>
+                    <h1>{say('互動白板', 'Interactive Whiteboard')}</h1>
+                    <div className={styles.roomBadge}>{say('房間', 'Room')} {roomId}</div>
                 </div>
 
                 <div className={styles.headerCenter}>
                     <span className={styles.studentCount}>
-                        {students.length} Student{students.length !== 1 ? 's' : ''} Connected
+                        {say(`已連線 ${students.length} 人`, `${students.length} Student${students.length !== 1 ? 's' : ''} Connected`)}
                     </span>
                 </div>
 
@@ -467,7 +468,7 @@ export default function Teacher() {
                         className={styles.teachingBtn}
                         onClick={() => setZoomedStudent('teacher')}
                     >
-                        👨‍🏫 Teaching
+                        {say('老師示範', 'Teaching')}
                     </button>
 
                     <button
@@ -475,19 +476,19 @@ export default function Teacher() {
                         onClick={toggleLock}
                         disabled={connectionStatus !== 'connected'}
                     >
-                        {locked ? '🔓 Unlock' : '🔒 Lock'}
+                        {locked ? say('解鎖', 'Unlock') : say('鎖定', 'Lock')}
                     </button>
 
                     <button className={styles.clearBtn} onClick={clearAllBoards} disabled={connectionStatus !== 'connected'}>
-                        Clear All Boards
+                        {say('清除全部', 'Clear All')}
                     </button>
 
                     <div
                         className={styles.qrContainer}
                         onClick={() => setShowLargeQR(true)}
-                        title="Click to enlarge"
+                        title={say('按下放大', 'Click to enlarge')}
                     >
-                        <div className={styles.qrLabel}>Scan to Join</div>
+                        <div className={styles.qrLabel}>{say('掃描加入', 'Scan to Join')}</div>
                         <QRCodeSVG value={joinUrl} size={64} />
                     </div>
                 </div>
@@ -497,9 +498,9 @@ export default function Teacher() {
             <main className={styles.gridArea}>
                 {students.length === 0 ? (
                     <div className={styles.emptyState}>
-                        <div className={styles.emptyIcon}>👋</div>
-                        <h2>Waiting for students...</h2>
-                        <p>Share the room code or QR code for students to join.</p>
+                        <img className={styles.emptyIcon} src="/shared/art/whiteboard.webp?v=20261226" alt="" />
+                        <h2>{say('等待學生加入…', 'Waiting for students…')}</h2>
+                        <p>{say('請學生掃描二維碼或輸入房間號碼。', 'Share the room code or QR code for students to join.')}</p>
                     </div>
                 ) : (
                     <div className={styles.grid}>
@@ -541,17 +542,17 @@ export default function Teacher() {
                         disabled={page === 0}
                         onClick={() => setPage(p => p - 1)}
                     >
-                        ← Previous
+                        {say('上一頁', 'Previous')}
                     </button>
                     <span className={styles.pageIndicator}>
-                        Page {page + 1} of {totalPages}
+                        {say(`第 ${page + 1} 頁，共 ${totalPages} 頁`, `Page ${page + 1} of ${totalPages}`)}
                     </span>
                     <button
                         className={styles.pageBtn}
                         disabled={page >= totalPages - 1}
                         onClick={() => setPage(p => p + 1)}
                     >
-                        Next →
+                        {say('下一頁', 'Next')}
                     </button>
                 </div>
             )}
@@ -566,11 +567,11 @@ export default function Teacher() {
                                 <button 
                                     className={`${styles.zoomToolBtn} ${teacherActiveTool === 'pen' ? styles.zoomToolActive : ''}`}
                                     onClick={() => setTeacherActiveTool('pen')}
-                                >Pen</button>
+                                >{say('筆', 'Pen')}</button>
                                 <button 
                                     className={`${styles.zoomToolBtn} ${teacherActiveTool === 'eraser' ? styles.zoomToolActive : ''}`}
                                     onClick={() => setTeacherActiveTool('eraser')}
-                                >Eraser</button>
+                                >{say('橡皮擦', 'Eraser')}</button>
                                 {zoomedStudent === 'teacher' && (
                                     <button 
                                         className={styles.zoomToolBtn}
@@ -584,7 +585,7 @@ export default function Teacher() {
                                                 markChanged('teacher');
                                             }
                                         }}
-                                    >Clear</button>
+                                    >{say('清除', 'Clear')}</button>
                                 )}
                             </div>
                             <button className={styles.closeZoomBtn} onClick={() => setZoomedStudent(null)}>×</button>
@@ -610,15 +611,15 @@ export default function Teacher() {
                 <div className={styles.qrModalOverlay} onClick={() => setShowLargeQR(false)}>
                     <div className={styles.qrModalContent} onClick={e => e.stopPropagation()}>
                         <button className={styles.closeQRBtn} onClick={() => setShowLargeQR(false)}>×</button>
-                        <h2 className={styles.qrModalTitle}>Scan to Join Board</h2>
+                        <h2 className={styles.qrModalTitle}>{say('掃描加入白板', 'Scan to Join Board')}</h2>
                         <div className={styles.largeQRCodeWrapper}>
                             <QRCodeSVG value={joinUrl} size={300} />
                         </div>
                         <div className={styles.qrModalRoomCode}>
-                            Room Code: <strong>{roomId}</strong>
+                            {say('房間號碼：', 'Room Code: ')}<strong>{roomId}</strong>
                         </div>
                         <p className={styles.qrModalInstructions}>
-                            Point your device camera here to instantly join the session
+                            {say('用裝置鏡頭對準二維碼即可加入', 'Point your device camera here to join')}
                         </p>
                     </div>
                 </div>

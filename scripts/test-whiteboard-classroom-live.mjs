@@ -89,8 +89,8 @@ async function revealStudent(page, name) {
     const deadline=Date.now()+12000;
     while(Date.now()<deadline) {
         if (await tile.count()) { await tile.scrollIntoViewIfNeeded(); return tile; }
-        const next=page.getByRole('button',{name:'Next →',exact:true});
-        const previous=page.getByRole('button',{name:'← Previous',exact:true});
+        const next=page.getByRole('button',{name:'下一頁',exact:true});
+        const previous=page.getByRole('button',{name:'上一頁',exact:true});
         if(await next.count() && await next.isEnabled()) await next.click();
         else { while(await previous.count() && await previous.isEnabled()) await previous.click(); }
         await sleep(150);
@@ -259,7 +259,7 @@ try {
             await teacher.mouse.up();
             await until(() => stats.get('QA').last.strokes.some(stroke => stroke.color === '#ef4444' && (stroke.pointData?.length || stroke.points?.length) > 4), 'concurrent teacher ink saved');
             await teacher.screenshot({ path: path.join(out, name + '-teacher-zoom.png') });
-            await teacher.getByRole('button', { name: 'Eraser', exact: true }).click();
+            await teacher.getByRole('button', { name: '橡皮擦', exact: true }).click();
             await teacher.mouse.move(zr.x + zr.width * .4, zr.y + zr.height * .8);
             await teacher.mouse.down();
             await teacher.mouse.move(zr.x + zr.width * .6, zr.y + zr.height * .8, { steps: 8 });
@@ -271,16 +271,16 @@ try {
             await ink(student, 450, 5);
             await until(async () => await student.evaluate(() => window.__pngEncodes) > encodesBefore, 'long drawing compacted');
             await until(() => stats.get('QA').last?.protocol === 2 && stats.get('QA').last.strokes.length < 400, 'compacted vectors acknowledged');
-            await teacher.getByRole('button', { name: 'Next →', exact: true }).click();
+            await teacher.getByRole('button', { name: '下一頁', exact: true }).click();
             await teacher.screenshot({ path: path.join(out, name + '-second-page.png') });
-            await teacher.getByRole('button', { name: '← Previous', exact: true }).click();
+            await teacher.getByRole('button', { name: '上一頁', exact: true }).click();
 
             // Clear also invalidates an already-decoding teacher erase bitmap.
             await student.evaluate(() => { window.__studentDecodeDelay = 250; });
             const studentSocket=[...io.sockets.sockets.values()].find(socket=>socket.request.session.studentId==='QA');
             const currentRoom=whiteboard.rooms.get(room);
             studentSocket.emit('teacher-board-sync',{imageData:savedBoard.imageData,boardGeneration:currentRoom.boardEpochs.get('student:QA')||currentRoom.boardGeneration});
-            await teacher.getByRole('button',{name:'Clear All',exact:true}).click();
+            await teacher.getByRole('button',{name:'清除全部',exact:true}).click();
             await sleep(500);
             assert.equal(await student.locator('canvas[class*="_canvas_"]').evaluate(canvas=>{const d=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i])n++;return n;}),0,'late teacher bitmap cannot restore cleared student ink');
             await student.evaluate(() => { window.__studentDecodeDelay = 0; });
@@ -291,7 +291,7 @@ try {
             await studentContext.setOffline(true);
             for (const socket of io.sockets.sockets.values()) if (socket.request.session.studentId === 'QA') socket.conn.close();
             await ink(student, 3, 7);
-            await teacher.getByRole('button', { name: 'Clear All', exact: true }).click();
+            await teacher.getByRole('button', { name: '清除全部', exact: true }).click();
             await until(() => whiteboard.rooms.get(room).studentBoards.size === 0, 'teacher clear accepted');
             await studentContext.setOffline(false);
             await until(() => stats.get('QA').joins > joinsBeforeClear, 'student rejoins after missed clear');

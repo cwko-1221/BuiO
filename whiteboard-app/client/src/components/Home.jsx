@@ -1,26 +1,30 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { say } from '../utils/say';
+import styles from './Home.module.css';
+
+const newRoomId = () => Math.random().toString(36).substring(2, 8).toUpperCase();
 
 export default function Home() {
     const navigate = useNavigate();
     const [joinCode, setJoinCode] = useState('');
+    // Teachers open a board and pupils join one, so each sees one main button. Not known: show both.
+    const [role, setRole] = useState(null);
 
-    const createRoom = () => {
-        const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-        navigate(`/teacher?room=${roomId}`);
-    };
-
-    const createClassRoom = () => {
-        const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-        navigate(`/class-teacher?room=${roomId}`);
-    };
+    useEffect(() => {
+        let gone = false;
+        fetch('/api/auth/me', { credentials: 'include' }).then(res => res.json())
+            .then(data => { if (!gone) setRole(data.user?.role || data.student?.role || ''); })
+            .catch(() => { if (!gone) setRole(''); });
+        return () => { gone = true; };
+    }, []);
 
     const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin;
 
     const joinRoom = async (e) => {
         e.preventDefault();
         if (!joinCode.trim()) return;
-        const code = joinCode.toUpperCase();
+        const code = joinCode.trim().toUpperCase();
         try {
             const res = await fetch(`${SERVER_URL}/api/room-type/${code}`);
             const data = await res.json();
@@ -36,130 +40,41 @@ export default function Home() {
     };
 
     return (
-        <div style={styles.container}>
-            <div style={styles.card}>
-                <h1 style={styles.title}>Interactive Whiteboard</h1>
-
-                <div style={styles.section}>
-                    <h3>Teacher</h3>
-                    <p style={styles.desc}>Start a new whiteboard session for your class.</p>
-                    <button style={styles.btnPrimary} onClick={createRoom}>
-                        Create New Room
-                    </button>
-                    <button style={styles.btnClass} onClick={createClassRoom}>
-                        📄 Class Module
-                    </button>
+        <div className={styles.page}>
+            <header className={styles.bar}>
+                <a className={styles.back} href="/">{say('返回平台', 'Back to platform')}</a>
+                <strong>{say('互動白板', 'Interactive Whiteboard')}</strong>
+            </header>
+            <main className={styles.card} aria-busy={role === null}>
+                <img className={styles.picture} src="/shared/art/whiteboard.webp?v=20261226" alt="" />
+                <div className={styles.words}>
+                    {role !== null && role !== 'student' && (
+                        <section>
+                            <h1>{say('開啟一塊白板', 'Open a whiteboard')}</h1>
+                            <p>{say('學生掃描二維碼或輸入房間號碼便可加入。', 'Pupils scan the QR code or type the room code to join.')}</p>
+                            <button type="button" className={styles.primary} onClick={() => navigate(`/teacher?room=${newRoomId()}`)}>
+                                {say('開啟白板', 'Open whiteboard')}
+                            </button>
+                            <button type="button" className={styles.second} onClick={() => navigate(`/class-teacher?room=${newRoomId()}`)}>
+                                {say('用工作紙開課（可上載圖片及搶答）', 'Start with a worksheet (picture and buzzer)')}
+                            </button>
+                        </section>
+                    )}
+                    {role !== null && role !== 'teacher' && (
+                        <section>
+                            <h1>{say('加入老師的白板', 'Join your teacher’s board')}</h1>
+                            <p>{say('輸入老師顯示的房間號碼。', 'Type the room code your teacher is showing.')}</p>
+                            <form onSubmit={joinRoom} className={styles.form}>
+                                <input type="text" aria-label={say('房間號碼', 'Room code')} placeholder="A1B2C3" autoCapitalize="characters" autoComplete="off"
+                                    value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
+                                <button type="submit" className={role === 'student' ? styles.primary : styles.second} disabled={!joinCode.trim()}>
+                                    {say('加入', 'Join')}
+                                </button>
+                            </form>
+                        </section>
+                    )}
                 </div>
-
-                <div style={styles.divider}>
-                    <span>OR</span>
-                </div>
-
-                <div style={styles.section}>
-                    <h3>Student</h3>
-                    <p style={styles.desc}>Enter a room code to join an existing session.</p>
-                    <form onSubmit={joinRoom} style={styles.form}>
-                        <input
-                            type="text"
-                            placeholder="Room Code (e.g., A1B2C3)"
-                            value={joinCode}
-                            onChange={(e) => setJoinCode(e.target.value)}
-                            style={styles.input}
-                        />
-                        <button type="submit" style={styles.btnSecondary} disabled={!joinCode.trim()}>
-                            Join Room
-                        </button>
-                    </form>
-                </div>
-            </div>
+            </main>
         </div>
     );
 }
-
-const styles = {
-    container: {
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#f3f4f6',
-        padding: '1rem',
-    },
-    card: {
-        backgroundColor: 'white',
-        padding: '2.5rem',
-        borderRadius: '16px',
-        boxShadow: '0 10px 25px rgba(0,0,0,0.05)',
-        width: '100%',
-        maxWidth: '450px',
-        textAlign: 'center',
-    },
-    title: {
-        fontSize: '1.75rem',
-        fontWeight: 'bold',
-        color: '#1f2937',
-        marginBottom: '2rem',
-    },
-    section: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.75rem',
-    },
-    desc: {
-        color: '#6b7280',
-        fontSize: '0.9rem',
-    },
-    btnPrimary: {
-        backgroundColor: '#3b82f6',
-        color: 'white',
-        padding: '0.75rem',
-        borderRadius: '8px',
-        border: 'none',
-        fontWeight: '600',
-        cursor: 'pointer',
-        fontSize: '1rem',
-        transition: 'background-color 0.2s',
-    },
-    btnClass: {
-        backgroundColor: '#f59e0b',
-        color: 'white',
-        padding: '0.75rem',
-        borderRadius: '8px',
-        border: 'none',
-        fontWeight: '600',
-        cursor: 'pointer',
-        fontSize: '1rem',
-        transition: 'background-color 0.2s',
-    },
-    btnSecondary: {
-        backgroundColor: '#10b981',
-        color: 'white',
-        padding: '0.75rem',
-        borderRadius: '8px',
-        border: 'none',
-        fontWeight: '600',
-        cursor: 'pointer',
-        fontSize: '1rem',
-        transition: 'background-color 0.2s',
-    },
-    divider: {
-        margin: '2rem 0',
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    form: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.5rem',
-    },
-    input: {
-        padding: '0.75rem',
-        borderRadius: '8px',
-        border: '1px solid #d1d5db',
-        fontSize: '1rem',
-        textAlign: 'center',
-        textTransform: 'uppercase',
-    }
-};

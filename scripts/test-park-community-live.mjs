@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -28,7 +29,7 @@ async function artView(p,name,x,y,zoom=.92){await p.evaluate(({x,y,zoom})=>{cons
 async function help(p,id,choice){const before=(await project(p,id)).count;await p.locator('[data-garden="seed"][data-seed="'+choice+'"]').click();await p.locator('[data-garden="contribute"]').waitFor({state:'visible'});await p.waitForFunction(()=>!document.querySelector('[data-garden="contribute"]').disabled);await p.locator('[data-garden="contribute"]').click();await p.waitForFunction(({id,before})=>window.__petPark.garden.state.projects[id].count>before,{id,before});}
 try{
  const baseURL='http://127.0.0.1:'+port,until=Date.now()+30000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>until)throw Error('server startup');await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({channel:'chrome',headless:true});
+ browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));
  for(const [i,id]of ['A001','A002','A003','A004'].entries()){
   const context=await browser.newContext({baseURL,viewport:i===1?{width:1024,height:768}:i===2?{width:390,height:844}:{width:1440,height:960},hasTouch:i===1||i===2});contexts.push(context);assert.equal((await context.request.post('/api/auth/login',{data:{studentId:id,password:'test'}})).status(),200);const p=await context.newPage();pages.push(p);p.on('pageerror',e=>errors.push(e.stack||e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});p.on('response',r=>{if(r.url().includes('/pet/assets/')&&r.status()>=400)errors.push(r.status()+' '+r.url());});await p.goto('/pet');await p.locator('[data-tab="park"]').click();await ready(p);
   await p.evaluate(()=>{window.__projectEvents=[];window.__projectCommands=[];const c=window.__petPark.client,original=c.request.bind(c);c.addEventListener('garden',e=>window.__projectEvents.push(e.detail));c.request=(event,body)=>{if(event==='park:garden:act')window.__projectCommands.push(structuredClone(body));return original(event,body);};});

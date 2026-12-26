@@ -849,6 +849,7 @@
     const errorField = '[class*="error"],[class*="Error"],[class*="warning"],[class*="Warning"],[id$="Error"],[id$="-error"],[role="alert"]';
     const candidates = [node, ...node.querySelectorAll('[class*="loading"],[data-i18n],[data-bui-loading],' + errorField)];
     for (const element of candidates) {
+      if (element.childElementCount && !element.hasAttribute('data-bui-loading')) element.classList.remove('buio-loading-inline');
       if (element.childElementCount || element.matches('script,style,input,textarea,option,select,[data-auth-feedback]')) continue;
       if (element.matches(errorField) && technical.test(element.textContent)) {
         element.textContent = say('正在等候連線，請保留此頁再試一次。', 'Waiting for a connection. Keep this page and try again.');

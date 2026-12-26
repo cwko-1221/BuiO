@@ -28,8 +28,8 @@ try{
   const r=await board.boundingBox();await s.mouse.move(r.x+r.width*.1,r.y+r.height*.3);await s.mouse.down();await s.mouse.move(r.x+r.width*.8,r.y+r.height*.3,{steps:20});await s.mouse.up();
   await until(()=>whiteboard.rooms.get(room)?.studentBoards.get('student:S1')?.protocol===2,'shared checkpoint pipeline');
   const tile=t.locator('[class*="studentTile"]').filter({hasText:'S1'}).locator('canvas');await tile.waitFor();await until(async()=>await tile.evaluate(inkPixels)>20,'visible ink');
-  await s.getByRole('button',{name:'Shapes',exact:true}).click();
-  await s.getByRole('button',{name:'Square',exact:true}).click();
+  await s.getByRole('button',{name:'圖形',exact:true}).click();
+  await s.getByRole('button',{name:'正方形',exact:true}).click();
   const sr=await board.boundingBox();
   await s.mouse.move(sr.x+sr.width*.2,sr.y+sr.height*.45);await s.mouse.down();await s.mouse.move(sr.x+sr.width*.4,sr.y+sr.height*.65,{steps:10});await s.mouse.up();
   await until(()=>whiteboard.rooms.get(room).studentBoards.get('student:S1').shapes.length===1,'shape saved');
@@ -42,7 +42,7 @@ try{
   await t.mouse.move(z.x+z.width*.2,z.y+z.height*.7);await t.mouse.down();await t.mouse.move(z.x+z.width*.8,z.y+z.height*.7,{steps:15});await t.mouse.up();
   await until(()=>whiteboard.rooms.get(room).studentBoards.get('student:S1').strokes.some(stroke=>stroke.color==='#ef4444'),'teacher annotation saved');
   await t.screenshot({path:path.join(out,teacherPath+'-zoom.png')});
-  await t.locator('[class*="closeZoomBtn"]').click();await t.getByRole('button',{name:/Clear All/}).click();
+  await t.locator('[class*="closeZoomBtn"]').click();await t.getByRole('button',{name:/清除全部/}).click();
   await until(async()=>await board.evaluate(inkPixels)===0,'student cleared');assert.deepEqual(errors,[]);
   results.push({teacherPath,studentPath,sharedDeltaCheckpoints:true,reloadRestoresInk:true,idlePaints:0,teacherAnnotation:true,shapeCreatedAndMoved:true,clear:true,errors});
   await tc.close();await sc.close();

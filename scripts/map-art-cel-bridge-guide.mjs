@@ -1,0 +1,10 @@
+import fs from 'node:fs/promises';
+import sharp from 'sharp';
+const cellWidth=512,width=1536,height=1024,deck={left:32,top:420,right:480,bottom:610},rail={left:32,right:480,footY:620,postTop:534};
+const post=(x,y)=>`<rect x="${x-8}" y="${y-86}" width="16" height="86" fill="#b9945f" stroke="#52604a" stroke-width="2"/><ellipse cx="${x}" cy="${y-86}" rx="8" ry="${8*48/58}" fill="#dab982" stroke="#52604a" stroke-width="2"/>`;
+const rails=[512,1024].map(offset=>`<g transform="translate(${offset},0)"><rect x="32" y="548" width="448" height="16" fill="#c39b65" stroke="#52604a" stroke-width="2"/>${post(32,620)}${post(480,620)}</g>`).join('');
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect x="32" y="610" width="448" height="20" fill="#8c6e4c"/><rect x="32" y="420" width="448" height="190" fill="#c39b65" stroke="#52604a" stroke-width="2"/>${Array.from({length:13},(_,i)=>`<path d="M${32+i*448/13},420V610" stroke="#99794f" stroke-width="2"/>`).join('')}${rails}</svg>`;
+const base='pokemon-rpg-app/art-sources/overhaul/cel-forest-bridge-v2-guide';
+await fs.writeFile(`${base}.svg`,svg);await sharp(Buffer.from(svg)).png().toFile(`${base}.png`);
+await fs.writeFile(`${base}.json`,JSON.stringify({width,height,columns:3,cellWidth,deck,rail,kind:'exact-current-footprint-registration-guide',worldFootprint:{minX:-.1,maxX:4,minZ:2.95,maxZ:5.05},railWorldZ:[3.05,4.95]},null,2));
+console.log(`${base}.png`);

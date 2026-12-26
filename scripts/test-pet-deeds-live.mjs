@@ -1,6 +1,7 @@
 // The hands-on quests on the real server: each is played to the end with the interact button, first with a mistake
 // where one can be made, and leaves the town changed for the class. BUIO_DEEDS_DEVICE=phone|tablet|desktop,
 // BUIO_DEEDS_LEVEL=low|mid|high, BUIO_DEEDS_ONLY=paint,cargo, BUIO_DEEDS_DIST=<built app>, BUIO_DEEDS_SHOTS=<folder>.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
@@ -27,12 +28,13 @@ const until = async (check, label, ms = 8000) => { for (const end = Date.now() +
 let browser, passed = 0; const pass = name => { passed++; console.log('PASS', name); };
 try {
   await until(() => fetch(baseURL + '/health/live').then(r => r.ok), 'server', 60000);
-  browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const errors = [], shape = { phone: devices['iPhone 13 landscape'], portrait: devices['iPhone 13'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
   const student = async id => {
     const ctx = await browser.newContext({ ...shape, baseURL });
     assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: id, password: 'fixture' } })).status(), 200);
     await ctx.request.post('/api/pet/starter-egg/hatch', { headers: { 'Idempotency-Key': 'hatch-' + id }, data: {} });
+    await ctx.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.stack ?? e.message)); page.on('response', r => { if (r.status() >= 500) errors.push(r.status() + ' ' + r.url()); });
     page.on('console', m => { if (m.type() === 'error' && /THREE|shader|WebGL/i.test(m.text())) errors.push(m.text().slice(0, 600)); });
     await page.goto('/pet'); await page.getByRole('button', { name: '海岸小鎮', exact: true }).click();

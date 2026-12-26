@@ -6,11 +6,14 @@ import type { InputFrame } from '../lib/brawl/simulation.mjs';
 import type { ArcadePrize, ArcadePrizeKind } from './game/ArcadePrizes';
 import type { QuietSession, QuietSettings } from './quiet-room-types';
 import type { PetAccessStatus, PetAccessSettings, PetAccessUpdate } from './access-types';
+import type { LifeState } from '../lib/life-rules.mjs';
 import { retrySettlement } from '../lib/brawl/settlement-retry.mjs';
 import type { RealProduct, RealVoucher, VoucherPage, VoucherStatusFilter } from './real-shop-types';
 
 // The Pet entry registers its translations before the first request.
 const t = (key: string) => (window as any).BuiI18n.t(key) as string;
+
+type LifeReply = { state: LifeState; now: number; refused?: { index: number; kind: string; why: string }[] };
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public retryAfterMs = 0, public requestId?: string) {
@@ -19,8 +22,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
+/** `quiet` requests happen behind play and never raise the page's loading notice. */
+async function request<T>(url: string, options: RequestInit = {}, quiet = false): Promise<T> {
+  const send: typeof fetch = quiet ? (input, init) => (window as any).BuiLoading.fetch(input, init, { showStatus: false }) : fetch;
+  const response = await send(url, {
     credentials: 'include',
     ...options,
     headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(options.headers || {}) },
@@ -94,8 +99,10 @@ export const api = {
   feed: (petId: string, foodId: string, key: string) => request<any>(`/api/pet/pets/${encodeURIComponent(petId)}/feed`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ foodId }) }),
   setOutfit: (petId: string, wearableIds: string[]) => request<any>(`/api/pet/pets/${encodeURIComponent(petId)}/outfit`, { method: 'PUT', body: JSON.stringify({ wearableIds }) }),
   purchase: (body: { itemId: string; quantity?: number; petId?: string | null }, key: string) => request<any>('/api/pet/shop/purchase', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) }),
-  saveRoom: (body: { themeId: string; visibility: string; placements: RoomPlacement[] }) => request<any>('/api/pet/room', { method: 'PUT', body: JSON.stringify(body) }),
+  saveRoom: (body: { themeId: string; visibility: string; placements: RoomPlacement[] }) => request<any>('/api/pet/room', { method: 'PUT', body: JSON.stringify(body) }, true),
   classRooms: () => request<any>('/api/pet/rooms/class'),
+  life: () => request<LifeReply>('/api/pet/life'),
+  lifeAct: (batch: { id: string; actions: unknown[] }, last = false) => request<LifeReply>('/api/pet/life', { method: 'POST', keepalive: last, body: JSON.stringify(batch) }, true),
   room: (studentId: string) => request<any>(`/api/pet/rooms/${encodeURIComponent(studentId)}`),
   react: (studentId: string, reaction: string) => request<any>(`/api/pet/rooms/${encodeURIComponent(studentId)}/reactions`, { method: 'POST', body: JSON.stringify({ reaction }) }),
   grantNotifications: () => request<{ success: true; grants: TeacherGrantNotification[] }>('/api/pet/grant-notifications'),

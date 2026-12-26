@@ -8,20 +8,17 @@
     <meta name="description" content="杯澳四則特訓 - 四則運算練習" data-i18n-attr="content:m.quizDesc">
     <title data-i18n="m.quizTitle">練習中 ✦ 杯澳四則特訓</title>
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/math.js?v=20261225-device-marking"></script>
-    <link rel="stylesheet" href="/math-app/css/style.css?v=20261225">
+    <script src="/shared/i18n/math.js?v=20261226"></script>
+    <link rel="stylesheet" href="/math-app/css/style.css?v=20261226">
+    <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+    <link rel="stylesheet" href="/shared/icons.css?v=20261226">
 </head>
 <body>
     <div class="page-container">
         <!-- Navigation -->
-        <nav class="navbar" id="navbar">
-            <div class="navbar-brand">
-                <img src="/math-app/images/logo.png" alt="校徽" class="logo-img" data-i18n-attr="alt:m.logoAlt">
-                <span data-i18n="m.appName">杯澳四則特訓</span>
-            </div>
-            <ul class="navbar-nav">
-                <li><a href="/math" style="color:var(--text-primary); font-size:1rem; text-decoration:none; font-weight:600; padding:8px 16px; border-radius:8px;" data-i18n="m.home">🏠 回主頁</a></li>
-            </ul>
+        <nav class="navbar bui-bar" id="navbar">
+            <a class="bui-back" href="/math" data-i18n="m.backMaths">返回數學練習</a>
+            <strong class="bui-title" data-i18n="m.appName">杯澳四則特訓</strong>
             <div class="navbar-user">
                 <span id="student-name" data-i18n="m.loading">載入中...</span>
                 <div class="avatar" id="student-avatar">?</div>
@@ -47,7 +44,7 @@
                         </div>
                     </div>
                     <div class="quiz-timer">
-                        <span class="timer-icon">⏱️</span>
+                        <span class="timer-icon"><i data-icon="clock"></i></span>
                         <span class="timer-value" id="timer-value">0</span>
                         <span style="color: var(--text-muted); font-size:0.8rem;" data-i18n="m.seconds">秒</span>
                     </div>
@@ -62,7 +59,7 @@
                         <div class="quiz-prompt">
                             <div class="question-number" id="question-number"></div>
                             <div class="question-tag" id="question-tag">
-                                <span>📐</span>
+                                <span><i data-icon="ruler"></i></span>
                                 <span id="question-tag-text"></span>
                             </div>
                             <div class="question-category" id="question-category"></div>
@@ -123,11 +120,11 @@
                 <!-- Canvas Sketchpad -->
                 <div class="sketchpad-container glass-card-static">
                     <div class="sketchpad-header">
-                        <span style="color:var(--text-muted); font-size:0.9rem;" data-i18n="m.scratchpad">📝 計算紙 (用手指或滑鼠書寫)</span>
+                        <span style="color:var(--text-muted); font-size:0.9rem;" data-i18n="m.scratchpad" data-icon="pencil">計算紙 (用手指或滑鼠書寫)</span>
                         <div class="sketchpad-tools">
                             <button class="btn btn-ghost" id="grid-toggle-btn" aria-pressed="false" data-i18n="m.gridToggle">▦ 方格</button>
-                            <button class="btn btn-ghost" id="hint-btn" data-i18n="m.hintBtn">💡 直式提示</button>
-                            <button class="btn btn-ghost" id="clear-canvas-btn" data-i18n="m.clearCanvas">🗑️ 清除草稿</button>
+                            <button class="btn btn-ghost" id="hint-btn" data-i18n="m.hintBtn" data-icon="bulb">直式提示</button>
+                            <button class="btn btn-ghost" id="clear-canvas-btn" data-i18n="m.clearCanvas" data-icon="trash">清除草稿</button>
                         </div>
                     </div>
                     <!-- The grid and the 直式 hint live on their own layer, so 清除草稿 wipes the
@@ -169,8 +166,8 @@
                     </div>
 
                     <div class="results-actions">
-                        <button class="btn btn-primary btn-lg" id="retry-btn" data-i18n="m.retry">🔄 再練習一組</button>
-                        <button class="btn btn-ghost btn-lg" onclick="location.href='/math'" data-i18n="m.home">🏠 回主頁</button>
+                        <button class="btn btn-primary btn-lg" id="retry-btn" data-i18n="m.retry" data-icon="redo">再練習一組</button>
+                        <button class="btn btn-ghost btn-lg" onclick="location.href='/math'" data-i18n="m.home" data-icon="home">回主頁</button>
                     </div>
                 </div>
             </div>
@@ -179,11 +176,11 @@
 
     <!-- Feedback Overlay -->
     <div class="feedback-overlay" id="feedback-overlay">
-        <div class="feedback-icon" id="feedback-icon">✅</div>
+        <div class="feedback-icon" id="feedback-icon"><i data-icon="check"></i></div>
     </div>
 
     <script src="/shared/reliable-request.js?v=20261225"></script>
     <script src="/shared/math-grading.js?v=20261225"></script>
-    <script src="/math-app/js/quiz.js?v=20261225-device-marking"></script>
+    <script src="/math-app/js/quiz.js?v=20261226"></script>
 </body>
 </html>

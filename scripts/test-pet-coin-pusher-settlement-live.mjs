@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -27,7 +28,7 @@ const errors=[];
 const report={};
 try {
   await wait(async()=>{try{return(await fetch(baseURL+'/health')).ok;}catch{return false;}},'server boot');
-  browser=await chromium.launch({headless:true,channel:'chrome'});
+  browser=tabsInView(await chromium.launch({headless:true,channel:'chrome'}));
   vite=await createServer({root:path.join(root,'pet-app'),server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',logLevel:'error',ssr:{noExternal:['@dimforge/rapier3d']}});
   const {CoinPusherModel}=await vite.ssrLoadModule('/src/game/CoinPusherModel.ts');
   const model=new CoinPusherModel();for(const coin of [...model.coins])model.removeCoin(coin);

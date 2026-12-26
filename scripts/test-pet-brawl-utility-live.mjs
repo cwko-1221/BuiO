@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -35,7 +36,7 @@ const ticks=(n,mask=0)=>page.evaluate(({n,mask})=>{const scene=window.__petGame.
 const input=async(bit,steps=1)=>{const [x,y]=await page.locator('[data-battle-key="'+bit+'"]').evaluate(el=>{const b=el.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2];});await page.touchscreen.tap(x,y);await page.evaluate(n=>{const scene=window.__petGame.scene.getScene('Brawl');for(let t=0;t<n;t++){scene.runtime.step();scene.draw(16);}},steps);};
 try{
  const deadline=Date.now()+20000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>deadline)throw Error('server startup timeout');await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({headless:true,channel:'chrome'});const context=await browser.newContext({baseURL,viewport:{width:1024,height:768},hasTouch:true,isMobile:true});
+ browser=tabsInView(await chromium.launch({headless:true,channel:'chrome'}));const context=await browser.newContext({baseURL,viewport:{width:1024,height:768},hasTouch:true,isMobile:true});
  assert.equal((await context.request.post('/api/auth/login',{data:{studentId:'S001',password:'test'}})).status(),200);
  const catalog=await (await context.request.get('/api/pet/brawl/catalog')).json();assert.equal(catalog.version,VERSION);assert.ok(catalog.assets.skillFx['gum-pistol']);
  page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('requestfailed',r=>{if(!r.failure()?.errorText.includes('ERR_ABORTED'))failures.push(r.url());});

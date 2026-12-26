@@ -1,5 +1,6 @@
 // Run with BUIO_REALMS_DIST pointing to a VITE_COAST3D_PREVIEW=1 build.
 // Also run with BUIO_RECOVERY_ENGINE=webkit. Uses only a temporary local classroom.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -39,10 +40,11 @@ try {
   }
   const safari = process.env.BUIO_RECOVERY_ENGINE === 'webkit';
   browser = safari ? await webkit.launch() :
-    await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+    tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const ctx = await browser.newContext({ ...devices['iPad (gen 7) landscape'], baseURL });
   assert.ok((await ctx.request.post('/api/auth/login', { data: { studentId: 'R1', password: 'fixture' } })).ok());
   assert.ok((await ctx.request.post('/api/pet/starter-egg/hatch', { headers: { 'Idempotency-Key': 'recovery-hatch' }, data: {} })).ok());
+  await ctx.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
   const page = await ctx.newPage(), errors = [];
   const floorURL = /\/pet\/assets\/seabed-[0-9a-f]{16}\.bin$/;
   const floorRequests = [];

@@ -147,8 +147,8 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
           <span class="title">${escapeHtml(set.title)}</span>
           <span class="count">${escapeHtml(t('g.questionCount',{count:set.questionCount}))}</span>
           <button class="btn secondary small set-expand-btn" type="button" data-expand="${set.id}" aria-expanded="false">${escapeHtml(t('g.expand'))}</button>
-          ${set.builtin ? '' : `<button class="btn secondary small" data-edit="${set.id}">✏️</button>
-          <button class="btn secondary small" data-del="${set.id}" style="color:var(--coral)">🗑</button>`}
+          ${set.builtin ? '' : `<button class="btn secondary small" data-edit="${set.id}" data-icon="pencil" aria-label="${escapeHtml(t('g.editorEdit'))}"></button>
+          <button class="btn secondary small" data-del="${set.id}" data-icon="trash" aria-label="${escapeHtml(t('g.deleteSet'))}" style="color:var(--coral)"></button>`}
         `;
         const preview = document.createElement('div');
         preview.className = 'set-preview';
@@ -694,7 +694,7 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     clearInterval(liveTimerHandle);
     const update = () => {
       const left = Math.max(0, (gameEndsAt - Date.now()) / 1000);
-      $('liveTimer').textContent = `⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+      $('liveTimer').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     };
     update();
     liveTimerHandle = setInterval(update,500);
@@ -718,8 +718,8 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     const sorted = [...latestPositions].sort((a, b) => (b.f - a.f) || ((b.progress ?? b.h) - (a.progress ?? a.h)));
     el.innerHTML = sorted.map((p, i) => `
       <div class="live-row${p.f ? ' finished' : ''}">
-        <div class="rank">${['🥇', '🥈', '🥉'][i] || (i + 1)}</div>
-        <div class="name">${escapeHtml(p.name)}${p.f ? ' 🏔️' : ''}</div>
+        <div class="rank">${i + 1 < 4 ? `<i class="medal-${i + 1}" data-icon="medal" aria-label="${i + 1}"></i>` : i + 1}</div>
+        <div class="name">${escapeHtml(p.name)}${p.f ? ' <i data-icon="mountain"></i>' : ''}</div>
         <div class="bar"><div style="width:${Math.round((p.progress ?? p.h) * 100)}%"></div></div>
         <div class="pct">${Math.round((p.progress ?? p.h) * 100)}%</div>
       </div>`).join('');
@@ -747,13 +747,14 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     // summit flag
     ctx.font = '16px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🚩', W / 2, 22);
+    ctx.fillStyle = '#fff'; ctx.fillRect(W / 2 - 1, 6, 2, 22);
+    ctx.fillStyle = '#ff6f5e'; ctx.beginPath(); ctx.moveTo(W / 2 + 1, 6); ctx.lineTo(W / 2 + 15, 11); ctx.lineTo(W / 2 + 1, 16); ctx.fill();
     // player dots
     for (const p of latestPositions) {
       const y = H - 14 - (p.progress ?? p.h) * (H - 44);
       const x = W / 2 + ((hash(p.name) % 60) - 30);
-      ctx.font = '15px sans-serif';
-      ctx.fillText(p.f ? '🏆' : '🔵', x, y);
+      ctx.beginPath(); ctx.arc(x, y - 5, p.f ? 8 : 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = p.f ? '#f7c33c' : '#2f7fd6'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
     }
   }
 
@@ -771,9 +772,9 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     const list = $('resultsList');
     list.innerHTML = leaderboard.map(row => `
       <div class="result-row${row.rank <= 3 ? ` top${row.rank}` : ''}">
-        <div class="rank">${['🥇', '🥈', '🥉'][row.rank - 1] || row.rank}</div>
-        <div class="name">${escapeHtml(row.name)}${row.finished ? ' 🏔️' : ''}</div>
-        <div class="stat">✅${row.correct} ❌${row.wrong}</div>
+        <div class="rank">${row.rank < 4 ? `<i class="medal-${row.rank}" data-icon="medal" aria-label="${row.rank}"></i>` : row.rank}</div>
+        <div class="name">${escapeHtml(row.name)}${row.finished ? ' <i data-icon="mountain"></i>' : ''}</div>
+        <div class="stat"><i data-icon="check"></i>${row.correct} <i data-icon="cross"></i>${row.wrong}</div>
         <div class="height">${Math.round((row.bestProgress ?? row.bestHeight) * 100)}%</div>
       </div>`).join('');
     show('resultScreen');

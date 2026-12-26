@@ -10,6 +10,7 @@ const quietRooms = require('../repositories/quiet-room.repo');
 const accessLocks = require('../repositories/access-lock.repo');
 const { createAccessWatch } = require('../lib/access-watch.cjs');
 const park = require('../repositories/park.repo');
+const life = require('../repositories/life.repo');
 const { catalog } = require('../lib/catalog');
 const academicYears = require('../../math-app/repositories/academic-years.repo');
 const users = require('../../math-app/repositories/users.repo');
@@ -116,6 +117,14 @@ router.post('/coast/quests/complete', requireStudent, asyncRoute(async (req, res
   const lights = await coastQuests.classLights(req.session.studentId);
   coastEvents.emit('lights', { studentId: req.session.studentId, ...lights });
   sendResult(res, { ...result, lights });
+}));
+
+router.get('/life', requireStudent, asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  sendResult(res, await life.read(req.session.studentId));
+}));
+router.post('/life', requireStudent, asyncRoute(async (req, res) => {
+  sendResult(res, await life.act(req.session.studentId, { id: String(req.body?.id || ''), actions: req.body?.actions }));
 }));
 
 router.get('/park/state', requireStudent, asyncRoute(async (req, res) => {

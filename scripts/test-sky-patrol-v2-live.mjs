@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -55,7 +56,7 @@ async function fly(p,craft,touch){await p.locator('[data-mini="craft"][data-craf
 }
 try{
  const baseURL='http://127.0.0.1:'+port,until=Date.now()+25000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>until)throw Error('server startup');await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({channel:'chrome',headless:true});
+ browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));
  for(const [i,id]of ['A001','A002','A003'].entries()){
   const context=await browser.newContext({baseURL,viewport:i===1?{width:390,height:844}:i===2?{width:1024,height:768}:{width:1440,height:960},hasTouch:i===1,reducedMotion:i===2?'reduce':'no-preference'});contexts.push(context);assert.equal((await context.request.post('/api/auth/login',{data:{studentId:id,password:'test'}})).status(),200);
   const page=await context.newPage();pages.push(page);await page.addInitScript(()=>{const Native=window.AudioContext;window.__qaAudioContexts=[];window.AudioContext=class extends Native{constructor(...args){super(...args);window.__qaAudioContexts.push(this);}};});page.on('pageerror',e=>errors.push(e.stack||e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('response',r=>{if(r.url().includes('/pet/assets/')&&r.status()>=400)errors.push(r.status()+' '+r.url());});await page.goto('/pet');await page.locator('[data-tab="park"]').click();await ready(page);

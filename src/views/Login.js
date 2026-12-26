@@ -1,6 +1,8 @@
 import { t } from '../i18n.js';
 import { iconSvg } from '../config.js';
 
+import { artUrl } from './Modules.js';
+
 export function renderIcon(name) {
   return iconSvg[name] || iconSvg.spark;
 }
@@ -8,12 +10,7 @@ export function renderIcon(name) {
 export function renderLogin() {
   return `
     <main class="login-shell">
-      <section class="login-visual" aria-label="${t('login_visual_label')}">
-        <!-- 背景裝飾圓圈 -->
-        <div class="lv-blob lv-blob-1" aria-hidden="true"></div>
-        <div class="lv-blob lv-blob-2" aria-hidden="true"></div>
-        <div class="lv-blob lv-blob-3" aria-hidden="true"></div>
-
+      <section class="login-visual" style="--hero:url('${artUrl('school-tall')}')" aria-label="${t('login_visual_label')}">
         <!-- 校徽品牌 -->
         <div class="brand-lockup">
           <img src="/math-app/images/logo.png" class="brand-mark" alt="${t('school_logo_alt')}" />
@@ -25,12 +22,6 @@ export function renderLogin() {
 
         <!-- 主要內容 -->
         <div class="lv-center-content">
-          <div class="lv-subject-pills" aria-hidden="true">
-            <span class="lv-pill pill-chi">${t('pill_chi')}</span>
-            <span class="lv-pill pill-eng">${t('pill_eng')}</span>
-            <span class="lv-pill pill-math">${t('pill_math')}</span>
-            <span class="lv-pill pill-board">${t('pill_board')}</span>
-          </div>
           <h1>${t('login_headline')}</h1>
           <p class="lv-subtitle">${t('login_tagline')}</p>
         </div>

@@ -171,10 +171,10 @@ const ClassView = {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 plugins: {
-                    legend: { labels: { color: '#94A3B8', font: { size: 11 } } },
+                    legend: { labels: { color: '#5a4d3f', font: { size: 11 } } },
                     datalabels: {
                         display: true,
-                        color: '#F8FAFC',
+                        color: '#33291f',
                         font: { weight: 'bold', size: 13 },
                         formatter: val => val > 0 ? val.toFixed(1) + '%' : '',
                         anchor: 'end',
@@ -183,8 +183,8 @@ const ClassView = {
                     }
                 },
                 scales: {
-                    x: { ticks: { color: '#94A3B8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5a4d3f' }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });
@@ -271,11 +271,11 @@ const ClassView = {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 plugins: {
-                    legend: { position: 'right', labels: { color: '#94A3B8', font: { size: 11 }, padding: 12 } },
-                    title: { display: true, text: t('r.subjectSpreadTitle', { subject: chartTitleSubject }), color: '#94A3B8', font: { size: 13 } },
+                    legend: { position: 'right', labels: { color: '#5a4d3f', font: { size: 11 }, padding: 12 } },
+                    title: { display: true, text: t('r.subjectSpreadTitle', { subject: chartTitleSubject }), color: '#5a4d3f', font: { size: 13 } },
                     datalabels: {
                         display: true,
-                        color: '#F8FAFC',
+                        color: '#33291f',
                         font: { weight: 'bold', size: 14 },
                         formatter: (val, ctx) => val > 0 ? val : ''
                     }
@@ -323,7 +323,7 @@ const ClassView = {
                     tooltip: { callbacks: { label: ctx => `${ctx.parsed.x.toFixed(1)}%` } },
                     datalabels: {
                         display: true,
-                        color: '#F8FAFC',
+                        color: '#33291f',
                         font: { weight: 'bold', size: 13 },
                         formatter: val => val > 0 ? val.toFixed(1) + '%' : '',
                         anchor: 'end',
@@ -332,8 +332,8 @@ const ClassView = {
                     }
                 },
                 scales: {
-                    x: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { ticks: { color: '#94A3B8' }, grid: { display: false } }
+                    x: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { ticks: { color: '#5a4d3f' }, grid: { display: false } }
                 }
             }
         });

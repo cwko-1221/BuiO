@@ -43,7 +43,7 @@ try{
  await until(async()=> (await records()).some(row=>row.part==='student:W001'&&row.payload.board?.strokes?.length===2),'newer local ink survives older disk checkpoint');
  const tile=teacher.locator('[class*="studentTile"]').filter({hasText:'Writer'}).locator('canvas');await tile.waitFor();
  await teacher.screenshot({path:path.join(out,'teacher-after-crash.png')});await student.screenshot({path:path.join(out,'student-after-crash.png')});
- await teacher.getByRole('button',{name:'Clear All',exact:true}).click();
+ await teacher.getByRole('button',{name:'清除全部',exact:true}).click();
  await until(async()=> (await records()).find(row=>row.part==='student:W001')?.payload.board===null,'clear saved');
  await stop();launch();await ready();
  await until(async()=> (await(await tc.request.get(base+'/api/whiteboard/sessions')).json()).sessions[0]?.teacherConnected,'clear survives another restart');

@@ -102,6 +102,7 @@ async function boot() {
   setBoot(100, t('sl.bootReady'));
   setTimeout(() => {
     dom.boot.classList.add('done');
+    dom.topbar.classList.add('on-paper');
     dom.topbar.hidden = false;
     dom.main.hidden = false;
     routeFromHash();
@@ -166,7 +167,7 @@ function renderProgress() {
   const complete = store.getCompletedCount(activeExperimentIds);
   dom.progressCount.textContent = `${complete} / ${experiments.length}`;
   const percentage = Math.round((complete / experiments.length) * 100);
-  dom.progressRing.style.background = `conic-gradient(var(--yellow) ${percentage}%, rgba(255,255,255,.18) 0)`;
+  dom.progressRing.style.background = `conic-gradient(var(--yellow) ${percentage}%, rgba(16,46,56,.16) 0)`;
   dom.continue.querySelector('span').textContent = t(complete ? 'sl.continueMine' : 'sl.startFirst');
   const proof=document.querySelector('.hero-proof b');if(proof)proof.textContent=experiments.length;
 }
@@ -225,6 +226,7 @@ async function startExperiment(id, { forceNew = false } = {}) {
   bindSimulation();
   renderer.loadExperiment(definition, canRestore ? saved.actionHistory : []);
   dom.catalog.hidden = true;
+  dom.topbar.classList.remove('on-paper');
   dom.lab.hidden = false;
   dom.labNumber.textContent = String(definition.number).padStart(2, '0');
   dom.labMeta.textContent = t('sl.labMeta', { topic: definition.topic, grades: definition.grades, minutes: definition.minutes });
@@ -827,6 +829,7 @@ function showCatalog({ canonicalize = true } = {}) {
   simulation = null;
   dom.lab.hidden = true;
   dom.catalog.hidden = false;
+  dom.topbar.classList.add('on-paper');
   dom.variable.hidden = true;
   dom.observation.hidden = true;
   dom.recordPanel.hidden = true;

@@ -181,8 +181,8 @@ function renderTeacher(current) {
   else if (current === 'open') stage = `<div class="stage-symbol">ϟ</div><h2>${tr('等待學生搶答', 'Waiting for a buzz')}</h2><p>${tr('首位搶答的同學會即時顯示在這裡。', 'The first student to buzz will appear here.')}</p>${button('cancel', tr('取消本題', 'Cancel question'), 'cancel')}`;
   else if (current === 'claimed' || current === 'judged') stage = `<span class="eyebrow">${tr('成功搶答', 'FIRST TO BUZZ')}</span><div class="winner-name">${esc(session.winner?.name)}</div>${current === 'claimed'
     ? `<p>${tr('請判斷同學的答案', 'Judge the student’s answer')}</p><div class="judging">${button('correct', tr('✓ 正確', '✓ Correct'), 'correct')}${button('wrong', tr('✕ 錯誤', '✕ Incorrect'), 'wrong')}</div>${button('cancel', tr('取消本題', 'Cancel question'), 'cancel')}`
-    : `<p>${session.verdict ? tr(`答對了！已加入 ${session.points} pet-app 金幣`, `Correct! ${session.points} pet-app coins awarded`) : tr('答案錯誤，本題不加分', 'Incorrect. No points awarded.')}</p>${button('start', tr('下一題 · 搶答', 'Next question · Buzz'))}`}`;
-  else stage = `<div class="stage-symbol">✓</div><h2>${tr('課堂已結束', 'Class ended')}</h2><p>${tr('已獲得的分數已加入學生的 pet-app 金幣。', 'Earned points have been added to students’ pet-app coins.')}</p><a class="primary" href="/buzzer">${tr('開啟新課堂', 'Open a new class')}</a>`;
+    : `<p>${session.verdict ? tr(`答對了！已加入 ${session.points} 寵物金幣`, `Correct! ${session.points} pet coins awarded`) : tr('答案錯誤，本題不加分', 'Incorrect. No points awarded.')}</p>${button('start', tr('下一題 · 搶答', 'Next question · Buzz'))}`}`;
+  else stage = `<div class="stage-symbol">✓</div><h2>${tr('課堂已結束', 'Class ended')}</h2><p>${tr('已獲得的分數已加入學生的 寵物金幣。', 'Earned points have been added to students’ pet coins.')}</p><a class="primary" href="/buzzer">${tr('開啟新課堂', 'Open a new class')}</a>`;
   app.innerHTML = `<div class="session-head"><div><h1>${tr('搶答課堂', 'Buzz classroom')}</h1><p class="muted">${esc(session.targetLabel)} · ${tr(`每題 ${session.points} 分 / 金幣`, `${session.points} points / coins per question`)}</p></div>${current !== 'ended' ? button('end', tr('結束課堂', 'End class'), 'end') : ''}</div>
     <div class="teacher-layout"><section class="panel stage" aria-live="polite"><div class="round-label">${tr(`第 ${session.round || 1} 題`, `Question ${session.round || 1}`)}</div>${stage}</section><aside class="panel roster"><h2>${tr('已加入學生', 'Joined students')} <span class="muted">${session.participantCount}</span></h2><div class="roster-list">${[...(session.participants || [])].sort((a, b) => b.score - a.score).map(row => `<div class="participant"><div>${esc(row.name)}<small>${tr(`成功搶答 ${row.successes} 次`, `${row.successes} successful buzzes`)}</small></div><b>${row.score} ${tr('分', 'pts')}</b></div>`).join('') || `<p class="roster-empty">${tr('學生可從平台「課堂」加入。', 'Students can join from Classes on the portal.')}</p>`}</div></aside></div>`;
 }
@@ -199,13 +199,13 @@ function renderStudent(current) {
   else if (current === 'judged') content = session.winner?.studentId === user.id
     ? `<h1>${session.verdict ? tr(`答對了！+${session.points} 金幣`, `Correct! +${session.points} coins`) : tr('本題不加分', 'No points this time')}</h1><p>${tr('等待下一題', 'Waiting for the next question')}</p>`
     : `<h1>${tr('等待問題', 'Waiting for a question')}</h1>`;
-  else content = `<h1>${tr('課堂已結束', 'Class ended')}</h1><p>${tr('所得分數已加入你的 pet-app 金幣', 'Your points have been added to your pet-app coins')}</p><a class="primary" href="/">${tr('返回平台', 'Back to portal')}</a>`;
+  else content = `<h1>${tr('課堂已結束', 'Class ended')}</h1><p>${tr('所得分數已加入你的 寵物金幣', 'Your points have been added to your pet coins')}</p><a class="primary" href="/">${tr('返回平台', 'Back to portal')}</a>`;
   app.innerHTML = `<section class="student-room"><div class="student-stats">${tr('成功搶答數', 'Successful buzzes')} <strong id="successes">${session.me?.successes || 0}</strong><br>${tr('得到分數', 'Points earned')} <strong id="score">${session.me?.score || 0}</strong> · ${tr('金幣', 'coins')}</div><div class="student-stage" aria-live="polite">${content}</div></section>`;
 }
 function renderSetup() {
   audienceEditor?.destroy();
-  app.innerHTML = `<section class="setup"><span class="eyebrow">${tr('全班一起，準備搶答', 'READY, SET, BUZZ')}</span><h1>${tr('開啟搶答課堂', 'Open a buzz classroom')}</h1><p class="lead">${tr('預設所有學生可加入；可選填班級及科目組別範圍，答對即可獲得 pet-app 金幣。', 'All students can join by default. Optionally choose classes and subject groups. Correct answers earn pet-app coins.')}</p><form class="panel" id="setupForm"><h2>${tr('課堂設定', 'Class settings')}</h2><div class="form-grid">
-    <label>${tr('每題分數', 'Points per question')}<input id="points" type="number" min="1" max="10000" step="1" value="10" required><span class="hint">${tr('1 分 = 1 pet-app 金幣', '1 point = 1 pet-app coin')}</span></label></div><div id="audienceEditor" style="margin-bottom:24px"></div><button class="primary" type="submit" id="createClass">${tr('開始課堂', 'Start class')}</button></form></section>`;
+  app.innerHTML = `<section class="setup"><span class="eyebrow">${tr('全班一起，準備搶答', 'READY, SET, BUZZ')}</span><h1>${tr('開啟搶答課堂', 'Open a buzz classroom')}</h1><p class="lead">${tr('預設所有學生可加入；可選填班級及科目組別範圍，答對即可獲得 寵物金幣。', 'All students can join by default. Optionally choose classes and subject groups. Correct answers earn pet coins.')}</p><form class="panel" id="setupForm"><h2>${tr('課堂設定', 'Class settings')}</h2><div class="form-grid">
+    <label>${tr('每題分數', 'Points per question')}<input id="points" type="number" min="1" max="10000" step="1" value="10" required><span class="hint">${tr('1 分 = 1 寵物金幣', '1 point = 1 pet coin')}</span></label></div><div id="audienceEditor" style="margin-bottom:24px"></div><button class="primary" type="submit" id="createClass">${tr('開始課堂', 'Start class')}</button></form></section>`;
   const submit = document.querySelector('#createClass');
   let creating = false, restrictedEmpty = false;
   audienceEditor = mountAudienceEditor(document.querySelector('#audienceEditor'), {
@@ -238,7 +238,7 @@ async function init() {
   if (!response.ok || !data.student) { location.href = '/'; return; }
   user = data.student;
   document.documentElement.lang = english() ? 'en-US' : 'zh-HK';
-  document.querySelector('#back').textContent = tr('← 返回平台', '← Back to portal');
+  document.querySelector('#back').textContent = tr('返回平台', 'Back to platform');
   document.querySelector('#title').textContent = tr('搶答課堂', 'Buzz classroom');
   const id = new URL(location.href).searchParams.get('session');
   if (id) await enter(id);

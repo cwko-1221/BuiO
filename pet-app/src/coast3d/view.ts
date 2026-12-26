@@ -1,4 +1,7 @@
 import * as T from 'three';
+import type {TownLife,TownWorld} from '../life/town';
+import type {Job} from '../life/play';
+import {say} from '../life/words';
 import type { Locale, PetDefinition } from '../types';
 import { canFlyPet, coastWalkerHeight, loadWalker } from '../coast/pet-model';
 import { contactShadow, disposeGroup } from '../coast/scenery';
@@ -8,6 +11,7 @@ import { ASSETS, type AssetId } from './assets';
 import { CoastClassmates } from './classmates';
 import { CLASSMATE_LAYER } from './classmate-models';
 import { appleTouchDevice, detectDeviceTier, graphicsTrial, softwareGraphics, wideScreen, type DeviceTier } from './device';
+import { programsReady } from '../game/programs-ready';
 import { useLiteShading } from './lite-shading';
 import { CoastScene } from './matrix-walk';
 import { BRIDGE_CHECKPOINTS, DISTRICTS, FUTURE_CITY, SPAWN, district, dist, fastGround, fastShore, ground, nearestTrail, nodes, onStairTread, route, visibleFoot, type Point } from './island';
@@ -40,7 +44,8 @@ import { isRobot, type Car, type Robot } from './rides/vehicles';
 import { loadGround, releaseGround, weather, type GroundMaps } from './ground';
 import { GenshinPost } from './post-bloom';
 import { Upscaler } from './upscale';
-import { affordable, SceneryGovernor, startingLevel } from './governor';
+import { affordable, FrameCapProbe, PHONE_MIN_FRAME_MS, SceneryGovernor, SPAREST, startingLevel } from './governor';
+import { FrameHistory } from './frame-history';
 import { installGenshinShadowFade, setShadowFade, setShadowLift, setShadowReach, shadowFocus } from './genshin-npr';
 import { createFinishes, loadStones, type Finishes } from './realms/finishes';
 import { carryLamp } from './realms/paint';
@@ -77,15 +82,6 @@ const nextFrame=(signal:AbortSignal)=>new Promise<void>(resolve=>{
 });
 /** On the observatory's terrace, beside the orrery: open sky all the way up, a short drift from the Trireme Mole. */
 const BALLOON_STAND:Point=[197.5,45];
-/**
- * Wait for every shader asked for. Not three.js' own compileAsync: it watches one program for each material, where one
- * drawn both singly and in crowds has several, and it never finishes if a material is let go while it waits (leaving
- * the coast as it loads, or a stand-in replaced).
- */
-const programsReady=async(renderer:T.WebGLRenderer,signal:AbortSignal,most=15000)=>{
-  const building=()=>(renderer.info.programs as unknown as {isReady():boolean}[]|null)?.some(program=>!program.isReady());
-  for(const limit=performance.now()+most;!signal.aborted&&performance.now()<limit&&building();)await new Promise(resolve=>setTimeout(resolve,12));
-};
 const releaseWalker = (walker:Awaited<ReturnType<typeof loadWalker>>|undefined)=>{
   walker?.pivot.removeFromParent();walker?.release();
 };
@@ -103,6 +99,11 @@ function crownOf(pivot:T.Object3D,height:number) {
 }
 
 const SHOW_MOST=3700000;
+/** The narrow waters under the town's bridges, where river fish are found. */
+const LIFE_INLETS=Object.values(BRIDGE_CHECKPOINTS).map(([x0,x1,z0,z1])=>[(x0+x1)/2,(z0+z1)/2]);
+/** The pupil's daily life here (gathering, neighbours, pockets): made by src/life/town.ts, once their page of it has come. */
+export type LifeMaker=(world:TownWorld)=>TownLife;
+
 export class Coast3dView {
   private readonly scene=new CoastScene();
   private readonly camera=new FollowCamera();
@@ -217,12 +218,7 @@ export class Coast3dView {
   private tier:DeviceTier='desktop';
   private phoneViewport=false;
   private minFrameMs=0;
-  private slowFrames=0;
-  private sampleSeconds=0;
-  private sampleFrames=0;
   private viewportHeight=1;
-  private steadySeconds=0;
-  private recoveryDelay=6;
   private frameWorkMs=0;
   private streamGap=0;
   private reducedGraphics=false;
@@ -260,7 +256,7 @@ export class Coast3dView {
     for(const root of roots)through.compile(root,camera,target);
   }
   private notUnderwater() {
-    return [this.island!.group,this.layers.sky?.realm.group,this.links.city,this.snow?.group,this.snow?.far,...this.fleet!.rides.filter(isSled).map(r=>r.object)].filter((o):o is NonNullable<typeof o>=>!!o) as T.Object3D[];
+    return [this.island!.group,this.life?.object,this.layers.sky?.realm.group,this.links.city,this.snow?.group,this.snow?.far,...this.fleet!.rides.filter(isSled).map(r=>r.object)].filter((o):o is NonNullable<typeof o>=>!!o) as T.Object3D[];
   }
   /** A single realm child may contain an entire city. Split by renderable
    * objects and elapsed time instead of by the number of top-level groups. */
@@ -395,7 +391,11 @@ export class Coast3dView {
   private perfRenSum=0;
   private perfShd=0;
   private perfRafMax=0;
-  private perfLastRaf=0;
+  private frameHistory?:FrameHistory;
+  private pausePerf(){
+    this.frameHistory?.pause();
+    this.perfFrames=this.perfLastReport=this.perfJsSum=this.perfPhysSum=this.perfRenSum=this.perfShd=this.perfRafMax=0;
+  }
   private runToggle=false;
   private sprintKey=false;
   private spaceHeld=false;
@@ -425,6 +425,8 @@ export class Coast3dView {
   private lastCompassDeg=NaN;
   private mapPinSizes=new Map<HTMLElement,[number,number]>();
   private mapQuestKey='';
+  /** The district whose quests stand open on the island map; the others show their name and how many. */
+  private mapDistrict='';
 
   constructor(
     private readonly root:HTMLElement,
@@ -440,6 +442,7 @@ export class Coast3dView {
       petId?:string;
       outfit?:string[];
       onQuestReward?:(reward:{coins:number;xp:number;evolved:boolean;balance:number})=>void;
+      life?:()=>Promise<LifeMaker>;
     },
   ) {
     const t=(zh:string,en:string)=>this.t(zh,en);
@@ -488,6 +491,7 @@ export class Coast3dView {
       </div>
       <div class="coast3d-joystick" aria-label="${t('移動搖桿','Movement joystick')}" role="group" aria-hidden="true"><span></span></div>
       <div class="coast3d-controls" role="group" aria-label="${t('動作控制','Action controls')}">
+        <button type="button" class="coast3d-btn-second" data-coast="second" hidden><span></span></button>
         <button type="button" class="coast3d-btn-interact" data-coast="interact" data-available="false" aria-label="${t('與居民互動','Interact with villager')}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H11l-4.2 3.6c-.5.4-1.3.05-1.3-.6V16A2.5 2.5 0 0 1 4 13.5v-8z"/></svg>
           <span>${t('互動','Talk')}</span>
@@ -535,6 +539,7 @@ export class Coast3dView {
       locale:options.locale,
       className:options.className,
       petId:options.petId,
+      favours:()=>this.life?.favours()??[],
       onMarkersChange:markers=>{
         this.island?.npcs.setQuestMarkers(markers);
         for(const layer of Object.values(this.layers))layer.npcs.setQuestMarkers(markers);
@@ -590,7 +595,7 @@ export class Coast3dView {
       this.phoneViewport=this.tier==='phone';
       this.memory=memoryLevel(this.tier);
       this.root.dataset.memory=String(this.memory);
-      this.minFrameMs=this.phoneViewport?11:0;
+      this.minFrameMs=this.phoneViewport?PHONE_MIN_FRAME_MS:0;
       const renderer=createPetWebGLRenderer(T.WebGLRenderer, {
         // A computer draws into the glow pass's own smoothed picture; the screen gets one finished triangle.
         antialias:false,
@@ -727,6 +732,7 @@ export class Coast3dView {
       const cityTask=this.openCity(coarsePointer,signal),snowTask=this.openSnow(coarsePointer,signal);
       void Promise.allSettled([cityTask,snowTask]).then(()=>window.clearTimeout(patience));
       const deedTask=this.deedTask=this.prepareDeeds(load,signal);deedTask.catch(()=>{});
+      this.lifeTask=this.openLife();
       carryLamp(walker.value.pivot);
       // The quests' own things stand on the ground, they are not part of it: on a slow line they come later.
       await Promise.all([cityTask,snowTask,Promise.race([deedTask,new Promise(resolve=>setTimeout(resolve,Math.max(0,this.startedAt+27000-performance.now())))])]);
@@ -1045,7 +1051,7 @@ export class Coast3dView {
         const cost=(times=60,trim=true)=>{
           const gl=renderer.getContext(),pixel=new Uint8Array(4),camera=this.camera.camera;
           const settle=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-          if(trim&&!this.realm)island.limitScenery(camera.position,this.deeds?.town.parts.town);
+          if(trim&&!this.realm)island.limitScenery(camera,this.deeds?.town.parts.town,renderer.shadowMap.needsUpdate);
           try{
             for(let i=0;i<Math.min(20,times);i++)this.present(this.scene,camera);
             settle();
@@ -1134,6 +1140,13 @@ export class Coast3dView {
       this.probing=true;
       try{await this.chooseSharpness(signal);}finally{this.probing=false;}
       if(signal.aborted||this.failed)return;
+      if(this.scenery){
+        // Submit the chosen scenery once behind the card. Don't count the calibration
+        // as time spent moving or ask the first visible frame to prepare new batches.
+        this.last=0;
+        await nextFrame(signal);
+        if(signal.aborted||this.failed)return;
+      }
       if(renderer.getContext().isContextLost()){this.contextLost();return;}
       this.last=0;
       this.openedAt=performance.now();
@@ -1143,6 +1156,7 @@ export class Coast3dView {
       this.root.dataset.ready='true';
       // A hide/show during the final trial can cancel draw before ready is set.
       this.resumeFrames();
+      this.life?.start();
       this.listDestinations();
       if(!this.snow||!this.city){
         this.showStatusNote(this.t('部分地區未能下載。可先在小鎮遊玩，稍後重新進入再試。','Some areas could not download. You can play in town and reopen it later.'),6000);
@@ -1305,7 +1319,8 @@ export class Coast3dView {
     btn.querySelector('span')!.textContent=text;btn.setAttribute('aria-label',text);
   }
   private triggerJump(){
-    if(this.locked||this.overview||this.dialogueNpc||this.quests.isModalOpen()||!this.walk||this.play?.rolling)return;
+    if(this.locked||this.overview||this.dialogueNpc||this.life?.holds||this.quests.isModalOpen()||!this.walk||this.play?.rolling)return;
+    if(this.life?.casting){this.life.act();return;}
     const mover=this.play?.mover;
     if(mover){if(mover instanceof Glider)mover.launch();return;}
     if(this.driver){
@@ -1363,6 +1378,54 @@ export class Coast3dView {
       walk.addObstacle({x,z,y:floor+h/2,w:r*2,d:r*2,h,yaw:0,shape:'round',noCamera:true});
     }
   }
+  // ---- daily life: gathering, fishing, neighbours, pockets
+  private life?:TownLife;private lifeTask?:Promise<void>;private skyChosen=false;private npcGap=Infinity;
+  private async openLife() {
+    if(!this.options.life)return;
+    let life:TownLife|undefined;
+    try{
+      const make=await this.options.life();
+      if(this.abort.signal.aborted||this.failed)return;
+      life=make(this.lifeWorld());await life.load();
+      if(this.abort.signal.aborted||this.failed){life.dispose();return;}
+      this.life=life;this.quests.syncMarkers();
+      // On a slow line it follows once the pupil is in.
+      if(this.root.dataset.ready){this.buildShaders([life.object]);this.warmDirty=true;life.start();}
+    }catch(error){life?.dispose();if(!this.abort.signal.aborted)console.warn('[moonbay life]',error);}
+  }
+  private lifeWorld():TownWorld {
+    const eye=this.camera.camera.position;
+    return {root:this.root,scene:this.scene,lite:this.memory>0||this.software||this.tier!=='desktop',reduced:this.prefersReduced,
+      floor:this.floorAt,
+      water:(x,z)=>x<-6||z<-6||x>250||z>280||fastShore(x,z)>-.5||this.floorAt(x,z)>-.1?null:Math.hypot((x-62)/16,(z-134)/12)<1?'pond':LIFE_INLETS.some(([a,b])=>Math.hypot(a-x,b-z)<19)?'river':'sea',
+      pet:()=>{const p=this.walker!.pivot.position,m=this.walk!.motion(),floor=this.floorAt(p.x,p.z);return {x:p.x,y:p.y,z:p.z,heading:m.heading,speed:m.speed,height:coastWalkerHeight(this.options.definition.id),standing:m.grounded&&!m.floating||floor>-.3&&Math.abs(p.y-floor)<.3};},
+      eye:()=>eye,night:()=>this.deeds?.town.night??(this.lightMode==='night'?1:0),
+      turn:at=>this.walk!.turnTo(at.x,at.z),hop:strength=>{if(!this.prefersReduced)this.walk!.hop(strength);},
+      frame:(reach,at,share=0,pitch,side)=>this.camera.face(this.lifeWay(at,side),pitch,reach,at,share),
+      resident:id=>this.residents?.at(id)??null,talking:id=>this.residents?.setTalking(id),
+      story:(id,tell)=>{if(tell)this.openDialogue(id);return true;},favoured:()=>this.quests.syncMarkers(),jobs:id=>{const jobs:Job[]=[],now=this.quests.offers(id);if(this.quests.hasActivePostman()&&id!=='rabbit-mailman')jobs.push('post');if(now)jobs.push(now);return jobs;},job:(id,what)=>{if(what==='post')this.quests.attemptPostmanDelivery(id);else if(!this.quests.handleNpcInteract(id))this.openDialogue(id);},
+      map:()=>this.setMap(true),release:()=>{this.clearInput();this.cancelRoute();},sway:(x,z,tilt)=>this.island!.sway(x,z,tilt),mow:spots=>this.island!.mow(spots),
+      daylight:mode=>{if(this.skyChosen||this.lightMode===mode)return;this.lightMode=mode;for(const item of this.root.querySelectorAll<HTMLElement>('[data-sky]'))item.setAttribute('aria-pressed',String(item.dataset.sky===mode));this.mapNeedsRender=true;}};
+  }
+  /** Look at two things from the side, whichever side is open; afterwards, back to the view there was unless the pupil has turned it. */
+  private lifeLook?:{before:number;yaw:number};
+  private lifeWay(at?:{x:number;z:number},side=0):Point|undefined {
+    const look=this.lifeLook,turn=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+    if(!at){this.lifeLook=undefined;return look&&Math.abs(turn(this.camera.yaw-look.yaw))<.25?[-Math.sin(look.before),-Math.cos(look.before)]:undefined;}
+    if(!side)return;
+    const p=this.walker!.pivot.position,to=Math.atan2(at.x-p.x,at.z-p.z),from=new T.Vector3((p.x+at.x)/2,p.y+1,(p.z+at.z)/2);
+    const [yaw]=[side,-side].map(s=>{const yaw=turn(to+s+Math.PI),eye=new T.Vector3(Math.sin(yaw)*5,1.7,Math.cos(yaw)*5).add(from);return [yaw,this.walk!.visibility(from,eye)-.12*Math.abs(turn(yaw-this.camera.yaw))] as const;}).sort((a,b)=>b[1]-a[1])[0];
+    this.lifeLook={before:look?.before??this.camera.yaw,yaw};
+    return [-Math.sin(yaw),-Math.cos(yaw)];
+  }
+  /** What the action button does in the pupil's daily life, unless someone or something nearer calls for it. */
+  private lifeVerb(free:boolean) {
+    const life=this.life,second=this.root.querySelector<HTMLButtonElement>('[data-coast="second"]')!,hint=free&&life&&(life.casting||this.lifeFirst())?life.hint:null,more=hint?.more??'';
+    if(second.hidden!==!more){second.hidden=!more;}if(more&&second.dataset.verb!==more){second.dataset.verb=more;second.querySelector('span')!.textContent=say(more,this.options.locale==='zh-HK');}
+    this.setData('lifeHot',hint?.hot?'true':'');
+    return hint?say(hint.label,this.options.locale==='zh-HK'):'';
+  }
+  private lifeFirst(){return !!this.life?.hint&&!this.ride&&!this.nearRide&&(!this.nearNpcId||this.life.reach<1&&this.npcGap>2.3);}
   private async openDeeds() {
     if(!this.deedParts||this.deeds)return;
     const {stage,town,load}=this.deedParts;
@@ -1416,7 +1479,7 @@ export class Coast3dView {
     const deeds=this.deeds;if(!deeds)return;
     deeds.update(time,dt,{...p,heading:this.walk!.motion().heading,height:coastWalkerHeight(this.options.definition.id),crown:this.crown,place:this.realm?.id??null},camera,this.viewSize(),this.overview,free);
     // Putting a thing down can wait while there is someone to talk to.
-    const near=deeds.near?.quiet&&this.nearNpcId?undefined:deeds.near,verb=near?(near.icon?near.icon+' ':'')+this.t(near.verb.zh,near.verb.en):'',btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
+    const near=deeds.near?.quiet&&this.nearNpcId||this.life?.casting?undefined:deeds.near,lively=this.lifeVerb(!near&&!this.overview&&(free||!!this.life?.casting)),verb=near?(near.icon?near.icon+' ':'')+this.t(near.verb.zh,near.verb.en):lively,btn=this.root.querySelector<HTMLButtonElement>('[data-coast="interact"]')!;
     if(verb){if(btn.dataset.deed!==verb||btn.dataset.available!=='true'||btn.querySelector('span')!.textContent!==verb){btn.dataset.deed=verb;btn.dataset.available='true';btn.querySelector('span')!.textContent=verb;btn.setAttribute('aria-label',verb);}}
     else if(this.deedButton){delete btn.dataset.deed;btn.dataset.ride='';this.nearNpcId=null;btn.dataset.available='false';btn.querySelector('span')!.textContent=this.t('互動','Talk');btn.setAttribute('aria-label',this.t('與居民互動','Interact with villager'));}
     this.deedButton=verb;
@@ -1476,7 +1539,7 @@ export class Coast3dView {
       camera:reach=>{this.camera.reach=reach;},
       set:(x,y,z)=>{const p=(this.play?.mover??this.walk!).position();this.townWalk!.place(x,y,z,{});this.footY=undefined;this.camera.shift(x-p.x,y-p.y,z-p.z);this.updateShadowBox(x,y,z,true);},
       tell:row=>this.classmates?.snowman(row)??Promise.resolve(undefined),
-      stopped:()=>{this.footY=undefined;},shadows:()=>{if(this.root.dataset.ready)this.redrawShadows();},pop:level=>audio.snow(level),
+      stopped:()=>{this.footY=undefined;},shadows:()=>{if(this.root.dataset.ready)this.redrawShadows();},pop:level=>audio.snow(level),built:()=>this.life?.snowman(),
     },new Blocks(snow.boxes.filter(b=>!b.walkable)),()=>parked,{
       t:(zh,en)=>this.t(zh,en),say:(text,ms)=>this.showStatusNote(text,ms??2600),ask:value=>this.classmates?.race(value)??Promise.resolve(undefined),self:()=>this.classmates?.self,
       sled:()=>isSled(this.ride)&&this.driver instanceof Glider?this.driver:undefined,
@@ -1632,11 +1695,12 @@ export class Coast3dView {
     ride.seat(mate.seat,1);
     return mate;
   }
+  private onMap(id:string) {return id==='snow'?!!this.snow:id==='future'?!!this.city:true;}
   private listDestinations() {
     const realm=this.realm;
     const snowy=!realm&&this.snowHere;
-    this.root.querySelector('.coast3d-destinations')!.innerHTML=(snowy?SNOW_PLACES:realm?.places??DISTRICTS.filter(d=>d.id==='snow'?!!this.snow:d.id==='future'?!!this.city:true)).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}${d.id==='observatory'?' 🎈':''}</button>`).join('')
-      +(snowy?`<button type="button" class="coast3d-trip" data-coast-place="square">🏝️ ${this.t('走回海岸小鎮','Walk back to town')}</button>`:realm?`<button type="button" class="coast3d-trip" data-coast-home>🏝️ ${this.t('回海岸小鎮','Back to town')}</button>`:'');
+    this.root.querySelector('.coast3d-destinations')!.innerHTML=(snowy?SNOW_PLACES:realm?.places??DISTRICTS.filter(d=>this.onMap(d.id))).map(d=>`<button type="button" data-coast-place="${d.id}"><i style="--district:${d.tint}"></i>${this.t(d.zh,d.en)}</button>`).join('')
+      +(snowy?`<button type="button" class="coast3d-trip" data-coast-place="square">${this.t('走回海岸小鎮','Walk back to town')}</button>`:realm?`<button type="button" class="coast3d-trip" data-coast-home>${this.t('回海岸小鎮','Back to town')}</button>`:'');
     this.root.querySelector('[data-coast="map"] span')!.textContent=realm||snowy?this.t('地圖','Map'):this.t('全島地圖','Island map');
   }
   /** Over the Snow Kingdom the map is the isle's own, and so are the names of its places. */
@@ -1688,6 +1752,8 @@ export class Coast3dView {
       if(signal.aborted||this.failed)return;
       // On a slow line the quests follow once the pupil is in.
       await Promise.race([Promise.resolve(this.deedTask).then(()=>this.openDeeds()),new Promise(resolve=>setTimeout(resolve,Math.max(1200,this.timeLeft()-9500)))]);
+      if(signal.aborted||this.failed)return;
+      await Promise.race([this.lifeTask,new Promise(resolve=>setTimeout(resolve,Math.max(1200,this.timeLeft()-9000)))]);
       if(signal.aborted||this.failed)return;
       if(this.allArtLoaded)this.island!.joinFoundations();
       this.setProgress(97,this.t('正在準備畫面…','Getting the picture ready…'));
@@ -1882,7 +1948,7 @@ export class Coast3dView {
     if(!this.makeWalk||!this.renderer)return;
     const signal=this.residentAbort.signal;
     // Behind the loading card in large slices; should play begin before it is done, in small ones from then on.
-    const slices=this.preloading&&!this.memory?undefined:frameSlices(signal,()=>this.preloading?40:streamBudget(this.frameWorkMs,this.streamGap,!!this.frameCap,this.memory,this.pendingDive));
+    const slices=this.preloading&&!this.memory?undefined:frameSlices(signal,()=>this.preloading?40:streamBudget(this.frameWorkMs,this.streamGap,this.governor?.held??!!this.frameCap,this.memory,this.pendingDive));
     // While the chip is being timed (chooseSharpness) nothing else is sent to it.
     const pause:YieldWork|undefined=slices&&(async force=>{while(this.probing&&!signal.aborted)await nextFrame(signal);return slices(force);});
     let cleanup:(()=>void)|undefined;
@@ -1948,7 +2014,7 @@ export class Coast3dView {
     if(!realm&&this.status?.dataset.mode==='notice'){this.status.hidden=true;if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}}
     this.camera.settle(realm?.3:undefined);
     this.listDestinations();this.fit();
-    if(moved){this.footY=undefined;this.camera.shift(at.x-before.x,at.y-before.y,at.z-before.z);this.updateShadowBox(at.x,at.y,at.z,true);}
+    if(moved){this.governor?.pause();this.pausePerf();this.footY=undefined;this.camera.shift(at.x-before.x,at.y-before.y,at.z-before.z);this.updateShadowBox(at.x,at.y,at.z,true);}
     return true;
   }
   private readonly hinted=new Set<string>();
@@ -2031,7 +2097,7 @@ export class Coast3dView {
     const sights=this.fleet!.rides;
     for(const ride of sights)if(ride.object&&!this.fleet!.leaving(ride))ride.object.visible=!under&&!(overview&&here==='sky'&&ride.place!=='sky')&&(!overview||ride.id!=='balloon-sky'||here==='sky');
     this.fleet!.clearAir(!under&&!overview);
-    if(this.city?.update({time,eye,pet:p,overview,under}))this.redrawShadows();
+    if(this.city?.update({time,eye,pet:p,overview,under,level:this.scenery}))this.redrawShadows();
     if(this.snow?.update({time,eye,pet:p,overview,own:this.snowHere,under,height:this.renderer!.domElement.height}))this.redrawShadows();
     const snowShown=!!this.snow?.group.visible;for(const ride of sights)if(isSled(ride)&&ride.object&&!snowShown&&!this.fleet!.leaving(ride))ride.object.visible=false;
     if(overview&&here){if(this.city)this.city.group.visible=this.city.far.visible=false;if(this.snow)this.snow.group.visible=this.snow.far.visible=false;}
@@ -2113,12 +2179,18 @@ export class Coast3dView {
     if(this.locked||this.overview||!this.walk||!this.island)return;
     if(this.quests.isModalOpen())return;
     if(this.dialogueNpc){this.advanceDialogue();return;}
+    if(this.life?.holds)return;
+    if(this.life?.casting){this.life.act();return;}
     if(!this.ride&&!(this.deeds?.near?.quiet&&this.nearNpcId)&&this.deeds?.act())return;
     if(this.ride){if(this.driver||this.walk.motion().grounded)this.leaveRide();return;}
     if(this.nearRide&&!(this.nearRide.riding&&this.nearNpcId)){void this.takeRide();return;}
     const p=this.walk.position();
     const near=this.residents?.findNearest(p.x,p.z,3.8,p.y);
+    if(this.lifeFirst()&&this.life!.act())return;
     if(near){
+      // A step of a quest under way comes first; otherwise one is met as a neighbour, who may have a quest to offer or a postcard to take.
+      // The shop and the museum stay open whatever quest is under way.
+      if((this.quests.offers(near.id)!=='now'||this.quests.hasActivePostman()||near.id==='cat-grocer'||near.id==='owl-astronomer')&&this.life?.meet(near.id))return;
       if(this.quests.handleNpcInteract(near.id))return;
       this.openDialogue(near.id);
     } else {
@@ -2134,6 +2206,7 @@ export class Coast3dView {
     this.root.addEventListener('contextmenu',e=>e.preventDefault(),{signal});
     window.addEventListener('keydown',e=>{
       if(this.locked||e.defaultPrevented)return;
+      if(!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen()&&this.life?.key(e))return;
       if(e.code==='ShiftLeft'||e.code==='ShiftRight'){this.sprintKey=true;this.syncRunButton();return;}
       if(!e.repeat&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen()&&(!this.ride||isSled(this.ride))&&this.play?.key(e.code)){e.preventDefault();return;}
       if(e.code==='Escape') {
@@ -2150,6 +2223,9 @@ export class Coast3dView {
       } else if(!this.overview && !this.dialogueNpc && e.code==='KeyF') {
         e.preventDefault();
         if(!e.repeat)this.triggerInteract();
+      } else if(!this.overview && !this.dialogueNpc && e.code==='KeyG' && !this.root.querySelector<HTMLElement>('[data-coast="second"]')!.hidden) {
+        e.preventDefault();
+        if(!e.repeat)this.life?.act(true);
       } else if(!this.overview && !this.dialogueNpc && e.code==='Space') {
         const active=document.activeElement;
         if(active instanceof HTMLElement && active.matches('input,textarea,select,[data-coast="home"],[data-coast="menu"],[data-sky],[data-coast="map"],[data-coast-place]'))return;
@@ -2168,11 +2244,10 @@ export class Coast3dView {
       if(e.code==='Space')this.spaceHeld=false;
       this.held.delete(e.code);
     },{signal});
-    const stop=()=>{this.clearInput();this.last=0;this.sampleFrames=this.sampleSeconds=this.slowFrames=0;this.steadySeconds=0;};
+    const stop=()=>{this.clearInput();this.last=0;this.governor?.pause();this.pausePerf();};
     window.addEventListener('blur',stop,{signal});
     document.addEventListener('visibilitychange',()=>{
       stop();
-      this.governor?.pause();
       if(document.hidden){
         if(this.frame){cancelAnimationFrame(this.frame);this.frame=0;}
       } else {this.cameBack=performance.now();this.resumeFrames();}
@@ -2186,7 +2261,7 @@ export class Coast3dView {
         areaTaps=0;
         this.perfOn=!this.perfOn;
         if(this.perfEl){this.perfEl.hidden=!this.perfOn;if(!this.perfOn)this.perfEl.textContent='';}
-        this.perfFrames=0;this.perfLastReport=now;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastRaf=now;
+        this.frameHistory=undefined;this.pausePerf();
       }
     },{signal});
     const jumpButton=this.root.querySelector<HTMLButtonElement>('[data-coast="jump"]')!;
@@ -2207,7 +2282,7 @@ export class Coast3dView {
       if(this.locked)return;
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if(button?.dataset.sky){
-        this.lightMode=button.dataset.sky;
+        this.lightMode=button.dataset.sky;this.skyChosen=true;
         for(const item of this.root.querySelectorAll<HTMLElement>('[data-sky]'))
           item.setAttribute('aria-pressed',String(item===button));
         this.root.querySelector('[data-coast="menu"]')!.setAttribute('aria-expanded','false');
@@ -2231,6 +2306,7 @@ export class Coast3dView {
         if(e.detail>0)button.blur();
         return;
       }
+      if(button?.dataset.coast==='second'){this.life?.act(true);if(e.detail>0)button.blur();return;}
       if(button?.dataset.coast==='interact'){this.triggerInteract();if(e.detail>0)button.blur();return;}
       if(this.dialogueNpc && (e.target as HTMLElement).closest('.coast3d-dialogue') && !button){
         this.advanceDialogue();
@@ -2242,6 +2318,7 @@ export class Coast3dView {
         if(e.detail>0)button.blur();
         return;
       }
+      if(button?.dataset.mapDistrict){const id=button.dataset.mapDistrict;this.mapDistrict=this.mapDistrict===id?'':id;this.syncMapQuestPins();this.root.querySelector<HTMLElement>(`[data-map-district="${id}"]`)?.focus();return;}
       if(button?.dataset.coast==='map')this.setMap(!this.overview);
       if(button?.dataset.coast==='turn'){this.camera.reset();if(e.detail>0)button.blur();}
       if(button?.dataset.coastHome!==undefined){
@@ -2335,12 +2412,13 @@ export class Coast3dView {
   }
   private setMap(active:boolean) {
     this.governor?.pause();
+    this.pausePerf();
     if(active){
       this.root.querySelector('[data-coast="menu"]')!.setAttribute('aria-expanded','false');
       this.closeDialogue();this.quests.closeModal();
       if(this.status.dataset.mode==='notice')this.status.hidden=true;
     }
-    this.overview=active;this.mapNeedsRender=true;this.clearInput();
+    this.overview=active;this.mapNeedsRender=true;this.clearInput();this.mapDistrict='';
     this.root.dataset.overview=String(active);
     this.root.querySelector('[data-coast="map"]')!.setAttribute('aria-pressed',String(active));
     this.root.querySelector<HTMLElement>('.coast3d-destinations')!.hidden=!active;
@@ -2352,36 +2430,50 @@ export class Coast3dView {
   private syncMapQuestPins() {
     const layer=this.root.querySelector<HTMLElement>('.coast3d-map-quests');
     if(!layer)return;
-    const pins=this.snowHere?[]:this.quests.getMapPins().filter(pin=>residentRealm(TRIAL_MODELS[pin.npcId as TrialModelId]?.area)===(this.realm?.id??null));
-    const key=pins.map(p=>`${p.npcId}:${p.kind}:${p.glyph}`).join('|');
+    const all=this.snowHere?[]:this.quests.getMapPins().filter(pin=>residentRealm(TRIAL_MODELS[pin.npcId as TrialModelId]?.area)===(this.realm?.id??null));
+    // Over the whole town each district is one sign. A quest already under way always keeps its own.
+    const town=!this.realm&&!this.snowHere,under=(p:typeof all[number])=>p.kind!=='available'&&p.glyph!=='✓';
+    const areas=town?DISTRICTS.filter(d=>this.onMap(d.id)):[];
+    const pins=town?all.filter(p=>under(p)||p.districtId===this.mapDistrict):all;
+    const key=areas.map(d=>d.id).join()+this.mapDistrict+all.map(p=>`${p.npcId}:${p.kind}:${p.glyph}`).join('|');
     if(key!==this.mapQuestKey){
       this.mapQuestKey=key;this.mapPinSizes.clear();
-      layer.innerHTML=pins.map(p=>`
+      layer.innerHTML=areas.map(d=>{
+        const quests=all.filter(p=>p.districtId===d.id&&!under(p)),left=quests.filter(p=>p.kind==='available').length,name=this.t(d.zh,d.en);
+        const label=`<i style="--district:${d.tint}"></i>${name}`;
+        return quests.length?`<button type="button" class="coast3d-map-area" data-map-district="${d.id}" aria-expanded="${this.mapDistrict===d.id}" aria-label="${name}${this.t(`，${quests.length} 個任務`,`, ${quests.length} quests`)}">${label}<b data-left="${left}">${left||'✓'}</b></button>`
+          :`<span class="coast3d-map-area" data-map-district="${d.id}">${label}</span>`;
+      }).join('')+pins.map(p=>`
         <button type="button" class="coast3d-map-qpin coast3d-map-qpin-${p.kind}" data-coast-quest-place="${p.districtId}" data-map-npc="${p.npcId}">
           <span class="coast3d-map-qbadge">${p.glyph}</span>
-          <span class="coast3d-map-qlabel">${this.t(p.label.zh,p.label.en)}</span>
+          <span class="coast3d-map-qlabel">${this.t(p.label.zh,p.label.en).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u,'')}</span>
         </button>
       `).join('');
     }
     if(!this.island)return;
-    const wide=layer.clientWidth,tall=layer.clientHeight,set:{el:HTMLElement;x:number;y:number;w:number;h:number}[]=[];
-    for(const el of layer.querySelectorAll<HTMLElement>('[data-map-npc]')){
-      const npcId=el.dataset.mapNpc!;
+    // Nothing goes under the row of buttons along the top.
+    const top=(this.root.querySelector('.moonbay-actions')?.getBoundingClientRect().bottom??60)-this.root.getBoundingClientRect().top+4;
+    const wide=layer.clientWidth,tall=layer.clientHeight,set:{el:HTMLElement|null;x:number;y:number;w:number;h:number}[]=[];
+    for(const el of layer.querySelectorAll<HTMLElement>('[data-map-npc],[data-map-district]')){
+      const npcId=el.dataset.mapNpc??'',area=areas.find(d=>d.id===el.dataset.mapDistrict);
       const agent=this.residents?.agents.find(a=>a.id===npcId);
       const placement=TRIAL_MODELS[npcId as TrialModelId];
-      if(agent)this.framing.set(agent.x,agent.y+1.2,agent.z);
+      if(area)this.framing.set(area.at[0],ground(area.at[0],area.at[1])+1.2,area.at[1]);
+      else if(agent)this.framing.set(agent.x,agent.y+1.2,agent.z);
       else if(placement)this.framing.set(placement.x,(this.realm?.ground??ground)(placement.x,placement.z)+1.2,placement.z);
       else continue;
       this.framing.project(this.mapCamera);
       let size=this.mapPinSizes.get(el);if(!size){size=[el.offsetWidth+6,el.offsetHeight+5];if(el.offsetWidth)this.mapPinSizes.set(el,size);}
       const half=size[0]/2;
-      set.push({el,x:T.MathUtils.clamp((.5+this.framing.x*.5)*wide,half,wide-half),y:(.5-this.framing.y*.5)*tall,w:size[0],h:size[1]});
+      set.push({el,x:T.MathUtils.clamp((.5+this.framing.x*.5)*wide,half,wide-half),y:Math.max((.5-this.framing.y*.5)*tall,size[1]+top),w:size[0],h:size[1]});
     }
     // Residents who live close together would cover each other's labels: a later one moves up above what it would cover.
     set.sort((a,b)=>b.y-a.y||a.x-b.x);
+    // Nor do they cover the mark that says where one stands.
+    if(this.walk){const p=this.walk.position();this.framing.set(p.x,p.y,p.z).project(this.mapCamera);set.unshift({el:null,x:(.5+this.framing.x*.5)*wide,y:(.5-this.framing.y*.5)*tall+17,w:30,h:34});}
     set.forEach((pin,i)=>{
       for(let again=true;again;){again=false;for(const other of set.slice(0,i))if(Math.abs(pin.x-other.x)<(pin.w+other.w)/2&&Math.abs(pin.y-other.y)<other.h-.5){pin.y=other.y-other.h;again=true;}}
-      pin.el.style.left=pin.x+'px';pin.el.style.top=pin.y+'px';
+      if(pin.el){pin.el.style.left=pin.x+'px';pin.el.style.top=pin.y+'px';}
     });
   }
   private scanResidents(time:number,x:number,z:number) {
@@ -2431,11 +2523,15 @@ export class Coast3dView {
   /**
    * How sharp the picture begins, settled behind the loading card: what this device held the last time, or a modest
    * start on its first visit. The chip is timed as well, at two sizes over the busiest views, but only to begin lower:
-   * cool and at full speed it says nothing of how it will do once warm. During play the sharpness can only go down, to
-   * where it holds (governor.ts).
+   * cool and at full speed it says little about sustained play. Recovery respects both this measurement
+   * and the safe starting budget, even after a previous visit ended in a heavier district.
    */
   private async chooseSharpness(signal:AbortSignal) {
-    if(this.tier==='desktop'||!this.renderer||!this.island)return;
+    if(!this.renderer||!this.island)return;
+    if(this.tier==='desktop'){
+      this.governor=new SceneryGovernor({pixels:0,least:0});
+      return;
+    }
     if(this.software){this.root.dataset.sharpness='software';return;}
     const began=performance.now(),{least,most}=this.pixelLimits();
     // Low Power Mode holds Safari at 30 frames a second whatever the page costs; count a few empty frames.
@@ -2448,23 +2544,33 @@ export class Coast3dView {
     gaps.sort((a,b)=>a-b);
     const fast=gaps[Math.floor(gaps.length/4)];
     this.frameCap=gaps.length>=8&&fast>26&&fast<39?30:0;
-    let pixels=most,note='unmeasured',base=0;
+    const frame=this.frameCap?33.3:16.7;
+    let pixels=most,note='unmeasured',base=0,initial=0;
     if(!document.hidden&&new URLSearchParams(location.search).get('graphics')!=='lite'){
       const low=Math.max(250000,Math.min(least,most*.5)),high=Math.min(most,Math.max(low*2.4,900000));
       const trial=await this.timeViews([low,high],signal);
       if(signal.aborted||this.failed)return;
       if(trial){
-        pixels=affordable({low:{pixels:low,ms:trial.ms[0]},high:{pixels:high,ms:trial.ms[1]},js:trial.js,frame:this.frameCap?33.3:16.7,least,most});
-        base=startingLevel(trial.js,this.frameCap?33.3:16.7);
+        pixels=affordable({low:{pixels:low,ms:trial.ms[0]},high:{pixels:high,ms:trial.ms[1]},js:trial.js,frame,least,most});
+        base=startingLevel(trial.js,frame);
+        // When submission alone already exceeds a frame, start one step lighter.
+        // A calm spell can still bring it back to the normal CPU baseline.
+        initial=trial.js>frame?SPAREST:base;
         note=trial.ms.map((ms,i)=>Math.round([low,high][i]/1000)+'k:'+ms.toFixed(1)).join(' ')+' js'+trial.js.toFixed(1);
       }
     }
     if(signal.aborted||this.failed)return;
-    const kept=this.keptPixels();
-    this.governor=new SceneryGovernor({pixels:Math.round(Math.min(pixels,kept??this.firstPixels())),least,capped:!!this.frameCap,base});
+    const kept=this.keptPixels(),first=this.firstPixels();
+    this.governor=new SceneryGovernor({pixels:Math.round(Math.min(pixels,kept??first)),least,capped:!!this.frameCap,base,initial,
+      recoverTo:Math.round(Math.min(pixels,Math.max(first,kept??0)))});
     this.pixelBudget=this.governor.pixels;
-    this.scenery=base;this.reducedGraphics=base>0;if(base)this.root.dataset.graphics='eased-'+base;
+    this.scenery=initial;this.reducedGraphics=initial>0;
     this.fit();
+    if(initial){
+      this.root.dataset.graphics='eased-'+initial;
+      this.hazeEase=1;
+      this.island.frameScenery(this.camera.camera,this.walker!.pivot.position,false,initial,this.prefersReduced,true);
+    }
     this.root.dataset.sharpness=note+(kept?' kept '+Math.round(kept/1000)+'k':'')+' in '+Math.round(performance.now()-began)+'ms';
   }
   /** The chip's time for a frame at each size: the mean of the dearer half of twelve views. Null when there was no time to look. */
@@ -2489,13 +2595,18 @@ export class Coast3dView {
           camera.quaternion.copy(facing).premultiply(turn);camera.updateMatrixWorld();
           island.aim(yaw+angle);
           island.frameScenery(camera,at,false,0,this.prefersReduced);
-          island.limitScenery(camera.position,this.deeds?.town.parts.town);
+          island.limitScenery(camera,this.deeds?.town.parts.town,this.renderer!.shadowMap.needsUpdate);
           try{
-            for(const [i,pixels] of sizes.entries()){
-              this.pixelBudget=pixels;this.fit();
-              // Once to settle what is new in the view, then twice against the clock.
-              if(!i)this.present(this.scene,camera);
-              gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,done);
+            // Alternate the order so consecutive views reuse the last render target. This also
+            // shares first-draw allocation cost between the sizes instead of charging the larger one.
+            for(let pass=0;pass<sizes.length;pass++){
+              const i=seen%2?sizes.length-1-pass:pass;
+              if(this.pixelBudget!==sizes[i]){this.pixelBudget=sizes[i];this.fit();}
+              if(!pass){
+                this.present(this.scene,camera);
+                gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,done);
+              }
+              // The previous pass already drained the queue. Sync once after each timed pair.
               const a=performance.now();
               this.present(this.scene,camera);
               const b=performance.now();
@@ -2539,7 +2650,7 @@ export class Coast3dView {
     };
     const steady=()=>{const a=[time(),time(),time()].sort((x,y)=>x-y);return a[1];};
     const began=performance.now();
-    island.limitScenery(camera.position,this.deeds?.town.parts.town);
+    island.limitScenery(camera,this.deeds?.town.parts.town,this.renderer!.shadowMap.needsUpdate);
     try{
       const groups=new Map<string,T.Mesh[]>();
       this.scene.traverse(o=>{
@@ -2565,6 +2676,7 @@ export class Coast3dView {
     this.mapNeedsRender=true;
     this.mapPinSizes.clear();
     this.viewportHeight=h;
+    this.classmates?.resize(w,h);
     if(this.renderer){
       const baseDpr=Math.min(devicePixelRatio||1,1.5)*(this.reducedGraphics?.83:1);
       // What the town is shaded at. On a tablet or phone with an upscaler the screen itself is drawn at its own
@@ -2736,64 +2848,38 @@ export class Coast3dView {
     } while(this.warmQueue.length && !coarse && performance.now()<deadline);
   }
   /**
-   * Tablets, phones and weak computers: the FrameGovernor sets the pixels from the gaps between shown frames. Still
-   * too slow at its fewest pixels, the nearer scenery is thinned as well, until a calm spell brings it back.
+   * Judge every hardware path by actual frame intervals. The desktop post-process has two output sizes,
+   * while compact devices change only their off-screen town target, keeping the WebKit canvas stable.
    */
   private govern(gapMs:number,now:number) {
     const governor=this.governor;
     if(!governor)return;
-    if(governor.tick(gapMs,now,!this.opening.size&&this.allArtLoaded&&!!this.deeds)){
-      if(this.pixelBudget!==governor.pixels){this.pixelBudget=governor.pixels;this.keepPixels(governor.pixels);this.fit();}
+    const desktop=this.tier==='desktop',settled=!this.opening.size&&this.allArtLoaded&&!!this.deeds;
+    const active=this.visualSpeed>.1&&!this.locked;
+    if(governor.tick(gapMs,now,settled,this.frameWorkMs,active)){
+      const resize=desktop?this.reducedGraphics!==(governor.level>0):this.pixelBudget!==governor.pixels;
+      if(!desktop&&resize)this.pixelBudget=governor.pixels;
       this.scenery=governor.level;
       this.reducedGraphics=governor.level>0;
-      this.root.dataset.graphics=governor.level?'eased-'+governor.level:'compact';
+      this.root.dataset.graphics=desktop?(this.reducedGraphics?'reduced':'full'):(governor.level?'eased-'+governor.level:'compact');
+      if(resize)this.fit();
     }
-    // Five minutes of play, warm by now, without a cut or much thinning: the next visit may begin a little sharper.
-    if(!this.noted&&!governor.cuts&&governor.worst<2&&!governor.held&&now-this.openedAt>300000){this.noted=true;this.keepPixels(Math.min(this.pixelLimits().most,governor.pixels*1.15));}
-    // ?perf=1: the slowest second of the last minute, and where it was, for reports from a pupil's device.
-    if(!this.perfOn||gapMs>250)return;
-    this.lowSpan+=gapMs;this.lowFrames++;
-    if(this.lowSpan<1000)return;
-    const rate=this.lowFrames*1000/this.lowSpan;
-    this.lowSpan=this.lowFrames=0;
-    if(rate<this.lowRate||now-this.lowAt>60000){
-      const at=this.walk?.position();
-      this.lowRate=rate;this.lowAt=now;
-      this.lowWhere=`${this.root.dataset.district??''}@${at?Math.round(at.x)+','+Math.round(at.z):''} c${this.renderer?.info.render.calls??0}`;
-    }
+    const next=governor.takeRecommendation();
+    if(next!==undefined)this.keepPixels(Math.min(this.pixelLimits().most,next));
   }
   private governor?:SceneryGovernor;
-  /** The page is timing the chip, or looking at undrawn frames: draw() leaves the canvas alone meanwhile. */
+  private capProbe?:FrameCapProbe;
+  /** Only the initial, off-screen sharpness trial needs exclusive access to the canvas. */
   private probing=false;
   /** 30 when the display itself is held to 30 frames a second (Low Power Mode); 0 otherwise. */
   private frameCap=0;
   /** How much of the scenery gives way for now: 0 nothing, 3 the most (governor.ts). */
   private scenery=0;
   private shadowReach=1;
-  private noted=false;
   /** What earlier visits taught: the pixels this device keeps smooth once it is warm. */
   private pixelKey(){return 'moonbay-pixels-v1:'+this.tier+':'+screen.width+'x'+screen.height;}
   private keptPixels():number|undefined{try{const v=Number(localStorage.getItem(this.pixelKey()));return v>100000&&Number.isFinite(v)?v:undefined;}catch{return undefined;}}
   private keepPixels(pixels:number){try{localStorage.setItem(this.pixelKey(),String(Math.round(pixels)));}catch{/* private browsing: learnt anew each time */}}
-  /** A tenth of a second with nothing drawn: does the display itself keep to 30 frames a second (Low Power Mode)? */
-  private async probeCap() {
-    const governor=this.governor!,gaps:number[]=[];
-    governor.wantsProbe=false;this.probing=true;
-    try{
-      // The first two still wait for what was drawn before.
-      for(let i=0,prev=0;i<8;i++){
-        const t=await new Promise<number>(r=>{requestAnimationFrame(r);setTimeout(()=>r(-1),300);});
-        if(t<0||document.hidden)return;
-        if(prev&&i>2)gaps.push(t-prev);prev=t;
-      }
-      governor.settleCap(gaps.length>=4&&gaps.every(g=>g>26&&g<40));
-    }finally{this.probing=false;this.last=0;}
-  }
-  private lowRate=99;
-  private lowAt=0;
-  private lowWhere='';
-  private lowSpan=0;
-  private lowFrames=0;
   // Back pressure for drivers that accept many frames before blocking a draw.
   // Never wait on the CPU. Leave the simulation timestamp untouched on a retry.
   private readonly pendingFrames:WebGLSync[]=[];
@@ -2822,55 +2908,23 @@ export class Coast3dView {
     if(this.renderer?.getContext().isContextLost()){this.contextLost();return;}
     // The sharpness trial draws its own frames; one picture a frame, not two.
     if(this.probing){this.frame=requestAnimationFrame(this.draw);return;}
-    if(this.governor?.wantsProbe&&!this.overview){void this.probeCap();this.frame=requestAnimationFrame(this.draw);return;}
+    if(this.capProbe&&!this.governor?.wantsProbe){this.capProbe.dispose();this.capProbe=undefined;}
     if((this.minFrameMs && this.last && time-this.last<this.minFrameMs)||(!this.overview&&this.gpuBusy())){
       this.frame=requestAnimationFrame(this.draw);
       return;
     }
-    const perf=this.perfOn;
+    const perf=this.perfOn&&!this.overview&&this.root.dataset.ready==='true';
     const t0=performance.now();
-    if(perf){
-      if(this.perfLastRaf)this.perfRafMax=Math.max(this.perfRafMax,t0-this.perfLastRaf);
-      this.perfLastRaf=t0;
-    }
     const gapMs=this.last?time-this.last:0;
     this.streamGap=gapMs;
     const dt=this.last?Math.max(0,Math.min(.10,gapMs/1000)):0;this.last=time;
     if(this.memory)this.sweepPictures(time);
-    if(!this.overview&&dt>0&&time-this.openedAt>(this.tier==='desktop'?2500:1200)){
-      const desktop=this.tier==='desktop';
-      if(!desktop)this.govern(gapMs,time);
-      else if(!this.reducedGraphics){
-        // Only drop desktop quality on genuinely sustained slow performance (< 38 fps for ~2s),
-        // preventing momentary shadow/GC hitches from snapping bloom, fog, or prop ranges mid-walk.
-        this.sampleSeconds+=Math.min(.05,dt);
-        this.sampleFrames++;
-        if(this.sampleSeconds>=.55){
-          this.slowFrames=this.sampleFrames<38*this.sampleSeconds?this.slowFrames+1:0;
-          this.sampleSeconds=this.sampleFrames=0;
-        }
-        if(this.slowFrames>=4){
-          this.reducedGraphics=true;
-          this.root.dataset.graphics='reduced';
-          this.steadySeconds=this.slowFrames=0;
-          this.fit();
-        }
-      }else{
-        // Recover cleanly as soon as actual frame work is light (never deadlocked by a temporary VSync dip).
-        const spare=this.frameWorkMs<11&&(dt<.022||this.frameWorkMs<7);
-        this.steadySeconds=spare?this.steadySeconds+dt:Math.max(0,this.steadySeconds-.12);
-        if(this.steadySeconds>=this.recoveryDelay){
-          this.recoveryDelay=Math.min(30,this.recoveryDelay+4);
-          this.steadySeconds=0;
-          this.reducedGraphics=false;
-          this.root.dataset.graphics='full';
-          this.fit();
-        }
-      }
+    if(!this.overview&&dt>0&&time-this.openedAt>1200){
+      this.govern(gapMs,time);
     }
     {
       this.chooseFloor(time);
-      const realm=this.realm,driver=this.driver,play=this.play,mover=play?.mover,travel=driver??mover??this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.quests.isModalOpen();
+      const realm=this.realm,driver=this.driver,play=this.play,mover=play?.mover,travel=driver??mover??this.walk!,start=travel.position(),canMove=!this.locked&&!this.overview&&!this.dialogueNpc&&!this.life?.holds&&!this.quests.isModalOpen();
       this.syncSnow(start);
       play?.update(time,dt,start,travel.motion(),canMove&&!this.ride,this.snowHere,canMove&&isSled(this.ride));
       // Getting on or off something leaves this frame's way of going to the next.
@@ -2903,7 +2957,7 @@ export class Coast3dView {
       const wantRun=canMove&&!play?.rolling&&(this.isRunning()||farToGo)&&!!(manual||this.target);
       this.residents?.update(dt,{x:start.x,z:start.z},(id,nx,ny,nz)=>travel.moveDynamic(id,nx,ny,nz),this.prefersReduced);
       const nearNpc=this.overview||this.ride?null:this.residents?.findNearest(start.x,start.z,3.8,start.y);
-      this.syncInteractButton(nearNpc?.id??null);
+      this.npcGap=nearNpc?.distance??Infinity;this.syncInteractButton(nearNpc?.id??null);
       this.syncRide(here,start.y,travel.motion().grounded);
       if(this.unparked.size)for(const ride of [...this.unparked])this.parkRide(ride);
       if(this.dialogueNpc && this.dialogueShownChars<this.dialogueFullText.length){
@@ -3053,13 +3107,15 @@ export class Coast3dView {
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
       if(!realm&&!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
+      this.life?.update(dt,time,canMove&&!this.ride&&!play?.busy&&!realm&&!this.snowHere&&!floating);
+      if(this.life)this.life.object.visible=!this.overview&&!realm&&!this.waterline!.under;
       this.syncDeeds(time,dt,p,activeCamera,canMove&&!this.ride&&!play?.busy);
       play?.name(p,activeCamera,this.overview||!this.snowHere);
       const tRen=perf?performance.now():0;
       if(shouldRender){
         const scene=this.scene,fog=scene.fog as T.FogExp2,haze=fog.density,wet=this.waterline!.under;
         this.island!.sky.mesh.visible=!this.overview&&!wet;
-        this.island!.frameScenery(activeCamera,p,this.overview,this.tier==='desktop'||this.software?this.reducedGraphics?1:0:this.scenery,this.prefersReduced);
+        this.island!.frameScenery(activeCamera,p,this.overview,this.software?1:this.scenery,this.prefersReduced);
         // The circle of shadow round the pet draws in as the scenery thins, and out again: a tenth of it a second.
         const reach=[1,1,.74,.5][this.scenery];
         if(this.shadowReach!==reach){this.shadowReach+=Math.max(-dt*.1,Math.min(dt*.1,reach-this.shadowReach));setShadowReach(this.shadowReach);}
@@ -3075,7 +3131,7 @@ export class Coast3dView {
         this.hazeEase+=Math.max(-dt/1.6,Math.min(dt/1.6,(this.reducedGraphics?1:0)-this.hazeEase));
         // Afloat with the camera above the water the town is in full view, whichever floors are the pet's.
         if(!this.overview&&!wet){
-          island.limitScenery(activeCamera.position,this.deeds?.town.parts.town);
+          island.limitScenery(activeCamera,this.deeds?.town.parts.town,this.renderer!.shadowMap.needsUpdate);
           fog.density=haze+Math.max(0,.012-haze)*this.hazeEase*(1-T.MathUtils.smoothstep(activeCamera.position.y,22,40));
         }
         // The pet at the screen's own sharpness over the enlarged picture: in town and up in the sky, never under water
@@ -3096,6 +3152,11 @@ export class Coast3dView {
           this.present(scene,activeCamera);
         }
         finally{island.restoreScenery();fog.density=haze;this.snow?.afterDraw();}
+        if(this.governor?.wantsProbe&&!this.overview){
+          const probe=this.capProbe??=new FrameCapProbe();
+          const held=probe.afterFrame(this.renderer!.getContext() as WebGL2RenderingContext,gapMs,t0);
+          if(held!==undefined){this.governor.settleCap(held);this.capProbe=undefined;}
+        }
         if((this.post||this.software)&&!this.overview){
           const gl=this.renderer!.getContext() as WebGL2RenderingContext;
           const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -3106,14 +3167,23 @@ export class Coast3dView {
       }
       if(shouldRender&&!this.overview)this.warmTextures(time,dt);
       const tEnd=performance.now();
-      if(shouldRender&&!this.overview)this.frameWorkMs+=.08*(tEnd-t0-this.frameWorkMs);
-      if(perf){
-        this.perfFrames++;
-        this.perfJsSum+=tEnd-t0;
-        this.perfPhysSum+=tPhys-t0;
-        this.perfRenSum+=tEnd-tRen;
-        if(!this.perfLastReport)this.perfLastReport=tEnd;
-        const span=tEnd-this.perfLastReport;
+      if(shouldRender&&!this.overview){
+        const work=tEnd-t0;
+        this.frameWorkMs+=.08*(work-this.frameWorkMs);
+        this.governor?.submitted(work);
+      }
+      if(perf&&shouldRender){
+        const history=this.frameHistory??=new FrameHistory();
+        history.frame(time,this.root.dataset.district??'',p,this.renderer!.info.render.calls);
+        if(!this.perfLastReport)this.perfLastReport=time;
+        else{
+          this.perfRafMax=Math.max(this.perfRafMax,gapMs);
+          this.perfFrames++;
+          this.perfJsSum+=tEnd-t0;
+          this.perfPhysSum+=tPhys-t0;
+          this.perfRenSum+=tEnd-tRen;
+        }
+        const span=time-this.perfLastReport;
         if(span>=500 && this.perfEl){
           const fps=Math.round(this.perfFrames*1000/span);
           const js=(this.perfJsSum/this.perfFrames).toFixed(1);
@@ -3124,9 +3194,13 @@ export class Coast3dView {
           const tag=(this.tier==='phone'?'ph':this.tier==='tablet'?'tb':'dk')+(this.reducedGraphics&&this.tier!=='desktop'?'r':'');
           const cw=this.renderer!.domElement.width, ch=this.renderer!.domElement.height;
           const up=this.upscaler?.active?` from ${this.upscaler.target.width}x${this.upscaler.target.height}`:'';
-          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms | js${js}(p${ph} r${rn}) | c${shouldRender?info.render.calls:0} ${shouldRender?Math.round(info.render.triangles/1000):0}k t${info.memory.textures} s${this.perfShd}${this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k ease ${this.scenery}/${this.governor?.worst??0} cuts ${this.governor?.cuts??0}${this.governor?.held?' cap30':''} | low ${Math.round(this.lowRate)}fps ${this.lowWhere} | sharp ${this.root.dataset.sharpness}`:''}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
+          const low=history.worst;
+          const worst=low?` | low ${low.frames}fps ${low.district}@${low.x},${low.z} c${low.calls}`:'';
+          const state=`ease ${this.scenery}/${this.governor?.worst??0}${this.governor?.held?' cap30':''}`;
+          const sharp=this.root.dataset.sharpness?` | px ${Math.round(this.pixelBudget/1000)}k cuts ${this.governor?.cuts??0} | sharp ${this.root.dataset.sharpness}`:'';
+          this.perfEl.textContent=`${tag} ${cw}x${ch}${up} ${sec}s ${fps}fps max${Math.round(this.perfRafMax)}ms${worst} | js${js}(p${ph} r${rn}) | c${info.render.calls} ${Math.round(info.render.triangles/1000)}k t${info.memory.textures} s${this.perfShd} ${state}${sharp}${this.root.dataset.costs?'\n'+this.root.dataset.costs:''}`;
           if(this.root.dataset.costs)this.perfEl.style.whiteSpace='pre';
-          this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=tEnd;
+          this.perfFrames=0;this.perfJsSum=0;this.perfPhysSum=0;this.perfRenSum=0;this.perfShd=0;this.perfRafMax=0;this.perfLastReport=time;
         }
       }
     }
@@ -3140,6 +3214,7 @@ export class Coast3dView {
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
     this.quests.destroy();
+    this.life?.dispose();this.life=undefined;
     this.deeds?.release();this.deeds=undefined;
     this.lanterns?.destroy();this.lanterns=undefined;
     this.classmates?.destroy();this.classmates=undefined;
@@ -3151,6 +3226,7 @@ export class Coast3dView {
     this.walk?.release();this.island?.finish();releaseWalker(this.walker);
     if(this.petShadow)disposeGroup(this.petShadow);
     this.sun?.shadow.dispose();this.shadowFade?.dispose();this.shadowFade=undefined;
+    this.capProbe?.dispose();this.capProbe=undefined;
     if(this.renderer)for(const fence of this.pendingFrames)(this.renderer.getContext() as WebGL2RenderingContext).deleteSync(fence);
     this.pendingFrames.length=0;
     this.post?.dispose();this.post=undefined;

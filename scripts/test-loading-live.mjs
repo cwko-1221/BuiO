@@ -69,7 +69,7 @@ const server = http.createServer(async (req, res) => {
   }
   const assetPath = url.pathname.replace(/^\/boot-recovery\/[0-9]{13}(?=\/(?:src|games)\/)/, '');
   if (assetPath.startsWith('/shared/') || assetPath.startsWith('/src/') || assetPath.startsWith('/games/') || assetPath === '/math-app/images/logo.png') {
-    const mimeTypes = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+    const mimeTypes = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
     res.setHeader('Content-Type', mimeTypes[path.extname(assetPath)]);
     const file = assetPath === '/math-app/images/logo.png' ? 'math-app/public/images/logo.png'
       : assetPath.replace(/^\/games\//, '/game-hub-app/public/');

@@ -11,7 +11,7 @@
   <script src="/shared/server-i18n.js?v=20260910-1"></script>
   <script src="/shared/i18n/tower-defense.js?v=20261120-battle-1"></script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%2358ead6' d='M32 2 57 16 52 49 32 62 12 49 7 16z'/%3E%3Cpath fill='%23071926' d='m32 12 15 9-3 21-12 9-12-9-3-21z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/tower-defense/css/tower-defense.css?v=20261120-battle-1">
+  <link rel="stylesheet" href="/tower-defense/css/tower-defense.css?v=20261226">
 </head>
 <body>
   <div id="rotateNotice" class="rotate-notice" aria-live="polite">
@@ -101,8 +101,8 @@
       <button class="quiz-fab" id="quizBtn"><span class="quiz-orb">?</span><span><b data-i18n="td.quizFab">知識補給</b><small data-i18n="td.quizFabHint">本波必須答題</small></span><i id="quizStreak"></i></button>
 
       <div class="ability-dock" id="abilityDock">
-        <button data-ability="meteor" title="晶隕轟擊" data-i18n-attr="title:td.ability.meteor.name"><span>☄</span><b>40</b><i></i></button>
-        <button data-ability="stasis" title="時霜停滯" data-i18n-attr="title:td.ability.stasis.name"><span>❅</span><b>30</b><i></i></button>
+        <button data-ability="meteor" title="晶隕轟擊" data-i18n-attr="title:td.ability.meteor.name"><span>☄&#xFE0E;</span><b>40</b><i></i></button>
+        <button data-ability="stasis" title="時霜停滯" data-i18n-attr="title:td.ability.stasis.name"><span>❅&#xFE0E;</span><b>30</b><i></i></button>
         <button data-ability="overdrive" title="全塔超載" data-i18n-attr="title:td.ability.overdrive.name"><span>ϟ</span><b>50</b><i></i></button>
       </div>
 
@@ -154,6 +154,6 @@
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/tower-defense/js/main.js?v=20261212-resume-1"></script>
+  <script type="module" src="/tower-defense/js/main.js?v=20261226"></script>
 </body>
 </html>

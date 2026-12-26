@@ -183,7 +183,7 @@ try {
     const style = getComputedStyle(option);
     return { color: style.color, backgroundColor: style.backgroundColor };
   });
-  assert.deepEqual(dropdownContrast, { color: 'rgb(246, 247, 255)', backgroundColor: 'rgb(23, 27, 53)' });
+  assert.deepEqual(dropdownContrast, { color: 'rgb(51, 41, 31)', backgroundColor: 'rgb(255, 255, 255)' });
   await teacher.locator('#quizSecondsInput').selectOption('5');
   assert.equal(await teacher.locator('#quizCoinsPerCorrectInput').isDisabled(), true);
   await teacher.locator('#quizCoinRewardToggle').check();

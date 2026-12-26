@@ -1,5 +1,6 @@
 // Classmates by the coast are seen in the accessories they wear. One student looks on while a class of nine, one of
 // every species that may dress, comes in wearing everything. BUIO_GEAR_DEVICE=tablet|phone|desktop, BUIO_GEAR_DIST, BUIO_GEAR_SHOTS.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -37,9 +38,10 @@ try {
   const dress = async (cookie, id, wearableIds) => assert.equal((await fetch(`${baseURL}/api/pet/pets/pet-${id}/outfit`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ wearableIds }) })).status, 200);
   const enter = (cookie, at) => { const socket = io(baseURL + '/pet-coast', { forceNew: true, transports: ['websocket'], extraHeaders: { cookie } }); socket.on('connect_error', e => errors.push('socket: ' + e.message)); const beat = setInterval(() => socket.emit('coast:position', at), 1000); socket.on('connect', () => socket.emit('coast:position', at)); sockets.push({ socket, beat }); return { leave() { clearInterval(beat); socket.disconnect(); }, to(next) { at = next; socket.emit('coast:position', at); } }; };
 
-  browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const ctx = await browser.newContext({ ...{ phone: devices['iPhone 13 landscape'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device], baseURL });
   assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: 'V0', password: 'fixture' } })).status(), 200);
+  await ctx.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
   page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.stack ?? e.message)); page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
   page.on('console', m => { if (m.type() === 'error' || /Gear load failed/.test(m.text())) errors.push(m.text().slice(0, 400)); });
   await page.goto('/pet'); await page.locator('[data-tab="park"]').first().click(); await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 150000 });

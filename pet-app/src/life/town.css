@@ -1,0 +1,27 @@
+/* The pupil's daily life laid over the town: only what can be pressed takes the finger, the rest lets it through to the stick and the camera. */
+.life-root.life-town { z-index: 3; pointer-events: none; }
+.life-town :is(.life-talk, .life-panel) { pointer-events: auto; }
+.life-town .life-corner { position: absolute; left: max(var(--coast-side, 12px), env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; justify-items: start; gap: 8px; }
+.life-town .life-purse { position: static; gap: 6px; }
+.life-town .life-purse .life-money { padding: 3px 10px 3px 4px; font-size: 14px; }
+.life-town .life-bagrow { position: static; display: flex; gap: 6px; }
+.life-town .life-chips { left: max(var(--coast-side, 12px), env(safe-area-inset-left)); bottom: calc(132px + env(safe-area-inset-bottom)); }
+.life-town .life-notes-box { top: calc(max(var(--coast-side, 12px), env(safe-area-inset-top)) + 64px); width: min(480px, calc(100% - 40px)); }
+.moonbay-3d:has(.life-town .life-hud:not([hidden])) .moonbay-hint { left: 50%; translate: -50%; bottom: max(110px, calc(env(safe-area-inset-bottom) + 104px)); text-align: center; }
+@media (max-width: 560px) { .moonbay-3d:has(.life-town .life-hud:not([hidden])) .moonbay-hint { bottom: auto; top: calc(max(var(--coast-side, 12px), env(safe-area-inset-top)) + 122px); max-width: calc(100% - 40px); } }
+@media (max-height: 460px) { .moonbay-3d:has(.life-town .life-hud:not([hidden])) .moonbay-hint { bottom: max(20px, env(safe-area-inset-bottom)); max-width: calc(100% - 460px); } }
+.moonbay-3d:has(.life-town :is(.life-talk, .life-panel)) :is(.coast3d-controls, .moonbay-hint, .coast3d-compass, .coast3d-quest-hud, .coast3d-ride-label, .life-corner) { visibility: hidden; }
+.moonbay-3d:is([data-dialogue], [data-quest-modal], [data-overview="true"]) .life-hud { display: none; }
+.moonbay-3d .coast3d-controls .coast3d-btn-second { flex-direction: row !important; min-width: 0 !important; background: #fff6df; border-color: #c9a566; color: #6a4a1c; }
+.moonbay-3d .coast3d-controls .coast3d-btn-second[hidden] { display: none; }
+.moonbay-3d[data-life-hot="true"] .coast3d-btn-interact { background: linear-gradient(180deg, #ff9a7c, #ee5f45) !important; border-color: #b93a24 !important; color: #fff !important; }
+@media (max-width: 560px) {
+  .life-town .life-round { width: 50px; }
+  .life-town .life-round span { width: 44px; height: 44px; font-size: 24px; }
+  .life-town .life-corner { bottom: max(94px, calc(env(safe-area-inset-bottom) + 88px)); }
+  .life-town .life-chips { bottom: calc(212px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 460px) {
+  .life-town .life-purse { flex-direction: row; }
+  .life-town .life-chips { bottom: calc(110px + env(safe-area-inset-bottom)); }
+}

@@ -1,0 +1,10 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+const source=process.argv[2];
+if(!source)throw new Error('Pass the visually inspected built-in ImageGen landscape PNG.');
+const metadata=await sharp(source).metadata();
+if(metadata.width!==1672||metadata.height!==941)throw new Error('Expected the inspected 1672×941 title landscape.');
+await fs.copyFile(source,path.resolve('art-sources/overhaul/ui-title-vista-v1-source.png'));
+await sharp(source).webp({quality:89}).toFile(path.resolve('pokemon-rpg-app/public/assets/overhaul/ui/title-vista-v1.webp'));
+console.log('Imported inspected full-bleed title panorama. No baked-in labels or controls.');

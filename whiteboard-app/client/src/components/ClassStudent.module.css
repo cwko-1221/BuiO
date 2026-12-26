@@ -53,7 +53,7 @@
 
 .buzzerStatus strong { font-weight: 800; }
 .buzzerStatus span { color: #57534e; }
-.buzzerStatus small { flex-basis: 100%; color: #dc2626; font-size: 0.75rem; }
+.buzzerStatus small { flex-basis: 100%; color: #dc2626; font-size: 0.82rem; }
 
 .buzzerPressBtn {
     flex: 0 0 auto;
@@ -72,7 +72,7 @@
 }
 
 .buzzerPressBtn:hover:not(:disabled) { background: #c2410c; }
-.buzzerPressBtn:disabled { background: #9ca3af; box-shadow: none; cursor: not-allowed; }
+.buzzerPressBtn:disabled { background: #7d6f5d; box-shadow: none; cursor: not-allowed; }
 
 @media (max-width: 420px) {
     .buzzerRow { gap: 0.45rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
@@ -121,7 +121,7 @@
     justify-content: center;
     gap: 0.6rem;
     background: rgba(249, 250, 251, 0.66);
-    color: #374151;
+    color: #4a3d30;
     font-size: clamp(1.2rem, 4vw, 2rem);
     font-weight: 800;
     pointer-events: auto;
@@ -146,7 +146,7 @@
     justify-content: center;
     gap: 0.75rem;
     z-index: 50;
-    border-top: 1px solid #f3f4f6;
+    border-top: 1px solid #f3efe2;
 }
 
 .toolbarLocked {
@@ -163,14 +163,14 @@
     border-radius: 50%;
     border: none;
     background-color: white;
-    color: #4b5563;
+    color: #5a4d3f;
     cursor: pointer;
     transition: all 0.2s;
     outline: none;
 }
 
 .toolBtn:hover {
-    background-color: #f3f4f6;
+    background-color: #f3efe2;
 }
 
 .toolBtn.active {
@@ -190,7 +190,7 @@
     width: min(280px, calc(100vw - 24px));
     padding: 10px 12px;
     background-color: #ffffff;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #e8dcc8;
     border-radius: 14px;
     box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.35);
     z-index: 2;
@@ -202,7 +202,7 @@
     flex: 0 0 24px;
     border: 2px solid #ffffff;
     border-radius: 50%;
-    box-shadow: 0 0 0 1px #d1d5db;
+    box-shadow: 0 0 0 1px #d9cdb8;
     cursor: pointer;
     outline: none;
 }
@@ -213,7 +213,7 @@
 }
 
 .colorSwatch.selectedColor {
-    box-shadow: 0 0 0 2px #111827;
+    box-shadow: 0 0 0 2px #33291f;
 }
 
 .shapePicker {
@@ -227,7 +227,7 @@
     width: min(280px, calc(100vw - 24px));
     padding: 10px 12px;
     background-color: #ffffff;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #e8dcc8;
     border-radius: 14px;
     box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.35);
     z-index: 2;
@@ -239,10 +239,10 @@
     justify-content: center;
     width: 40px;
     height: 34px;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #e8dcc8;
     border-radius: 8px;
     background-color: #ffffff;
-    color: #4b5563;
+    color: #5a4d3f;
     cursor: pointer;
     outline: none;
 }
@@ -263,7 +263,7 @@
 .divider {
     width: 1px;
     height: 24px;
-    background-color: #e5e7eb;
+    background-color: #e8dcc8;
     margin: 0 0.25rem;
 }
 
@@ -289,13 +289,13 @@
     position: relative;
     width: 140px;
     height: 36px;
-    background-color: #f3f4f6;
+    background-color: #f3efe2;
     border-radius: 18px;
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #e8dcc8;
 }
 
 .sliderFill {
@@ -313,7 +313,7 @@
     z-index: 2;
     font-size: 11px;
     font-weight: 600;
-    color: #9ca3af;
+    color: #7d6f5d;
     pointer-events: none;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -340,7 +340,7 @@
     height: 32px;
     border-radius: 50%;
     background: white;
-    border: 1px solid #d1d5db;
+    border: 1px solid #d9cdb8;
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
@@ -349,7 +349,7 @@
     height: 32px;
     border-radius: 50%;
     background: white;
-    border: 1px solid #d1d5db;
+    border: 1px solid #d9cdb8;
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
@@ -382,7 +382,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: #f3f4f6;
+    background-color: #f3efe2;
     padding: 1rem;
 }
 
@@ -414,12 +414,12 @@
 .modalTitle {
     font-size: 1.5rem;
     font-weight: 700;
-    color: #111827;
+    color: #33291f;
     margin-bottom: 0.5rem;
 }
 
 .modalDesc {
-    color: #6b7280;
+    color: #6d6051;
     font-size: 0.875rem;
     margin-bottom: 2rem;
 }
@@ -428,7 +428,7 @@
     width: 100%;
     padding: 0.75rem 1rem;
     border-radius: 0.5rem;
-    border: 1px solid #d1d5db;
+    border: 1px solid #d9cdb8;
     font-size: 1rem;
     margin-bottom: 1rem;
     outline: none;
@@ -458,7 +458,7 @@
 }
 
 .joinBtn:disabled {
-    background-color: #9ca3af;
+    background-color: #7d6f5d;
     cursor: not-allowed;
 }
 

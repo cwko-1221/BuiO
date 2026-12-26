@@ -109,7 +109,7 @@ try {
             const room = () => whiteboard.rooms.get(roomId);
             const recorded = (account, event) => wireEvents.filter(row => row.account === account && row.event === event);
             await teacher.goto('/whiteboard/class-teacher?room=' + roomId);
-            await teacher.getByRole('button', { name: '🔒 Lock', exact: true }).waitFor();
+            await teacher.getByRole('button', { name: '鎖定', exact: true }).waitFor();
             await waitUntil(() => room()?.teacherSocket &&
                 io.sockets.sockets.get(room().teacherSocket).conn.transport.name === 'websocket'
                 && recorded(teacherId, 'join-room').length === 1, 'teacher enters over WebSocket');
@@ -131,7 +131,7 @@ try {
             blockTeacherWrites = true;
             await teacher.evaluate(() => { fixtureVisibility(true); fixtureVisibility(false); });
             await waitUntil(() => recorded(teacherId, 'join-room').length === 2, 'a foreground probe detects the half-open connection');
-            const lock = teacher.getByRole('button', { name: '🔒 Lock', exact: true });
+            const lock = teacher.getByRole('button', { name: '鎖定', exact: true });
             assert.equal(await lock.isEnabled(), false, 'room controls remain disabled until the server confirms rejoin');
             await lock.evaluate(button => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
             assert.equal(recorded(teacherId, 'lock-board').length, 0, 'stale controls are never buffered into the new connection');
@@ -144,12 +144,12 @@ try {
             assert.equal(recorded(teacherId, 'join-room')[1]?.transport, 'polling');
             assert.equal(teacherWebSockets, 1);
             await lock.click();
-            await teacher.getByRole('button', { name: '🔓 Unlock', exact: true }).waitFor();
+            await teacher.getByRole('button', { name: '解鎖', exact: true }).waitFor();
             assert.equal(room().locked, true, 'lock button updates after server confirmation');
-            await pupil.getByText('Board Locked by Teacher', { exact: true }).waitFor();
-            await teacher.getByRole('button', { name: '🔓 Unlock', exact: true }).click();
+            await pupil.getByText('老師已鎖定白板', { exact: true }).waitFor();
+            await teacher.getByRole('button', { name: '解鎖', exact: true }).click();
             await waitUntil(() => !room().locked, 'room unlocked');
-            await pupil.getByText('Board Locked by Teacher', { exact: true }).waitFor({ state: 'hidden' });
+            await pupil.getByText('老師已鎖定白板', { exact: true }).waitFor({ state: 'hidden' });
 
             await pupil.evaluate(() => fixturePageCache('pagehide'));
             await waitUntil(() => !room().students.has(pupilKey), 'BFCache releases the polling namespace');

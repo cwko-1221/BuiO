@@ -1,0 +1,123 @@
+<!doctype html><meta charset=utf-8><body style="background:#e2f1ed"><header>Rendering</header>
+<script type=module>
+import * as T from 'three'
+import {loadWalker} from './src/coast/pet-model'
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+const s=new T.Scene()
+s.background=new T.Color(0xe2f1ed)
+const l=new T.DirectionalLight(0xffeedc,2.3)
+l.position.set(-3,5,4)
+s.add(l,new T.HemisphereLight(0xfff8ef,0xaca5ca,2))
+const pets=['sunny-golden-retriever','cloud-ear-dog','golden-retriever-dog','starpatch-cat','crescent-rabbit','thunderhorn-goat','pudding-pig','leaftail-fox','mossback-turtle']
+const version=location.search.slice(1)
+const recording=location.hostname==="127.0.0.1" && location.port==="5214" && /^r[2-9][0-9]?$/.test(version)
+const sheet=(w,h)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a.getContext('2d')}
+const out={front:sheet(900,900),side:sheet(1400,9*200),detail:sheet(1400,9*200),room:sheet(768,768),coast:sheet(768,768)}
+const save=async(key,blob)=>recording && fetch('/pet/proof/'+version+'-'+key,{method:'POST',body:blob})
+const status=document.querySelector('header')
+const target=new T.Vector3()
+function draw(ctx,col,row,size,h,theta,elev,focus){
+ if(r.domElement.width!==size||r.domElement.height!==size)r.setSize(size,size)
+ const c=new T.OrthographicCamera(-h/2,h/2,h/2,-h/2,.01,20)
+ c.position.setFromSphericalCoords(4,Math.PI/2-elev,theta).add(focus)
+ c.lookAt(focus)
+ r.render(s,c)
+ ctx.drawImage(r.domElement,col*size,row*size)
+}
+for(const [i,id] of pets.entries()){
+ status.textContent=id
+ const w=await loadWalker(id,1,undefined,'CoastWalk',['01'])
+ s.add(w.pivot)
+ const hat=w.pivot.getObjectByName('gear-01')
+ for(let attempt=0;!hat.children.length;attempt++){
+   if(attempt>500) throw Error("Cap loading timed out")
+   await new Promise(resolve=>setTimeout(resolve,20))
+  }
+ for(let k=0;k<15;k++)w.update(.016,false,0)
+ const base=new T.Vector3(0,.55,0)
+ draw(out.front,i%3,Math.floor(i/3),300,1.45,.52,.35,base)
+ draw(out.room,i%3,Math.floor(i/3),256,1.5,0,Math.PI/6,new T.Vector3(0,.52,0))
+ draw(out.coast,i%3,Math.floor(i/3),256,1.65,2.8,.38,base)
+ hat.children[0].getWorldPosition(target);target.y-=.09
+ for(const [j,yaw] of [0,1.57,-1.57,2.36,0,0.52,-2.36].entries()){
+  for(const [k,ctx] of [out.side,out.detail].entries()){
+   hat.visible=!!k
+   draw(ctx,j,i,200,.78,yaw,j===4?1.53:j===5?.35:.06,target)
+
+  }
+ }
+ w.pivot.removeFromParent();w.release()
+}
+for(const [key,ctx] of Object.entries(out)){
+ await save(key,await new Promise(resolve=>ctx.canvas.toBlob(resolve)))
+ const label=document.createElement('h2')
+ label.textContent=({front:'試戴',side:'裸頭對照',detail:'帽口特寫',room:'房間近似鏡頭',coast:'海岸近似鏡頭'})[key]
+ document.body.append(label)
+ ctx.canvas.style.width='100%';document.body.append(ctx.canvas)
+}
+const records=[]
+const motion=sheet(160*9,160*12)
+for(const mode of ['Walk','CoastWalk']){
+ const walkers=await Promise.all(pets.map(id=>loadWalker(id,1,undefined,mode,['01'])))
+ for(const w of walkers){
+  const hat=w.pivot.getObjectByName('gear-01')
+  for(let attempt=0;!hat.children.length;attempt++){
+   if(attempt>500) throw Error("Cap loading timed out")
+   await new Promise(resolve=>setTimeout(resolve,20))
+  }
+  s.add(w.pivot)
+  w.pivot.visible=false
+ }
+ const film=new T.OrthographicCamera(-2.4,2.4,2.4,-2.4,.01,20)
+ film.position.z=6
+ const rigs=walkers.map((w,i)=>{
+  const group=new T.Group()
+  s.add(group)
+  group.position.set(1.6*(i%3-1),1.6*(1-Math.floor(i/3)),0)
+  group.rotation.x=.29
+  group.add(w.pivot)
+  w.pivot.position.y=-.56
+  return group
+ })
+ const initial=[],errors=pets.map(()=>0)
+ const n=mode==='Walk'?100:70
+ for(let frame=0;frame<n;frame++){
+  const gait=mode==='Walk'?(frame<60?'idle':'walk'):(frame<36?'walk':'run')
+  for(const [i,w] of walkers.entries()){
+   w.update(.05,gait!=='idle',Math.sin(frame*.095)*1.55,1,undefined,{gait})
+   w.pivot.updateMatrixWorld(true)
+   const hat=w.pivot.getObjectByName('gear-01')
+   const socket=w.pivot.getObjectByName('HatSocket')
+   const m=socket.matrixWorld.clone().invert().multiply(hat.children[0].matrixWorld).elements
+   if(!initial[i]) initial[i]=m
+   for(let j=0;j<16;j++) errors[i]=Math.max(errors[i],Math.abs(initial[i][j]-m[j]))
+   const row=(mode==='Walk'?[0,27,54,66,79,94]:[5,16,32,41,53,68]).indexOf(frame)
+   if(row>=0){
+    s.add(w.pivot)
+    w.pivot.position.y=0
+    w.pivot.visible=true
+    draw(motion,i,row+(mode==='Walk'?0:6),160,1.52,.3,.28,new T.Vector3(0,.55,0))
+    w.pivot.visible=false
+    rigs[i].add(w.pivot)
+    w.pivot.position.y=-.56
+   }
+  }
+  if(recording){
+   for(const w of walkers)w.pivot.visible=true
+   if(r.domElement.width!==864)r.setSize(864,864)
+   r.render(s,film)
+   await save("f"+String(frame+(mode==="Walk"?0:100)).padStart(3,"0"),await new Promise(resolve=>r.domElement.toBlob(resolve)))
+   for(const w of walkers)w.pivot.visible=false
+   status.textContent=mode+" "+frame
+  }
+ }
+ rigs.forEach(g=>s.remove(g))
+ records.push({mode,frames:n,dt:.05,pets,errors})
+ for(const w of walkers){s.remove(w.pivot);w.release()}
+}
+await save('motion',await new Promise(resolve=>motion.canvas.toBlob(resolve)))
+await save('log',JSON.stringify(records))
+motion.canvas.style.width='100%'
+document.body.append(motion.canvas)
+status.textContent='海岸探險帽 · 九隻寵物 / 七個視角 / 1,530 幀掛點測試'
+</script>

@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -33,7 +34,7 @@ const ticks=n=>page.evaluate(n=>{const scene=window.__petGame.scene.getScene('Br
 const tap=async bit=>{const box=await page.locator(`[data-battle-key="${bit}"]`).boundingBox();await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);await ticks(1);};
 try{
   const deadline=Date.now()+20000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>deadline)throw Error('server startup timeout');await new Promise(r=>setTimeout(r,100));}
-  browser=await chromium.launch({headless:true,channel:'chrome'});const context=await browser.newContext({baseURL,viewport:{width:1194,height:834},hasTouch:true});
+  browser=tabsInView(await chromium.launch({headless:true,channel:'chrome'}));const context=await browser.newContext({baseURL,viewport:{width:1194,height:834},hasTouch:true});
   await context.request.post('/api/auth/login',{data:{studentId:'S001',password:'test'}});
   const catalog=await (await context.request.get('/api/pet/brawl/catalog')).json();assert.equal(catalog.version,VERSION);assert.equal(catalog.fighters.at(-1).id,id);assert.ok(catalog.assets.fighters[id].clips.skill1.emitters);
   page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('requestfailed',r=>{if(!r.failure()?.errorText.includes('ERR_ABORTED'))failures.push(r.url());});

@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -57,7 +58,7 @@ try {
   }
   const engine = process.env.MOONBAY_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   browser = engine === 'webkit' ? await webkit.launch()
-    : await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+    : tabsInView(await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }));
   const context = await browser.newContext({
     baseURL, viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true,
   });
@@ -77,6 +78,7 @@ try {
     headers: { 'Idempotency-Key': 'moonbay-streaming-test' }, data: {},
   });
   assert.equal(hatch.status(), 201);
+  await context.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
   page = await context.newPage();
   const requested = new Set();
   page.on('pageerror', error => failures.push(error.message));

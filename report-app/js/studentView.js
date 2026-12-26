@@ -198,7 +198,7 @@ const StudentView = {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { labels: { color: '#94A3B8', font: { size: 11 } } },
+                    legend: { labels: { color: '#5a4d3f', font: { size: 11 } } },
                     tooltip: {
                         callbacks: {
                             label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y?.toFixed(1)}%`
@@ -206,8 +206,8 @@ const StudentView = {
                     }
                 },
                 scales: {
-                    x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5a4d3f', font: { size: 10 } }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });
@@ -252,25 +252,25 @@ const StudentView = {
                     {
                         label: t('r.classAvg'),
                         data: classAvgData,
-                        borderColor: '#64748B',
+                        borderColor: '#5a4d3f',
                         backgroundColor: 'rgba(100,116,139,0.1)',
                         borderWidth: 1.5,
                         borderDash: [4, 4],
-                        pointBackgroundColor: '#64748B',
+                        pointBackgroundColor: '#5a4d3f',
                     }
                 ]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { labels: { color: '#94A3B8', font: { size: 11 } } } },
+                plugins: { legend: { labels: { color: '#5a4d3f', font: { size: 11 } } } },
                 scales: {
                     r: {
                         min: 0, max: 100,
-                        ticks: { color: '#64748B', backdropColor: 'transparent', font: { size: 9 } },
-                        grid: { color: 'rgba(255,255,255,0.08)' },
-                        pointLabels: { color: '#94A3B8', font: { size: 11 } },
-                        angleLines: { color: 'rgba(255,255,255,0.08)' }
+                        ticks: { color: '#5a4d3f', backdropColor: 'transparent', font: { size: 9 } },
+                        grid: { color: 'rgba(107,76,38,0.12)' },
+                        pointLabels: { color: '#5a4d3f', font: { size: 11 } },
+                        angleLines: { color: 'rgba(107,76,38,0.12)' }
                     }
                 }
             }
@@ -358,7 +358,7 @@ const StudentView = {
                     {
                         label: t('r.classAvgOf', { subject: dispLabel }),
                         data: classAvgData,
-                        borderColor: '#64748B',
+                        borderColor: '#5a4d3f',
                         backgroundColor: 'rgba(100,116,139,0.1)',
                         tension: 0.3,
                         borderWidth: 2,
@@ -372,10 +372,10 @@ const StudentView = {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { labels: { color: '#94A3B8', font: { size: 11 } } } },
+                plugins: { legend: { labels: { color: '#5a4d3f', font: { size: 11 } } } },
                 scales: {
-                    x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5a4d3f', font: { size: 10 } }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });

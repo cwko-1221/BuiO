@@ -1,0 +1,11 @@
+import fs from 'node:fs/promises';
+import sharp from 'sharp';
+import { HARBOR_SHORE,HARBOR_ROADS } from '../pokemon-rpg-app/src/data/worldHarbor.mjs';
+const width=1536,height=1536,bounds={minX:-46,maxX:46,minZ:-55.583333333,maxZ:55.583333333};
+const project=p=>[(p.x-bounds.minX)/92*width,(p.z-bounds.minZ)/(bounds.maxZ-bounds.minZ)*height];
+const roads=HARBOR_ROADS.map(r=>`<polyline points="${r.points.map(p=>project(p).join(',')).join(' ')}" fill="none" stroke="#c4ab85" stroke-width="${r.width/92*width}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#9baf79"/>${roads}<polygon points="${HARBOR_SHORE.map(p=>project(p).join(',')).join(' ')}" fill="#4b989e"/></svg>`;
+const base='pokemon-rpg-app/art-sources/overhaul/tideglass-harbor-floor-v1-guide';
+await fs.writeFile(`${base}.svg`,svg);await sharp(Buffer.from(svg)).png().toFile(`${base}.png`);
+await fs.writeFile(`${base}.json`,JSON.stringify({bounds,width,height,shoreline:HARBOR_SHORE,roads:HARBOR_ROADS},null,2));
+console.log(`${base}.png`);

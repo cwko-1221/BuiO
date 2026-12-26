@@ -182,7 +182,7 @@ async function api(path,{method='GET',body,signal,timeoutMs}={}){
 function renderMenu(){
   $('mapSelector').innerHTML=mapOrder.map((id,index)=>{
     const map=MAPS[id],color=`#${map.palette.accent.toString(16).padStart(6,'0')}`;
-    return `<button class="map-card ${selectedMap===id?'selected':''}" data-map="${id}" style="--map-color:${color}33;--map-image:url('${MAP_THUMB[id]}')"><span class="map-number">SECTOR ${String(index+1).padStart(2,'0')}</span><span class="route-badge">${t('td.entrances',{count:map.paths.length})}</span><b>${map.name}</b><small>${map.subtitle}</small></button>`;
+    return `<button class="map-card ${selectedMap===id?'selected':''}" data-map="${id}" style="--map-color:${color}33;--map-image:url('${MAP_THUMB[id]}')"><span class="map-number">${index+1}</span><span class="route-badge">${t('td.entrances',{count:map.paths.length})}</span><b>${map.name}</b><small>${map.subtitle}</small></button>`;
   }).join('');
   const best=Object.values(profile.bestScores);const highest=best.length?Math.max(...best):0;
   $('campaignRecord').innerHTML=t('td.campaignRecord',{done:profile.completed.length,best:highest.toLocaleString(locale),correct:profile.totalCorrect});

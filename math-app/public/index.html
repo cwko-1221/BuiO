@@ -8,8 +8,8 @@
     <meta name="description" content="杯澳四則特訓 - 首頁" data-i18n-attr="content:m.indexDesc">
     <title data-i18n="m.indexTitle">杯澳四則特訓 ✦ 適性學習系統</title>
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/math.js?v=20260910-1"></script>
-    <link rel="stylesheet" href="/math-app/css/style.css?v=20260910-i18n-1">
+    <script src="/shared/i18n/math.js?v=20261226"></script>
+    <link rel="stylesheet" href="/math-app/css/style.css?v=20261226">
     <style>
         .home-wrapper {
             display: flex;
@@ -81,6 +81,8 @@
             font-weight: bold;
         }
     </style>
+    <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+    <link rel="stylesheet" href="/shared/icons.css?v=20261226">
 </head>
 <body>
     <div class="page-container">
@@ -96,7 +98,7 @@
                 <div id="lan-ip-hint" style="color:var(--text-muted); font-size: 0.85rem; margin-bottom: 24px;"></div>
 
                 <a href="/login.html" class="btn btn-primary btn-lg btn-block">
-                    <span data-i18n="m.goLogin">👉 前往登入頁面</span>
+                    <span data-i18n="m.goLogin" data-icon="enter">前往登入頁面</span>
                 </a>
             </div>
         </div>
@@ -106,7 +108,7 @@
     <div class="qr-modal" id="qr-modal">
         <div class="qr-modal-content">
             <img id="qr-modal-img" class="qr-modal-img" src="" alt="放大版 QR Code" data-i18n-attr="alt:m.qrBigAlt">
-            <div class="close-modal" id="close-modal" data-i18n="m.closeModal">❌ 關閉</div>
+            <div class="close-modal" id="close-modal" data-i18n="m.closeModal" data-icon="cross">關閉</div>
         </div>
     </div>
 

@@ -21,7 +21,7 @@
   }
   function translateStatic() {
     const entries = {
-      backLink:tr('返回學習平台 ↗','Learning platform ↗'),pageTitle:`${tr('科學探究閣','Science Inquiry Corner')}<span class="title-dot">.</span>`,
+      backLink:tr('返回平台','Back to platform'),pageTitle:`${tr('科學探究閣','Science Inquiry Corner')}<span class="title-dot">.</span>`,
       heroDescription:tr('每一個「為甚麼」，都是發現的開始。<br>拍下生活中的小發現，一起探索大世界。','Every “why” is the start of a discovery.<br>Film a little wonder. Explore a bigger world.'),
       openUpload:tr('＋ 分享我的發現','＋ Share a discovery'), teacherLead:tr('看看同學的觀察，讓每一份好奇心被看見。','Help students share their curiosity with the school.'),
       rewardInfo:tr('每段影片首次通過老師審核，即可獲得 1,000 個寵物樂園金幣。','Earn 1,000 Pet Paradise coins the first time each video is approved by a teacher.'),

@@ -1,5 +1,6 @@
 // Independent release check: actual alpha-visible paws, authoritative packets,
 // finite rail geometry and deliberate dropped incoming frames in an isolated DB.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -54,7 +55,7 @@ async function measure(label) {
 try {
   const baseURL = `http://127.0.0.1:${port}`, until = Date.now() + 25000;
   while (true) { try { if ((await fetch(baseURL + '/health')).ok) break; } catch {} if (Date.now() > until) throw Error('isolated server did not start'); await new Promise(resolve => setTimeout(resolve, 100)); }
-  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', headless: true }));
   const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 960 }, hasTouch: true });
   assert.equal((await context.request.post('/api/auth/login', { data: { studentId: 'G001', password: 'test' } })).status(), 200);
   page = await context.newPage(); page.on('pageerror', error => errors.push(error.stack || error.message));

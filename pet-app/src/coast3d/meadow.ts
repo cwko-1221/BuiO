@@ -2,6 +2,7 @@ import * as T from 'three';
 import { WIDTH, DEPTH } from './island';
 import { ASSETS, cottagePlots, type Asset, type Placement } from './assets';
 import { SEA_VIEW } from './terrain';
+import { sameFraming } from './instance-view';
 
 // One instance is a square metre. Share the geometry of the blades but move
 // their roots independently inside each cell. All layers use the same soil.
@@ -273,19 +274,21 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
   });
   const previous=new T.Vector3(Infinity,0,0),heading=new T.Vector3(),forward=new T.Vector3();
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),center=new T.Vector3();
-  let lastBudget=0,lastZoom=0,lastAspect=0,eased=1,easedAt=0,top=-Infinity;
+  const lastLens=new T.Matrix4();
+  let lastBudget=0,eased=1,easedAt=0,top=-Infinity;
   for(let id=0;id<grid.length;id+=stride)if(grid[id+3]>0)top=Math.max(top,grid[id+4],grid[id+5],grid[id+6],grid[id+7]);
   const reach=layers[layers.length-1].radius;
-  function update(camera:T.Camera,pet:Point,overview:boolean,reduce:boolean,still:boolean){
+  function update(camera:T.Camera,pet:Point,overview:boolean,level:number,still:boolean,initial=false){
     const eye=camera.position;
     // Climbing from 34 m to 58 m the blades shrink away to nothing, so above that the meadow costs nothing at all and
     // never stops all at once. Blades are listed only within reach of the eye in all three directions.
     const lift=1-T.MathUtils.smoothstep(eye.y,34,58);
     group.visible=!overview&&eye.y>-.2&&lift>0&&eye.y-top<reach+2;
     if(!group.visible){stamp=-1;return;}
-    // A weak device's shorter reach comes and goes over a second and a half; the lists keep the wider of the two meanwhile.
-    const goal=reduce?.8:1,time=performance.now();
-    const rate=(time-easedAt)/1500*.2;eased+=Math.max(-rate,Math.min(rate,goal-eased));
+    // Ease out within a second under load. Let the grass return more slowly.
+    const goal=level===0?1:level===1?.8:level===2?.64:.5,time=performance.now();
+    const rate=(time-easedAt)*(goal<eased?.0005:.0002);
+    eased=initial?goal:eased+Math.max(-rate,Math.min(rate,goal-eased));
     easedAt=time;
     for(const layer of layers)layer.span.set(layer.radius*eased*lift*(compact?.55:.58),layer.radius*eased*lift);
     if(stamp<0||clock.value<stamp||clock.value-stamp>.35||
@@ -300,10 +303,10 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     prints[0].set(pet.x,pet.y,pet.z,1);
     for(let k=1;k<4;k++)prints[k].w=still?0:Math.max(0,1-k*.26-(clock.value-stamp)*4);
     camera.getWorldDirection(forward);
-    const budget=(eased>goal+.001?1:goal)*Math.ceil(lift*20)/20;
-    const projection=camera.projectionMatrix.elements;
-    if(lastZoom===projection[5]&&lastAspect===projection[0]&&budget===lastBudget&&eye.distanceToSquared(previous)<4&&heading.dot(forward)>.982)return;
-    lastZoom=projection[5];lastAspect=projection[0];
+    const budget=Math.max(eased>goal+.001?Math.ceil(eased*5)/5:goal,goal)*Math.ceil(lift*20)/20;
+    // Together, .19 radians of turning and .008 of lens change fit the .20*distance margin below.
+    if(budget===lastBudget&&eye.distanceToSquared(previous)<4&&heading.dot(forward)>.982&&sameFraming(camera.projectionMatrix,lastLens))return;
+    lastLens.copy(camera.projectionMatrix);
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     previous.copy(eye);heading.copy(forward);lastBudget=budget;
     const ox=Math.floor(eye.x),oz=Math.floor(eye.z);
@@ -344,6 +347,22 @@ export function createMeadow(pieces:T.Mesh[],clock:Clock,compact:boolean,plots:P
     const at=(Math.floor(z)*WIDTH+Math.floor(x))*stride;
     return grid[at+3]>0&&Math.max(grid[at+8],grid[at+9],grid[at+10],grid[at+11])<.38;
   }
-  return {group,update,canPlant};
+  /** Keep the blades short round each small thing set out in the grass, so that it can be seen; what was cut before grows back. */
+  const cut=new Map<number,number>();
+  function mow(spots:readonly (readonly [number,number])[]){
+    for(const [at,cover] of cut)grid[at]=cover;
+    cut.clear();
+    for(const [x,z] of spots)for(let j=Math.floor(z)-1;j<=Math.floor(z)+1;j++)for(let i=Math.floor(x)-1;i<=Math.floor(x)+1;i++){
+      if(i<0||j<0||i>=WIDTH||j>=DEPTH)continue;
+      for(let k=0;k<4;k++){
+        const at=(j*WIDTH+i)*stride+8+k,cover=Math.min(1,1.75-Math.hypot(i+k%2-x,j+(k>>1)-z));
+        if(cover<=grid[at])continue;
+        if(!cut.has(at))cut.set(at,grid[at]);
+        grid[at]=cover;
+      }
+    }
+    lastBudget=0;
+  }
+  return {group,update,canPlant,mow};
 }
 

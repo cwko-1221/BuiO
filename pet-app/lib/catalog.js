@@ -410,16 +410,24 @@ const WEARABLES = [
 
 // Each room furnishes itself. The slots keep their footprints, layers and prices by index,
 // because a saved arrangement refers to a piece by index; only what the piece is has changed.
+// What the room engine knows about each piece: written by scripts/life-art/build.mjs from the models themselves.
+const LIFE_ART = require('./life-art.json');
+const lifeArt = (id) => `/pet/assets/art/life/${id}-${LIFE_ART[id]}.webp`;
+const ROOM_PIECES = require('./room-pieces.json');
+const LIFE_PIECES = Object.entries(require('./life-items.json')).map(([id, [zh, en, price]]) => ({
+  id, name: { 'zh-HK': zh, 'en-US': en }, category: 'furniture', roomId: 'life', price, art: lifeArt(id),
+  footprint: ROOM_PIECES[id].fp, layer: ROOM_PIECES[id].layer,
+}));
 const FURNITURE = ROOMS.flatMap((room) => furnitureSets.SETS[room.id].map(([zh, en], index) => ({
   id: `${room.id}-furniture-${index + 1}`,
   name: { 'zh-HK': zh, 'en-US': en },
   category: 'furniture', roomId: room.id, price: [120,120,120,300,120,300,300,120,450,450][index],
-  art: artPath('collectibles/furniture', `${room.id}-furniture-${index + 1}`),
-  content: CONTENT_METRICS[`${room.id}-furniture-${index + 1}`] || null,
-  drawTiles: DRAW_TILES[`${room.id}-furniture-${index + 1}`] || null,
-  footprint: furnitureSets.SLOTS[index].footprint,
-  layer: furnitureSets.SLOTS[index].layer,
-})));
+  art: lifeArt(`${room.id}-${index + 1}`),
+  footprint: ROOM_PIECES[`${room.id}-${index + 1}`].fp,
+  layer: ROOM_PIECES[`${room.id}-${index + 1}`].layer,
+}))).concat(LIFE_PIECES.filter(piece => piece.price));
+/** Made at the workbench or received as a present, never sold. */
+const HANDMADE = LIFE_PIECES.filter(piece => !piece.price);
 
 const EVOLUTION_THRESHOLDS = [0, 400, 1100, 2100];
 // A duplicate species pays back coins. It used to pay stardust, which nothing on sale accepts
@@ -443,6 +451,7 @@ const catalog = Object.freeze({
   wearablesPaused: false,
   wearablePetIds: Array.from(WEARABLE_PET_IDS),
   furniture: FURNITURE,
+  handmade: HANDMADE,
   evolutionThresholds: EVOLUTION_THRESHOLDS,
   animation: loadAnimationLayout(),
   animationByPet: loadAnimationLayouts(),
@@ -458,6 +467,6 @@ const wearablePlaces = (item) => [item.slot, ...item.covers];
 const WEARABLE_SLOTS = [...new Set(WEARABLES.map((item) => item.slot))];
 
 const byId = (items) => new Map(items.map((item) => [item.id, item]));
-const indexes = Object.freeze({ pets: byId(PETS), rooms: byId(ROOMS), foods: byId(FOODS), wearables: byId(WEARABLES), furniture: byId(FURNITURE) });
+const indexes = Object.freeze({ pets: byId(PETS), rooms: byId(ROOMS), foods: byId(FOODS), wearables: byId(WEARABLES), furniture: byId(FURNITURE), handmade: byId(HANDMADE) });
 
 module.exports = { catalog, indexes, WEARABLE_PET_IDS, WEARABLE_SLOTS, wearablePlaces };

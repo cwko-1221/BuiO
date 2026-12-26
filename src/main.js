@@ -601,7 +601,7 @@ function bindEvents() {
       });
       const data = await res.json();
       if (data.success) {
-        alert('🎉 ' + data.message);
+        alert(data.message);
         updateState({
           currentAcademicYear: data.currentAcademicYear,
           studentManagementYear: data.currentAcademicYear,
@@ -620,7 +620,7 @@ function bindEvents() {
         alert(t('upgrade_failed') + data.message);
       }
     } catch (err) {
-      alert('❌ ' + t('connect_error'));
+      alert(t('connect_error'));
     } finally {
       btn.disabled = false;
       btn.innerHTML = originalText;

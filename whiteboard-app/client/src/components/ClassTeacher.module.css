@@ -2,7 +2,7 @@
     display: flex;
     flex-direction: column;
     height: 100vh;
-    background-color: #f0f2f5;
+    background-color: #fbf4e8;
     position: relative;
 }
 
@@ -21,7 +21,7 @@
 .headerLeft h1 {
     font-size: 1.125rem;
     font-weight: 700;
-    color: #111827;
+    color: #33291f;
     margin-bottom: 0.15rem;
 }
 
@@ -31,7 +31,7 @@
     color: #b45309;
     padding: 0.2rem 0.6rem;
     border-radius: 9999px;
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     font-weight: 600;
 }
 
@@ -43,8 +43,8 @@
 .studentCount {
     font-size: 0.9rem;
     font-weight: 600;
-    color: #374151;
-    background-color: #f3f4f6;
+    color: #4a3d30;
+    background-color: #f3efe2;
     padding: 0.35rem 0.85rem;
     border-radius: 9999px;
 }
@@ -73,7 +73,7 @@
 
 .uploadBtn {
     background-color: #dbeafe;
-    color: #2563eb;
+    color: #0a5f62;
     border: none;
     padding: 0.45rem 0.85rem;
     border-radius: 0.375rem;
@@ -109,8 +109,8 @@
 }
 
 .teachingBtn {
-    background-color: #e0e7ff;
-    color: #4338ca;
+    background-color: #dff0ec;
+    color: #0a5f62;
     border: none;
     padding: 0.45rem 0.85rem;
     border-radius: 0.375rem;
@@ -121,7 +121,7 @@
 }
 
 .teachingBtn:hover {
-    background-color: #c7d2fe;
+    background-color: #b9dcd6;
 }
 
 .unlockBtn {
@@ -142,7 +142,7 @@
 
 .clearBtn {
     background-color: #fee2e2;
-    color: #ef4444;
+    color: #a93220;
     border: none;
     padding: 0.45rem 0.85rem;
     border-radius: 0.375rem;
@@ -167,12 +167,12 @@
 }
 
 .qrContainer:hover {
-    background-color: #f3f4f6;
+    background-color: #f3efe2;
 }
 
 .qrLabel {
-    font-size: 0.65rem;
-    color: #6b7280;
+    font-size: 0.82rem;
+    color: #6d6051;
     margin-bottom: 0.15rem;
     font-weight: 600;
 }
@@ -212,10 +212,10 @@
 
 .buzzerCloseBtn,
 .rewardCancelBtn {
-    border: 1px solid #d1d5db;
+    border: 1px solid #d9cdb8;
     border-radius: 0.45rem;
     background: #fff;
-    color: #4b5563;
+    color: #5a4d3f;
     padding: 0.5rem 0.8rem;
     font-weight: 600;
     cursor: pointer;
@@ -267,7 +267,7 @@
 .buzzerGradeArea {
     flex: 0 0 auto;
     padding: 0.65rem;
-    border-top: 1px solid #f3f4f6;
+    border-top: 1px solid #f3efe2;
 }
 
 .buzzerGradeButtons,
@@ -291,9 +291,9 @@
 .wrongBtn:hover { background: #dc2626; }
 .rewardConfirmBtn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.rewardEditor { display: grid; gap: 0.45rem; color: #374151; font-size: 0.82rem; }
+.rewardEditor { display: grid; gap: 0.45rem; color: #4a3d30; font-size: 0.82rem; }
 .rewardEditor label { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-weight: 600; }
-.rewardEditor input { width: 110px; padding: 0.45rem 0.55rem; border: 1px solid #d1d5db; border-radius: 0.4rem; font-size: 1rem; }
+.rewardEditor input { width: 110px; padding: 0.45rem 0.55rem; border: 1px solid #d9cdb8; border-radius: 0.4rem; font-size: 1rem; }
 .rewardEditor small { color: #9a3412; line-height: 1.35; }
 .rewardEditor .rewardError { color: #dc2626; }
 .rewardActions { margin-top: 0.15rem; }
@@ -327,16 +327,16 @@
 }
 
 .buzzerSetupCard h2 { margin: 0; color: #9a3412; }
-.buzzerSetupCard p { margin: -0.45rem 0 0.15rem; color: #6b7280; font-size: 0.9rem; }
-.buzzerSetupCard label { display: grid; gap: 0.4rem; color: #374151; font-size: 0.88rem; font-weight: 700; }
-.buzzerSetupCard input { width: 100%; box-sizing: border-box; padding: 0.65rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 1rem; }
+.buzzerSetupCard p { margin: -0.45rem 0 0.15rem; color: #6d6051; font-size: 0.9rem; }
+.buzzerSetupCard label { display: grid; gap: 0.4rem; color: #4a3d30; font-size: 0.88rem; font-weight: 700; }
+.buzzerSetupCard input { width: 100%; box-sizing: border-box; padding: 0.65rem 0.75rem; border: 1px solid #d9cdb8; border-radius: 0.5rem; font-size: 1rem; }
 .buzzerSetupWarning,
 .buzzerSetupCard .buzzerSetupError { margin: 0; font-size: 0.82rem; line-height: 1.4; }
 .buzzerSetupWarning { color: #9a3412; }
 .buzzerSetupCard .buzzerSetupError { color: #dc2626; }
 .buzzerStartBtn { border: 0; border-radius: 0.55rem; padding: 0.75rem; background: #ea580c; color: white; font-size: 1rem; font-weight: 700; cursor: pointer; }
 .buzzerStartBtn:hover { background: #c2410c; }
-.buzzerSetupClose { position: absolute; top: 0.65rem; right: 0.75rem; border: 0; background: transparent; color: #6b7280; font-size: 1.5rem; cursor: pointer; }
+.buzzerSetupClose { position: absolute; top: 0.65rem; right: 0.75rem; border: 0; background: transparent; color: #6d6051; font-size: 1.5rem; cursor: pointer; }
 
 @media (max-width: 900px) {
     .header { flex-wrap: wrap; gap: 0.5rem; padding: 0.65rem 0.8rem; }
@@ -349,7 +349,7 @@
     .gridArea { padding: 0.65rem; }
     .buzzerResultsHeader { align-items: flex-start; padding: 0.65rem; }
     .buzzerResultsHeader p { max-width: 240px; line-height: 1.35; }
-    .buzzerCloseBtn { padding: 0.4rem 0.55rem; font-size: 0.8rem; }
+    .buzzerCloseBtn { padding: 0.4rem 0.55rem; font-size: 0.85rem; }
     .buzzerResultsGrid { grid-template-columns: 1fr; }
     .buzzerResponseCanvas { max-height: 34vh; }
 }
@@ -360,24 +360,25 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: #9ca3af;
+    color: #7d6f5d;
 }
 
 .emptyIcon {
-    font-size: 3rem;
+    width: min(260px, 60vw);
+    border-radius: 24px;
     margin-bottom: 1rem;
 }
 
 .emptyState h2 {
     font-size: 1.25rem;
     font-weight: 600;
-    color: #6b7280;
+    color: #6d6051;
     margin-bottom: 0.5rem;
 }
 
 .emptyState p {
     font-size: 0.9rem;
-    color: #9ca3af;
+    color: #6d6051;
     text-align: center;
     max-width: 400px;
 }
@@ -431,9 +432,9 @@
 }
 
 .tileName {
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     font-weight: 600;
-    color: #374151;
+    color: #4a3d30;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -464,14 +465,14 @@
     gap: 1rem;
     padding: 0.65rem 1rem;
     background-color: white;
-    border-top: 1px solid #e5e7eb;
+    border-top: 1px solid #e8dcc8;
     flex-shrink: 0;
 }
 
 .pageBtn {
-    background-color: #f3f4f6;
-    color: #374151;
-    border: 1px solid #e5e7eb;
+    background-color: #f3efe2;
+    color: #4a3d30;
+    border: 1px solid #e8dcc8;
     padding: 0.4rem 1rem;
     border-radius: 0.375rem;
     font-weight: 600;
@@ -481,7 +482,7 @@
 }
 
 .pageBtn:hover:not(:disabled) {
-    background-color: #e5e7eb;
+    background-color: #e8dcc8;
 }
 
 .pageBtn:disabled {
@@ -492,7 +493,7 @@
 .pageIndicator {
     font-size: 0.85rem;
     font-weight: 600;
-    color: #6b7280;
+    color: #6d6051;
 }
 
 /* ── Zoom Modal ── */
@@ -528,14 +529,14 @@
     justify-content: space-between;
     align-items: center;
     padding-bottom: 1rem;
-    border-bottom: 1px solid #e5e7eb;
+    border-bottom: 1px solid #e8dcc8;
     margin-bottom: 1rem;
 }
 
 .zoomTitle {
     font-size: 1.25rem;
     font-weight: 700;
-    color: #111827;
+    color: #33291f;
 }
 
 .zoomToolbar {
@@ -546,9 +547,9 @@
 
 .zoomToolBtn {
     padding: 0.4rem 0.8rem;
-    background-color: #f3f4f6;
-    color: #4b5563;
-    border: 1px solid #d1d5db;
+    background-color: #f3efe2;
+    color: #5a4d3f;
+    border: 1px solid #d9cdb8;
     border-radius: 0.375rem;
     font-size: 0.875rem;
     font-weight: 600;
@@ -557,20 +558,20 @@
 }
 
 .zoomToolBtn:hover {
-    background-color: #e5e7eb;
+    background-color: #e8dcc8;
 }
 
 .zoomToolActive {
-    background-color: #e0e7ff;
-    color: #4338ca;
-    border-color: #6366f1;
+    background-color: #dff0ec;
+    color: #0a5f62;
+    border-color: #0b7276;
 }
 
 .closeZoomBtn {
     background: none;
     border: none;
     font-size: 1.5rem;
-    color: #6b7280;
+    color: #6d6051;
     cursor: pointer;
     padding: 0.25rem 0.5rem;
     line-height: 1;
@@ -578,7 +579,7 @@
 }
 
 .closeZoomBtn:hover {
-    color: #4b5563;
+    color: #5a4d3f;
 }
 
 .zoomCanvasWrapper {
@@ -647,26 +648,26 @@
     background: none;
     border: none;
     font-size: 2rem;
-    color: #9ca3af;
+    color: #7d6f5d;
     cursor: pointer;
     line-height: 1;
 }
 
 .closeQRBtn:hover {
-    color: #4b5563;
+    color: #5a4d3f;
 }
 
 .qrModalTitle {
     font-size: 1.5rem;
     font-weight: 700;
-    color: #111827;
+    color: #33291f;
     margin-bottom: 1.5rem;
 }
 
 .largeQRCodeWrapper {
     background-color: white;
     padding: 1.5rem;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #e8dcc8;
     border-radius: 0.75rem;
     display: inline-block;
 }
@@ -674,7 +675,7 @@
 .qrModalRoomCode {
     margin-top: 1.5rem;
     font-size: 1.25rem;
-    color: #374151;
+    color: #4a3d30;
 }
 
 .qrModalRoomCode strong {
@@ -684,6 +685,6 @@
 
 .qrModalInstructions {
     margin-top: 1rem;
-    color: #6b7280;
+    color: #6d6051;
     font-size: 0.875rem;
 }

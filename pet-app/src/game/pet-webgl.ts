@@ -13,7 +13,8 @@ export function createPetWebGLRenderer(
     antialias: false,
     powerPreference: settings.powerPreference === 'default' && !settings.antialias ? 'low-power' : 'default',
   };
-  const attempts = [settings, fallback];
+  // Some old tablets only give the power-saving kind.
+  const attempts = [settings, fallback, ...(fallback.powerPreference === 'low-power' ? [] : [{ ...fallback, powerPreference: 'low-power' as const }])];
   for (const options of attempts) {
     const canvas = document.createElement('canvas');
     let context: WebGL2RenderingContext | null;

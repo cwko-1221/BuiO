@@ -1,0 +1,11 @@
+{
+ "life-bed":["橡木大床","Oak bed",450],"life-tv":["復古電視機","Retro television",380],"life-gramophone":["黃銅留聲機","Brass gramophone",360],"life-piano":["直立鋼琴","Upright piano",680],
+ "life-fridge":["薄荷雪櫃","Mint fridge",420],"life-stove":["焗爐煮食爐","Oven and stove",420],"life-bath":["貴妃浴缸","Clawfoot bathtub",520],"life-sink":["洗手盆櫃","Wash basin",280],
+ "life-fireplace":["紅磚壁爐","Brick fireplace",600],"life-fishtank":["大魚缸","Fish tank",480],"life-guitar":["木結他","Acoustic guitar",280],"life-fan":["座枱風扇","Desk fan",140],
+ "life-telescope":["天文望遠鏡","Telescope",360],"life-screen":["竹影屏風","Bamboo screen",260],"life-kotatsu":["暖被桌","Heated table",480],"life-chair":["珊瑚餐椅","Coral dining chair",160],
+ "life-table":["圓餐桌","Round dining table",280],"life-sunflower":["向日葵花瓶","Vase of sunflowers",140],"life-radio":["珊瑚收音機","Coral radio",180],"life-counter":["廚房水槽","Kitchen counter",380],
+ "life-rug-star":["笑臉星星地毯","Smiling star rug",200],"life-rug-paw":["小爪印地毯","Paw print rug",200],"life-gifts":["禮物堆","Pile of gifts",160],"life-snowglobe":["雪景水晶球","Snow globe",180],
+ "life-workbench":["手工工作枱","Workbench",0],"life-tree":["聖誕樹","Festive tree",0],"life-wreath":["冬青花環","Holly wreath",0],"life-campfire":["營火","Campfire",0],"life-logstool":["樹墩凳","Log stool",0],
+ "life-logbench":["原木長椅","Log bench",0],"life-logtable":["年輪圓桌","Log table",0],"life-shelllamp":["貝殼燈","Shell lamp",0],"life-shellrug":["貝殼地毯","Shell rug",0],"life-planter":["木花槽","Flower box",0],
+ "life-birdhouse":["小鳥屋","Birdhouse",0],"life-iceseat":["冰晶凳","Ice stool",0],"life-snowman":["雪人","Snowman",0]
+}

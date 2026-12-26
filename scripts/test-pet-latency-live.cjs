@@ -94,7 +94,7 @@ async function main() {
         nets.push(n);
         await p.goto('/pet');
         await p.locator('[data-tab="brawl"]').waitFor({ timeout: 30000 });
-        await p.waitForFunction(() => window.__petGame?.scene.getScene('Bedroom')?.sys.isActive()).catch(() => { });
+        await p.waitForFunction(() => window.__petLife?.at==='room').catch(() => { });
         pages.push(p);
         await resources(p, n, 'pet-initial-' + id);
     }

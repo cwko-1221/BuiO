@@ -387,7 +387,7 @@ function renderDraw() {
   const pairCount = hasDraws ? state.draws.length : state.spinCount;
   const draws = hasDraws ? state.draws : Array.from({ length: pairCount }, () => null);
   return `<section class="draw-panel panel">
-    <div class="panel-heading draw-heading"><div><span class="eyebrow">WHEEL SPIN</span><h2>${escapeHtml(t('x.drawTitle'))}</h2><p>${escapeHtml(t('x.drawLead'))}</p></div><button class="sound-toggle" id="soundToggle" type="button" aria-pressed="${state.soundEnabled}">${state.soundEnabled ? '🔊' : '🔇'} ${escapeHtml(t(state.soundEnabled ? 'x.soundOn' : 'x.soundOff'))}</button></div>
+    <div class="panel-heading draw-heading"><div><h2>${escapeHtml(t('x.drawTitle'))}</h2><p>${escapeHtml(t('x.drawLead'))}</p></div><button class="sound-toggle" id="soundToggle" type="button" data-icon="${state.soundEnabled ? 'sound' : 'mute'}" aria-pressed="${state.soundEnabled}">${escapeHtml(t(state.soundEnabled ? 'x.soundOn' : 'x.soundOff'))}</button></div>
     <div class="spin-toolbar"><div class="field"><label for="spinCount">${escapeHtml(t('x.spinCount'))}</label><select id="spinCount" ${countLocked ? 'disabled' : ''}>${Array.from({ length: maxSpinCount() }, (_, index) => index + 1).map(number => `<option value="${number}" ${number === state.spinCount ? 'selected' : ''}>${escapeHtml(peopleLabel(number))}</option>`).join('')}</select></div>
       <div class="draw-actions"><button class="primary-button" id="spinStudentsButton" ${canSpinStudents ? '' : 'disabled'}><span class="action-step">1</span>${escapeHtml(allRecorded ? t('x.nextSpinStudents') : t('x.spinStudents'))}</button><button class="primary-button table-spin-button" id="spinTablesButton" ${canSpinTables ? '' : 'disabled'}><span class="action-step">2</span>${escapeHtml(t('x.spinTables'))}</button><button class="ghost-button" id="clearDraw" ${!hasDraws || state.spinning || state.saving ? 'disabled' : ''}>${escapeHtml(t('x.clear'))}</button></div>
       <p class="draw-hint ${state.messageType}" role="status">${escapeHtml(hint)}</p>
@@ -420,9 +420,9 @@ function render() {
   }
   const filtersLocked = state.loading || state.spinning || state.saving;
   app.innerHTML = `<div class="app-shell">
-    <header class="topbar"><div class="brand"><img class="brand-mark" src="/math-app/images/logo.png" alt="${escapeHtml(t('x.logoAlt'))}"><div><strong>${escapeHtml(t('x.school'))}</strong><span>LEARNING HUB</span></div></div><div class="top-actions"><span class="teacher-pill">${escapeHtml(t('x.teacherOnly'))}</span><a class="back-link" href="/">← ${escapeHtml(t('x.back'))}</a></div></header>
+    <header class="topbar bui-bar"><a class="bui-back" href="/">${escapeHtml(t('x.back'))}</a><strong class="bui-title">${escapeHtml(t('x.title'))}</strong><span class="teacher-pill">${escapeHtml(t('x.teacherOnly'))}</span></header>
     <main class="main">
-      <section class="hero"><div><span class="eyebrow">TEACHER TOOL</span><h1>${escapeHtml(t('x.title'))}</h1><p>${escapeHtml(t('x.subtitle'))}</p></div></section>
+      <section class="hero"><div><h1>${escapeHtml(t('x.title'))}</h1><p>${escapeHtml(t('x.subtitle'))}</p></div></section>
       ${state.messageType === 'error' && !state.draws ? `<div class="panel error-panel">${escapeHtml(state.message)}</div>` : ''}
       <nav class="page-tabs panel" aria-label="${escapeHtml(t('x.title'))}">
         <button class="page-tab ${state.page === 'spin' ? 'active' : ''}" data-page="spin" aria-selected="${state.page === 'spin'}" ${state.spinning || state.saving ? 'disabled' : ''}>${escapeHtml(t('x.drawTitle'))}</button>
@@ -673,7 +673,8 @@ function bindEvents() {
     }
     if (state.soundEnabled) getSoundContext();
     event.currentTarget.setAttribute('aria-pressed', String(state.soundEnabled));
-    event.currentTarget.textContent = `${state.soundEnabled ? '🔊' : '🔇'} ${t(state.soundEnabled ? 'x.soundOn' : 'x.soundOff')}`;
+    event.currentTarget.dataset.icon = state.soundEnabled ? 'sound' : 'mute';
+    event.currentTarget.textContent = t(state.soundEnabled ? 'x.soundOn' : 'x.soundOff');
   });
   document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => {
     setPage(button.dataset.page);

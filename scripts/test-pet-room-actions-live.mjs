@@ -28,24 +28,35 @@ try {
   await context.request.get('/api/auth/me');
   await page.goto('/pet');await page.locator('[data-action="hatch"]').click();
   await page.locator('.reveal-card').waitFor();await page.locator('[data-action="back-home"]').click();
-  const buttons=page.locator('#roomBar .room-bar-actions > button');
-  assert.equal(await buttons.count(),6);
+  await page.waitForFunction(()=>window.__petLife?.at==='room');
+  const buttons=page.locator('.life-side > button');
+  assert.equal(await buttons.count(),7);
   const actions=await buttons.evaluateAll(nodes=>nodes.map(n=>n.dataset.action));
-  assert.deepEqual(actions,['play','sleep','decorate','open-feed','open-outfit','arcade-prize-bag']);
+  assert.deepEqual(actions,[undefined,'decorate','open-feed','open-outfit','play','sleep','arcade-prize-bag']);
   for(const [width,height] of [[1440,900],[1180,820],[900,900],[877,900],[768,1024],[561,844],[560,844],[390,844],[320,740]]) {
     await page.setViewportSize({width,height});await page.waitForTimeout(150);
     const boxes=await buttons.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
-    const rows=[];
-    for(const box of boxes){let row=rows.find(r=>Math.abs(r.y-box.y)<1);if(!row){row={y:box.y,count:0};rows.push(row);}row.count++;assert.ok(box.width>=44&&box.height>=44,'accessible touch target');assert.ok(box.x>=0&&box.x+box.width<=width+.5,'button fits viewport');}
-    const counts=rows.map(row=>row.count);
-    assert.deepEqual(counts,width>560?[6]:[3,3],`${width}px only permits 6 or 3+3`);
+    for(const box of boxes){assert.ok(box.width>=44&&box.height>=44,'accessible touch target');assert.ok(box.x>=0&&box.x+box.width<=width+.5&&box.y>=0&&box.y+box.height<=height,'button fits viewport');}
+    boxes.push(...await page.locator('.life-bagrow > button, .life-turn > button').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};})));
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i],b=boxes[j];assert.ok(a.x+a.width<=b.x+.5||b.x+b.width<=a.x+.5||a.y+a.height<=b.y+.5||b.y+b.height<=a.y+.5,'buttons never overlap');}
-    layouts.push({width,height,rows:counts});
-    if([1440,1180,877,560,390,320].includes(width))await page.locator('#roomBar').screenshot({path:path.join(artifacts,`room-actions-${width}.png`)});
+    layouts.push({width,height});
+    if([1440,1180,877,560,390,320].includes(width))await page.screenshot({path:path.join(artifacts,`room-actions-${width}.png`)});
   }
-  await page.locator('#roomBar [data-action="arcade-prize-bag"]').click();
+  await page.locator('#life-root [data-action="arcade-prize-bag"]').click();
   await page.locator('.arcade-prize-picker').first().waitFor();
-  await page.keyboard.press('Escape');assert.equal(await buttons.count(),6,'closing the prize bag preserves the action grid');
+  await page.keyboard.press('Escape');assert.equal(await buttons.count(),7,'closing the prize bag preserves the action grid');
+  // The other pages are opened from the in-game phone, on every screen.
+  assert.equal(await page.locator('.pet-nav').isVisible(),false);
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('.pet-nav').isVisible(),false);
+  const phone=async id=>{await page.locator('#life-root [data-act="phone"]').click();await page.locator(`.life-apps [data-id="${id}"]`).click();};
+  await phone('collection');await page.locator('.pet-card').first().waitFor();assert.equal(await page.locator('.pet-nav').isVisible(),false);await page.locator('[data-action="go-home"]').click();await page.waitForFunction(()=>window.__petLife?.at==='room');
+  // The passport carries the pet's growth, the phone the sound switch, now that the room fills the screen.
+  await phone('pass');await page.locator('.life-pass').waitFor();assert.match(await page.locator('.life-panel').innerText(),/第 \d 階段/);await page.locator('.life-panel:not(.leaving) .life-x').click();
+  await page.locator('#life-root [data-act="phone"]').click();await page.locator('.life-apps [data-id="sound"]').click();assert.match(await page.locator('.life-apps [data-id="sound"]').innerText(),/關/);await page.locator('.life-apps [data-id="sound"]').click();await page.locator('.life-panel:not(.leaving) .life-x').click();
+  // The museum's hall is a room of its own, with the professor waiting by the door.
+  await page.evaluate(()=>window.__petLife.play.open('museum'));await page.locator('[data-do="hall"]').click();await page.waitForFunction(()=>window.__petLife.museum==='home'&&!window.__petLife.moving,null,{timeout:30000});
+  await page.locator('#life-root [data-act="leave"]').click();await page.waitForFunction(()=>window.__petLife.at==='room'&&!window.__petLife.museum&&!window.__petLife.moving);
+  await phone('brawl');await page.locator('[data-brawl="mode"]').first().waitFor({timeout:30000});
   assert.deepEqual(errors,[]);
   const report={pass:true,layouts,errors};await fs.writeFile(path.join(artifacts,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 } catch(error){await page?.screenshot({path:path.join(artifacts,'failure.png')}).catch(()=>{});console.error(JSON.stringify({pass:false,error:error.stack,errors,logs:logs.slice(-1200)}));process.exitCode=1;}

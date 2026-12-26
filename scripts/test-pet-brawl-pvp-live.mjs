@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -34,7 +35,7 @@ const lobbyAgain=async p=>{await p.locator('[data-brawl="again"]').click();await
 const shot=(p,name)=>p.screenshot({path:path.join(artifacts,name+'.png')});
 try{
   const baseURL=`http://127.0.0.1:${port}`,deadline=Date.now()+20000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>deadline)throw new Error('Server startup timed out');await new Promise(r=>setTimeout(r,100));}
-  browser=await chromium.launch({channel:'chrome',headless:true});const contexts=[];
+  browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));const contexts=[];
   for(const [n,id] of ['S001','S002'].entries()){const ctx=await browser.newContext({baseURL,viewport:{width:n?1024:1280,height:n?768:900},hasTouch:true});assert.equal((await ctx.request.post('/api/auth/login',{data:{studentId:id,password:'test'}})).status(),200);contexts.push(ctx);const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('net::ERR_FAILED'))errors.push(m.text());});p.on('requestfailed',r=>{if(!r.failure()?.errorText.includes('ERR_ABORTED'))failures.push(new URL(r.url()).pathname);});await p.goto('/pet');await p.locator('[data-tab="brawl"]').waitFor();pages.push(p);}[a,b]=pages;
   await openLobby(a);await a.locator('[data-brawl="fighter"][data-id="starpatch-cat"]').click();await a.locator('[data-brawl="invite"][data-target="S002"]:enabled').waitFor();assert.ok((await a.locator('#pvpPeers').innerText()).includes('阿樂'));assert.ok((await a.locator('#pvpPeers').innerText()).includes('5B'));await shot(a,'01-online-students');
   await invite();assert.equal(await b.locator('[data-tab="home"]').getAttribute('aria-current'),'page');await shot(b,'02-invitation-in-room-ipad');await b.locator('[data-duel-action="reject"]').click();await a.locator('.pvp-invite-card').waitFor({state:'detached'});assert.deepEqual(await balances(),[3500,3500]);assert.equal((await data()).petCurrencyLedger.filter(l=>l.kind==='brawl_duel_entry').length,0);

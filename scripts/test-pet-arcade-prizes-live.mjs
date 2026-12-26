@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -26,7 +27,7 @@ const browserDiagnostics=[];
 try {
   const baseURL = `http://127.0.0.1:${port}`;
   await wait(async()=>{try{return(await fetch(baseURL+'/health')).ok;}catch{return false;}},'isolated server startup');
-  browser = await chromium.launch({headless:true,channel:'chrome'});
+  browser = tabsInView(await chromium.launch({headless:true,channel:'chrome'}));
   const context = await browser.newContext({baseURL,viewport:{width:1440,height:900}});
   page = await context.newPage(); page.on('pageerror',e=>errors.push(e.message));
   page.on('console',message=>{if(['error','warning'].includes(message.type()))browserDiagnostics.push(message.text());});
@@ -154,7 +155,7 @@ try {
   assert.equal(await page.locator('#modalRoot .modal-card').count(),0,'Escape closes bag, not bedroom exit');
   assert.equal(await page.locator('#coin-pusher-root').count(),1);
   await page.locator('.coin-pusher-back').click();
-  await page.locator('#roomBar [data-action="arcade-prize-bag"]').click();
+  await page.locator('#life-root [data-action="arcade-prize-bag"]').click();
   await page.locator('.arcade-prize-picker').first().waitFor();
   assert.equal(await page.locator('.arcade-prize-card').count(),0,'redeemed bag is accessible in bedroom');
   assert.deepEqual(errors,[]);

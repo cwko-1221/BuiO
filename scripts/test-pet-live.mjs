@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -37,7 +38,7 @@ try {
   const anonymous=await fetch(`${baseURL}/pet`,{redirect:'manual'}); assert.equal(anonymous.status,302);
   assert.equal((await fetch(`${baseURL}/pet/assets/art/manifest.json`)).status,404);
   assert.equal((await fetch(`${baseURL}${catalog.pets[0].art[0]}`)).status,200);
-  browser=await chromium.launch({headless:true,channel:'chrome'});
+  browser=tabsInView(await chromium.launch({headless:true,channel:'chrome'}));
   const context=await browser.newContext({baseURL,viewport:{width:1440,height:900},deviceScaleFactor:1});
   const page=await context.newPage(); const errors=[];
   page.on('pageerror',(error)=>errors.push(`pageerror: ${error.message}`));
@@ -50,7 +51,7 @@ try {
   await page.locator('.reveal-card').waitFor(); await waitImages(page);
   await page.screenshot({path:path.join(artifactDir,'02-hatch-reveal-desktop.png')});
   await page.locator('.modal-card [data-action="back-home"]').click();
-  await page.locator('#game-root canvas').waitFor();
+  await page.waitForFunction(()=>window.__petLife?.at==='room');
   await page.locator('[data-tab="collection"]').click(); await page.locator('.pet-card').first().waitFor();
   // Browsing tabs do not show the room at all.
   assert.equal(await page.locator('#petMain').getAttribute('data-layout'),'full');
@@ -60,98 +61,36 @@ try {
   await page.locator('[data-tab="shop"]').click(); await page.locator('.shop-feature').waitFor();
   assert.match(await page.locator('.shop-feature').innerText(),/目前開放 \d+ 隻完成版寵物/);
 
-  // The room tab now puts its controls in a bar above a full-width play surface rather than
-  // in a side panel, so assert on the bar and that the room genuinely owns the full width.
-  await page.locator('[data-tab="home"]').click(); await page.locator('.room-bar-actions').waitFor();
+  // The room's controls lie over a play surface that genuinely owns the full width.
+  await page.locator('[data-tab="home"]').click(); await page.locator('.life-side').waitFor();
   assert.equal(await page.locator('#petMain').getAttribute('data-layout'),'room');
   assert.equal(await page.locator('.side-panel').isVisible(),false);
-  // Returning from a browsing tab un-hides the stage. Measuring the parent synchronously
-  // then leaves Phaser sizing the canvas to 0x0, so the room renders nothing despite the
-  // scene being active — assert the canvas actually has a size on the way back.
-  await page.waitForFunction(()=>{
-    const c=document.querySelector('#game-root canvas');
-    return !!c && c.clientWidth>200 && c.clientHeight>200;
-  },null,{timeout:4000}).catch(async()=>{
-    const box=await page.locator('#game-root canvas').boundingBox();
-    throw new assert.AssertionError({message:`room canvas stayed collapsed on return: ${JSON.stringify(box)}`,actual:box,expected:'sized'});
-  });
+  // Coming back from a browsing tab must bring a canvas with a real size.
+  await page.waitForFunction(()=>{const c=document.querySelector('#life-root canvas');return !!c&&c.clientWidth>200&&c.clientHeight>200;},null,{timeout:4000});
   const stageWidth=(await page.locator('.room-stage').boundingBox()).width;
   const mainWidth=(await page.locator('#petMain').boundingBox()).width;
   assert.equal(Math.round(stageWidth),Math.round(mainWidth),'the room must span the full width of the app on the room tab');
-  await page.locator('[data-action="decorate"]').click(); await page.locator('[data-action="open-themes"]').waitFor();
-  // Native <select> popups are drawn by the OS and cannot be styled, so the decorate bar
-  // must not contain any.
-  assert.equal(await page.locator('.decor-head select').count(),0,'decorate controls must not use native selects');
+  await page.locator('[data-action="decorate"]').click(); await page.locator('.life-tray').waitFor();
+  assert.equal(await page.locator('.life-tray select').count(),0,'decorate controls must not use native selects');
   // Inventory counts track what is already in the room, in real time.
-  // Pin the id first: ":not([disabled])" is re-evaluated on every use, so after the piece is
-  // disabled the same locator would silently resolve to the next available button.
-  const spareId=await page.locator('.decor-strip [data-action="add-furniture"]:not([disabled])').first().getAttribute('data-id');
-  const spare=page.locator(`[data-action="add-furniture"][data-id="${spareId}"]`);
-  assert.equal(await spare.locator('small').innerText(),'×1');
+  const spareId=await page.locator('.life-stock [data-act="put"]:not([disabled])').first().getAttribute('data-id');
+  const spare=page.locator(`.life-stock [data-act="put"][data-id="${spareId}"]`);
+  assert.equal(await spare.locator('b').innerText(),'1');
   await spare.click();
-  await page.waitForFunction((id)=>document.querySelector(`[data-action="add-furniture"][data-id="${id}"]`)?.hasAttribute('disabled'),spareId);
-  assert.equal(await spare.locator('small').innerText(),'×0');
-  assert.equal(await spare.isDisabled(),true,'a placed piece must leave the selectable strip');
-  // A piece has to land where the drag showed it. It was being snapped to the middle of its
-  // footprint while dragging and anchored on the front edge once dropped, so every piece fell
-  // half its own depth below the cell it had been shown on.
-  const carried = await page.evaluate(() => {
-    const scene = window.__petGame.scene.getScene('Bedroom');
-    const placement = scene.placements[scene.placements.length - 1];
-    const [w, h] = scene.footprintOf(placement.itemId, placement.rotation);
-    const shownWhileDragging = scene.gridToScreen(placement.x + w / 2, placement.y + h / 2);
-    const whereItLands = scene.footprintCentre(placement);
-    return { shownWhileDragging, whereItLands };
-  });
-  assert.ok(Math.hypot(carried.shownWhileDragging.x - carried.whereItLands.x,
-    carried.shownWhileDragging.y - carried.whereItLands.y) < 0.5,
-    'a dropped piece does not land where the drag showed it');
-
-  // One press is one step, however many times the room has been rebuilt. The listeners were
-  // registered with inline arrows and so could never be taken off, and a second copy joined them
-  // on every restart until a single press on Bigger took a one-tile chest straight to nine.
-  const stepped = await page.evaluate(() => {
-    const scene = window.__petGame.scene.getScene('Bedroom');
-    const placement = scene.placements[scene.placements.length - 1];
-    // Somewhere it has room to grow, so the step is refused for no reason other than the bug.
-    for (let y = 0; y < 10; y += 1) for (let x = 0; x < 14; x += 1) {
-      if (!scene.fits(placement.itemId, x, y, placement.rotation, placement.id, (placement.size || 0) + 1)) continue;
-      placement.x = x; placement.y = y;
-      const start = placement.size || 0;
-      scene.game.events.emit('room:grow-selected', placement.id);
-      const once = placement.size || 0;
-      scene.game.events.emit('room:shrink-selected', placement.id);
-      return { start, once, back: placement.size || 0 };
-    }
-    return null;
-  });
-  assert.ok(stepped, 'nowhere in the room a piece could be grown, so one press could not be checked');
-  assert.equal(stepped.once - stepped.start, 1, 'one press on Bigger moved more than one step');
-  assert.equal(stepped.back, stepped.start, 'Smaller did not undo one press of Bigger');
-
-  // Bigger and smaller step the footprint a tile on each side, so a one-tile chest becomes four,
-  // and the piece stays centred on the floor it now occupies rather than on the floor it used to.
-  const resized = await page.evaluate(() => {
-    const scene = window.__petGame.scene.getScene('Bedroom');
-    const placement = scene.placements[scene.placements.length - 1];
-    const before = scene.footprintOf(placement.itemId, placement.rotation, placement.size);
-    scene.game.events.emit('room:grow-selected', placement.id);
-    const after = scene.footprintOf(placement.itemId, placement.rotation, placement.size);
-    const piece = scene.furniture.get(placement.id);
-    const [w, h] = after;
-    const left = scene.gridToScreen(placement.x, placement.y + h / 2);
-    const right = scene.gridToScreen(placement.x + w, placement.y + h / 2);
-    // The container sits where the piece meets the floor and the art is centred on it, so the
-    // container's own x is the middle of the piece.
-    return { before, after, middleOfFloor: (left.x + right.x) / 2, middleOfPiece: piece ? piece.x : null };
-  });
-  if (resized.middleOfPiece !== null && resized.after[0] > resized.before[0]) {
-    assert.ok(Math.abs(resized.middleOfFloor - resized.middleOfPiece) < 2,
-      'a resized piece is not centred on the floor it occupies');
-  }
-
+  await page.waitForFunction((id)=>document.querySelector(`.life-stock [data-id="${id}"]`)?.hasAttribute('disabled'),spareId);
+  assert.equal(await spare.locator('b').innerText(),'0');
+  // A quarter turn of the piece just placed keeps it on the floor, and storing it gives it back.
+  const placed=()=>page.evaluate((id)=>window.__petLife.room.placements.find((p)=>p.itemId===id),spareId);
+  const before=await placed(); await page.locator('[data-act="spin"]').click(); await page.waitForTimeout(250);
+  assert.notEqual((await placed()).rotation,before.rotation,'one press turns the piece');
+  await page.locator('[data-act="away"]').click(); await page.waitForFunction((id)=>!document.querySelector(`.life-stock [data-id="${id}"]`)?.hasAttribute('disabled'),spareId);
+  assert.equal(await placed(),undefined); await spare.click(); await page.waitForTimeout(400);
   await page.screenshot({path:path.join(artifactDir,'06-decoration-ipad-landscape.png')});
-  await page.locator('[data-tab="home"]').click(); await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(250);
+  // Leaving the editor saves by itself: the server and the next visit agree with the screen.
+  await page.locator('[data-act="done"]').click(); await page.waitForTimeout(900);
+  const saved=(await (await context.request.get('/api/pet/bootstrap')).json()).room.placements;
+  assert.deepEqual(saved.map((p)=>[p.itemId,p.x,p.y,p.rotation].join()).sort(),await page.evaluate(()=>window.__petLife.room.placements.map((p)=>[p.itemId,p.x,p.y,p.rotation].join()).sort()));
+  await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(250);
   await page.screenshot({path:path.join(artifactDir,'07-home-mobile.png')});
 
   const teacherContext=await browser.newContext({baseURL,viewport:{width:1440,height:900}});
@@ -202,7 +141,7 @@ try {
   const buy=await context.request.post('/api/pet/shop/purchase',{data:{itemId:liveWearable,quantity:1},headers:{'Idempotency-Key':'live-crown'}});
   assert.equal(buy.status(),201);
   // The purchase went through the API, so the open page still holds the old inventory.
-  await page.reload({waitUntil:'networkidle'}); await page.locator('#game-root canvas').waitFor();
+  await page.reload({waitUntil:'networkidle'}); await page.waitForFunction(()=>window.__petLife?.at==='room');
   // Equip through the board the way a child does, rather than through the API, so the slots and
   // the drag gesture are covered too. Native HTML5 dragging is dead on iOS, so this is a pointer
   // gesture: press the tile, move, and drop it on the slot that accepts it.
@@ -287,112 +226,30 @@ try {
   }
   await page.locator('.picker-head [data-action="close-modal"]').click();
 
-  await page.reload({waitUntil:'networkidle'}); await page.locator('#game-root canvas').waitFor();
-  // Newer redrawn outfits are baked into the pet atlas, so there is no modular `worn` layer to
-  // sample after reload. Keep the movement checks for legacy layers and still verify the saved
-  // outfit through the room's active-pet payload for a baked atlas.
-  const hasModularWorn=await page.evaluate(()=>Boolean(window.__petGame?.scene?.getScene('Bedroom')?.avatar?.worn?.length));
-  if(hasModularWorn){
-  await page.waitForFunction(()=>window.__petGame?.scene?.getScene('Bedroom')?.avatar?.worn?.length>0,null,{timeout:15000});
-  const worn=await page.evaluate(async()=>{
-    const avatar=window.__petGame.scene.getScene('Bedroom').avatar; const out=[];
-    for(let index=0;index<40;index+=1){
-      out.push({cell:Number(avatar.sprite?.frame?.name),y:Number(avatar.worn[0].image.y.toFixed(2)),scale:Number(avatar.worn[0].image.scaleX.toFixed(4)),shaded:!!avatar.worn[0].shade,tint:avatar.worn[0].image.tintTopLeft});
-      await new Promise((resolve)=>setTimeout(resolve,40));
-    }
-    return out;
-  });
-  // Turning has to change the drawing, not just the body under it. An accessory is drawn from
-  // three sides; left borrows the right-hand drawing and mirrors it, as the body does.
-  const turned=await page.evaluate(async()=>{
-    const avatar=window.__petGame.scene.getScene('Bedroom').avatar;
-    const out={};
-    for(const facing of ['front','right','back','left']){
-      avatar.play('walk',facing);
-      await new Promise((resolve)=>setTimeout(resolve,120));
-      out[facing]={texture:avatar.worn[0].image.texture.key,flipped:avatar.worn[0].image.flipX};
-    }
-    avatar.play('idle','front');
-    return out;
-  });
-  // Two pictures of the same outfit, so how it sits from the front and from the side can be
-  // judged rather than only asserted.
-  for(const facing of ['front','right']) {
-    await page.evaluate((way)=>window.__petGame.scene.getScene('Bedroom').avatar.play('idle',way),facing);
-    await page.waitForTimeout(300);
-    await page.locator('#game-root canvas').screenshot({path:path.join(artifactDir,`12-outfit-${facing}.png`)});
-  }
-  await page.evaluate(()=>window.__petGame.scene.getScene('Bedroom').avatar.play('idle','front'));
+  await page.reload({waitUntil:'networkidle'}); await page.waitForFunction(()=>window.__petLife?.at==='room'&&!document.querySelector('.life-curtain.shut'));
+  const equipped=await page.evaluate(()=>window.__petLife.app.pet().equippedWearables);
+  assert.ok(equipped.includes(liveWearable),'the saved outfit is missing after reload');
+  await page.waitForTimeout(700); await page.screenshot({path:path.join(artifactDir,'10-outfit-ipad-landscape.png')});
 
-  assert.notEqual(turned.front.texture,turned.right.texture,'the outfit keeps its front drawing when the creature turns side on');
-  assert.notEqual(turned.front.texture,turned.back.texture,'the outfit keeps its front drawing when the creature turns away');
-  assert.equal(turned.left.texture,turned.right.texture,'left should borrow the right-hand drawing');
-  assert.equal(turned.left.flipped,true,'the left-hand view is the right-hand drawing mirrored');
-  assert.equal(turned.right.flipped,false,'the right-hand view should not be mirrored');
-
-  const seen=(key)=>new Set(worn.map((sample)=>sample[key])).size;
-  assert.ok(seen('cell')>1,'the pet never changed frame, so the outfit check proved nothing');
-  assert.ok(seen('y')>1,'the crown held one position across frames - it is not following the head');
-  assert.equal(seen('scale'),1,'the crown resized between frames - the landmark track is spiking');
-  assert.ok(worn[0].shaded,'the crown casts no contact shadow');
-  assert.notEqual(worn[0].tint,0xffffff,'the crown is not picking up the room light');
-  await page.screenshot({path:path.join(artifactDir,'10-outfit-ipad-landscape.png')});
-  } else {
-    const equipped=await page.evaluate(()=>window.__petGame?.scene?.getScene('Bedroom')?.model?.activePet?.equippedWearables?.length||0);
-    assert.ok(equipped>0,'the saved outfit is missing after reload');
-    await page.screenshot({path:path.join(artifactDir,'10-outfit-ipad-landscape.png')});
-  }
-
-  // The child points at the floor and the pet goes there. It has to arrive, sort by the row it
-  // stands on so the furniture in front of it covers it, never cross a wardrobe on the way, and
-  // stay put when nobody is asking - a pet that strolls off on its own makes the tap feel
-  // ignored. The whole grid also has to be on screen, or the far rows cannot be tapped at all.
-  await page.locator('[data-tab="home"]').click(); await page.locator('#game-root canvas').waitFor();
-  await page.waitForFunction(()=>window.__petGame?.scene?.getScene('Bedroom')?.avatar,null,{timeout:15000});
-  await page.waitForTimeout(600);
-  const reachable=await page.evaluate(()=>{
-    const scene=window.__petGame.scene.getScene('Bedroom'); const camera=scene.cameras.main;
-    return [[0,0],[13,0],[0,9],[13,9]].every(([x,y])=>{
-      const point=scene.gridToScreen(x+0.5,y+1);
-      return point.x>=0&&point.y>=0&&point.x<=camera.width&&point.y<=camera.height;
-    });
-  });
-  assert.ok(reachable,'part of the placement grid is off screen, so the far rows cannot be tapped');
-
-  // Somewhere free to send it, deliberately off the middle of its cell: the creature walks the
-  // floor rather than the grid, so it has to stop where it was sent and not on the nearest cell.
-  const destination=await page.evaluate(()=>{
-    const scene=window.__petGame.scene.getScene('Bedroom');
-    const blocked=scene.blockedCells();
-    const here=scene.cellUnder(scene.petSpot);
-    for(let y=9;y>=0;y-=1)for(let x=13;x>=0;x-=1){
-      if(!blocked.has(x+':'+y)&&(x!==here.x||y!==here.y)) return {x:x+0.28,y:y+0.72};
-    }
-    return null;
-  });
-  assert.ok(destination,'the room has no free cell to send the pet to');
-  const spot=await page.evaluate((at)=>{
-    const game=window.__petGame; const scene=game.scene.getScene('Bedroom');
-    const point=scene.gridToScreen(at.x,at.y);
-    const box=game.canvas.getBoundingClientRect(); const scale=box.width/scene.cameras.main.width;
-    return {x:box.x+point.x*scale,y:box.y+point.y*scale};
-  },destination);
-  await page.mouse.click(spot.x,spot.y);
-  await page.waitForFunction((want)=>{
-    const scene=window.__petGame.scene.getScene('Bedroom');
-    return Math.abs(scene.petSpot.x-want.x)<0.06&&Math.abs(scene.petSpot.y-want.y)<0.06;
-  },destination,{timeout:20000});
-  const arrival=await page.evaluate(()=>{
-    const scene=window.__petGame.scene.getScene('Bedroom');
-    return {spot:scene.petSpot,cell:scene.cellUnder(scene.petSpot),depth:scene.avatar.depth,blocked:[...scene.blockedCells()]};
-  });
-  assert.ok(Math.abs(arrival.spot.x-Math.round(arrival.spot.x))>0.05,'the pet snapped to a cell instead of stopping where it was sent');
-  assert.equal(Math.round((arrival.depth-20-arrival.spot.y)*1000)/1000,0.5,'depth does not follow where the pet stands');
-  assert.ok(!arrival.blocked.includes(arrival.cell.x+':'+arrival.cell.y),'the pet ended up standing on furniture');
-
-  await page.waitForTimeout(3000);
-  const unattended=await page.evaluate(()=>window.__petGame.scene.getScene('Bedroom').petSpot);
-  assert.ok(Math.hypot(unattended.x-arrival.spot.x,unattended.y-arrival.spot.y)<0.1,'the pet wandered off on its own instead of waiting to be told');
+  // The child points at the floor and the pet goes there: to that very spot, round the furniture,
+  // and it stays put until it is told otherwise. Every corner of the floor has to be on screen.
+  const floor=(x,z)=>page.evaluate(([x,z])=>{
+    const {room}=window.__petLife,cam=room.camera,box=document.querySelector('#life-root canvas').getBoundingClientRect();
+    const p=room.actor.group.position.clone().set(x,0,z).project(cam);
+    return {x:box.x+(p.x+1)/2*box.width,y:box.y+(1-p.y)/2*box.height,on:Math.abs(p.x)<=1&&Math.abs(p.y)<=1};
+  },[x,z]);
+  const size=await page.evaluate(()=>window.__petLife.room.size);
+  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]) assert.ok((await floor(sx*(size.w/2-.5),sz*(size.d/2-.5))).on,'part of the floor is off screen, so it cannot be tapped');
+  const goal=await page.evaluate(()=>{const {room}=window.__petLife,{w,d}=room.size;
+    // A clear patch well away from the pet, from the walls and from anything that could be tapped instead.
+    for(let z=d/2-2.2;z>-d/2+2;z-=.5)for(let x=-w/2+2.3;x<w/2-2;x+=.5){let ok=Math.hypot(x-room.actor.x,z-room.actor.z)>2.5;for(let a=0;a<8&&ok;a++)for(const r of [.5,1])ok&&=room.free(x+Math.cos(a)*r,z+Math.sin(a)*r);if(ok)return {x,z};}return null;});
+  assert.ok(goal,'the room has no free place to send the pet to');
+  const spot=await floor(goal.x,goal.z); await page.mouse.click(spot.x,spot.y);
+  await page.waitForFunction((g)=>{const a=window.__petLife.room.actor;return Math.hypot(a.x-g.x,a.z-g.z)<.25;},goal,{timeout:15000});
+  const at=()=>page.evaluate(()=>{const {room}=window.__petLife;return {x:room.actor.x,z:room.actor.z,free:room.free(room.actor.x,room.actor.z)};});
+  await page.waitForTimeout(400); const arrived=await at(); assert.ok(arrived.free,'the pet ended up standing in furniture');
+  await page.waitForTimeout(3000); const later=await at();
+  assert.ok(Math.hypot(later.x-arrived.x,later.z-arrived.z)<.1,'the pet wandered off on its own instead of waiting to be told');
 
   assert.deepEqual(errors,[]);
   await teacherContext.close(); await context.close();
@@ -402,7 +259,6 @@ try {
   console.log(`✓ equipment board: ${OUTFIT_SLOT_COUNT} slots, drag-to-equip, ${OUTFIT_SEALED_COUNT} awaiting art`);
   console.log(`✓ the board previews the outfit on the creature at the size it computed`);
   console.log(`✓ the whole floor is reachable and the creature walks where it is told`);
-  console.log(`✓ worn items track the pose, cast contact shadows and take the room light`);
   console.log(`✓ no browser console or uncaught page errors`);
 } finally {
   if(browser) await browser.close();

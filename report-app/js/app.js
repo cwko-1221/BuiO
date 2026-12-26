@@ -317,7 +317,7 @@ function initAuth() {
         overlay.className = 'auth-overlay';
         overlay.innerHTML = `
         <div class="auth-box">
-            <div class="auth-icon">🔒</div>
+            <div class="auth-icon"><i data-icon="lock"></i></div>
             <h2 class="auth-title">${t('r.locked')}</h2>
             <p class="auth-desc">${t('r.lockedDesc')}</p>
             <form id="auth-form" class="auth-form">
@@ -335,10 +335,10 @@ function initAuth() {
         .auth-overlay.active { visibility: visible; opacity: 1; }
         .auth-box { background: #1E293B; border: 1px solid #334155; border-radius: 16px; padding: 40px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); animation: slideUp 0.4s ease-out; }
         .auth-icon { font-size: 48px; margin-bottom: 16px; }
-        .auth-title { font-size: 24px; font-weight: 700; color: #F8FAFC; margin-bottom: 8px; }
-        .auth-desc { color: #94A3B8; font-size: 14px; margin-bottom: 24px; }
+        .auth-title { font-size: 24px; font-weight: 700; color: #33291f; margin-bottom: 8px; }
+        .auth-desc { color: #5a4d3f; font-size: 14px; margin-bottom: 24px; }
         .auth-form { display: flex; flex-direction: column; gap: 16px; }
-        .auth-input { width: 100%; padding: 14px 16px; background: #0F172A; border: 1px solid #334155; border-radius: 8px; color: #F8FAFC; font-size: 16px; text-align: center; letter-spacing: 2px; }
+        .auth-input { width: 100%; padding: 14px 16px; background: #0F172A; border: 1px solid #334155; border-radius: 8px; color: #33291f; font-size: 16px; text-align: center; letter-spacing: 2px; }
         .auth-input:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
         .auth-btn { width: 100%; padding: 14px; background: #6366F1; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; }
         .auth-btn:hover { background: #4F46E5; }

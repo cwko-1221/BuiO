@@ -137,12 +137,12 @@ const CompareView = {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 plugins: {
-                    legend: { labels: { color: '#94A3B8', font: { size: 12 } } },
+                    legend: { labels: { color: '#5a4d3f', font: { size: 12 } } },
                     tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y?.toFixed(1)}%` } }
                 },
                 scales: {
-                    x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5a4d3f', font: { size: 10 } }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });
@@ -190,12 +190,12 @@ const CompareView = {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 plugins: {
-                    legend: { labels: { color: '#94A3B8', font: { size: 12 } } },
+                    legend: { labels: { color: '#5a4d3f', font: { size: 12 } } },
                     tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y?.toFixed(1)}%` } }
                 },
                 scales: {
-                    x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { min: 0, max: 100, ticks: { color: '#64748B', callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5a4d3f', font: { size: 10 } }, grid: { color: 'rgba(107,76,38,0.12)' } },
+                    y: { min: 0, max: 100, ticks: { color: '#5a4d3f', callback: v => v + '%' }, grid: { color: 'rgba(107,76,38,0.12)' } }
                 }
             }
         });

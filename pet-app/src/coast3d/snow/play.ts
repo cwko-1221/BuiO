@@ -35,6 +35,8 @@ export type SnowHost={
   stopped():void;
   shadows():void;
   pop(level:number):void;
+  /** The pupil has finished a snowman. */
+  built?():void;
 };
 type Ball={mesh:T.Mesh;r:number;roll:T.Quaternion;x:number;y:number;z:number};
 const BEST='moonbay-dragon-run-best-v2',GROW=.052,UP=new T.Vector3(0,1,0);
@@ -277,7 +279,7 @@ export class SnowPlay {
   private finish() {
     const make=this.building;if(!make?.row)return;
     this.dressing=false;this.building=undefined;this.panel.hidden=true;this.host.look();
-    void this.share(make);this.host.pop(1);this.puff(make.row.at,2.2);
+    void this.share(make);this.host.pop(1);this.puff(make.row.at,2.2);this.host.built?.();
     this.host.say(this.t('雪人完成了！全班同學都會看到它站在這裡。','Your snowman is done! The whole class can see it standing here.'),3600);
   }
   /** Walked round like anything else; the one just put down lets its builder go first. */

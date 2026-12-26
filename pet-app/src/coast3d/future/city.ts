@@ -191,9 +191,10 @@ export class FutureCity {
   readonly foot:IslandCollider={x:ORIGIN.x,z:ORIGIN.z,y:-16,w:97,d:97,h:20,yaw:0,shape:'round'};
 
   /** `height` is the pet's own; the city is drawn in full from as far off as the device can afford, and by its likeness beyond. */
-  update({time,eye,pet,overview,under}:{time:number;eye:T.Vector3;pet:{x:number;y:number;z:number};overview:boolean;under:boolean}) {
+  update({time,eye,pet,overview,under,level=0}:{time:number;eye:T.Vector3;pet:{x:number;y:number;z:number};overview:boolean;under:boolean;level?:number}) {
     if(!this.finishes)return false;
-    const t=this.clock.value=this.reduced?0:time/1000, away=Math.hypot(eye.x-ORIGIN.x,eye.z-ORIGIN.z,eye.y*.6), reach=this.compact?118:140;
+    const t=this.clock.value=this.reduced?0:time/1000, away=Math.hypot(eye.x-ORIGIN.x,eye.z-ORIGIN.z,eye.y*.6);
+    const reach=level>0?118-(level-1)*9:this.compact?118:140;
     const was=this.close;
     // Under water only the foot of the platform can be made out, and only from close by.
     this.close=overview?true:away<(under?100:this.close?reach+9:reach);

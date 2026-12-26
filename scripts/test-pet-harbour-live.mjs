@@ -1,6 +1,7 @@
 // Starsail Harbour on the real server: every place can be walked to, a word can be spelled by
 // walking under the lanterns, and a classmate sees the class lights. Builds its own preview of the
 // pet app, which carries the audit hooks. BUIO_HARBOUR_DEVICE=phone|tablet|desktop (default tablet).
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
@@ -27,13 +28,14 @@ const until = async (check, label, ms) => { for (const end = Date.now() + ms; Da
 let browser, passed = 0; const pass = name => { passed++; console.log('PASS', name); };
 try {
   await until(() => fetch(baseURL + '/health/live').then(r => r.ok), 'server', 60000);
-  browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const errors = [];
   const shape = { phone: devices['iPhone 13 landscape'], tablet: devices['iPad (gen 7) landscape'], desktop: { viewport: { width: 1280, height: 800 } } }[device];
   const student = async id => {
     const ctx = await browser.newContext({ ...shape, baseURL });
     assert.equal((await ctx.request.post('/api/auth/login', { data: { studentId: id, password: 'fixture' } })).status(), 200);
     await ctx.request.post('/api/pet/starter-egg/hatch', { headers: { 'Idempotency-Key': 'hatch-' + id }, data: {} });
+    await ctx.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('response', r => { if (r.status() >= 500) errors.push(r.status() + ' ' + r.url()); });
     await page.goto('/pet'); await page.getByRole('button', { name: '海岸小鎮', exact: true }).click();
     await page.locator('.moonbay[data-ready="true"]').waitFor({ timeout: 120000 });

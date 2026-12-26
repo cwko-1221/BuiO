@@ -1,3 +1,4 @@
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -55,7 +56,7 @@ async function phoneFishing(p){
 
 try{
  const baseURL='http://127.0.0.1:'+port,until=Date.now()+25000;while(true){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}if(Date.now()>until)throw Error('server startup');await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({channel:'chrome',headless:true});
+ browser=tabsInView(await chromium.launch({channel:'chrome',headless:true}));
  for(const [i,id]of ['A001','A002','A003','A004'].entries()){
   const context=await browser.newContext({baseURL,viewport:[{width:1024,height:768},{width:844,height:390},{width:390,height:844},{width:1440,height:960}][i],hasTouch:i<3,deviceScaleFactor:i===0?2:1});contexts.push(context);await context.request.post('/api/auth/login',{data:{studentId:id,password:'test'}});const p=await context.newPage();pages.push(p);p.on('pageerror',e=>errors.push(e.stack||e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});p.on('response',r=>{if(r.url().includes('/pet/assets/')&&r.status()>=400)errors.push(r.status()+' '+r.url());});await p.goto('/pet');await p.locator('[data-tab="park"]').click();await p.waitForFunction(()=>window.__petPark?.client.ready&&document.querySelector('[data-park-loading]')?.hidden,{}, {timeout:40000});
   await p.evaluate(id=>window.__petPark.scene.walkToObject(id),['pond','drum','bell','garden-bench'][i]);if(i===0||i===3)await p.locator('[data-venue="'+['fishing','','','golf'][i]+'"]').click();await p.waitForFunction(()=>window.__petPark.miniGame?.ready,{}, {timeout:20000});await shot(p,['fishing-intro-tablet','rhythm-intro-landscape','lantern-intro-phone','golf-intro-desktop'][i]);const layout=await p.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...document.querySelectorAll('.park-leisure-root button')].filter(b=>b.offsetWidth&&b.offsetHeight).map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))}));assert.equal(layout.overflow,false);assert.ok(layout.buttons.every(b=>b.w>=43.5&&b.h>=43.5));

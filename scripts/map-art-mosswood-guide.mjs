@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+import sharp from 'sharp';
+import { MAP_ZONES } from '../pokemon-rpg-app/src/data/world.mjs';
+const map=MAP_ZONES.mosswood,width=3072,height=3072;
+const bounds={minX:-45,maxX:45,minZ:-54.375,maxZ:54.375};
+const project=p=>[(p.x-bounds.minX)/90*width,(p.z-bounds.minZ)/108.75*height];
+const roads=map.roads.map(r=>`<polyline points="${r.points.map(p=>project(p).join(',')).join(' ')}" fill="none" stroke="#b6a17a" stroke-width="${r.width/90*width}" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+const water=map.terrainRegions.map(r=>`<polygon points="${r.outline.map(p=>project(p).join(',')).join(' ')}" fill="#497d7b"/>`).join('');
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#607651"/>${roads}${water}</svg>`;
+const base='pokemon-rpg-app/art-sources/overhaul/mosswood-authored-floor-v2-guide';
+await fs.writeFile(`${base}.svg`,svg);await sharp(Buffer.from(svg)).png().toFile(`${base}.png`);
+await fs.writeFile(`${base}.json`,JSON.stringify({kind:'exact-gameplay-layout-reference',bounds,width,height,roads:map.roads,water:map.terrainRegions},null,2));
+console.log(`${base}.png`);

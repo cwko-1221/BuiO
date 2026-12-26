@@ -3,6 +3,7 @@
 // BUIO_GPU_DEVICE=tablet|desktop (default both), BUIO_GPU_DIST reuses a preview build, BUIO_GPU_SOFT=1 draws on the CPU
 // (no graphics card at all) and reports the frames a pupil would get, BUIO_GPU_SHOTS=dir keeps a picture of each view,
 // BUIO_GPU_QUERY=?graphics=lite opens the page with that query.
+import { tabsInView } from './lib/tabs-in-view.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
@@ -30,7 +31,7 @@ const VIEWS = [['square', 121, 112, 0], ['village', 108, 134, 2.2], ['garden', 6
 let browser;
 try {
   for (const end = Date.now() + 60000; Date.now() < end; await new Promise(r => setTimeout(r, 200))) if (await fetch(baseURL + '/health/live').then(r => r.ok).catch(() => false)) break;
-  browser = await chromium.launch({ channel: 'chrome', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--enable-gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
+  browser = tabsInView(await chromium.launch({ channel: 'chrome', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--enable-gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'] }));
   for (const device of (process.env.BUIO_GPU_DEVICE || 'tablet,desktop').split(',')) {
     const ctx = await browser.newContext({ ...(device === 'tablet' ? devices['iPad (gen 7) landscape'] : { viewport: { width: 1366, height: 768 } }), baseURL });
     await ctx.request.post('/api/auth/login', { data: { studentId: 'R1', password: 'fixture' } });
