@@ -29,6 +29,17 @@ const ALL_MODULES = [
     roleAccess: ['teacher']
   },
   {
+    id: 'online-homework',
+    name: 'module_online_homework_name',
+    shortName: 'Online HW',
+    description: 'module_online_homework_desc',
+    accent: 'coral',
+    icon: 'book',
+    url: '/online-homework',
+    status: 'module_homework_status',
+    roleAccess: ['student', 'teacher']
+  },
+  {
     id: 'homework',
     name: 'module_homework_name',
     shortName: 'Homework',

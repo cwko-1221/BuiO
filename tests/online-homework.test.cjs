@@ -1,0 +1,404 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { spawn } = require('node:child_process');
+const { createRequire } = require('node:module');
+const { PGlite } = require('@electric-sql/pglite');
+const core = require('../online-homework-app/public/js/core.js');
+const root = path.resolve(__dirname, '..');
+const q = input => core.clean({ id: 'q1', prompt: '題目', ...input });
+
+const PASSAGE_CHARS = () => [...new Set(fs.readFileSync(path.join(__dirname, '../shared/i18n/online-homework.js'), 'utf8').match(/\p{Script=Han}/gu))].join('');
+test('answers are marked by meaning, not by typing style', () => {
+  const fill = q({ type: 'fill', text: '爺爺從[背包|書包]裏拿出[兩個]袋子。' });
+  assert.deepEqual(core.partsRight(fill, [' 書包。', '兩 個']), [true, true]);
+  assert.deepEqual(core.partsRight(fill, ['', '三個']), [false, false]);
+  assert.deepEqual(core.partsRight(q({ type: 'fill', text: '[Hong Kong]' }), ['hong  kong']), [true]);
+  assert.deepEqual(core.partsRight(q({ type: 'fill', text: '[Hong Kong]' }), ['hongkong']), [false]);
+  assert.deepEqual(core.partsRight(q({ type: 'fill', text: '[don\'t]' }), ['don’t']), [true]);
+  const calc = q({ type: 'calc', answer: '1.5' });
+  for (const right of ['1.5', '１．５', '3/2', '1 1/2', '1又1/2', '1.50']) assert.deepEqual(core.partsRight(calc, right), [true], right);
+  for (const wrong of ['', '15', '1.5.0', 'abc', '3/0', null, undefined]) assert.deepEqual(core.partsRight(calc, wrong), [false], String(wrong));
+});
+test('accepted Hong Kong variants are the same word', () => {
+  assert.deepEqual(core.partsRight(q({ type: 'fill', text: '[看着]他在[家裏]做[甚麼]' }), ['看著', '家裡', '什麼']), [true, true, true]);
+  assert.equal(core.quoted('爺爺說：「自備水壺。」我們下山，再回家。', '爺爺說：自備水壺……再回家'), true);
+  assert.equal(core.quoted('爺爺說：「自備水壺。」', '爺爺說不要'), false);
+});
+test('text is read a sentence at a time, with sums and gaps put into words', () => {
+  const text = '爺爺說：「自備水壺。」我們下山！Mr Lee has 3.5 kg. He is happy…然後回家';
+  assert.equal(core.sentences(text).join(''), text);
+  assert.deepEqual(core.sentences('爺爺說：「自備水壺。」我們下山！然後回家'), ['爺爺說：「自備水壺。」', '我們下山！', '然後回家']);
+  assert.deepEqual(core.sentences(''), []);
+  assert.deepEqual(['你好', 'Hello', '3 + 4'].map(item => core.speechLang(item, 'chinese')), ['zh-HK', 'en-GB', 'zh-HK']);
+  assert.equal(core.speechLang('你好', 'putonghua'), 'zh-CN');
+  assert.equal(core.spokenText('3 + 4 × 2 = ?', 'math'), '3 加 4 乘 2 等於 ?');
+  assert.equal(core.spokenText('1 3/4 − 1/2', 'math'), '1 又 4分之3 減 2分之1');
+  assert.equal(core.spokenText('每罐 $8 元，共 $1,200。', 'math'), '每罐 8元，共 1,200元。');
+  assert.equal(core.spokenText('What is 3/4 of 12 - 4?', 'math'), 'What is 3 over 4 of 12 minus 4?');
+  assert.equal(core.spokenText('他有____。', 'chinese'), '他有 空格 。');
+  assert.equal(core.spokenText('和/或 3/4', 'chinese'), '和/或 3/4', 'dates and choices outside maths are left alone');
+  assert.equal(core.spokenText(' 🎉。', 'chinese'), '');
+});
+test('Jyutping is understood however it is typed, and nothing else is', async () => {
+  assert.deepEqual(core.parseJyutping('Zoeng2 daai6'), ['zoeng2', 'daai6']);
+  assert.deepEqual(core.parseJyutping('zoeng2daai6'), ['zoeng2', 'daai6']);
+  for (const bad of ['', 'zoeng', 'zoeng7', 'xx1', '長大', '"/>1', 'zhang3']) assert.equal(core.parseJyutping(bad), null, bad);
+  // Every reading the platform itself offers has to be one it accepts.
+  const { getJyutpingCandidates } = await import('to-jyutping');
+  const text = PASSAGE_CHARS();
+  for (const [char, readings] of getJyutpingCandidates(text)) for (const reading of readings || []) assert.ok(core.parseJyutping(reading), `${char} ${reading}`);
+});
+test('what is recorded matches the page and gives no answer away', () => {
+  const questions = [{ id: 'c', type: 'choice', prompt: '選一個', options: ['甲', '乙'], answer: 1 }, { id: 'o', type: 'order', prompt: '排列', items: ['一', '二', '三', '四'] }, { id: 'd', type: 'dictation', word: '回收', lang: 'zh' }, { id: 'e', type: 'dictation', word: 'recycle', lang: 'en', audio: 'x' }];
+  const made = { subject: 'chinese', passage: { title: '題目', text: '第一句。第二句。\n第三句。' }, questions };
+  const groups = core.readingGroups(made);
+  assert.deepEqual(groups.map(group => group.key), ['p0', 'q:c', 'q:o', 'w:d'], 'a word the teacher recorded is not made again');
+  assert.deepEqual(groups[0].parts.map(part => part.at), [undefined, '[data-s="0"]', '[data-s="1"]', '[data-s="2"]']);
+  assert.deepEqual(groups[1].parts.map(part => part.say), ['選一個', 'A，甲', 'B，乙']);
+  assert.notDeepEqual(groups[2].parts.slice(1).map(part => part.say), questions[1].items);
+  assert.deepEqual(core.readingGroups({ ...made, readAloud: false }).map(group => group.key), ['w:d'], 'dictation is heard even with reading aloud turned off');
+  assert.ok(core.readingGroups({ ...made, passage: { text: '這是一個頗長的句子。'.repeat(100) } }).filter(group => /^p/.test(group.key)).length > 3);
+});
+test('a short answer may be typed, spoken or both', () => {
+  const short = q({ type: 'short' }), audio = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  assert.equal(short.voice, true);
+  assert.equal(q({ type: 'short', voice: false }).voice, false);
+  for (const [answer, done] of [['因為', true], [' ', false], [{ text: '', audio }, true], [{ text: '', audio: 'x' }, false], [[1], false], [null, false]]) assert.equal(core.answered(short, [answer]), done, JSON.stringify(answer));
+  assert.equal(core.answerText(short, { text: '愛護環境', audio }), '愛護環境');
+});
+test('each type marks its own shape and survives nonsense', () => {
+  const sort = q({ type: 'sort', groups: [{ name: '可回收', items: ['膠樽', '報紙'] }, { name: '不可', items: ['果皮'] }] });
+  assert.deepEqual(core.partsRight(sort, [0, 1, 1]), [true, false, true]);
+  const order = q({ type: 'order', items: ['昨天', '小明', '去公園'], alternatives: [['小明', '昨天', '去公園']] });
+  assert.deepEqual(core.partsRight(order, [0, 1, 2]), [true]);
+  assert.deepEqual(core.partsRight(order, [1, 0, 2]), [true]);
+  assert.deepEqual(core.partsRight(order, [2, 1, 0]), [false]);
+  assert.deepEqual(core.partsRight(order, [0, 0, 2]), [false]);
+  const match = q({ type: 'match', pairs: [['貓', 'cat'], ['狗', 'dog']] });
+  assert.deepEqual(core.partsRight(match, [0, 1]), [true, true]);
+  assert.deepEqual(core.partsRight(match, [1, 0]), [false, false]);
+  const word = q({ type: 'dictation', word: '回收', lang: 'zh' });
+  assert.deepEqual(core.partsRight(word, { strokes: [0, 2] }), [true]);
+  assert.deepEqual(core.partsRight(word, { strokes: [0, 3] }), [false]);
+  assert.deepEqual(core.partsRight(word, { strokes: [0] }), [false]);
+  assert.deepEqual(core.partsRight(word, { text: '回收' }), [true]);
+  for (const question of [sort, order, match, word, q({ type: 'choice', options: ['a', 'b'], answer: 0 })]) {
+    for (const junk of [undefined, null, 'x', 5, {}, [], [null], { strokes: 'x' }]) assert.equal(core.partsRight(question, junk).every(Boolean) && !(question.type === 'choice'), false, `${question.type} ${JSON.stringify(junk)}`);
+  }
+});
+test('first try is a full mark, a correction half, a short answer waits', () => {
+  const choice = q({ type: 'choice', options: ['a', 'b', 'c'], answer: 2 });
+  assert.equal(core.markOf(choice, [2]), 1);
+  assert.equal(core.markOf(choice, [0, 2]), 0.5);
+  assert.equal(core.markOf(choice, [0, 1]), 0);
+  assert.equal(core.markOf(q({ type: 'choice', options: ['對', '錯'], answer: 0 }), [1, 0]), 0, 'a two-way choice has one try');
+  assert.equal(core.answered(choice, [0]), false);
+  const short = { ...q({ type: 'short' }), id: 's' };
+  const result = core.markHomework([choice, short], { q1: [2], s: ['因為'] });
+  assert.deepEqual([result.waiting, result.percent, result.marks.s], [1, 100, null]);
+  assert.equal(core.markHomework([choice, short], { q1: [2], s: ['因為'] }, { s: 0 }).percent, 50);
+});
+test('sums are worked out exactly and nothing else is run', () => {
+  const sum = text => { const out = core.evaluate(text); return out && core.showNumber(out); };
+  assert.deepEqual(['(12 + 8) × 3', '10 − 2 × 3', '0.1 + 0.2', '7 ÷ 2', '１２÷４', '2 × (3 + (4 − 1))'].map(sum), ['60', '4', '0.3', '3.5', '3', '12']);
+  assert.equal(core.showNumber(core.evaluate('1/3 + 1/6'), true), '1/2');
+  for (const bad of ['', '1 ÷ 0', '2 +', '(2', '2)', 'process.exit()', '2 ** 3', '((((((((((((((((((((((1))))))))))))))))))))))']) assert.equal(core.evaluate(bad), null, bad);
+});
+test('unfinished questions are stopped and doubtful ones flagged', () => {
+  const codes = (input, passage) => core.problems(q(input), passage).map(item => item.code);
+  assert.deepEqual(codes({ type: 'choice', options: ['a', 'a'], answer: 0 }), ['sameOptions']);
+  assert.deepEqual(codes({ type: 'choice', options: ['a', ''], answer: 0 }), ['options']);
+  assert.deepEqual(codes({ type: 'fill', text: '沒有空格' }), ['blanks']);
+  assert.deepEqual(codes({ type: 'fill', text: '他拿出[雨傘]。' }, '他拿出膠袋。'), ['notInPassage']);
+  assert.deepEqual(codes({ type: 'match', pairs: [['a', 'x'], ['b', 'x']] }), ['samePairs']);
+  assert.deepEqual(codes({ type: 'calc', answer: '9', expression: '2 + 3' }), ['expressionAnswer']);
+  assert.deepEqual(codes({ type: 'dictation', word: 'cat', lang: 'zh' }), ['writeHan']);
+  assert.deepEqual(codes({ type: 'choice', prompt: '他们去哪里', options: ['a', 'b'], answer: 0 }), ['simplified']);
+  assert.deepEqual(codes({ type: 'choice', prompt: '一個人在台灣，後來只有幾隻鳥。', options: ['a', 'b'], answer: 0 }), []);
+});
+test('a pupil keeps the same shuffle, and it never gives the answer away', () => {
+  for (let i = 0; i < 200; i++) {
+    const order = core.shuffled(4, `S${i}:q`);
+    assert.deepEqual(order, core.shuffled(4, `S${i}:q`));
+    assert.deepEqual([...order].sort(), [0, 1, 2, 3]);
+    assert.notDeepEqual(order, [0, 1, 2, 3]);
+  }
+});
+
+// ------------------------------------------------------------------ storage, both kinds
+async function fixture(t, mode) {
+  const students = [['S001', 'P3', 'A組'], ['S002', 'P3', 'B組'], ['S003', 'P4', 'A組']];
+  const data = {};
+  let db, chain = Promise.resolve();
+  if (mode === 'postgres') {
+    db = new PGlite();
+    t.after(() => db.close());
+    await db.exec("CREATE TABLE Users(StudentID VARCHAR(20) PRIMARY KEY); INSERT INTO Users VALUES('S001'),('S002'),('S003'),('T001'),('T002')");
+  }
+  const query = async (target, text, values = []) => values.length ? target.query(text, values) : (await target.exec(text)).at(-1);
+  const database = { getPool: () => ({ query: (text, values) => query(db, text, values) }), withTransaction: fn => { const work = chain.then(() => db.transaction(tx => fn({ query: (text, values) => query(tx, text, values) }))); chain = work.catch(() => {}); return work; } };
+  const rows = students.map(([studentId, className, chineseGroup], i) => ({ academicYear: '2026-27', studentId, name: `同學${i + 1}`, role: 'student', className, classNo: i + 1, chineseGroup }));
+  const years = { getCurrentAcademicYear: async () => '2026-27', listEnrollments: async () => rows, findEnrollment: async (_year, id) => rows.find(row => row.studentId === id) || null };
+  const grants = []; const state = { failCoins: false };
+  const pets = { grantCoins: async (actor, ids, amount, options) => { if (state.failCoins) throw Error('down'); if (!grants.some(item => item.key === options.idempotencyKey)) grants.push({ actor, ids, amount, key: options.idempotencyKey }); } };
+  const filename = path.join(root, 'online-homework-app/repository.js'), native = createRequire(filename), module = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, console: { ...console, warn() {} }, Date, structuredClone, Buffer, Intl, Error, process,
+    require: id => id === '../config' ? { db: { mode } } : id.endsWith('jsonStore') ? { load: () => data, save() {} } : id.endsWith('/db/database') ? database : id.endsWith('academic-years.repo') ? years : id.endsWith('pet.repo') ? pets : native(id) }, { filename });
+  return { repo: module.exports, grants, state, db };
+}
+const teacher = { id: 'T001', name: '陳老師' };
+const content = () => ({ title: '減少廢物', subject: 'chinese', grade: 'P3', passage: { title: '', text: '他從背包裏拿出膠袋。' }, questions: [
+  { id: 'c', type: 'choice', prompt: '他拿出甚麼？', options: ['膠袋', '雨傘', '書本'], answer: 0 },
+  { id: 'f', type: 'fill', prompt: '填充', text: '他從[背包]裏拿出膠袋。' }, { id: 's', type: 'short', prompt: '為甚麼？' }] });
+const all = { c: [0], f: [['書包'], ['背包']], s: ['愛護環境'] };
+
+for (const mode of ['json', 'postgres']) test(`${mode}: a homework from draft to re-marking`, async t => {
+  const { repo, grants, state, db } = await fixture(t, mode);
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const rejects = (work, pattern) => assert.rejects(work, error => { assert.match(error.message, pattern); return true; });
+  const made = await repo.create(teacher, content());
+  await rejects(repo.openForStudent(made.id, 'S001'), /找不到/);
+  await rejects(repo.saveContent(made.id, 'T002', content(), 1), /只有出題老師/);
+  const saved = await repo.saveContent(made.id, 'T001', { ...content(), title: '減少廢物二' }, 1);
+  assert.equal(saved.revision, 2);
+  await rejects(repo.saveContent(made.id, 'T001', content(), 1), /另一個分頁/);
+  // Recorded readings are kept beside the homework and go when it goes.
+  const clip = n => `0f8fad5b-d9cb-469f-a165-7086772895${n}0`;
+  for (const n of [1, 2, 2]) await repo.putClip({ id: clip(n), ownerId: 'T001', homeworkId: made.id, mime: 'audio/mpeg', bytes: Buffer.from('sound'), marks: [0, n] });
+  assert.deepEqual(plain([...await repo.listClips(made.id)]), [[clip(1), [0, 1]], [clip(2), [0, 2]]]);
+  await repo.keepClips(made.id, [clip(2)]);
+  assert.equal(await repo.getMedia(clip(1)), null);
+  assert.equal((await repo.getMedia(clip(2))).spoken, false);
+  await rejects(repo.setSpeech(made.id, 'T002', {}), /只有出題老師/);
+  await repo.setSpeech(made.id, 'T001', { voice: 'wanlung', fixes: [] });
+  assert.deepEqual([(await repo.get(made.id)).revision, (await repo.get(made.id)).speech.voice], [2, 'wanlung']);
+  await repo.keepClips(made.id, []);
+  assert.equal((await repo.listClips(made.id)).size, 0);
+  const empty = await repo.create(teacher, {});
+  await rejects(repo.publish(empty.id, 'T001', {}), /功課名稱/);
+  await rejects(repo.publish(made.id, 'T001', { coins: 9999 }), /金幣/);
+  await rejects(repo.publish(made.id, 'T001', { dueDate: '2026-13-45' }), /截止日期/);
+  const rules = [{ classNames: ['P3'], groupField: 'chineseGroup', groupNames: ['A組'] }];
+  await repo.publish(made.id, 'T001', { audience: rules, dueDate: '2020-01-01', coins: 50 });
+  await rejects(repo.saveContent(made.id, 'T001', content(), 3), /已派發/);
+
+  assert.deepEqual((await repo.listForStudent('S001')).map(row => [row.id, row.state, row.overdue, row.questionCount]), [[made.id, 'new', true, 3]]);
+  assert.equal((await repo.listForStudent('S002')).length, 0);
+  await rejects(repo.openForStudent(made.id, 'S002'), /找不到/);
+  await rejects(repo.submit(made.id, 'S003', all), /找不到/);
+
+  await repo.saveProgress(made.id, 'S001', { c: [0], f: [['書包']], junk: [1] });
+  await repo.saveProgress(made.id, 'S001', { c: [0] });
+  assert.deepEqual(plain((await repo.openForStudent(made.id, 'S001')).submission.answers), { c: [0], f: [['書包']] }, 'an older copy never replaces a fuller one');
+  await rejects(repo.withdraw(made.id, 'T001'), /已有學生/);
+  await rejects(repo.submit(made.id, 'S001', { c: [0] }), /未完成/);
+
+  // A spoken answer counts only once the teacher can hear it.
+  const voice = n => `0f8fad5b-d9cb-469f-a165-70867728950${n}`, bytes = Buffer.from('sound');
+  const record = (id, studentId = 'S001') => repo.putRecording({ id, studentId, homeworkId: made.id, questionId: 's', mime: 'audio/mpeg', bytes });
+  const spoken = id => ({ ...all, s: [{ text: '愛護環境', audio: id }] });
+  await assert.rejects(repo.submit(made.id, 'S001', spoken(voice(1))), error => { assert.deepEqual([error.code, error.question], ['RECORDING_MISSING', 's']); return true; });
+  await record(voice(9), 'S003');
+  await rejects(repo.submit(made.id, 'S001', spoken(voice(9))), /錄音/);
+  await record(voice(1)); await record(voice(2)); await record(voice(2));
+  assert.deepEqual([await repo.getMedia(voice(1)), (await repo.getMedia(voice(2))).ownerId, Boolean(await repo.getMedia(voice(9)))], [null, 'S001', true], 'a new recording replaces only the same pupil’s last one');
+  state.failCoins = true;
+  const first = await repo.submit(made.id, 'S001', spoken(voice(2)));
+  assert.deepEqual(plain(first.submission.answers.s), [{ text: '愛護環境', audio: voice(2) }]);
+  await record(voice(3));
+  assert.ok(await repo.getMedia(voice(2)), 'a recording that was handed in is never replaced');
+  assert.equal(first.coins.paid, false);
+  assert.deepEqual([first.submission.result.percent, first.submission.result.waiting, first.submission.late], [75, 1, true]);
+  state.failCoins = false;
+  const again = await Promise.all([repo.submit(made.id, 'S001', { ...all, c: [1, 2] }), repo.submit(made.id, 'S001', all)]);
+  assert.deepEqual(plain(again[0].submission.answers.c), [0], 'the first copy handed in is the one that counts');
+  assert.equal(grants.length, 1);
+  assert.deepEqual([grants[0].amount, grants[0].actor], [50, 'T001']);
+
+  await rejects(repo.setTeacherMarks(made.id, 'S001', { c: 1 }), /評分/);
+  await rejects(repo.setTeacherMarks(made.id, 'S002', { s: 1 }), /未交/);
+  assert.equal((await repo.setTeacherMarks(made.id, 'S001', { s: 1 })).percent, 83);
+  await rejects(repo.acceptAnswer(made.id, 'T002', { questionId: 'f', blank: 0, answer: '書包' }), /只有出題老師/);
+  await repo.acceptAnswer(made.id, 'T001', { questionId: 'f', blank: 0, answer: '書包' });
+  const results = await repo.results(made.id);
+  assert.deepEqual(plain(results.students.map(row => [row.id, row.state, row.result?.percent])), [['S001', 'submitted', 100]]);
+  assert.equal(results.homework.content.questions[1].text, '他從[背包|書包]裏拿出膠袋。');
+  assert.equal('regrade' in results.homework, false);
+
+  await repo.close(made.id, 'T001');
+  assert.equal((await repo.listForStudent('S001'))[0].percent, 100, 'a closed homework still shows its result');
+  const listed = await repo.listForTeacher('T001', 'mine');
+  assert.deepEqual(plain(listed.find(row => row.id === made.id)).submitted, 1);
+  assert.equal((await repo.listForTeacher('T002', 'all')).length, 1, 'colleagues never see a draft');
+  const copy = await repo.duplicate(made.id, { id: 'T002', name: '李老師' });
+  assert.deepEqual([copy.status, copy.ownerId], ['draft', 'T002']);
+  const picture = await repo.putMedia('T001', 'image/jpeg', Buffer.from([1, 2, 3]));
+  assert.deepEqual([...(await repo.getMedia(picture)).bytes], [1, 2, 3]);
+  assert.equal(await repo.getMedia("x' OR 1=1"), null);
+  if (db) assert.deepEqual((await db.query("SELECT bool_and(relrowsecurity) AS on FROM pg_class WHERE relname LIKE 'onlinehomework%' AND relkind='r'")).rows[0].on, true);
+  await repo.remove(made.id, 'T001');
+  assert.equal(await repo.getMedia(voice(2)), null, 'recordings go with the homework');
+  assert.ok(await repo.getMedia(picture));
+  assert.equal((await repo.listForStudent('S001')).length, 0);
+});
+
+// ------------------------------------------------------------------ Cloudflare, played by a local stand-in
+test('AI answers are repaired, checked and refused safely', async t => {
+  const calls = []; let reply;
+  const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => { calls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); const [status, data] = reply(calls.at(-1)); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); }); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  Object.assign(process.env, { CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two' });
+  t.after(() => { for (const key of Object.keys(process.env)) if (key.startsWith('CLOUDFLARE_')) delete process.env[key]; });
+  const ai = require('../online-homework-app/lib/ai');
+  const says = text => [200, { success: true, result: { choices: [{ message: { content: text } }] } }];
+  const ask = { subject: 'chinese', grade: 'P3', level: 'normal', topic: '環保', passage: '他拿出膠袋。', counts: { choice: 2, calc: 1, fill: 1 } };
+  reply = () => says(`<think>{"questions":[]}</think>好的：\n\`\`\`json\n${JSON.stringify({ questions: [
+    { type: 'choice', prompt: '他拿出甚麼？', options: ['A. 膠袋', 'B. 傘', 'C. 書'], answer: '膠袋', evidence: '他拿出膠袋。' },
+    { type: 'choice', prompt: '壞題', options: ['甲', '乙'], answer: '丙' }, { type: 'calc', prompt: '共有多少？', expression: '(2+3)×4', answer: '999' },
+    { type: 'fill', prompt: '填', text: '他拿出[膠袋]。' }, { type: 'fill', prompt: '多出的', text: '[他]' }, { type: 'short', prompt: '沒有要求' }] })}\n\`\`\``);
+  const made = await ai.questions(ask);
+  assert.deepEqual(made.questions.map(item => item.type), ['choice', 'calc', 'fill']);
+  assert.equal(made.questions[0].options[made.questions[0].answer], '膠袋');
+  assert.equal(made.questions[1].answer, '20', 'the platform, not the AI, works out the answer');
+  assert.equal(made.asked, 4);
+  assert.equal(calls.length, 2, 'what was unusable is asked for once more');
+  assert.match(calls[1].body.messages[1].content, /請擬 1 題：choice 1 題/);
+  // The first choice is asked again before the dearer one; a withdrawn model is not.
+  const tried = async answer => { const from = calls.length; reply = answer; await ai.questions({ ...ask, counts: { calc: 1 } }).catch(() => {}); return calls.slice(from).map(call => call.url.split('/').pop()); };
+  assert.deepEqual(await tried(() => says('not json')), ['one', 'one', 'two']);
+  assert.deepEqual(await tried(() => [400, { success: false, errors: [{ code: 5028, message: 'withdrawn' }] }]), ['one', 'two']);
+  // Mistakes real models made on 2026-12-26.
+  const text = '中午，我們吃午餐。爺爺拿出布袋。下山後，把水樽放進回收箱。';
+  const order = quotes => ai.toQuestion({ type: 'order', layout: 'steps', prompt: '排列', items: ['吃午餐', '拿出布袋', '放進回收箱'], quotes }, ['order'], text);
+  assert.ok(order(['中午，我們吃午餐', '爺爺拿出布袋', '把水樽放進回收箱']));
+  assert.equal(order(['中午，我們吃午餐', '把水樽放進回收箱', '爺爺拿出布袋']), null, 'steps in the wrong order');
+  const calc = expression => ai.toQuestion({ type: 'calc', prompt: '找回多少元？', expression }, ['calc']);
+  assert.deepEqual(core.problems(ai.toQuestion({ type: 'order', layout: 'steps', prompt: '排列', items: ['放進回收箱', '吃午餐'], evidence: '爺爺拿出布袋' }, ['order'], text), text).map(item => item.code), ['noEvidence'], 'an unchecked order is flagged');
+  assert.equal(calc('1000 - (680 + 350)'), null, 'change can never be negative');
+  assert.equal(calc('10 ÷ 3'), null, 'a third of a box');
+  assert.equal(calc('7 ÷ 2').answer, '3.5');
+  assert.equal(ai.toQuestion({ type: 'fill', prompt: '填充', text: '他有[背包|背包|書包]。' }, ['fill']).text, '他有[背包|書包]。');
+  assert.equal(ai.readable('分了 $\\frac{3}{4}$ 盒，即 1\\frac{1}{2} 倍，$2 \\times 3$，每罐 $8 元，共 $16 元'), '分了 3/4 盒，即 1 1/2 倍，2 × 3，每罐 $8 元，共 $16 元');
+  assert.equal(ai.readable(JSON.parse('"用了 $\\frac{2}{5}$"')), '用了 2/5');
+  assert.equal(ai.toQuestion({ type: 'calc', prompt: '再買多少袋？', expression: '10 ÷ 3', unit: '袋' }, ['calc'], '', true), null);
+  assert.equal(ai.toQuestion({ type: 'fill', prompt: '填充：裝了[沉重的]石頭', text: '裝了[沉重的]石頭' }, ['fill']).prompt, '填上正確的答案。');
+  assert.deepEqual(core.problems(q({ type: 'fill', prompt: '找出背包', text: '[背包]' })).map(item => item.code), ['answerShown']);
+  assert.deepEqual(core.problems(order(['中午，我們吃午餐', '爺爺拿出布袋', '把水樽放進回收箱']), text), []);
+  assert.equal(ai.toQuestion({ type: 'fill', prompt: '把答案寫在方括號內，例如：爺爺', text: '[a]' }, ['fill']), null, 'the example copied back');
+  assert.equal(ai.toQuestion({ type: 'fill', prompt: '填充', text: '他有[背包]。', hint: '答案是背包' }, ['fill']).hint, undefined, 'a hint that tells');
+  assert.match(calls[0].url, /\/accounts\/acct\/ai\/run\/@cf\/one$/);
+  assert.equal(calls[0].auth, 'Bearer test');
+
+  reply = call => call.url.endsWith('one') ? [410, { success: false, errors: [{ code: 5028 }] }] : says('{"title":"郊遊","text":"第一段有很多很多很多很多很多字。\\n第二段也有很多很多字。"}');
+  assert.equal((await ai.passage({ ...ask, length: 100, words: [] })).title, '郊遊', 'a withdrawn model hands over to the next');
+  const refused = async (answer, code) => { reply = () => answer; await assert.rejects(ai.questions(ask), error => { assert.equal(error.code, code); return true; }); };
+  await refused([429, { success: false, errors: [{ code: 3036 }] }], 'AI_QUOTA');
+  await refused([403, { success: false, errors: [{ code: 10000 }] }], 'AI_KEY');
+  await refused(says('對不起，我不能。'), 'AI_FORMAT');
+  await refused([500, 'x'], 'AI_BUSY');
+  reply = call => call.body.messages ? says('{"prompt":"a park"}') : [200, { success: true, result: { image: Buffer.from('jpg').toString('base64') } }];
+  assert.equal((await ai.picture({ description: '公園', style: 'cartoon' })).toString(), 'jpg');
+});
+
+test('the running site keeps pupils, teachers and drafts apart', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-online-homework-'));
+  const file = path.join(dir, 'db.json');
+  const passwordhash = require('bcrypt').hashSync('fixture-password', 4);
+  fs.writeFileSync(file, JSON.stringify({ users: ['T001', 'S001', 'S002'].map(studentid => ({ studentid, name: studentid, role: studentid[0] === 'T' ? 'teacher' : 'student', classname: 'P3', classno: 1, language: 'zh-HK', passwordhash })) }));
+  const port = String(3900 + Math.floor(Math.random() * 400));
+  const speechLog = path.join(dir, 'speech.log');
+  const child = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-test', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_AI_TOKEN: '', GOOGLE_CREDENTIALS_JSON: '' } });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await new Promise(resolve => setTimeout(resolve, 100)); }
+  const login = async id => { const response = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) }); assert.equal(response.status, 200, id); return response.headers.getSetCookie().map(item => item.split(';')[0]).join('; '); };
+  const [T, S] = [await login('T001'), await login('S001')];
+  const call = async (cookie, url, method = 'GET', body) => { const response = await fetch(`${base}/api/online-homework${url}`, { method, headers: { ...(cookie ? { cookie } : {}), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: response.status, ...await response.json().catch(() => ({})) }; };
+  assert.equal((await call('', '/meta')).status, 401);
+  assert.equal((await call(S, '/')).status, 403);
+  assert.equal((await call(S, '/ai/passage', 'POST', { topic: 'x' })).status, 403);
+  const meta = await call(T, '/meta');
+  assert.equal(meta.ai, false);
+  assert.equal((await call(T, '/ai/passage', 'POST', { topic: 'x' })).code, 'AI_NOT_SET');
+  for (const topic of meta.mathTopics) for (const question of (await call(T, '/math', 'POST', { topic: topic.id, count: 3 })).questions) {
+    assert.deepEqual(core.problems(question), [], `${topic.id} ${question.prompt}`);
+    assert.equal(core.sameNumber(question.prompt, question.answer), false, 'copying the question back is never an answer');
+  }
+  const { homework } = await call(T, '/', 'POST', { content: content() });
+  assert.equal((await call(S, `/${homework.id}`)).status, 403);
+  assert.equal((await call(S, `/mine/${homework.id}`)).status, 404);
+  assert.equal((await call(T, `/${homework.id}/publish`, 'POST', { audience: [], coins: 5 })).status, 200);
+  assert.equal((await call(S, '/mine')).homeworks.length, 1);
+  const sent = await call(S, `/mine/${homework.id}/submit`, 'POST', { answers: all });
+  assert.deepEqual([sent.submission.result.percent, sent.coins], [75, { amount: 5, paid: true }]);
+  const sharp = require('sharp');
+  const png = await sharp({ create: { width: 1600, height: 900, channels: 3, background: '#8ac' } }).png().toBuffer();
+  const { id } = await call(T, '/media', 'POST', { data: `data:image/png;base64,${png.toString('base64')}` });
+  const picture = await fetch(`${base}/api/online-homework/media/${id}`, { headers: { cookie: S } });
+  assert.equal(picture.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await sharp(Buffer.from(await picture.arrayBuffer())).metadata()).width, 1024);
+  assert.equal((await call(T, '/media', 'POST', { data: 'data:image/png;base64,AAAA' })).status, 400);
+  const wav = Buffer.alloc(44 + 32000); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 32000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(32000, 40);
+  for (let i = 0; i < 16000; i++) wav.writeInt16LE(Math.round(Math.sin(i / 6) * 9000), 44 + i * 2);
+  const sound = await call(T, '/media', 'POST', { data: `data:audio/wav;base64,${wav.toString('base64')}` });
+  const part = await fetch(`${base}/api/online-homework/media/${sound.id}`, { headers: { cookie: S, range: 'bytes=0-99' } });
+  assert.deepEqual([part.status, part.headers.get('content-type'), (await part.arrayBuffer()).byteLength], [206, 'audio/mpeg', 100]);
+
+  // Recorded reading: made once by the teacher, then only played.
+  const spoken = () => fs.existsSync(speechLog) ? fs.readFileSync(speechLog, 'utf8').trim().split('\n') : [];
+  const { homework: read } = await call(T, '/', 'POST', { content: { ...content(), passage: { title: '', text: '弟弟長大了。頭髮也長了。' }, questions: [{ id: 'q1', type: 'calc', prompt: '一加一', answer: '2' }, { id: 'q2', type: 'dictation', word: '長大', lang: 'zh' }] } });
+  const make = async body => { const { job, ...rest } = await call(T, `/${read.id}/speech`, 'POST', body); if (!job) return rest; for (;;) { const state = await call(T, `/ai/${job}`); if (state.done) return state; await new Promise(resolve => setTimeout(resolve, 40)); } };
+  assert.equal((await call(S, `/${read.id}/speech`, 'POST', {})).status, 403);
+  const first = (await make({ voice: 'wanlung', fixes: [] })).result;
+  assert.deepEqual([first.made, Object.keys(first.groups)], [3, ['p0', 'q:q1', 'w:q2']]);
+  assert.match(spoken()[0], /zh-HK-WanLungNeural/);
+  assert.equal(first.groups.p0.marks.length, 2);
+  assert.ok(first.groups.p0.marks[1] > 0.6 && first.groups.p0.marks[1] < 0.9);
+  assert.equal((await make({ voice: 'wanlung', fixes: [] })).result.made, 0, 'nothing is made twice');
+  const second1 = (await make({ voice: 'wanlung', fixes: [{ word: '長大', jyutping: 'zoeng2 daai6' }, { word: '<b>', jyutping: 'zoeng2' }, { word: '頭', jyutping: '" x="1' }] })).result;
+  assert.equal(second1.made, 2, 'only the pieces with that word are made again');
+  assert.match(spoken().at(-1), /<phoneme alphabet="sapi" ph="zoeng 2 daai 6">長大<\/phoneme>了。.*頭髮也長了/);
+  assert.equal(second1.groups['q:q1'].clip, first.groups['q:q1'].clip);
+  assert.equal((await call(T, `/media/${first.groups.p0.clip}`)).status, 404, 'the replaced recording is gone');
+  await call(T, `/${read.id}/publish`, 'POST', { audience: [] });
+  const asked = spoken().length;
+  const heard = await call(S, `/mine/${read.id}`);
+  assert.deepEqual(heard.homework.speech, second1.groups);
+  for (let i = 0; i < 3; i++) assert.equal((await fetch(`${base}/api/online-homework/media/${heard.homework.speech.p0.clip}`, { headers: { cookie: S } })).headers.get('content-type'), 'audio/mpeg');
+  assert.equal(spoken().length, asked, 'a pupil who listens never reaches Azure');
+  // A failure leaves the recordings pupils already have.
+  assert.equal((await make({ voice: 'hiumaan', fixes: [{ word: '了', jyutping: 'm4' }] })).error.code, 'SPEECH_KEY');
+  assert.deepEqual((await call(S, `/mine/${read.id}`)).homework.speech, second1.groups);
+  assert.equal((await call(T, `/${read.id}`)).homework.speech.voice, 'wanlung');
+  assert.deepEqual((await call(T, '/speech/readings?word=' + encodeURIComponent('長大'))).characters.map(item => item.readings[0]), ['zoeng2', 'daai6']);
+  assert.equal((await call(T, '/speech/sample', 'POST', { voice: 'hiumaan', word: '長大', jyutping: 'zoeng9 daai6' })).status, 400);
+  assert.match((await call(T, '/speech/sample', 'POST', { voice: 'hiumaan' })).sound, /^data:audio\/mpeg/);
+  const { homework: unread } = await call(T, '/', 'POST', { content: { ...content(), passage: { text: '讀不到' }, questions: [] } });
+  const { job } = await call(T, `/${unread.id}/speech`, 'POST', {});
+  let state; do { await new Promise(resolve => setTimeout(resolve, 60)); state = await call(T, `/ai/${job}`); } while (!state.done);
+  assert.equal(state.error.code, 'SPEECH_KEY');
+
+  // Spoken answers: only that pupil and the teachers can hear one.
+  const { homework: second } = await call(T, '/', 'POST', { content: { ...content(), questions: [{ id: 's', type: 'short', prompt: '為甚麼？' }, { id: 'n', type: 'short', prompt: '只可打字', voice: false }] } });
+  await call(T, `/${second.id}/publish`, 'POST', { audience: [] });
+  const clip = '0f8fad5b-d9cb-469f-a165-70867728950a', data = `data:audio/webm;codecs=opus;base64,${wav.toString('base64')}`;
+  const upload = (question, body = data, id = clip) => call(S, `/mine/${second.id}/recordings`, 'POST', { id, question, data: body });
+  assert.equal((await upload('n')).status, 409);
+  assert.equal((await upload('s', 'data:audio/webm;base64,AAAA')).status, 400);
+  assert.equal((await upload('s', data, 'not-an-id')).status, 400);
+  assert.deepEqual([(await upload('s')).status, (await upload('s')).status], [200, 200]);
+  const hear = cookie => fetch(`${base}/api/online-homework/media/${clip}`, { headers: { cookie } }).then(response => response.status);
+  assert.deepEqual(await Promise.all([hear(S), hear(T), hear(await login('S002'))]), [200, 200, 404]);
+  const answers = { s: [{ text: '', audio: clip }], n: ['字'] };
+  assert.equal((await call(S, `/mine/${second.id}/submit`, 'POST', { answers: { ...answers, s: [{ text: '', audio: '0f8fad5b-d9cb-469f-a165-70867728950b' }] } })).question, 's');
+  assert.equal((await call(S, `/mine/${second.id}/submit`, 'POST', { answers })).status, 200);
+  assert.equal((await upload('s')).status, 200, 'a repeated upload after handing in is harmless');
+  assert.equal((await upload('s', data, '0f8fad5b-d9cb-469f-a165-70867728950c')).code, 'SUBMITTED');
+});

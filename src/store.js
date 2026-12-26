@@ -19,6 +19,7 @@ export const state = {
   subjectTeacherError: '',
   homeworkAccess: false,
   homeworkPending: [],
+  onlineHomework: [],
   homeworkHistory: [],
   homeworkTerm: null,
   homeworkReward: null,

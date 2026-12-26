@@ -3,7 +3,7 @@
 // OpenTelemetry's advisory HTTP duration boundaries, in milliseconds.
 const boundariesMs = [5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 7500, 10000];
 const apiModules = new Set([
-  'auth', 'buzzer', 'chinese', 'classroom', 'classroom-audience', 'english', 'game', 'games', 'homework', 'multiplication-checklist',
+  'auth', 'buzzer', 'chinese', 'classroom', 'classroom-audience', 'english', 'game', 'games', 'homework', 'multiplication-checklist', 'online-homework',
   'pet', 'phonics', 'pokemon-rpg', 'quiz', 'quiz-mode', 'report', 'room-type', 'science-inquiry', 'science-lab', 'stats', 'tower-defense', 'whiteboard',
 ]);
 const pageModules = new Map([
@@ -15,7 +15,7 @@ const pageModules = new Map([
   ['/tower-defense/teacher', 'tower-defense'], ['/science-lab/material-changes', 'science-lab'],
   ['/science-lab/teacher', 'science-lab'],
   ...['class-teacher', 'class-student', 'teacher', 'student'].map(page => ['/whiteboard/' + page, 'whiteboard']),
-  ...['buzzer', 'chinese', 'english', 'game', 'games', 'homework', 'multiplication-checklist', 'pet',
+  ...['buzzer', 'chinese', 'english', 'game', 'games', 'homework', 'multiplication-checklist', 'online-homework', 'pet',
     'phonics', 'pokemon-rpg', 'science-inquiry', 'science-lab', 'tower-defense', 'whiteboard']
     .map(module => ['/' + module, module]),
 ]);

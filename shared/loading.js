@@ -5,7 +5,7 @@
   if (window.BuiNetwork) return;
   const send = window.fetch.bind(window);
   const endpoint = '/api/diagnostics/network', prefix = 'buio:network:v1:';
-  const known = new Set('math auth buzzer chinese classroom classroom-audience english game games homework multiplication-checklist pet phonics pokemon-rpg quiz quiz-mode report room-type science-inquiry science-lab stats tower-defense whiteboard'.split(' '));
+  const known = new Set('math auth buzzer chinese classroom classroom-audience english game games homework multiplication-checklist online-homework pet phonics pokemon-rpg quiz quiz-mode report room-type science-inquiry science-lab stats tower-defense whiteboard'.split(' '));
   const actions = new Map([
     ['/api/quiz/grade', 'quiz-grade'], ['/api/quiz/submit', 'quiz-submit'],
     ['/api/homework/records', 'homework-records'], ['/api/pet/access', 'pet-access'],

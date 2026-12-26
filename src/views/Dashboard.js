@@ -21,6 +21,7 @@ function renderStudentDashboard() {
         <h2>${t('today_advice')}</h2>
         <p>${t('student_advice_desc')}</p>
         ${renderHomeworkReward()}
+        ${renderOnlineHomework()}
         ${renderHomeworkReminder()}
         ${mathStatusHtml}
         <div class="action-row">
@@ -66,6 +67,17 @@ function renderHomeworkReward() {
       </div>
     </div>
     <div class="homework-reward-art" aria-hidden="true"><span>✧</span><span>✦</span><img src="/homework/art/reward-rabbit.webp" width="640" height="640" alt=""></div>
+  </section>`;
+}
+
+function renderOnlineHomework() {
+  const rows = state.onlineHomework || [];
+  if (!rows.length) return '';
+  const items = [...rows].sort((a, b) => (a.dueDate || '9').localeCompare(b.dueDate || '9')).slice(0, 4);
+  return `<section class="homework-reminder pending">
+    <strong>${t('online_homework_todo', { count: rows.length })}</strong>
+    <ul>${items.map(row => `<li>${escapeReminder(row.title)}${row.dueDate ? ` · ${row.overdue ? t('online_homework_overdue') : t('online_homework_due', { date: escapeReminder(row.dueDate) })}` : ''}</li>`).join('')}</ul>
+    <a class="primary-action" href="/online-homework">${t('online_homework_open')}</a>
   </section>`;
 }
 

@@ -62,7 +62,13 @@ export async function fetchHomeworkInfo() {
         });
       }).catch(() => { if (current()) updateState({ homeworkPendingLoaded: true, homeworkPendingError: true }); })
     : Promise.resolve();
-  const [canAccess] = await Promise.all([access, pending]);
+  // A reminder only: the home page is complete without it.
+  const online = state.currentUser.role === 'student'
+    ? read('/api/online-homework/mine').then(data => {
+        if (current()) updateState({ onlineHomework: data.homeworks.filter(row => row.state !== 'submitted') });
+      }).catch(() => {})
+    : Promise.resolve();
+  const [canAccess] = await Promise.all([access, pending, online]);
   return canAccess;
 }
 

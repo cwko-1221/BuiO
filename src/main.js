@@ -263,6 +263,8 @@ async function openModule(moduleId, mode) {
   } else if (moduleId === 'multiplication-checklist') {
     leaveFor('/multiplication-checklist');
 
+  } else if (moduleId === 'online-homework') {
+    leaveFor('/online-homework');
   } else if (moduleId === 'homework') {
     leaveFor('/homework');
 
@@ -967,6 +969,7 @@ function bindEvents() {
     state.mathSsoStatus = '';
     state.homeworkAccess = false;
     state.homeworkPending = [];
+    state.onlineHomework = [];
     state.homeworkHistory = [];
     state.homeworkTerm = null;
     state.homeworkReward = null;
