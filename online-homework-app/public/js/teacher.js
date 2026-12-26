@@ -284,13 +284,13 @@ function drawPassage() {
 }
 // Dictation starts from a list of words, one to a line, each with a meaning if wanted.
 const typedWords = value => linesOf(value).map(line => /^(.+?)\s*[：:＝=]\s*(.+)$/.exec(line) || [line, line, '']).map(([, word, meaning]) => ({ word: word.trim().slice(0, 60), meaning: meaning.trim().slice(0, 120) }));
-const toSay = () => areaNow().make === 'word';
+const toSay = () => areaNow().list === 'word';
 function drawWords() {
   const box = document.getElementById('words');
   if (!box) return;
-  box.hidden = areaNow().source !== 'words';
+  box.hidden = !areaNow().list;
   if (box.hidden) { box.innerHTML = ''; return; }
-  box.innerHTML = `<h2>${t(toSay() ? 'wordListSay' : 'wordList')}</h2>${field(t(toSay() ? 'wordListSayHow' : 'wordListHow'), `<textarea id="wordlist" rows="6" placeholder="${esc(t(toSay() ? 'wordListSayExample' : english() ? 'wordListExampleEn' : 'wordListExample'))}"></textarea>`)}${button('addWords', t(toSay() ? 'addWordsSay' : 'addWords'), 'primary')}`;
+  box.innerHTML = `<h2>${t(toSay() ? 'wordListSay' : 'wordList')}${toSay() ? ` <small>${t('optional')}</small>` : ''}</h2>${field(t(toSay() ? 'wordListSayHow' : 'wordListHow'), `<textarea id="wordlist" rows="6" placeholder="${esc(t(toSay() ? 'wordListSayExample' : english() ? 'wordListExampleEn' : 'wordListExample'))}"></textarea>`)}${button('addWords', t(toSay() ? 'addWordsSay' : 'addWords'), 'primary')}`;
 }
 const addButton = type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`;
 const mathTopics = () => content.subject !== 'math' || !['number', 'algebra', 'mixed'].includes(content.category) ? [] : meta.mathTopics.filter(topic => content.category !== 'algebra' || /方程/.test(topic.name));
@@ -360,7 +360,7 @@ function drawAi() {
   const text = `<div class="row">${aiSelect('genre', heard ? 'scriptKind' : 'genre', genresNow(area), value => t(`genre.${value}`))}${heard ? aiSelect('length', 'length', sizes(TIMES), value => t(`time.${sizes(TIMES).indexOf(value)}`)) : aiSelect('length', 'length', sizes(LENGTHS), aboutLength)}</div>
     ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${['chinese', 'english'].includes(content.subject) ? `placeholder="${esc(t(english() ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t(heard ? 'makeScript' : 'makePassage'), first ? 'primary' : 'ghost', 'data-icon="magic"')}<div data-progress="passage"></div>`;
   const task = area.task === 'write' ? `<fieldset><legend>${t('writeTask')}</legend><div class="row">${aiSelect('writing', 'genre', area.genres, value => t(`genre.${value}`))}${aiSelect('min', 'writeMin', sizes(LEAST), value => t(english() ? 'wordsN' : 'charsN', { n: value }))}</div><label class="tick"><input type="checkbox" data-ai-check="give" ${ai.give ? 'checked' : ''}> ${t('giveWords')}</label></fieldset>`
-    : area.task === 'speak' ? `<fieldset><legend>${t('speakTask')}</legend><div class="row">${aiSelect('kind', 'speakKind', ['read', 'talk'], value => t(`speak.${value}`))}${ai.kind === 'read' ? aiSelect('long', 'length', sizes(ALOUD), aboutLength) : ''}</div></fieldset>` : '';
+    : area.task === 'speak' ? `<fieldset><legend>${t('speakTask')}</legend><div class="row">${aiSelect('kind', 'speakKind', ['read', 'talk', 'answer'], value => t(`speak.${value}`))}${ai.kind === 'read' ? aiSelect('long', 'length', sizes(ALOUD), aboutLength) : ''}</div></fieldset>` : '';
   const usual = [...Object.keys(area.counts), ...types.filter(type => !(type in area.counts))], shown = usual.length <= 8 ? usual : usual.slice(0, 6), rest = usual.slice(shown.length);
   if (rest.some(type => ai.counts[type])) opened.push('moretypes');
   const ask = `<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}<div data-progress="questions"></div>`;

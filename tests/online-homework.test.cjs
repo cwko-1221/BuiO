@@ -352,6 +352,11 @@ test('AI answers are repaired, checked and refused safely', async t => {
   const spoken = await strand({ category: 'speaking', counts: { speak: 1 }, task: { kind: 'talk' } }, { type: 'speak', prompt: '介紹你的家人。', text: '不應出現' });
   assert.match(spoken.said, /個人短講/);
   assert.ok(!spoken.question.text, 'a talk has nothing to read out');
+  const answered = await strand({ category: 'speaking', counts: { speak: 1 }, task: { kind: 'answer' } }, { type: 'speak', prompt: '你最喜歡哪一科？為甚麼？', text: '不應出現' });
+  assert.match(answered.said, /回答問題/);
+  assert.ok(!answered.question.text);
+  const word = await strand({ category: 'speaking', counts: { word: 1 } }, { type: 'word', word: '書包', meaning: 'school bag' });
+  assert.deepEqual([word.question.word, word.question.jyutping], ['書包', 'syu1 baau1']);
   assert.match((await strand({ subject: 'math', category: 'measures', counts: { calc: 1 } }, { type: 'calc', prompt: '共多少？', expression: '2+3' })).said, /只考「度量」範疇[\s\S]*"expression"/);
   const chart = (grade, topic) => strand({ subject: 'math', category: 'data', grade, topic, counts: { calc: 1 } }, { type: 'calc', prompt: '共多少？', expression: '2+3' });
   assert.match((await chart('P3', '水果')).said, /不可考：折線圖、平均數、圓形圖/);
@@ -689,5 +694,21 @@ test('homework keeps its strand, and older homework is placed by what is in it',
   assert.equal(of({ questions: [{ type: 'short', prompt: '為甚麼？' }] }), 'mixed');
   assert.equal(of({ subject: 'science', passage: { text: '資料' } }), 'mixed');
   assert.ok(!areas.get('chinese', 'listening').types.includes('calc'));
+  assert.equal(of({ category: 'cantonese', questions: [{ type: 'word', word: '人' }] }), 'speaking', 'a strand that moved');
+  // Every kind offered practises the strand itself.
+  const subjects = ['chinese', 'english', 'math', 'science', 'humanities', 'general-studies', 'putonghua', 'computer', 'visual-arts', 'music', 'pe'];
+  const where = type => subjects.flatMap(subject => areas.idsOf(subject).filter(id => id !== 'mixed' && areas.get(subject, id).types.includes(type)).map(id => `${subject}/${id}`));
+  assert.deepEqual(where('listen'), ['chinese/listening', 'english/listening', 'putonghua/listening', 'putonghua/pinyin', 'music/instruments', 'music/appreciation']);
+  assert.deepEqual(where('speak'), ['chinese/speaking', 'english/speaking', 'putonghua/speaking', 'music/performing']);
+  assert.deepEqual([where('word'), where('write')], [['chinese/speaking'], ['chinese/writing', 'english/writing']]);
+  assert.deepEqual(where('dictation'), ['chinese/dictation', 'english/vocabulary', 'english/dictation', 'putonghua/pinyin']);
+  assert.deepEqual([...where('calc'), ...where('tool')].filter(at => !at.startsWith('math/')), []);
+  for (const subject of subjects) for (const id of areas.idsOf(subject)) {
+    const { types, ai = types, counts, list } = areas.get(subject, id), at = `${subject}/${id}`;
+    assert.deepEqual([new Set(types).size, types.filter(type => !core.TYPES.includes(type))], [types.length, []], at);
+    assert.deepEqual(Object.keys(counts).filter(type => !ai.includes(type) || !core.AI_TYPES.includes(type)), [], `${at}: the AI starts only from kinds of the strand`);
+    assert.ok(!list || types.includes(list), at);
+    if (id !== 'mixed') assert.deepEqual(types.filter(type => !areas.get(subject, 'mixed').types.includes(type)), [], `${at}: the mixed strand has them all`);
+  }
   assert.deepEqual(areas.focusFor(areas.get('math', 'measures'), 'P6').map(item => item[0]), ['周界', '面積', '體積', '速率']);
 });

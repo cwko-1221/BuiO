@@ -161,7 +161,7 @@ function aiRequest(kind, body = {}) {
     const passage = text(body.passage, 6000);
     if (!passage && !common.topic) repo.fail('請先輸入主題或課文。');
     return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts,
-      task: { genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: body.task?.kind === 'talk' ? 'talk' : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
+      task: { genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: ['talk', 'answer'].includes(body.task?.kind) ? body.task.kind : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
   }
   if (kind === 'picture') {
     const description = text(body.description, 500);

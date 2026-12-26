@@ -288,7 +288,7 @@ function toQuestion(raw, wanted, passage = '', fractions = false, subject = '') 
 }
 async function askQuestions({ subject, category, grade, level, topic, passage: text, listening, counts, task = {}, avoid = [] }, written) {
   const later = text ? [] : tooEarly(subject, category, grade, topic);
-  const unit = subject === 'english' ? 'words' : '字', talk = task.kind === 'talk';
+  const unit = subject === 'english' ? 'words' : '字', talk = ['talk', 'answer'].includes(task.kind);
   const types = Object.keys(counts);
   const user = [`程度：${LEVEL[level] || LEVEL.normal}`, topic ? `主題或要求：${topic}` : '',
     text && listening ? '這篇課文是聆聽理解的錄音稿：學生只會聽到，不會看到文字。題目不可提到「課文」「文章」「第幾段」，要說「錄音」；不要考字形或太瑣碎的細節。' : '',
@@ -302,7 +302,7 @@ async function askQuestions({ subject, category, grade, level, topic, passage: t
     text && !['chinese', 'english'].includes(subject) ? `題目要配合${SUBJECT[subject]}科的學習重點，不只考閱讀。${subject === 'math' ? '盡量用課文中的數據出數學題。' : ''}` : '',
     later.length ? `以下是較高年級才學的內容，不可考：${later.join('、')}。` : '',
     counts.write && task.genre ? `write 題的文體是「${task.genre}」${task.min ? `，字數不少於 ${task.min} ${unit}，min 填 ${task.min}，sample 亦要夠這個字數` : ''}。prompt 要寫明情境或對象，和文章要包括的 2 至 3 個內容重點。${task.give === false ? '不要提供 words。' : ''}` : '',
-    counts.speak && task.kind && category === 'speaking' ? talk ? 'speak 題是個人短講：不要 text，prompt 要寫明講題、2 至 3 個可以說的重點，並請學生說大約一分鐘。' : `speak 題是朗讀：每題都要有 text${task.length ? `，長度約 ${task.length} ${unit}` : ''}，內容自然、讀起來順口。` : '',
+    counts.speak && task.kind && category === 'speaking' ? task.kind === 'answer' ? 'speak 題是回答問題：不要 text，prompt 是一條問題，問學生自己的經驗、喜好或看法，並請學生用一至三句完整的句子說出答案。' : talk ? 'speak 題是個人短講：不要 text，prompt 要寫明講題、2 至 3 個可以說的重點，並請學生說大約一分鐘。' : `speak 題是朗讀：每題都要有 text${task.length ? `，長度約 ${task.length} ${unit}` : ''}，內容自然、讀起來順口。` : '',
     counts.calc ? 'calc 題的分數寫成 3/4，不可用 LaTeX。題目要合乎現實：付款要足夠，人數和件數要是整數，答案不可是負數。' : '',
     '每題的 prompt 要是真正的題目，不可照抄以上範例。每題另加 "hint"（答錯後的提示，不可說出答案）和 "explain"（一句簡單解釋）。',
     avoid.length ? `不要重複以下題目：\n${avoid.slice(0, 40).map(item => `- ${item}`).join('\n')}` : '',

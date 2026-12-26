@@ -87,6 +87,10 @@ try {
   await choose('chinese', 'speaking');
   await teacher.selectOption('[data-ai="kind"]', 'talk');
   assert.ok(!await has('[data-ai="long"]'), 'a talk has no text to read');
+  await teacher.selectOption('[data-ai="kind"]', 'answer');
+  assert.ok(!await has('[data-ai="long"]'));
+  assert.deepEqual(await teacher.$$eval('#adders > .types [data-add]', nodes => nodes.map(node => node.dataset.add)), ['speak', 'word']);
+  assert.ok(await seen('#wordlist'), 'words to say start from a list here');
   await shot(teacher, 'speaking');
 
   // 默書: words typed in become questions with no AI.

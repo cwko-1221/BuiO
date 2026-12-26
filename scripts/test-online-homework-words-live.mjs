@@ -12,7 +12,8 @@ try {
   await teacher.goto(`${base}/online-homework`);
   await teacher.click('[data-do="new"]');
   await teacher.fill('[data-c="title"]', '粵語詞語');
-  await teacher.selectOption('[data-c="category"]', 'cantonese');
+  await teacher.selectOption('[data-c="category"]', 'speaking');
+  assert.equal(await teacher.locator('[data-c="category"] option', { hasText: '粵語讀寫' }).count(), 0);
   await teacher.fill('#wordlist', '人口：population\n大難\nhello');
   await teacher.click('[data-do="addWords"]');
   await teacher.waitForSelector('.qcard:nth-child(2)');
