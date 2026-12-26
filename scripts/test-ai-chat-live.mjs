@@ -60,23 +60,38 @@ try {
     assert.match(kinds[1], /<table/);
   }
 
-  // Pupils' names never leave; stand-ins do.
+  // A pupil's results: what is being read is shown, then the answer with the name back
+  // in it. The name itself never leaves.
   const sent = asked.length;
-  chat.text = '小明明的評語'; chat.pace = 5;
-  await page.fill('#text', '寫評語給王小明明');
+  await page.click('#newChat');
+  await page.click('[data-start="pupil"]');
+  assert.match(await page.evaluate(() => { const box = document.querySelector('#text'); return box.value.slice(box.selectionStart, box.selectionEnd); }), /^〔.+〕$/);
+  await page.fill('#text', '黃詠詩的數學成績怎樣？');
+  chat.look = [[['exam_results', { pupil: 'X001', subject: '數學' }], ['math_practice', { pupil: 'X001' }]]];
+  chat.text = 'X001 今次數學考獲 230 分，在全級 7 人中排第 2。\n\n| 學生 | 考績 | 練習答對率 |\n|---|---|---|\n| X001 | 230/300 | 68.9% |\n\n較弱的是三位數減法，建議先重溫退位。'; chat.pace = 60;
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => document.querySelectorAll('.answer .tools').length === 2);
-  assert.equal(asked.length, sent + 1, 'a name nobody has is only a word');
-  await page.fill('#text', '寫評語給陳大文');
+  await page.waitForSelector('#liveSteps .steps b');
+  await shot(page, 'looking');
+  await page.waitForSelector('.answer .tools', { timeout: 20000 });
+  assert.match(await page.locator('.words').innerText(), /^黃詠詩今次數學考獲 230 分/);
+  assert.match(await page.locator('.steps').innerText(), /黃詠詩/);
+  assert.deepEqual([await page.locator('.steps b').count(), await page.locator('.steps em').count()], [2, 1]);
+  assert.equal(asked.length, sent + 2);
+  assert.doesNotMatch(asked.join(''), /黃詠詩|WONG|s1000002/i);
+  await shot(page, 'looked');
+  await page.reload();
+  await page.waitForSelector('.steps b');
+  assert.deepEqual([await page.locator('.steps b').count(), await page.locator('.steps em').count()], [2, 1], 'still there after opening it again');
+
+  // Figures out of nowhere are never shown.
+  chat.text = 'X001 欠交 3 次。'; chat.pace = 5;
+  await page.fill('#text', '黃詠詩欠交幾多次功課？');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('.held');
-  assert.equal(asked.length, sent + 1);
-  assert.equal(await page.inputValue('#text'), '寫評語給陳大文', 'the words are not lost');
-  await shot(page, 'names');
-  await page.click('#safe');
-  await page.waitForFunction(() => document.querySelectorAll('.answer .tools').length === 3);
-  assert.match(asked.at(-1), /寫評語給學生甲/);
-  assert.doesNotMatch(asked.join(''), /陳大文/);
+  await page.waitForSelector('.problem');
+  assert.doesNotMatch(await page.locator('.talk').innerText(), /3 次|AI_UNCHECKED|error\./);
+  await shot(page, 'unchecked');
+  await page.click('#newChat');
+  await page.waitForSelector('.starts');
 
   // Stop, keep writing, and another try.
   chat.text = '一二三四五六'.repeat(200); chat.pace = 40;
@@ -113,14 +128,14 @@ try {
   chat.broken = false; chat.text = '有。'; chat.pace = 5;
   await page.click('[data-do="again"]');
   await page.waitForSelector('.answer .tools');
-  assert.equal(await page.locator('.list li').count(), 2);
-  await page.locator('.list li').nth(1).locator('a').click();
+  assert.equal(await page.locator('.list li').count(), 4);
+  await page.locator('.list li').nth(3).locator('a').click();
   await page.waitForSelector('.words table');
   await page.goBack();
   await page.waitForFunction(() => document.querySelectorAll('.question').length === 1);
   await page.locator('.list li').nth(0).locator('[data-remove]').click();
   await page.waitForSelector('.starts');
-  assert.equal(await page.locator('.list li').count(), 1);
+  assert.equal(await page.locator('.list li').count(), 3);
 
   // A phone: the list slides over, the box stays on screen, nothing is too wide.
   const phone = await context.newPage();
@@ -133,8 +148,8 @@ try {
   await phone.click('#openChats');
   await phone.waitForTimeout(350);
   await shot(phone, 'phone-list');
-  await phone.locator('.list a').first().click();
-  await phone.waitForSelector('.words table');
+  await phone.locator('.list a').nth(1).click();
+  await phone.waitForSelector('.steps b');
   await phone.evaluate(() => { document.querySelector('#talk').scrollTop = 0; });
   await phone.waitForTimeout(350);
   await shot(phone, 'phone-answer');
@@ -147,7 +162,7 @@ try {
   await shot(phone, 'phone-english');
   assert.ok(await wide(phone) <= 0);
 
-  const pupil = await open('S1');
+  const pupil = await open('S1000001');
   await pupil.page.goto(`${base}/ai-chat`);
   assert.equal(new URL(pupil.page.url()).pathname, '/');
   assert.equal(await pupil.page.locator('[data-open-module="ai-chat"]').count(), 0);

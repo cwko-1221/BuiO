@@ -9,6 +9,7 @@ import path from 'node:path';
 import bcrypt from 'bcrypt';
 import sharp from 'sharp';
 import { chromium, webkit } from 'playwright';
+import fixture from '../tests/fixtures/school.cjs';
 
 
 export const safari = process.argv.includes('--safari');
@@ -19,16 +20,19 @@ export async function start(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-online-homework-live-'));
   const file = path.join(dir, 'db.json');
   const passwordhash = bcrypt.hashSync('fixture-password', 4);
-  fs.writeFileSync(file, JSON.stringify({ users: [['T1', '陳老師'], ['S1', '小明'], ['S2', '小美'], ...(name === 'ai-chat' ? [['S3', '陳大文']] : [])].map(([studentid, name], i) => ({ studentid, name, role: i ? 'student' : 'teacher', classname: 'P3', classno: i, chinesegroup: 'A組', englishgroup: 'A組', mathgroup: 'A組', language: 'zh-HK', passwordhash })) }));
+  fs.writeFileSync(file, JSON.stringify(name === 'ai-chat' ? fixture.make({ passwordhash }) : { users: [['T1', '陳老師'], ['S1', '小明'], ['S2', '小美']].map(([studentid, name], i) => ({ studentid, name, role: i ? 'student' : 'teacher', classname: 'P3', classno: i, chinesegroup: 'A組', englishgroup: 'A組', mathgroup: 'A組', language: 'zh-HK', passwordhash })) }));
 
   const PASSAGE = '星期天，爺爺帶我去郊遊。\n爺爺從背包裏拿出兩個膠袋，一個放垃圾，一個放可以回收的東西。\n回家前，我們把膠樽放進回收箱。';
   const jpeg = (await sharp({ create: { width: 512, height: 512, channels: 3, background: '#8fc3a5' } }).jpeg().toBuffer()).toString('base64');
   const asked = [];
   // The chat page's answers, written out a few characters at a time.
-  const chat = { text: '好的。', pace: 15, broken: false };
+  // `look`: the look-ups it asks for first, one list for each round.
+  const chat = { text: '好的。', pace: 15, broken: false, look: [] };
   async function chatting(res) {
     if (chat.broken) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"success":false,"errors":[{"code":3036}]}'); return; }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const look = chat.look.shift();
+    if (look) { await new Promise(resolve => setTimeout(resolve, 700)); res.end(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: look.map(([name, args], index) => ({ index, id: `c${index}`, function: { name, arguments: JSON.stringify(args) } })) }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`); return; }
     for (const part of chat.text.match(/[\s\S]{1,6}/g)) { if (res.destroyed) return; res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`); await new Promise(resolve => setTimeout(resolve, chat.pace)); }
     res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
   }

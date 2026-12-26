@@ -14,7 +14,7 @@
 - 奇趣科學島 3D 模擬實驗室：`/science-lab`
 - 科學探究閣：`/science-inquiry`（學生影片分享、壓縮及老師審核）
 - 網上功課：`/online-homework`（十九種題型，包括圖片、聆聽、錄音、寫作、相片和數學工具；Cloudflare AI 協助出題，自動批改或老師評分）
-- AI 聊天助手：`/ai-chat`（只限老師；使用同一組 Cloudflare AI 設定，學生姓名不會傳送給 AI）
+- AI 聊天助手：`/ai-chat`（只限老師；使用同一組 Cloudflare AI 設定。可查閱考績、數學練習、乘數表、欠交功課、網上功課、科學和字詞練習，只讀不改；學生姓名會先換成代號才交給 AI。本機試用：`node scripts/start-online-homework-test.mjs --port=3300`）
 - 寵物樂園養成與俯視冒險：`/pet`
 
 Mario Kart／Quiz Kart 實驗模組已移除，`/kart/*` 不再是有效路由。

@@ -78,14 +78,4 @@ async function remove(id, ownerId) {
   if (at >= 0) { rows.splice(at, 1); store.save(); }
 }
 
-let names = { at: 0, list: [] };
-/** Pupils' names, so that they can be kept out of what is sent to the AI. */
-async function pupilNames() {
-  if (Date.now() - names.at < 5 * 60000) return names.list;
-  const rows = postgres() ? (await getPool().query("SELECT Name AS name FROM Users WHERE Role <> 'teacher'")).rows
-    : (store.load().users || []).filter(user => user.role !== 'teacher');
-  names = { at: Date.now(), list: [...new Set(rows.map(row => String(row.name || '').trim()).filter(Boolean))] };
-  return names.list;
-}
-
-module.exports = { list, get, create, save, remove, pupilNames, MAX_MESSAGES, KEEP };
+module.exports = { list, get, create, save, remove, MAX_MESSAGES, KEEP };

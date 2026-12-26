@@ -9,7 +9,9 @@ function plainMath(tex) {
     .replace(/\\sqrt\{([^{}]*)\}/g, '√$1').replace(/\^\{?\\circ\}?/g, '°').replace(/\\([a-zA-Z]+|[%,])/g, (all, name) => SIGNS[name] ?? '').replace(/\^\{?2\}?/g, '²').replace(/\^\{?3\}?/g, '³').replace(/[{}]/g, '').replace(/ {2,}/g, ' ').trim();
 }
 const withoutMath = text => text.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => plainMath(tex)).replace(/\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g, (_, a, b) => plainMath(a ?? b))
-  .replace(/\$([^$\n]*(?:\\[a-zA-Z]+|\^)[^$\n]*)\$/g, (_, tex) => plainMath(tex));
+  .replace(/\$([^$\n]*(?:\\[a-zA-Z]+|\^)[^$\n]*)\$/g, (_, tex) => plainMath(tex))
+  // $3/4$, but not the prices in 「由 $3 至 $5」.
+  .replace(/\$(\d[\d\s+\-−×÷*/=.()]*)\$(?!\d)/g, '$1');
 
 function inline(raw) {
   const kept = [];

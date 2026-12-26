@@ -1,14 +1,16 @@
-import { render } from './markdown.js?v=20261226-1';
+import { render } from './markdown.js?v=20261226-2';
 
 const t = (key, vars) => window.BuiI18n.t(`ac.${key}`, vars);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const $ = id => document.getElementById(id);
-const talk = $('talk'), box = $('text'), go = $('go'), held = $('held'), side = $('chats');
+const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
+// Questions about the school's own records, then things to write.
+const LOOKUPS = [['pupil', 'person'], ['weak', 'target'], ['missing', 'warning'], ['exam', 'medal']];
 const STARTS = [['plan', 'book'], ['sheet', 'pencil'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
 
 let account = '', ready = false, chats = [], keep = 100;
 let chat = null;            // { id, title, messages }
-let live = null;            // the answer being written: { id, text, stop }
+let live = null;            // the answer being written: { id, text, steps }
 let turn = 0;               // goes up whenever another conversation is opened
 
 async function api(path, options = {}) {
@@ -52,21 +54,27 @@ function buttons() {
   go.classList.toggle('stop', stopping);
   go.disabled = stopping ? false : !canSend();
 }
+// What was looked up for an answer, so that a teacher can see where it comes from.
+function stepsHtml(steps, coded) {
+  if (!steps?.length) return '';
+  return `<p class="steps"><span>${esc(t('looked'))}</span>${steps.map(({ name, who }) => `<b>${esc(t(`tool.${name}`))}${who ? `<small>${esc(who)}</small>` : ''}</b>`).join('')}${coded ? `<em data-icon="lock">${esc(t('coded'))}</em>` : ''}</p>`;
+}
 const action = (name, icon, label, extra = '') => `<button type="button" class="quiet" data-do="${name}" data-icon="${icon}" ${extra}>${esc(t(label))}</button>`;
 function answerHtml(message, i, last) {
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
-  return `<article class="answer" aria-label="${esc(t('ai'))}"><div class="words">${render(message.text)}</div>${cut}
+  return `<article class="answer" aria-label="${esc(t('ai'))}">${stepsHtml(message.steps, message.coded)}<div class="words">${render(message.text)}</div>${cut}
     <div class="tools">${message.cut && last ? action('more', 'pencil', 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}</div></article>`;
 }
+const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
 function draw() {
   if (!chat) {
     talk.innerHTML = `<section class="start"><h2>${esc(t('hello'))}</h2><p>${esc(t('helloNote'))}</p>${ready ? '' : `<p class="problem">${esc(t('notReady'))}</p>`}
-      <div class="starts">${STARTS.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div></section>`;
+      <h3>${esc(t('lookupsTitle'))}</h3>${cards(LOOKUPS)}<h3>${esc(t('startsTitle'))}</h3>${cards(STARTS)}</section>`;
   } else {
     const { messages } = chat, last = messages.length - 1;
     talk.innerHTML = `<div class="messages">${messages.map((message, i) => message.role === 'user'
       ? `<article class="question" aria-label="${esc(t('you'))}">${esc(message.text)}</article>` : answerHtml(message, i, i === last && !isLive())).join('')}
-      ${isLive() ? `<article class="answer live" aria-label="${esc(t('ai'))}"><div class="words" id="live"></div></article>`
+      ${isLive() ? `<article class="answer live" aria-label="${esc(t('ai'))}"><div id="liveSteps"></div><div class="words" id="live"></div></article>`
     : messages[last]?.role === 'user' ? `<div class="problem" role="alert"><p>${esc(chat.problem || t('noAnswer'))}</p>${action('again', 'redo', 'retry')}</div>` : ''}</div>`;
     if (isLive()) paint();
   }
@@ -81,8 +89,10 @@ function paint() {
   painting = 0;
   const node = $('live');
   if (!node || !live) return;
+  const steps = stepsHtml(live.steps), above = $('liveSteps');
+  if (above.dataset.shown !== String(live.steps?.length || 0)) { above.innerHTML = steps; above.dataset.shown = live.steps?.length || 0; }
   if (live.text) node.innerHTML = render(live.text);
-  else node.innerHTML = `<p class="thinking"><span></span><span></span><span></span>${esc(t(live.waiting ? 'writing' : 'thinking'))}</p>`;
+  else node.innerHTML = `<p class="thinking"><span></span><span></span><span></span>${esc(t(live.waiting ? 'writing' : live.steps?.length ? 'reading' : 'thinking'))}</p>`;
   down();
 }
 // Drawing at most a dozen times a second is enough to read, and light on a tablet.
@@ -107,10 +117,9 @@ async function* events(response) {
 
 async function ask(text, again = false) {
   const mine = turn, before = chat && { ...chat, messages: [...chat.messages] };
-  held.hidden = true;
   if (chat) { delete chat.problem; if (again) while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); else chat.messages.push({ role: 'user', text }); }
   else chat = { id: '', title: text, messages: [{ role: 'user', text }] };
-  const here = chat, job = live = { id: chat.id, text: '' };
+  const here = chat, job = live = { id: chat.id, text: '', steps: [] };
   if (!again) { box.value = ''; grow(); }
   follow = true;
   draw(); down();
@@ -123,7 +132,7 @@ async function ask(text, again = false) {
         chats = [{ ...event.chat, updatedAt: new Date().toISOString() }, ...chats.filter(row => row.id !== here.id)].slice(0, keep);
         if (turn === mine) history.replaceState(null, '', `#${here.id}`);
         drawList();
-      } else if (event.text) { job.text += event.text; later(); } else ended = event;
+      } else if (event.text) { job.text += event.text; later(); } else if (event.step) { job.steps.push(event.step); later(); } else if (event.clear) { job.text = ''; later(); } else ended = event;
     }
   } catch (error) {
     if (!job.id || !error.message || error.code) {
@@ -133,13 +142,13 @@ async function ask(text, again = false) {
       chat = before;
       if (!again) { box.value = text; grow(); }
       draw();
-      if (error.code === 'NAMES') askNames(error); else toast(error.message, true);
+      toast(error.message, true);
       return;
     }
   }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
-  if (job.text.trim()) here.messages.push({ role: 'assistant', text: job.text.trim(), ...(ended.cut ? { cut: ended.cut } : {}) });
+  if (job.text.trim()) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, coded: ended.coded, ...(ended.cut ? { cut: ended.cut } : {}) });
   if (ended.error) { const key = `error.${ended.error}`; here.problem = t(key) === `ac.${key}` ? t('error.FAILED') : t(key); }
   if (turn === mine) { const stay = talk.scrollTop; draw(); if (follow) down(); else talk.scrollTop = stay; } else buttons();
 }
@@ -155,7 +164,7 @@ async function rejoin(id) {
       chat = data.chat;
       if (!data.busy) { if (live?.rejoined) live = null; draw(); down(); return; }
       misses = 0;
-      if (!live) { live = { id, text: data.text, rejoined: true, waiting: true }; draw(); } else { live.text = data.text; later(); }
+      if (!live) { live = { id, text: data.text, steps: data.steps, rejoined: true, waiting: true }; draw(); } else { live.text = data.text; live.steps = data.steps; later(); }
     } catch (error) {
       if (error.code === 'NO_CHAT') { location.hash = ''; return; }
       misses++;
@@ -166,20 +175,12 @@ async function rejoin(id) {
   if (turn === mine) { if (chat) chat.problem = t('offline'); draw(); } else buttons();
 }
 
-function askNames({ names, safe }) {
-  held.hidden = false;
-  held.innerHTML = `<b>${esc(t('namesTitle'))}</b><p>${esc(t('namesNote', { names: names.join(window.BuiI18n.pick('、', ', ')) }))}</p><div><button type="button" class="main" id="safe">${esc(t('namesSend'))}</button><button type="button" class="quiet" id="edit">${esc(t('namesEdit'))}</button></div>`;
-  $('safe').onclick = () => { held.hidden = true; void ask(safe); };
-  $('edit').onclick = () => { held.hidden = true; box.focus(); };
-}
-
 // ---------------------------------------------------------------- opening
 async function open() {
   const id = location.hash.slice(1);
   if (chat && id === chat.id) return;
   turn++;
   if (live?.rejoined) live = null;
-  held.hidden = true;
   showSide(false);
   if (!id) { chat = null; draw(); drawList(); talk.scrollTop = 0; return; }
   const mine = turn;

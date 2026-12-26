@@ -51,7 +51,9 @@ async function call(model, body, timeoutMs) {
 
 /**
  * An answer as it is written: yields { text } and, last, { end } with why it ended
- * ('stop', or 'length' when it reached the limit). `signal` stops the model as well.
+ * ('stop', or 'length' when it reached the limit). When the body offers tools and the
+ * model wants some, { calls: [{ id, name, arguments }] } comes just before the end.
+ * `signal` stops the model as well.
  */
 async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
   const limit = AbortSignal.timeout(timeoutMs);
@@ -60,6 +62,7 @@ async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
   if (!response.ok || !/event-stream/.test(response.headers.get('content-type') || '')) refuse(model, response.status, await response.json().catch(() => null));
   const decoder = new TextDecoder();
   let held = '', end = '';
+  const calls = [], open = new Map();
   try {
     for await (const part of response.body) {
       held += decoder.decode(part, { stream: true });
@@ -75,9 +78,21 @@ async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
         const text = choice ? choice.delta?.content : data.response;
         if (choice?.finish_reason) end = choice.finish_reason;
         if (typeof text === 'string' && text) yield { text };
+        // A call arrives in pieces: its name first, then its arguments bit by bit. Some of
+        // Cloudflare's machines number every call 0, so a new id also begins a new call.
+        for (const piece of choice?.delta?.tool_calls || []) {
+          const at = piece.index ?? 0;
+          let call = open.get(at);
+          if (!call || (piece.id && call.id && piece.id !== call.id)) { call = { id: '', name: '', arguments: '' }; open.set(at, call); calls.push(call); }
+          if (piece.id) call.id = piece.id;
+          if (piece.function?.name) call.name = piece.function.name;
+          if (piece.function?.arguments) call.arguments += piece.function.arguments;
+        }
       }
     }
   } catch (error) { if (signal?.aborted) return; lost(error); }
+  const wanted = calls.filter(call => call.name);
+  if (wanted.length) yield { calls: wanted };
   yield { end: end || 'stop' };
 }
 

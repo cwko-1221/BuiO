@@ -7,8 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="ac.pageTitle">AI 聊天助手｜杯澳公立學校</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/ai-chat.js?v=20261226-1"></script>
-  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-1">
+  <script src="/shared/i18n/ai-chat.js?v=20261226-2"></script>
+  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261226-2">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226">
   <link rel="stylesheet" href="/shared/icons.css?v=20261226-3">
 </head>
@@ -29,16 +29,15 @@
       <main>
         <div class="talk" id="talk" tabindex="-1"><p class="empty" data-i18n="ac.booting">正在載入…</p></div>
         <form class="ask" id="ask" hidden>
-          <div class="held" id="held" role="alert" hidden></div>
           <div class="box">
             <textarea id="text" rows="1" maxlength="8000"></textarea>
             <button type="submit" class="go" id="go" data-icon="send" disabled></button>
           </div>
-          <p class="note" data-i18n="ac.note">AI 可能出錯，使用前請核對。不要輸入學生的個人資料。</p>
+          <p class="note" data-i18n="ac.note">AI 可能出錯，使用前請核對。學生姓名會先換成代號才交給 AI。</p>
         </form>
       </main>
     </div>
   </div>
-  <script type="module" src="/ai-chat/js/chat.js?v=20261226-1"></script>
+  <script type="module" src="/ai-chat/js/chat.js?v=20261226-2"></script>
 </body>
 </html>

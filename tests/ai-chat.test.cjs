@@ -10,11 +10,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { PGlite } = require('@electric-sql/pglite');
+const { make, PUPILS, LEFT } = require('./fixtures/school.cjs');
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 test('the AI’s words become tidy pages and can never run as code', async () => {
   const { render } = await import('../ai-chat-app/public/js/markdown.js');
+  assert.match(render('佔 $3/4$，由 $3 至 $5'), /佔 3\/4，由 \$3 至 \$5/);
   assert.equal(render('# 教案\n\n**目標**：認識*標點*。\n第二行'), '<h2>教案</h2><p><strong>目標</strong>：認識<em>標點</em>。<br>第二行</p>');
   assert.equal(render('1. 引入\n   - 看圖\n   - 提問\n2. 發展\n\n3. 總結'), '<ol><li>引入<ul><li>看圖</li><li>提問</li></ul></li><li>發展</li><li>總結</li></ol>');
   assert.equal(render('| 時間 | 活動 |\n|---|:-:|\n| 5 分鐘 | 熱身<br>唱歌 |\n| 10 | a \\| b |\n\n完'), '<div class="table"><table><thead><tr><th>時間</th><th>活動</th></tr></thead><tbody><tr><td>5 分鐘</td><td>熱身<br>唱歌</td></tr><tr><td>10</td><td>a | b</td></tr></tbody></table></div><p>完</p>');
@@ -31,14 +33,54 @@ test('the AI’s words become tidy pages and can never run as code', async () =>
   assert.ok(performance.now() - from < 4000);
 });
 
-test('pupils’ names and identity numbers are found and replaced', () => {
-  const { check } = require('../ai-chat-app/privacy');
-  const names = ['陳大文', '李小明明', '小美', 'CHAN Tai Man', '黃志強 WONG Chi Keung', 'Amy'];
-  assert.deepEqual(check('陳大文和黃志強打架，陳大文哭了。', names), { found: ['陳大文', '黃志強'], safe: '學生甲和學生乙打架，學生甲哭了。' });
-  assert.deepEqual(check('Write to the parents of chan tai  man.', names), { found: ['CHAN Tai Man'], safe: 'Write to the parents of Pupil A.' });
-  assert.deepEqual(check('小美和 Amy 去公園。', names).found, [], 'short names are ordinary words in stories');
-  assert.deepEqual(check('號碼 A123456(7) 和 12345678', []), { found: ['A123456(7)'], safe: '號碼 （身份證號碼） 和 12345678' });
-  assert.deepEqual(check('Merchant Taimanov', names).found, []);
+test('pupils’ names become codes on the way out and names again on the way back', () => {
+  const { createVeil } = require('../ai-chat-app/privacy');
+  const people = PUPILS.map(([id, name, className]) => ({ key: id, id, name, className }));
+  const veil = (known, texts, looked) => createVeil(people, known, texts, looked);
+  let v = veil();
+  assert.equal(v.hide('陳大文和黃詠詩打架，黃詠詩哭了。'), 'X001和X002打架，X002哭了。');
+  assert.equal(v.show('X002哭了，X001 沒有，X999 不明'), '黃詠詩哭了，陳大文沒有，X999 不明');
+  assert.equal(v.keys('X001').length, 2, 'two pupils share this name');
+  assert.deepEqual(v.shared().map(([code]) => code), ['X001']);
+  assert.equal(v.show(v.code(people[0])), '陳大文（P3）');
+  v = veil();
+  assert.equal(v.hide('Write to the parents of wong  wing sze and Jacky Ho.'), 'Write to the parents of X001 and X002.');
+  assert.equal(v.hide('S1000001 的功課'), 'X003 的功課');
+  assert.equal(veil().hide('號碼 A123456(7) 和 12345678'), '號碼 （身份證號碼） 和 12345678');
+  // Two characters: 王明 and 大文 are pupils where a word can begin; 樂天 only when pupils are spoken of.
+  assert.equal(veil().hide('王明和大文的成績'), 'X001和X002的成績');
+  assert.equal(veil().hide('國王明天出發'), '國王明天出發');
+  assert.equal(veil().hide('寫一篇關於樂天的文章'), '寫一篇關於樂天的文章');
+  assert.equal(veil().hide('樂天的數學成績'), 'X001的數學成績');
+  assert.equal(veil([], [], true).hide('樂天呢？'), 'X001呢？', 'already speaking of pupils');
+  assert.equal(veil([['樂天', ['S1000005']]]).hide('海洋和樂天'), '海洋和X001', 'shown before in this conversation');
+  assert.equal(veil([], ['型號 X001']).hide('黃詠詩'), 'X002', 'a code already in the text is not given out');
+  // The codes come back in pieces, cut anywhere.
+  v = veil(); v.hide('黃詠詩'); v.hide('Maya Rai');
+  const answer = '| X001 | 82 |\n今次 X001 的成績比X002好。Then X002 did well, X001. 型號 X12';
+  for (let size = 1; size < 9; size++) {
+    const shower = v.shower();
+    let out = '';
+    for (let i = 0; i < answer.length; i += size) { out += shower.push(answer.slice(i, i + size)); assert.doesNotMatch(out, /X00/); }
+    assert.equal(out + shower.end(), '| 黃詠詩 | 82 |\n今次黃詠詩的成績比Maya Rai好。Then Maya Rai did well, 黃詠詩. 型號 X12', `pieces of ${size}`);
+  }
+});
+
+test('figures given without a look-up are recognised, and ordinary writing is left alone', () => {
+  const { unsupported, needsRecords, wantsChange } = require('../ai-chat-app/grounding');
+  assert.ok(unsupported(['X001的數學成績怎樣？', 'X001數學 76 分', '佢欠交功課多唔多？'], 'X001沒有欠交功課。'));
+  assert.ok(unsupported(['X001的英文成績', 'P5嗰個'], '查不到相關紀錄。'));
+  assert.ok(unsupported(['P3 全班數學練習邊個最弱？'], '最弱的是減法，答對率 51%。'));
+  assert.ok(unsupported(['How is X001 doing in maths?'], 'X001 scored 40%.'));
+  assert.ok(needsRecords(['小三班有幾多人欠交功課？']));
+  for (const text of ['為小三設計一節乘法練習的教案', '寫3條小三乘法應用題，附答案', '用小四學生明白的說法解釋分數', '寫 6 句給小五學生作文的評語', '為小四數學科擬一張工作紙，共10題']) {
+    assert.ok(!needsRecords([text]), text);
+    assert.ok(!unsupported([text], '1. 3 × 4 = 12'), text);
+  }
+  assert.ok(!unsupported(['X001的數學成績怎樣？', '寫3條乘法應用題給小三'], '1. 小明有 3 盒糖'), 'a new request is not judged by the last one');
+  assert.ok(!unsupported(['X001的數學成績怎樣？'], '請問想看哪個學年？'));
+  assert.ok(wantsChange(['幫我刪除X001的欠交紀錄']) && !needsRecords(['幫我刪除X001的欠交紀錄']) && !unsupported(['幫我刪除X001的欠交紀錄'], '未能刪除。'));
+  assert.ok(!wantsChange(['修改這份小三數學教案']));
 });
 
 for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their own conversations`, async t => {
@@ -64,12 +106,44 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   const second = await repo.create('T1', '第二', []);
   assert.deepEqual(plain(await repo.list('T1')).map(row => row.title), ['第二', '教案']);
   assert.equal((await repo.list('T2')).length, 0);
-  assert.deepEqual(plain(await repo.pupilNames()), ['陳大文']);
   await repo.remove(second.id, 'T1');
   assert.equal((await repo.list('T1')).length, 1);
   for (let i = 0; i < repo.KEEP + 2; i++) await repo.create('T2', `${i}`, []);
   assert.deepEqual([(await repo.list('T2')).length, (await repo.list('T1')).length], [repo.KEEP, 1], 'only the teacher with too many loses the oldest');
   if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichats'")).rows[0].on, true);
+});
+
+test('the live database gives the assistant the same figures as the local one', async t => {
+  const school = make(), db = new PGlite(); t.after(() => db.close());
+  const schema = fs.readFileSync(path.join(root, 'scripts/migrate.mjs'), 'utf8');
+  for (const table of ['Users', 'StudentStats', 'QuestionLogs']) await db.exec(schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n  \\);`))[0]);
+  await db.exec('ALTER TABLE Users ALTER COLUMN StudentID TYPE text');
+  for (const name of ['chinese-app', 'english-app']) await db.exec(fs.readFileSync(path.join(root, name, 'db/schema.sql'), 'utf8').replace(/create extension[^;]*;/i, '').match(/^[\s\S]*?create table[^;]*attempts \([\s\S]*?\n\);/)[0]);
+  const fill = (table, list) => { const columns = Object.keys(list[0]).filter(key => !['id', 'accuracyrate'].includes(key)); return db.query(`INSERT INTO ${table} (${columns}) SELECT ${columns} FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb)`, [JSON.stringify(list)]); };
+  await fill('Users', school.users); await fill('StudentStats', school.studentStats); await fill('QuestionLogs', school.questionLogs);
+  const load = mode => {
+    const filename = path.join(root, 'ai-chat-app/school-data.js'), native = createRequire(filename), module = { exports: {} };
+    const stand = { '../config': { db: { mode } }, '../db/jsonStore': { load: () => school }, '../math-app/db/database': { getPool: () => db },
+      '../math-app/repositories/academic-years.repo': { getCurrentAcademicYear: async () => school.platformSettings.currentAcademicYear, listEnrollments: async () => school.studentAcademicYears.map(row => ({ ...row, role: 'student' })) },
+      '../report-app/repositories/assessment.repo': { listImports: async () => school.assessmentImports } };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => stand[name] || native(name), Date, Promise, console });
+    return module.exports;
+  };
+  const [local, live] = [load('json'), load('postgres')], ids = ['S1000001', 'S1000002', 'S1000015'];
+  const sorted = list => JSON.parse(JSON.stringify(list)).map(row => JSON.stringify(Object.entries(row).sort())).sort();
+  const same = async (read, least) => { const [a, b] = await Promise.all([read(local), read(live)]); assert.ok(a.length >= least, 'something to compare'); assert.deepEqual(sorted(a), sorted(b)); };
+  await same(data => data.everybody(), PUPILS.length + 1);
+  await same(data => data.mathStats(ids), 18);
+  await same(data => data.mathMonths(ids, '2020-01-01'), 3);
+  await same(data => data.mathMistakes('S1000002', ['sub_2n_3d_b', 'add_2n_3d_c'], 1000), 5);
+  assert.equal((await live.mathMistakes('S1000002', ['sub_2n_3d_b'], 2)).length, 2);
+  for (const [prefix, item] of [['ncs', "traditional_text,jyutping,english_meaning,order_index) SELECT id,'山','saan1','hill',1"], ['eng', "word,order_index) SELECT id,'hill',1"]]) {
+    await db.exec(`INSERT INTO ${prefix}_assignments(target_classname,target_group,title,created_by) VALUES ('P3','A組','大自然','T1'),('P3','A組','別人的','T2');
+      INSERT INTO ${prefix}_assignment_items(assignment_id,${item} FROM ${prefix}_assignments;
+      INSERT INTO ${prefix}_attempts(assignment_id,student_id,status,score) SELECT id,'S1000002','completed',80 FROM ${prefix}_assignments`);
+    const work = await live.wordWork(prefix, 'T1');
+    assert.deepEqual(work.map(row => [row.title, row.className, row.group, row.words, row.studentId, row.status, row.score]), [['大自然', 'P3', 'A組', 1, 'S1000002', 'completed', 80]], 'only what this teacher set');
+  }
 });
 
 test('the running site writes answers out, keeps them and is for teachers only', async t => {
@@ -123,9 +197,9 @@ test('the running site writes answers out, keeps them and is for teachers only',
   assert.deepEqual([(await call('', '/api/ai-chat')).status, (await call(S, '/api/ai-chat')).status, (await call(S, '/api/ai-chat/send', 'POST', { text: '你好' })).status], [401, 403, 403]);
 
   const first = await say(T, { text: '寫一句' });
-  assert.deepEqual([first.text, first.end], ['第一句。第二句。', { done: true, cut: '' }]);
+  assert.deepEqual([first.text, first.end], ['第一句。第二句。', { done: true, cut: '', coded: false }]);
   assert.match(asked[0].messages[0].content, /香港/);
-  assert.doesNotMatch(JSON.stringify(asked[0]), /陳老師|T1/, 'the teacher is not named to the AI');
+  assert.doesNotMatch(JSON.stringify(asked[0]), /陳老師|T1(?!A)/, 'the teacher is not named to the AI');
   plan.mode = 'long';
   const more = await say(T, { chat: first.chat.id, text: '再寫' });
   assert.equal(more.end.cut, 'length');
@@ -136,11 +210,10 @@ test('the running site writes answers out, keeps them and is for teachers only',
   assert.deepEqual(kept.map(message => [message.role, message.cut]), [['user', undefined], ['assistant', undefined], ['user', undefined], ['assistant', undefined]]);
   assert.deepEqual([(await call(U, `/api/ai-chat/${first.chat.id}`)).status, (await say(U, { chat: first.chat.id, text: '看' })).status], [404, 404], 'colleagues cannot read it');
 
-  const sent = asked.length;
   const named = await say(T, { text: '寫評語給陳大文' });
-  assert.deepEqual([named.status, named.code, named.names, named.safe], [422, 'NAMES', ['陳大文'], '寫評語給學生甲']);
-  assert.equal(asked.length, sent, 'nothing left the school');
-  assert.equal((await call(T, '/api/ai-chat')).chats.length, 1);
+  assert.deepEqual([asked.at(-1).messages.at(-1).content, named.end.coded], ['寫評語給X001', true]);
+  assert.doesNotMatch(JSON.stringify(asked), /陳大文/, 'the name never left the school');
+  const sent = asked.length;
   assert.deepEqual([(await say(T, { text: '  ' })).status, (await say(T, { text: 'x'.repeat(8001) })).status], [400, 400]);
 
   // A used-up allowance is said plainly; the question stays and can be tried again.
@@ -176,4 +249,99 @@ test('the running site writes answers out, keeps them and is for teachers only',
   assert.equal((await call(T, `/api/ai-chat/${id}`)).chat.messages.at(-1).cut, 'stopped');
   assert.equal((await call(T, `/api/ai-chat/${id}`, 'DELETE')).status, 200);
   assert.equal((await call(T, `/api/ai-chat/${id}`)).status, 404);
+});
+
+test('the assistant looks records up, and only what this teacher may see', async t => {
+  const asked = [];
+  let script = [];
+  const cloud = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', () => {
+      asked.push(JSON.parse(body));
+      const next = script.shift() ?? '好的。';
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      const send = delta => res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
+      if (typeof next === 'string') for (const content of next.match(/[\s\S]{1,2}/g)) send({ content });
+      // Every call is numbered 0 and cut in two, as one of Cloudflare's machines does.
+      else for (const [i, [name, args]] of next.entries()) { const text = typeof args === 'string' ? args : JSON.stringify(args); send({ tool_calls: [{ index: 0, id: `c${i}`, function: { name } }] }); for (const piece of [text.slice(0, 5), text.slice(5)]) send({ tool_calls: [{ index: 0, function: { arguments: piece } }] }); }
+      res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: typeof next === 'string' ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`);
+    });
+  });
+  await new Promise(resolve => cloud.listen(0, '127.0.0.1', resolve));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-ai-agent-')), file = path.join(dir, 'db.json');
+  const school = make({ passwordhash: require('bcrypt').hashSync('fixture-password', 4) });
+  school.platformSettings.moduleAccess = { 'science-lab': true };
+  fs.writeFileSync(file, JSON.stringify(school));
+  const port = String(5000 + Math.floor(Math.random() * 300)), base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-agent-test', GOOGLE_CREDENTIALS_JSON: '',
+    CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' } });
+  t.after(() => { child.kill(); cloud.closeAllConnections(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
+  const cookie = (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: 'T1', password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+  const say = async (text, chat, ...steps) => {
+    script = steps;
+    const from = asked.length;
+    const response = await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, chat }) });
+    const events = (await response.text()).split('\n').filter(row => row.startsWith('data:')).map(row => JSON.parse(row.slice(5)));
+    const requests = asked.slice(from), results = (requests.at(-1)?.messages || []).filter(message => message.role === 'tool').map(message => JSON.parse(message.content));
+    let shown = '';
+    for (const event of events) shown = event.clear ? '' : shown + (event.text || '');
+    return { chat: events[0].chat.id, events, shown, end: events.at(-1), requests, results, steps: events.filter(event => event.step).map(event => event.step) };
+  };
+
+  // Several look-ups at once, the figures as the platform has them, the name back in the answer.
+  const first = await say('黃詠詩的數學成績怎樣？', null, [['exam_results', { pupil: 'X001', subject: '數學' }], ['math_practice', { pupil: 'X001' }]], 'X001 考獲 230 分。');
+  assert.deepEqual([first.shown, first.steps], ['黃詠詩考獲 230 分。', [{ name: 'exam_results', who: '黃詠詩' }, { name: 'math_practice', who: '黃詠詩' }]]);
+  const [exam, practice] = first.results;
+  assert.deepEqual(exam.rows.map(row => [row[0].slice(5), row[1], row[4], row[8]]), [[exam.rows[0][0].slice(5), 'T1A3', 218, '2/8'], [exam.rows[1][0].slice(5), 'T1A1', 230, '2/7']]);
+  const own = school.studentStats.filter(row => row.studentid === 'S1000002'), right = own.reduce((n, row) => n + row.totalcorrect, 0), all = own.reduce((n, row) => n + row.totalattempted, 0);
+  assert.deepEqual(practice.overall, { questions: all, correct: right, percent: Math.round(right / all * 1000) / 10 });
+  assert.ok(practice.topics_weakest_first.rows.every((row, i, rows) => !i || rows[i - 1][2] <= row[2]));
+
+  // An answer from nowhere is never shown: it is sent back until something has been read.
+  const second = await say('佢欠交功課多唔多？', first.chat, 'X001 沒有欠交。', [['missing_homework', { pupil: 'X001' }]], 'X001 有 0 次欠交。');
+  assert.deepEqual([second.requests.map(request => request.tool_choice), second.events.filter(event => event.text).map(event => event.text).join('').includes('沒有')], [['auto', 'required', 'auto'], false]);
+  assert.ok(!second.requests[1].tools.some(tool => tool.function.name === 'find_pupils'), 'a list of pupils is not an answer');
+  assert.equal(second.results[0].total_missing, 0);
+  const never = await say('王明的欠交功課', null, '欠交 3 次', '欠交 3 次', '欠交 3 次');
+  assert.deepEqual([never.shown, never.end], ['', { error: 'AI_UNCHECKED' }]);
+
+  // Two pupils of one name are told apart, and results named only in Chinese find their owner.
+  const twins = await say('陳大文的數學成績', null, [['exam_results', { pupil: 'X001', subject: '數學' }]], '查到了，兩位都有 1 次。');
+  assert.match(twins.requests[0].messages.at(-1).content, /2 位同名學生.*P3 班 1 號.*P5 班 5 號/);
+  assert.deepEqual(twins.results[0].matches.map(row => [row.class, row.rows.map(item => item[2])]), [['P3', ['P2', 'P3']], ['P5', ['P5']]]);
+  const left = await say(`${LEFT}的數學成績`, null, [['exam_results', { pupil: 'X001' }]], [['math_practice', { pupil: 'X001' }]], 'X001 有 1 次考績。');
+  assert.equal(left.results[0].rows.length, 4, 'a pupil who has left still has old results');
+  assert.match(left.results[1].error, /不在今個學年/);
+
+  // Classes, the whole school, mistakes, times tables, and requests that make no sense.
+  const many = await say('P3 的功課和 B 組練習成績', null, [['missing_homework', { class: 'P3' }], ['math_practice', { class: 'P3', group: 'B' }], ['multiplication_tables', { class: 'P3' }], ['exam_results', { class: 'P3', subject: '數學' }], ['math_practice', {}], ['online_homework', {}], ['science_lab', { class: 'P3' }], ['missing_homework', '{"class":']], 'P3 欠交 6 次。');
+  const [missing, group, tables, exams, whole, online, lab, broken] = many.results;
+  assert.deepEqual([missing.total_missing, missing.made_up, missing.still_missing, missing.pupils_most_first.rows.map(row => row.slice(2))], [6, 2, 4, [[4, 0, 4], [2, 2, 0]]]);
+  assert.deepEqual([missing.number_of_pupils_with_any, missing.number_of_pupils_still_owing], [2, 1]);
+  assert.deepEqual([group.pupils.rows.length, tables.rows.length, exams.pupils.rows.length, exams.subjects[0].highest, exams.pupils.rows[0].at(-1)], [3, 7, 7, 252, '1/7']);
+  assert.deepEqual([whole.classes.rows.length, online.rows, Boolean(lab.error), Boolean(broken.error)], [6, [], true, true], 'a closed module stays closed');
+  assert.ok(!many.requests[0].tools.some(tool => ['science_lab', 'word_practice'].includes(tool.function.name)));
+  assert.deepEqual(many.steps.map(step => step.who).slice(0, 2), ['P3', 'P3 B組'], 'a group is named as one');
+  const everyone = await say('P3 全班數學最弱是哪些課題？', null, [['math_practice', { class: 'P3', group: 'A' }]], '減法最弱，答對率 50%。');
+  assert.deepEqual([everyone.results[0].pupils.rows.length, everyone.steps[0].who], [7, 'P3'], 'the whole class is never narrowed to the group this teacher takes');
+  const wrong = await say('王明的錯題', null, [['math_mistakes', { pupil: 'X001', topic: '減法', limit: 3 }]], 'X001 錯了 3 題。');
+  assert.ok(wrong.results[0].rows.length === 3 && wrong.results[0].rows.every(row => row[3] !== row[4]));
+
+  // Asked to change something, it says so at once instead of being sent to look.
+  const change = await say('幫我刪除王明的欠交紀錄', null, '未有刪除 X001 的紀錄。');
+  assert.deepEqual([change.shown, change.requests.length], ['未有刪除王明的紀錄。', 1]);
+  assert.match(change.requests[0].messages.at(-1).content, /不能更改平台上的任何資料/);
+
+  // Lessons are written straight away, as before.
+  const plan = await say('為小三設計一節乘法練習的教案', null, '第一部分：3 × 4 = 12');
+  assert.deepEqual([plan.shown, plan.requests.length, plan.steps], ['第一部分：3 × 4 = 12', 1, []]);
+
+  // Nothing that was sent names anybody, and the kept conversation says where it looked.
+  const everything = JSON.stringify(asked).toLowerCase();
+  for (const [id, name] of PUPILS) for (const part of [id, name, name.replace(/[^\p{Script=Han}]/gu, ''), name.replace(/[\p{Script=Han}]/gu, '').trim()].filter(Boolean)) assert.ok(!everything.includes(part.toLowerCase()), part);
+  assert.ok(!everything.includes(LEFT) && !everything.includes('陳老師'));
+  const kept = (await (await fetch(`${base}/api/ai-chat/${first.chat}`, { headers: { cookie } })).json()).chat.messages;
+  assert.deepEqual([kept[1].steps.length, kept[1].coded, kept[1].people, kept[1].text], [2, true, undefined, '黃詠詩考獲 230 分。']);
 });
