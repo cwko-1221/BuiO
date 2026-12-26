@@ -54,8 +54,8 @@ async function createRoom(game){
   if(game==='climb'){
     await verifyQuestionBankEditor(teacher);
     const portalModules=await teacher.evaluate(async()=>{
-      const {MODULES}=await import('/src/config.js');
-      return MODULES.map(module=>({id:module.id,url:module.url,name:module.name}));
+      const {visibleModules}=await import('/src/config.js');
+      return visibleModules().map(module=>({id:module.id,url:module.url,name:module.name}));
     });
     assert(portalModules.some(module=>module.id==='game'&&module.url==='/games'&&module.name==='module_game_name'),'portal game module does not open the unified hub');
     assert(!portalModules.some(module=>module.id==='towerDefense'),'portal still exposes a separate tower-defense module');

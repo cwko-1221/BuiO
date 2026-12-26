@@ -24,6 +24,7 @@ const EXACT = new Map(Object.entries({
   '請先輸入 Admin 密碼': 'Enter the Admin password first',
   'Admin 已解鎖': 'Admin unlocked',
   'Admin 密碼不正確': 'Wrong Admin password',
+  '模組設定不正確。': 'That module setting is not valid.',
   '不支援的語言': 'Unsupported language',
   '語言設定已更新': 'Language updated',
   '參數不完整': 'Some details are missing',

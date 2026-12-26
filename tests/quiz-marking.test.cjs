@@ -39,7 +39,7 @@ function mark(set, isRight = () => true) {
     const right = isRight(answer.index);
     const graded = answer.answerNumerator !== null
       ? marking.gradeAnswer(answer, '', String(answer.answerDenominator), String(answer.answerNumerator + (right ? 0 : 1)), String(answer.answerWhole ?? ''))
-      : marking.gradeAnswer(answer, String(answer.correctAnswer + (right ? 0 : 1)));
+      : marking.gradeAnswer(answer, String(Number((answer.correctAnswer + (right ? 0 : 1)).toFixed(6)))); // 0.719 + 1 is not exactly 1.719
     return { index: answer.index, isCorrect: graded.isCorrect, value: graded.userAnswer, userAnswer: graded.userAnswerDisplay, timeTaken: 2.4 };
   });
 }

@@ -1,6 +1,6 @@
 import { t } from '../i18n.js';
 import { state } from '../store.js';
-import { MODULES } from '../config.js';
+import { visibleModules } from '../config.js';
 
 // Drawn by scripts/platform-art/render.mjs. Raise ART when the pictures change: they are kept for 30 days.
 export const ART = '20261226-2';
@@ -15,7 +15,7 @@ export function renderModulesPage() {
       </div>
     </section>
     <div class="module-grid">
-      ${MODULES.map(renderModuleCard).join('')}
+      ${visibleModules().map(renderModuleCard).join('')}
     </div>
   `;
 }

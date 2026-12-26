@@ -1,6 +1,6 @@
 import { t, currentLanguage } from '../i18n.js';
 import { state, updateState } from '../store.js';
-import { MODULES } from '../config.js';
+import { isModuleHidden, visibleModules } from '../config.js';
 import { renderIcon } from './Login.js';
 import { artUrl, renderModuleCard } from './Modules.js';
 import { renderGreeting } from './Shell.js';
@@ -17,7 +17,7 @@ function renderStudentDashboard() {
     : '';
 
   const live = sessions.length > 0;
-  const classes = `
+  const classes = isModuleHidden('whiteboard') && isModuleHidden('buzzer') ? '' : `
     <section class="section-head">
       <div>
         <h2>${t('board_class')}</h2>
@@ -30,9 +30,9 @@ function renderStudentDashboard() {
     <section class="hero-board" style="--hero:url('${artUrl('school-wide')}');--hero-tall:url('${artUrl('school-tall')}')">
       <div class="hero-copy">
         ${renderGreeting()}
-        <p>${t('student_advice_desc')}</p>
+        ${isModuleHidden('math') ? '' : `<p>${t('student_advice_desc')}</p>`}
         <div class="action-row">
-          <button class="primary-action" id="openMathBtn">${renderIcon('math')} ${t('start_math')}</button>
+          ${isModuleHidden('math') ? '' : `<button class="primary-action" id="openMathBtn">${renderIcon('math')} ${t('start_math')}</button>`}
           ${renderPetVisit()}
         </div>
       </div>
@@ -52,7 +52,7 @@ function renderStudentDashboard() {
       </div>
     </section>
     <div class="module-grid">
-      ${MODULES.map(renderModuleCard).join('')}
+      ${visibleModules().map(renderModuleCard).join('')}
     </div>
     ${live ? '' : classes}
   `;
@@ -60,6 +60,7 @@ function renderStudentDashboard() {
 
 // The pet pages leave the active pet's name and picture on the device; nothing is asked of the server for it.
 function renderPetVisit() {
+  if (isModuleHidden('pet')) return '';
   let pet = null;
   try { pet = JSON.parse(localStorage.getItem('buio-pet-face:' + state.currentUser.id)); } catch { /* private browsing */ }
   if (!pet || typeof pet.name !== 'string' || !/^\/pet\/assets\/[\w./-]+$/.test(pet.src || '')) return '';
@@ -68,7 +69,7 @@ function renderPetVisit() {
 
 function renderHomeworkReward() {
   const reward = state.homeworkReward;
-  if (!reward || state.homeworkPendingError) return '';
+  if (!reward || state.homeworkPendingError || isModuleHidden('homework')) return '';
   const { streak, coins, baseCoins, date } = reward;
   return `<section class="homework-reward" aria-labelledby="homeworkRewardTitle">
     <div class="homework-reward-copy">
@@ -79,7 +80,7 @@ function renderHomeworkReward() {
       </div>
       <div class="homework-reward-footer">
         <span>${t('homework_streak_midnight')}</span>
-        <a href="/pet/">${t('homework_streak_pet')} <span aria-hidden="true">→</span></a>
+        ${isModuleHidden('pet') ? '' : `<a href="/pet/">${t('homework_streak_pet')} <span aria-hidden="true">→</span></a>`}
       </div>
     </div>
     <div class="homework-reward-art" aria-hidden="true"><span>✧</span><span>✦</span><img src="/homework/art/reward-rabbit.webp" width="640" height="640" alt=""></div>
@@ -88,7 +89,7 @@ function renderHomeworkReward() {
 
 function renderOnlineHomework() {
   const rows = state.onlineHomework || [];
-  if (!rows.length) return '';
+  if (!rows.length || isModuleHidden('online-homework')) return '';
   const items = [...rows].sort((a, b) => (a.dueDate || '9').localeCompare(b.dueDate || '9')).slice(0, 4);
   return `<section class="homework-reminder pending">
     <strong>${t('online_homework_todo', { count: rows.length })}</strong>
@@ -98,6 +99,7 @@ function renderOnlineHomework() {
 }
 
 function renderHomeworkReminder() {
+  if (isModuleHidden('homework')) return '';
   if (!state.homeworkPendingLoaded || state.homeworkPendingError) {
     return `<div class="homework-reminder" role="status">${t(state.homeworkPendingError ? 'homework_unavailable' : 'homework_loading')}</div>`;
   }
@@ -201,8 +203,8 @@ function renderTeacherDashboard() {
         ${renderGreeting()}
         <p>${t('teacher_welcome_desc')} ${t('teacher_student_count', { count: state.studentsList.filter(s => s.role !== 'teacher').length })}</p>
         <div class="action-row">
-          <button class="primary-action" id="openBuzzerBtn">${renderIcon('clock')} ${t(buzzerSession ? 'rejoin_buzzer' : 'open_buzzer')}</button>
-          ${mySession
+          ${isModuleHidden('buzzer') ? '' : `<button class="primary-action" id="openBuzzerBtn">${renderIcon('clock')} ${t(buzzerSession ? 'rejoin_buzzer' : 'open_buzzer')}</button>`}
+          ${isModuleHidden('whiteboard') ? '' : mySession
             ? `<button class="danger-action" id="endSessionBtn">${renderIcon('door')} ${t('end_board')}</button>
                <button class="secondary-action" id="rejoinBoardBtn">${renderIcon('board')} ${t('rejoin_board')}</button>`
             : `<button class="primary-action" id="openBoardBtn">${renderIcon('board')} ${t('open_board')}</button>`
@@ -222,7 +224,7 @@ function renderTeacherDashboard() {
       </div>
     </section>
     <div class="module-grid">
-      ${MODULES.filter(m => m.roleAccess.includes('teacher')).map(renderModuleCard).join('')}
+      ${visibleModules().filter(m => m.roleAccess.includes('teacher')).map(renderModuleCard).join('')}
     </div>
   `;
 }

@@ -15,10 +15,10 @@ function loadExcelJs() {
   }
   return window.BuiLoading.run(excelJsPromise);
 }
-import { MATH_QUIZ_URL, MATH_DASHBOARD_URL, WHITEBOARD_BASE, MODULES, iconSvg } from './config.js';
+import { MATH_QUIZ_URL, MATH_DASHBOARD_URL, WHITEBOARD_BASE, iconSvg } from './config.js';
 import { state, updateState } from './store.js';
 import { t, I18N, currentLanguage } from './i18n.js';
-import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, loginApi, resetLoginRecovery, fetchHomeworkInfo, requestHomeworkTermSettings } from './services.js';
+import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, loginApi, resetLoginRecovery, fetchHomeworkInfo, requestHomeworkTermSettings, saveModuleAccess } from './services.js';
 import { renderShell } from './views/Shell.js';
 import { renderLogin, renderIcon } from './views/Login.js';
 
@@ -469,6 +469,28 @@ function bindEvents() {
       button.disabled = false;
     }
   });
+
+  document.querySelectorAll('[data-module-access]').forEach(input => input.addEventListener('change', async () => {
+    const account = state.currentUser, id = input.dataset.moduleAccess;
+    const row = input.closest('.module-access-row'), note = row.querySelector('[role="status"]');
+    input.disabled = true;
+    row.classList.remove('failed');
+    try {
+      await saveModuleAccess(id, !input.checked);
+      if (state.currentUser !== account) return;
+      note.textContent = t(input.checked ? 'module_access_open' : 'module_access_closed');
+      if (input.checked && ['homework', 'online-homework'].includes(id)) refreshHomework();
+    } catch (error) {
+      if (state.currentUser !== account) return;
+      input.checked = !input.checked;
+      row.classList.add('failed');
+      note.textContent = error.message || t('module_access_error');
+    } finally {
+      input.disabled = false;
+      // The page was drawn again while this was saving: show the saved state.
+      if (!input.isConnected && state.currentUser === account && state.activeView === 'admin') render();
+    }
+  }));
 
   document.getElementById('reloadHomeworkTermSettings')?.addEventListener('click', loadHomeworkTermSettings);
   const termForm = document.getElementById('homeworkTermForm');
@@ -1090,6 +1112,7 @@ function refreshHomework() {
     if (state.loggedIn && state.currentUser?.id === accountId && ['dashboard', 'modules'].includes(state.activeView)) render();
   });
 }
+window.addEventListener('buio:modules-changed', refreshHomework);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.activeView === 'dashboard' && state.currentUser?.role === 'student'
     && Date.now() - homeworkRefreshedAt > 30000) refreshHomework();

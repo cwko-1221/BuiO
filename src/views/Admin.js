@@ -2,6 +2,8 @@ import { t } from '../i18n.js';
 import { state, updateState } from '../store.js';
 import { renderIcon } from './Login.js';
 import { fetchStudentsList, fetchSubjectTeacherSettings } from '../services.js';
+import { ALL_MODULES, isModuleHidden } from '../config.js';
+import { artUrl } from './Modules.js';
 
 const escapeHtml = value => String(value ?? '')
   .replaceAll('&', '&amp;')
@@ -35,6 +37,23 @@ function renderHomeworkTermSettings() {
       </form>` : state.homeworkTermSettingsError
       ? `<p class="homework-term-error" role="status">${t('homework_term_load_error')}</p><button class="secondary-action" id="reloadHomeworkTermSettings">${t('homework_term_retry')}</button>`
       : `<p role="status">${t('homework_loading')}</p>`}
+  </section>`;
+}
+
+function renderModuleAccess() {
+  return `<section class="glass-card module-access" aria-labelledby="moduleAccessHeading">
+    <h3 id="moduleAccessHeading">${t('module_access_title')}</h3>
+    <p>${t('module_access_desc')}</p>
+    <div class="module-access-list">
+      ${ALL_MODULES.map(module => {
+        const open = !isModuleHidden(module.id);
+        return `<label class="module-access-row">
+          <img src="${artUrl(module.art || module.id)}" width="800" height="500" alt="" loading="lazy" decoding="async">
+          <span class="module-access-name"><strong>${t(module.name)}</strong><small role="status">${t(open ? 'module_access_open' : 'module_access_closed')}</small></span>
+          <input type="checkbox" role="switch" data-module-access="${module.id}" ${open ? 'checked' : ''}>
+        </label>`;
+      }).join('')}
+    </div>
   </section>`;
 }
 
@@ -260,6 +279,8 @@ export function renderAdminPage(redraw) {
       </div>
       <button id="upgradeStudentsBtn" class="primary-action" style="background:var(--violet); color:white;">${renderIcon('spark')} ${t('year_rollover_btn')}</button>
     </div>
+
+    ${renderModuleAccess()}
 
     ${renderHomeworkTermSettings()}
     

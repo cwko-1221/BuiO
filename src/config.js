@@ -10,14 +10,23 @@ export const WHITEBOARD_BASE = '/whiteboard';
 // =============================================
 // 模組定義
 // =============================================
-// The server marks modules that are temporarily off the platform on <html>
-// (data-hidden-modules, from HIDDEN_MODULES). Their cards are left out.
-const HIDDEN_MODULES = new Set(
+// Modules an administrator has closed on the Admin page. The server marks them on
+// <html> and repeats them with the open classes, so cards come and go without a reload.
+let closed = new Set(
   (typeof document !== 'undefined' ? document.documentElement.dataset.hiddenModules || '' : '')
     .split(/\s+/).filter(Boolean),
 );
+export const isModuleHidden = id => closed.has(id);
+/** Take the server's list; true when it differs from the one on screen. */
+export function setHiddenModules(ids) {
+  if (!Array.isArray(ids)) return false;
+  const next = new Set(ids);
+  const changed = next.size !== closed.size || ids.some(id => !closed.has(id));
+  closed = next;
+  return changed;
+}
 
-const ALL_MODULES = [
+export const ALL_MODULES = [
   {
     id: 'buzzer',
     name: 'buzzer_class',
@@ -189,7 +198,7 @@ const ALL_MODULES = [
   },
 ];
 
-export const MODULES = ALL_MODULES.filter(module => !HIDDEN_MODULES.has(module.id));
+export const visibleModules = () => ALL_MODULES.filter(module => !isModuleHidden(module.id));
 
 // =============================================
 // SVG 圖示

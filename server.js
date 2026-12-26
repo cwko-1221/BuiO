@@ -206,20 +206,10 @@ app.use(sessionMiddleware);
 app.use(siteMove.middleware);
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
-// Hidden modules (config.hiddenModules): close their pages and APIs so old
-// links, bookmarks and queued background writes cannot reach them. Code and
-// data stay in place; the portal leaves their cards out.
-if (config.hiddenModules.length) {
-  const hidden = new RegExp(`^/(?:api/)?(?:${config.hiddenModules.join('|')})(?:/|$)`);
-  app.use((req, res, next) => {
-    if (!hidden.test(req.path)) return next();
-    res.set('Cache-Control', 'no-store');
-    if (req.path.startsWith('/api/')) {
-      return res.status(410).json({ success: false, code: 'MODULE_HIDDEN', message: '此功能暫時停用。' });
-    }
-    res.redirect(302, '/');
-  });
-}
+// Closed modules: old links, bookmarks and queued background writes cannot reach
+// them. An administrator opens and closes them on the Admin page.
+const moduleAccess = require('./shared/module-access');
+app.use(moduleAccess.middleware);
 app.use('/api', (req, res, next) => {
   const expectedAccount = req.get('X-BuiO-Account');
   if (expectedAccount && !['GET','HEAD','OPTIONS'].includes(req.method) && req.session?.studentId !== expectedAccount) {
@@ -232,12 +222,26 @@ app.use('/api', (req, res, next) => {
 // swap the known message strings on the way out rather than at each call site.
 app.use(require('./shared/server-i18n').middleware);
 
+const { requireAuth, requireTeacher, requireAdminUnlocked } = require('./math-app/middleware/auth');
+
 // ----------------------------------------------------------------
 // API routes (math app)
 // ----------------------------------------------------------------
 app.use('/api/auth', require('./math-app/routes/auth'));
 app.use('/api/quiz', require('./math-app/routes/quiz'));
 app.use('/api/stats', require('./math-app/routes/stats'));
+
+// Open or close one module (unlocked Admin only)
+app.put('/api/platform/modules/:id', requireTeacher, requireAdminUnlocked, async (req, res, next) => {
+  try {
+    if (!moduleAccess.IDS.includes(req.params.id) || typeof req.body?.hidden !== 'boolean') {
+      return res.status(400).json({ success: false, message: '模組設定不正確。' });
+    }
+    const hiddenModules = await moduleAccess.setHidden(req.params.id, req.body.hidden);
+    console.log('[modules]', JSON.stringify({ event: req.body.hidden ? 'closed' : 'opened', module: req.params.id }));
+    res.json({ success: true, hiddenModules });
+  } catch (error) { next(error); }
+});
 
 // Multiplication table check list (teacher-only)
 app.use('/api/multiplication-checklist', require('./multiplication-app/routes/checklist'));
@@ -317,15 +321,15 @@ io.engine.use(sessionMiddleware);
 observeSocketHealth(io);
 require('./math-app/server/quiz-socket')(io);
 const whiteboard = require('./whiteboard-app/server/socket')(io, app);
-const { requireAuth } = require('./math-app/middleware/auth');
 app.get('/api/classroom/sessions', requireAuth, async (req, res, next) => {
   try {
+    await moduleAccess.ready();
     const results = await Promise.allSettled([
-      whiteboard.listSessions(req.session),
-      require('./buzzer-app/repository').sessions(req.session),
+      moduleAccess.isHidden('whiteboard') ? [] : whiteboard.listSessions(req.session),
+      moduleAccess.isHidden('buzzer') ? [] : require('./buzzer-app/repository').sessions(req.session),
     ]);
     const [whiteboards, buzzers] = results.map(result => result.status === 'fulfilled' ? result.value : null);
-    res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, partial: results.some(result => result.status === 'rejected') });
+    res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, hiddenModules: moduleAccess.hidden(), partial: results.some(result => result.status === 'rejected') });
   } catch (error) { next(error); }
 });
 const climb = require('./game-app/server/socket')(io, app); // namespace /game
@@ -865,9 +869,10 @@ app.use('/whiteboard', (req, res, next) => {
 // Portal entry
 const builtPortal = path.join(portalDist, 'index.html');
 const portalDocument = fs.readFileSync(config.isProd || fs.existsSync(builtPortal) ? builtPortal : path.join(__dirname, 'index.html'), 'utf8');
-const portalHiddenAttr = config.hiddenModules.length ? `data-hidden-modules="${config.hiddenModules.join(' ')}" ` : '';
-app.get('/', (req, res) => {
-  const base = portalDocument.replace('<html ', '<html ' + portalHiddenAttr);
+app.get('/', async (req, res) => {
+  await moduleAccess.ready();
+  const hiddenModules = moduleAccess.hidden();
+  const base = hiddenModules.length ? portalDocument.replace('<html ', `<html data-hidden-modules="${hiddenModules.join(' ')}" `) : portalDocument;
   const html = req.session?.studentId || config.mockAuth ? base
     : base.replace('<html ', '<html data-session-state="anonymous" ');
   res.set('Cache-Control', 'no-store').type('html').send(recoveryDocument(html, req.query._reload));

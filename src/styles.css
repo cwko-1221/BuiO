@@ -1097,6 +1097,23 @@ input:focus {
   .teacher-account-row { grid-template-columns: minmax(0, 1fr); }
 }
 
+.module-access { margin-bottom: 2rem; padding: 1.5rem; }
+.module-access h3 { margin: 0 0 0.35rem; }
+.module-access > p { margin: 0 0 1rem; color: var(--muted); line-height: 1.55; }
+.module-access-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 10px; }
+.module-access-row { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--surface); cursor: pointer; }
+.module-access-row img { display: block; width: 76px; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 8px; }
+.module-access-row:has(input:not(:checked)) img { filter: grayscale(1); opacity: 0.6; }
+.module-access-name { display: grid; gap: 2px; min-width: 0; }
+.module-access-name strong { overflow-wrap: anywhere; }
+.module-access-name small { color: var(--muted); font-size: 0.875rem; }
+.module-access-row.failed small { color: var(--coral); }
+.module-access-row input { position: relative; width: 52px; min-width: 52px; height: 30px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 15px; background: #8a9694; appearance: none; -webkit-appearance: none; cursor: pointer; transition: background 0.16s ease; }
+.module-access-row input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.16s ease; }
+.module-access-row input:checked { background: var(--teal); }
+.module-access-row input:checked::after { transform: translateX(22px); }
+.module-access-row input:focus-visible { outline: 3px solid rgba(11, 114, 118, 0.35); outline-offset: 2px; }
+.module-access-row input:disabled { opacity: 0.55; cursor: progress; }
 .homework-term-settings { margin-bottom: 2rem; padding: 1.5rem; }
 .homework-term-settings h3 { margin: 0 0 0.35rem; }
 .homework-term-settings p { margin: 0 0 1rem; color: var(--muted); line-height: 1.55; }

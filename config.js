@@ -46,12 +46,10 @@ const sessionMaxAgeDays = Number.isFinite(configuredSessionDays) && configuredSe
   ? configuredSessionDays
   : 365;
 
-// Modules taken off the platform without deleting code or data. Hidden modules
-// disappear from the portal and their pages/APIs are closed. Reopen by setting
-// HIDDEN_MODULES on the service (an empty value reopens everything).
-const KNOWN_HIDEABLE = new Set(['chinese', 'english', 'phonics']);
+// Modules that start closed. The Admin page opens and closes modules from then
+// on, and its choice wins over this list (shared/module-access.js).
 const hiddenModules = Object.freeze((process.env.HIDDEN_MODULES ?? 'chinese,english,phonics')
-  .split(',').map(id => id.trim().toLowerCase()).filter(id => KNOWN_HIDEABLE.has(id)));
+  .split(',').map(id => id.trim().toLowerCase()).filter(Boolean));
 
 module.exports = Object.freeze({
   env,

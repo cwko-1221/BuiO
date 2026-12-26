@@ -1,5 +1,6 @@
 import { state, updateState } from './store.js';
 import { t } from './i18n.js';
+import { isModuleHidden, setHiddenModules } from './config.js';
 import { requestAuth, resetLoginRecovery } from './login-recovery.js';
 export { loginApi, resetLoginRecovery } from './login-recovery.js';
 
@@ -49,11 +50,12 @@ export async function fetchHomeworkInfo() {
   };
   // Neither request depends on the other. Publish each part as it arrives,
   // without delaying the authenticated portal or another account's session.
-  const access = read('/api/homework/meta').then(meta => {
+  const homework = !isModuleHidden('homework');
+  const access = !homework ? Promise.resolve(false) : read('/api/homework/meta').then(meta => {
     if (current()) updateState({ homeworkAccess: Boolean(meta.canAccess) });
     return Boolean(meta.canAccess);
   }).catch(() => false);
-  const pending = state.currentUser.role === 'student'
+  const pending = homework && state.currentUser.role === 'student'
     ? read('/api/homework/pending').then(data => {
         if (current()) updateState({
           homeworkPending: data.pending || [], homeworkHistory: data.history || [],
@@ -63,7 +65,7 @@ export async function fetchHomeworkInfo() {
       }).catch(() => { if (current()) updateState({ homeworkPendingLoaded: true, homeworkPendingError: true }); })
     : Promise.resolve();
   // A reminder only: the home page is complete without it.
-  const online = state.currentUser.role === 'student'
+  const online = !isModuleHidden('online-homework') && state.currentUser.role === 'student'
     ? read('/api/online-homework/mine').then(data => {
         if (current()) updateState({ onlineHomework: data.homeworks.filter(row => row.state !== 'submitted') });
       }).catch(() => {})
@@ -80,6 +82,15 @@ export async function requestHomeworkTermSettings(settings) {
   const data = await response.json();
   if (!response.ok || !data.success) throw new Error(data.message || t('homework_term_save_error'));
   return data;
+}
+
+export async function saveModuleAccess(id, hidden) {
+  const response = await fetch('/api/platform/modules/' + encodeURIComponent(id), {
+    method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }),
+  }).catch(() => { throw new Error(t('module_access_error')); });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.message || t('module_access_error'));
+  setHiddenModules(data.hiddenModules);
 }
 
 export function clearSession() {
@@ -112,7 +123,9 @@ export async function fetchActiveSessions(onUpdate) {
         return Array.isArray(rows) ? rows.map(row => ({ ...row, type })) : activeSessionsCache.filter(row => row.type === type);
       });
       sessionFailures = data.partial ? sessionFailures + 1 : 0;
-      if (JSON.stringify(activeSessionsCache) !== JSON.stringify(sessions)) {
+      const modulesChanged = setHiddenModules(data.hiddenModules);
+      if (modulesChanged) window.dispatchEvent(new Event('buio:modules-changed'));
+      if (modulesChanged || JSON.stringify(activeSessionsCache) !== JSON.stringify(sessions)) {
         activeSessionsCache = sessions;
         for (const listener of sessionListeners) listener(sessions);
       }
