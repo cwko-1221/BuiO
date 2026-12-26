@@ -291,7 +291,7 @@ function readingGroups(content) {
     if (!aloud) continue;
     const mixed = count => shuffled(count, `read:${question.id}`);
     const list = [{ text: question.prompt, at: '.question h2', gap: 500 }];
-    if (question.type === 'choice') question.options.forEach((text, i) => list.push({ text: `${'ABCDEF'[i]}${speechLang(text, subject) === 'en-GB' ? ', ' : '，'}${text}`, at: `[data-option="${i}"]` }));
+    if (question.type === 'choice') question.options.forEach((text, i) => list.push({ text, at: `[data-option="${i}"]`, gap: 550 })); // The page marks each option, so its letter is not read out.
     else if (question.type === 'fill') {
       const blanks = blanksOf(question);
       list.push({ text: parseBlanks(question.text).map(part => part.accept ? '____' : part.text).join(''), at: '.filltext' });

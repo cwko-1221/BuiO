@@ -13,10 +13,10 @@ const VOICES = {
   hiugaai: { 'zh-HK': 'zh-HK-HiuGaaiNeural', 'en-GB': 'en-GB-LibbyNeural', 'zh-CN': 'zh-CN-XiaoyiNeural' },
   wanlung: { 'zh-HK': 'zh-HK-WanLungNeural', 'en-GB': 'en-GB-RyanNeural', 'zh-CN': 'zh-CN-YunxiNeural' },
 };
-const EDITION = 1; // Raise this when the same words should be recorded anew.
+const EDITION = 2; // Raise this when the same words should be recorded anew.
 const BATCH = 250; // characters in one request: about a minute of sound
 const LANES = 3; // requests at the same time
-const GAP = 700, KEEP = 250; // silence between recordings, and how much of it stays
+const GAP = 700; // silence between recordings
 
 const problem = (message, status, code) => Object.assign(new Error(message), { status, code, expected: true });
 const xml = text => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char]));
@@ -94,6 +94,27 @@ async function ask(ssml, { hurry = false } = {}) {
     if (!hurry) { const next = waiting.shift(); if (next) next(); else busy--; }
   }
 }
+// Where each recording begins and ends, in milliseconds. Azure reports the start of
+// the next one before the pause between them, after it, or while the last word is
+// still fading, so the cut is made where the sound itself is quiet.
+function pieces(pcm, starts) {
+  const STEP = 10, size = STEP * 24, total = Math.floor(pcm.length / 2 / size);
+  const quiet = [];
+  for (let step = 0; step < total; step++) {
+    let sum = 0;
+    for (let i = 0; i < size; i++) sum += pcm.readInt16LE((step * size + i) * 2) ** 2;
+    quiet.push(Math.sqrt(sum / size) < 60);
+  }
+  // The pause between recordings is the long silence nearest to the reported start.
+  const silences = [];
+  for (let step = 0, from = 0; step <= total; step++) if (step === total || !quiet[step]) { if (step - from >= 40) silences.push([from, step]); from = step + 1; }
+  const cuts = starts.slice(1).map(start => {
+    const at = start / STEP, away = ([from, to]) => Math.max(0, from - at, at - to);
+    const [from, to] = silences.reduce((best, item) => !best || away(item) < away(best) ? item : best, null) || [at, at];
+    return { end: Math.min(from + 25, to) * STEP, begin: Math.max(from, to - 8) * STEP };
+  });
+  return starts.map((start, i) => ({ from: i ? cuts[i - 1].begin : start, to: i < cuts.length ? cuts[i].end : pcm.length / 48 }));
+}
 const cut = (pcm, from, to) => pcm.subarray(Math.max(0, Math.round(from * 24) * 2), Math.min(pcm.length, Math.round(to * 24) * 2));
 
 // Makes only what is missing. The old recordings stay in use until every new one
@@ -114,14 +135,13 @@ async function make(before, settings, progress = () => {}) {
   progress(done, missing.length);
   const results = await Promise.allSettled(batches.map(async batch => {
     const { pcm, marks } = await ask(document(batch.groups));
-    const length = pcm.length / 48;
+    const parts = pieces(pcm, batch.groups.map((_, g) => marks[`${g}-0`] ?? 0));
     for (const [g, group] of batch.groups.entries()) {
-      const start = marks[`${g}-0`] ?? 0;
-      const next = g + 1 < batch.groups.length ? marks[`${g + 1}-0`] : length + GAP;
-      if (!(next > start)) throw problem('暫時未能製作朗讀，請稍後再試。', 503, 'SPEECH_DOWN');
-      const file = await media.audio(cut(pcm, start, next - GAP + KEEP), { raw: true, seconds: 600 });
+      const { from, to } = parts[g];
+      if (!(to > from)) throw problem('暫時未能製作朗讀，請稍後再試。', 503, 'SPEECH_DOWN');
+      const file = await media.audio(cut(pcm, from, to), { raw: true, seconds: 600 });
       await repo.putClip({ id: group.clip, ownerId: homework.ownerId, homeworkId: homework.id, mime: file.mime, bytes: file.bytes,
-        marks: group.parts.map((_, p) => Math.round(((marks[`${g}-${p}`] ?? start) - start) / 10) / 100) });
+        marks: group.parts.map((_, p) => Math.max(0, Math.round(((p ? marks[`${g}-${p}`] : from) - from) / 10) / 100 || 0)) });
       progress(++done, missing.length);
     }
   }));
@@ -153,4 +173,4 @@ async function readings(word) {
   const usual = getJyutpingList(text);
   return getJyutpingCandidates(text).map(([char, all], i) => ({ char, readings: [...new Set([usual[i]?.[1], ...(all || [])].filter(Boolean))] }));
 }
-module.exports = { VOICES: Object.keys(VOICES), configured: azure.configured, cleanSettings, plan, current, make, sample, readings };
+module.exports = { VOICES: Object.keys(VOICES), configured: azure.configured, cleanSettings, plan, pieces, current, make, sample, readings };

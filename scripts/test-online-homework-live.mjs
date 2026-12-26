@@ -29,7 +29,7 @@ const cloud = http.createServer((req, res) => {
   req.on('end', () => {
     const { messages, prompt } = JSON.parse(body);
     asked.push(body);
-    const answer = prompt ? null : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
+    const answer = prompt ? null : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
       { type: 'choice', prompt: '爺爺拿出了甚麼？', options: ['兩個膠袋', '一把雨傘', '三本書', '一個水壺'], answer: '兩個膠袋', hint: '看看第二段。', explain: '第二段說爺爺拿出兩個膠袋。', evidence: '爺爺從背包裏拿出兩個膠袋' },
       { type: 'fill', prompt: '按課文填充', text: '爺爺從[背包]裏拿出兩個[膠袋]。', hint: '看看第二段。', evidence: '爺爺從背包裏拿出兩個膠袋' },
       { type: 'sort', prompt: '把物件分類', groups: [{ name: '可以回收', items: ['膠樽', '報紙'] }, { name: '不可回收', items: ['果皮', '紙巾'] }], evidence: '一個放可以回收的東西' },
@@ -74,7 +74,7 @@ try {
       window.said = []; window.pace = 200; let turn = 0;
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
       Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [{ lang: 'en-US', name: 'Zarvox' }, { lang: 'en-GB', name: 'Daniel' }, { lang: 'zh-HK', name: 'Sinji' }],
-        cancel() { turn++; }, speak(one) { const mine = turn; window.said.push(`${one.voice?.name}:${one.text}`); setTimeout(() => { if (mine === turn) one.onend?.(); }, /兩個膠袋，一個|^A，/.test(one.text) ? window.pace : 200); } } });
+        cancel() { turn++; }, speak(one) { const mine = turn; window.said.push(`${one.voice?.name}:${one.text}`); setTimeout(() => { if (mine === turn) one.onend?.(); }, /兩個膠袋，一個|^兩個膠袋$/.test(one.text) ? window.pace : 200); } } });
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(`${id}: ${error.message}`));
@@ -88,6 +88,17 @@ try {
   const { page: teacher } = await open('T1', { viewport: { width: 1280, height: 860 } });
   await teacher.goto(`${base}/online-homework`);
   await teacher.click('[data-do="new"]');
+  // The helper follows the subject: reading comes first only for the languages.
+  await teacher.selectOption('[data-c="subject"]', 'math');
+  assert.equal(await teacher.inputValue('[data-count="calc"]'), '4');
+  assert.equal(await teacher.locator('#ai details:not([open])').count(), 1, 'a text is optional, and folded away');
+  assert.match(await teacher.getAttribute('[data-ai="topic"]', 'placeholder'), /乘法/);
+  await teacher.locator('#ai').screenshot({ path: path.join(shots, 'ai-math.png') });
+  await teacher.fill('[data-count="calc"]', '6');
+  await teacher.selectOption('[data-c="subject"]', 'science');
+  assert.equal(await teacher.inputValue('[data-count="calc"]'), '6', 'numbers the teacher typed stay');
+  await teacher.fill('[data-count="calc"]', '0');
+  await teacher.selectOption('[data-c="subject"]', 'chinese');
   await teacher.fill('[data-ai="topic"]', '郊遊時減少廢物');
   await teacher.click('[data-do="aiPassage"]');
   await teacher.waitForFunction(() => document.querySelector('[data-p="text"]').value.includes('郊遊'));
@@ -202,7 +213,8 @@ try {
   await pupil.waitForSelector('.option.saying');
   await pupil.tap('.option:has-text("水壺")');
   await pupil.waitForFunction(() => window.said.length === 5 && !document.querySelector('.saying'));
-  assert.match((await said()).join(), /^Sinji:爺爺拿出了甚麼？,Sinji:A，/, 'choosing an answer does not interrupt the reading');
+  const shown = await pupil.locator('.option').evaluateAll(nodes => nodes.map(node => node.innerText.replace(/^[A-F]\s*/, '').trim()));
+  assert.deepEqual(await said(), ['爺爺拿出了甚麼？', ...shown].map(text => `Sinji:${text}`), 'the options are read as shown, without letters, and choosing one does not interrupt');
   await pupil.tap('.option:has-text("雨傘")');
   await pupil.tap('[data-check]');
   assert.match(await pupil.locator('.feedback').innerText(), /看看第二段/);

@@ -60,10 +60,23 @@ test('what is recorded matches the page and gives no answer away', () => {
   const groups = core.readingGroups(made);
   assert.deepEqual(groups.map(group => group.key), ['p0', 'q:c', 'q:o', 'w:d'], 'a word the teacher recorded is not made again');
   assert.deepEqual(groups[0].parts.map(part => part.at), [undefined, '[data-s="0"]', '[data-s="1"]', '[data-s="2"]']);
-  assert.deepEqual(groups[1].parts.map(part => part.say), ['選一個', 'A，甲', 'B，乙']);
+  assert.deepEqual(groups[1].parts.map(part => part.say), ['選一個', '甲', '乙']);
   assert.notDeepEqual(groups[2].parts.slice(1).map(part => part.say), questions[1].items);
   assert.deepEqual(core.readingGroups({ ...made, readAloud: false }).map(group => group.key), ['w:d'], 'dictation is heard even with reading aloud turned off');
   assert.ok(core.readingGroups({ ...made, passage: { text: '這是一個頗長的句子。'.repeat(100) } }).filter(group => /^p/.test(group.key)).length > 3);
+});
+test('a recording is cut in the silence, never through a word', () => {
+  const { pieces } = require('../online-homework-app/lib/speech');
+  const make = (length, ...sounds) => { const pcm = Buffer.alloc(length * 48); for (const [from, to] of sounds) for (let i = from * 24; i < to * 24; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 9) * 5000), i * 2); return pcm; };
+  // The next start is reported before the pause, after it, or as the last word fades.
+  for (const reported of [2050, 2650, 1900]) {
+    const [first, second] = pieces(make(4000, [100, 2000], [2700, 3500]), [0, reported]);
+    assert.ok(first.to >= 2000 && first.to <= 2700, `${reported}: ends at ${first.to}`);
+    assert.ok(second.from >= 2000 && second.from <= 2700, `${reported}: begins at ${second.from}`);
+    assert.equal(second.to, 4000);
+  }
+  // A short stop inside the last word is not its end.
+  assert.ok(pieces(make(4000, [100, 1900], [1980, 2200], [2900, 3500]), [0, 1850])[0].to >= 2200);
 });
 test('a short answer may be typed, spoken or both', () => {
   const short = q({ type: 'short' }), audio = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -250,8 +263,8 @@ for (const mode of ['json', 'postgres']) test(`${mode}: a homework from draft to
 
 // ------------------------------------------------------------------ Cloudflare, played by a local stand-in
 test('AI answers are repaired, checked and refused safely', async t => {
-  const calls = []; let reply;
-  const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => { calls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); const [status, data] = reply(calls.at(-1)); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); }); });
+  const calls = [], proofs = []; let reply, verdict = () => [{ n: 1, good: true }];
+  const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => { if (JSON.parse(body).messages?.[0].content.includes('負責校對')) { proofs.push(JSON.parse(body).messages[1].content); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: true, result: { response: JSON.stringify({ checks: verdict(proofs.at(-1)) }) } })); } calls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); const [status, data] = reply(calls.at(-1)); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); }); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   Object.assign(process.env, { CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two' });
@@ -274,6 +287,37 @@ test('AI answers are repaired, checked and refused safely', async t => {
   const tried = async answer => { const from = calls.length; reply = answer; await ai.questions({ ...ask, counts: { calc: 1 } }).catch(() => {}); return calls.slice(from).map(call => call.url.split('/').pop()); };
   assert.deepEqual(await tried(() => says('not json')), ['one', 'one', 'two']);
   assert.deepEqual(await tried(() => [400, { success: false, errors: [{ code: 5028, message: 'withdrawn' }] }]), ['one', 'two']);
+  // What a second reading calls wrong is dropped and asked for again; its failure loses nothing.
+  const pick = (...prompts) => () => says(JSON.stringify({ questions: prompts.map(prompt => ({ type: 'choice', prompt, options: ['甲', '乙'], answer: '甲' })) }));
+  reply = pick('好題', '錯題'); verdict = text => text.includes('錯題') ? [{ n: 1, good: true }, { n: 2, good: false, why: '事實錯誤' }] : [{ n: 1, good: true }];
+  const from = calls.length;
+  assert.deepEqual((await ai.questions({ ...ask, counts: { choice: 2 } })).questions.map(item => item.prompt), ['好題']);
+  assert.match(calls[from + 1].body.messages[1].content, /請擬 1 題[\s\S]*不要重複以下題目：[\s\S]*錯題/);
+  verdict = () => null;
+  assert.equal((await ai.questions({ ...ask, counts: { choice: 2 } })).questions.length, 2);
+  verdict = () => [{ n: 1, good: true }];
+  const usable = raw => Boolean(ai.toQuestion(raw, [raw.type], '', false, 'science'));
+  assert.equal(usable({ type: 'fill', prompt: '填充', text: '植物需要[陽光]、[水分]和泥土。' }), false, 'blanks that may change places');
+  assert.equal(usable({ type: 'fill', prompt: '填充', text: '[根]吸收水分，[葉]製造養分。' }), true);
+  assert.equal(usable({ type: 'fill', prompt: '填充', text: '一[____]擦膠' }), false, 'a line is no answer');
+  assert.equal(usable({ type: 'order', layout: 'sentence', prompt: '重組', items: ['played', 'They', 'football'], sentence: 'They played football.' }), false);
+  assert.equal(usable({ type: 'order', layout: 'sentence', prompt: '重組', items: ['They', 'played', 'football'], sentence: 'They played football.' }), true);
+  assert.equal(usable({ type: 'choice', prompt: 'Choose the word to complete the sentence.', options: ['a', 'an'], answer: 'an' }), false, 'the sentence is missing');
+  assert.match(ai.toQuestion({ type: 'choice', prompt: 'Complete the sentence.', text: 'I ate ____ apple.', options: ['a', 'an'], answer: 'an' }, ['choice']).prompt, /I ate ____ apple/);
+  // Each subject is asked for in its own way, and none but a reading task mentions a passage.
+  const asks = async (subject, passage = '') => { const from = calls.length; reply = () => says(JSON.stringify({ questions: [{ type: 'short', prompt: '為甚麼？' }] })); await ai.questions({ ...ask, subject, passage, counts: { short: 1 } }); return calls[from].body.messages[1].content; };
+  assert.match(await asks('math'), /不是閱讀理解。考數學概念/);
+  assert.match(await asks('science'), /不是閱讀理解。考科學知識/);
+  assert.doesNotMatch(await asks('chinese', '他拿出膠袋。'), /不是閱讀理解/);
+  assert.match(await asks('science', '植物需要陽光。'), /科學科的學習重點/);
+  const sum = (answer, expression) => ai.toQuestion({ type: 'choice', prompt: '共多少？', options: ['12 元', '15 元'], answer, expression }, ['choice'], '', false, 'math');
+  assert.ok(sum('12 元', '3×4'));
+  assert.equal(sum('15 元', '3×4'), null, 'an answer its own sum does not give');
+  const sizes = (prompt, items) => ai.toQuestion({ type: 'order', layout: 'steps', prompt, items }, ['order'], '', false, 'math');
+  assert.ok(sizes('由小至大排列', ['1/3', '1/2', '0.75']));
+  assert.ok(sizes('由大至小排列', ['9', '5', '2']));
+  assert.equal(sizes('由小至大排列', ['1/2', '1/3', '3/4']), null);
+  assert.equal(ai.toQuestion({ type: 'choice', prompt: '下圖是甚麼？', options: ['甲', '乙'], answer: '甲' }, ['choice']), null, 'there is no picture to look at');
   // Mistakes real models made on 2026-12-26.
   const text = '中午，我們吃午餐。爺爺拿出布袋。下山後，把水樽放進回收箱。';
   const order = quotes => ai.toQuestion({ type: 'order', layout: 'steps', prompt: '排列', items: ['吃午餐', '拿出布袋', '放進回收箱'], quotes }, ['order'], text);

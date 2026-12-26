@@ -146,28 +146,44 @@ function drawPassage() {
     <div class="thumbs">${passage.images.map((id, i) => `<div class="thumb"><img src="${media(id)}" alt="">${button('dropPassageImage', t('dropImage'), 'link', `data-i="${i}"`)}</div>`).join('')}</div>
     ${passage.images.length < 3 ? `<div class="row">${button('passageImage', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('passageAiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>` : ''}`;
 }
-const ai = { topic: '', genre: 'narrative', length: '200', level: 'normal', words: '', counts: { choice: 3, fill: 2, sort: 1, order: 1 } };
-const GENRES = ['narrative', 'expository', 'letter', 'diary', 'story', 'dialogue', 'poem'];
+const ai = { topic: '', genre: 'narrative', length: '200', level: 'normal', words: '', counts: {}, own: false };
+// What suits each subject: the numbers of questions to start from, and the kinds of text.
+const COUNTS = { chinese: { choice: 3, fill: 2, sort: 1, order: 1 }, english: { choice: 3, fill: 3, order: 1, match: 1 }, math: { calc: 4, choice: 2, fill: 2 }, putonghua: { choice: 3, match: 1, dictation: 3 }, computer: { choice: 3, fill: 1, order: 1, match: 1 } };
+const LANGUAGES = ['chinese', 'english'];
+const GENRES = ['narrative', 'expository', 'letter', 'diary', 'story', 'dialogue', 'poem'], FACTS = ['expository', 'situation', 'dialogue', 'story'];
+const genres = () => LANGUAGES.includes(content.subject) ? GENRES : FACTS;
+const topicExample = () => t('example', { text: t(`topic.${content.subject}`) });
+const nameExample = () => content.subject === 'chinese' ? t('nameExample') : topicExample();
+// Keeps the numbers a teacher typed; otherwise they follow the subject.
+function suitSubject() {
+  if (!ai.own) ai.counts = { ...(COUNTS[content.subject] || { choice: 3, fill: 2, sort: 1, match: 1 }) };
+  if (!genres().includes(ai.genre)) ai.genre = genres()[0];
+}
 function drawAi() {
   const box = document.getElementById('ai');
   if (!editable()) { box.hidden = true; return; }
   if (!meta.ai) { box.innerHTML = `<h2 data-icon="magic">${t('aiTitle')}</h2><p>${t('aiOff')}</p>`; return; }
+  suitSubject();
+  const reading = LANGUAGES.includes(content.subject);
   const total = Object.values(ai.counts).reduce((a, b) => a + b, 0);
-  box.innerHTML = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="muted">${t('aiNote')}</p>${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="500" placeholder="${esc(t('topicExample'))}">`)}
+  const text = `<div class="row">${field(t('genre'), `<select data-ai="genre">${options(genres(), ai.genre, value => t(`genre.${value}`))}</select>`)}${field(t('length'), `<select data-ai="length">${options(['80', '120', '200', '300', '400', '600'], ai.length, value => t(content.subject === 'english' ? 'aboutWords' : 'aboutN', { n: value }))}</select>`)}</div>
+      ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${reading ? `placeholder="${esc(t(content.subject === 'english' ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t('makePassage'), reading ? 'primary' : 'ghost', 'data-icon="magic"')}`;
+  const ask = `<div class="counts">${core.TYPES.map(type => `<label><span>${t(`type.${type}`)}</span><input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}"></label>`).join('')}</div>
+      <p class="muted">${content.passage.text ? t('fromPassage') : t('fromTopic', { subject: t(`subject.${content.subject}`) })}</p>${button('aiQuestions', t('makeQuestions', { n: total }), 'primary', `data-icon="magic" ${total ? '' : 'disabled'}`)}`;
+  const opened = box.querySelector('details')?.open;
+  box.innerHTML = `<h2 data-icon="magic">${t('aiTitle')} <small>${t(`subject.${content.subject}`)} · ${content.grade}</small></h2><p class="muted">${t('aiNote')}</p>${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="500" placeholder="${esc(topicExample())}">`)}
     <div class="row">${field(t('level'), `<select data-ai="level">${options(['easy', 'normal', 'hard', 'ncs'], ai.level, value => t(`level.${value}`))}</select>`)}</div>
-    <fieldset><legend>${t('step1')}</legend><div class="row">${field(t('genre'), `<select data-ai="genre">${options(GENRES, ai.genre, value => t(`genre.${value}`))}</select>`)}${field(t('length'), `<select data-ai="length">${options(['80', '120', '200', '300', '400', '600'], ai.length, value => t('aboutN', { n: value }))}</select>`)}</div>
-      ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" placeholder="${esc(t('wordsExample'))}">`)}${button('aiPassage', t('makePassage'), 'primary', 'data-icon="magic"')}</fieldset>
-    <fieldset><legend>${t('step2')}</legend><div class="counts">${core.TYPES.map(type => `<label><span>${t(`type.${type}`)}</span><input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}"></label>`).join('')}</div>
-      <p class="muted">${t(content.passage.text ? 'fromPassage' : 'fromTopic')}</p>${button('aiQuestions', t('makeQuestions', { n: total }), 'primary', `data-icon="magic" ${total ? '' : 'disabled'}`)}</fieldset>`;
+    ${reading ? `<fieldset><legend>${t('step1')}</legend>${text}</fieldset><fieldset><legend>${t('step2')}</legend>${ask}</fieldset>`
+      : `<fieldset><legend>${t('makeTitle')}</legend>${ask}</fieldset><details ${opened ? 'open' : ''}><summary>${t('withText')}</summary><p class="muted">${t('withTextNote')}</p>${text}</details>`}`;
 }
 async function edit(id) {
   ({ homework, mine, clips } = await api(`/${id}`));
-  speech = homework.speech; savedSpeech = JSON.stringify(speech); heard = '';
+  speech = homework.speech; savedSpeech = JSON.stringify(speech); heard = ''; ai.own = false;
   content = homework.content;
   saveState = 'saved';
   const draft = editable();
   app.innerHTML = `<header class="top"><button type="button" class="ghost" data-do="leave">← ${t('backList')}</button><h1>${esc(t(draft ? 'editTitle' : 'viewTitle'))}</h1><span class="saved" role="status"></span>${button('try', t('trial'))}${draft ? button('publish', `${t('publish')} →`, 'primary') : `<a class="primary" href="#results/${id}">${t('results')}</a>`}</header>
-    <div class="editor"><div class="maincol"><section class="panel">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(t('nameExample'))}">`)}<div class="row">${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}</div>`
+    <div class="editor"><div class="maincol"><section class="panel">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}<div class="row">${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}</div>`
       : `<h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${content.grade}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div>`}</section>
       <section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
       ${draft ? `<section class="panel adders"><h3>${t('addQuestion')}</h3><div class="types">${core.TYPES.map(type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`).join('')}</div><div class="row">${button('math', t('mathMaker'), 'ghost', 'data-icon="number"')}${button('bank', t('fromBank'), 'ghost', 'data-icon="book"')}</div></section>` : ''}<section class="panel" id="speech"></section></div>
@@ -175,7 +191,7 @@ async function edit(id) {
   drawPassage(); drawQuestions(); drawAi(); drawSpeech(); showSaved();
   app.onclick = editorClick;
   app.oninput = editorInput;
-  app.onchange = event => { if (event.target.dataset.voice !== undefined) { speech.voice = event.target.value; keepSpeech(); } if (event.target.dataset.cCheck) drawSpeech(); if (event.target.dataset.redraw || event.target.dataset.checkField) drawQuestions(); };
+  app.onchange = event => { if (['subject', 'grade'].includes(event.target.dataset.c)) { drawAi(); const name = app.querySelector('[data-c="title"]'); if (name) name.placeholder = nameExample(); } if (event.target.dataset.voice !== undefined) { speech.voice = event.target.value; keepSpeech(); } if (event.target.dataset.cCheck) drawSpeech(); if (event.target.dataset.redraw || event.target.dataset.checkField) drawQuestions(); };
 }
 const cardOf = target => target.closest('.qcard');
 const questionOf = target => content.questions.find(item => item.id === cardOf(target)?.dataset.id);
@@ -183,7 +199,7 @@ const linesOf = value => value.split('\n').map(line => line.trim()).filter(Boole
 function editorInput(event) {
   const { target } = event, data = target.dataset;
   if (data.ai) { ai[data.ai] = target.value; return; }
-  if (data.count) { ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); const total = Object.values(ai.counts).reduce((a, b) => a + b, 0); const make = app.querySelector('[data-do="aiQuestions"]'); make.textContent = t('makeQuestions', { n: total }); make.disabled = !total; return; }
+  if (data.count) { ai.own = true; ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); const total = Object.values(ai.counts).reduce((a, b) => a + b, 0); const make = app.querySelector('[data-do="aiQuestions"]'); make.textContent = t('makeQuestions', { n: total }); make.disabled = !total; return; }
   if (!editable()) return;
   if (data.c) content[data.c] = target.value;
   else if (data.cCheck) content[data.cCheck] = target.checked;
