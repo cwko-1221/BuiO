@@ -24,6 +24,8 @@ export async function start(name, { extraEnv = {} } = {}) {
 
   const PASSAGE = '星期天，爺爺帶我去郊遊。\n爺爺從背包裏拿出兩個膠袋，一個放垃圾，一個放可以回收的東西。\n回家前，我們把膠樽放進回收箱。';
   const jpeg = (await sharp({ create: { width: 512, height: 512, channels: 3, background: '#8fc3a5' } }).jpeg().toBuffer()).toString('base64');
+  // Four panels with white lines between them, as the picture maker draws matching pictures.
+  const sheet = (await sharp({ create: { width: 1024, height: 1024, channels: 3, background: '#ffffff' } }).composite(await Promise.all(['#c0392b', '#2980b9', '#27ae60', '#f39c12'].map(async (background, i) => ({ input: await sharp({ create: { width: 470, height: 470, channels: 3, background } }).png().toBuffer(), left: i % 2 ? 524 : 30, top: i > 1 ? 524 : 30 })))).jpeg().toBuffer()).toString('base64');
   const asked = [], writing = { pace: 30 };
   // The chat page's answers, written out a few characters at a time.
   // `look`: the look-ups it asks for first, one list for each round.
@@ -41,6 +43,8 @@ export async function start(name, { extraEnv = {} } = {}) {
     let body = '';
     req.on('data', part => { body += part; });
     req.on('end', () => {
+      // Matching pictures are asked for with a form, which may hold a sample picture.
+      if (/multipart/.test(req.headers['content-type'] || '')) { asked.push(body); setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json', 'cf-ai-neurons': '104.20' }); res.end(JSON.stringify({ success: true, result: { image: sheet } })); }, 300); return; }
       // The day's usage: refused, as it is for a key without that permission.
       if (req.url === '/graphql') {
         const acct = JSON.parse(body).variables?.account;
@@ -55,7 +59,7 @@ export async function start(name, { extraEnv = {} } = {}) {
       const { messages, prompt, stream } = JSON.parse(body);
       asked.push(body);
       if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages, account); return; }
-      const answer = prompt ? null : /逐字抄錄員/.test(messages[0].content) ? { rows: ['昨天我很高與，因為', '爸爸送我一本新書。'] } : /協助香港小學老師批改/.test(messages[0].content) ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '沒有的字', right: '有' }], reason: '內容切題，但偏短。', level: 3, comment: '你寫出了收到新書的快樂。可以多寫一句書的內容。' } : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
+      const answer = prompt ? null : /plan matching pictures/.test(messages[0].content) ? { fits: !/為甚麼/.test(messages[1].content), who: true, known: /already settled/.test(messages[1].content), look: '小松鼠皮皮，戴紅色圍巾，在樹林裏', character: 'a small orange squirrel with a red scarf', place: 'a forest', scenes: ['用水壺為大樹澆水', '站在樹枝上唱歌', '在草叢後找小兔子', '把橡果放進籃子'].map(zh => ({ zh, en: 'the squirrel is busy' })) } : /逐字抄錄員/.test(messages[0].content) ? { rows: ['昨天我很高與，因為', '爸爸送我一本新書。'] } : /協助香港小學老師批改/.test(messages[0].content) ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '沒有的字', right: '有' }], reason: '內容切題，但偏短。', level: 3, comment: '你寫出了收到新書的快樂。可以多寫一句書的內容。' } : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
         { type: 'choice', prompt: '爺爺拿出了甚麼？', options: ['兩個膠袋', '一把雨傘', '三本書', '一個水壺'], answer: '兩個膠袋', hint: '看看第二段。', explain: '第二段說爺爺拿出兩個膠袋。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'fill', prompt: '按課文填充', text: '爺爺從[背包]裏拿出兩個[膠袋]。', hint: '看看第二段。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'sort', prompt: '把物件分類', groups: [{ name: '可以回收', items: ['膠樽', '報紙'] }, { name: '不可回收', items: ['果皮', '紙巾'] }], evidence: '一個放可以回收的東西' },

@@ -29,7 +29,8 @@ try {
   await teacher.selectOption('[data-c="subject"]', 'science');
   await teacher.selectOption('[data-c="category"]', 'mixed');
   assert.equal(await teacher.locator('[data-count="spot"]').count(), 0, 'AI does not make picture questions');
-  assert.equal(await teacher.locator('[data-count="multi"], [data-count="listen"]').count(), 2);
+  assert.equal(await teacher.locator('[data-count="multi"]').count(), 1);
+  assert.equal(await teacher.locator('[data-count="listen"]').count(), 0, 'science offers no listening questions of its own; they can still be added by hand');
   const last = teacher.locator('.qcard').last();
   const choose = async (click, file) => { const waiting = teacher.waitForEvent('filechooser'); await click(); await (await waiting).setFiles(file); };
   const at = async (board, x, y) => { const box = await board.boundingBox(); return [box.x + box.width * x / 100, box.y + box.height * y / 100]; };
@@ -86,11 +87,13 @@ try {
   assert.equal(await last.locator('.problems li').count(), 0);
 
   // Listening: one from a script, one from the teacher's own sound.
+  await teacher.locator('#adders details').evaluate(node => { node.open = true; });
   await teacher.click('[data-add="listen"]');
   await last.locator('[data-f="prompt"]').fill('甚麼時候澆水？');
   await last.locator('[data-f="script"]').fill('請每天早上澆水。中午太熱，不要澆水。');
   await last.locator('[data-f="plays"]').selectOption('1');
   for (const [i, text] of ['早上', '中午', '晚上'].entries()) await last.locator(`[data-option="${i}"]`).fill(text);
+  await teacher.locator('#adders details').evaluate(node => { node.open = true; });
   await teacher.click('[data-add="listen"]');
   await last.locator('[data-f="prompt"]').fill('你聽到甚麼？');
   await choose(() => last.locator('[data-do="uploadSound"]').click(), { name: 'bell.wav', mimeType: 'audio/wav', buffer: wav });

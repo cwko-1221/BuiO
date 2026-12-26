@@ -117,6 +117,9 @@ const settings = (chosen = activeAccount()) => ({
   // were, while Gemma quietly put them right, which is no use for marking.
   readModel: setting('CLOUDFLARE_AI_READ_MODEL') || '@cf/qwen/qwen3.8-27b',
   imageModel: setting('CLOUDFLARE_AI_IMAGE_MODEL') || '@cf/black-forest-labs/flux-1-schnell',
+  // Several pictures that must match, drawn on one sheet. Compared on 2026-12-27: it kept
+  // one character through four panels and follows a sample picture; flux-1-schnell did neither.
+  setModel: setting('CLOUDFLARE_AI_SET_MODEL') || '@cf/black-forest-labs/flux-2-klein-4b',
   base: setting('CLOUDFLARE_AI_BASE_URL') || 'https://api.cloudflare.com/client/v4',
 });
 const configured = () => accounts().length > 0;
@@ -138,7 +141,7 @@ const send = (chosen, model, body, signal) => {
   const { base } = settings(chosen);
   if (!chosen?.account || !chosen?.token) fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
   return fetch(`${base}/accounts/${encodeURIComponent(chosen.account)}/ai/run/${model}`, {
-    method: 'POST', headers: { Authorization: `Bearer ${chosen.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    method: 'POST', headers: { Authorization: `Bearer ${chosen.token}`, ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }) }, body: body instanceof FormData ? body : JSON.stringify(body), signal });
 };
 function lost(error) {
   if (error.expected) throw error;
@@ -184,7 +187,7 @@ async function call(model, body, timeoutMs) {
     if (response.ok && data?.success !== false) {
       await rememberFailover(startedWith, chosen);
       const result = data?.result ?? data;
-      tell({ accountId: chosen.id, account: chosen.account, model, body, startedAt, usage: result?.usage, text: String(result?.choices?.[0]?.message?.content ?? result?.response ?? '') });
+      tell({ accountId: chosen.id, account: chosen.account, model, body, startedAt, cost: Number(response.headers.get('cf-ai-neurons')) || 0, usage: result?.usage, text: String(result?.choices?.[0]?.message?.content ?? result?.response ?? '') });
       return result;
     }
     if (isQuota(data) && i < list.length - 1) {

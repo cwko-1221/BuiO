@@ -166,7 +166,22 @@ function aiRequest(kind, body = {}) {
   if (kind === 'picture') {
     const description = text(body.description, 500);
     if (!description) repo.fail('請先描述圖片。');
-    return async (report, owner) => { const file = await media.image(await ai.picture({ description, style: body.style }, report)); return { image: await repo.putMedia(owner, file.mime, file.bytes) }; };
+    return async (report, owner) => { const file = await media.image(await ai.picture({ description, style: body.style, passage: text(body.passage, 6000), look: text(body.look, 200) }, report)); return { image: await repo.putMedia(owner, file.mime, file.bytes) }; };
+  }
+  if (kind === 'pictures') {
+    const list = value => (Array.isArray(value) ? value : []).slice(0, 6);
+    const options = list(body.options).map(option => text(option, 300)), scenes = list(body.scenes).map(scene => text(scene, 120));
+    const wanted = [...new Set(list(body.wanted))].filter(i => Number.isInteger(i) && options[i]);
+    if (!wanted.length) repo.fail('請先輸入選項。');
+    return async (report, owner) => {
+      // The teacher's own earlier picture, so that the character stays the same.
+      const earlier = body.like && await repo.getMedia(body.like);
+      const like = earlier && earlier.ownerId === owner && /^image/.test(earlier.mime) ? (await media.image(earlier.bytes, { side: 500 })).bytes : null;
+      const { sheet, ...made } = await ai.pictureSet({ like, passage: text(body.passage, 6000), prompt: text(body.prompt, 1000), options, scenes, wanted, style: body.style, force: body.force === true,
+        look: { text: text(body.look?.text, 200), en: text(body.look?.en, 400) } }, report);
+      if (sheet) for (const [n, bytes] of (sheet.columns > 1 ? await media.panels(sheet.bytes, sheet.columns, sheet.rows, made.items.length) : [(await media.image(sheet.bytes, { side: 640 })).bytes]).entries()) made.items[n].image = await repo.putMedia(owner, 'image/jpeg', bytes);
+      return made;
+    };
   }
   return repo.fail('不支援這個 AI 功能。');
 }

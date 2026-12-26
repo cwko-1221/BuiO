@@ -30,7 +30,9 @@ function asked(body) {
   for (const { content } of body.messages || []) for (const part of Array.isArray(content) ? content : [{ text: content }]) sum += part.image_url ? 1000 : tokens(String(part.text || ''));
   return sum;
 }
-function neurons({ model, body = {}, usage, text = '' }) {
+function neurons({ model, body = {}, cost, usage, text = '' }) {
+  if (cost > 0) return cost;  // what Cloudflare itself said
+  if (/flux-2-klein-4b/.test(model)) return 104.2;
   if (body.prompt && !body.messages) return PICTURE;
   const [into, out] = PRICES.find(([name]) => name.test(model))?.slice(1) || DEAR;
   return ((usage?.prompt_tokens ?? asked(body)) * into + (usage?.completion_tokens ?? tokens(text)) * out) / 1e6;

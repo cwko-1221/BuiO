@@ -156,7 +156,7 @@ function boardEditor(question) {
 function optionRows(question) {
   const many = question.type === 'multi';
   return `${many ? `<p class="how">${t('howAnswers')}</p>` : ''}<div class="optionrows">${question.options.map((option, i) => `<div><input type="${many ? 'checkbox' : 'radio'}" name="answer-${question.id}" data-answer="${i}" ${(many ? question.answers.includes(i) : question.answer === i) ? 'checked' : ''} aria-label="${esc(t('isAnswer'))}"><b>${'ABCDEF'[i]}</b><input data-option="${i}" value="${esc(option)}" placeholder="${esc(t(question.images?.[i] ? 'optionWords' : 'optionN', { n: 'ABCDEF'[i] }))}">
-    ${question.images?.[i] ? `<img src="${media(question.images[i])}" alt="">${button('dropOptionImage', t('dropImage'), 'link', `data-i="${i}"`)}` : `${button('optionImage', '', 'icon', `data-icon="image" data-i="${i}" title="${esc(t('addImage'))}" aria-label="${esc(t('addImage'))}"`)}${meta.ai ? button('aiOptionImage', '', 'icon', `data-icon="magic" data-i="${i}" title="${esc(t('aiImage'))}" aria-label="${esc(t('aiImage'))}"`) : ''}`}${question.options.length > 2 ? button('dropOption', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div>${question.options.length < 6 ? button('addOption', `＋ ${t('addOption')}`, 'link') : ''}`;
+    ${question.images?.[i] ? `<img src="${media(question.images[i])}" alt="">${button('dropOptionImage', t('dropImage'), 'link', `data-i="${i}"`)}` : `${button('optionImage', '', 'icon', `data-icon="image" data-i="${i}" title="${esc(t('addImage'))}" aria-label="${esc(t('addImage'))}"`)}${meta.ai ? button('aiOptionImage', '', 'icon', `data-icon="magic" data-i="${i}" title="${esc(t('aiImage'))}" aria-label="${esc(t('aiImage'))}"`) : ''}`}${question.options.length > 2 ? button('dropOption', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div><div class="row">${question.options.length < 6 ? button('addOption', `＋ ${t('addOption')}`, 'link') : ''}${meta.ai ? button('allImages', t('picsAll'), 'ghost', 'data-icon="magic"') : ''}</div>`;
 }
 // What pupils will see or what counts as right, drawn again while the teacher types.
 function previewOf(question) {
@@ -665,13 +665,66 @@ function fixDialog() {
   word.focus();
 }
 
+// What pictures for a question are about: its own recording, or the homework's text.
+const storyOf = question => (question?.type === 'listen' && question.script) || content.passage.text || '';
+/** Pictures for the choices of a question, drawn together so that they match. `only`: just that one. */
+function matchPictures(question, only = null) {
+  const wanted = question.options.map((_, i) => i).filter(i => question.options[i].trim() && (only === null || i === only));
+  if (!wanted.length) { toast(t('optionsFirst'), true); return; }
+  const cards = wanted.map(i => ({ i, scene: '', image: null }));
+  let look = { ...content.look };
+  const node = dialog(`<h2 data-icon="magic">${t(only === null ? 'picsAll' : 'aiImage')}</h2><p class="muted">${t('picsHow')}</p>
+    <div class="row">${field(t('look'), `<textarea rows="2" maxlength="200" id="look" placeholder="${esc(t('lookExample'))}">${esc(look.text || '')}</textarea>`)}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], look.style || 'storybook', value => t(`style.${value}`))}</select>`)}</div>
+    <div class="picset"></div><p class="notice" id="unfit" hidden></p><div id="drawbar" aria-live="polite"></div>
+    <div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic"></button><button type="button" class="primary" id="use" disabled>${t(cards.length > 1 ? 'usePics' : 'useImage')}</button></div>`, 'big');
+  const find = id => node.querySelector(`#${id}`), set = node.querySelector('.picset');
+  const made = () => cards.some(card => card.image);
+  let force = false, who = false;
+  function paint() {
+    set.innerHTML = cards.map(({ i, scene, image }) => { const shown = image || question.images?.[i]; return `<figure>${shown ? `<img src="${media(shown)}" alt="">` : '<div class="blank" data-icon="image"></div>'}<figcaption><b>${'ABCDEF'[i]}</b> ${esc(question.options[i])}</figcaption>
+      ${scene ? `<textarea rows="2" maxlength="120" data-scene="${i}" aria-label="${esc(t('sceneOf', { n: 'ABCDEF'[i] }))}">${esc(scene)}</textarea>${cards.length > 1 ? `<button type="button" class="link" data-again="${i}">${t('drawAgainOne')}</button>` : ''}` : ''}</figure>`; }).join('');
+    find('make').textContent = t(force && !made() ? 'drawAnyway' : made() ? cards.length > 1 ? 'drawAllAgain' : 'drawAgainOne' : cards.length > 1 ? 'drawN' : 'draw', { n: cards.length });
+    find('use').disabled = !made();
+  }
+  async function make(list) {
+    look = { ...(look.text === find('look').value.trim() ? look : { text: find('look').value.trim() }), style: find('style').value };
+    for (const button of node.querySelectorAll('button:not([data-close]), textarea, select')) button.disabled = true;
+    try {
+      const result = await runAi('pictures', { passage: storyOf(question), prompt: question.prompt, options: question.options, look, style: look.style, force, wanted: list, like: list.length === 1 && cards.find(card => card.image && card.i !== list[0])?.image || look.like, scenes: question.options.map((_, i) => cards.find(card => card.i === i)?.scene || '') }, now => setBar(find('drawbar'), now));
+      Object.assign(look, result.look);
+      who = result.who;
+      find('look').value = look.text;
+      for (const { i, scene, image } of result.items) { const card = cards.find(item => item.i === i); card.scene = scene; if (image) card.image = image; }
+      const undrawn = !result.items.some(item => item.image);
+      force ||= !result.fits;
+      find('unfit').hidden = !undrawn;
+      find('unfit').textContent = t('picsUnfit');
+    } catch (error) { toast(error.message, true); }
+    for (const button of node.querySelectorAll('button, textarea, select')) button.disabled = false;
+    setBar(find('drawbar'), null);
+    paint();
+  }
+  set.oninput = event => { const { scene } = event.target.dataset; if (scene) cards.find(card => card.i === Number(scene)).scene = event.target.value.trim(); };
+  set.onclick = event => { const again = event.target.closest('[data-again]'); if (again) make([Number(again.dataset.again)]); };
+  find('make').onclick = () => make(wanted);
+  find('use').onclick = () => {
+    question.images ||= [];
+    for (const { i, image } of cards) if (image) question.images[i] = image;
+    // The next question's pictures follow this character.
+    if (who) look.like = cards.find(card => card.image).image;
+    if (look.text) content.look = look;
+    node.close(); drawQuestions(); changed();
+  };
+  paint();
+}
+
 // A picture made by AI is shown first and used only if the teacher takes it.
-function aiPicture(start) {
+function aiPicture(start, passage = content.passage.text) {
   return new Promise(resolve => {
     const node = dialog(`<h2 data-icon="magic">${t('aiImage')}</h2>${field(t('describeImage'), `<textarea rows="3" maxlength="500" id="describe">${esc(start)}</textarea>`, t('imageNote'))}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], 'storybook', value => t(`style.${value}`))}</select>`)}<div class="madeimage"></div><div id="drawbar"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic">${t('makeImage')}</button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`);
     let made = null, used = false;
     node.querySelector('#make').onclick = event => working(event.currentTarget, t('drawing'), async () => {
-      ({ image: made } = await runAi('picture', { description: node.querySelector('#describe').value, style: node.querySelector('#style').value }, now => setBar(node.querySelector('#drawbar'), now)));
+      ({ image: made } = await runAi('picture', { description: node.querySelector('#describe').value, style: node.querySelector('#style').value, passage, look: content.look?.text }, now => setBar(node.querySelector('#drawbar'), now)));
       node.querySelector('.madeimage').innerHTML = `<img src="${media(made)}" alt=""><p class="muted">${t('checkImage')}</p>`;
       node.querySelector('#use').disabled = false;
     }).finally(() => setBar(node.querySelector('#drawbar'), null));
@@ -721,7 +774,7 @@ async function editorClick(event) {
     twin: () => { content.questions.splice(index + 1, 0, { ...JSON.parse(JSON.stringify(question)), id: newId() }); redraw(); },
     drop: async () => { if (await confirmed(t('dropAsk', { n: index + 1 }), t('delete'), true)) { content.questions.splice(content.questions.indexOf(question), 1); redraw(); } },
     optionImage: async () => { const file = await pickFile(); if (file) await working(target, '', async () => { const id = await upload(file); (question.images ||= [])[i] = id; redraw(); }); },
-    aiOptionImage: async () => { const id = await aiPicture(question.options[i]); if (id) { (question.images ||= [])[i] = id; redraw(); } },
+    aiOptionImage: () => matchPictures(question, i), allImages: () => matchPictures(question),
     dropOptionImage: () => { question.images[i] = null; redraw(); },
     addArea: () => { newArea(question, { x: 40, y: 40, w: 20, h: 20 }); redrawCard(question, `[data-area="${question.areas.length - 1}"]`); },
     dropArea: () => { question.areas.splice(i, 1); if (question.pick >= question.areas.length) question.pick = 0; redrawCard(question); },
@@ -767,7 +820,7 @@ async function editorClick(event) {
     addFix: () => fixDialog(), dropFix: () => { speech.fixes.splice(i, 1); return keepSpeech(); }, makeReading: () => makeReading().catch(error => toast(error.message, true)),
     record: async () => { const id = await recordDialog(question); if (id) { question.audio = id; redraw(); } },
     image: async () => { const file = await pickFile(); if (file) await working(target, t('uploading'), async () => { question.image = await upload(file); redraw(); }); },
-    aiImage: async () => { const id = await aiPicture(question.prompt); if (id) { question.image = id; redraw(); } },
+    aiImage: async () => { const id = await aiPicture(question.prompt, storyOf(question)); if (id) { question.image = id; redraw(); } },
     passageImage: async () => { const file = await pickFile(); if (file) await working(target, t('uploading'), async () => { content.passage.images.push(await upload(file)); drawPassage(); changed(); }); },
     passageAiImage: async () => { const id = await aiPicture(content.passage.title || topicNow()); if (id) { content.passage.images.push(id); drawPassage(); changed(); } },
     dropPassageImage: () => { content.passage.images.splice(i, 1); drawPassage(); changed(); },

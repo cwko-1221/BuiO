@@ -273,7 +273,7 @@ test('AI answers are repaired, checked and refused safely', async t => {
   t.after(() => server.close());
   Object.assign(process.env, { CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two' });
   t.after(() => { for (const key of Object.keys(process.env)) if (key.startsWith('CLOUDFLARE_')) delete process.env[key]; });
-  const ai = require('../online-homework-app/lib/ai');
+  const ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
   const says = text => [200, { success: true, result: { choices: [{ message: { content: text } }] } }];
   const ask = { subject: 'chinese', grade: 'P3', level: 'normal', topic: '環保', passage: '他拿出膠袋。', counts: { choice: 2, calc: 1, fill: 1 } };
   reply = () => says(`<think>{"questions":[]}</think>好的：\n\`\`\`json\n${JSON.stringify({ questions: [
@@ -410,6 +410,53 @@ test('AI answers are repaired, checked and refused safely', async t => {
   await refused([500, 'x'], 'AI_BUSY');
   reply = call => call.body.messages ? says('{"prompt":"a park"}') : [200, { success: true, result: { image: Buffer.from('jpg').toString('base64') } }];
   assert.equal((await ai.picture({ description: '公園', style: 'cartoon' })).toString(), 'jpg');
+});
+
+test('pictures for all options are planned together, drawn on one sheet and cut apart', async t => {
+  const media = require('../online-homework-app/lib/media'), ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
+  const { fetch: real } = global, before = { ...process.env };
+  Object.assign(process.env, { CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_ACCOUNT_ID2: '', CLOUDFLARE_AI_TOKEN2: '', CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' });
+  t.after(() => { global.fetch = real; for (const key of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_ACCOUNT_ID2', 'CLOUDFLARE_AI_TOKEN2', 'CLOUDFLARE_AI_TEXT_MODEL']) if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key]; });
+  const plan = { fits: true, who: true, known: false, look: '皮皮是啡色松鼠', character: 'a brown squirrel', place: 'a forest', scenes: ['澆水', '唱歌', '找兔子', '收集橡果'].map((zh, i) => ({ zh, en: `the squirrel does ${i}` })) };
+  const drawn = [], asked = [];
+  global.fetch = async (url, options) => {
+    if (options.body instanceof FormData) { drawn.push({ url, type: options.headers['Content-Type'], prompt: options.body.get('prompt'), size: options.body.get('width'), like: options.body.has('input_image_0') }); return Response.json({ success: true, result: { image: Buffer.from('sheet').toString('base64') } }); }
+    asked.push(JSON.parse(options.body).messages[1].content);
+    return Response.json({ success: true, result: { choices: [{ message: { content: JSON.stringify(plan) } }] } });
+  };
+  const ask = { passage: '小松鼠皮皮每天收集橡果。', prompt: '皮皮每天做甚麼？', options: ['照顧大樹', '唱歌', '找小兔子', '收集橡果'], wanted: [0, 1, 2, 3], style: 'cartoon', like: Buffer.from('old') };
+  const all = await ai.pictureSet(ask);
+  assert.ok(ask.options.every(option => asked[0].includes(option)) && asked[0].includes(ask.passage), 'the text, the question and every option are read');
+  assert.equal(drawn.length, 1, 'one drawing for four options');
+  assert.match(drawn[0].url, /flux-2-klein-4b$/);
+  assert.equal(drawn[0].type, undefined, 'a form sets its own type');
+  assert.match(drawn[0].prompt, /Top left panel: the squirrel does 0\. Top right panel: the squirrel does 1\. Bottom left panel: the squirrel does 2\. Bottom right panel: the squirrel does 3\./);
+  assert.equal(drawn[0].like, false, 'a new character does not follow an old picture');
+  assert.deepEqual([all.look, all.items.map(item => item.scene), all.sheet.columns, all.sheet.rows], [{ text: '皮皮是啡色松鼠', en: 'a brown squirrel' }, ['澆水', '唱歌', '找兔子', '收集橡果'], 2, 2]);
+
+  plan.known = true;
+  const again = await ai.pictureSet({ ...ask, look: { text: '皮皮是啡色松鼠，戴紅圍巾', en: 'a brown squirrel, red scarf' }, wanted: [2], scenes: ['', '', '在樹後找兔子', ''] });
+  assert.equal(drawn[1].like, true, 'one drawn again follows the others');
+  assert.match(drawn[1].prompt, /the squirrel does 2.*red scarf/);
+  assert.deepEqual([again.look.text, again.items], ['皮皮是啡色松鼠，戴紅圍巾', [{ i: 2, scene: '在樹後找兔子' }]], 'the teacher’s words stay');
+  plan.fits = false;
+  assert.equal((await ai.pictureSet(ask)).sheet, undefined, 'nothing is drawn, or paid for, when pictures cannot tell the options apart');
+  assert.equal(drawn.length, 2);
+  assert.ok((await ai.pictureSet({ ...ask, force: true })).sheet);
+
+  // White lines are cut off, wherever they are, and a white thing on white keeps its picture.
+  const colours = ['#c0392b', '#2980b9', '#27ae60', '#ffffff'];
+  const sheet = await sharp({ create: { width: 1024, height: 1024, channels: 3, background: '#ffffff' } }).composite(await Promise.all(colours.map(async (background, i) => ({ input: await sharp({ create: { width: 460, height: 470, channels: 3, background } }).png().toBuffer(), left: i % 2 ? 530 : 28, top: i > 1 ? 520 : 22 })))).png().toBuffer();
+  const cut = await media.panels(sheet, 2, 2, 4);
+  for (const [i, bytes] of cut.entries()) {
+    const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height], [640, 640]);
+    const want = colours[i].match(/\w\w/g).map(hex => Number.parseInt(hex, 16));
+    for (const at of [0, 639 * 3, (640 * 640 - 1) * 3, 320 * 641 * 3]) assert.ok(want.every((value, c) => Math.abs(value - data[at + c]) < 14), `panel ${i} has no white edge`);
+  }
+  const kept = repo.cleanContent({ look: { text: '皮皮是松鼠', en: 'a squirrel', like: 'x', style: 'cartoon', other: 1 } });
+  assert.deepEqual(kept.look, { text: '皮皮是松鼠', en: 'a squirrel', style: 'cartoon' });
+  assert.equal(repo.cleanContent({}).look, undefined);
 });
 
 test('the running site keeps pupils, teachers and drafts apart', async t => {

@@ -118,6 +118,8 @@ function cleanContent(input = {}) {
       // Pupils only hear it: made from the text, or the teacher's own sound.
       ...(passage.mode === 'listen' ? { mode: 'listen', plays: Math.min(5, Math.max(0, Number.parseInt(passage.plays, 10) || 0)), ...(isId(passage.audio) ? { audio: passage.audio } : {}) } : {}) },
     questions,
+    // Who and what AI pictures of this homework show, so that they match.
+    ...(clip(input.look?.text, 200) ? { look: { text: clip(input.look.text, 200), en: clip(input.look.en, 400), ...(isId(input.look.like) ? { like: input.look.like } : {}), ...(['cartoon', 'realistic'].includes(input.look.style) ? { style: input.look.style } : {}) } } : {}),
   };
   return { ...content, category: areas.areaOf({ ...content, category: input.category }) };
 }
