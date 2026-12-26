@@ -91,8 +91,8 @@ export function prepareSound() {
 // Reads a list of tracks one after another. A track is a finished recording with
 // the second at which each part begins, or only the words, for this device's voice.
 // "paint" is told what is being read, so the page can mark it; a passage carries
-// on from where it was stopped.
-export function createReader({ paint }) {
+// on from where it was stopped. "finished" is told when a whole list has been heard.
+export function createReader({ paint, finished = () => {} }) {
   const stopped = {};
   const player = new Audio();
   let now = null;
@@ -121,7 +121,7 @@ export function createReader({ paint }) {
   function step() {
     const turn = now, track = turn.tracks[turn.n];
     turn.playing = false;
-    if (!track) { delete stopped[turn.key]; end(); return; }
+    if (!track) { delete stopped[turn.key]; end(); finished(turn.key); return; }
     if (track.src && !track.broken) { play(turn, track); return; }
     const part = track.parts[turn.i];
     const ok = speech && utter(part.say, part.lang, {
@@ -135,7 +135,8 @@ export function createReader({ paint }) {
     const from = turn.time;
     turn.time = 0; turn.playing = true;
     // A recording that will not play is read by the device instead, from the same place.
-    const broken = () => { track.broken = true; step(); };
+    // A teacher's own sound has no such stand-in.
+    const broken = () => { if (track.own) { end(); toast(t('noSound'), true); return; } track.broken = true; step(); };
     player.onloadedmetadata = () => { if (from) player.currentTime = from; };
     player.ontimeupdate = () => {
       if (now !== turn || player.currentTime < from - 0.5) return;

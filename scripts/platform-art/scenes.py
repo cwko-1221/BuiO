@@ -100,6 +100,24 @@ def online(s):
     def cup(p): p.lathe([(0, 0), (.3, 0), (.32, .03), (.32, .6), (.28, .6), (.27, .06), (0, .06)], c='cream', mat='paint', n=30)
     make(cup, (-.6, 1.1, 0), 0, 1.2); pencil_at((-.72, 1.1, .1), 0, -9, 1.05, 'yellow'); pencil_at((-.5, 1.15, .1), 0, 12, .95, 'sky'); pencil_at((.0, -1.15, .09), 14, 86, 1.25, 'coral')
 
+@scene('ai-chat', '#c3b6ec', '#e1daf8')
+def ai_chat(s):
+    pet('star-cat', (-1.95, -.2, 0), 18, 1.85)
+    def laptop(p):
+        p.slab(2.5, 1.55, .12, (0, -.35, 0), rc=.16, c='cream', mat='paint', r=.04); p.slab(2.1, .72, .03, (0, -.2, .12), rc=.07, c='#cfd6e2', mat='paint', r=.008, cuts=False, jitter=0); p.slab(.7, .3, .02, (0, -.83, .12), rc=.05, c='#dfe4ec', mat='paint', r=.006, cuts=False, jitter=0)
+        for j in range(3):
+            for i in range(9): p.slab(.17, .15, .04, (-.88 + i * .22, .04 - j * .22, .14), rc=.03, c='white', mat='paint', r=.01, cuts=False, jitter=0)
+        plate(p, 2.5, 1.65, (0, .48, .95), 'cream', r=.16, t=.1); p.slab(2.24, 1.4, .02, (0, .38, .95), rc=.1, c='navy', mat='paint', r=.004, rot=(90, 0, 0), cuts=False, jitter=0)
+        for i, (w, x, c) in enumerate(((1.1, -.42, 'white'), (.9, .52, 'teal'), (1.3, -.32, 'white'))): p.slab(w, .26, .03, (x, .35, 1.38 - i * .4), rc=.12, c=c, mat='paint', r=.008, rot=(90, 0, 0), cuts=False, jitter=0)
+    make(laptop, (.75, .5, 0), -7)
+    def bubble(c, dots, side):
+        def f(p):
+            plate(p, 1.35, .86, (0, 0, .55), c, r=.3, t=.24); p.ball((.15, .11, .15), (side * .42, 0, .1), c=c, n=22); p.ball((.075, .07, .075), (side * .56, 0, -.08), c=c, n=18)
+            for i in range(3): p.ball(.085, (-.3 + i * .3, -.25, .55), c=dots, n=18)
+        return f
+    make(bubble('coral', 'white', -1), (2.5, .1, 1.35), -8, .95); make(bubble('white', 'teal', 1), (-.75, .2, 1.72), 6, .72)
+    book(1.05, .8, .2, 'teal', (2.65, -.35, 0), 12); book(.95, .7, .18, 'yellow', (2.62, -.35, .2), -5); pencil_at((-.35, -1.25, .09), 12, 86, 1.2, 'coral')
+
 @scene('homework', '#f6bfa6', '#fbdccb')
 def homework(s):
     pet('golden-pup', (-1.9, -.25, 0), 18, 1.85)

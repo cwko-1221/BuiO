@@ -2,7 +2,7 @@
 const express = require('express');
 
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
-const modules = new Set(('portal math auth buzzer chinese classroom classroom-audience english game games homework multiplication-checklist online-homework pet phonics pokemon-rpg quiz quiz-mode report room-type science-inquiry science-lab stats tower-defense whiteboard other').split(' '));
+const modules = new Set(('portal math ai-chat auth buzzer chinese classroom classroom-audience english game games homework multiplication-checklist online-homework pet phonics pokemon-rpg quiz quiz-mode report room-type science-inquiry science-lab stats tower-defense whiteboard other').split(' '));
 const operations = new Set(['login', 'identity', 'api', 'document', 'script', 'style', 'connect', 'answer', 'sync', 'socket', 'upload', 'stream']);
 const outcomes = new Set(['timeout', 'slow', 'network', 'offline', 'http-timeout', 'http-error', 'resource-error', 'completed']);
 const phases = new Set(['connection', 'headers', 'body', 'page', 'asset', 'ack', 'upload', 'heartbeat']);

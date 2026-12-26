@@ -69,7 +69,15 @@ router.post('/mine/:id/recordings', run(async req => {
   if (await repo.hasRecording(id, student, req.params.id)) return {};
   const { homework, submission } = await repo.openForStudent(req.params.id, student, { writing: true });
   if (submission?.status === 'submitted') repo.fail('這份功課已經交了。', 409, 'SUBMITTED');
-  if (!homework.content.questions.some(item => item.id === questionId && item.type === 'short' && item.voice !== false)) repo.fail('這一題不可以錄音作答。', 409);
+  const question = homework.content.questions.find(item => item.id === questionId);
+  if (question?.type === 'photo') {
+    const photo = /^data:image\/[\w.+-]{1,40};base64,([\s\S]+)$/.exec(req.body.data || '');
+    const bytes = photo && Buffer.from(photo[1], 'base64');
+    if (!bytes || bytes.length > 10_000_000) repo.fail('不能讀取這張相片，請再拍一次。');
+    await repo.putRecording({ id, studentId: student, homeworkId: homework.id, questionId, most: core.MAX_PHOTOS * 3, ...await media.image(bytes, { side: 1400, quality: 70 }) });
+    return {};
+  }
+  if (question?.type !== 'speak' && !(question?.type === 'short' && question.voice !== false)) repo.fail('這一題不可以錄音作答。', 409);
   const file = /^data:(?:audio|video)\/[^,]{1,80};base64,([\s\S]+)$/.exec(req.body.data || '');
   if (!file) repo.fail('不能讀取這段錄音，請再錄一次。');
   const bytes = Buffer.from(file[1], 'base64');
@@ -112,7 +120,8 @@ router.post('/media', run(async req => {
   if (!file) repo.fail('請選擇圖片或錄音。');
   const bytes = Buffer.from(file[2], 'base64');
   if (bytes.length > 10_000_000) repo.fail('檔案太大，請選擇 10 MB 以下的檔案。', 413);
-  const made = await media[file[1]](bytes);
+  // Something to listen to may be a whole track; anything else is one word.
+  const made = await media[file[1]](bytes, req.body.long ? { seconds: core.MAX_TRACK } : undefined);
   return { id: await repo.putMedia(me(req).id, made.mime, made.bytes) };
 }));
 
@@ -125,18 +134,18 @@ function aiRequest(kind, body = {}) {
     level: ['easy', 'normal', 'hard', 'ncs'].includes(body.level) ? body.level : 'normal', topic: text(body.topic, 500) };
   if (kind === 'passage') {
     if (!common.topic) repo.fail('請先輸入主題。');
-    return ai.passage.bind(null, { ...common, genre: text(body.genre, 40), length: Math.min(800, Math.max(40, Number(body.length) || 200)),
+    return ai.passage.bind(null, { ...common, listening: Boolean(body.listening), genre: text(body.genre, 40), length: Math.min(800, Math.max(40, Number(body.length) || 200)),
       words: (Array.isArray(body.words) ? body.words : []).map(word => text(word, 30)).filter(Boolean).slice(0, 15) });
   }
   if (kind === 'questions') {
     const counts = {};
-    for (const type of core.TYPES) { const count = Math.min(10, Math.max(0, Number.parseInt(body.counts?.[type], 10) || 0)); if (count) counts[type] = count; }
+    for (const type of core.AI_TYPES) { const count = Math.min(10, Math.max(0, Number.parseInt(body.counts?.[type], 10) || 0)); if (count) counts[type] = count; }
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     if (!total) repo.fail('請選擇題型和題數。');
     if (total > 15) repo.fail('每次最多生成 15 題。');
     const passage = text(body.passage, 6000);
     if (!passage && !common.topic) repo.fail('請先輸入主題或課文。');
-    return ai.questions.bind(null, { ...common, passage, counts, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
+    return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
   }
   if (kind === 'picture') {
     const description = text(body.description, 500);
@@ -208,7 +217,7 @@ router.get('/:id/results', run(async req => {
 router.put('/:id/marks/:studentId', run(async req => {
   const homework = await repo.get(req.params.id);
   if (homework.ownerId !== me(req).id) repo.fail('只有出題老師可以修改這份功課。', 403);
-  return { result: await repo.setTeacherMarks(req.params.id, req.params.studentId, req.body?.marks) };
+  return repo.setTeacherMarks(req.params.id, req.params.studentId, req.body?.marks, req.body?.notes);
 }));
 
 router.use((error, _req, res, next) => {

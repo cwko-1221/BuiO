@@ -1,15 +1,44 @@
 // A handed-in homework, question by question. Used by pupils and teachers.
-import { core, t, esc, lines, media, soundHtml } from './common.js';
+import { answerBoard, optionPictures } from './board.js';
+import { core, t, esc, lines, media, soundHtml, photosHtml, promptOf, NOTES } from './common.js';
+import { markedText, punctuated } from './text.js';
+import { toolReview, toolData } from './tools.js';
+
+export const LEVELS = [[1, 'level1'], [0.75, 'level2'], [0.5, 'level3'], [0.25, 'level4'], [0, 'level5']];
+export const levelName = mark => t(LEVELS.find(([amount]) => amount === mark)?.[1] || 'state.wait');
+export const levelButtons = (question, mark) => `<div class="marker" data-mark-question="${esc(question.id)}">${LEVELS.map(([amount, label]) => `<button type="button" data-mark="${amount}" class="${mark === amount ? 'on' : ''}">${t(label)}</button>`).join('')}</div>`;
+// The part of a question that is looked at: with an answer, or by itself with the right one.
+export function boardOf(question, value) {
+  switch (question.type) {
+    case 'spot': case 'label': return answerBoard(question, value);
+    case 'mark': case 'fix': return markedText(question, value, { right: true });
+    case 'punct': return punctuated(question, value ?? core.punctMarks(question), { right: true });
+    case 'tool': return toolData(question) + toolReview(question, value);
+    case 'speak': return question.text ? `<div class="readout">${lines(question.text)}</div>` : '';
+    case 'write': return question.words.length ? `<div class="usewords"><small>${t('useWords')}</small>${question.words.map(word => `<span>${esc(word)}</span>`).join('')}</div>` : '';
+    default: return optionPictures(question);
+  }
+}
+// What a pupil handed in for the teacher to mark.
+export function workHtml(question, value) {
+  const { text, audio, photos } = core.shortAnswer(value);
+  const length = question.type === 'write' && text ? `<small class="muted">${t(question.min ? 'writtenOf' : 'written', { n: core.lengthOf(text), min: question.min })}</small>` : '';
+  return `${text ? `<p class="worktext">${lines(text)}</p>` : ''}${length}${soundHtml(audio)}${photosHtml(photos)}` || '—';
+}
 export function reviewHtml(content, work, { teacher = false } = {}) {
-  return content.questions.map((question, i) => {
+  const { passage } = content;
+  // What was only heard before may be read now.
+  const script = core.isHeard(passage) && passage.text ? `<details class="review"><summary>${t('script')}</summary><p>${lines(passage.text)}</p></details>` : '';
+  return script + content.questions.map((question, i) => {
     const tries = work.answers[question.id] || [];
-    const mark = work.result?.marks?.[question.id];
+    const mark = work.result?.marks?.[question.id], manual = core.MANUAL.includes(question.type);
     const state = mark === null || mark === undefined ? 'wait' : mark === 1 ? 'right' : mark > 0 ? 'part' : 'wrong';
-    const marker = teacher && question.type === 'short' ? `<div class="marker" data-mark-question="${esc(question.id)}">${[[1, 'markFull'], [0.5, 'markHalf'], [0, 'markNone']].map(([amount, label]) => `<button type="button" data-mark="${amount}" class="${mark === amount ? 'on' : ''}">${t(label)}</button>`).join('')}</div>` : '';
-    return `<article class="review ${state}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span><span class="result">${t(`state.${state}`)}</span></div>
-      <h3>${lines(question.prompt || t('dictationPrompt'))}</h3>${question.image ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
-      ${tries.map((value, n) => `<p class="tried"><small>${question.type === 'short' ? t('theirAnswer') : t('tryN', { n: n + 1 })}</small>${lines(core.answerText(question, value)) || (question.type === 'short' && core.shortAnswer(value).audio ? '' : '—')}</p>${question.type === 'short' ? soundHtml(core.shortAnswer(value).audio) : ''}`).join('')}
-      ${mark !== 1 || question.type === 'short' ? (core.correctText(question) ? `<p class="correct"><small>${t(question.type === 'short' ? 'sample' : 'answerIs')}</small>${lines(core.correctText(question))}</p>` : '') : ''}
-      ${question.explain && !teacher ? `<p class="explain">${lines(question.explain)}</p>` : ''}${marker}</article>`;
+    const note = work.teacherMarks?.[NOTES]?.[question.id];
+    const right = core.correctText(question);
+    return `<article class="review ${state}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span><span class="result">${manual ? levelName(mark) : t(`state.${state}`)}</span></div>
+      <h3>${lines(promptOf(question))}</h3>${question.image && !['spot', 'label'].includes(question.type) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}${question.script ? `<p class="script"><small>${t('script')}</small>${lines(question.script)}</p>` : ''}${boardOf(question, tries[tries.length - 1])}
+      ${manual ? `<div class="tried"><small>${t('theirAnswer')}</small>${workHtml(question, tries[0])}</div>` : tries.map((value, n) => `<p class="tried"><small>${t('tryN', { n: n + 1 })}</small>${lines(core.answerText(question, value)) || '—'}</p>`).join('')}
+      ${right && question.type !== 'punct' && (mark !== 1 || manual) ? `<p class="correct"><small>${t(manual ? 'sample' : 'answerIs')}</small>${lines(right)}</p>` : ''}
+      ${note ? `<p class="comment"><small>${t('teacherSays')}</small>${lines(note)}</p>` : ''}${question.explain && !teacher ? `<p class="explain">${lines(question.explain)}</p>` : ''}${teacher && manual ? levelButtons(question, mark) : ''}</article>`;
   }).join('');
 }

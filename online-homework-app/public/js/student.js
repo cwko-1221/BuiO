@@ -11,7 +11,14 @@ let account = '', today = '', homeworks = [];
 const place = id => `buio:online-homework:${account}:${id}`;
 function kept(id) { try { return JSON.parse(localStorage.getItem(place(id))) || null; } catch { return null; } }
 function keep(id, data) { try { localStorage.setItem(place(id), JSON.stringify({ ...data, updatedAt: Date.now() })); return true; } catch { return false; } }
-function forget(id) { try { localStorage.removeItem(place(id)); } catch { /* Nothing was kept. */ } }
+// How often each sound was played, so a limit still holds after coming back.
+const heardPlace = id => `${place(id)}:heard`;
+function heardBefore(id) { try { return JSON.parse(localStorage.getItem(heardPlace(id))) || {}; } catch { return {}; } }
+function keepHeard(id, heard) { try { localStorage.setItem(heardPlace(id), JSON.stringify(heard)); } catch { /* The limit is then only for this visit. */ } }
+const draftPlace = id => `${place(id)}:draft`;
+function draftsOf(id) { try { return JSON.parse(localStorage.getItem(draftPlace(id))) || {}; } catch { return {}; } }
+function keepDrafts(id, drafts) { try { localStorage.setItem(draftPlace(id), JSON.stringify(drafts)); } catch { /* The page still holds it. */ } }
+function forget(id) { try { localStorage.removeItem(place(id)); localStorage.removeItem(draftPlace(id)); localStorage.removeItem(heardPlace(id)); } catch { /* Nothing was kept. */ } }
 
 let saving = null;
 async function saveNow(keepalive = false) {
@@ -92,7 +99,8 @@ async function play(id) {
   sendRecordings();
   createPlayer(app, {
     content: homework.content, answers, seed: account, clips: homework.speech,
-    recordings: { url: recordings.url, keep: (...recording) => recordings.keep(...recording).then(sendRecordings) },
+    recordings: { url: recordings.url, keep: recordings.keep, send: sendRecordings },
+    heard: heardBefore(id), onHeard: heard => keepHeard(id, heard), drafts: draftsOf(id), onDraft: drafts => keepDrafts(id, drafts),
     onChange: next => { keep(id, { answers: next }); saveSoon(id, next); },
     onExit: () => { saveNow(); location.hash = ''; },
     onSubmit: async next => {

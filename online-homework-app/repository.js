@@ -109,7 +109,9 @@ function cleanContent(input = {}) {
     grade: GRADES.includes(input.grade) ? input.grade : 'P3',
     instructions: clip(input.instructions, 500),
     readAloud: input.readAloud !== false,
-    passage: { title: clip(passage.title, 120), text: clip(passage.text, 6000), images: (Array.isArray(passage.images) ? passage.images : []).filter(isId).slice(0, 3) },
+    passage: { title: clip(passage.title, 120), text: clip(passage.text, 6000), images: (Array.isArray(passage.images) ? passage.images : []).filter(isId).slice(0, 3),
+      // Pupils only hear it: made from the text, or the teacher's own sound.
+      ...(passage.mode === 'listen' ? { mode: 'listen', plays: Math.min(5, Math.max(0, Number.parseInt(passage.plays, 10) || 0)), ...(isId(passage.audio) ? { audio: passage.audio } : {}) } : {}) },
     questions,
   };
 }
@@ -318,13 +320,32 @@ function cleanAnswers(questions, input) {
     const tries = input && typeof input === 'object' && Array.isArray(input[question.id]) ? input[question.id].slice(0, core.maxTries(question)) : [];
     const kept = tries.map(value => {
       switch (question.type) {
-        case 'choice': return index(value);
+        case 'choice': case 'listen': return index(value);
+        case 'multi': return [...new Set((Array.isArray(value) ? value : []).slice(0, question.options.length).map(index))].filter(item => item !== null);
+        case 'spot': return (Array.isArray(value) ? value : []).slice(0, core.pickCount(question)).map(point => Array.isArray(point) && point.length === 2 && point.every(item => Number.isFinite(item) && item >= 0 && item <= 100) ? point.map(item => Math.round(item * 10) / 10) : null);
+        case 'label': return (Array.isArray(value) ? value : []).slice(0, question.labels.length).map(index);
         case 'fill': return (Array.isArray(value) ? value : []).slice(0, core.blanksOf(question).length).map(item => clip(item, 100));
         case 'sort': return (Array.isArray(value) ? value : []).slice(0, core.sortItems(question).length).map(index);
         case 'order': return (Array.isArray(value) ? value : []).slice(0, question.items.length).map(index);
         case 'match': return (Array.isArray(value) ? value : []).slice(0, question.pairs.length).map(index);
         case 'dictation': return Array.isArray(value?.strokes) ? { strokes: value.strokes.slice(0, 60).map(item => Math.min(99, Math.max(0, Number(item) || 0))) } : { text: clip(value?.text, 100) };
-        case 'short': { const { text, audio } = core.shortAnswer(value); return isId(audio) && question.voice !== false ? { text: clip(text, 2000), audio } : clip(text, 2000); }
+        case 'short': case 'speak': case 'write': case 'photo': {
+          const given = core.shortAnswer(value), words = clip(given.text, question.type === 'write' ? 6000 : 2000);
+          const audio = isId(given.audio) && (question.type === 'speak' || (question.type === 'short' && question.voice !== false)) ? given.audio : '';
+          const photos = question.type === 'photo' ? [...new Set(given.photos.filter(isId))].slice(0, question.photos) : [];
+          return audio || photos.length ? { text: words, ...(audio ? { audio } : {}), ...(photos.length ? { photos } : {}) } : words;
+        }
+        case 'mark': case 'fix': {
+          const pieces = core.textPieces(question), tapped = i => Number.isInteger(i) && Boolean(pieces[i]?.tap);
+          const rows = (Array.isArray(value) ? value : []).slice(0, pieces.length);
+          return question.type === 'mark' ? [...new Set(rows.filter(tapped))].sort((a, b) => a - b)
+            : [...new Map(rows.filter(row => Array.isArray(row) && tapped(row[0])).map(row => [row[0], clip(row[1], 60)]))].sort((a, b) => a[0] - b[0]);
+        }
+        case 'punct': return (Array.isArray(value) ? value : []).slice(0, core.punctMarks(question).length).map(item => clip(item, 2));
+        case 'tool':
+          if (Array.isArray(value)) return question.tool === 'fraction' ? [...new Set(value.slice(0, 24).map(index))].filter(item => item !== null && item < question.parts)
+            : question.tool === 'chart' ? value.slice(0, question.bars.length).map(item => Number.isInteger(item) && item >= 0 && item <= 20000 ? item : 0) : null;
+          return Number.isInteger(value) && value >= 0 && value < 1000 ? value : clip(value, 40);
         default: return clip(value, 2000);
       }
     });
@@ -379,7 +400,11 @@ async function submit(id, studentId, input) {
     }
   }
   const coins = await reward(opened.homework, studentId);
-  return { submission: await submissionOf(id, studentId), coins };
+  const submission = await submissionOf(id, studentId);
+  if (opened.submission?.status !== 'submitted' && opened.homework.content.questions.some(question => core.MANUAL.includes(question.type))) {
+    await dropUnused(id, studentId, submission.answers).catch(error => console.warn('[online-homework] unused files were not cleared', { code: error.code || 'FAILED' }));
+  }
+  return { submission, coins };
 }
 
 // The wallet keeps its own receipt, so a repeated call never pays twice. A
@@ -419,23 +444,28 @@ async function results(id) {
     }),
   };
 }
-async function setTeacherMarks(id, studentId, marks) {
+// Marks and comments for the work a teacher marks. Comments sit beside the marks
+// under NOTES, a name no question can have, and are for the pupil to read.
+const NOTES = '*';
+async function setTeacherMarks(id, studentId, marks, notes) {
   const homework = await get(id);
-  const allowed = {};
-  for (const question of homework.content.questions) {
-    if (question.type === 'short' && [0, 0.5, 1].includes(marks?.[question.id])) allowed[question.id] = marks[question.id];
+  const allowed = {}, said = {};
+  for (const question of homework.content.questions.filter(item => core.MANUAL.includes(item.type))) {
+    if (core.LEVELS.includes(marks?.[question.id])) allowed[question.id] = marks[question.id];
+    if (typeof notes?.[question.id] === 'string') said[question.id] = clip(notes[question.id], 500);
   }
-  if (!Object.keys(allowed).length) fail('評分不正確。');
+  if (!Object.keys(allowed).length && !Object.keys(said).length) fail('評分不正確。');
   const mark = row => {
     if (row?.status !== 'submitted') fail('這位學生未交功課。', 409);
-    const teacherMarks = { ...row.teacherMarks, ...allowed };
+    const comments = Object.fromEntries(Object.entries({ ...row.teacherMarks?.[NOTES], ...said }).filter(([, text]) => text));
+    const teacherMarks = { ...row.teacherMarks, ...allowed, [NOTES]: comments };
     return { teacherMarks, result: core.markHomework(homework.content.questions, row.answers, teacherMarks) };
   };
   if (!postgres()) {
     const row = local().onlineHomeworkSubmissions.find(item => item.homeworkId === id && item.studentId === studentId);
     Object.assign(row || {}, mark(row));
     store.save();
-    return row.result;
+    return { result: row.result, teacherMarks: row.teacherMarks };
   }
   return withTransaction(async client => {
     await get(id, { client, lock: 'FOR SHARE' });
@@ -443,7 +473,7 @@ async function setTeacherMarks(id, studentId, marks) {
     const next = mark(rows[0]);
     await query(client, 'UPDATE OnlineHomeworkSubmissions SET TeacherMarks=$3::jsonb, Result=$4::jsonb WHERE HomeworkID=$1 AND StudentID=$2',
       [id, studentId, JSON.stringify(next.teacherMarks), JSON.stringify(next.result)]);
-    return next.result;
+    return next;
   });
 }
 
@@ -461,30 +491,41 @@ async function hasRecording(id, studentId, homeworkId) {
   if (postgres()) return (await query(null, 'SELECT 1 FROM OnlineHomeworkMedia WHERE ID=$1 AND OwnerID=$2 AND HomeworkID=$3', [id, studentId, homeworkId])).rows.length > 0;
   return local().onlineHomeworkMedia.some(row => row.id === id && row.ownerId === studentId && row.homeworkId === homeworkId);
 }
-async function putRecording({ id, studentId, homeworkId, questionId, mime, bytes }) {
-  if (!isId(id)) fail('不能讀取這段錄音，請再錄一次。');
+async function putRecording({ id, studentId, homeworkId, questionId, mime, bytes, most = 1 }) {
+  if (!isId(id)) fail('不能讀取這個檔案，請再試。');
   await ensureSchema();
   // The id comes from the pupil's device, so sending it twice stores it once.
-  // A newer recording replaces the last one until the homework is handed in.
+  // A newer recording replaces the last one until the homework is handed in. Photos
+  // may be several, so a few are kept and handing in clears those not used.
   if (postgres()) await withTransaction(async client => {
     await query(client, `INSERT INTO OnlineHomeworkMedia (ID, OwnerID, Mime, Bytes, HomeworkID, QuestionID) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (ID) DO NOTHING`, [id, studentId, mime, bytes, homeworkId, questionId]);
     await query(client, `DELETE FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND QuestionID=$3 AND ID<>$4
-      AND NOT EXISTS (SELECT 1 FROM OnlineHomeworkSubmissions WHERE HomeworkID=$1 AND StudentID=$2 AND Status='submitted')`, [homeworkId, studentId, questionId, id]);
+      AND ID NOT IN (SELECT ID FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND QuestionID=$3 ORDER BY CreatedAt DESC, ID LIMIT $5)
+      AND NOT EXISTS (SELECT 1 FROM OnlineHomeworkSubmissions WHERE HomeworkID=$1 AND StudentID=$2 AND Status='submitted')`, [homeworkId, studentId, questionId, id, most]);
   });
   else {
     const data = local();
     if (!data.onlineHomeworkMedia.some(row => row.id === id)) data.onlineHomeworkMedia.push({ id, ownerId: studentId, homeworkId, questionId, mime, bytes: bytes.toString('base64') });
     if (!data.onlineHomeworkSubmissions.some(row => row.homeworkId === homeworkId && row.studentId === studentId && row.status === 'submitted')) {
-      data.onlineHomeworkMedia = data.onlineHomeworkMedia.filter(row => row.id === id || row.homeworkId !== homeworkId || row.ownerId !== studentId || row.questionId !== questionId);
+      const mine = data.onlineHomeworkMedia.filter(row => row.homeworkId === homeworkId && row.ownerId === studentId && row.questionId === questionId).map(row => row.id);
+      const keep = new Set([id, ...mine.slice(-most)]);
+      data.onlineHomeworkMedia = data.onlineHomeworkMedia.filter(row => keep.has(row.id) || !mine.includes(row.id));
     }
     store.save();
   }
 }
+async function dropUnused(homeworkId, studentId, answers) {
+  const used = Object.values(answers).flatMap(tries => { const { audio, photos } = core.shortAnswer(tries[0]); return [audio, ...photos]; }).filter(Boolean);
+  if (postgres()) await query(null, 'DELETE FROM OnlineHomeworkMedia WHERE HomeworkID=$1 AND OwnerID=$2 AND QuestionID IS NOT NULL AND NOT (ID=ANY($3::uuid[]))', [homeworkId, studentId, used]);
+  else { const data = local(); data.onlineHomeworkMedia = data.onlineHomeworkMedia.filter(row => row.homeworkId !== homeworkId || row.ownerId !== studentId || !row.questionId || used.includes(row.id)); store.save(); }
+}
 // Homework is never accepted with a spoken answer the teacher could not hear.
 async function checkRecordings(homeworkId, studentId, answers) {
   for (const [question, tries] of Object.entries(answers)) {
-    const { audio } = core.shortAnswer(tries[0]);
-    if (audio && !await hasRecording(audio, studentId, homeworkId)) throw Object.assign(new Error('有一段錄音未能送出，請再錄一次。'), { status: 409, code: 'RECORDING_MISSING', expected: true, question });
+    const { audio, photos } = core.shortAnswer(tries[0]);
+    for (const id of [audio, ...photos].filter(Boolean)) {
+      if (!await hasRecording(id, studentId, homeworkId)) throw Object.assign(new Error(id === audio ? '有一段錄音未能送出，請再錄一次。' : '有一張相片未能送出，請再拍一次。'), { status: 409, code: 'RECORDING_MISSING', expected: true, question });
+    }
   }
 }
 // ---------------------------------------------------------------- recorded readings

@@ -1,4 +1,4 @@
-// Spoken answers wait on this device until the server has them, so a lost
+// Spoken answers and photos wait on this device until the server has them, so a lost
 // connection never loses a recording. Each has its final id from the start.
 import { core, api, media } from './common.js';
 
@@ -43,12 +43,14 @@ let queue = Promise.resolve();
 export function flush(homework, answers) {
   queue = queue.catch(() => {}).then(async () => {
     for (const tries of Object.values(answers)) {
-      const { audio } = core.shortAnswer(tries[0]);
-      const record = audio && await find(audio);
-      if (!record) continue;
-      try { await api(`/mine/${homework}/recordings`, { method: 'POST', timeout: 60000, body: { id: audio, question: record.question, data: await dataUrl(blobOf(record)) } }); }
-      catch (error) { if (error.status === 400) error.question = record.question; throw error; }
-      await drop(audio);
+      const { audio, photos } = core.shortAnswer(tries[0]);
+      for (const id of [audio, ...photos].filter(Boolean)) {
+        const record = await find(id);
+        if (!record) continue;
+        try { await api(`/mine/${homework}/recordings`, { method: 'POST', timeout: 60000, body: { id, question: record.question, data: await dataUrl(blobOf(record)) } }); }
+        catch (error) { if (error.status === 400) error.question = record.question; throw error; }
+        await drop(id);
+      }
     }
   });
   return queue;

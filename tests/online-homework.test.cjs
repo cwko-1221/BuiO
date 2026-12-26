@@ -236,7 +236,11 @@ for (const mode of ['json', 'postgres']) test(`${mode}: a homework from draft to
 
   await rejects(repo.setTeacherMarks(made.id, 'S001', { c: 1 }), /評分/);
   await rejects(repo.setTeacherMarks(made.id, 'S002', { s: 1 }), /未交/);
-  assert.equal((await repo.setTeacherMarks(made.id, 'S001', { s: 1 })).percent, 83);
+  assert.equal((await repo.setTeacherMarks(made.id, 'S001', { s: 1 }, { s: ' 做得好！ ', c: '不應儲存' })).result.percent, 83);
+  assert.deepEqual(plain((await repo.openForStudent(made.id, 'S001')).submission.teacherMarks), { s: 1, '*': { s: '做得好！' } }, 'a comment is kept beside the mark, only for work a teacher marks');
+  assert.equal((await repo.setTeacherMarks(made.id, 'S001', { s: 0.75 })).teacherMarks['*'].s, '做得好！', 'a new mark keeps the comment');
+  assert.deepEqual(plain((await repo.setTeacherMarks(made.id, 'S001', { s: 1 }, { s: '' })).teacherMarks), { s: 1, '*': {} });
+  await rejects(repo.setTeacherMarks(made.id, 'S001', { s: 0.6 }), /評分/);
   await rejects(repo.acceptAnswer(made.id, 'T002', { questionId: 'f', blank: 0, answer: '書包' }), /只有出題老師/);
   await repo.acceptAnswer(made.id, 'T001', { questionId: 'f', blank: 0, answer: '書包' });
   const results = await repo.results(made.id);
@@ -313,6 +317,14 @@ test('AI answers are repaired, checked and refused safely', async t => {
   const sum = (answer, expression) => ai.toQuestion({ type: 'choice', prompt: '共多少？', options: ['12 元', '15 元'], answer, expression }, ['choice'], '', false, 'math');
   assert.ok(sum('12 元', '3×4'));
   assert.equal(sum('15 元', '3×4'), null, 'an answer its own sum does not give');
+  // Several answers and listening must be complete, and say nothing in advance.
+  const multi = (answers, options = ['豆', '魚', '糖', '汽水']) => ai.toQuestion({ type: 'multi', prompt: '哪些含豐富蛋白質？選出所有正確答案。', options, answers }, ['multi'], '', false, 'science');
+  assert.deepEqual(core.correctText(multi(['A. 豆', '魚'])).split('、').sort(), ['豆', '魚'].sort());
+  for (const bad of [['豆'], ['豆', '肉'], ['豆', '魚', '糖', '汽水'], undefined]) assert.equal(multi(bad), null, String(bad));
+  const hear = extra => ai.toQuestion({ type: 'listen', script: '旅行改在九時集合。', prompt: '幾時集合？', options: ['九時', '十時', '八時'], answer: '九時', ...extra }, ['listen'], '', false, 'chinese');
+  assert.deepEqual([core.correctText(hear()), hear().plays, hear().script], ['九時', 2, '旅行改在九時集合。']);
+  assert.equal(hear({ script: '' }), null);
+  assert.equal(hear({ prompt: '旅行改在九時集合。幾時集合？' }), null, 'the question may not print what is to be heard');
   const sizes = (prompt, items) => ai.toQuestion({ type: 'order', layout: 'steps', prompt, items }, ['order'], '', false, 'math');
   assert.ok(sizes('由小至大排列', ['1/3', '1/2', '0.75']));
   assert.ok(sizes('由大至小排列', ['9', '5', '2']));
@@ -356,7 +368,7 @@ test('the running site keeps pupils, teachers and drafts apart', async t => {
   const file = path.join(dir, 'db.json');
   const passwordhash = require('bcrypt').hashSync('fixture-password', 4);
   fs.writeFileSync(file, JSON.stringify({ users: ['T001', 'S001', 'S002'].map(studentid => ({ studentid, name: studentid, role: studentid[0] === 'T' ? 'teacher' : 'student', classname: 'P3', classno: 1, language: 'zh-HK', passwordhash })) }));
-  const port = String(3900 + Math.floor(Math.random() * 400));
+  const port = String(5100 + Math.floor(Math.random() * 400));
   const speechLog = path.join(dir, 'speech.log');
   const child = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-test', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_AI_TOKEN: '', GOOGLE_CREDENTIALS_JSON: '' } });
   t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -445,4 +457,129 @@ test('the running site keeps pupils, teachers and drafts apart', async t => {
   assert.equal((await call(S, `/mine/${second.id}/submit`, 'POST', { answers })).status, 200);
   assert.equal((await upload('s')).status, 200, 'a repeated upload after handing in is harmless');
   assert.equal((await upload('s', data, '0f8fad5b-d9cb-469f-a165-70867728950c')).code, 'SUBMITTED');
+});
+const PICTURE = '0f8fad5b-d9cb-469f-a165-70867728950e';
+test('several answers count only when every one is chosen and nothing else', () => {
+  const multi = q({ type: 'multi', options: ['貓', '狗', '枱', '椅'], answers: [1, 0, 1, 9, 'x'] });
+  assert.deepEqual(multi.answers, [0, 1]);
+  for (const [value, right] of [[[0, 1], true], [[1, 0], true], [[0], false], [[0, 1, 2], false], [[0, 1, 2, 3], false], [[], false], [null, false], [5, false]]) assert.deepEqual(core.partsRight(multi, value), [right], JSON.stringify(value));
+  assert.equal(core.markOf(multi, [[0], [0, 1]]), 0.5);
+  assert.equal(core.correctText(multi), '貓、狗');
+  assert.deepEqual(core.problems(q({ type: 'multi', options: ['a', 'b'], answers: [] })).map(item => item.code), ['answers']);
+  assert.deepEqual(core.problems(q({ type: 'multi', options: ['a', 'b'], answers: [0, 1] })).map(item => item.code), ['allRight']);
+});
+test('an option may be a picture, and is then called by its letter', () => {
+  const choice = q({ type: 'choice', options: ['', '狗'], images: [PICTURE, 'not a file'], answer: 0 });
+  assert.deepEqual(choice.images.map(Boolean), [true, false]);
+  assert.deepEqual(core.problems(choice), []);
+  assert.equal(core.correctText(choice), 'A');
+  assert.equal(q({ type: 'choice', options: ['a', 'b'], answer: 0 }).images, undefined);
+  assert.deepEqual(core.problems(q({ type: 'choice', options: ['', '狗'], answer: 1 })).map(item => item.code), ['options']);
+});
+test('places in a picture are found once each, whatever the order', () => {
+  const spot = q({ type: 'spot', image: PICTURE, areas: [{ x: 10, y: 10, w: 40, h: 40 }, { x: 30, y: 30, w: 10, h: 10 }, { x: 95, y: 95, w: 50, h: 50 }] });
+  assert.deepEqual(spot.areas[2], { x: 95, y: 95, w: 5, h: 5 }, 'an area stays inside the picture');
+  // The first tap fits two overlapping areas and must leave the small one free.
+  assert.deepEqual(core.partsRight(spot, [[35, 35], [36, 36], [97, 97]]), [true, true, true]);
+  assert.deepEqual(core.partsRight(spot, [[35, 35], [20, 20], [21, 21]]), [true, true, false], 'the same place does not count twice');
+  assert.deepEqual(core.partsRight(spot, [[8.5, 20], [70, 70], null]), [true, false, false], 'a fingertip just outside is accepted');
+  const two = q({ type: 'spot', image: PICTURE, pick: 2, areas: spot.areas });
+  assert.equal(core.partsRight(two, [[97, 97], [20, 20]]).every(Boolean), true);
+  assert.equal(core.answerText(two, [[97, 97], [70, 20]]), '1 / 2');
+  for (const junk of [undefined, null, 5, {}, [null], [['a', 'b']], [[1]]]) assert.equal(core.partsRight(spot, junk).some(Boolean), false);
+  assert.deepEqual(core.problems(q({ type: 'spot' })).map(item => item.code), ['picture']);
+  assert.deepEqual(core.problems(q({ type: 'spot', image: PICTURE })).map(item => item.code), ['areas']);
+});
+test('names go on the right places, and equal names may change places', () => {
+  const label = q({ type: 'label', image: PICTURE, labels: [{ x: 1, y: 2, text: '葉' }, { x: 5, y: 5, text: '根' }, { x: 9, y: 9, text: '葉' }], extras: ['花'] });
+  assert.deepEqual(core.partsRight(label, [2, 1, 0]), [true, true, true]);
+  assert.deepEqual(core.partsRight(label, [3, 1, null]), [false, true, false]);
+  assert.equal(core.answerText(label, [3, 1, null]), '1. 花\n2. 根\n3. 　');
+  assert.deepEqual(core.problems(q({ type: 'label', image: PICTURE, labels: [{ x: 1, y: 1, text: '葉' }, { x: 2, y: 2, text: '根' }], extras: ['葉'] })).map(item => item.code), ['sameLabels']);
+});
+test('listening is recorded without being shown, whatever the reading setting', () => {
+  const listen = { id: 'a', type: 'listen', prompt: '幾時集合？', script: '明天九時集合。請帶水壺。', options: ['九時', '十時'], answer: 0 };
+  const groups = core.readingGroups({ subject: 'chinese', readAloud: false, passage: { mode: 'listen', title: '旅行', text: '第一句。第二句。' }, questions: [listen, { ...listen, id: 'b', audio: PICTURE }] });
+  assert.deepEqual(groups.map(group => group.key), ['p0', 'l:a'], 'a sound the teacher made is not made again');
+  assert.deepEqual(groups.map(group => group.parts.map(part => part.say)), [['第一句。', '第二句。'], ['明天九時集合。', '請帶水壺。']]);
+  assert.ok(groups.every(group => group.parts.every(part => part.at === undefined)));
+  assert.deepEqual(core.readingGroups({ passage: { mode: 'listen', text: '一。', audio: PICTURE }, questions: [] }), []);
+  assert.equal(core.readingGroups({ subject: 'chinese', passage: {}, questions: [listen] }).find(group => group.key === 'q:a').parts[0].say, '幾時集合？');
+  assert.deepEqual(core.problems(q({ type: 'listen', options: ['a', 'b'], answer: 0 })).map(item => item.code), ['script']);
+  assert.equal(core.markOf(q(listen), [1, 0]), 0, 'two options, one try');
+  const { cleanContent } = require('../online-homework-app/repository');
+  assert.deepEqual(cleanContent({ passage: { mode: 'listen', plays: '9', audio: 'x', text: '一' } }).passage, { title: '', text: '一', images: [], mode: 'listen', plays: 5 });
+  assert.equal(cleanContent({ passage: { text: '一' } }).passage.mode, undefined);
+});
+
+test('marking in a text: every target counts, and marking everything earns nothing', () => {
+  const words = q({ type: 'mark', text: '小明/[高興]/地/跳/起來，手裏拿着/[美麗]/的/花。' });
+  const at = text => core.textPieces(words).findIndex(piece => piece.text === text);
+  assert.deepEqual(core.partsRight(words, [at('高興'), at('美麗')]), [true, true]);
+  assert.deepEqual(core.partsRight(words, [at('高興')]), [true, false]);
+  assert.deepEqual(core.partsRight(words, core.textPieces(words).map((_, i) => i)), [false, false]);
+  assert.equal(core.markOf(words, [[at('高興')], [at('高興'), at('美麗')]]), 0.75);
+  assert.equal(core.correctText(words), '高興、美麗');
+  // Without slashes Chinese is marked by the character; a word counts once whole.
+  const plain = q({ type: 'mark', text: '爺爺從[背包]裏拿出袋。' });
+  assert.deepEqual([core.partsRight(plain, [3, 4]), core.partsRight(plain, [3])], [[true], [false]]);
+  assert.deepEqual(core.textPieces(q({ type: 'mark', text: "The [happy] boy's kite, 3.5 m" })).filter(piece => piece.tap).map(piece => piece.text), ['The', 'happy', "boy's", 'kite', '3', '5', 'm']);
+  assert.equal(core.cutWords('小明[高興]地跳。').replace(/\//g, ''), '小明[高興]地跳。', 'cutting never changes the words');
+  for (const value of [null, 'x', { a: 1 }, [99], [null]]) assert.deepEqual(core.partsRight(words, value), [false, false]);
+});
+test('corrections need the right place and the right word', () => {
+  const zh = q({ type: 'fix', text: '我[己經>已經]做完，心情[高與>高興|愉快]。' }), at = text => core.textPieces(zh).findIndex(piece => piece.text === text);
+  assert.deepEqual(core.partsRight(zh, [[at('己經'), '已經'], [at('高與'), '愉快']]), [true, true]);
+  assert.deepEqual(core.partsRight(zh, [[at('己經'), '己經'], [at('高與'), '高興']]), [true, false], 'one of two');
+  assert.deepEqual(core.partsRight(zh, [[at('己經'), '已經'], [0, '你']]), [false, false], 'a change that was not needed takes one off');
+  const en = q({ type: 'fix', text: '[monday>Monday] is [the>] fun. [家裡>家裏]' }), pieces = core.textPieces(en).filter(piece => piece.accept);
+  assert.deepEqual([core.corrects(pieces[0], 'Monday'), core.corrects(pieces[0], 'monday'), core.corrects(pieces[1], ''), core.corrects(pieces[1], 'a')], [true, false, true, false], 'capital letters matter');
+  assert.equal(core.corrects(pieces[2], '家裡'), false, 'an accepted variant is wrong when it is the mistake');
+  assert.deepEqual(core.problems(en).map(item => item.code), ['emptyFix', 'simplified'].slice(0, 1));
+  assert.deepEqual(core.problems(q({ type: 'fix', text: '沒有錯' })).map(item => item.code), ['fixes']);
+  assert.deepEqual(core.problems(q({ type: 'fix', prompt: '', text: '[甲>乙]' })), []);
+});
+test('punctuation becomes gaps, but a decimal point stays', () => {
+  const question = q({ type: 'punct', text: '他說：「有3.5元！」' });
+  assert.deepEqual(core.punctMarks(question), ['：', '「', '！', '」']);
+  assert.deepEqual(core.partsRight(question, ['：', '「', '。', '」']), [true, true, false, true]);
+  assert.deepEqual(core.partsRight(q({ type: 'punct', text: '“Go,” he said.' }), ['"', ',', '"', '.']), [true, true, true, true]);
+  assert.equal(core.answerText(question, ['：', '', '！', '」']), '他說：＿有3.5元！」');
+  assert.ok(!core.punctChoices(q({ type: 'punct', text: 'Is it a dog?' })).includes('。'));
+});
+test('maths tools are worked out by the platform', () => {
+  assert.deepEqual(['3:45', '3時45分', '15:45', '9時正', '12:00', '3點半', '25:00', '3:61', ''].map(core.parseTime), [225, 225, 225, 540, 0, 210, null, null, null]);
+  const clock = q({ type: 'tool', tool: 'clock', mode: 'read', time: 225 });
+  assert.deepEqual([core.partsRight(clock, '3:45'), core.partsRight(clock, '3:40'), core.partsRight({ ...clock, mode: 'set' }, 225), core.correctText(clock)], [[true], [false], [true], '3:45']);
+  const line = q({ type: 'tool', tool: 'line', from: '0', to: '1', parts: 4, answer: '3/4' });
+  assert.deepEqual([core.lineAnswer(line), core.partsRight(line, 3), core.partsRight(line, null), core.lineAnswer({ ...line, answer: '0.75' })], [3, [true], [false], 3]);
+  assert.deepEqual(core.problems({ ...line, answer: '0.3' }).map(item => item.code), ['lineAnswer']);
+  const shape = q({ type: 'tool', tool: 'fraction', parts: 8, answer: '1/2' });
+  assert.deepEqual([core.partsRight(shape, [7, 1, 3, 5]), core.partsRight(shape, [1, 1, 1, 1]), core.problems({ ...shape, parts: 5 }).map(item => item.code)], [[true], [false], ['fraction']], 'any half will do');
+  const bars = [{ name: '蘋果', value: 6 }, { name: '橙', value: 4 }];
+  const draw = q({ type: 'tool', tool: 'chart', mode: 'draw', step: 2, bars }), read = q({ type: 'tool', tool: 'chart', mode: 'read', step: 2, bars, answer: '2' });
+  assert.deepEqual([core.partsRight(draw, [6, 5]), core.partsRight(read, '2'), core.chartTop(draw), core.problems(draw)], [[true, false], [true], 6, []]);
+  for (const question of [clock, line, shape, draw, read]) for (const value of [null, 'x', [], {}, -1]) assert.ok(core.partsRight(question, value).every(right => right === false));
+});
+test('work for the teacher waits for a mark and is given out only when complete', () => {
+  const photo = '0f8fad5b-d9cb-469f-a165-708677289501';
+  for (const type of ['speak', 'write', 'photo']) {
+    const question = q({ type, text: '請朗讀', photos: 2 });
+    assert.deepEqual([core.maxTries(question), core.markOf(question, ['x']), core.markOf(question, ['x'], 0.25), core.answered(question, ['']), core.answered(question, [{ text: '', photos: [photo] }])], [1, null, 0.25, false, true]);
+  }
+  assert.deepEqual([core.lengthOf('我愛香港。'), core.lengthOf("It's a sunny day!"), core.lengthOf('')], [4, 4, 0]);
+  const groups = content => core.readingGroups({ subject: 'chinese', readAloud: false, passage: { text: '' }, questions: [q(content)] }).map(group => group.key);
+  assert.deepEqual([groups({ type: 'speak', text: '春天來了。' }), groups({ type: 'speak', text: '春天來了。', model: false }), groups({ type: 'speak', text: '' })], [['s:q1'], [], []], 'a model reading only when wanted');
+});
+test('AI texts to mark or correct are kept only when they match exactly', () => {
+  const ai = require('../online-homework-app/lib/ai.js'), make = (raw, subject = 'chinese') => ai.toQuestion({ prompt: '圈出形容詞', ...raw }, [raw.type], '', false, subject);
+  assert.deepEqual(core.targetsText(make({ type: 'mark', text: '美麗的花園裏有可愛的小貓。', answers: ['美麗', '可愛'] })), ['美麗', '可愛']);
+  assert.equal(make({ type: 'mark', text: '花園裏有小貓。', answers: ['美麗'] }), null);
+  assert.equal(make({ type: 'fix', text: '我已經做完功課，十分興奮。', fixes: [{ right: '已經', wrong: '己經' }, { right: '功課', wrong: '功課' }, { right: '興奮', wrong: '興憤' }] }).text, '我[己經>已經]做完功課，十分[興憤>興奮]。', 'the platform puts the mistakes into a correct text');
+  assert.equal(make({ type: 'fix', text: 'He go home by bus.', fixes: [{ wrong: 'go', right: 'goes' }] }, 'english').text, 'He [go>goes] home by bus.');
+  assert.equal(make({ type: 'fix', text: 'He go home. She goes too.', fixes: [{ wrong: 'go', right: 'goes' }] }, 'english'), null, 'which one is wrong is not clear');
+  assert.equal(make({ type: 'fix', text: 'He go home and eat.', fixes: [{ wrong: 'go', right: 'goes' }, { wrong: 'eats', right: 'eats' }] }, 'english'), null, 'no mistake is left unmarked');
+  assert.equal(make({ type: 'fix', text: '我己經去，他己經來。', fixes: [{ wrong: '己經', right: '已經' }] }), null, 'a mistake found twice is not clear');
+  assert.equal(make({ type: 'fix', text: '我去。', fixes: [{ wrong: '去', right: '去' }] }), null);
+  assert.equal(make({ type: 'punct', text: '你好' }), null);
 });

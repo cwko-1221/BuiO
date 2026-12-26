@@ -1,7 +1,11 @@
-import { core, t, esc, lines, api, media, setAccount, toast, showDate, soundHtml } from './common.js';
+import { core, t, esc, lines, api, media, setAccount, toast, showDate, soundHtml, promptOf, NOTES } from './common.js';
 import { speak, hush, prepareSound } from './voice.js';
+import { areasHtml, boardHtml, boxStyle, pinHtml } from './board.js';
+import { markedText, punctuated } from './text.js';
+import { toolReview, toolData } from './tools.js';
 import { createPlayer } from './player.js';
-import { reviewHtml } from './review.js';
+import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
+import { openMarking } from './marking.js';
 import { mountAudienceEditor } from '/shared/classroom-audience-editor.mjs';
 
 const app = document.getElementById('app');
@@ -102,15 +106,87 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sav
 
 // ================================================================ editor
 const DEFAULTS = {
-  choice: { options: ['', '', '', ''], answer: 0 }, fill: { text: '', bank: false, extras: [] }, sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] },
+  choice: { options: ['', '', '', ''], answer: 0 }, multi: { options: ['', '', '', ''], answers: [] }, listen: { script: '', plays: 2, options: ['', '', ''], answer: 0 },
+  spot: { areas: [], pick: 0 }, label: { labels: [], extras: [] }, fill: { text: '', bank: false, extras: [] }, sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] },
   order: { items: [], alternatives: [], layout: 'sentence' }, match: { pairs: [['', ''], ['', ''], ['', '']] }, dictation: { word: '', lang: 'zh', write: true }, calc: { answer: '', expression: '', unit: '' }, short: { sample: '' },
+  mark: { text: '' }, fix: { text: '' }, punct: { text: '' }, tool: { tool: 'clock' }, speak: { text: '', model: true }, write: { min: 80, words: [], sample: '' }, photo: { photos: 2 },
 };
+const TOOL = {
+  clock: { mode: 'set', time: 225 }, line: { from: '0', to: '10', parts: 10, answer: '', ends: false }, fraction: { shape: 'bar', parts: 8, answer: '' },
+  chart: { mode: 'read', title: '', step: 1, unit: '', answer: '', bars: [{ name: '', value: 0 }, { name: '', value: 0 }, { name: '', value: 0 }] },
+};
+const toolFields = question => Object.assign(question, { ...JSON.parse(JSON.stringify(TOOL[question.tool])), ...question });
+// Wording the platform can write itself. It follows the question until a teacher changes it.
+function suggested(question) {
+  const english = content.subject === 'english', say = (zh, en) => english ? en : zh;
+  if (question.type === 'speak') return question.text ? say('朗讀下面的文字，並錄音。', 'Read the text aloud and record yourself.') : '';
+  if (question.type !== 'tool') return '';
+  const time = question.time ?? 0, hour = Math.floor(time / 60) || 12, minute = time % 60;
+  if (question.tool === 'clock') return question.mode === 'read' ? say('時鐘顯示的是甚麼時間？', 'What time does the clock show?') : say(`把時鐘撥到 ${hour} 時${minute ? ` ${minute} 分` : '正'}。`, `Set the clock to ${core.showTime(time)}.`);
+  if (question.tool === 'line') return question.answer ? say(`在數線上標出 ${question.answer}。`, `Mark ${question.answer} on the number line.`) : '';
+  if (question.tool === 'fraction') return question.answer ? say(`把圖形的 ${question.answer} 塗上顏色。`, `Colour ${question.answer} of the shape.`) : '';
+  return question.mode === 'draw' ? say('根據表中的數據，完成棒形圖。', 'Use the table to complete the bar chart.') : '';
+}
+function suggest(question, before, card) {
+  if (question.prompt && question.prompt !== before) return;
+  question.prompt = suggested(question);
+  const box = card?.querySelector('[data-f="prompt"]');
+  if (box) box.value = question.prompt;
+}
 const field = (label, control, note = '') => `<label class="field"><span>${label}</span>${control}${note ? `<small>${note}</small>` : ''}</label>`;
 const inputBox = (name, value, extra = '') => `<input data-f="${name}" value="${esc(value)}" ${extra}>`;
 const area = (name, value, rows = 2, extra = '') => `<textarea data-f="${name}" rows="${rows}" ${extra}>${esc(value)}</textarea>`;
+const pictureButtons = (action, extra = '') => `${button(action, t('addImage'), 'ghost', `data-icon="image" ${extra}`)}${meta.ai ? button(`ai${action[0].toUpperCase()}${action.slice(1)}`, t('aiImage'), 'ghost', `data-icon="magic" ${extra}`) : ''}`;
+// Pupils hear the script in the chosen AI voice, or the teacher's own sound instead.
+const soundRow = (id, extra = '') => `<div class="record">${id ? `<audio class="sound" controls preload="none" src="${media(id)}"></audio>${button('dropSound', t('dropAudio'), 'link', extra)}` : `${button('recordSound', t('record'), 'ghost', `data-icon="mic" ${extra}`)}${button('uploadSound', t('uploadSound'), 'ghost', `data-icon="upload" ${extra}`)}`}<small>${t(id ? 'hasAudio' : 'scriptVoice')}</small></div>`;
+const playsField = (value, control) => field(t('playsAllowed'), `<select ${control}>${options([0, 1, 2, 3], value || 0, many => t(many ? 'playsN' : 'playsAny', { n: many }))}</select>`);
+// A picture to work on: areas are drawn by dragging, names are put down by a tap.
+function boardEditor(question) {
+  if (!question.image) return `<p class="notice">${t('needPicture')}</p><div class="row">${pictureButtons('image')}</div>`;
+  const spot = question.type === 'spot';
+  const inside = spot ? question.areas.map((area, i) => `<div class="area edit" style="${boxStyle(area)}" data-area="${i}" tabindex="0" role="group" aria-label="${esc(t('areaN', { n: i + 1 }))}"><b>${i + 1}</b><i class="corner" data-corner></i>${button('dropArea', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`)}</div>`).join('')
+    : question.labels.map((label, i) => `<i class="dot edit" style="left:${label.x}%;top:${label.y}%" data-dot="${i}" tabindex="0" role="group" aria-label="${esc(t('labelN', { n: i + 1 }))}">${i + 1}</i>`).join('');
+  return `<p class="how">${t(spot ? 'howAreas' : 'howLabels')}</p>${boardHtml(question, inside, `data-edit="${question.type}"`)}
+    <div class="row">${spot ? button('addArea', `＋ ${t('addArea')}`, 'link') : ''}${pictureButtons('image').replace(esc(t('addImage')), esc(t('changeImage')))}</div>
+    ${spot ? question.areas.length > 1 ? field(t('pickHow'), `<select data-f="pick" data-number="1">${options([0, ...question.areas.slice(1).map((_, i) => i + 1)], question.pick || 0, many => many ? t('pickN', { n: many }) : t('pickAll', { n: question.areas.length }))}</select>`) : ''
+      : `<div class="labelrows">${question.labels.map((label, i) => `<div><b class="qno">${i + 1}</b><input data-label="${i}" value="${esc(label.text)}" maxlength="40" placeholder="${esc(t('labelText'))}" aria-label="${esc(t('labelN', { n: i + 1 }))}">${button('dropLabel', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`)}</div>`).join('')}</div>${button('addLabel', `＋ ${t('addLabel')}`, 'link')}${field(t('extraLabels'), inputBox('extras', (question.extras || []).join('、'), 'data-list="1"'), t('commaNote'))}`}`;
+}
+function optionRows(question) {
+  const many = question.type === 'multi';
+  return `${many ? `<p class="how">${t('howAnswers')}</p>` : ''}<div class="optionrows">${question.options.map((option, i) => `<div><input type="${many ? 'checkbox' : 'radio'}" name="answer-${question.id}" data-answer="${i}" ${(many ? question.answers.includes(i) : question.answer === i) ? 'checked' : ''} aria-label="${esc(t('isAnswer'))}"><b>${'ABCDEF'[i]}</b><input data-option="${i}" value="${esc(option)}" placeholder="${esc(t(question.images?.[i] ? 'optionWords' : 'optionN', { n: 'ABCDEF'[i] }))}">
+    ${question.images?.[i] ? `<img src="${media(question.images[i])}" alt="">${button('dropOptionImage', t('dropImage'), 'link', `data-i="${i}"`)}` : `${button('optionImage', '', 'icon', `data-icon="image" data-i="${i}" title="${esc(t('addImage'))}" aria-label="${esc(t('addImage'))}"`)}${meta.ai ? button('aiOptionImage', '', 'icon', `data-icon="magic" data-i="${i}" title="${esc(t('aiImage'))}" aria-label="${esc(t('aiImage'))}"`) : ''}`}${question.options.length > 2 ? button('dropOption', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div>${question.options.length < 6 ? button('addOption', `＋ ${t('addOption')}`, 'link') : ''}`;
+}
+// What pupils will see or what counts as right, drawn again while the teacher types.
+function previewOf(question) {
+  if (question.type === 'tool') { const now = core.clean(question); return toolData(now) + (now.tool === 'clock' && now.time < 0 ? '' : toolReview(now)); }
+  if (!question.text?.trim()) return '';
+  if (question.type === 'mark') { const pieces = core.textPieces(question); return markedText(question, [...pieces.keys()].filter(i => pieces[i].target !== undefined), { right: true }); }
+  if (question.type === 'fix') return markedText(question, core.textPieces(question).flatMap((piece, i) => piece.accept ? [[i, piece.accept[0]]] : []), { right: true });
+  return punctuated(question, []);
+}
+const numberBox = (name, value, min, max) => `<input type="number" data-f="${name}" data-number="1" min="${min}" max="${max}" value="${esc(value)}">`;
+function toolEditor(question) {
+  toolFields(question);
+  const head = field(t('toolKind'), `<select data-f="tool" data-redraw="1">${options(core.TOOLS, question.tool, value => t(`tool.${value}`))}</select>`);
+  const mode = names => field(t('toolTask'), `<select data-f="mode" data-redraw="1">${options(names, question.mode, value => t(`${question.tool}.${value}`))}</select>`);
+  if (question.tool === 'clock') return `<div class="row">${head}${mode(['set', 'read'])}${field(t('time'), `<input data-time value="${question.time < 0 ? '' : core.showTime(question.time)}" maxlength="8" placeholder="3:45">`)}</div>`;
+  if (question.tool === 'line') return `<div class="row">${head}${field(t('lineFrom'), inputBox('from', question.from, 'maxlength="20"'))}${field(t('lineTo'), inputBox('to', question.to, 'maxlength="20"'))}${field(t('lineParts'), numberBox('parts', question.parts, 2, 20))}${field(t('answer'), inputBox('answer', question.answer, 'maxlength="20"'))}</div><label class="tick"><input type="checkbox" data-check-field="ends" ${question.ends ? 'checked' : ''}> ${t('endsOnly')}</label>`;
+  if (question.tool === 'fraction') return `<div class="row">${head}${field(t('shape'), `<select data-f="shape">${options(['bar', 'circle'], question.shape, value => t(`shape.${value}`))}</select>`)}${field(t('shapeParts'), numberBox('parts', question.parts, 2, 24))}${field(t('fractionAnswer'), inputBox('answer', question.answer, 'maxlength="20" placeholder="3/4"'))}</div>`;
+  return `<div class="row">${head}${mode(['read', 'draw'])}${field(t('chartTitle'), inputBox('title', question.title, 'maxlength="60"'))}${field(t('chartStep'), numberBox('step', question.step, 1, 1000))}${field(t('unit'), inputBox('unit', question.unit, 'maxlength="20"'))}</div>
+    <div class="pairrows">${question.bars.map((bar, i) => `<div><input data-bar="${i}-name" value="${esc(bar.name)}" maxlength="20" placeholder="${esc(t('barName'))}" aria-label="${esc(t('barName'))}"><input type="number" data-bar="${i}-value" min="0" max="20000" value="${bar.value}" aria-label="${esc(t('barValue'))}">${question.bars.length > 2 ? button('dropBar', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div>${question.bars.length < 8 ? button('addBar', `＋ ${t('addBar')}`, 'link') : ''}${question.mode === 'read' ? field(t('answer'), inputBox('answer', question.answer, 'maxlength="40"'), t('chartAnswerHow')) : ''}`;
+}
 function typeFields(question) {
   switch (question.type) {
-    case 'choice': return `<div class="optionrows">${question.options.map((option, i) => `<div><input type="radio" name="answer-${question.id}" data-answer="${i}" ${question.answer === i ? 'checked' : ''} aria-label="${esc(t('isAnswer'))}"><b>${'ABCDEF'[i]}</b><input data-option="${i}" value="${esc(option)}" placeholder="${esc(t('optionN', { n: 'ABCDEF'[i] }))}">${question.options.length > 2 ? button('dropOption', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div>${question.options.length < 6 ? button('addOption', `＋ ${t('addOption')}`, 'link') : ''}`;
+    case 'mark': return `${field(t('markText'), area('text', question.text, 4, `maxlength="1500" placeholder="${esc(t('markExample'))}"`), t('markHow'))}<div class="row">${button('wrapText', t('wrapMark'), 'ghost')}${/[\u4e00-\u9fff]/.test(question.text) || content.subject !== 'english' ? button('cutText', t('cutWords'), 'ghost') : ''}</div><div class="preview">${previewOf(question)}</div>`;
+    case 'fix': return `${field(t('fixText'), area('text', question.text, 4, `maxlength="1500" placeholder="${esc(t(content.subject === 'english' ? 'fixExampleEn' : 'fixExampleZh'))}"`), t('fixTextHow'))}<div class="row">${button('wrapText', t('wrapFix'), 'ghost')}</div><div class="preview">${previewOf(question)}</div>`;
+    case 'punct': return `${field(t('punctText'), area('text', question.text, 3, `maxlength="1500" placeholder="${esc(t(content.subject === 'english' ? 'punctExampleEn' : 'punctExample'))}"`), t('punctTextHow'))}<div class="preview">${previewOf(question)}</div>`;
+    case 'tool': return `${toolEditor(question)}<div class="preview toolbox">${previewOf(question)}</div>`;
+    case 'speak': return `${field(t('speakText'), area('text', question.text, 4, 'maxlength="1000"'), t('speakTextHow'))}<label class="tick"><input type="checkbox" data-check-field="model" ${question.model === false ? '' : 'checked'}> ${t('giveModel')}</label><p class="muted">${t('manualNote')}</p>`;
+    case 'write': return `<div class="row">${field(t('writeMin'), numberBox('min', question.min || 0, 0, 1000), t('writeMinHow'))}${field(t('writeWords'), inputBox('words', (question.words || []).join('、'), 'data-list="1"'), t('commaNote'))}</div>${field(t('sampleWriting'), area('sample', question.sample || '', 3, 'maxlength="1500"'), t('sampleSeen'))}<p class="muted">${t('manualNote')}</p>`;
+    case 'photo': return `<div class="row">${field(t('photoMost'), `<select data-f="photos" data-number="1">${options([1, 2, 3], question.photos, n => t('photosN', { n }))}</select>`)}</div><p class="muted">${t('photoNote')}</p>`;
+    case 'listen': return `${field(t('script'), area('script', question.script, 3, `maxlength="1500" placeholder="${esc(t('scriptExample'))}"`), t('scriptHow'))}${soundRow(question.audio)}<div class="row">${playsField(question.plays, 'data-f="plays" data-number="1"')}</div>${optionRows(question)}`;
+    case 'spot': case 'label': return boardEditor(question);
+    case 'choice': case 'multi': return optionRows(question);
     case 'fill': return `${field(t('fillText'), area('text', question.text, 3, `placeholder="${esc(t('fillExample'))}"`), t('fillHow'))}
       <label class="tick"><input type="checkbox" data-check-field="bank" ${question.bank ? 'checked' : ''}> ${t('useBank')}</label>${question.bank ? field(t('extraWords'), inputBox('extras', (question.extras || []).join('、'), 'data-list="1"'), t('commaNote')) : ''}`;
     case 'sort': return `<div class="groups">${question.groups.map((group, i) => `<div>${field(t('groupName'), `<input data-group="${i}" value="${esc(group.name)}">`)}${field(t('groupItems'), `<textarea data-group-items="${i}" rows="4">${esc(group.items.join('\n'))}</textarea>`, t('linePer'))}${question.groups.length > 2 ? button('dropGroup', t('delete'), 'link', `data-i="${i}"`) : ''}</div>`).join('')}</div>${question.groups.length < 4 ? button('addGroup', `＋ ${t('addGroup')}`, 'link') : ''}`;
@@ -128,27 +204,29 @@ function typeFields(question) {
 function problemHtml(question) {
   return core.problems(core.clean(question), content.passage.text).map(item => `<li class="${item.level}" data-icon="${item.level === 'stop' ? 'ban' : 'warning'}">${t(`problem.${item.code}`)}</li>`).join('');
 }
+const onPicture = question => ['spot', 'label'].includes(question.type);
 function questionCard(question, i) {
-  if (!editable()) return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span></div><h3>${lines(question.prompt || t('dictationPrompt'))}</h3>${question.image ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}<p class="correct"><small>${t('answer')}</small>${lines(core.correctText(question))}</p></article>`;
+  if (!editable()) return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span></div><h3>${lines(promptOf(question))}</h3>${question.image && !onPicture(question) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}${question.script ? `<p class="script"><small>${t('script')}</small>${lines(question.script)}</p>` : ''}${boardOf(question)}${core.correctText(question) && question.type !== 'punct' ? `<p class="correct"><small>${t('answer')}</small>${lines(core.correctText(question))}</p>` : ''}</article>`;
   return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}
-      <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
-    ${field(t(question.type === 'dictation' ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2))}${typeFields(question)}
-    ${question.image ? `<div class="thumb"><img src="${media(question.image)}" alt="">${button('dropImage', t('dropImage'), 'link')}</div>` : ''}
-    <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t('evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
+      <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai && core.AI_TYPES.includes(question.type) ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
+    ${field(t(['dictation', 'fix', 'punct'].includes(question.type) ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2))}${typeFields(question)}
+    ${question.image && !onPicture(question) ? `<div class="thumb"><img src="${media(question.image)}" alt="">${button('dropImage', t('dropImage'), 'link')}</div>` : ''}
+    <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t('evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image || onPicture(question) ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
     <ul class="problems">${problemHtml(question)}</ul></article>`;
 }
 function drawQuestions() { document.getElementById('questions').innerHTML = content.questions.map(questionCard).join('') || `<p class="empty">${t('noQuestions')}</p>`; const count = document.getElementById('count'); if (count) count.textContent = content.questions.length; }
 function drawPassage() {
   const { passage } = content;
   const box = document.getElementById('passage');
-  if (!editable()) { box.innerHTML = passage.text ? `<h2>${esc(passage.title || t('passage'))}</h2>${passage.images.map(id => `<img class="qimage" src="${media(id)}" alt="">`).join('')}<p class="passagetext">${lines(passage.text)}</p>` : ''; box.hidden = !passage.text; return; }
-  box.innerHTML = `<h2>${t('passage')} <small>${t('optional')}</small></h2>${field(t('passageTitle'), `<input data-p="title" value="${esc(passage.title)}" maxlength="120">`)}${field(t('passageText'), `<textarea data-p="text" rows="${passage.text ? 10 : 4}" maxlength="6000" placeholder="${esc(t('passageHow'))}">${esc(passage.text)}</textarea>`)}
+  const heardOnly = passage.mode === 'listen';
+  if (!editable()) { box.innerHTML = passage.text || passage.audio ? `<h2>${esc(passage.title || t(heardOnly ? 'listening' : 'passage'))}</h2>${heardOnly ? `<p class="muted">${t('heardOnly')}</p>` : ''}${passage.audio ? `<audio class="sound" controls preload="none" src="${media(passage.audio)}"></audio>` : ''}${passage.images.map(id => `<img class="qimage" src="${media(id)}" alt="">`).join('')}<p class="passagetext">${lines(passage.text)}</p>` : ''; box.hidden = !passage.text && !passage.audio; return; }
+  box.innerHTML = `<h2>${t('passage')} <small>${t('optional')}</small></h2><div class="row">${field(t('passageMode'), `<select data-p="mode">${options(['read', 'listen'], heardOnly ? 'listen' : 'read', value => t(`mode.${value}`))}</select>`)}${heardOnly ? playsField(passage.plays, 'data-p="plays" data-number="1"') : ''}</div>${field(t('passageTitle'), `<input data-p="title" value="${esc(passage.title)}" maxlength="120">`)}${field(t(heardOnly ? 'script' : 'passageText'), `<textarea data-p="text" rows="${passage.text ? 10 : 4}" maxlength="6000" placeholder="${esc(t(heardOnly ? 'listeningHow' : 'passageHow'))}">${esc(passage.text)}</textarea>`)}${heardOnly ? soundRow(passage.audio, 'data-passage="1"') : ''}
     <div class="thumbs">${passage.images.map((id, i) => `<div class="thumb"><img src="${media(id)}" alt="">${button('dropPassageImage', t('dropImage'), 'link', `data-i="${i}"`)}</div>`).join('')}</div>
     ${passage.images.length < 3 ? `<div class="row">${button('passageImage', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('passageAiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>` : ''}`;
 }
 const ai = { topic: '', genre: 'narrative', length: '200', level: 'normal', words: '', counts: {}, own: false };
 // What suits each subject: the numbers of questions to start from, and the kinds of text.
-const COUNTS = { chinese: { choice: 3, fill: 2, sort: 1, order: 1 }, english: { choice: 3, fill: 3, order: 1, match: 1 }, math: { calc: 4, choice: 2, fill: 2 }, putonghua: { choice: 3, match: 1, dictation: 3 }, computer: { choice: 3, fill: 1, order: 1, match: 1 } };
+const COUNTS = { chinese: { choice: 3, fill: 2, sort: 1, order: 1 }, english: { choice: 3, fill: 3, order: 1, match: 1 }, math: { calc: 4, choice: 2, fill: 2 }, putonghua: { choice: 2, listen: 2, match: 1, dictation: 2 }, computer: { choice: 3, fill: 1, order: 1, match: 1 } };
 const LANGUAGES = ['chinese', 'english'];
 const GENRES = ['narrative', 'expository', 'letter', 'diary', 'story', 'dialogue', 'poem'], FACTS = ['expository', 'situation', 'dialogue', 'story'];
 const genres = () => LANGUAGES.includes(content.subject) ? GENRES : FACTS;
@@ -168,8 +246,8 @@ function drawAi() {
   const total = Object.values(ai.counts).reduce((a, b) => a + b, 0);
   const text = `<div class="row">${field(t('genre'), `<select data-ai="genre">${options(genres(), ai.genre, value => t(`genre.${value}`))}</select>`)}${field(t('length'), `<select data-ai="length">${options(['80', '120', '200', '300', '400', '600'], ai.length, value => t(content.subject === 'english' ? 'aboutWords' : 'aboutN', { n: value }))}</select>`)}</div>
       ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${reading ? `placeholder="${esc(t(content.subject === 'english' ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t('makePassage'), reading ? 'primary' : 'ghost', 'data-icon="magic"')}`;
-  const ask = `<div class="counts">${core.TYPES.map(type => `<label><span>${t(`type.${type}`)}</span><input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}"></label>`).join('')}</div>
-      <p class="muted">${content.passage.text ? t('fromPassage') : t('fromTopic', { subject: t(`subject.${content.subject}`) })}</p>${button('aiQuestions', t('makeQuestions', { n: total }), 'primary', `data-icon="magic" ${total ? '' : 'disabled'}`)}`;
+  const ask = `<div class="counts">${core.AI_TYPES.map(type => `<label><span>${t(`type.${type}`)}</span><input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}"></label>`).join('')}</div>
+      <p class="muted">${content.passage.text ? t(content.passage.mode === 'listen' ? 'fromListening' : 'fromPassage') : t('fromTopic', { subject: t(`subject.${content.subject}`) })}</p>${button('aiQuestions', t('makeQuestions', { n: total }), 'primary', `data-icon="magic" ${total ? '' : 'disabled'}`)}`;
   const opened = box.querySelector('details')?.open;
   box.innerHTML = `<h2 data-icon="magic">${t('aiTitle')} <small>${t(`subject.${content.subject}`)} · ${content.grade}</small></h2><p class="muted">${t('aiNote')}</p>${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="500" placeholder="${esc(topicExample())}">`)}
     <div class="row">${field(t('level'), `<select data-ai="level">${options(['easy', 'normal', 'hard', 'ncs'], ai.level, value => t(`level.${value}`))}</select>`)}</div>
@@ -186,12 +264,14 @@ async function edit(id) {
     <div class="editor"><div class="maincol"><section class="panel">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}<div class="row">${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}</div>`
       : `<h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${content.grade}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div>`}</section>
       <section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
-      ${draft ? `<section class="panel adders"><h3>${t('addQuestion')}</h3><div class="types">${core.TYPES.map(type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`).join('')}</div><div class="row">${button('math', t('mathMaker'), 'ghost', 'data-icon="number"')}${button('bank', t('fromBank'), 'ghost', 'data-icon="book"')}</div></section>` : ''}<section class="panel" id="speech"></section></div>
+      ${draft ? `<section class="panel adders"><h3>${t('addQuestion')}</h3>${Object.entries(core.GROUPS).map(([group, types]) => `<h4>${t(`group.${group}`)}</h4><div class="types">${types.map(type => `<button type="button" data-add="${type}"><span class="tag ${type}">${t(`type.${type}`)}</span><small>${t(`about.${type}`)}</small></button>`).join('')}</div>`).join('')}<div class="row">${button('math', t('mathMaker'), 'ghost', 'data-icon="number"')}${button('bank', t('fromBank'), 'ghost', 'data-icon="book"')}</div></section>` : ''}<section class="panel" id="speech"></section></div>
       <aside class="panel" id="ai"></aside></div><input type="file" id="file" accept="image/*" hidden>`;
   drawPassage(); drawQuestions(); drawAi(); drawSpeech(); showSaved();
   app.onclick = editorClick;
   app.oninput = editorInput;
-  app.onchange = event => { if (['subject', 'grade'].includes(event.target.dataset.c)) { drawAi(); const name = app.querySelector('[data-c="title"]'); if (name) name.placeholder = nameExample(); } if (event.target.dataset.voice !== undefined) { speech.voice = event.target.value; keepSpeech(); } if (event.target.dataset.cCheck) drawSpeech(); if (event.target.dataset.redraw || event.target.dataset.checkField) drawQuestions(); };
+  app.onpointerdown = boardDown;
+  app.onkeydown = boardKey;
+  app.onchange = event => { if (['subject', 'grade'].includes(event.target.dataset.c)) { drawAi(); const name = app.querySelector('[data-c="title"]'); if (name) name.placeholder = nameExample(); } if (event.target.dataset.voice !== undefined) { speech.voice = event.target.value; keepSpeech(); } if (event.target.dataset.cCheck) drawSpeech(); if (event.target.dataset.p === 'mode') { drawPassage(); drawAi(); drawSpeech(); } if (event.target.dataset.redraw || event.target.dataset.checkField) drawQuestions(); };
 }
 const cardOf = target => target.closest('.qcard');
 const questionOf = target => content.questions.find(item => item.id === cardOf(target)?.dataset.id);
@@ -203,25 +283,96 @@ function editorInput(event) {
   if (!editable()) return;
   if (data.c) content[data.c] = target.value;
   else if (data.cCheck) content[data.cCheck] = target.checked;
-  else if (data.p) content.passage[data.p] = target.value;
+  else if (data.p) content.passage[data.p] = data.number ? Number(target.value) : target.value;
   else {
     const question = questionOf(target);
     if (!question) return;
-    if (data.f) question[data.f] = data.list ? target.value.split(/[、,，\n]/).map(item => item.trim()).filter(Boolean) : target.value;
+    const before = suggested(question);
+    if (data.f) question[data.f] = data.list ? target.value.split(/[、,，\n]/).map(item => item.trim()).filter(Boolean) : data.number ? Number(target.value) : target.value;
+    else if (data.label) question.labels[data.label].text = target.value;
     else if (data.checkField) question[data.checkField] = target.checked;
     else if (data.option) question.options[data.option] = target.value;
+    else if (data.answer && question.type === 'multi') question.answers = target.checked ? [...question.answers, Number(data.answer)].sort((a, b) => a - b) : question.answers.filter(i => i !== Number(data.answer));
     else if (data.answer) question.answer = Number(data.answer);
     else if (data.group) question.groups[data.group].name = target.value;
     else if (data.groupItems) question.groups[data.groupItems].items = linesOf(target.value);
     else if (data.lines) question[data.lines] = linesOf(target.value);
     else if (data.orders) question[data.orders] = linesOf(target.value).map(line => line.split(/[／/|]/).map(item => item.trim()).filter(Boolean));
     else if (data.pair) { const [row, side] = data.pair.split('-'); question.pairs[row][side] = target.value; }
+    else if (data.bar) { const [row, part] = data.bar.split('-'); question.bars[row][part] = part === 'value' ? Math.max(0, Number.parseInt(target.value, 10) || 0) : target.value; }
+    else if ('time' in data) question.time = core.parseTime(target.value) ?? -1;
+    if (data.f === 'tool') { for (const name of ['mode', 'answer', 'parts', 'time', 'step', 'unit', 'bars', 'title']) delete question[name]; toolFields(question); }
+    if (data.f !== 'prompt' && ['tool', 'speak'].includes(question.type)) suggest(question, before, cardOf(target));
+    const preview = cardOf(target).querySelector('.preview');
+    if (preview && !data.redraw) preview.innerHTML = previewOf(question);
     if (data.f === 'lang') question.write = question.lang === 'zh';
     // The platform does the sum itself, so the stored answer follows it.
     if (data.f === 'expression') { const worked = core.evaluate(target.value); if (worked) { question.answer = core.showNumber(worked, /\//.test(target.value)); cardOf(target).querySelector('[data-f="answer"]').value = question.answer; } }
     cardOf(target).querySelector('.problems').innerHTML = problemHtml(question);
   }
   changed();
+}
+// ---------------------------------------------------------------- places in a picture
+const within = (value, from, to) => Math.round(Math.min(to, Math.max(from, value)) * 10) / 10;
+function redrawCard(question, focus) {
+  const card = app.querySelector(`.qcard[data-id="${question.id}"]`);
+  const opened = card.querySelector('details')?.open;
+  card.outerHTML = questionCard(question, content.questions.indexOf(question));
+  const now = app.querySelector(`.qcard[data-id="${question.id}"]`);
+  if (opened) now.querySelector('details').open = true;
+  if (focus) now.querySelector(focus)?.focus();
+  changed();
+}
+const newArea = (question, area) => { if (question.areas.length < 10) question.areas.push(area); else toast(t('tooManyAreas'), true); };
+const newLabel = (question, x, y) => { if (question.labels.length < 12) question.labels.push({ x, y, text: '' }); else toast(t('tooManyLabels'), true); };
+// Drag on the picture to frame a place, drag a frame to move it and its corner to
+// resize it. For names, tap to put a number down and drag it to move it.
+function boardDown(event) {
+  const board = event.target.closest('[data-edit]');
+  if (!board || event.button > 0 || event.target.closest('button')) return;
+  const question = questionOf(board), box = board.getBoundingClientRect();
+  const place = at => [within((at.clientX - box.left) / box.width * 100, 0, 100), within((at.clientY - box.top) / box.height * 100, 0, 100)];
+  const [x, y] = place(event), spot = question.type === 'spot';
+  const node = event.target.closest('[data-area],[data-dot]'), corner = event.target.closest('[data-corner]');
+  const thing = node && (spot ? question.areas[node.dataset.area] : question.labels[node.dataset.dot]), before = thing && { ...thing };
+  let drawn, frame, moved = false;
+  const move = at => {
+    if (!moved && Math.hypot(at.clientX - event.clientX, at.clientY - event.clientY) < 5) return;
+    moved = true;
+    const [nowX, nowY] = place(at);
+    if (thing && corner) Object.assign(thing, { w: within(before.w + nowX - x, 3, 100 - before.x), h: within(before.h + nowY - y, 3, 100 - before.y) });
+    else if (thing) Object.assign(thing, { x: within(before.x + nowX - x, 0, 100 - (before.w || 0)), y: within(before.y + nowY - y, 0, 100 - (before.h || 0)) });
+    else if (spot) {
+      frame = { x: Math.min(x, nowX), y: Math.min(y, nowY), w: within(Math.abs(nowX - x), 0, 100), h: within(Math.abs(nowY - y), 0, 100) };
+      if (!drawn) { drawn = document.createElement('i'); drawn.className = 'area'; board.append(drawn); }
+      drawn.style.cssText = boxStyle(frame);
+    }
+    if (thing) { node.style.cssText = spot ? boxStyle(thing) : `left:${thing.x}%;top:${thing.y}%`; }
+  };
+  const end = ending => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    drawn?.remove();
+    if (ending.type === 'pointercancel') { if (thing) { Object.assign(thing, before); redrawCard(question); } return; }
+    if (thing) { if (moved) redrawCard(question); return; }
+    if (spot) newArea(question, frame && frame.w >= 3 && frame.h >= 3 ? frame : { x: within(x - 7, 0, 86), y: within(y - 7, 0, 86), w: 14, h: 14 });
+    else if (!moved) newLabel(question, x, y);
+    else return;
+    redrawCard(question, spot ? '' : '.labelrows > div:last-child input');
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+// The same with a keyboard: arrows move, Shift and arrows resize, Delete removes.
+function boardKey(event) {
+  if (!event.target.matches('[data-area],[data-dot]')) return;
+  const question = questionOf(event.target), spot = question.type === 'spot', i = Number(event.target.dataset.area ?? event.target.dataset.dot);
+  const list = spot ? question.areas : question.labels, thing = list[i];
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (step && spot && event.shiftKey) Object.assign(thing, { w: within(thing.w + step[0], 3, 100 - thing.x), h: within(thing.h + step[1], 3, 100 - thing.y) });
+  else if (step) Object.assign(thing, { x: within(thing.x + step[0], 0, 100 - (thing.w || 0)), y: within(thing.y + step[1], 0, 100 - (thing.h || 0)) });
+  else if (['Delete', 'Backspace'].includes(event.key)) list.splice(i, 1);
+  else return;
+  event.preventDefault();
+  redrawCard(question, `[data-${spot ? 'area' : 'dot'}="${i}"]`);
 }
 function add(questions, byAi = false) {
   const room = core.MAX_QUESTIONS - content.questions.length;
@@ -252,7 +403,8 @@ function pickFile(accept = 'image/*') {
   return new Promise(resolve => { const input = document.getElementById('file'); input.accept = accept; input.value = ''; input.onchange = () => resolve(input.files[0] || null); input.click(); });
 }
 const dataUrl = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(blob); });
-async function upload(blob) { return (await api('/media', { method: 'POST', body: { data: await dataUrl(blob) }, timeout: 60000 })).id; }
+async function upload(blob, long) { return (await api('/media', { method: 'POST', body: { data: await dataUrl(blob), ...(long ? { long } : {}) }, timeout: 90000 })).id; }
+const lengthOf = blob => new Promise(resolve => { const player = new Audio(URL.createObjectURL(blob)); player.onloadedmetadata = () => resolve(player.duration); player.onerror = () => resolve(0); });
 
 // ---------------------------------------------------------------- recorded reading
 const cleanQuestions = () => content.questions.map(core.clean).filter(Boolean);
@@ -264,7 +416,7 @@ function drawSpeech() {
   box.hidden = !mine;
   if (!mine) return;
   const groups = readingNow(), missing = missingNow(), working = making?.id === homework.id ? making : null, altered = JSON.stringify(speech) !== savedSpeech;
-  const name = key => { const at = content.questions.findIndex(item => key.slice(2) === item.id); return at < 0 ? `${t('passage')}${groups.filter(group => /^p\d/.test(group.key)).length > 1 ? ` ${Number(key.slice(1)) + 1}` : ''}` : t('questionN', { n: at + 1 }); };
+  const name = key => { const at = content.questions.findIndex(item => key.slice(2) === item.id); return at < 0 ? `${t(content.passage.mode === 'listen' ? 'listening' : 'passage')}${groups.filter(group => /^p\d/.test(group.key)).length > 1 ? ` ${Number(key.slice(1)) + 1}` : ''}` : `${t('questionN', { n: at + 1 })}${/^l:/.test(key) ? ` ${t('listening')}` : ''}`; };
   box.innerHTML = `<h2 data-icon="sound">${t('readingTitle')}</h2>${editable() ? `<label class="tick"><input type="checkbox" data-c-check="readAloud" ${content.readAloud === false ? '' : 'checked'}> ${t('allowReading')}</label>` : ''}
     ${!meta.speech ? `<p class="notice">${t('speechOff')}</p>` : !groups.length ? `<p class="muted">${t('nothingToRead')}</p>` : `<p class="muted">${t('readingNote')}</p>
     <div class="row voicepick">${field(t('voice'), `<select data-voice ${working ? 'disabled' : ''}>${options(meta.voices, speech.voice, value => t(`voice.${value}`))}</select>`)}${button('sampleVoice', t('tryVoice'), 'ghost', 'data-icon="play"')}</div>
@@ -354,7 +506,7 @@ function aiPicture(start) {
     node.addEventListener('close', () => resolve(used ? made : null));
   });
 }
-function recordDialog(question) {
+function recordDialog(question, seconds = 25) {
   return new Promise(resolve => {
     const node = dialog(`<h2 data-icon="mic">${esc(question.word || t('record'))}</h2><p>${t('recordHow')}</p><p class="rectime" role="status"></p><audio controls hidden></audio><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="rec" data-icon="mic">${t('startRecord')}</button><button type="button" class="primary" id="keep" hidden>${t('useRecording')}</button></div>`, 'small');
     const rec = node.querySelector('#rec'), keepIt = node.querySelector('#keep'), player = node.querySelector('audio');
@@ -369,9 +521,9 @@ function recordDialog(question) {
       recorder.start();
       rec.dataset.icon = 'stop'; rec.textContent = t('stopRecord');
       node.querySelector('.rectime').textContent = t('recording');
-      timer = setTimeout(stop, 25000);
+      timer = setTimeout(stop, seconds * 1000);
     };
-    keepIt.onclick = () => working(keepIt, t('saving'), async () => { saved = await upload(blob); node.close(); });
+    keepIt.onclick = () => working(keepIt, t('saving'), async () => { saved = await upload(blob, seconds > 25); node.close(); });
     node.addEventListener('close', () => { stop(); if (player.src) URL.revokeObjectURL(player.src); resolve(saved); });
   });
 }
@@ -380,9 +532,10 @@ async function editorClick(event) {
   const target = event.target.closest('button');
   if (!target) return;
   const { add: type, do: action } = target.dataset;
-  if (type) { add([{ id: newId(), type, prompt: '', ...JSON.parse(JSON.stringify(DEFAULTS[type])), ...(type === 'dictation' && content.subject === 'english' ? { lang: 'en', write: false } : {}) }]); return; }
+  if (type) { add([{ id: newId(), type, prompt: '', ...JSON.parse(JSON.stringify(DEFAULTS[type])), ...(type === 'dictation' && content.subject === 'english' ? { lang: 'en', write: false } : {}) }]); const made = content.questions[content.questions.length - 1]; if (made?.type === type && type === 'tool') { toolFields(made); suggest(made, ''); drawQuestions(); } return; }
   const question = questionOf(target), index = content.questions.indexOf(question), i = Number(target.dataset.i);
   const redraw = () => { drawQuestions(); changed(); };
+  const keepSound = id => { const at = target.dataset.passage ? content.passage : question; if (id) at.audio = id; else delete at.audio; if (at === question) redraw(); else { drawPassage(); drawSpeech(); changed(); } };
   const swap = to => { content.questions.splice(to, 0, content.questions.splice(index, 1)[0]); redraw(); app.querySelector(`[data-id="${question.id}"]`).scrollIntoView({ block: 'nearest' }); };
   const actions = {
     leave: async () => { if (await save() === false && !await confirmed(t('leaveUnsaved'), t('leave'), true)) return; saveState = 'saved'; location.hash = ''; },
@@ -393,8 +546,35 @@ async function editorClick(event) {
     up: () => swap(index - 1), down: () => swap(index + 1),
     twin: () => { content.questions.splice(index + 1, 0, { ...JSON.parse(JSON.stringify(question)), id: newId() }); redraw(); },
     drop: async () => { if (await confirmed(t('dropAsk', { n: index + 1 }), t('delete'), true)) { content.questions.splice(content.questions.indexOf(question), 1); redraw(); } },
+    optionImage: async () => { const file = await pickFile(); if (file) await working(target, '', async () => { const id = await upload(file); (question.images ||= [])[i] = id; redraw(); }); },
+    aiOptionImage: async () => { const id = await aiPicture(question.options[i]); if (id) { (question.images ||= [])[i] = id; redraw(); } },
+    dropOptionImage: () => { question.images[i] = null; redraw(); },
+    addArea: () => { newArea(question, { x: 40, y: 40, w: 20, h: 20 }); redrawCard(question, `[data-area="${question.areas.length - 1}"]`); },
+    dropArea: () => { question.areas.splice(i, 1); if (question.pick >= question.areas.length) question.pick = 0; redrawCard(question); },
+    addLabel: () => { newLabel(question, 50, 50); redrawCard(question, '.labelrows > div:last-child input'); },
+    dropLabel: () => { question.labels.splice(i, 1); redrawCard(question); },
+    recordSound: async () => { const id = await recordDialog({}, core.MAX_TRACK); if (id) keepSound(id); },
+    uploadSound: async () => {
+      const file = await pickFile('audio/*');
+      if (!file) return;
+      if (await lengthOf(file) > core.MAX_TRACK) { toast(t('soundTooLong'), true); return; }
+      await working(target, t('uploading'), async () => keepSound(await upload(file, true)));
+    },
+    dropSound: () => keepSound(null),
     addOption: () => { question.options.push(''); redraw(); },
-    dropOption: () => { question.options.splice(i, 1); if (question.answer === i) question.answer = 0; else if (question.answer > i) question.answer--; redraw(); },
+    dropOption: () => { question.options.splice(i, 1); question.images?.splice(i, 1); if (question.type === 'multi') question.answers = question.answers.filter(item => item !== i).map(item => item > i ? item - 1 : item); else if (question.answer === i) question.answer = 0; else if (question.answer > i) question.answer--; redraw(); },
+    addBar: () => { question.bars.push({ name: '', value: 0 }); redraw(); }, dropBar: () => { question.bars.splice(i, 1); redraw(); },
+    // The words selected in the text become the answer, or the mistake to correct.
+    wrapText: () => {
+      const box = cardOf(target).querySelector('[data-f="text"]'), { selectionStart: from, selectionEnd: to } = box, chosen = box.value.slice(from, to).trim();
+      if (!chosen || /[[\]]/.test(chosen)) { toast(t('selectFirst'), true); return; }
+      const start = from + box.value.slice(from, to).indexOf(chosen), inside = question.type === 'fix' ? `[${chosen}>]` : `[${chosen}]`;
+      box.value = question.text = box.value.slice(0, start) + inside + box.value.slice(start + chosen.length);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      const end = start + inside.length - (question.type === 'fix' ? 1 : 0);
+      box.focus(); box.setSelectionRange(end, end);
+    },
+    cutText: () => { question.text = core.cutWords(question.text); redraw(); },
     addGroup: () => { question.groups.push({ name: '', items: [] }); redraw(); }, dropGroup: () => { question.groups.splice(i, 1); redraw(); },
     addPair: () => { question.pairs.push(['', '']); redraw(); }, dropPair: () => { question.pairs.splice(i, 1); redraw(); },
     dropImage: () => { delete question.image; redraw(); }, dropAudio: () => { delete question.audio; redraw(); },
@@ -410,20 +590,21 @@ async function editorClick(event) {
     aiPassage: async () => {
       if (content.passage.text && !await confirmed(t('replacePassage'), t('replace'))) return;
       await working(target, t('writing'), async () => {
-        const made = await runAi('passage', { topic: ai.topic, genre: t(`genre.${ai.genre}`), length: ai.length, words: ai.words.split(/[、,，]/) });
+        const made = await runAi('passage', { topic: ai.topic, genre: t(`genre.${ai.genre}`), length: ai.length, listening: content.passage.mode === 'listen', words: ai.words.split(/[、,，]/) });
         Object.assign(content.passage, made);
+        delete content.passage.audio;
         if (!content.title) { content.title = made.title; app.querySelector('[data-c="title"]').value = made.title; }
         drawPassage(); drawQuestions(); changed(); toast(t('passageReady'));
       });
       drawAi();
     },
     aiQuestions: () => working(target, t('asking'), async () => {
-      const made = await runAi('questions', { topic: ai.topic, passage: content.passage.text, counts: ai.counts, avoid: content.questions.map(item => item.prompt || item.word || '') });
+      const made = await runAi('questions', { topic: ai.topic, passage: content.passage.text, listening: content.passage.mode === 'listen', counts: ai.counts, avoid: content.questions.map(item => item.prompt || item.word || '') });
       const count = add(made.questions, true);
       toast(count < made.asked ? t('madeSome', { n: count, asked: made.asked }) : t('madeAll', { n: count }));
     }),
     again: () => working(target, t('asking'), async () => {
-      const made = await runAi('questions', { topic: ai.topic || content.title, passage: content.passage.text, counts: { [question.type]: 1 }, avoid: content.questions.map(item => item.prompt || item.word || '') });
+      const made = await runAi('questions', { topic: ai.topic || content.title, passage: content.passage.text, listening: content.passage.mode === 'listen', counts: { [question.type]: 1 }, avoid: content.questions.map(item => item.prompt || item.word || '') });
       const now = content.questions.indexOf(question);
       if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], byAi: true }); redraw(); }
     }),
@@ -459,7 +640,7 @@ async function publishDialog() {
   // Start with the homework's own year, so a slip never sends it to the whole school.
   const first = homework.publishedAt ? homework.audience : roster.classes.includes(content.grade) ? [{ classNames: [content.grade], groupField: '', groupNames: [] }] : [];
   const week = new Date(Date.parse(meta.today) + 7 * 86400000).toISOString().slice(0, 10);
-  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => item.type === 'short') ? `<p class="notice">${t('hasShort')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
+  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => core.MANUAL.includes(item.type)) ? `<p class="notice">${t('hasShort')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
   const go = node.querySelector('#go');
   const editor = mountAudienceEditor(node.querySelector('#audience'), { roster, rules: first, language: lang, onChange: (rules, count) => { go.disabled = rules.length > 0 && !rules.some(rule => !rule.classNames.length && !rule.groupNames.length) && count === 0; } });
   node.addEventListener('close', () => editor.destroy());
@@ -485,7 +666,16 @@ function wrongAnswers(question) {
     if (first === undefined) continue;
     const right = core.partsRight(question, first);
     const note = (key, label, accept) => { const row = rows.get(key) || { label, accept, names: [] }; row.names.push(student.name); rows.set(key, row); };
-    if (question.type === 'fill') right.forEach((ok, i) => { if (!ok) note(`${i}:${core.plain(first[i])}`, `${right.length > 1 ? `(${i + 1}) ` : ''}${first[i]}`, { blank: i, answer: first[i] }); });
+    if (['mark', 'fix'].includes(question.type)) {
+      const pieces = core.textPieces(question), given = question.type === 'fix' ? core.fixesOf(first) : new Set(first), missed = new Set();
+      pieces.forEach((piece, i) => {
+        const has = given.has(i), target = piece.target !== undefined;
+        if (has && !target) note(`x${i}`, t('markedWrongly', { word: piece.text }));
+        else if (has && question.type === 'fix' && !core.corrects(piece, given.get(i))) note(`${i}:${given.get(i)}`, `${piece.text} → ${given.get(i) || '✗'}`);
+        else if (target && !has && !missed.has(piece.target)) { missed.add(piece.target); note(`m${piece.target}`, t('missedWord', { word: core.targetsText(question)[piece.target] })); }
+      });
+    } else if (question.type === 'punct') right.forEach((ok, i) => { if (!ok) note(`${i}:${first[i]}`, `(${i + 1}) ${first[i] || '—'}`); });
+    else if (question.type === 'fill') right.forEach((ok, i) => { if (!ok) note(`${i}:${core.plain(first[i])}`, `${right.length > 1 ? `(${i + 1}) ` : ''}${first[i]}`, { blank: i, answer: first[i] }); });
     else if (!right.every(Boolean)) note(JSON.stringify(first), core.answerText(question, first), question.type === 'order' ? { answer: first } : null);
   }
   return [...rows.values()].sort((a, b) => b.names.length - a.names.length).slice(0, 12);
@@ -493,28 +683,39 @@ function wrongAnswers(question) {
 function questionStats(question) {
   const done = data.students.filter(item => item.answers);
   const marks = done.map(item => item.result.marks[question.id]).filter(mark => typeof mark === 'number');
-  return { rate: marks.length ? Math.round(done.filter(item => question.type === 'short' ? item.result.marks[question.id] === 1 : core.partsRight(question, item.answers[question.id]?.[0]).every(Boolean)).length / marks.length * 100) : null, waiting: done.length - marks.length };
+  if (core.MANUAL.includes(question.type)) return { rate: marks.length ? Math.round(marks.reduce((a, b) => a + b, 0) / marks.length * 100) : null, waiting: done.length - marks.length };
+  return { rate: marks.length ? Math.round(done.filter(item => core.partsRight(question, item.answers[question.id]?.[0]).every(Boolean)).length / marks.length * 100) : null, waiting: done.length - marks.length };
+}
+// Where everyone first tapped, so a common mistake shows at a glance.
+function spotBoard(question, done) {
+  const pins = done.flatMap(student => { const first = student.answers[question.id]?.[0] || [], right = core.partsRight(question, first); return first.map((point, i) => point ? pinHtml(point, `small ${right[i] ? 'right' : 'wrong'}`, `disabled title="${esc(student.name)}"`) : ''); });
+  return `<p class="muted">${t('firstTaps')}</p>${boardHtml(question, areasHtml(question) + pins.join(''))}`;
 }
 function drawResults() {
   const { students } = data;
   const { questions } = data.homework.content;
   const done = students.filter(item => item.state === 'submitted');
   const percents = done.map(item => item.result.percent).filter(value => value !== null);
+  const manual = question => core.MANUAL.includes(question.type);
   const opened = new Set([...app.querySelectorAll('details[open]')].map(node => node.dataset.q));
   app.innerHTML = `<header class="top"><a class="ghost" href="#">← ${t('backList')}</a><h1>${esc(data.homework.content.title)}</h1><a class="ghost" href="#edit/${data.homework.id}">${t('seeQuestions')}</a>${data.mine ? `${button('settings', t(data.homework.status === 'closed' ? 'reopen' : 'settings'))}${data.homework.status === 'published' ? button('close', t('closeIt')) : ''}` : ''}${button('refresh', t('refresh'))}</header>
     <div class="wrap wide"><p class="meta"><span class="status ${data.homework.status}">${t(`status.${data.homework.status}`)}</span> ${esc(window.BuiI18n.server(data.audienceText))}${data.homework.dueDate ? ` · ${t('dueOn', { date: showDate(data.homework.dueDate) })}` : ''}</p>
     <div class="stats"><div><b>${done.length} / ${students.length}</b><span>${t('handed')}</span></div><div><b>${percents.length ? `${Math.round(percents.reduce((a, b) => a + b, 0) / percents.length)}%` : '—'}</b><span>${t('average')}</span></div><div><b>${done.filter(item => item.result.waiting).length}</b><span>${t('toMark')}</span></div></div>
+    ${data.mine && done.some(item => item.result.waiting) ? `<div class="notice markcall"><strong>${t('toMarkN', { n: done.filter(item => item.result.waiting).length })}</strong>${button('mark', t('startMarking'), 'primary', 'data-icon="pencil"')}</div>` : ''}
     <h2>${t('byQuestion')}</h2><p class="muted">${t('rateNote')}</p><div class="qstats">${questions.map((question, i) => ({ question, i, ...questionStats(question) })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.i - b.i).map(({ question, i, rate, waiting }) => {
-      const wrong = question.type === 'short' ? [] : wrongAnswers(question);
-      return `<details data-q="${esc(question.id)}" ${opened.has(question.id) ? 'open' : ''}><summary><span class="qno">${i + 1}</span><span class="qname">${esc(question.prompt || question.word || core.correctText(question)).slice(0, 80)}</span><span class="bar"><i class="${rate === null ? '' : rate < 50 ? 'low' : rate < 80 ? 'mid' : 'high'}" style="width:${rate ?? 0}%"></i></span><b>${rate === null ? '—' : `${rate}%`}</b>${waiting ? `<em>${t('toMarkN', { n: waiting })}</em>` : ''}</summary>
-        <p class="correct"><small>${t(question.type === 'short' ? 'sample' : 'answer')}</small>${lines(core.correctText(question)) || '—'}</p>
-        ${question.type === 'short' ? done.map(student => `<div class="shortanswer" data-student="${esc(student.id)}"><strong>${esc(student.name)}</strong><div class="given">${lines(core.answerText(question, student.answers[question.id]?.[0]))}${soundHtml(core.shortAnswer(student.answers[question.id]?.[0]).audio)}</div>${data.mine ? `<div class="marker" data-mark-question="${esc(question.id)}">${[[1, 'markFull'], [0.5, 'markHalf'], [0, 'markNone']].map(([amount, label]) => `<button type="button" data-mark="${amount}" class="${student.result.marks[question.id] === amount ? 'on' : ''}">${t(label)}</button>`).join('')}</div>` : ''}</div>`).join('') || `<p class="muted">${t('nobodyYet')}</p>`
+      const wrong = manual(question) || question.type === 'spot' ? [] : wrongAnswers(question);
+      return `<details data-q="${esc(question.id)}" ${opened.has(question.id) ? 'open' : ''}><summary><span class="qno">${i + 1}</span><span class="qname">${esc(question.prompt || question.word || promptOf(question)).slice(0, 80)}</span><span class="bar"><i class="${rate === null ? '' : rate < 50 ? 'low' : rate < 80 ? 'mid' : 'high'}" style="width:${rate ?? 0}%"></i></span><b>${rate === null ? '—' : `${rate}%`}</b>${waiting ? `<em>${t('toMarkN', { n: waiting })}</em>` : ''}</summary>
+        ${question.type === 'spot' ? '' : boardOf(question)}${['spot', 'punct'].includes(question.type) || (manual(question) && !core.correctText(question)) ? '' : `<p class="correct"><small>${t(manual(question) ? 'sample' : 'answer')}</small>${lines(core.correctText(question)) || '—'}</p>`}${manual(question) && data.mine && done.length ? button('mark', t('markOneByOne'), 'primary', `data-question="${esc(question.id)}" data-icon="pencil"`) : ''}
+        ${question.type === 'spot' ? spotBoard(question, done) : manual(question) ? done.map(student => `<div class="shortanswer" data-student="${esc(student.id)}"><strong>${esc(student.name)}</strong><div class="given">${workHtml(question, student.answers[question.id]?.[0])}${student.teacherMarks?.[NOTES]?.[question.id] ? `<p class="comment"><small>${t('teacherSays')}</small>${lines(student.teacherMarks[NOTES][question.id])}</p>` : ''}</div>${data.mine ? levelButtons(question, student.result.marks[question.id]) : ''}</div>`).join('') || `<p class="muted">${t('nobodyYet')}</p>`
           : wrong.length ? `<ul class="wrongs">${wrong.map((row, n) => `<li><span>${lines(row.label) || '—'}</span><small>${row.names.length} · ${esc(row.names.join('、'))}</small>${row.accept && data.mine ? button('accept', `✓ ${t('acceptThis')}`, 'ghost', `data-question="${esc(question.id)}" data-n="${n}"`) : ''}</li>`).join('')}</ul>` : `<p class="muted">${t(done.length ? 'noWrong' : 'nobodyYet')}</p>`}</details>`; }).join('')}</div>
     <h2>${t('byStudent')}</h2><div class="tablebox"><table><thead><tr><th>${t('class')}</th><th>${t('student')}</th><th>${t('progress')}</th><th>${t('scoreHead')}</th><th></th></tr></thead><tbody>${students.map(student => `<tr class="${student.state}"><td>${esc(student.className)} ${esc(student.classNo ?? '')}</td><td>${esc(student.name)}</td><td>${student.state === 'submitted' ? `✓ ${t(student.late ? 'handedLate' : 'handed')}` : student.state === 'working' ? t('doneN', { n: student.answeredCount, total: questions.length }) : t('notBegun')}</td><td>${student.state === 'submitted' ? `${student.result.percent === null ? '—' : `${student.result.percent}%`}${student.result.waiting ? ` <em>${t('toMark')}</em>` : ''}` : ''}</td><td>${student.state === 'submitted' ? button('see', t('see'), 'ghost', `data-student="${esc(student.id)}"`) : ''}</td></tr>`).join('') || `<tr><td colspan="5">${t('noStudents')}</td></tr>`}</tbody></table></div></div>`;
 }
+async function saveMarks(student, body) { Object.assign(student, await api(`/${data.homework.id}/marks/${encodeURIComponent(student.id)}`, { method: 'PUT', body }).then(({ result, teacherMarks }) => ({ result, teacherMarks }))); }
+function marking(questionId) {
+  openMarking(app, { data, account: meta.account, questionId, save: saveMarks, back: () => { results(data.homework.id).catch(error => toast(error.message, true)); window.scrollTo(0, 0); } });
+}
 async function mark(studentId, questionId, amount) {
-  const { result } = await api(`/${data.homework.id}/marks/${encodeURIComponent(studentId)}`, { method: 'PUT', body: { marks: { [questionId]: amount } } });
-  data.students.find(item => item.id === studentId).result = result;
+  await saveMarks(data.students.find(item => item.id === studentId), { marks: { [questionId]: amount } });
   drawResults();
 }
 async function results(id) {
@@ -522,12 +723,13 @@ async function results(id) {
   homework = data.homework; content = homework.content; mine = data.mine;
   app.innerHTML = '';
   drawResults();
-  app.oninput = app.onchange = null;
+  app.oninput = app.onchange = app.onpointerdown = app.onkeydown = null;
   app.onclick = async event => {
     const target = event.target.closest('button');
     if (!target) return;
     const { do: action, student: studentId } = target.dataset;
     if (target.dataset.mark !== undefined) { await working(target, '', () => mark(target.closest('[data-student]').dataset.student, target.closest('[data-mark-question]').dataset.markQuestion, Number(target.dataset.mark))); return; }
+    if (action === 'mark') { marking(target.dataset.question); return; }
     if (action === 'refresh') await working(target, t('refresh'), () => results(id));
     else if (action === 'settings') await working(target, t('opening'), publishDialog);
     else if (action === 'close') { if (await confirmed(t('closeAsk'), t('closeIt'))) { await working(target, t('saving'), () => api(`/${id}/close`, { method: 'POST' })); await results(id); } }
@@ -552,7 +754,7 @@ async function route() {
   // Coming back with unsaved work must not lose it.
   if (shown.startsWith('edit') && saveState !== 'saved' && editable() && !await save()) { if (location.hash.slice(1) !== shown) history.replaceState(null, '', `#${shown}`); toast(t('save.failed'), true); return; }
   document.querySelectorAll('dialog').forEach(node => node.close());
-  app.onclick = app.oninput = app.onchange = null;
+  app.onclick = app.oninput = app.onchange = app.onpointerdown = app.onkeydown = null;
   shown = location.hash.slice(1);
   const [page, id] = shown.split('/');
   try {

@@ -265,6 +265,8 @@ async function openModule(moduleId, mode) {
 
   } else if (moduleId === 'online-homework') {
     leaveFor('/online-homework');
+  } else if (moduleId === 'ai-chat') {
+    leaveFor('/ai-chat');
   } else if (moduleId === 'homework') {
     leaveFor('/homework');
 

@@ -49,6 +49,17 @@ export const ALL_MODULES = [
     roleAccess: ['student', 'teacher']
   },
   {
+    id: 'ai-chat',
+    name: 'module_ai_chat_name',
+    shortName: 'AI Chat',
+    description: 'module_ai_chat_desc',
+    accent: 'violet',
+    icon: 'book',
+    url: '/ai-chat',
+    status: 'module_homework_status',
+    roleAccess: ['teacher']
+  },
+  {
     id: 'homework',
     name: 'module_homework_name',
     shortName: 'Homework',

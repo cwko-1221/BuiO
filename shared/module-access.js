@@ -24,6 +24,7 @@ const REFRESH_MS = 10000;
 const MODULES = {
   buzzer: { pages: ['buzzer'], api: ['buzzer'] },
   'online-homework': { pages: ['online-homework'], api: ['online-homework'], finish: /^\/api\/online-homework\/mine\/./ },
+  'ai-chat': { pages: ['ai-chat'], api: ['ai-chat'] },
   homework: { pages: ['homework'], api: ['homework'], keep: /^\/api\/homework\/(?:term-settings|subject-teachers)(?:\/|$)/, finish: /^\/api\/homework\/records\/?$/ },
   math: { pages: ['math', 'quiz.html', 'dashboard.html', 'teacher-topics.html', 'tag-picker.html'], api: ['quiz'], finish: /^\/api\/quiz\/(?:submit|answer)\/?$/ },
   'multiplication-checklist': { pages: ['multiplication-checklist'], api: ['multiplication-checklist'] },

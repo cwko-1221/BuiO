@@ -1,5 +1,9 @@
 // Works through one homework. The pupil page and the teacher's trial run share it.
-import { core, t, esc, lines, media, toast } from './common.js';
+import { core, t, esc, lines, media, toast, promptOf } from './common.js';
+import { boardHtml, areasHtml, pinHtml, namesHtml } from './board.js';
+import { toolSvg, toolData, toolButtons, startTool, typed as typedTool, adjusted, dragTool } from './tools.js';
+import { markedText, fixBox, punctuated } from './text.js';
+import { shrink } from './photos.js';
 import { speak, hush, createReader, canRecord, startRecording, clock } from './voice.js';
 
 let writerLibrary;
@@ -21,7 +25,7 @@ async function strokes(char) {
   return response.json();
 }
 
-export function createPlayer(root, { content, answers = {}, seed = '', preview = false, clips = {}, recordings = {}, onChange = () => {}, onSubmit, onExit }) {
+export function createPlayer(root, { content, answers = {}, seed = '', preview = false, clips = {}, recordings = {}, heard = {}, onHeard = () => {}, drafts = {}, onDraft = () => {}, onChange = () => {}, onSubmit, onExit }) {
   const questions = content.questions;
   const isDone = question => core.answered(question, answers[question.id]);
   let at = Math.max(0, questions.findIndex(question => !isDone(question)));
@@ -30,24 +34,36 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   // One recording at a time. New ones stay in memory until the answer is saved.
   let taking = null;
   const taken = new Map();
-  const reader = createReader({ paint: paintReading });
+  const reader = createReader({ paint: paintReading, finished: key => { if (!isHearing(key)) return; heard[key] = (heard[key] || 0) + 1; onHeard(heard); paintReading(); } });
+  let cursor = null; // Where the keyboard points in a picture.
+
+  let noMic = false, reading = 0; // Photos still being made smaller.
+  const manual = question => core.MANUAL.includes(question.type);
+  // Unfinished writing, recordings and photos stay when a pupil leaves the question.
+  function draft(question) { drafts[question.id] = { ...value }; onDraft(drafts); }
 
   const triesOf = question => answers[question.id] || [];
   function blank(question) {
-    const size = question.type === 'fill' ? core.blanksOf(question).length : question.type === 'sort' ? core.sortItems(question).length : question.pairs?.length;
+    const size = question.type === 'fill' ? core.blanksOf(question).length : question.type === 'sort' ? core.sortItems(question).length : question.type === 'spot' ? core.pickCount(question) : (question.pairs || question.labels)?.length;
     if (question.type === 'fill') return Array(size).fill('');
-    if (['sort', 'match'].includes(question.type)) return Array(size).fill(null);
-    return question.type === 'order' ? [] : question.type === 'choice' ? null : question.type === 'dictation' ? { text: '' } : question.type === 'short' ? { text: '', audio: '' } : '';
+    if (question.type === 'punct') return core.punctMarks(question).map(() => '');
+    if (question.type === 'tool') return startTool(question);
+    if (manual(question)) return core.shortAnswer(drafts[question.id]);
+    if (['sort', 'match', 'spot', 'label'].includes(question.type)) return Array(size).fill(null);
+    return ['order', 'multi', 'mark', 'fix'].includes(question.type) ? [] : ['choice', 'listen'].includes(question.type) ? null : question.type === 'dictation' ? { text: '' } : '';
   }
   // After a wrong try the right parts stay, so only the wrong ones are done again.
   function open(question) {
-    held = null; writing = null; typed = false;
+    held = null; writing = null; typed = false; cursor = null;
     const tries = triesOf(question);
     const last = tries[tries.length - 1];
     checked = isDone(question);
-    if (checked) { value = question.type === 'short' ? core.shortAnswer(last) : last; return; }
+    if (checked) { value = manual(question) ? core.shortAnswer(last) : last; return; }
     value = blank(question);
-    if (last && ['fill', 'sort', 'match'].includes(question.type)) {
+    if (last && ['multi', 'tool'].includes(question.type)) value = Array.isArray(last) ? last.slice() : last;
+    if (last && question.type === 'mark') { const pieces = core.textPieces(question); value = last.filter(i => pieces[i].target !== undefined); }
+    if (last && question.type === 'fix') value = last.filter(([i, text]) => fixedRight(question, i, text));
+    if (last && ['fill', 'sort', 'match', 'spot', 'label', 'punct'].includes(question.type)) {
       const right = core.partsRight(question, last);
       value = value.map((empty, i) => right[i] ? last[i] : empty);
     }
@@ -56,6 +72,14 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     const tries = triesOf(question);
     return tries.length && Array.isArray(value) ? core.partsRight(question, tries[tries.length - 1]) : [];
   };
+  const fixedRight = (question, i, text) => { const piece = core.textPieces(question)[i]; return Boolean(piece?.accept) && core.corrects(piece, text); };
+  // The pieces of a text found on the first try.
+  function found(question) {
+    const last = triesOf(question)[0] || [];
+    if (question.type === 'fix') return new Set(last.filter(([i, text]) => fixedRight(question, i, text)).map(([i]) => i));
+    const pieces = core.textPieces(question);
+    return new Set(last.filter(i => pieces[i].target !== undefined));
+  }
   const seedOf = question => `${seed}:${question.id}`;
 
   // ------------------------------------------------------------ one question
@@ -66,13 +90,30 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     const right = checked ? core.partsRight(question, value) : [];
     const off = checked ? 'disabled' : '';
     switch (question.type) {
-      case 'choice': {
-        const before = triesOf(question)[0];
-        return `<div class="options">${question.options.map((option, i) => {
-          const wrongBefore = !checked && before === i;
-          const state = checked && i === question.answer ? 'right' : (checked && i === value) || wrongBefore ? 'wrong' : value === i ? 'on' : '';
-          return `<button type="button" class="option ${state}" data-option="${i}" aria-pressed="${value === i}" ${off || (wrongBefore ? 'disabled' : '')}><b>${'ABCDEF'[i]}</b><span>${esc(option)}</span></button>`;
-        }).join('')}</div>`;
+      case 'choice': case 'multi': case 'listen': {
+        const many = question.type === 'multi', before = many ? undefined : triesOf(question)[0];
+        const chosen = i => many ? value.includes(i) : value === i;
+        const correct = i => many ? question.answers.includes(i) : question.answer === i;
+        const pictures = question.images?.some(Boolean);
+        return `${question.type === 'listen' ? `${hearHtml(`l:${question.id}`)}${checked && question.script ? `<p class="script">${lines(question.script)}</p>` : ''}` : many && !checked ? `<p class="how">${t('howMulti')}</p>` : ''}
+          <div class="options ${pictures ? 'pictures' : ''} ${many ? 'many' : ''}">${question.options.map((option, i) => {
+            const wrongBefore = !checked && before === i;
+            const state = checked ? correct(i) ? many && !chosen(i) ? 'missed' : 'right' : chosen(i) ? 'wrong' : '' : wrongBefore ? 'wrong' : chosen(i) ? 'on' : '';
+            const image = question.images?.[i], letter = 'ABCDEF'[i];
+            return `<button type="button" class="option ${state}" data-option="${i}" aria-pressed="${chosen(i)}" ${off || (wrongBefore ? 'disabled' : '')}><b>${letter}</b>${image ? `<img src="${media(image)}" alt="${option ? '' : esc(t('optionN', { n: letter }))}">` : ''}${option ? `<span>${esc(option)}</span>` : ''}</button>`;
+          }).join('')}</div>`;
+      }
+      case 'spot': {
+        const pins = value.map((point, i) => point ? pinHtml(point, checked ? mark(right[i]) : lock[i] ? 'right' : '', `data-pin="${i}" aria-label="${esc(t('takeAway'))}" ${off || (lock[i] ? 'disabled' : '')}`) : '').join('');
+        return `${checked ? '' : `<p class="how">${t(value.length > 1 ? 'howSpots' : 'howSpot', { n: value.length, done: value.filter(Boolean).length })}</p>`}
+          ${boardHtml(question, `${checked ? areasHtml(question) : ''}${pins}${cursor && !checked ? `<i class="cross" style="left:${cursor[0]}%;top:${cursor[1]}%"></i>` : ''}`, checked ? '' : `data-board tabindex="0" role="application" aria-label="${esc(t('spotKeys'))}"`)}`;
+      }
+      case 'label': {
+        const words = core.labelWords(question), free = core.shuffled(words.length, seedOf(question)).filter(i => !value.includes(i));
+        const show = (i, state = '') => chip(words[i], `data-item="${i}" ${off || (state === 'right' ? 'disabled' : '')}`, `${held === i ? 'held' : ''} ${state}`);
+        return `${checked ? '' : `<p class="how">${t('howLabel')}</p>`}
+          ${namesHtml(question, i => ({ inside: value[i] === null ? '' : show(value[i], checked ? mark(right[i]) : lock[i] ? 'right' : ''), state: value[i] === null ? 'empty' : '', attributes: checked ? '' : `data-drop="${i}" role="button" tabindex="0" aria-label="${i + 1}"` }))}
+          ${checked ? '' : `<div class="tray" data-drop="tray">${free.map(i => show(i)).join('') || `<span class="muted">${t('allPlaced')}</span>`}</div>`}`;
       }
       case 'fill': {
         let i = -1;
@@ -120,15 +161,48 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
             : `<input class="answer" data-text value="${esc(value.text)}" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('typeWord'))}" aria-label="${esc(t('typeWord'))}">`}`;
       }
       case 'calc': return `<div class="calc"><input class="answer ${mark(right[0])}" data-value inputmode="${/\//.test(question.answer) ? 'text' : 'decimal'}" value="${esc(value)}" maxlength="30" autocomplete="off" aria-label="${esc(t('yourAnswer'))}" placeholder="${esc(t('yourAnswer'))}" ${off}>${question.unit ? `<span>${esc(question.unit)}</span>` : ''}</div>${/\//.test(question.answer) && !checked ? `<p class="how">${t('howFraction')}</p>` : ''}`;
+      case 'mark': case 'fix': {
+        const all = core.targetCount(question), done = question.type === 'fix' ? value.length : new Set(value.map(i => core.textPieces(question)[i].target ?? `x${i}`)).size;
+        return `${checked ? '' : `<p class="how">${t(question.type === 'fix' ? 'howFix' : 'howMark', { n: all, done })}</p>`}${markedText(question, value, checked ? { right: true } : { live: true, lock: found(question), now: held })}
+          ${!checked && question.type === 'fix' && held !== null ? fixBox(question, held, core.fixesOf(value).get(held)) : ''}`;
+      }
+      case 'punct': return `${checked ? '' : `<p class="how">${t('howPunct')}</p>`}${punctuated(question, value, checked ? { right: true } : { live: true, lock, now: held ?? value.indexOf('') })}
+        ${checked ? '' : `<div class="tray marks">${core.punctChoices(question).map(sign => chip(sign, `data-sign="${esc(sign)}"`)).join('')}</div>`}`;
+      case 'tool': {
+        const reads = typedTool(question);
+        return `${checked || reads ? '' : `<p class="how">${t(`how.${question.tool}`)}</p>`}${toolData(question)}<div class="toolbox">${toolSvg(question, value, { live: !checked, right: checked })}</div>${checked || reads ? '' : toolButtons(question)}
+          ${reads ? `<div class="calc"><input class="answer ${mark(right[0])}" data-value value="${esc(value)}" maxlength="30" autocomplete="off" ${question.tool === 'chart' ? 'inputmode="decimal"' : ''} aria-label="${esc(t('yourAnswer'))}" placeholder="${esc(t(question.tool === 'clock' ? 'timeExample' : 'yourAnswer'))}" ${off}>${question.unit ? `<span>${esc(question.unit)}</span>` : ''}</div>` : ''}`;
+      }
+      case 'speak': {
+        let line = 0;
+        const player = value.audio ? `<audio class="sound" controls data-sound="${esc(value.audio)}" aria-label="${esc(t('spokenAnswer'))}"></audio>` : '';
+        return `${question.text ? `<div class="readout">${readButton(`s:${question.id}`)}${core.passageLines(question.text).map(row => `<p>${row.map(text => `<span data-line="${line++}">${esc(text)}</span>`).join('')}</p>`).join('')}</div>` : ''}
+          ${checked ? player || `<p>${esc(value.text)}</p>` : `<div class="voice">${canRecord() ? voiceHtml(player, t('startSpeaking'), t('speakHow')) : `<small>${t('noRecorder')}</small>`}${!canRecord() || noMic ? `<button type="button" class="ghost" data-cannot>${t('cannotRecord')}</button>` : ''}</div>`}`;
+      }
+      case 'write': return `${question.words.length ? `<div class="usewords"><small>${t('useWords')}</small>${question.words.map(word => `<span data-use="${esc(word)}">${esc(word)}</span>`).join('')}</div>` : ''}
+        <textarea class="answer writing" data-value rows="10" maxlength="6000" placeholder="${esc(t('writeHere'))}" aria-label="${esc(t('yourAnswer'))}" ${off}>${esc(value.text)}</textarea><p class="wordcount" data-count></p>`;
+      case 'photo': return `<div class="photos">${value.photos.map((id, i) => `<figure><img data-photo="${esc(id)}" alt="${esc(t('photoN', { n: i + 1 }))}">${checked ? '' : `<button type="button" class="icon" data-dropphoto="${i}" aria-label="${esc(t('takeAway'))}">✕</button>`}</figure>`).join('')}</div>
+        ${checked || value.photos.length >= question.photos ? '' : `<label class="recbtn camera" data-icon="camera"><input type="file" accept="image/*" ${question.photos - value.photos.length > 1 ? 'multiple' : ''} data-photos ${reading ? 'disabled' : ''}>${t(reading ? 'photoReading' : value.photos.length ? 'photoMore' : 'photoTake')}</label> <small class="muted">${t('photoHow', { n: question.photos })}</small>`}
+        ${checked && !value.text ? '' : `<textarea class="answer" data-value rows="2" maxlength="1000" placeholder="${esc(t('photoWords'))}" aria-label="${esc(t('photoWords'))}" ${off}>${esc(value.text)}</textarea>`}`;
       default: {
         const player = value.audio ? `<audio class="sound" controls data-sound="${esc(value.audio)}" aria-label="${esc(t('spokenAnswer'))}"></audio>` : '';
         const typing = checked && !value.text ? '' : `<textarea class="answer" data-value rows="${value.audio ? 3 : 5}" maxlength="1500" placeholder="${esc(t('ownWords'))}" aria-label="${esc(t('yourAnswer'))}" ${off}>${esc(value.text)}</textarea>`;
         if (checked || question.voice === false || !canRecord()) return typing + player;
-        return `${typing}<div class="voice">${taking ? `<button type="button" class="recbtn on" data-recstop><i aria-hidden="true"></i>${t('stopRecord')} <b data-clock>0:00 / ${clock(core.MAX_RECORDING)}</b></button>`
-          : value.audio ? `${player}<button type="button" class="ghost" data-icon="mic" data-rec>${t('recordAgain')}</button><button type="button" class="link" data-recdrop>${t('dropAudio')}</button>`
-            : `<button type="button" class="recbtn" data-icon="mic" data-rec>${t('answerAloud')}</button><small>${t('answerAloudHow')}</small>`}</div>`;
+        return `${typing}<div class="voice">${voiceHtml(player, t('answerAloud'), t('answerAloudHow'))}</div>`;
       }
     }
+  }
+  const voiceHtml = (player, start, how) => taking ? `<button type="button" class="recbtn on" data-recstop><i aria-hidden="true"></i>${t('stopRecord')} <b data-clock>0:00 / ${clock(core.MAX_RECORDING)}</b></button>`
+    : value.audio ? `${player}<button type="button" class="ghost" data-icon="mic" data-rec>${t('recordAgain')}</button><button type="button" class="link" data-recdrop>${t('dropAudio')}</button>`
+      : `<button type="button" class="recbtn" data-icon="mic" data-rec>${start}</button><small>${how}</small>`;
+  // Length and the words used so far, while a pupil writes.
+  function countWords() {
+    const question = questions[at], node = root.querySelector('[data-count]');
+    if (!node) return;
+    const n = core.lengthOf(value.text), text = value.text.toLowerCase();
+    node.textContent = t(question.min ? 'writtenOf' : 'written', { n, min: question.min });
+    node.classList.toggle('enough', Boolean(question.min) && n >= question.min);
+    root.querySelectorAll('[data-use]').forEach(word => word.classList.toggle('used', text.includes(word.dataset.use.toLowerCase())));
   }
   const banks = {};
   function bankOf(question) {
@@ -139,30 +213,46 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     return banks[question.id];
   }
   function ready(question) {
-    if (question.type === 'choice') return value !== null && value !== triesOf(question)[0];
-    if (['fill', 'sort', 'match'].includes(question.type)) return value.every(item => item !== null && String(item).trim() !== '');
+    if (['choice', 'listen'].includes(question.type)) return value !== null && value !== triesOf(question)[0];
+    if (question.type === 'multi') return value.length > 0 && String(value) !== String(triesOf(question)[0]);
+    if (['mark', 'fix'].includes(question.type)) return value.length > 0 && JSON.stringify(value) !== JSON.stringify(triesOf(question)[0]);
+    if (question.type === 'tool') {
+      if (typedTool(question)) return question.tool === 'clock' ? core.parseTime(value) !== null : core.parseNumber(value) !== null;
+      return JSON.stringify(value) !== JSON.stringify(startTool(question)) && JSON.stringify(value) !== JSON.stringify(triesOf(question)[0]);
+    }
+    if (['fill', 'sort', 'match', 'spot', 'label', 'punct'].includes(question.type)) return value.every(item => item !== null && String(item).trim() !== '');
     if (question.type === 'order') return value.length === question.items.length;
     if (question.type === 'dictation') return Boolean(value.strokes || value.text.trim());
     if (question.type === 'calc') return core.parseNumber(value) !== null;
-    return Boolean(value.text.trim() || value.audio) && !taking;
+    return Boolean(value.text.trim() || value.audio || value.photos.length) && !taking && !reading;
   }
   function feedback(question) {
     const tries = triesOf(question);
     if (!tries.length) return '';
-    if (question.type === 'short') return checked ? `<div class="feedback wait">${t('teacherWillMark')}</div>` : '';
+    if (manual(question)) return checked ? `<div class="feedback wait">${t('teacherWillMark')}</div>` : '';
     const right = core.partsRight(question, tries[tries.length - 1]).every(Boolean);
     if (right) return `<div class="feedback good" role="status"><b>${t(tries.length === 1 ? 'rightFirst' : 'rightSecond')}</b>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}</div>`;
     if (!checked) return `<div class="feedback try" role="status"><b>${t('tryAgain')}</b>${question.hint ? `<p data-icon="bulb">${lines(question.hint)}</p>` : ''}</div>`;
-    return `<div class="feedback bad" role="status"><b>${t('answerIs')}</b><p>${lines(core.correctText(question))}</p>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}${question.evidence ? `<p class="evidence">${t('fromText')}：「${lines(question.evidence)}」</p>` : ''}</div>`;
+    return `<div class="feedback bad" role="status"><b>${t('answerIs')}</b><p>${question.type === 'spot' ? t('seeAreas') : ['mark', 'fix', 'punct'].includes(question.type) ? t('seeText') : lines(core.correctText(question))}</p>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}${question.evidence ? `<p class="evidence">${t(heardPassage ? 'fromSound' : 'fromText')}：「${lines(question.evidence)}」</p>` : ''}</div>`;
   }
 
   // ------------------------------------------------------------ reading aloud
   // Each piece of the homework that can be heard, with its recording if there is one.
-  const paragraphs = core.passageLines(content.passage?.text);
+  const heardPassage = core.isHeard(content.passage);
+  const paragraphs = heardPassage ? [] : core.passageLines(content.passage?.text);
+  // A teacher's own sound is one piece, played as it is.
+  const own = (key, id) => ({ key, parts: [{}], marks: [0], src: media(id), own: true });
   const tracks = core.readingGroups(content).map(({ key, parts }) => ({ key, parts, ...(clips[key]?.marks.length === parts.length ? { src: media(clips[key].clip), marks: clips[key].marks } : {}) }));
-  const tracksOf = key => tracks.filter(track => key === 'passage' ? /^p\d+$/.test(track.key) : track.key === `q:${questions[at]?.id}`);
+  if (heardPassage && content.passage.audio) tracks.push(own('p0', content.passage.audio));
+  for (const question of questions) if (question.type === 'listen' && question.audio) tracks.push(own(`l:${question.id}`, question.audio));
+  const tracksOf = key => tracks.filter(track => key === 'passage' ? /^p\d+$/.test(track.key) : track.key === (key === 'question' ? `q:${questions[at]?.id}` : key));
   const readable = key => tracksOf(key).length && (window.speechSynthesis || tracksOf(key).every(track => track.src));
   const readButton = key => readable(key) ? `<button type="button" class="read" data-read="${key}"></button>` : '';
+  // Sounds the pupil has to understand. The teacher may limit how often they are
+  // played; stopping half way and going on counts as one time.
+  const isHearing = key => /^l:/.test(key) || (key === 'passage' && heardPassage);
+  const playsOf = key => key === 'passage' ? content.passage.plays || 0 : checked ? 0 : questions.find(item => `l:${item.id}` === key)?.plays || 0;
+  const hearHtml = key => `<div class="hear"><button type="button" class="play" data-hear="${key}"></button><small></small></div>`;
   function paintReading() {
     const { key, at: place, stopped } = reader.state;
     root.querySelectorAll('.saying').forEach(node => node.classList.remove('saying'));
@@ -171,7 +261,14 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       node.classList.toggle('on', on);
       const onward = !on && mine === 'passage' && stopped.passage;
       node.dataset.icon = on ? 'stop' : onward ? 'play' : 'sound';
-      node.textContent = t(on ? 'stopReading' : onward ? 'carryOnReading' : mine === 'passage' ? 'readPassage' : 'readQuestion');
+      node.textContent = t(on ? 'stopReading' : onward ? 'carryOnReading' : mine === 'passage' ? 'readPassage' : /^s:/.test(mine) ? 'hearModel' : 'readQuestion');
+    });
+    root.querySelectorAll('[data-hear]').forEach(node => {
+      const mine = node.dataset.hear, on = mine === key, times = heard[mine] || 0, most = playsOf(mine), over = most > 0 && times >= most;
+      node.dataset.icon = on ? 'stop' : stopped[mine] ? 'play' : 'sound';
+      node.textContent = t(on ? 'pauseHearing' : over ? 'heardAll' : stopped[mine] ? 'goOnHearing' : times ? 'hearAgain' : 'startHearing');
+      node.disabled = over;
+      node.nextElementSibling.textContent = most ? t('heardTimes', { n: Math.min(times, most), total: most }) : '';
     });
     if (!place) return;
     root.querySelectorAll(place).forEach(node => node.classList.add('saying'));
@@ -192,23 +289,37 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   }
   async function takeRecording() {
     if (taking) return;
-    const answer = value;
+    const answer = value, question = questions[at];
+    const keepFile = blob => hold(question, blob);
     const session = taking = { stop() { session.early = true; } };
     render('[data-recstop]');
     const recorder = await startRecording({
       tick: seconds => { const node = root.querySelector('[data-clock]'); if (node) node.textContent = `${clock(seconds)} / ${clock(core.MAX_RECORDING)}`; },
       done: blob => {
         taking = null;
-        if (blob) { answer.audio = newId(); taken.set(answer.audio, { blob, url: URL.createObjectURL(blob) }); }
+        if (blob) { answer.audio = keepFile(blob); draft(question); }
         if (root.querySelector('.player')) render(blob ? '[data-check]' : '[data-rec]');
       },
     });
-    if (!recorder) { taking = null; if (root.querySelector('.player')) render('[data-rec]'); return; }
+    if (!recorder) { taking = null; noMic = true; if (root.querySelector('.player')) render('[data-rec]'); return; }
     Object.assign(session, recorder);
     if (session.early) recorder.stop();
     else if (!root.querySelector('.player')) recorder.cancel();
   }
+  function hold(question, blob) { const id = newId(); taken.set(id, { blob, url: URL.createObjectURL(blob) }); recordings.keep?.(id, question.id, blob); return id; }
+  async function addPhotos(files) {
+    const question = questions[at], answer = value;
+    reading = files.length;
+    render();
+    for (const file of [...files].slice(0, question.photos - answer.photos.length)) {
+      try { answer.photos = [...answer.photos, hold(question, await shrink(file))]; } catch { toast(t('photoBad'), true); }
+    }
+    reading = 0;
+    drafts[question.id] = { ...answer }; onDraft(drafts);
+    if (root.querySelector('.player')) render('[data-check]');
+  }
   async function fillSounds() {
+    for (const node of root.querySelectorAll('[data-photo]')) node.src = taken.get(node.dataset.photo)?.url || await (recordings.url || media)(node.dataset.photo);
     for (const node of root.querySelectorAll('[data-sound]')) node.src = taken.get(node.dataset.sound)?.url || await (recordings.url || media)(node.dataset.sound);
   }
 
@@ -217,7 +328,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     const question = questions[at];
     const { passage } = content;
     // The word to be written may well be in the passage.
-    const hasPassage = passage && (passage.text || passage.images?.length) && question?.type !== 'dictation';
+    const hasPassage = passage && (passage.text || heardPassage || passage.images?.length) && question?.type !== 'dictation';
     const done = questions.filter(isDone).length;
     let s = 0;
     const passageHtml = paragraphs.map(line => `<p>${line.map(text => `<span data-s="${s++}">${esc(text)}</span>`).join('')}</p>`).join('');
@@ -226,15 +337,16 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       <div class="dots">${questions.map((item, i) => { const m = isDone(item) ? core.markOf(item, answers[item.id]) : undefined;
         return `<button type="button" data-go="${i}" class="${i === at ? 'now' : ''} ${m === undefined ? '' : m === null ? 'wait' : m === 1 ? 'right' : m > 0 ? 'part' : 'wrong'}" aria-label="${esc(t('questionN', { n: i + 1 }))}">${i + 1}</button>`; }).join('')}</div>
       ${preview ? `<p class="trial">${t('trialNote')}</p>` : ''}
-      ${question ? `<main>${hasPassage ? `<section class="passage"><button type="button" class="passagehead" data-passage aria-expanded="${passageOpen}"><b>${esc(passage.title || t('passage'))}</b><span>${passageOpen ? '▲' : '▼'}</span></button>${passageOpen ? `<div class="passagetext">${(passage.images || []).map(id => `<img src="${media(id)}" alt="">`).join('')}${passage.text ? readButton('passage') : ''}${passageHtml}</div>` : ''}</section>` : ''}
+      ${question ? `<main>${hasPassage ? `<section class="passage"><button type="button" class="passagehead" data-passage aria-expanded="${passageOpen}"><b>${esc(passage.title || t(heardPassage ? 'listening' : 'passage'))}</b><span>${passageOpen ? '▲' : '▼'}</span></button>${passageOpen ? `<div class="passagetext">${(passage.images || []).map(id => `<img src="${media(id)}" alt="">`).join('')}${heardPassage ? `${hearHtml('passage')}<p class="muted">${t('hearFirst')}</p>` : passage.text ? readButton('passage') : ''}${passageHtml}</div>` : ''}</section>` : ''}
         <section class="question"><div class="qhead"><span class="qno">${at + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}${question.type === 'dictation' ? '' : readButton('question')}</div>
-          ${question.prompt || question.type === 'dictation' ? `<h2>${lines(question.prompt || t('dictationPrompt'))}</h2>` : ''}${question.image ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
+          ${promptOf(question) ? `<h2>${lines(promptOf(question))}</h2>` : ''}${question.image && !['spot', 'label'].includes(question.type) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
           <div class="qbody">${body(question)}</div>${feedback(question)}
-          <div class="actions">${checked ? `<button type="button" class="primary" data-forward>${t(at === questions.length - 1 ? 'toEnd' : 'next')} →</button>` : `<button type="button" class="primary" data-check ${ready(question) ? '' : 'disabled'}>${t(question.type === 'short' ? 'saveAnswer' : 'check')}</button>`}</div></section></main>` : finish()}
+          <div class="actions">${checked && manual(question) ? `<button type="button" class="ghost" data-redo>${t('changeAnswer')}</button>` : ''}${checked ? `<button type="button" class="primary" data-forward>${t(at === questions.length - 1 ? 'toEnd' : 'next')} →</button>` : `<button type="button" class="primary" data-check ${ready(question) ? '' : 'disabled'}>${t(manual(question) ? 'saveAnswer' : 'check')}</button>`}</div></section></main>` : finish()}
     </div>`;
     if (question?.type === 'dictation' && question.write && !typed && !checked) startWriting(question);
     paintReading();
     fillSounds();
+    countWords();
     if (focus) root.querySelector(focus)?.focus();
   }
   function finish() {
@@ -277,26 +389,28 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   }
 
   // ------------------------------------------------------------ actions
+  // Pupils look through the questions while they listen, so that sound goes on.
+  const quiet = next => { if (!(heardPassage && reader.state.key === 'passage' && next && next.type !== 'dictation')) hush(); };
   function check(question) {
     if (checked || !ready(question)) return;
-    hush();
+    quiet(question);
     let given = Array.isArray(value) ? value.slice() : value;
-    if (question.type === 'short') {
-      given = value.audio ? { ...value } : value.text;
-      if (value.audio) recordings.keep?.(value.audio, question.id, taken.get(value.audio).blob);
-    }
-    answers[question.id] = [...triesOf(question), given];
+    if (manual(question)) { given = value.audio || value.photos.length ? { ...value } : value.text; delete drafts[question.id]; onDraft(drafts); }
+    if (question.type === 'mark') given.sort((a, b) => a - b);
+    // Work for the teacher can be changed until it is handed in; other answers are tries.
+    answers[question.id] = manual(question) ? [given] : [...triesOf(question), given];
     onChange(answers);
+    if (manual(question)) recordings.send?.();
     open(question);
     render('.actions button');
     root.querySelector('.feedback')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function go(index) {
-    hush();
     at = Math.min(questions.length, Math.max(0, index));
+    quiet(questions[at]);
     if (questions[at]) open(questions[at]);
     render();
-    if (content.passage?.text) root.querySelector('.question')?.scrollIntoView({ block: 'nearest' });
+    if (content.passage?.text || heardPassage) root.querySelector('.question')?.scrollIntoView({ block: 'nearest' });
     else window.scrollTo(0, 0);
   }
   function place(drop) {
@@ -314,11 +428,32 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     held = null;
     render();
   }
+  // Marks a place in the picture. With one place to find, a new tap moves the mark.
+  function point(x, y) {
+    const free = value.length === 1 ? locked(questions[at])[0] ? -1 : 0 : value.indexOf(null);
+    if (free < 0) { toast(t('noMorePins')); return; }
+    value[free] = [x, y].map(item => Math.round(Math.min(100, Math.max(0, item)) * 10) / 10);
+    render('[data-board]');
+  }
+  function setFix(i, text) { value = value.filter(([piece]) => piece !== i); if (text !== null) value.push([i, text]); value.sort((a, b) => a[0] - b[0]); }
+  function tapPiece(question, i) {
+    if (question.type === 'fix') { held = held === i ? null : i; return render(held === null ? `[data-piece="${i}"]` : '[data-fix]'); }
+    // Characters that belong together are one mark, however they are tapped.
+    value = value.includes(i) ? value.filter(item => item !== i) : [...value, i].sort((a, b) => a - b);
+    return render(`[data-piece="${i}"]`);
+  }
+  // Only the picture changes, so a finger can stay on it.
+  function paintTool() {
+    const svg = root.querySelector('.toolbox svg'), box = document.createElement('div');
+    box.innerHTML = toolSvg(questions[at], value, { live: true });
+    svg.innerHTML = box.firstElementChild.innerHTML;
+    syncCheck();
+  }
   const syncCheck = () => { const button = root.querySelector('[data-check]'); if (button) button.disabled = !ready(questions[at]); };
   let dragged = false;
   async function click(event) {
     if (dragged) { dragged = false; return; }
-    const target = event.target.closest('button,[data-drop]');
+    const target = event.target.closest('button,[data-drop],[data-board],[data-part]');
     if (!target || target.disabled) return;
     const question = questions[at], data = target.dataset;
     if ('recstop' in data) return taking?.stop();
@@ -331,13 +466,27 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       return go(at === questions.length - 1 ? questions.length : next > 0 && isDone(questions[at + 1]) ? next : at + 1);
     }
     if (data.read) return reader.toggle(data.read, tracksOf(data.read), data.read === 'passage');
+    if (data.hear) return reader.toggle(data.hear, tracksOf(data.hear), true);
     if ('passage' in data) { if (reader.state.key === 'passage') hush(); passageOpen = !passageOpen; return render(); }
     if ('play' in data) return speak(question, clips[`w:${question.id}`]);
+    if ('redo' in data) { checked = false; value = { ...value }; return render('textarea'); }
     if (checked) return undefined;
+    if (data.adjust) { value = adjusted(question, value, data.adjust, Number(data.by)); return paintTool(); }
+    if (data.piece) return tapPiece(question, Number(data.piece));
+    if ('fixdone' in data) { held = null; return render('[data-check]'); }
+    if (data.fixdrop || data.fixundo) { const i = Number(data.fixdrop || data.fixundo); setFix(i, data.fixdrop ? '' : null); held = null; return render(`[data-piece="${i}"]`); }
+    if (data.gap) { held = Number(data.gap); value[held] = ''; return render('[data-sign]'); }
+    if (data.sign) { const i = held ?? value.indexOf(''); if (i >= 0) value[i] = data.sign; held = null; return render(`[data-sign="${data.sign.replace(/["\\]/g, '\\$&')}"]`); }
+    if ('cannot' in data) { value.text = '（未能錄音）'; value.audio = ''; return check(question); }
+    if (data.dropphoto) { value.photos = value.photos.filter((_, i) => i !== Number(data.dropphoto)); draft(question); return render('[data-photos]'); }
     if ('check' in data) return check(question);
     if ('rec' in data) return takeRecording();
-    if ('recdrop' in data) { value.audio = ''; return render('[data-rec]'); }
+    if ('recdrop' in data) { value.audio = ''; draft(question); return render('[data-rec]'); }
     if ('typed' in data) { typed = true; writing = null; return render('[data-text]'); }
+    if ('board' in data) { const box = target.getBoundingClientRect(); cursor = null; return point((event.clientX - box.left) / box.width * 100, (event.clientY - box.top) / box.height * 100); }
+    if (data.pin) { value[Number(data.pin)] = null; return render('[data-board]'); }
+    if (data.part) { const i = Number(data.part); value = value.includes(i) ? value.filter(item => item !== i) : [...value, i].sort((a, b) => a - b); render(`[data-part="${i}"]`); return undefined; }
+    if (data.option && question.type === 'multi') { const i = Number(data.option); value = value.includes(i) ? value.filter(item => item !== i) : [...value, i].sort((a, b) => a - b); return render(`[data-option="${i}"]`); }
     if (data.option) { value = Number(data.option); return render(`[data-option="${data.option}"]`); }
     if (data.word) { const i = value.indexOf(''); if (i >= 0) value[i] = data.word; return render(); }
     if (data.blank) { value[Number(data.blank)] = ''; return render(); }
@@ -356,20 +505,32 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   }
   function input(event) {
     const { dataset } = event.target;
-    if (dataset.input) value[Number(dataset.input)] = event.target.value;
+    if ('photos' in dataset) { if (event.target.files.length) addPhotos(event.target.files); return; }
+    if (dataset.fix) setFix(Number(dataset.fix), event.target.value.trim() || null);
+    else if (dataset.input) value[Number(dataset.input)] = event.target.value;
     else if ('text' in dataset) value = { text: event.target.value };
-    else if ('value' in dataset && questions[at].type === 'short') value.text = event.target.value;
+    else if ('value' in dataset && manual(questions[at])) { value.text = event.target.value; draft(questions[at]); countWords(); }
     else if ('value' in dataset) value = event.target.value;
     syncCheck();
   }
   function key(event) {
-    if (event.key === 'Enter' && !event.isComposing && event.target.matches('input')) { event.preventDefault(); check(questions[at]); }
-    else if (['Enter', ' '].includes(event.key) && event.target.matches('[data-drop]')) { event.preventDefault(); place(event.target.dataset.drop); }
+    if (event.key === 'Enter' && !event.isComposing && event.target.matches('[data-fix]')) { event.preventDefault(); held = null; render('[data-check]'); }
+    else if (['Enter', ' '].includes(event.key) && event.target.matches('[data-part]')) { event.preventDefault(); click(event); }
+    else if (event.key === 'Enter' && !event.isComposing && event.target.matches('input')) { event.preventDefault(); check(questions[at]); }
+    else if (event.target.matches('[data-board]')) {
+      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (!move && !['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      if (!move) { if (cursor) point(...cursor); return; }
+      cursor = (cursor || [50, 50]).map((item, i) => Math.min(100, Math.max(0, item + move[i] * (event.shiftKey ? 1 : 4))));
+      render('[data-board]');
+    } else if (['Enter', ' '].includes(event.key) && event.target.matches('[data-drop]')) { event.preventDefault(); place(event.target.dataset.drop); }
   }
   // Dragging works with a finger, a pencil or a mouse; tapping does the same job.
   function down(event) {
+    if (!checked && event.target.closest('[data-tool]')) return dragTool(event, questions[at], value, next => { value = next; paintTool(); });
     const item = event.target.closest('[data-item]');
-    if (!item || item.disabled || checked || event.button > 0) return;
+    if (!item || item.disabled || checked || event.button > 0) return undefined;
     const startX = event.clientX, startY = event.clientY;
     let ghost, over;
     const move = moving => {
@@ -395,6 +556,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       if (ending.type === 'pointerup' && over && root.contains(over)) { held = Number(item.dataset.item); place(over.dataset.drop); }
     };
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    return undefined;
   }
   async function send() {
     if (busy) return;

@@ -252,6 +252,9 @@ app.use('/api/homework', require('./homework-app/routes/homework'));
 // Online homework: teachers set questions (optionally with Cloudflare AI), pupils answer at home
 app.use('/api/online-homework', require('./online-homework-app/routes'));
 
+// AI chat for teachers (Cloudflare Workers AI)
+app.use('/api/ai-chat', require('./ai-chat-app/routes'));
+
 // Assessment report data (teacher-only, server-persisted Excel imports)
 app.use('/api/report', require('./report-app/routes/assessment'));
 
@@ -516,6 +519,14 @@ app.use('/online-homework/js', assetStatic(path.join(__dirname, 'online-homework
 app.get('/online-homework', requireSession, (req, res) => {
   const page = req.session.role === 'teacher' ? 'teacher.html' : 'index.html';
   res.sendFile(path.join('online-homework-app', 'public', page), { root: __dirname });
+});
+
+// AI chat for teachers
+app.use('/ai-chat/css', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'css'), CACHE_APP));
+app.use('/ai-chat/js', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'js'), CACHE_APP));
+app.get('/ai-chat', requireSession, (req, res) => {
+  if (req.session.role !== 'teacher') return res.redirect('/');
+  res.sendFile(path.join('ai-chat-app', 'public', 'index.html'), { root: __dirname });
 });
 
 // Game module static + page routes
@@ -926,6 +937,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log('🚀  ├─ 英文拼字:  /english');
   console.log('🚀  ├─ 音素列車:  /phonics');
   console.log('🚀  ├─ 網上功課:  /online-homework');
+  console.log('🚀  ├─ AI 聊天:   /ai-chat');
   console.log('🚀  └─ API:       /api/*');
   console.log('🚀 =========================================');
   console.log('');
