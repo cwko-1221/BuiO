@@ -3,7 +3,7 @@ import os, sys, time, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy; bpy.ops.wm.read_factory_settings(use_empty=True)
 import stage, scenes, random
-SHAPES = dict(card=(960, 600, (0, 0), 1), hero=(1600, 700, (-.13, .0), .94), wide=(1920, 620, (-.2, .0), .455), tall=(1200, 1140, (0, .165), .785), login=(1600, 1140, (0, .124), .589))  # width, height, where the group stands, closeness
+SHAPES = dict(card=(960, 600, (0, 0), 1), hero=(1600, 700, (-.13, .0), .94), wide=(1920, 620, (-.2, .004), .425), tall=(1200, 1140, (0, .165), .785), login=(1600, 1140, (0, .124), .589))  # width, height, where the group stands, closeness
 a = sys.argv[sys.argv.index('--') + 1:]; out, names, n = a[0], a[1], int(a[2]) if len(a) > 2 else 128
 for full in names.split(','):
     t = time.time(); name, _, shape = full.partition('@'); shape = shape or 'card'; w, h, shift, close = SHAPES[shape]

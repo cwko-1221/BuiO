@@ -56,12 +56,19 @@ def piece(id, at=(0, 0, 0), yaw=0, scale=1):
 def flat(name, colour, rough=.45):
     m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*lib.col(colour), 1); b.inputs['Roughness'].default_value = rough; b.inputs['Coat Weight'].default_value = .25; return m
 
-FONT = None
-def text(s, at, size=1, colour='coral', yaw=0, pitch=90, depth=.12, bevel=.03, roll=0):
+def picture(path, w, h, at):
+    """A flat picture facing the camera, see-through where the file is."""
+    me = bpy.data.meshes.new('picture'); me.from_pydata([(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, 0, h), (-w / 2, 0, h)], [], [(0, 1, 2, 3)]); uv = me.uv_layers.new()
+    for l, q in zip(uv.data, ((0, 0), (1, 0), (1, 1), (0, 1))): l.uv = q
+    m = bpy.data.materials.new('picture'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; im = nt.nodes.new('ShaderNodeTexImage'); im.image = bpy.data.images.load(path)
+    nt.links.new(im.outputs[0], b.inputs['Base Color']); nt.links.new(im.outputs[1], b.inputs['Alpha']); b.inputs['Roughness'].default_value = .5; me.materials.append(m)
+    o = bpy.data.objects.new('picture', me); o.location = at; bpy.context.collection.objects.link(o)
+
+FONTS = {}
+def text(s, at, size=1, colour='coral', yaw=0, pitch=90, depth=.12, bevel=.03, roll=0, font='ARLRDBD.TTF', space=1):
     """Solid letters, softly rounded, facing the camera."""
-    global FONT
-    FONT = FONT or bpy.data.fonts.load('C:/Windows/Fonts/ARLRDBD.TTF')
-    c = bpy.data.curves.new('t', 'FONT'); c.body = s; c.font = FONT; c.size = size; c.extrude = depth; c.bevel_depth = bevel; c.bevel_resolution = 4; c.align_x = 'CENTER'; c.align_y = 'BOTTOM_BASELINE'
+    if font not in FONTS: FONTS[font] = bpy.data.fonts.load('C:/Windows/Fonts/' + font)
+    c = bpy.data.curves.new('t', 'FONT'); c.body = s; c.font = FONTS[font]; c.size = size; c.space_character = space; c.extrude = depth; c.bevel_depth = bevel; c.bevel_resolution = 4; c.align_x = 'CENTER'; c.align_y = 'BOTTOM_BASELINE'
     c.materials.append(flat('t', colour)); ob = bpy.data.objects.new('t', c); ob.matrix_world = Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(yaw), 4, 'Z') @ Matrix.Rotation(math.radians(roll), 4, 'Y') @ Matrix.Rotation(math.radians(pitch), 4, 'X'); bpy.context.collection.objects.link(ob); return ob
 
 def pet(name, at=(0, 0, 0), yaw=0, height=1.5, action='Idle', frame=.25):
@@ -104,7 +111,7 @@ def area(at, look, size, power, colour):
     l = bpy.data.lights.new('l', 'AREA'); l.shape = 'DISK'; l.size = size; l.energy = power; l.color = hexc(colour); o = bpy.data.objects.new('l', l); o.location = at; o.rotation_euler = (Vector(look) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
 
 def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True); MATS.clear(); global FONT; FONT = None
+    bpy.ops.wm.read_factory_settings(use_empty=True); MATS.clear(); FONTS.clear()
 
 def shoot(path, w, h, eye=(.2, -12, 5.0), look=(.2, 0, .95), lens=72, samples=96, world='#dfe9ff', alpha=False, strength=.55, shift=(0, 0)):
     sc = bpy.context.scene; cam = bpy.data.cameras.new('c'); cam.lens = lens; cam.shift_x, cam.shift_y = shift; o = bpy.data.objects.new('c', cam); o.location = eye; o.rotation_euler = (Vector(look) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o); sc.camera = o

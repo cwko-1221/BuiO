@@ -3,7 +3,7 @@ import { state } from '../store.js';
 import { visibleModules } from '../config.js';
 
 // Drawn by scripts/platform-art/render.mjs. Raise ART when the pictures change: they are kept for 30 days.
-export const ART = '20261226-2';
+export const ART = '20261226-3';
 export const artUrl = name => `/shared/art/${name}.webp?v=${ART}`;
 
 export function renderModulesPage() {

@@ -87,10 +87,10 @@ function shell(content, { messagePosition = 'top' } = {}) {
   const bottomNotice = messagePosition === 'bottom' && state.message ? `<div class="student-message-bottom">${notice()}</div>` : '';
   const tab = (view, label) => `<button data-view="${view}" class="${state.view === view ? 'active' : ''}" ${state.view === view ? 'aria-current="page"' : ''}>${escapeHtml(t(label))}</button>`;
   return `<header class="bui-bar"><a class="bui-back" href="/">${escapeHtml(t('h.back'))}</a><h1 class="bui-title">${escapeHtml(t('h.title'))}</h1><span class="date-chip">${today}</span></header>
-  <main class="main">
+  <div class="hw-layout ${teacher ? 'has-nav' : ''}">
     ${teacher ? `<nav class="nav" aria-label="${escapeHtml(t('h.navAria'))}">${[['classes', 'h.navClasses'], ['monitors', 'h.navMonitors'], ['records', 'h.navRecords'], ['analysis', 'h.navAnalysis'], ['class-analysis', 'h.navClassAnalysis'], ['summary-export', 'h.navSummaryExport']].map(item => tab(...item)).join('')}</nav>` : ''}
-    ${topNotice}${content}${bottomNotice}
-  </main>`;
+    <main class="main">${topNotice}${content}${bottomNotice}</main>
+  </div>`;
 }
 
 function filterHtml(prefix, values, includeDate = false) {
