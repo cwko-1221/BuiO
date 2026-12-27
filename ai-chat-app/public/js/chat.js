@@ -1,21 +1,36 @@
-import { t, esc, $, call, events, stepsHtml, thinking, problemText, toast } from './core.js?v=20261226-1';
+import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
+import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes } from './files.js?v=20261227-5';
 import { shrink, cover, view } from './pictures.js?v=20261226-1';
+import { PAPERS, isPaper, readPaper, papersHtml, waitingHtml } from './papers.js?v=20261227-6';
 import { setModels, withPictures, chosenModel, modelName } from './models.js?v=20261226-1';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
 const LOOKUPS = [['pupil', 'person'], ['weak', 'target'], ['missing', 'warning'], ['exam', 'medal']];
-const STARTS = [['plan', 'book'], ['sheet', 'pencil'], ['photo', 'image'], ['play', 'play'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
+// Handed to the agent, which makes a file.
+const MAKES = [['deck', 'chart'], ['lesson', 'book'], ['paper', 'file'], ['tracker', 'number']];
+const STARTS = [['paperread', 'file'], ['plan', 'book'], ['sheet', 'pencil'], ['photo', 'image'], ['play', 'play'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
 
-let account = '', ready = false, chats = [], keep = 100;
+let account = '', ready = false, makes = false, chats = [], keep = 100;
 let chat = null;            // { id, title, messages }
 let live = null;            // the answer being written: { id, text, steps }
 let photos = [];            // data addresses of the pictures to go with the next question
 const PHOTOS = 4;
+let papers = [];            // files to go with it, already read; `reading`: not yet
+let mode = 'chat';          // 'work': the agent, which plans, calculates and makes files
 let turn = 0;               // goes up whenever another conversation is opened
 
 const api = (path, options) => call(`/api/ai-chat${path}`, options, account);
+
+/** Chosen by the teacher, and kept with each conversation. */
+function setMode(value) {
+  mode = makes && value === 'work' ? 'work' : 'chat';
+  document.querySelector(`#modes [value="${mode}"]`).checked = true;
+  $('modeNote').hidden = mode !== 'work';
+  box.placeholder = t(mode === 'work' ? 'mode.ask' : 'ask');
+}
+const modeOf = messages => (messages.filter(message => message.role === 'user').pop()?.work ? 'work' : 'chat');
 
 // ---------------------------------------------------------------- past conversations
 function drawList() {
@@ -29,7 +44,7 @@ function showSide(open) { side.classList.toggle('open', open); $('veil').hidden 
 
 // ---------------------------------------------------------------- the conversation
 const isLive = () => Boolean(live && chat && live.id === chat.id);
-const canSend = () => ready && !live && Boolean(box.value.trim() || photos.length);
+const canSend = () => ready && !live && !papers.some(paper => paper.reading) && Boolean(box.value.trim() || photos.length || papers.length);
 function buttons() {
   withPictures(photos.length > 0 || Boolean(chat?.messages?.some(message => message.pictures?.length)));
   const stopping = isLive();
@@ -42,23 +57,26 @@ function buttons() {
 const action = (name, icon, label, extra = '') => `<button type="button" class="quiet" data-do="${name}" data-icon="${icon}" ${extra}>${esc(t(label))}</button>`;
 // Pictures just sent are still here; those of an opened conversation come from the server.
 const source = picture => (/^data:/.test(picture) ? picture : `/api/ai-chat/${chat.id}/pictures/${picture}`);
-const questionHtml = ({ text, pictures }) => `<article class="question" aria-label="${esc(t('you'))}">${pictures?.length ? `<span class="shots">${pictures.map(picture => `<button type="button" data-view aria-label="${esc(t('photo.view'))}"><img src="${esc(source(picture))}" alt=""></button>`).join('')}</span>` : ''}${esc(text)}</article>`;
+const questionHtml = ({ text, pictures, papers: files }) => `<article class="question" aria-label="${esc(t('you'))}">${pictures?.length ? `<span class="shots">${pictures.map(picture => `<button type="button" data-view aria-label="${esc(t('photo.view'))}"><img src="${esc(source(picture))}" alt=""></button>`).join('')}</span>` : ''}${papersHtml(files)}${esc(text)}</article>`;
+/** The version each file of this conversation has now. */
+const newest = () => { const found = {}; for (const file of [...chat.messages, ...(isLive() ? [live] : [])].flatMap(message => message.files || [])) found[file.id] = Math.max(found[file.id] || 0, file.version); return found; };
 function answerHtml(message, i, last) {
   const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
-  return `<article class="answer" aria-label="${esc(t('ai'))}">${stepsHtml(message.steps, message.coded)}<div class="words" data-i="${i}">${renderAnswer(message.text)}</div>${cut}
+  return `<article class="answer" aria-label="${esc(t('ai'))}">${workHtml(message)}<div class="words" data-i="${i}">${renderAnswer(message.text)}</div>${filesHtml(message, false, newest())}${cut}
     <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) }))}</small>` : ''}</div></article>`;
 }
 const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
 function draw() {
   if (!chat) {
     talk.innerHTML = `<section class="start"><h2>${esc(t('hello'))}</h2><p>${esc(t('helloNote'))}</p>${ready ? '' : `<p class="problem">${esc(t('notReady'))}</p>`}
-      <h3>${esc(t('lookupsTitle'))}</h3>${cards(LOOKUPS)}<h3>${esc(t('startsTitle'))}</h3>${cards(STARTS)}</section>`;
+      <h3>${esc(t('lookupsTitle'))}</h3>${cards(LOOKUPS)}${makes ? `<h3>${esc(t('makesTitle'))}</h3>${cards(MAKES)}` : ''}<h3>${esc(t('startsTitle'))}</h3>${cards(makes ? STARTS : STARTS.slice(1))}</section>`;
   } else {
     const { messages } = chat, last = messages.length - 1;
     talk.innerHTML = `<div class="messages">${messages.map((message, i) => message.role === 'user'
       ? questionHtml(message) : answerHtml(message, i, i === last && !isLive())).join('')}
-      ${isLive() ? `<article class="answer live" aria-label="${esc(t('ai'))}"><div id="liveSteps"></div><div class="words" id="live"></div></article>`
+      ${isLive() ? `<article class="answer live" aria-label="${esc(t('ai'))}"><div id="liveSteps"></div><div class="words" id="live"></div><div id="liveFiles"></div></article>`
+    : chat.needsWork ? `<div class="offer" role="alert"><p><b>${esc(t('mode.offer'))}</b> ${esc(t('mode.offerNote'))}</p>${action('work', 'sparkle', 'mode.useWork')}${action('plain', 'chat', 'mode.stay')}</div>`
     : messages[last]?.role === 'user' ? `<div class="problem" role="alert"><p>${esc(chat.problem || t('noAnswer'))}</p>${action('again', 'redo', 'retry')}</div>` : ''}</div>`;
     if (isLive()) paint();
   }
@@ -67,39 +85,43 @@ function draw() {
 // The page follows the words down, unless the reader has scrolled up.
 let follow = true;
 talk.addEventListener('scroll', () => { follow = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 60; }, { passive: true });
-const down = () => { if (follow) talk.scrollTop = talk.scrollHeight; };
+const down = () => { if (follow && chat) talk.scrollTop = talk.scrollHeight; };
 let painting = 0;
 function paint() {
   painting = 0;
   const node = $('live');
   if (!node || !live) return;
-  const steps = stepsHtml(live.steps), above = $('liveSteps');
-  if (above.dataset.shown !== String(live.steps?.length || 0)) { above.innerHTML = steps; above.dataset.shown = live.steps?.length || 0; }
+  const above = $('liveSteps'), below = $('liveFiles'), next = live.plan?.find(item => !item.done);
+  for (const [part, html] of [[above, workHtml(live)], [below, filesHtml(live, true)]]) if (part.shown !== html) { part.innerHTML = html; part.shown = html; }
   if (live.text) node.innerHTML = renderAnswer(live.text, true);
-  else node.innerHTML = thinking(live.waiting ? 'writing' : live.steps?.length ? 'reading' : 'thinking');
+  else if (next) node.innerHTML = `<p class="thinking"><span></span><span></span><span></span>${esc(t('doing', { step: next.text }))}</p>`;
+  else node.innerHTML = thinking(live.waiting ? 'writing' : live.files?.length ? 'checking' : live.steps?.length ? 'reading' : 'thinking');
   down();
 }
+/** On a wide screen a new file is shown beside the conversation while it is being worked on. */
+function showFile(files, always) { const file = files?.[files.length - 1]; if (!file || (!always && innerWidth <= 960)) return; closeGame(); void openFile(file.id, account, true); }
 // Drawing at most a dozen times a second is enough to read, and light on a tablet.
 const later = () => { if (!painting) painting = setTimeout(paint, 80); };
 
-async function ask(text, again = false, pictures = []) {
+async function ask(text, again = false, pictures = [], plain = false, files = []) {
+  const work = mode === 'work';
   const mine = turn, before = chat && { ...chat, messages: [...chat.messages] };
-  if (chat) { delete chat.problem; if (again) while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); else chat.messages.push({ role: 'user', text, pictures }); }
-  else chat = { id: '', title: text, messages: [{ role: 'user', text, pictures }] };
+  if (chat) { delete chat.problem; delete chat.needsWork; if (again) { while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); chat.messages[chat.messages.length - 1].work = work; } else chat.messages.push({ role: 'user', text, pictures, papers: files, work }); }
+  else chat = { id: '', title: text, messages: [{ role: 'user', text, pictures, papers: files, work }] };
   const here = chat, job = live = { id: chat.id, text: '', steps: [] };
-  if (!again) { box.value = ''; photos = []; tray(); grow(); }
+  if (!again) { box.value = ''; photos = []; papers = []; tray(); grow(); }
   follow = true;
   draw(); down();
   let ended = null;
   try {
-    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures }), model: chosenModel() }) });
+    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures, papers: files.map(({ name, kind, count, cut, text: words }) => ({ name, kind, count, cut, text: words })) }), model: chosenModel(), work, plain }) });
     for await (const event of events(response)) {
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
         chats = [{ ...event.chat, updatedAt: new Date().toISOString() }, ...chats.filter(row => row.id !== here.id)].slice(0, keep);
         if (turn === mine) history.replaceState(null, '', `#${here.id}`);
         drawList();
-      } else if (event.text) { job.text += event.text; later(); } else if (event.step) { job.steps.push(event.step); later(); } else if (event.clear) { job.text = ''; later(); } else ended = event;
+      } else if (event.text) { job.text += event.text; later(); } else if (event.step) { job.steps.push(event.step); later(); } else if (event.plan) { job.plan = event.plan; later(); } else if (event.files) { job.files = event.files; later(); if (turn === mine) { draw(); showFile(job.files); } } else if (event.clear) { job.text = ''; later(); } else ended = event;
     }
   } catch (error) {
     if (!job.id || !error.message || error.code) {
@@ -107,7 +129,7 @@ async function ask(text, again = false, pictures = []) {
       if (live === job) live = null;
       if (turn !== mine) return;
       chat = before;
-      if (!again) { box.value = text; photos = pictures; tray(); grow(); }
+      if (!again) { box.value = text; photos = pictures; papers = files; tray(); grow(); }
       draw();
       toast(error.message, true);
       return;
@@ -115,8 +137,9 @@ async function ask(text, again = false, pictures = []) {
   }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
-  if (job.text.trim()) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
-  if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
+  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, plan: job.plan, files: job.files, check: ended.check, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
+  if (ended.error === 'NEEDS_WORK') here.needsWork = true;
+  else if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
   // A new game opens by itself; those in an old conversation wait to be asked for.
   const made = ended.done && !ended.cut && pagesIn(job.text).filter(page => page.done).pop();
   if (made && turn === mine) play(made.code);
@@ -128,7 +151,7 @@ const gradeIn = messages => {
   for (const { role, text } of [...messages].reverse()) { const found = role === 'user' && /小([一二三四五六])|\bP\.?\s?([1-6])(?!\d)|\bPrimary ([1-6])\b/i.exec(text); if (found) return found[1] ? '一二三四五六'.indexOf(found[1]) + 1 : found[2] || found[3]; }
   return '';
 };
-const play = code => openGame(code, problem => { if (!live) void ask(t('game.fixText', { problem })); }, { chat: chat.id, grade: gradeIn(chat.messages) });
+const play = code => { closeFile(); openGame(code, problem => { if (!live) void ask(t('game.fixText', { problem })); }, { chat: chat.id, grade: gradeIn(chat.messages) }); };
 
 // The answer goes on being written on the server when the connection drops or the
 // tablet sleeps. Look again until it is there.
@@ -139,9 +162,9 @@ async function rejoin(id) {
       const data = await api(`/${id}`);
       if (turn !== mine) return;
       chat = data.chat;
-      if (!data.busy) { if (live?.rejoined) live = null; draw(); down(); return; }
+      if (!data.busy) { if (live?.rejoined) live = null; draw(); down(); if (openedFile()) showFile(chat.messages[chat.messages.length - 1]?.files, true); return; }
       misses = 0;
-      if (!live) { live = { id, text: data.text, steps: data.steps, rejoined: true, waiting: true }; draw(); } else { live.text = data.text; live.steps = data.steps; later(); }
+      if (!live) { live = { id, text: data.text, steps: data.steps, plan: data.plan, files: data.files, rejoined: true, waiting: true }; draw(); } else { live.text = data.text; live.steps = data.steps; live.plan = data.plan; live.files = data.files; later(); }
     } catch (error) {
       if (error.code === 'NO_CHAT') { location.hash = ''; return; }
       misses++;
@@ -158,14 +181,14 @@ async function open() {
   if (chat && id === chat.id) return;
   turn++;
   if (live?.rejoined) live = null;
-  showSide(false); closeGame();
-  if (!id) { chat = null; draw(); drawList(); talk.scrollTop = 0; return; }
+  showSide(false); closeGame(); closeFile();
+  if (!id) { chat = null; setMode('chat'); draw(); drawList(); talk.scrollTop = 0; return; }
   const mine = turn;
   // Going back to the conversation that is still being written.
   try {
     const data = await api(`/${id}`);
     if (turn !== mine) return;
-    chat = data.chat;
+    chat = data.chat; setMode(modeOf(chat.messages));
     follow = true;
     if (data.busy) { live = null; draw(); drawList(); void rejoin(id); return; }
     draw(); drawList(); talk.scrollTop = talk.scrollHeight;
@@ -195,10 +218,10 @@ function submit() {
   if (!canSend()) return;
   const paste = /〔(?:在這裏貼上文字|Paste the text here)〕/.exec(box.value);
   if (paste) { select([paste.index, paste.index + paste[0].length]); toast(t('fillFirst')); return; }
-  const text = box.value.replace(/[〔〕]/g, '').trim() || t('photo.default');
+  const text = box.value.replace(/[〔〕]/g, '').trim() || t(photos.length ? 'photo.default' : 'paper.default');
   if (text.length > 8000) { toast(t('tooLong'), true); return; }
   if (touch) box.blur();
-  void ask(text, false, photos);
+  void ask(text, false, photos, false, papers);
 }
 $('ask').addEventListener('submit', event => { event.preventDefault(); submit(); });
 go.addEventListener('click', event => {
@@ -210,25 +233,38 @@ go.addEventListener('click', event => {
 
 // ---------------------------------------------------------------- pictures
 function tray() {
-  $('tray').hidden = !photos.length;
-  $('tray').innerHTML = photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>${chosenModel() === 'gemma' ? `<p class="warn">${esc(t('model.gemma.photo'))}</p>` : ''}` : '';
-  $('attach').disabled = photos.length >= PHOTOS;
+  $('tray').hidden = !photos.length && !papers.length;
+  $('tray').innerHTML = waitingHtml(papers) + (photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>${chosenModel() === 'gemma' ? `<p class="warn">${esc(t('model.gemma.photo'))}</p>` : ''}` : '');
+  $('attach').disabled = photos.length >= PHOTOS && (!makes || papers.length >= PAPERS);
   buttons();
 }
 async function add(files) {
+  void addPapers([...files].filter(isPaper));
   const list = [...files].filter(file => /^image\//.test(file.type) || /\.(?:jpe?g|png|webp|heic|heif)$/i.test(file.name));
   if (list.length > PHOTOS - photos.length) toast(t('photo.most', { n: PHOTOS }), true);
   for (const file of list.slice(0, PHOTOS - photos.length)) { try { const src = await shrink(file); if (photos.length < PHOTOS) photos.push(src); } catch (error) { toast(error.message, true); } }
   tray();
 }
+async function addPapers(list) {
+  if (!list.length) return;
+  if (!makes) { toast(t('error.PAPER_OFF'), true); return; }
+  if (list.length > PAPERS - papers.length) toast(t('error.PAPERS', { n: PAPERS }), true);
+  await Promise.all(list.slice(0, PAPERS - papers.length).map(async file => {
+    const stop = new AbortController(), row = { name: file.name, reading: true, stop };
+    papers.push(row); tray();
+    try { const paper = await readPaper(file, account, stop.signal); papers = papers.map(item => (item === row ? paper : item)); } catch (error) { if (papers.includes(row)) { papers = papers.filter(item => item !== row); toast(`${file.name}：${error.message}`, true); } }
+    tray();
+  }));
+}
 $('attach').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', () => { const files = [...$('file').files]; $('file').value = ''; void add(files); });
 $('tray').addEventListener('click', async event => {
-  const drop = event.target.closest('[data-drop]'), black = event.target.closest('[data-cover]');
+  const shed = event.target.closest('[data-shed]'), drop = event.target.closest('[data-drop]'), black = event.target.closest('[data-cover]');
+  if (shed) { const [gone] = papers.splice(Number(shed.dataset.shed), 1); gone.stop?.abort(); tray(); }
   if (drop) { photos.splice(Number(drop.dataset.drop), 1); tray(); }
   if (black) { const before = photos[Number(black.dataset.cover)], after = await cover(before); if (after) { photos = photos.map(src => (src === before ? after : src)); tray(); } }
 });
-box.addEventListener('paste', event => { const files = [...(event.clipboardData?.files || [])].filter(file => /^image\//.test(file.type)); if (files.length) { event.preventDefault(); void add(files); } });
+box.addEventListener('paste', event => { const files = [...(event.clipboardData?.files || [])].filter(file => /^image\//.test(file.type) || isPaper(file)); if (files.length) { event.preventDefault(); void add(files); } });
 const main = document.querySelector('main');
 main.addEventListener('dragover', event => { if ([...event.dataTransfer.types].includes('Files')) event.preventDefault(); });
 main.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); void add(event.dataTransfer.files); } });
@@ -252,17 +288,21 @@ async function copy(node) {
 }
 talk.addEventListener('click', event => {
   const start = event.target.closest('[data-start]');
-  if (start?.dataset.start === 'photo' && !photos.length) $('file').click();
-  if (start) { box.value = t(`${start.dataset.start}.text`); grow(); const first = blank(0); if (first) select(first); return; }
+  if ((start?.dataset.start === 'photo' && !photos.length) || (start?.dataset.start === 'paperread' && !papers.length)) $('file').click();
+  if (start) { setMode(MAKES.some(([name]) => name === start.dataset.start) ? 'work' : 'chat'); box.value = t(`${start.dataset.start}.text`); grow(); const first = blank(0); if (first) select(first); return; }
   const game = event.target.closest('[data-game]'), shown = event.target.closest('[data-view]');
   if (game) { play(pagesIn(chat.messages[Number(game.closest('.words').dataset.i)].text)[Number(game.dataset.game)].code); return; }
+  const file = event.target.closest('[data-file]');
+  if (file) { closeGame(); void openFile(file.dataset.file, account); return; }
   if (shown) { view(shown.querySelector('img').src); return; }
   const button = event.target.closest('[data-do]');
   if (!button) return;
   if (button.dataset.do === 'copy') { void copy(button.closest('.answer').querySelector('.words')); return; }
   if (live) return;
   if (button.dataset.do === 'again') void ask('', true);
-  if (['more', 'shorter'].includes(button.dataset.do)) { const words = box.value, held = photos; void ask(t(button.dataset.do === 'more' ? 'moreText' : 'game.retryText')); box.value = words; photos = held; tray(); grow(); }
+  if (button.dataset.do === 'work') { setMode('work'); void ask('', true); }
+  if (button.dataset.do === 'plain') void ask('', true, [], true);
+  if (['more', 'shorter'].includes(button.dataset.do)) { const words = box.value, held = photos, files = papers; void ask(t(button.dataset.do === 'more' ? 'moreText' : 'game.retryText')); box.value = words; photos = held; papers = files; tray(); grow(); }
 });
 side.addEventListener('click', async event => {
   const remove = event.target.closest('[data-remove]');
@@ -290,9 +330,10 @@ fit();
 
 try {
   const data = await api('/');
-  ({ account, ready, chats, keep } = data);
+  ({ account, ready, chats, keep, makes = false } = data);
+  if (makes) { $('file').accept += ',.docx,.pdf,.xlsx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation'; const attach = $('attach'); attach.dataset.icon = 'plus'; attach.title = t('paper.add'); attach.setAttribute('aria-label', t('paper.add')); setNotes(account); $('modes').hidden = false; $('modes').addEventListener('change', event => { setMode(event.target.value); box.focus(); }); }
   $('keep').textContent = t('keepNote', { n: keep });
-  box.placeholder = t('ask'); box.setAttribute('aria-label', t('askLabel'));
+  setMode('chat'); box.setAttribute('aria-label', t('askLabel'));
   $('ask').hidden = false;
   setModels(data.models, account, tray);
   if (data.waiting) { const link = $('pupilsLink'), words = t('s.linkWaiting', { n: data.waiting }); link.dataset.waiting = data.waiting; link.setAttribute('aria-label', words); link.firstElementChild.textContent = words; }

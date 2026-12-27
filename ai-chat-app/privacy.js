@@ -96,8 +96,8 @@ function createVeil(people, known = [], texts = [], looked = false, pupil = fals
     }
     return null;
   }
-  /** The text as the AI may see it. `sure`: the platform's own data, where only full names are looked for. */
-  function hide(value, { sure = false } = {}) {
+  /** The text as the AI may see it. `sure`: the platform's own data, where only full names are looked for. `written`: a file, in which 樂天 may be somebody in a story, so it comes back as it stood. */
+  function hide(value, { sure = false, written = false } = {}) {
     const text = String(value ?? ''), lower = text.toLowerCase(), about = !sure && (looked || ABOUT_PUPILS.test(text));
     let begins = null, out = '';
     const starts = () => begins ||= new Map([...words.segment(text)].map(part => [part.index, part.segment]));
@@ -106,7 +106,7 @@ function createVeil(people, known = [], texts = [], looked = false, pupil = fals
       if (found) {
         const { keys } = found.row, typed = text.slice(at, found.end);
         const person = keys.size === 1 ? byKey.get([...keys][0]) : null;
-        out += codeFor(keys, person && !pupil && (typed === person.id || found.row.rule === 'given') ? display(person) : typed);
+        out += codeFor(keys, person && !pupil && !written && (typed === person.id || found.row.rule === 'given') ? display(person) : typed);
         at = found.end;
       } else out += text[at++];
     }

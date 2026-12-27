@@ -31,6 +31,32 @@ async function ensureSchema() {
       CreatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_ai_chat_pictures_chat ON AiChatPictures(ChatID);
+    CREATE TABLE IF NOT EXISTS AiChatFiles (
+      ID UUID PRIMARY KEY,
+      ChatID UUID NOT NULL REFERENCES AiChats(ID) ON DELETE CASCADE,
+      Name TEXT NOT NULL,
+      Kind VARCHAR(10) NOT NULL,
+      Pages INT NOT NULL DEFAULT 1,
+      Version INT NOT NULL DEFAULT 1,
+      Problems JSONB NOT NULL DEFAULT '[]'::jsonb,
+      Source JSONB NOT NULL,
+      Preview TEXT NOT NULL,
+      Bytes BYTEA NOT NULL,
+      CreatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UpdatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_chat_files_chat ON AiChatFiles(ChatID);
+    CREATE TABLE IF NOT EXISTS AiChatPapers (
+      ID UUID PRIMARY KEY,
+      ChatID UUID NOT NULL REFERENCES AiChats(ID) ON DELETE CASCADE,
+      Words TEXT NOT NULL,
+      CreatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_chat_papers_chat ON AiChatPapers(ChatID);
+    CREATE TABLE IF NOT EXISTS AiChatNotes (
+      OwnerID VARCHAR(20) PRIMARY KEY REFERENCES Users(StudentID) ON DELETE CASCADE,
+      Notes JSONB NOT NULL DEFAULT '[]'::jsonb
+    );
     CREATE TABLE IF NOT EXISTS AiChatDays (
       OwnerID VARCHAR(20) NOT NULL REFERENCES Users(StudentID) ON DELETE CASCADE,
       Day DATE NOT NULL,
@@ -52,6 +78,15 @@ async function ensureSchema() {
       END IF;
       IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatpictures')) THEN
         ALTER TABLE AiChatPictures ENABLE ROW LEVEL SECURITY;
+      END IF;
+      IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatfiles')) THEN
+        ALTER TABLE AiChatFiles ENABLE ROW LEVEL SECURITY;
+      END IF;
+      IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatpapers')) THEN
+        ALTER TABLE AiChatPapers ENABLE ROW LEVEL SECURITY;
+      END IF;
+      IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatnotes')) THEN
+        ALTER TABLE AiChatNotes ENABLE ROW LEVEL SECURITY;
       END IF;
       IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('aichatdays')) THEN
         ALTER TABLE AiChatDays ENABLE ROW LEVEL SECURITY;
@@ -111,7 +146,7 @@ async function remove(id, ownerId) {
 // Pictures belong to a conversation and go with it, or after two weeks: they may show
 // pupils' work, and they are large.
 const PICTURE_DAYS = 14;
-function dropPictures(chatId) { const data = store.load(); if (data.aiChatPictures) data.aiChatPictures = data.aiChatPictures.filter(row => row.chatId !== chatId); }
+function dropPictures(chatId) { const data = store.load(); for (const key of ['aiChatPictures', 'aiChatFiles', 'aiChatPapers']) if (data[key]) data[key] = data[key].filter(row => row.chatId !== chatId); }
 /** Keeps JPEGs with a conversation and returns their ids. */
 async function addPictures(chatId, list) {
   const made = list.map(bytes => ({ id: randomUUID(), bytes }));
@@ -134,6 +169,87 @@ async function picture(id, ownerId) {
   const row = store.load().aiChatPictures?.find(item => item.id === id);
   return row && local().some(chat => chat.id === row.chatId && chat.ownerId === ownerId) ? Buffer.from(row.bytes, 'base64') : null;
 }
+
+// Files the agent made. They hold pupils' names, belong to a conversation and go with it, or
+// half a year after they were last changed. `source` is the outline a file can be changed from.
+const FILE_DAYS = 180;
+const localFiles = () => (store.load().aiChatFiles ||= []);
+const FILE = 'f.ID AS id, f.Name AS name, f.Kind AS kind, f.Pages AS count, f.Version AS version, f.Problems AS problems';
+/** Adds a file, or puts a new version in its place. */
+async function saveFile(chatId, { id, name, kind, count, version, problems, source, html, bytes }) {
+  if (postgres()) {
+    // Nothing is kept when the conversation was deleted in the meantime.
+    await query(`INSERT INTO AiChatFiles (ID, ChatID, Name, Kind, Pages, Version, Problems, Source, Preview, Bytes) SELECT $1,c.ID,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10 FROM AiChats c WHERE c.ID=$2
+      ON CONFLICT (ID) DO UPDATE SET Name=EXCLUDED.Name, Pages=EXCLUDED.Pages, Version=EXCLUDED.Version, Problems=EXCLUDED.Problems, Source=EXCLUDED.Source, Preview=EXCLUDED.Preview, Bytes=EXCLUDED.Bytes, UpdatedAt=NOW() WHERE AiChatFiles.ChatID=EXCLUDED.ChatID`,
+    [id, chatId, name, kind, count, version, JSON.stringify(problems), JSON.stringify(source), html, bytes]);
+    await query(`DELETE FROM AiChatFiles WHERE UpdatedAt < NOW() - INTERVAL '${FILE_DAYS} days'`, []);
+    return;
+  }
+  if (!local().some(chat => chat.id === chatId)) return;
+  const row = { id, chatId, name, kind, count, version, problems, source, html, bytes: bytes.toString('base64') }, rows = localFiles(), at = rows.findIndex(item => item.id === id);
+  if (at < 0) rows.push(structuredClone(row)); else if (rows[at].chatId === chatId) rows[at] = structuredClone(row);
+  store.save();
+}
+/** A conversation's files, oldest first, without what is in them. */
+async function files(chatId) {
+  if (postgres()) return (await query(`SELECT ${FILE} FROM AiChatFiles f WHERE f.ChatID=$1 ORDER BY f.CreatedAt, f.ID`, [chatId])).rows;
+  return localFiles().filter(row => row.chatId === chatId).map(({ id, name, kind, count, version, problems }) => ({ id, name, kind, count, version, problems }));
+}
+/** One file whole, or null when it has gone or belongs to somebody else. */
+async function file(id, ownerId) {
+  if (!isId(id)) return null;
+  if (postgres()) { const row = (await query(`SELECT ${FILE}, f.Source AS source, f.Preview AS html, f.Bytes AS bytes FROM AiChatFiles f JOIN AiChats c ON c.ID=f.ChatID WHERE f.ID=$1 AND c.OwnerID=$2`, [id, ownerId])).rows[0]; return row ? { ...row, bytes: Buffer.from(row.bytes) } : null; }
+  const row = localFiles().find(item => item.id === id);
+  return row && local().some(chat => chat.id === row.chatId && chat.ownerId === ownerId) ? { ...structuredClone(row), bytes: Buffer.from(row.bytes, 'base64') } : null;
+}
+async function dropFiles(chatId, ids) {
+  if (!ids.length) return;
+  if (postgres()) { await query('DELETE FROM AiChatFiles WHERE ChatID=$1 AND ID=ANY($2::uuid[])', [chatId, ids]); return; }
+  const data = store.load();
+  data.aiChatFiles = localFiles().filter(row => row.chatId !== chatId || !ids.includes(row.id));
+  store.save();
+}
+
+// The words of files a teacher added. The files themselves are not kept.
+/** Keeps { name, kind, count, text } with a conversation; returns what goes in the message. */
+async function addPapers(chatId, list) {
+  const made = list.map(({ text, ...about }) => ({ id: randomUUID(), about, text }));
+  if (!made.length) return [];
+  if (postgres()) {
+    for (const { id, text } of made) await query('INSERT INTO AiChatPapers (ID, ChatID, Words) VALUES ($1,$2,$3)', [id, chatId, text]);
+    await query(`DELETE FROM AiChatPapers WHERE CreatedAt < NOW() - INTERVAL '${FILE_DAYS} days'`, []);
+  } else {
+    const data = store.load(), now = Date.now();
+    data.aiChatPapers = [...(data.aiChatPapers || []).filter(row => now - Date.parse(row.createdAt) < FILE_DAYS * 86400000), ...made.map(({ id, text }) => ({ id, chatId, text, createdAt: new Date(now).toISOString() }))];
+    store.save();
+  }
+  return made.map(({ id, about, text }) => ({ id, ...about, size: text.length }));
+}
+/** [{ id, text }] of a conversation the caller has already been allowed to open. */
+async function papers(chatId) {
+  if (!isId(chatId)) return [];
+  if (postgres()) return (await query(`SELECT ID AS id, Words AS text FROM AiChatPapers WHERE ChatID=$1 AND CreatedAt > NOW() - INTERVAL '${FILE_DAYS} days'`, [chatId])).rows;
+  return (store.load().aiChatPapers || []).filter(row => row.chatId === chatId).map(({ id, text }) => ({ id, text }));
+}
+
+// What a teacher wants remembered from one conversation to the next. Only they see it.
+const NOTES = 30;
+async function notes(ownerId) {
+  if (postgres()) return (await query('SELECT Notes AS notes FROM AiChatNotes WHERE OwnerID=$1', [ownerId])).rows[0]?.notes || [];
+  return [...(store.load().aiChatNotes?.[ownerId] || [])];
+}
+async function setNotes(ownerId, list) {
+  if (postgres()) { await query('INSERT INTO AiChatNotes (OwnerID, Notes) VALUES ($1,$2::jsonb) ON CONFLICT (OwnerID) DO UPDATE SET Notes=EXCLUDED.Notes', [ownerId, JSON.stringify(list)]); return; }
+  const data = store.load();
+  data.aiChatNotes = { ...data.aiChatNotes, [ownerId]: list };
+  store.save();
+}
+async function addNote(ownerId, text) {
+  const note = String(text).replace(/\s+/g, ' ').trim().slice(0, 200), list = await notes(ownerId);
+  if (note && !list.includes(note)) await setNotes(ownerId, [...list, note].slice(-NOTES));
+}
+/** By its words, so that two open pages cannot remove the wrong one. */
+async function removeNote(ownerId, text) { const list = await notes(ownerId), left = list.filter(note => note !== text); if (left.length !== list.length) await setNotes(ownerId, left); return left; }
 
 /** Marks a pupil's conversation for the teachers. A graver reason is not covered by a lighter one. */
 async function raise(id, reason) {
@@ -205,4 +321,4 @@ async function countAnswer(ownerId) {
   store.save();
 }
 
-module.exports = { list, get, create, save, remove, raise, waiting, handle, ofPupils, ofPupil, addPictures, picture, answersToday, countAnswer, MAX_MESSAGES, KEEP };
+module.exports = { list, get, create, save, remove, raise, waiting, handle, ofPupils, ofPupil, addPictures, picture, addPapers, papers, saveFile, files, file, dropFiles, notes, addNote, removeNote, answersToday, countAnswer, MAX_MESSAGES, KEEP };

@@ -7,8 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="ac.pageTitle">AI 聊天助手｜杯澳公立學校</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/ai-chat.js?v=20261227-1"></script>
-  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261227-1">
+  <script src="/shared/i18n/ai-chat.js?v=20261227-6"></script>
+  <link rel="stylesheet" href="/ai-chat/css/ai-chat.css?v=20261227-6">
   <link rel="stylesheet" href="/ai-chat/css/usage.css?v=20261226-3">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226">
   <link rel="stylesheet" href="/shared/icons.css?v=20261226-3">
@@ -28,6 +28,7 @@
         <button type="button" class="new" id="newChat" data-icon="plus" data-i18n="ac.newChat">新對話</button>
         <div class="list" id="list"></div>
         <p class="keep" id="keep"></p>
+        <button type="button" class="quiet notes" id="notes" data-icon="pencil" data-i18n="ac.notes.title" hidden>記住的偏好</button>
       </nav>
       <div class="veil" id="veil" hidden></div>
       <main>
@@ -39,15 +40,17 @@
             <textarea id="text" rows="1" maxlength="8000"></textarea>
             <button type="button" class="attach" id="attach" data-icon="image" data-i18n-attr="aria-label:ac.photo.add,title:ac.photo.add"></button>
             <input type="file" id="file" accept="image/*" multiple hidden>
+            <fieldset class="modes" id="modes" hidden><legend data-i18n="ac.mode.title">回答方式</legend><label><input type="radio" name="mode" value="chat" checked><span data-i18n="ac.mode.chat">對話</span></label><label><input type="radio" name="mode" value="work"><span data-i18n="ac.mode.work">工作</span></label></fieldset>
             <button type="button" class="model" id="model" aria-expanded="false" aria-controls="modelPanel" hidden></button>
             <button type="submit" class="go" id="go" data-icon="send" disabled></button>
           </div>
+          <p class="note working" id="modeNote" data-i18n="ac.mode.note" hidden>會自己計劃、查資料、計算和製作檔案。需時較長，用量較多。</p>
           <p class="note" data-i18n="ac.note">AI 可能出錯，使用前請核對。文字中的學生姓名會先換成代號才交給 AI。</p>
         </form>
       </main>
     </div>
   </div>
-  <script type="module" src="/ai-chat/js/chat.js?v=20261227-1"></script>
+  <script type="module" src="/ai-chat/js/chat.js?v=20261227-6"></script>
   <script type="module" src="/ai-chat/js/usage.js?v=20261226-3"></script>
 </body>
 </html>

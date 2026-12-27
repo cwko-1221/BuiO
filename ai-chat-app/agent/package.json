@@ -1,0 +1,18 @@
+{
+  "name": "buio-ai-agent",
+  "private": true,
+  "description": "What build.mjs packs into dist. The website itself installs none of this.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "docx": "9.21.0",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.2",
+    "pdfjs-dist": "6.5.438",
+    "pptxgenjs": "4.0.1",
+    "saxes": "5.0.1",
+    "unpdf": "3.1.0"
+  }
+}

@@ -67,7 +67,7 @@ async function examResults(ctx, args) {
   const label = record => `${record.schoolYear} ${record.grade} ${record.termCode}`;
   const byTime = (a, b) => a.schoolYear.localeCompare(b.schoolYear) || a.termCode.localeCompare(b.termCode) || a.grade.localeCompare(b.grade);
   const placeOf = (record, name, score) => { const all = record.students.map(item => number(item.scores?.[name]?.total)).filter(item => item !== null); return `${all.filter(item => item > score).length + 1}/${all.length}`; };
-  const note = 'T1A1 是該學年第一次考績，T1A2 第二次，T1A3 第三次。place 是全級名次／有成績的人數。';
+  const note = 'T1A1 是該學年第一次考績，T1A2 第二次，T1A3 第三次。place 是全級名次／有成績的人數。分數不是百分率，要用 percent（得分率）才可與練習答對率或其他科目比較。';
   if (person) {
     const twins = [...ctx.people.values()].filter(other => other.key !== person.key && data.hanOf(other.name) && data.hanOf(other.name) === data.hanOf(person.name)).length > 0;
     const found = (await data.examsOf(person, twins)).filter(({ record }) => !year || record.schoolYear === year).sort((a, b) => byTime(a.record, b.record));
@@ -88,7 +88,7 @@ async function examResults(ctx, args) {
   const main = subjects.length === 1 ? subjects[0].name : '';
   if (main) people.sort((a, b) => (number(b.student.scores?.[main]?.total) ?? -1) - (number(a.student.scores?.[main]?.total) ?? -1));
   return { shown: label(latest), subjects: subjects.map(item => { const all = latest.students.map(student => number(student.scores?.[item.name]?.total)).filter(score => score !== null); return { subject: item.name, full_marks: item.maxScore, average: one(number(latest.classAverage[item.name])), highest: all.length ? Math.max(...all) : null, lowest: all.length ? Math.min(...all) : null, pupils_with_marks: all.length, below_half_marks: item.maxScore ? all.filter(score => score < item.maxScore / 2).length : null }; }),
-    pupils: table(['pupil', 'class_no', ...subjects.map(item => item.name), ...(main ? ['place'] : [])], people.map(({ student, person }) => [ctx.veil.code(person), student.classNo, ...subjects.map(item => value(student.scores?.[item.name]?.total)), ...(main ? [number(student.scores?.[main]?.total) === null ? null : placeOf(latest, main, number(student.scores[main].total))] : [])])),
+    pupils: table(['pupil', 'class_no', ...subjects.map(item => item.name), ...(main ? ['percent', 'place'] : [])], people.map(({ student, person }) => [ctx.veil.code(person), student.classNo, ...subjects.map(item => value(student.scores?.[item.name]?.total)), ...(main ? [subjects[0].isGrade ? null : percent(number(student.scores?.[main]?.total), subjects[0].maxScore), number(student.scores?.[main]?.total) === null ? null : placeOf(latest, main, number(student.scores[main].total))] : [])])),
     earlier_averages: averages(records.slice(0, -1).filter(record => record.schoolYear === latest.schoolYear)), note };
 }
 
@@ -247,7 +247,7 @@ async function run(shared, name, raw) {
     let args;
     try { args = JSON.parse(raw || '{}'); } catch { problem('參數格式不正確。'); }
     args = args && typeof args === 'object' ? args : {};
-    // Knowing which group a teacher takes, the AI was seen to narrow 「P3 全班」 to it.
+    // Knowing which group a teacher takes, the AI was seen to narrow 「P3」 to it.
     if (ctx.whole) delete args.group;
     groupUsed = args.group;
     const same = (args.pupil && ctx.veil.keys(args.pupil)) || [];

@@ -269,7 +269,7 @@ async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
     const wanted = calls.filter(call => call.name);
     if (wanted.length) yield { calls: wanted };
     await saving;
-    yield { end: end || 'stop' };
+    yield { end: end || 'stop', ...(usage ? { usage } : {}) };
     return;
   }
 }

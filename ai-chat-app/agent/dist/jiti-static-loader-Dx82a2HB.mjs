@@ -1,0 +1,1 @@
+const e=new Proxy(function(){},{get:(t,n)=>n===`then`||typeof n==`symbol`?void 0:e,apply:()=>e,construct:()=>({})});var t=void 0;export{t as createJiti};

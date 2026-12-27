@@ -191,8 +191,17 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   if (db) await db.query('UPDATE AiChatPictures SET CreatedAt=$2 WHERE ID=$1', [one, long]); else data.aiChatPictures[0].createdAt = long;
   const [three] = await repo.addPictures(made.id, [Buffer.from('three')]);
   assert.deepEqual([await repo.picture(one, 'T1'), String(await repo.picture(three, 'T1'))], [null, 'three'], 'gone after two weeks');
+  // So do the words of a teacher's files, for half a year.
+  const [kept, late] = await repo.addPapers(made.id, [{ name: 'a.docx', kind: 'word', count: 0, text: '內容' }, { name: 'b.pdf', kind: 'pdf', count: 2, text: '舊' }]);
+  assert.deepEqual(plain(kept), { id: kept.id, name: 'a.docx', kind: 'word', count: 0, size: 2 });
+  const past = new Date(Date.now() - 181 * 86400000).toISOString();
+  if (db) await db.query('UPDATE AiChatPapers SET CreatedAt=$2 WHERE ID=$1', [late.id, past]); else data.aiChatPapers[1].createdAt = past;
+  await repo.addPapers(made.id, [{ name: 'c.pdf', kind: 'pdf', count: 1, text: '新' }]);
+  assert.deepEqual([plain(await repo.papers(made.id)).map(row => row.text).sort(), await repo.papers("x' OR 1=1").then(plain)], [['內容', '新'].sort(), []]);
   await repo.remove(made.id, 'T1');
   assert.equal(await repo.picture(three, 'T1'), null);
+  assert.equal(db ? (await db.query('SELECT 1 FROM AiChatPapers')).rows.length : data.aiChatPapers.length, 0);
+  if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichatpapers'")).rows[0].on, true);
   assert.equal(db ? (await db.query('SELECT 1 FROM AiChatPictures')).rows.length : data.aiChatPictures.length, 0);
   if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichatpictures'")).rows[0].on, true);
 
@@ -472,6 +481,7 @@ test('the assistant looks records up, and only what this teacher may see', async
   assert.deepEqual(many.steps.map(step => step.who).slice(0, 2), ['P3', 'P3 B組'], 'a group is named as one');
   const everyone = await say('P3 全班數學最弱是哪些課題？', null, [['math_practice', { class: 'P3', group: 'A' }]], '減法最弱，答對率 50%。');
   assert.deepEqual([everyone.results[0].pupils.rows.length, everyone.steps[0].who], [7, 'P3'], 'the whole class is never narrowed to the group this teacher takes');
+  for (const [text, pupils] of [['P3 數學練習的表現，科組會議用', 7], ['我教的 P3 學生數學練習怎樣？', 4]]) assert.equal((await say(text, null, [['math_practice', { class: 'P3', group: 'A' }]], '減法最弱。')).results[0].pupils.rows.length, pupils, text);
   const wrong = await say('王明的錯題', null, [['math_mistakes', { pupil: 'X001', topic: '減法', limit: 3 }]], 'X001 錯了 3 題。');
   assert.ok(wrong.results[0].rows.length === 3 && wrong.results[0].rows.every(row => row[3] !== row[4]));
 
