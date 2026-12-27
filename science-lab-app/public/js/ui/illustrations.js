@@ -1,4 +1,5 @@
-const common = 'stroke="#123b45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
+// Lines are only lines: without this a bent wire is filled in black.
+const common = 'fill="none" stroke="#123b45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
 
 const drawings = {
   changes: `<g ${common}><path fill="#d4f4ff" d="m12 24 13-8 14 8v18l-13 8-14-8z"/><path d="m12 24 14 8 13-8M26 32v18"/><path fill="#58bce5" d="M52 17c-3 7-11 15-11 23a12 12 0 0 0 24 0c0-8-10-17-13-23z"/><path d="M20 60h40m-8-7 8 7-8 7M31 9H18l5-5M18 9l5 6"/><circle fill="#ffd766" cx="52" cy="40" r="3"/></g>`,

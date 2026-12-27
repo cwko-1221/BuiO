@@ -14,6 +14,37 @@ const root = path.resolve(__dirname, '..');
 const q = input => core.clean({ id: 'q1', prompt: '題目', ...input });
 
 const PASSAGE_CHARS = () => [...new Set(fs.readFileSync(path.join(__dirname, '../shared/i18n/online-homework.js'), 'utf8').match(/\p{Script=Han}/gu))].join('');
+test('known misreadings are given to the voice, and only where they belong', async () => {
+  const speech = require('../online-homework-app/lib/speech'), { FORCED, DICTIONARY, CHECKED, found } = require('../online-homework-app/lib/word-readings');
+  for (const { word, jyutping } of [...FORCED, ...DICTIONARY]) assert.equal(core.parseJyutping(jyutping)?.length, Array.from(word).length, word);
+  const all = [...FORCED, ...DICTIONARY, ...CHECKED].map(item => item.word);
+  assert.equal(new Set(all).size, all.length, 'no word is listed twice');
+  const hits = text => found(text, [...FORCED, ...DICTIONARY]).map(hit => hit.word).join();
+  for (const [text, words] of Object.entries({ '我點了一份薯片。': '薯片', '他背書包上學，回家背書。': '背書包,背書', '人的生命中有很多事。': '', '射箭命中目標': '命中', '學校對面有書店': '', '老師校對文章': '校對', '這種樹很高': '', '我們去種樹': '種樹', '勝利是甜的': '', '長輩派利是': '利是', '他請假裝病的人離開': '', '神奇數字': '', '很多人參與活動': '參與', '時間中': '' })) assert.equal(hits(text), words, text);
+  const made = (text, fixes = []) => speech.plan({ id: 'h', speech: { voice: 'hiumaan', fixes }, content: { subject: 'chinese', passage: { text }, questions: [] } })[0];
+  assert.match(made('我點了一份薯片。').parts[0].ssml, /ph="syu 4 pin 2">薯片</);
+  assert.match(made('我點了一份薯片。', [{ word: '薯片', jyutping: 'syu4 pin3' }]).parts[0].ssml, /ph="syu 4 pin 3">薯片</, 'the teacher has the last word');
+  const plain = made('今天天氣很好。'), changed = made('我點了一份薯片。');
+  assert.equal(plain.clip, plain.earlier, 'nothing else has to be recorded again');
+  assert.notEqual(changed.clip, changed.earlier);
+  assert.deepEqual([await speech.usual('長高、數星星'), (await speech.readings('薯片'))[1].readings[0]], [{ 長高: 'zoeng2 gou1', 數星星: 'sou2 sing1 sing1' }, 'pin2']);
+  // A finished homework goes on with its old recording until the teacher makes the new one.
+  const repo = require('../online-homework-app/repository'), { listClips } = repo;
+  try {
+    repo.listClips = async () => new Map([[changed.earlier, [0]]]);
+    const homework = { id: 'h', speech: { voice: 'hiumaan', fixes: [], doubts: [{ word: '點了', jyutping: 'dim2 liu5', heard: 'dim2 laa1' }, { word: '不在', jyutping: 'bat1 zoi6', heard: 'x' }] }, content: { subject: 'chinese', passage: { text: '我點了一份薯片。' }, questions: [] } };
+    assert.deepEqual(await speech.current(homework), { p0: { clip: changed.earlier, marks: [0], old: true } });
+    assert.deepEqual([speech.checked(homework).fixed, speech.checked(homework).doubts.map(item => item.word)], [[{ word: '薯片', jyutping: 'syu4 pin2' }], ['點了']]);
+  } finally { repo.listClips = listClips; }
+});
+test('the check of a recording tells which of two readings was used', async () => {
+  const { usedSecond } = require('../online-homework-app/lib/word-check');
+  // A syllable with a level or a rising tone, as deep as a voice.
+  const say = (from, to) => { const pcm = Buffer.alloc(24000 * 2 * 1.4); let turn = 0; for (let i = 0; i < 9600; i++) { turn += 2 * Math.PI * (from + (to - from) * i / 9600) / 24000; pcm.writeInt16LE(Math.round((Math.sin(turn) + Math.sin(turn * 2) / 2 + Math.sin(turn * 5) / 3) * 5000), i * 2); } return pcm; };
+  const level = say(200, 200), rising = say(160, 230);
+  assert.deepEqual(await usedSecond(Buffer.concat([level, level, rising, level, rising, level]), 2), [false, true]);
+  assert.equal(await usedSecond(Buffer.concat([level, level]), 2), null, 'a recording that cannot be told apart says nothing');
+});
 test('answers are marked by meaning, not by typing style', () => {
   const fill = q({ type: 'fill', text: '爺爺從[背包|書包]裏拿出[兩個]袋子。' });
   assert.deepEqual(core.partsRight(fill, [' 書包。', '兩 個']), [true, true]);
@@ -53,6 +84,32 @@ test('Jyutping is understood however it is typed, and nothing else is', async ()
   const { getJyutpingCandidates } = await import('to-jyutping');
   const text = PASSAGE_CHARS();
   for (const [char, readings] of getJyutpingCandidates(text)) for (const reading of readings || []) assert.ok(core.parseJyutping(reading), `${char} ${reading}`);
+});
+test('one press draws the passage first, then every question that suits pictures', async t => {
+  const ai = require('../online-homework-app/lib/ai'), media = require('../online-homework-app/lib/media'), repo = require('../online-homework-app/repository'), { illustrate } = require('../online-homework-app/lib/illustrate');
+  const kept = { plan: ai.planPictures, sheet: ai.drawSheet, cover: ai.drawCover, image: media.image, panels: media.panels, putMedia: repo.putMedia, getMedia: repo.getMedia };
+  t.after(() => { Object.assign(ai, { planPictures: kept.plan, drawSheet: kept.sheet, drawCover: kept.cover }); Object.assign(media, { image: kept.image, panels: kept.panels }); Object.assign(repo, { putMedia: kept.putMedia, getMedia: kept.getMedia }); });
+  const drawn = [], steps = []; let n = 0, broken = () => false;
+  ai.planPictures = async ({ list, look }, report) => { report(1); return { look: look.text ? look : { text: '松鼠', en: 'a squirrel' }, place: 'a forest', cover: 'a tree', sets: list.map(item => ({ fits: !/為甚麼/.test(item.prompt), who: true, scenes: item.options.map(option => `the ${option}`) })) }; };
+  ai.drawCover = async ({ sample }) => { drawn.push(['cover', Boolean(sample)]); return Buffer.from('cover'); };
+  ai.drawSheet = async ({ scenes, sample }) => { drawn.push([scenes.length, Boolean(sample)]); const error = broken(); if (error) throw error; return { bytes: Buffer.from('sheet'), columns: 2, rows: 2 }; };
+  media.image = async bytes => ({ mime: 'image/jpeg', bytes }); media.panels = async (_, __, ___, count) => Array.from({ length: count }, () => Buffer.from('p'));
+  repo.putMedia = async () => `m${++n}`; repo.getMedia = async () => null;
+  const questions = Array.from({ length: 8 }, (_, i) => ({ id: `q${i}`, prompt: i === 1 ? '為甚麼？' : '做甚麼？', options: ['跑', '跳', '唱', '睡'] }));
+  const ask = { passage: '松鼠的故事。', title: '', cover: true, questions, look: {}, style: 'cartoon' };
+  const all = await illustrate(ask, (step, percent) => steps.push([step, percent]), 'T1');
+  assert.deepEqual([all.image, all.sets.length, all.skipped, all.failed], ['m1', 7, 1, 0]);
+  assert.deepEqual([drawn[0], drawn.slice(1).every(([many, like]) => many === 4 && like)], [['cover', false], true], 'every question follows the people of the first picture');
+  assert.ok(steps.every(([, percent], i) => percent <= 100 && (!i || percent >= steps[i - 1][1])));
+  // Without a passage the first question sets the character. What is drawn before the
+  // allowance runs out is kept.
+  drawn.length = 0; let left = 2; broken = () => left-- > 0 ? null : Object.assign(new Error('用完'), { code: 'AI_QUOTA', expected: true });
+  ai.planPictures = (plan => async (...given) => ({ ...await plan(...given), cover: '' }))(ai.planPictures);
+  const some = await illustrate({ ...ask, cover: false }, () => {}, 'T1');
+  assert.deepEqual([drawn[0][1], some.sets.length, some.stopped], [false, 2, '用完']);
+  assert.equal(some.sets.length + some.failed, 7);
+  left = 0;
+  await assert.rejects(illustrate({ ...ask, cover: false }, () => {}, 'T1'), /用完/);
 });
 test('what is recorded matches the page and gives no answer away', () => {
   const questions = [{ id: 'c', type: 'choice', prompt: '選一個', options: ['甲', '乙'], answer: 1 }, { id: 'o', type: 'order', prompt: '排列', items: ['一', '二', '三', '四'] }, { id: 'd', type: 'dictation', word: '回收', lang: 'zh' }, { id: 'e', type: 'dictation', word: 'recycle', lang: 'en', audio: 'x' }];
@@ -267,8 +324,8 @@ for (const mode of ['json', 'postgres']) test(`${mode}: a homework from draft to
 
 // ------------------------------------------------------------------ Cloudflare, played by a local stand-in
 test('AI answers are repaired, checked and refused safely', async t => {
-  const calls = [], proofs = []; let reply, verdict = () => [{ n: 1, good: true }];
-  const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => { if (JSON.parse(body).messages?.[0].content.includes('負責校對')) { proofs.push(JSON.parse(body).messages[1].content); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: true, result: { response: JSON.stringify({ checks: verdict(proofs.at(-1)) }) } })); } calls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); const [status, data] = reply(calls.at(-1)); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); }); });
+  const calls = [], proofs = [], blind = []; let reply, verdict = () => [{ n: 1, good: true }], fits = () => [{ n: 99, fits: [] }];
+  const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => { if (JSON.parse(body).messages?.[0].content.includes('正在試做功課')) { blind.push(JSON.parse(body).messages[1].content); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: true, result: { response: JSON.stringify({ checks: fits(blind.at(-1)) }) } })); } if (JSON.parse(body).messages?.[0].content.includes('負責校對')) { proofs.push(JSON.parse(body).messages[1].content); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: true, result: { response: JSON.stringify({ checks: verdict(proofs.at(-1)) }) } })); } calls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); const [status, data] = reply(calls.at(-1)); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); }); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
@@ -301,6 +358,56 @@ test('AI answers are repaired, checked and refused safely', async t => {
   verdict = () => null;
   assert.equal((await ai.questions({ ...ask, counts: { choice: 2 } })).questions.length, 2);
   verdict = () => [{ n: 1, good: true }];
+  // A second right answer: 薯片 and 朱古力蛋糕 were both ordered. The answers are not shown
+  // to this reading, and such a question is replaced.
+  const letterOf = (text, option) => new RegExp(`([A-F])\\. ${option}`).exec(text.split('選項：').at(-1))?.[1];
+  const menu = { type: 'choice', prompt: '「我」點了哪一樣食物？', options: ['薯片', '熱奶茶', '三文治', '朱古力蛋糕'], answer: '朱古力蛋糕' };
+  const twice = { ...ask, passage: '我點了薯片和朱古力蛋糕，媽媽點了熱奶茶和三文治。', counts: { choice: 1 } };
+  fits = text => text.includes('哪一樣') ? [{ n: 1, fits: ['薯片', '朱古力蛋糕'].map(item => letterOf(text, item)) }] : [{ n: 1, fits: [letterOf(text, '熱奶茶')] }];
+  let turn = 0;
+  reply = () => says(JSON.stringify({ questions: [turn++ ? { ...menu, prompt: '媽媽點了甚麼飲品？', options: ['熱奶茶', '橙汁', '豆漿'], answer: '熱奶茶' } : menu] }));
+  assert.deepEqual((await ai.questions(twice)).questions.map(item => item.prompt), ['媽媽點了甚麼飲品？']);
+  assert.ok(!/答案：/.test(blind.at(-1)) && blind.at(-1).includes('可以多於一個'));
+  // With nothing better, the other right one is taken out of the choices.
+  reply = () => says(JSON.stringify({ questions: [menu] }));
+  const [mended] = (await ai.questions(twice)).questions;
+  assert.deepEqual([[...mended.options].sort(), mended.options[mended.answer]], [['三文治', '朱古力蛋糕', '熱奶茶'].sort(), '朱古力蛋糕']);
+  fits = () => null;
+  assert.equal((await ai.questions(twice)).questions[0].options.length, 4, 'a reading that fails loses nothing');
+  fits = () => [{ n: 99, fits: [] }];
+  // Judging one question at a time, whatever its kind.
+  const settled = (question, found) => ai.settle({ id: 'z', ...question }, found);
+  const two = { type: 'multi', options: ['甲', '乙', '丙', '丁'], answers: [0, 1] };
+  assert.ok(settled(two, ['A', 'B']).question);
+  assert.deepEqual(settled(two, ['A', 'B', 'D']).mended.options, ['甲', '乙', '丙']);
+  assert.deepEqual(settled(two, ['A']), {}, 'an answer that is not right');
+  const sorting = core.clean({ id: 'z', type: 'sort', prompt: '分類', groups: [{ name: '水果', items: ['蘋果', '香蕉', '橙'] }, { name: '蔬菜', items: ['菜心', '番茄', '白菜'] }, { name: '肉', items: ['雞', '牛'] }] });
+  const cards = /項目：(.*)/.exec((await ai.fitting({ subject: 'science', grade: 'P3' }, [sorting]).catch(() => null), blind.at(-1)))[1].split('　').map(item => item.replace(/^\(\d+\) /, ''));
+  const homes = cards.map(card => card === '番茄' ? ['A', 'B'] : [['蘋果', '香蕉', '橙'].includes(card) ? 'A' : ['菜心', '白菜'].includes(card) ? 'B' : 'C']);
+  assert.deepEqual(settled(sorting, homes).question.groups.map(group => group.items.length), [3, 2, 2], 'a card that fits two groups is taken out');
+  assert.deepEqual(settled(sorting, cards.map(() => ['A', 'B'])), {});
+  // Sorting two cards into two boxes is too little; it is asked for again.
+  const tiny = { type: 'sort', prompt: '分類', groups: [{ name: '甲', items: ['一'] }, { name: '乙', items: ['二'] }] }, full = { ...tiny, groups: ['甲', '乙', '丙'].map((name, i) => ({ name, items: [1, 2, 3].map(n => `${name}${n + i}`) })) };
+  turn = 0; reply = () => says(JSON.stringify({ questions: [turn++ ? full : tiny] }));
+  const [sort] = (await ai.questions({ ...ask, passage: '', counts: { sort: 1 } })).questions;
+  assert.deepEqual([turn, sort.groups.length, sort.groups.flatMap(group => group.items).length], [2, 3, 9]);
+  // How much there is to sort follows the level.
+  const four = { ...tiny, groups: [{ name: '甲', items: ['一', '二'] }, { name: '乙', items: ['三', '四'] }] };
+  const tries = async level => { const from = calls.length; reply = () => says(JSON.stringify({ questions: [four] })); assert.equal((await ai.questions({ ...ask, level, passage: '', counts: { sort: 1 } })).questions.length, 1, 'a small one is better than none'); return [calls.length - from, /2 個類別，全題合共 4 至 6|2 至 3 個類別|3 個類別（/.exec(calls[from].body.messages[1].content)?.[0]]; };
+  assert.deepEqual(await tries('easy'), [1, '2 個類別，全題合共 4 至 6']);
+  assert.deepEqual(await tries('ncs'), [1, '2 個類別，全題合共 4 至 6']);
+  assert.deepEqual(await tries('normal'), [2, '2 至 3 個類別']);
+  assert.deepEqual(await tries('hard'), [2, '3 個類別（']);
+  assert.ok(!/SORT/.test(calls.at(-1).body.messages[1].content));
+  // A word bank comes with wrong words, a few of them ticked; one that fits the gap is dropped.
+  const gap = { type: 'fill', prompt: '填', text: '他拿出[膠袋|袋子]。', distractors: ['雨傘', '膠袋', '袋子', '背囊', '水壺', '雨傘', '帽子'] };
+  reply = () => says(JSON.stringify({ questions: [gap] }));
+  fits = text => [{ n: 1, fits: [['膠袋', '背囊'].map(word => new RegExp(`([A-R])\\. ${word}`).exec(text.split('詞語：')[1])[1])] }];
+  const [filled] = (await ai.questions({ ...ask, counts: { fill: 1 } })).questions;
+  assert.deepEqual([filled.bank, filled.spare, filled.extras], [true, ['雨傘', '水壺', '帽子'], ['雨傘', '水壺', '帽子']]);
+  reply = () => says('{"distractors":["背囊","巧克力","膠袋","書本"]}');
+  assert.deepEqual((await ai.distractors({ ...ask, question: filled, avoid: ['書本'] })).words, ['朱古力'], 'for a question made by hand, too');
+  fits = () => [{ n: 99, fits: [] }];
   const usable = raw => Boolean(ai.toQuestion(raw, [raw.type], '', false, 'science'));
   assert.equal(usable({ type: 'fill', prompt: '填充', text: '植物需要[陽光]、[水分]和泥土。' }), false, 'blanks that may change places');
   assert.equal(usable({ type: 'fill', prompt: '填充', text: '[根]吸收水分，[葉]製造養分。' }), true);
@@ -395,6 +502,8 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.equal(ai.toQuestion({ type: 'calc', prompt: '再買多少袋？', expression: '10 ÷ 3', unit: '袋' }, ['calc'], '', true), null);
   assert.equal(ai.toQuestion({ type: 'fill', prompt: '填充：裝了[沉重的]石頭', text: '裝了[沉重的]石頭' }, ['fill']).prompt, '填上正確的答案。');
   assert.deepEqual(core.problems(q({ type: 'fill', prompt: '找出背包', text: '[背包]' })).map(item => item.code), ['answerShown']);
+  assert.deepEqual(core.problems(q({ type: 'fill', prompt: '填', text: '[背包]', bank: true })).map(item => item.code), ['bankAlone']);
+  assert.deepEqual(core.problems(q({ type: 'fill', prompt: '填', text: '[背包]', bank: true, extras: ['書', '背包'] })).map(item => item.code), ['bankAnswer']);
   assert.deepEqual(core.problems(order(['中午，我們吃午餐', '爺爺拿出布袋', '把水樽放進回收箱']), text), []);
   assert.equal(ai.toQuestion({ type: 'fill', prompt: '把答案寫在方括號內，例如：爺爺', text: '[a]' }, ['fill']), null, 'the example copied back');
   assert.equal(ai.toQuestion({ type: 'fill', prompt: '填充', text: '他有[背包]。', hint: '答案是背包' }, ['fill']).hint, undefined, 'a hint that tells');

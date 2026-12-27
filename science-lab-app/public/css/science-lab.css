@@ -176,7 +176,7 @@ main { position: relative; z-index: 5; min-height: 100vh; }
 .catalog-screen { min-height: 100vh; max-width: 1440px; margin: 0 auto; padding: calc(var(--topbar-h) + 24px) clamp(22px, 5vw, 76px) 70px; }
 /* A still picture: the 3D stage only loads once an experiment opens. */
 .catalog-hero { min-height: clamp(330px, 32vw, 460px); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 30px clamp(22px, 4vw, 54px); border-radius: 32px; color: var(--ink); background: #b9ecd6 url('/shared/art/science-lab-hero.webp?v=20261226') right center / cover no-repeat; }
-.catalog-hero > * { max-width: min(32%, 430px); }
+.catalog-hero > * { max-width: min(30%, 430px); }
 .catalog-hero h1 { margin: 0; font: 800 clamp(30px, 3.3vw, 46px)/1.18 'Trebuchet MS', 'Microsoft JhengHei', sans-serif; }
 .catalog-hero h1 em { color: #0b6a63; font-style: normal; }
 .catalog-hero > p { margin: 16px 0 24px; color: #234a4c; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.7; }
@@ -449,8 +449,20 @@ dialog::backdrop { background: rgba(3,31,39,.64); backdrop-filter: blur(6px); }
   .phenomenon-caption { width: calc(100vw - 24px); }
 }
 
+/* Between a phone and a wide screen (tablets, and phones zoomed out) the words have the
+   left side to themselves: the picture is sized to stay on the right and fades into the paper. */
+@media (min-width: 701px) and (max-width: 1360px) {
+  .catalog-hero { position: relative; isolation: isolate; overflow: hidden; min-height: clamp(330px, 40vw, 480px); padding-inline: clamp(24px, 3.4vw, 46px); background: linear-gradient(100deg, #a9dfca, #b4ecd3 45%, #b5f0d5); }
+  .catalog-hero::before { content: ''; position: absolute; z-index: -1; right: -5.5%; bottom: 0; width: 88%; aspect-ratio: 16 / 7; background: url('/shared/art/science-lab-hero.webp?v=20261226') center / 100% 100% no-repeat;
+    -webkit-mask-image: linear-gradient(to right, transparent 12%, #000 34%), linear-gradient(to bottom, transparent, #000 9%); -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent 12%, #000 34%), linear-gradient(to bottom, transparent, #000 9%); mask-composite: intersect; }
+  .catalog-hero > * { max-width: 42%; }
+  .hero-actions { flex-wrap: wrap; gap: 12px 16px; }
+  .hero-actions .text-button { white-space: nowrap; }
+}
+
 @media (max-width: 700px) {
-  .catalog-hero { min-height: 0; padding: 24px 20px 58vw; background-size: 100% 100%, auto 62vw; background-position: right -18px bottom;
+  .catalog-hero { min-height: 0; padding: 24px 20px 63vw; background-size: 100% 100%, auto 62vw; background-position: right -18px bottom;
     background-image: linear-gradient(#bbefd4 calc(100% - 61vw), transparent calc(100% - 46vw)), url('/shared/art/science-lab-hero.webp?v=20261226'); background-color: #bbefd4; border-radius: 24px; }
   .catalog-hero > * { max-width: 100%; }
 }

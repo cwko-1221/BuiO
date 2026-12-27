@@ -614,6 +614,8 @@ function clean(input) {
     question.text = String(input.text ?? '').slice(0, 2000);
     question.bank = Boolean(input.bank);
     question.extras = list(input.extras, 8, 60);
+    // Wrong words the AI thought of, for the teacher to tick.
+    if (list(input.spare, 12, 60).length) question.spare = list(input.spare, 12, 60);
   } else if (type === 'sort') {
     question.groups = (Array.isArray(input.groups) ? input.groups : []).slice(0, 4).map(group => ({ name: clip(group?.name, 60), items: list(group?.items, 10, 100) }));
   } else if (type === 'order') {
@@ -709,6 +711,8 @@ function problems(question, passage = '') {
   } else if (question.type === 'fill') {
     const blanks = blanksOf(question);
     if (!blanks.length) stop('blanks');
+    if (question.bank && blanks.length === 1 && !question.extras.length) look('bankAlone');
+    if (question.bank && question.extras.some(extra => blanks.some(blank => blank.accept.some(item => sameText(item, extra))))) look('bankAnswer');
     if (blanks.some(blank => blank.accept.some(item => item.length > 1 && bare(question.prompt).includes(bare(item))))) look('answerShown');
     if (passage && blanks.some(blank => !blank.accept.some(item => joined(passage).includes(joined(item))))) look('notInPassage');
   } else if (question.type === 'sort') {

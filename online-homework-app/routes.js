@@ -9,6 +9,7 @@ const repo = require('./repository');
 const core = require('./public/js/core.js');
 const areas = require('./public/js/areas.js');
 const ai = require('./lib/ai');
+const { illustrate } = require('./lib/illustrate');
 const workersAi = require('../shared/workers-ai');
 const aiUsage = require('../shared/ai-usage');
 const media = require('./lib/media');
@@ -191,6 +192,18 @@ function aiRequest(kind, body = {}) {
       return made;
     };
   }
+  if (kind === 'illustrate') {
+    const questions = (Array.isArray(body.questions) ? body.questions : []).slice(0, core.MAX_QUESTIONS).map(item => ({ id: text(item?.id, 40), prompt: text(item?.prompt, 600), script: text(item?.script, 1500),
+      options: (Array.isArray(item?.options) ? item.options : []).slice(0, 6).map(option => text(option, 300)) })).filter(item => item.id && item.options.length > 1 && item.options.every(Boolean));
+    const passage = text(body.passage, 6000), cover = Boolean(passage && body.cover);
+    if (!cover && !questions.length) repo.fail('沒有地方需要配圖。');
+    return illustrate.bind(null, { passage, title: text(body.title, 120), cover, questions, style: body.style, look: { text: text(body.look?.text, 200), en: text(body.look?.en, 400), like: typeof body.look?.like === 'string' ? body.look.like : '' } });
+  }
+  if (kind === 'distractors') {
+    const question = core.clean({ id: 'fill', type: 'fill', prompt: body.question?.prompt, text: body.question?.text });
+    if (!core.blanksOf(question).length) repo.fail('請先輸入句子，並用 [ ] 括着答案。');
+    return ai.distractors.bind(null, { ...common, passage: text(body.passage, 6000), question, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 60)).filter(Boolean).slice(0, 20) });
+  }
   return repo.fail('不支援這個 AI 功能。');
 }
 function startJob(owner, line, busy, work) {
@@ -237,17 +250,18 @@ router.post('/:id/speech', run(async req => {
   return startJob(me(req).id, `speech:${homework.id}`, '這份功課的朗讀錄音正在製作，請稍等。', job => speech.make(homework, speech.cleanSettings(req.body), (done, total) => { job.progress = { done, total }; }));
 }));
 router.put('/:id/speech', run(async req => {
-  const homework = await repo.setSpeech(req.params.id, me(req).id, speech.cleanSettings(req.body));
-  return { speech: homework.speech, clips: await speech.current(homework) };
+  const { doubts } = (await repo.get(req.params.id)).speech || {};
+  const homework = await repo.setSpeech(req.params.id, me(req).id, { ...speech.cleanSettings(req.body), ...(doubts ? { doubts } : {}) });
+  return { speech: speech.cleanSettings(homework.speech), clips: await speech.current(homework), readings: speech.checked(homework) };
 }));
 
 router.get('/:id', run(async req => {
   const homework = await repo.get(req.params.id);
   // Another teacher's draft is private until it is given out.
   if (homework.ownerId !== me(req).id && homework.status === 'draft') repo.fail('找不到這份功課。', 404);
-  return { homework: { ...homework, speech: speech.cleanSettings(homework.speech) }, audienceText: homework.status === 'draft' ? '' : repo.describeRules(homework.audience), clips: await speech.current(homework), mine: homework.ownerId === me(req).id };
+  return { homework: { ...homework, speech: speech.cleanSettings(homework.speech) }, audienceText: homework.status === 'draft' ? '' : repo.describeRules(homework.audience), clips: await speech.current(homework), readings: speech.checked(homework), mine: homework.ownerId === me(req).id };
 }));
-router.put('/:id', run(async req => { const homework = await repo.saveContent(req.params.id, me(req).id, req.body?.content, req.body?.revision); return { homework, clips: await speech.current(homework) }; }));
+router.put('/:id', run(async req => { const homework = await repo.saveContent(req.params.id, me(req).id, req.body?.content, req.body?.revision); return { homework, clips: await speech.current(homework), readings: speech.checked(homework) }; }));
 router.delete('/:id', run(async req => { await repo.remove(req.params.id, me(req).id); return {}; }));
 router.post('/:id/copy', run(async req => {
   const source = await repo.get(req.params.id);

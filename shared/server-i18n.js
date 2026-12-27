@@ -100,6 +100,7 @@ const EXACT = new Map(Object.entries({
   '請選擇題型和題數。': 'Choose the question types and how many.',
   '每次最多生成 15 題。': 'Up to 15 questions can be made at a time.',
   '請先輸入主題或課文。': 'Enter a topic or a passage first.',
+  '沒有地方需要配圖。': 'Nothing needs a picture.', '請先輸入句子，並用 [ ] 括着答案。': 'Enter the sentence first, with each answer in [ ].', 'AI 想不到合適的干擾詞，請自行輸入。': 'The AI found no suitable wrong words. Please type your own.',
   '請先描述圖片。': 'Describe the picture first.', '請先輸入選項。': 'Enter the options first.',
   '不支援這個 AI 功能。': 'That AI feature is not available.',
   'AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。': 'AI is not set up. An administrator needs to add the Cloudflare account ID and Workers AI key.',

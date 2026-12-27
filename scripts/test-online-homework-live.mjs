@@ -105,7 +105,7 @@ try {
   await teacher.click('#go');
   await teacher.waitForSelector('.stats');
   assert.match(await teacher.locator('.stats').innerText(), /0 \/ 2/);
-  assert.match(spoken().at(-1), /廢物呢/);
+  assert.ok(spoken().slice(-2).some(line => /廢物呢/.test(line)));
   const askedByTeacher = spoken().length;
 
   // ---------------------------------------------------------------- pupil, by touch
@@ -161,7 +161,8 @@ try {
   await pupil.tap('.tray .chip:has-text("膠袋")');
   await pupil.tap('[data-check]');
   await next();
-  // Sorting: two by tapping, two by dragging a finger.
+  // Sorting: some by tapping, two by dragging a finger.
+  for (const item of ['布袋', '飯盒']) { await pupil.tap(`.tray .chip:has-text("${item}")`); await pupil.tap('.bin:nth-child(3) h4'); }
   for (const item of ['膠樽', '果皮']) { await pupil.tap(`.tray .chip:has-text("${item}")`); await pupil.tap(`.bin:nth-child(${item === '膠樽' ? 1 : 2}) h4`); }
   // Real touches can be sent only to Chromium; Safari's engine gets a pointer.
   const finger = safari ? null : await context.newCDPSession(pupil);
@@ -175,7 +176,7 @@ try {
     await pupil.waitForSelector(`.bin:nth-child(${bin}) .chip:has-text("${item}")`);
   }
   await pupil.tap('[data-check]');
-  assert.equal(await pupil.locator('.bin .chip.right').count(), 3, 'right answers stay in place');
+  assert.equal(await pupil.locator('.bin .chip.right').count(), 5, 'right answers stay in place');
   assert.equal(await pupil.locator('.tray .chip').innerText(), '報紙');
   await pupil.tap('.tray .chip'); await pupil.tap('.bin:nth-child(1) h4');
   await pupil.tap('[data-check]');
@@ -251,7 +252,7 @@ try {
   await pupil.waitForSelector('.hw.submitted');
   await pupil.tap('.hw.submitted');
   await pupil.waitForSelector('.score');
-  assert.match(await pupil.locator('.score').innerText(), /91/);
+  assert.match(await pupil.locator('.score').innerText(), /92/);
   await shot(pupil, 'pupil-result');
   const plays = (page, place) => page.locator(place).first().evaluate(async node => { node.muted = true; node.preload = 'auto'; node.load(); await new Promise((done, fail) => { node.oncanplay = done; node.onerror = () => fail(Error('no sound')); }); return node.duration; });
   if (records) assert.ok(await plays(pupil, '.review audio') > 0.7, 'the pupil can hear the answer that was handed in');

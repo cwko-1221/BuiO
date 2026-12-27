@@ -44,7 +44,7 @@ function formatAudience(text) {
     .replace(/(^|· )中文 /g, '$1Chinese ').replace(/(^|· )英文 /g, '$1English ').replace(/(^|· )數學 /g, '$1Maths ');
 }
 // The finished recordings, the chosen voice with its corrections, and what the server holds of it.
-let clips = {}, speech, savedSpeech = '', making = null, heard = '';
+let clips = {}, readings = { fixed: [], doubts: [] }, speech, savedSpeech = '', making = null, heard = '';
 const newId = () => Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('');
 const options = (values, chosen, label) => values.map(value => `<option value="${esc(value)}" ${value === chosen ? 'selected' : ''}>${esc(label(value))}</option>`).join('');
 const button = (action, label, kind = 'ghost', extra = '') => `<button type="button" class="${kind}" data-do="${action}" ${extra}>${label}</button>`;
@@ -105,6 +105,7 @@ function showSaved() { const node = document.querySelector('.saved'); if (node) 
 function changed() {
   saveState = 'dirty';
   showSaved();
+  refreshPics();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 1200);
 }
@@ -118,7 +119,7 @@ function save() {
     try {
       const data = await api(`/${id}`, { method: 'PUT', body: { content, revision: homework.revision } });
       homework.revision = data.homework.revision;
-      clips = data.clips;
+      ({ clips, readings } = data);
       drawSpeech();
       if (saveState === 'saving') saveState = 'saved';
     } catch (error) {
@@ -137,7 +138,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sav
 // ================================================================ editor
 const DEFAULTS = {
   choice: { options: ['', '', '', ''], answer: 0 }, multi: { options: ['', '', '', ''], answers: [] }, listen: { script: '', plays: 2, options: ['', '', ''], answer: 0 },
-  spot: { areas: [], pick: 0 }, label: { labels: [], extras: [] }, fill: { text: '', bank: false, extras: [] }, sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] },
+  spot: { areas: [], pick: 0 }, label: { labels: [], extras: [] }, fill: { text: '', bank: true, extras: [] }, sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] },
   order: { items: [], alternatives: [], layout: 'sentence' }, match: { pairs: [['', ''], ['', ''], ['', '']] }, dictation: { word: '', lang: 'zh', write: true }, word: { word: '', jyutping: '', meaning: '', write: true, say: true }, calc: { answer: '', expression: '', unit: '' }, short: { sample: '' },
   mark: { text: '' }, fix: { text: '' }, punct: { text: '' }, tool: { tool: 'clock' }, speak: { text: '', model: true }, write: { hand: 'photo', min: 80, words: [], sample: '' }, photo: { photos: 2 },
 };
@@ -184,7 +185,7 @@ function boardEditor(question) {
 function optionRows(question) {
   const many = question.type === 'multi';
   return `${many ? `<p class="how">${t('howAnswers')}</p>` : ''}<div class="optionrows">${question.options.map((option, i) => `<div><input type="${many ? 'checkbox' : 'radio'}" name="answer-${question.id}" data-answer="${i}" ${(many ? question.answers.includes(i) : question.answer === i) ? 'checked' : ''} aria-label="${esc(t('isAnswer'))}"><b>${'ABCDEF'[i]}</b><input data-option="${i}" value="${esc(option)}" placeholder="${esc(t(question.images?.[i] ? 'optionWords' : 'optionN', { n: 'ABCDEF'[i] }))}">
-    ${question.images?.[i] ? `<img src="${media(question.images[i])}" alt="">${button('dropOptionImage', t('dropImage'), 'link', `data-i="${i}"`)}` : `${button('optionImage', '', 'icon', `data-icon="image" data-i="${i}" title="${esc(t('addImage'))}" aria-label="${esc(t('addImage'))}"`)}${meta.ai ? button('aiOptionImage', '', 'icon', `data-icon="magic" data-i="${i}" title="${esc(t('aiImage'))}" aria-label="${esc(t('aiImage'))}"`) : ''}`}${question.options.length > 2 ? button('dropOption', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div><div class="row">${question.options.length < 6 ? button('addOption', `＋ ${t('addOption')}`, 'link') : ''}${meta.ai ? button('allImages', t('picsAll'), 'ghost', 'data-icon="magic"') : ''}</div>`;
+    ${question.images?.[i] ? `<img src="${media(question.images[i])}" alt="">${button('dropOptionImage', t('dropImage'), 'link', `data-i="${i}"`)}` : `${button('optionImage', '', 'icon', `data-icon="image" data-i="${i}" title="${esc(t('addImage'))}" aria-label="${esc(t('addImage'))}"`)}${meta.ai ? button('aiOptionImage', '', 'icon', `data-icon="magic" data-i="${i}" title="${esc(t('aiImage'))}" aria-label="${esc(t('aiImage'))}"`) : ''}`}${question.options.length > 2 ? button('dropOption', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div><div class="row">${question.options.length < 6 ? button('addOption', `＋ ${t('addOption')}`, 'link') : ''}</div>`;
 }
 // What pupils will see or what counts as right, drawn again while the teacher types.
 function previewOf(question) {
@@ -205,6 +206,13 @@ function toolEditor(question) {
   return `<div class="row">${head}${mode(['read', 'draw'])}${field(t('chartTitle'), inputBox('title', question.title, 'maxlength="60"'))}${field(t('chartStep'), numberBox('step', question.step, 1, 1000))}${field(t('unit'), inputBox('unit', question.unit, 'maxlength="20"'))}</div>
     <div class="pairrows">${question.bars.map((bar, i) => `<div><input data-bar="${i}-name" value="${esc(bar.name)}" maxlength="20" placeholder="${esc(t('barName'))}" aria-label="${esc(t('barName'))}"><input type="number" data-bar="${i}-value" min="0" max="20000" value="${bar.value}" aria-label="${esc(t('barValue'))}">${question.bars.length > 2 ? button('dropBar', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`) : ''}</div>`).join('')}</div>${question.bars.length < 8 ? button('addBar', `＋ ${t('addBar')}`, 'link') : ''}${question.mode === 'read' ? field(t('answer'), inputBox('answer', question.answer, 'maxlength="40"'), t('chartAnswerHow')) : ''}`;
 }
+// Wrong words for the bank: the AI's, to tick, and the teacher's own.
+const chosen = (question, word) => (question.extras || []).some(item => core.sameText(item, word));
+function bankFields(question) {
+  const spare = question.spare || [];
+  return `<div class="bankwords">${spare.length ? `<p class="how">${t('spareHow')}</p><div class="sparewords">${spare.map((word, i) => `<label class="tick"><input type="checkbox" data-spare="${i}" ${chosen(question, word) ? 'checked' : ''}> ${esc(word)}</label>`).join('')}</div>` : ''}
+    ${field(t('extraWords'), inputBox('extras', (question.extras || []).join('、'), 'data-list="1"'), t('commaNote'))}${meta.ai ? button('moreWords', t(spare.length ? 'moreWords' : 'thinkWords'), 'ghost', 'data-icon="magic"') : ''}</div>`;
+}
 function typeFields(question) {
   switch (question.type) {
     case 'mark': return `${field(t('markText'), area('text', question.text, 4, `maxlength="1500" placeholder="${esc(t('markExample'))}"`), t('markHow'))}<div class="row">${button('wrapText', t('wrapMark'), 'ghost')}${/[\u4e00-\u9fff]/.test(question.text) || content.subject !== 'english' ? button('cutText', t('cutWords'), 'ghost') : ''}</div><div class="preview">${previewOf(question)}</div>`;
@@ -218,7 +226,7 @@ function typeFields(question) {
     case 'spot': case 'label': return boardEditor(question);
     case 'choice': case 'multi': return optionRows(question);
     case 'fill': return `${field(t('fillText'), area('text', question.text, 3, `placeholder="${esc(t('fillExample'))}"`), t('fillHow'))}
-      <label class="tick"><input type="checkbox" data-check-field="bank" ${question.bank ? 'checked' : ''}> ${t('useBank')}</label>${question.bank ? field(t('extraWords'), inputBox('extras', (question.extras || []).join('、'), 'data-list="1"'), t('commaNote')) : ''}`;
+      <label class="tick"><input type="checkbox" data-check-field="bank" ${question.bank ? 'checked' : ''}> ${t('useBank')}</label>${question.bank ? bankFields(question) : ''}`;
     case 'sort': return `<div class="groups">${question.groups.map((group, i) => `<div>${field(t('groupName'), `<input data-group="${i}" value="${esc(group.name)}">`)}${field(t('groupItems'), `<textarea data-group-items="${i}" rows="4">${esc(group.items.join('\n'))}</textarea>`, t('linePer'))}${question.groups.length > 2 ? button('dropGroup', t('delete'), 'link', `data-i="${i}"`) : ''}</div>`).join('')}</div>${question.groups.length < 4 ? button('addGroup', `＋ ${t('addGroup')}`, 'link') : ''}`;
     case 'order': return `${field(t('layout'), `<select data-f="layout">${options(['sentence', 'steps'], question.layout, value => t(`layout.${value}`))}</select>`)}
       ${field(t('orderItems'), `<textarea data-lines="items" rows="5">${esc(question.items.join('\n'))}</textarea>`, t('orderHow'))}
@@ -378,11 +386,13 @@ function drawAi() {
   if (!editable()) { box.hidden = true; return; }
   const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}${content.group ? ` · ${esc(content.group)}` : ''}</p>${meta.ai ? '<div class="ai-usage" id="aiUsage" hidden></div>' : ''}`;
   if (!meta.ai) { box.innerHTML = `${title}<p>${t('aiOff')}</p>`; return; }
-  const area = areaNow(), types = aiTypes(area), heard = content.passage.mode === 'listen';
+  const area = areaNow(), types = aiTypes(area), heard = content.passage.mode === 'listen', first = ['text', 'script'].includes(area.source);
   suitArea(area);
-  if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>`; mountAiUsage(box.querySelector('#aiUsage')); return; }
+  ai.style = ai.style || content.look?.style || STYLES[0];
+  const pics = `<fieldset id="picsbox"><legend>${t(first ? 'step3' : 'picsTitle')}</legend><p class="muted" id="picsnote"></p>${aiSelect('style', 'style', STYLES, value => t(`style.${value}`))}${button('allPics', t('picsMake'), 'primary', 'data-icon="magic"')}<div data-progress="illustrate"></div>${button('undoPics', t('picsUndo'), 'link', 'hidden')}</fieldset>`;
+  if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>${pics}`; showAiWork(); mountAiUsage(box.querySelector('#aiUsage')); return; }
   const focus = areas.focusFor(area, content.grade);
-  const first = ['text', 'script'].includes(area.source), folded = !first && area.source !== 'sound' && (area.source === 'any' || (area.extra && showsPassage(area)));
+  const folded = !first && area.source !== 'sound' && (area.source === 'any' || (area.extra && showsPassage(area)));
   const opened = [...box.querySelectorAll('details[open]')].map(node => node.id);
   const fold = (id, summary, inside) => `<details id="${id}" ${opened.includes(id) ? 'open' : ''}><summary>${summary}</summary>${inside}</details>`;
   const text = `<div class="row">${aiSelect('genre', heard ? 'scriptKind' : 'genre', genresNow(area), value => t(`genre.${value}`))}${heard ? aiSelect('length', 'length', sizes(TIMES), value => t(`time.${sizes(TIMES).indexOf(value)}`)) : aiSelect('length', 'length', sizes(LENGTHS), aboutLength)}</div>
@@ -396,7 +406,7 @@ function drawAi() {
     ${focus.length ? `<div class="focus"><b>${t('focus')}</b> <small>${t('focusHow')}</small><div>${focus.map(item => `<button type="button" data-do="focus" data-name="${esc(item[0])}" aria-pressed="${ai.focus.includes(item[0])}">${esc(pair(item))}</button>`).join('')}</div></div>` : ''}
     ${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="400" placeholder="${esc(exampleOf())}">`)}${aiSelect('level', 'level', ['easy', 'normal', 'hard', 'ncs'], value => t(`level.${value}`))}
     ${first ? `<fieldset><legend>${t(heard ? 'step1Script' : 'step1')}</legend>${text}</fieldset>` : ''}${task}
-    <fieldset><legend>${t(first ? 'step2' : 'makeTitle')}</legend>${ask}</fieldset>${folded ? fold('withtext', t('withText'), `<p class="muted">${t('withTextNote')}</p>${text}`) : ''}<p class="muted ainote">${t('aiNote')}</p>`;
+    <fieldset><legend>${t(first ? 'step2' : 'makeTitle')}</legend>${ask}</fieldset>${pics}${folded ? fold('withtext', t('withText'), `<p class="muted">${t('withTextNote')}</p>${text}`) : ''}<p class="muted ainote">${t('aiNote')}</p>`;
   mountAiUsage(box.querySelector('#aiUsage'));
   showAiWork();
 }
@@ -420,7 +430,7 @@ function drawGroupField(resetMissing = false) {
 }
 async function edit(id) {
   let audienceText = '';
-  ([{ homework, mine, clips, audienceText }] = await Promise.all([api(`/${id}`), loadRoster(true).catch(() => rosterData || { classes: [], students: [] })]));
+  ([{ homework, mine, clips, readings, audienceText }] = await Promise.all([api(`/${id}`), loadRoster(true).catch(() => rosterData || { classes: [], students: [] })]));
   speech = homework.speech; savedSpeech = JSON.stringify(speech); heard = ''; addText = false;
   content = homework.content;
   content.category = areas.areaOf(content);
@@ -475,6 +485,11 @@ function editorInput(event) {
     if (data.f) question[data.f] = data.list ? target.value.split(/[、,，\n]/).map(item => item.trim()).filter(Boolean) : data.number ? Number(target.value) : target.value;
     else if (data.label) question.labels[data.label].text = target.value;
     else if (data.checkField) question[data.checkField] = target.checked;
+    else if (data.spare) {
+      const word = question.spare[data.spare], rest = (question.extras || []).filter(item => !core.sameText(item, word));
+      question.extras = target.checked ? [...rest, word] : rest;
+      cardOf(target).querySelector('[data-f="extras"]').value = question.extras.join('、');
+    }
     else if (data.option) question.options[data.option] = target.value;
     else if (data.answer && question.type === 'multi') question.answers = target.checked ? [...question.answers, Number(data.answer)].sort((a, b) => a - b) : question.answers.filter(i => i !== Number(data.answer));
     else if (data.answer) question.answer = Number(data.answer);
@@ -487,6 +502,7 @@ function editorInput(event) {
     else if ('time' in data) question.time = core.parseTime(target.value) ?? -1;
     if (data.f === 'tool') { for (const name of ['mode', 'answer', 'parts', 'time', 'step', 'unit', 'bars', 'title']) delete question[name]; toolFields(question); }
     if (data.f !== 'prompt' && ['tool', 'speak'].includes(question.type)) suggest(question, before, cardOf(target));
+    if (data.f === 'extras') cardOf(target).querySelectorAll('[data-spare]').forEach(box => { box.checked = chosen(question, question.spare[box.dataset.spare]); });
     const preview = cardOf(target).querySelector('.preview');
     if (preview && !data.redraw) preview.innerHTML = previewOf(question);
     if (data.f === 'lang') question.write = question.lang === 'zh';
@@ -600,6 +616,7 @@ function showAiWork() {
   const write = app.querySelector('[data-do="aiPassage"]');
   if (write) write.disabled = Boolean(aiWork);
   refreshAsk();
+  refreshPics();
 }
 async function helperWork(kind, step, run) {
   if (aiWork) return;
@@ -630,7 +647,8 @@ const lengthOf = blob => new Promise(resolve => { const player = new Audio(URL.c
 // ---------------------------------------------------------------- recorded reading
 const cleanQuestions = () => content.questions.map(core.clean).filter(Boolean);
 const readingNow = () => core.readingGroups({ ...content, questions: cleanQuestions() });
-const missingNow = () => readingNow().filter(group => !clips[group.key]).length;
+// "old": made before the voice's misreadings were known. Pupils still hear it.
+const missingNow = () => readingNow().filter(group => !clips[group.key] || clips[group.key].old).length;
 function drawSpeech() {
   const box = document.getElementById('speech');
   if (!box) return;
@@ -641,8 +659,10 @@ function drawSpeech() {
   box.innerHTML = `<h2 data-icon="sound">${t('readingTitle')}</h2>${editable() ? `<label class="tick"><input type="checkbox" data-c-check="readAloud" ${content.readAloud === false ? '' : 'checked'}> ${t('allowReading')}</label>` : ''}
     ${!meta.speech ? `<p class="notice">${t('speechOff')}</p>` : !groups.length ? `<p class="muted">${t('nothingToRead')}</p>` : `<p class="muted">${t('readingNote')}</p>
     <div class="row voicepick">${field(t('voice'), `<select data-voice ${working ? 'disabled' : ''}>${options(meta.voices, speech.voice, value => t(`voice.${value}`))}</select>`)}${button('sampleVoice', t('tryVoice'), 'ghost', 'data-icon="play"')}</div>
-    ${content.subject === 'putonghua' ? '' : `<div class="fixes"><b>${t('fixTitle')}</b>${speech.fixes.map((fix, i) => `<span class="fix"><b>${esc(fix.word)}</b> ${esc(fix.jyutping)}${button('hearFix', '', 'icon', `data-icon="play" data-i="${i}" aria-label="${esc(t('listen'))}"`)}${working ? '' : button('dropFix', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`)}</span>`).join('')}${working ? '' : button('addFix', `＋ ${t('addFix')}`, 'link')}</div>`}
-    <p class="readingstate" role="status" ${working ? '' : `data-icon="${missing || altered ? 'warning' : 'check'}"`}>${working ? `<span class="spin"></span>${t('makingReading', working)}` : missing || altered ? (altered && !missing ? t('readingChanged') : t('readingMissing', { n: missing, total: groups.length })) : t('readingReady', { n: groups.length })}</p>
+    ${content.subject === 'putonghua' ? '' : `<div class="fixes"><b>${t('fixTitle')}</b>${speech.fixes.map((fix, i) => `<span class="fix"><b>${esc(fix.word)}</b> ${esc(fix.jyutping)}${button('hearFix', '', 'icon', `data-icon="play" data-i="${i}" aria-label="${esc(t('listen'))}"`)}${working ? '' : button('dropFix', '×', 'icon', `data-i="${i}" aria-label="${esc(t('delete'))}"`)}</span>`).join('')}${working ? '' : button('addFix', `＋ ${t('addFix')}`, 'link')}</div>
+    ${readings.fixed.length ? `<div class="fixes"><b>${t('autoFixed')}</b>${readings.fixed.map(item => `<span class="fix"><b>${esc(item.word)}</b> ${esc(item.jyutping)}${button('hearWord', '', 'icon', `data-icon="play" data-word="${esc(item.word)}" data-jyutping="${esc(item.jyutping)}" aria-label="${esc(t('listen'))}"`)}</span>`).join('')}</div>` : ''}
+    ${readings.doubts.length && !working ? `<div class="notice doubts"><p>${t('doubtHow')}</p><div class="fixes">${readings.doubts.map(item => button('doubt', esc(item.word), 'ghost', `data-icon="sound" data-word="${esc(item.word)}"`)).join('')}</div></div>` : ''}`}
+    <p class="readingstate" role="status" ${working ? '' : `data-icon="${missing || altered ? 'warning' : 'check'}"`}>${working ? `<span class="spin"></span>${t('makingReading', working)}` : missing || altered ? (altered && !missing ? t('readingChanged') : t(groups.some(group => clips[group.key]?.old) ? 'readingOld' : 'readingMissing', { n: missing, total: groups.length })) : t('readingReady', { n: groups.length })}</p>
     ${working || (!missing && !altered) ? '' : button('makeReading', t(missing === groups.length ? 'makeReading' : 'updateReading'), 'primary')}
     <div class="heard">${groups.filter(group => clips[group.key]).map(group => button('hearGroup', esc(name(group.key)), 'ghost', `data-icon="${heard === group.key ? 'stop' : 'play'}" data-key="${esc(group.key)}"`)).join('')}</div>`}`;
 }
@@ -651,7 +671,7 @@ function drawSpeech() {
 async function keepSpeech() {
   drawSpeech();
   if (!editable()) return;
-  try { const data = await api(`/${homework.id}/speech`, { method: 'PUT', body: speech }); savedSpeech = JSON.stringify(data.speech); clips = data.clips; } catch (error) { toast(error.message, true); }
+  try { const data = await api(`/${homework.id}/speech`, { method: 'PUT', body: speech }); savedSpeech = JSON.stringify(data.speech); ({ clips, readings } = data); } catch (error) { toast(error.message, true); }
   drawSpeech();
 }
 async function makeReading() {
@@ -661,8 +681,8 @@ async function makeReading() {
   drawSpeech();
   try {
     const { job } = await api(`/${id}/speech`, { method: 'POST', body: speech });
-    const { groups } = await finished(job, progress => { making = { id, ...progress }; drawSpeech(); });
-    if (homework?.id === id) { clips = groups; savedSpeech = wanted; }
+    const { groups, readings: found } = await finished(job, progress => { making = { id, ...progress }; drawSpeech(); });
+    if (homework?.id === id) { clips = groups; readings = found; savedSpeech = wanted; }
   } finally { making = null; drawSpeech(); }
 }
 const hearGroup = key => {
@@ -677,7 +697,7 @@ async function hearSample(target, body) {
   await working(target, '', async () => play((await api('/speech/sample', { method: 'POST', body })).sound));
 }
 // The teacher types the word, sees every reading each character can have, and picks.
-function fixDialog() {
+function fixDialog(start = '') {
   const node = dialog(`<h2>${t('addFix')}</h2>${field(t('fixWord'), `<input id="fixword" maxlength="12" placeholder="${esc(t('fixExample'))}">`, t('fixHow'))}<div class="readings"></div><div hidden id="fixrest">${field(t('jyutping'), '<input id="jyutping" autocapitalize="none" autocomplete="off" spellcheck="false">', t('jyutpingHow'))}</div>
     <div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="showreadings">${t('showReadings')}</button><button type="button" class="ghost" id="tryfix" data-icon="play" hidden>${t('listen')}</button><button type="button" class="primary" id="savefix" hidden>${t('useReading')}</button></div>`);
   const find = id => node.querySelector(`#${id}`), word = find('fixword'), sound = find('jyutping');
@@ -710,60 +730,99 @@ function fixDialog() {
     keepSpeech();
   };
   node.addEventListener('close', hush);
-  word.focus();
+  if (start) { word.value = start; find('showreadings').click(); } else word.focus();
 }
 
 // What pictures for a question are about: its own recording, or the homework's text.
 const storyOf = question => (question?.type === 'listen' && question.script) || content.passage.text || '';
-/** Pictures for the choices of a question, drawn together so that they match. `only`: just that one. */
-function matchPictures(question, only = null) {
-  const wanted = question.options.map((_, i) => i).filter(i => question.options[i].trim() && (only === null || i === only));
-  if (!wanted.length) { toast(t('optionsFirst'), true); return; }
-  const cards = wanted.map(i => ({ i, scene: '', image: null }));
-  let look = { ...content.look };
-  const node = dialog(`<h2 data-icon="magic">${t(only === null ? 'picsAll' : 'aiImage')}</h2><p class="muted">${t('picsHow')}</p>
-    <div class="row">${field(t('look'), `<textarea rows="2" maxlength="200" id="look" placeholder="${esc(t('lookExample'))}">${esc(look.text || '')}</textarea>`)}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], look.style || 'storybook', value => t(`style.${value}`))}</select>`)}</div>
+/** A picture for one choice, drawn to match those the question already has. */
+function matchPicture(question, i) {
+  if (!question.options[i].trim()) { toast(t('optionsFirst'), true); return; }
+  let look = { ...content.look }, scene = '', image = null, force = false, who = false;
+  const node = dialog(`<h2 data-icon="magic">${t('aiImage')}</h2><p class="muted">${t('picsHow')}</p>
+    <div class="row">${field(t('look'), `<textarea rows="2" maxlength="200" id="look" placeholder="${esc(t('lookExample'))}">${esc(look.text || '')}</textarea>`)}${field(t('style'), `<select id="style">${options(STYLES, look.style || 'storybook', value => t(`style.${value}`))}</select>`)}</div>
     <div class="picset"></div><p class="notice" id="unfit" hidden></p><div id="drawbar" aria-live="polite"></div>
-    <div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic"></button><button type="button" class="primary" id="use" disabled>${t(cards.length > 1 ? 'usePics' : 'useImage')}</button></div>`, 'big');
+    <div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic"></button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`, 'big');
   const find = id => node.querySelector(`#${id}`), set = node.querySelector('.picset');
-  const made = () => cards.some(card => card.image);
-  let force = false, who = false;
   function paint() {
-    set.innerHTML = cards.map(({ i, scene, image }) => { const shown = image || question.images?.[i]; return `<figure>${shown ? `<img src="${media(shown)}" alt="">` : '<div class="blank" data-icon="image"></div>'}<figcaption><b>${'ABCDEF'[i]}</b> ${esc(question.options[i])}</figcaption>
-      ${scene ? `<textarea rows="2" maxlength="120" data-scene="${i}" aria-label="${esc(t('sceneOf', { n: 'ABCDEF'[i] }))}">${esc(scene)}</textarea>${cards.length > 1 ? `<button type="button" class="link" data-again="${i}">${t('drawAgainOne')}</button>` : ''}` : ''}</figure>`; }).join('');
-    find('make').textContent = t(force && !made() ? 'drawAnyway' : made() ? cards.length > 1 ? 'drawAllAgain' : 'drawAgainOne' : cards.length > 1 ? 'drawN' : 'draw', { n: cards.length });
-    find('use').disabled = !made();
+    const shown = image || question.images?.[i];
+    set.innerHTML = `<figure>${shown ? `<img src="${media(shown)}" alt="">` : '<div class="blank" data-icon="image"></div>'}<figcaption><b>${'ABCDEF'[i]}</b> ${esc(question.options[i])}</figcaption>${scene ? `<textarea rows="2" maxlength="120" data-scene="${i}" aria-label="${esc(t('sceneOf', { n: 'ABCDEF'[i] }))}">${esc(scene)}</textarea>` : ''}</figure>`;
+    find('make').textContent = t(force && !image ? 'drawAnyway' : image ? 'drawAgainOne' : 'draw');
+    find('use').disabled = !image;
   }
-  async function make(list) {
+  find('make').onclick = async () => {
     look = { ...(look.text === find('look').value.trim() ? look : { text: find('look').value.trim() }), style: find('style').value };
     for (const button of node.querySelectorAll('button:not([data-close]), textarea, select')) button.disabled = true;
     try {
-      const result = await runAi('pictures', { passage: storyOf(question), prompt: question.prompt, options: question.options, look, style: look.style, force, wanted: list, like: list.length === 1 && cards.find(card => card.image && card.i !== list[0])?.image || look.like, scenes: question.options.map((_, i) => cards.find(card => card.i === i)?.scene || '') }, now => setBar(find('drawbar'), now));
+      const result = await runAi('pictures', { passage: storyOf(question), prompt: question.prompt, options: question.options, look, style: look.style, force, wanted: [i], like: question.images?.find((item, n) => item && n !== i) || look.like, scenes: question.options.map((_, n) => n === i ? scene : '') }, now => setBar(find('drawbar'), now));
       Object.assign(look, result.look);
       who = result.who;
       find('look').value = look.text;
-      for (const { i, scene, image } of result.items) { const card = cards.find(item => item.i === i); card.scene = scene; if (image) card.image = image; }
-      const undrawn = !result.items.some(item => item.image);
+      scene = result.items[0].scene;
+      image = result.items[0].image || image;
       force ||= !result.fits;
-      find('unfit').hidden = !undrawn;
+      find('unfit').hidden = Boolean(result.items[0].image);
       find('unfit').textContent = t('picsUnfit');
     } catch (error) { toast(error.message, true); }
     for (const button of node.querySelectorAll('button, textarea, select')) button.disabled = false;
     setBar(find('drawbar'), null);
     paint();
-  }
-  set.oninput = event => { const { scene } = event.target.dataset; if (scene) cards.find(card => card.i === Number(scene)).scene = event.target.value.trim(); };
-  set.onclick = event => { const again = event.target.closest('[data-again]'); if (again) make([Number(again.dataset.again)]); };
-  find('make').onclick = () => make(wanted);
+  };
+  set.oninput = event => { scene = event.target.value.trim(); };
   find('use').onclick = () => {
-    question.images ||= [];
-    for (const { i, image } of cards) if (image) question.images[i] = image;
-    // The next question's pictures follow this character.
-    if (who) look.like = cards.find(card => card.image).image;
+    (question.images ||= [])[i] = image;
+    if (who && !look.like) look.like = image;
     if (look.text) content.look = look;
     node.close(); drawQuestions(); changed();
   };
   paint();
+}
+
+// ---------------------------------------------------------------- pictures at one press
+const STYLES = ['storybook', 'cartoon', 'realistic'];
+const EACH = 104; // Neurons for one drawing, measured on 2026-12-27.
+let lastPics = null;
+// Choices that are only numbers or signs say nothing in a picture.
+const drawable = option => /\p{L}{2}|\p{Script=Han}/u.test(option) && !core.parseNumber(option);
+/** Where a picture would suit and there is none yet: the passage, and questions with words as choices. */
+function picturePlaces() {
+  const { passage } = content;
+  return { cover: Boolean(passage.mode !== 'listen' && passage.text.trim().length > 20 && !passage.images.length && showsPassage(areaNow())),
+    questions: content.questions.filter(question => core.WITH_OPTIONS.includes(question.type) && question.options.length > 1 && question.options.every(option => drawable(option.trim())) && !question.images?.some(Boolean)) };
+}
+function refreshPics() {
+  const box = document.getElementById('picsbox');
+  if (!box) return;
+  const { cover, questions } = picturePlaces(), many = questions.length + (cover ? 1 : 0);
+  box.querySelector('#picsnote').textContent = many ? `${t('picsPlaces', { places: [cover ? t('picsPassage') : '', questions.length ? t('picsQuestions', { n: questions.length }) : ''].filter(Boolean).join(t('picsAnd')) })}${t('picsCost', { n: many * EACH })}` : t('picsNone');
+  box.querySelector('[data-do="allPics"]').disabled = Boolean(aiWork) || !many;
+  box.querySelector('[data-do="undoPics"]').hidden = lastPics?.homework !== homework.id;
+}
+async function illustrate(progress) {
+  const { cover, questions } = picturePlaces(), { passage } = content, before = passage.text;
+  const words = new Map(questions.map(question => [question.id, question.options.join('\n')]));
+  const look = { ...content.look, style: ai.style || content.look?.style || 'storybook' };
+  const made = await runAi('illustrate', { passage: passage.text, title: passage.title, cover, look, style: look.style,
+    questions: questions.map(({ id, prompt, script, options: list }) => ({ id, prompt, script, options: list })) }, progress);
+  // Only where nothing was changed while the AI was drawing.
+  const put = { homework: homework.id, image: null, questions: [] };
+  if (made.image && passage.text === before && !passage.images.length) { passage.images.push(made.image); put.image = made.image; }
+  for (const { id, images } of made.sets) {
+    const question = content.questions.find(item => item.id === id);
+    if (question && question.options?.join('\n') === words.get(id) && !question.images?.some(Boolean)) { question.images = images; put.questions.push({ id, first: images[0] }); }
+  }
+  if (made.look) content.look = { ...made.look, style: look.style };
+  const some = put.image || put.questions.length;
+  if (some) { lastPics = put; drawPassage(); drawQuestions(); changed(); }
+  toast([some ? t('picsDone', { places: [put.image ? t('picsPassage') : '', put.questions.length ? t('picsQuestions', { n: put.questions.length }) : ''].filter(Boolean).join(t('picsAnd')) }) : t('picsNothing'),
+    made.skipped ? t('picsSkipped', { n: made.skipped }) : '', made.failed ? t('picsFailed', { n: made.failed }) : '', made.stopped ? window.BuiI18n.server(made.stopped) : ''].filter(Boolean).join(' '), Boolean(made.failed));
+}
+function undoPics() {
+  const { passage } = content;
+  passage.images = passage.images.filter(id => id !== lastPics.image);
+  for (const { id, first } of lastPics.questions) { const question = content.questions.find(item => item.id === id); if (question?.images?.[0] === first) delete question.images; }
+  lastPics = null;
+  drawPassage(); drawQuestions(); refreshPics(); changed();
 }
 
 // A picture made by AI is shown first and used only if the teacher takes it.
@@ -822,7 +881,16 @@ async function editorClick(event) {
     twin: () => { content.questions.splice(index + 1, 0, { ...JSON.parse(JSON.stringify(question)), id: newId() }); redraw(); },
     drop: async () => { if (await confirmed(t('dropAsk', { n: index + 1 }), t('delete'), true)) { content.questions.splice(content.questions.indexOf(question), 1); redraw(); } },
     optionImage: async () => { const file = await pickFile(); if (file) await working(target, '', async () => { const id = await upload(file); (question.images ||= [])[i] = id; redraw(); }); },
-    aiOptionImage: () => matchPictures(question, i), allImages: () => matchPictures(question),
+    aiOptionImage: () => matchPicture(question, i),
+    allPics: () => helperWork('illustrate', 'planPictures', illustrate), undoPics: () => undoPics(),
+    moreWords: () => working(target, t('asking'), async () => {
+      const { words } = await runAi('distractors', { passage: passageNow() || content.passage.text, question: { prompt: question.prompt, text: question.text }, avoid: [...(question.spare || []), ...(question.extras || [])] });
+      const none = !question.extras?.length && !question.spare?.length;
+      question.spare = [...(question.spare || []), ...words].slice(0, 12);
+      // The first time, a few are ticked, or the bank would hold only the answer.
+      if (none) question.extras = words.slice(0, core.blanksOf(question).length > 1 ? 2 : 3);
+      redraw();
+    }),
     dropOptionImage: () => { question.images[i] = null; redraw(); },
     addArea: () => { newArea(question, { x: 40, y: 40, w: 20, h: 20 }); redrawCard(question, `[data-area="${question.areas.length - 1}"]`); },
     dropArea: () => { question.areas.splice(i, 1); if (question.pick >= question.areas.length) question.pick = 0; redrawCard(question); },
@@ -865,7 +933,8 @@ async function editorClick(event) {
       return undefined;
     },
     sampleVoice: () => hearSample(target, { voice: speech.voice }), hearFix: () => hearSample(target, { voice: speech.voice, ...speech.fixes[i] }), hearGroup: () => hearGroup(target.dataset.key),
-    addFix: () => fixDialog(), dropFix: () => { speech.fixes.splice(i, 1); return keepSpeech(); }, makeReading: () => makeReading().catch(error => toast(error.message, true)),
+    hearWord: () => hearSample(target, { voice: speech.voice, word: target.dataset.word, jyutping: target.dataset.jyutping }),
+    addFix: () => fixDialog(), doubt: () => fixDialog(target.dataset.word), dropFix: () => { speech.fixes.splice(i, 1); return keepSpeech(); }, makeReading: () => makeReading().catch(error => toast(error.message, true)),
     record: async () => { const id = await recordDialog(question); if (id) { question.audio = id; redraw(); } },
     image: async () => { const file = await pickFile(); if (file) await working(target, t('uploading'), async () => { question.image = await upload(file); redraw(); }); },
     aiImage: async () => { const id = await aiPicture(question.prompt, storyOf(question)); if (id) { question.image = id; redraw(); } },

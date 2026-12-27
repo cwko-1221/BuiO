@@ -200,3 +200,5 @@ textarea.writing { line-height:1.9; font-size:1.15rem; } .wordcount { margin:6px
 .ai-usage-account[data-state="none"] small { color:var(--coral); font-weight:600; }
 .ai-usage-tag { padding:1px 8px; border-radius:999px; background:var(--teal); color:#fff; font-size:.74rem; font-style:normal; font-weight:700; white-space:nowrap; }
 @media (prefers-reduced-motion:reduce) { .ai-gauge i,.ai-usage-caret { transition:none; } }
+.bankwords { margin:4px 0 10px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#f7f9fb; } .bankwords > .how { margin:0 0 6px; } .sparewords { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; } .sparewords .tick { min-height:44px; margin:0; padding:4px 14px 4px 10px; border:1px solid #b9c6d8; border-radius:99px; background:#fff; } .sparewords .tick:has(:checked) { border-color:var(--teal); background:#e2f0f1; font-weight:600; }
+.doubts p { margin:0 0 6px; } .doubts .fixes { margin:0; }
