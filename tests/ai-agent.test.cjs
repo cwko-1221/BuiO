@@ -37,7 +37,7 @@ before(async () => {
   fs.writeFileSync(file, JSON.stringify(make({ passwordhash: require('bcrypt').hashSync('fixture-password', 4) })));
   const port = String(5100 + Math.floor(Math.random() * 300));
   base = `http://127.0.0.1:${port}`;
-  const noExtraAccounts = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
+  const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-work-test', GOOGLE_CREDENTIALS_JSON: '',
     ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '' } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
@@ -317,4 +317,35 @@ test('when the agent’s process dies, the teacher is told, and the next piece o
   const again = await host.open({ brief: 'x', tools: [], history: [] }, on);
   assert.ok(host.running() && host.running() !== first);
   await again.close(); host.stop();
+});
+
+test('an interactive web presentation: names only on the wheel, wrong sums sent back, changed by slide, played from its own page', async () => {
+  const cover = { layout: 'cover', title: '加法' }, quiz = answer => ({ layout: 'quiz', title: '3 + 4 × 2 = ？', options: ['11', '14'], answer });
+  const done = await say('做一份互動網頁簡報教 P3 四則運算，最後用轉盤抽陳大文和黃詠詩', [
+    [['make_slides', { filename: '四則', title: '四則', slides: [{ layout: 'title', title: '四則' }] }]],
+    [['open_skill', { name: 'web-slides' }], ['find_pupils', { class: 'P3' }]],
+    [['make_web_slides', { filename: '四則.html', title: '四則', style: 'pixel', slides: [cover, quiz('14'), { layout: 'wheel', title: '抽一位', items: ['X001', 'X002'] }] }]],
+    [['change_web_slides', { replace: [{ number: 2, answer: '11' }] }]],
+    '已做好。'], T);
+  assert.match(results(asked[1]).at(-1), /用 make_web_slides/); assert.match(results(asked[3]).at(-1), /3 \+ 4 × 2 = 14（應為 11）/);
+  assert.doesNotMatch(JSON.stringify(asked), /大文|詠詩/);
+  assert.deepEqual([done.end.done, done.end.check, done.files.length], [true, undefined, 1], JSON.stringify(results(asked.at(-1))) + log.slice(-900));
+  const [{ id, name, kind, count, version }] = done.files;
+  assert.deepEqual([name, kind, count, version], ['四則.html', 'web', 3, 2]);
+  assert.deepEqual(done.steps, ['skill.web-slides', 'web', 'change'].flatMap(step => (step === 'web' ? ['find_pupils', 'web'] : [step])));
+  const seen = await preview(id), got = await raw(T, `/api/ai-chat/files/${id}`), page = await got.text();
+  assert.equal(seen.html, page); assert.match(page, /大文/); assert.doesNotMatch(page, /X00\d/); assert.match(page, /class="pixel"/); assert.match(page, /data-answer="0"/);
+  assert.match(got.headers.get('content-type'), /text\/html/); assert.match(got.headers.get('content-disposition'), /^attachment/);
+  assert.deepEqual([(await raw(U, `/api/ai-chat/files/${id}`)).status, (await raw(S, `/api/ai-chat/files/${id}/preview`)).status], [404, 403]);
+
+  const next = await say({ chat: done.id, text: '換成雛菊風格，並在最後加一張結尾' }, [[['change_web_slides', { style: 'daisy', insert: [{ after: 3, layout: 'section', title: '做得好' }] }]], '已改好。']);
+  assert.deepEqual([next.files[0].id, next.files[0].count, next.files[0].version, next.end.check], [id, 4, 3, undefined], JSON.stringify(results(asked.at(-1))));
+  assert.match((await preview(id)).html, /class="daisy"/);
+});
+
+test('a PowerPoint stays a PowerPoint, and invented marks do not get into a web presentation', async () => {
+  const ppt = await say('做一份有互動問題的 PPT 簡報', [[['make_slides', { filename: 'a', title: 'a', slides: [{ layout: 'title', title: 'a' }] }]], '好了。']);
+  assert.equal(ppt.files[0].kind, 'slides');
+  const made = await say('做一份網頁簡報介紹 P3 的考績', [[['exam_results', { class: 'P3' }]], [['make_web_slides', { filename: 'b', title: 'b', style: 'grove', slides: [{ layout: 'numbers', title: '中文', numbers: [{ value: '987', label: '平均' }] }] }]], '好了。', '好了。', '好了。', '好了。']);
+  assert.match(results(asked[2]).at(-1), /找不到：987/); assert.equal(made.end.check, true);
 });

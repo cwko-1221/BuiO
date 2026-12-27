@@ -7,6 +7,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import { InMemoryModelsStore } from '@earendil-works/pi-ai';
 import { layoutDeck } from './layout.mjs';
+import { makeWeb } from './deck.mjs';
 import * as files from './files.mjs';
 
 // Pi looks for settings in the folders above. Behind the lock, a file out of reach is no file.
@@ -73,6 +74,7 @@ const close = async job => { const open = jobs.get(job); jobs.delete(job); if (!
 
 /** Real names are in here only while a file is being written. */
 async function make({ what, input }) {
+  if (what === 'web') return makeWeb(input);
   if (what === 'slides') { const { pages, problems, advice } = layoutDeck(input); if (!pages.length) throw new Error('slides 不可留空'); return { count: pages.length, problems, advice, html: files.slidesHtml(pages), bytes: await files.writeSlides({ deck: input, pages }) }; }
   if (what === 'sheet') return { count: input.sheets.length, problems: [], html: files.spreadsheetHtml(input), bytes: await files.writeSpreadsheet(input) };
   const blocks = files.readMarkdown(input.content);

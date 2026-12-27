@@ -18,7 +18,7 @@ function createSources() {
 /** Every string and number in an outline, one per line. */
 function wordsOf(value) {
   if (Array.isArray(value)) return value.map(wordsOf).join('\n');
-  if (value && typeof value === 'object') return Object.entries(value).filter(([key]) => !['layout', 'chart', 'filename'].includes(key)).map(([, item]) => wordsOf(item)).join('\n');
+  if (value && typeof value === 'object') return Object.entries(value).filter(([key]) => !['layout', 'chart', 'filename', 'style', 'emoji', 'minutes'].includes(key)).map(([, item]) => wordsOf(item)).join('\n');
   return value === undefined || value === null ? '' : String(value);
 }
 const mapText = (value, fn) => typeof value === 'string' ? fn(value) : Array.isArray(value) ? value.map(item => mapText(item, fn)) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapText(item, fn)])) : value;

@@ -1,0 +1,41 @@
+/* The six looks. Colours and ornaments follow Daisy Days, Pin and Paper, 8-Bit Orbit, Capsule, Grove
+   and Neo-Grid Bold by Zara Zhang (MIT, see LICENSE-designs.txt), made larger for a classroom. */
+.slide{--thin:0;--round:28px;--small:16px;--on1:#fff;--on2:#fff;--on3:#fff;--on4:#fff;--on5:#fff;--good:#15803d}
+.c1{--c:var(--c1);--on:var(--on1)}.c2{--c:var(--c2);--on:var(--on2)}.c3{--c:var(--c3);--on:var(--on3)}.c4{--c:var(--c4);--on:var(--on4)}.c5{--c:var(--c5);--on:var(--on5)}
+
+.daisy{--head:"DeckHead",sans-serif;--body:"DeckBody",sans-serif;--ink:#2d2d2d;--accent:#c0342f;--edge:#f5f0e6}
+.daisy .slide{--card:#fff;--line:4px solid #2d2d2d;--thin:3px solid #2d2d2d;--shadow:8px 8px 0 #2d2d2d;--c1:#fde366;--c2:#a8d8f0;--c3:#fbb0c7;--c4:#8de3b7;--c5:#d4a5e8;--on1:#2d2d2d;--on2:#2d2d2d;--on3:#2d2d2d;--on4:#2d2d2d;--on5:#2d2d2d}
+.daisy .b0{--bg:#f5f0e6}.daisy .b1{--bg:#bfe4f5}.daisy .b2{--bg:#f9d2dc}.daisy .b3{--bg:#bdeeda}.daisy .b4{--bg:#fdeaa0}.daisy .b5{--bg:#e3c8f0}
+.daisy .s-cover h1,.daisy .s-section h1{color:#fff;-webkit-text-stroke:18px #2d2d2d;paint-order:stroke fill;text-shadow:9px 9px 0 #2d2d2d;letter-spacing:.04em}
+.daisy h2{-webkit-text-stroke:2.5px}
+.daisy .lead{background:#fff;border:4px solid #2d2d2d;border-radius:99px;padding:12px 48px;box-shadow:6px 6px 0 #2d2d2d}
+
+.paper{--head:"DeckHead",sans-serif;--body:"DeckBody",serif;--ink:#1f3a8a;--accent:#c2342b;--edge:#1f3a8a}
+.paper .points li,.paper .chip,.paper .two li,.paper .steps li{letter-spacing:.02em}
+.paper .slide{--bg:radial-gradient(120% 90% at 20% 10%,rgba(255,255,255,.3),transparent 60%),#efe56a;--card:#fdf8e2;--line:3px solid #1f3a8a;--thin:3px solid #1f3a8a;--shadow:7px 7px 0 #1f3a8a;--round:5px;--small:4px;--c1:#1f3a8a;--c2:#c2342b;--c3:#4f6016;--c4:#a84c12;--c5:#6b3f8f;--dot:2px;--bar:0}
+.paper .b1,.paper .b4{--bg:radial-gradient(120% 90% at 20% 10%,rgba(255,255,255,.4),transparent 60%),#f7efb4}
+.paper .s-section{--bg:#1f3a8a;--ink:#efe56a}
+.paper .points li:nth-child(odd),.paper .flip:nth-child(odd),.paper .numbers>div:nth-child(odd){rotate:-.7deg}.paper .points li:nth-child(even),.paper .flip:nth-child(even),.paper .numbers>div:nth-child(even){rotate:.6deg}
+.paper .s-cover main{align-items:flex-start;text-align:left}.paper .s-cover h1{font-size:calc(176px*var(--t))}.paper .lead{font-size:calc(60px*var(--k))}
+
+.pixel{--head:"DeckHead",monospace;--body:"DeckBody",sans-serif;--ink:#eaf6ff;--accent:#f4d03f;--edge:#0a0e27}
+.pixel .slide{--bg:linear-gradient(rgba(94,220,244,.07) 2px,transparent 2px) 0 0/60px 60px,linear-gradient(90deg,rgba(94,220,244,.07) 2px,transparent 2px) 0 0/60px 60px,#0a0e27;--card:#17224d;--line:5px solid #5edcf4;--thin:3px solid #0a0e27;--shadow:0 0 0 5px #0a0e27,10px 10px 0 5px #f0a6ca;--round:0;--small:0;--pill:0;--dot:0;--bar:0;--c1:#5edcf4;--c2:#f0a6ca;--c3:#f4d03f;--c4:#8ef0a8;--c5:#c9b1ff;--on1:#0a0e27;--on2:#0a0e27;--on3:#0a0e27;--on4:#0a0e27;--on5:#0a0e27;--good:#0d8a4b}
+.pixel h2{color:#5edcf4}.pixel .s-cover h1,.pixel .s-section h1{color:#5edcf4;text-shadow:7px 7px 0 #1c3f8f,14px 14px 0 #f0a6ca}.pixel .no{border-radius:0;border:0}
+.pixel .deco i{width:8px;height:8px;animation:blink 3s steps(2) infinite}
+
+.capsule{--head:"DeckHead",serif;--body:"DeckBody",sans-serif;--ink:#23232b;--accent:#5b3fc4;--edge:#f4f4ef}
+.capsule .slide{--bg:radial-gradient(900px 700px at 88% 6%,rgba(133,176,240,.34),transparent),radial-gradient(900px 700px at 6% 96%,rgba(197,216,78,.3),transparent),radial-gradient(700px 600px at 60% 110%,rgba(240,196,90,.3),transparent),#f6f6f1;--card:#fff;--line:3px solid #23232b;--thin:3px solid #23232b;--shadow:0 6px 0 #23232b;--round:44px;--small:99px;--c1:#f2cf5b;--c2:#8ab4f1;--c3:#c5d84e;--c4:#f39c7d;--c5:#b9a0ef;--on1:#23232b;--on2:#23232b;--on3:#23232b;--on4:#23232b;--on5:#23232b}
+.capsule .lead{background:#f2cf5b;border:3px solid #23232b;border-radius:99px;padding:12px 50px}
+.capsule .deco i{border:3px solid #23232b;border-radius:99px}
+
+.grove{--head:"DeckHead",serif;--body:"DeckBody",sans-serif;--ink:#192b1b;--accent:#a83a32;--edge:#192b1b}
+.grove .slide{--bg:#ece8da;--card:#f8f5eb;--line:2px solid rgba(25,43,27,.28);--shadow:0 10px 30px rgba(25,43,27,.1);--round:10px;--small:6px;--c1:#2c5a3a;--c2:#a83a32;--c3:#7b5f1d;--c4:#2f5d73;--c5:#6a4a6e;--pill:10px;--bar:4px}
+.grove .s-cover,.grove .s-section{--bg:radial-gradient(1100px 800px at 85% 15%,#2f4f33,transparent),#192b1b;--ink:#ece8da;--soft:#c9c4b2}
+.grove .s-cover main,.grove .s-section main{align-items:flex-start;text-align:left}.grove .s-cover h1,.grove .s-section h1{font-size:calc(132px*var(--t))}
+.grove .s-cover h1::before,.grove .s-section h1::before{content:"";display:block;width:130px;height:8px;margin-bottom:44px;background:#d9675e}
+.grove h2{padding-left:34px;border-left:10px solid #a83a32}
+
+.bold{--head:"DeckHead",sans-serif;--body:"DeckBody",sans-serif;--ink:#0a0a0a;--accent:#0a0a0a;--edge:#0a0a0a}
+.bold .slide{--bg:#ecece8;--card:#fbfbf7;--line:4px solid #0a0a0a;--thin:3px solid #0a0a0a;--shadow:none;--round:0;--small:0;--pill:0;--dot:0;--bar:0;--c1:#e6ff3d;--c2:#0a0a0a;--c3:#ff7a50;--c4:#7ad7ff;--c5:#c9a7ff;--on1:#0a0a0a;--on3:#0a0a0a;--on4:#0a0a0a;--on5:#0a0a0a}
+.bold h1,.bold h2{letter-spacing:0;line-height:1.14}.bold h2{font-size:calc(86px*var(--t))}.bold .s-cover,.bold .s-section{--bg:#e6ff3d}.bold .s-cover main,.bold .s-section main{align-items:flex-start;text-align:left;justify-content:flex-end}.bold .s-cover h1{font-size:calc(190px*var(--t))}
+.bold .no{border-radius:0}.bold .points b{background:#e6ff3d;padding:0 .2em}.bold .numbers>div:first-child{background:#e6ff3d}.bold .gap{border-color:#0a0a0a;background:#e6ff3d}.bold .gap.open{background:#e6ff3d}

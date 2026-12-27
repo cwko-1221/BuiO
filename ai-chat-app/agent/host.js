@@ -2,7 +2,7 @@
 
 // Starts the agent's own process (pi.mjs, packed into dist) when there is work for it, and
 // ends it a few minutes after the last, so that its memory is given back. The process can read
-// its own folder only, is given no keys and no database, and asks for everything over the
+// its own folders only, is given no keys and no database, and asks for everything over the
 // message line: an answer from the AI, a look-up, a file kept.
 const { fork } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const DIST = path.join(__dirname, 'dist'), ENTRY = path.join(DIST, 'pi.mjs');
+const DECK = path.join(__dirname, 'deck');  // typefaces, looks and player of the web presentations
 const IDLE = 4 * 60000;     // it takes a moment to start, so it waits for the next change to a file
 const START = 60000;
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -21,8 +22,8 @@ let live = null;
 function start() {
   if (live) return live;
   const child = fork(ENTRY, [], { cwd: DIST, serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-    execArgv: ['--permission', `--allow-fs-read=${DIST}`, '--allow-worker', '--disable-warning=SecurityWarning', '--max-old-space-size=192', '--max-semi-space-size=2'],
-    env: { NODE_ENV: 'production', PI_PACKAGE_DIR: DIST, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) } });
+    execArgv: ['--permission', `--allow-fs-read=${DIST}`, `--allow-fs-read=${DECK}`, '--allow-worker', '--disable-warning=SecurityWarning', '--max-old-space-size=192', '--max-semi-space-size=2'],
+    env: { NODE_ENV: 'production', PI_PACKAGE_DIR: DIST, DECK_DIR: DECK, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) } });
   // Pages for the rest of the school come first.
   try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here */ }
   const self = live = { child, jobs: new Map(), waiting: new Map(), models: new Map(), count: 0, timer: null, ready: null };

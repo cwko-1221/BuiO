@@ -1,16 +1,17 @@
 import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
-import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes } from './files.js?v=20261227-5';
+import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes } from './files.js?v=20261227-8';
 import { shrink, cover, view } from './pictures.js?v=20261226-1';
 import { PAPERS, isPaper, readPaper, papersHtml, waitingHtml } from './papers.js?v=20261227-6';
+import { cite, sourcesHtml, sourcesCopy } from './sources.js?v=20261227-7';
 import { setModels, withPictures, chosenModel, modelName } from './models.js?v=20261226-1';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
 const LOOKUPS = [['pupil', 'person'], ['weak', 'target'], ['missing', 'warning'], ['exam', 'medal']];
 // Handed to the agent, which makes a file.
-const MAKES = [['deck', 'chart'], ['lesson', 'book'], ['paper', 'file'], ['tracker', 'number']];
-const STARTS = [['paperread', 'file'], ['plan', 'book'], ['sheet', 'pencil'], ['photo', 'image'], ['play', 'play'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
+const MAKES = [['deck', 'chart'], ['lesson', 'book'], ['show', 'play'], ['paper', 'file'], ['tracker', 'number']];
+const STARTS = [['paperread', 'file'], ['plan', 'book'], ['sheet', 'pencil'], ['photo', 'image'], ['web', 'radar'], ['play', 'play'], ['game', 'dice'], ['explain', 'bulb'], ['level', 'chart'], ['letter', 'letter'], ['comment', 'thumb'], ['polish', 'sparkle']];
 
 let account = '', ready = false, makes = false, chats = [], keep = 100;
 let chat = null;            // { id, title, messages }
@@ -63,7 +64,7 @@ const newest = () => { const found = {}; for (const file of [...chat.messages, .
 function answerHtml(message, i, last) {
   const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
-  return `<article class="answer" aria-label="${esc(t('ai'))}">${workHtml(message)}<div class="words" data-i="${i}">${renderAnswer(message.text)}</div>${filesHtml(message, false, newest())}${cut}
+  return `<article class="answer" aria-label="${esc(t('ai'))}">${workHtml(message)}<div class="words" data-i="${i}">${cite(renderAnswer(message.text), message.sources)}</div>${filesHtml(message, false, newest())}${sourcesHtml(message)}${cut}
     <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) }))}</small>` : ''}</div></article>`;
 }
 const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
@@ -93,7 +94,7 @@ function paint() {
   if (!node || !live) return;
   const above = $('liveSteps'), below = $('liveFiles'), next = live.plan?.find(item => !item.done);
   for (const [part, html] of [[above, workHtml(live)], [below, filesHtml(live, true)]]) if (part.shown !== html) { part.innerHTML = html; part.shown = html; }
-  if (live.text) node.innerHTML = renderAnswer(live.text, true);
+  if (live.text) node.innerHTML = cite(renderAnswer(live.text, true), live.sources);
   else if (next) node.innerHTML = `<p class="thinking"><span></span><span></span><span></span>${esc(t('doing', { step: next.text }))}</p>`;
   else node.innerHTML = thinking(live.waiting ? 'writing' : live.files?.length ? 'checking' : live.steps?.length ? 'reading' : 'thinking');
   down();
@@ -121,7 +122,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
         chats = [{ ...event.chat, updatedAt: new Date().toISOString() }, ...chats.filter(row => row.id !== here.id)].slice(0, keep);
         if (turn === mine) history.replaceState(null, '', `#${here.id}`);
         drawList();
-      } else if (event.text) { job.text += event.text; later(); } else if (event.step) { job.steps.push(event.step); later(); } else if (event.plan) { job.plan = event.plan; later(); } else if (event.files) { job.files = event.files; later(); if (turn === mine) { draw(); showFile(job.files); } } else if (event.clear) { job.text = ''; later(); } else ended = event;
+      } else if (event.text) { job.text += event.text; later(); } else if (event.step) { job.steps.push(event.step); later(); } else if (event.sources) { job.sources = event.sources; later(); } else if (event.plan) { job.plan = event.plan; later(); } else if (event.files) { job.files = event.files; later(); if (turn === mine) { draw(); showFile(job.files); } } else if (event.clear) { job.text = ''; later(); } else ended = event;
     }
   } catch (error) {
     if (!job.id || !error.message || error.code) {
@@ -137,7 +138,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
-  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, plan: job.plan, files: job.files, check: ended.check, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
+  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, plan: job.plan, files: job.files, sources: ended.sources, check: ended.check, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
   if (ended.error === 'NEEDS_WORK') here.needsWork = true;
   else if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
   // A new game opens by itself; those in an old conversation wait to be asked for.
@@ -164,7 +165,7 @@ async function rejoin(id) {
       chat = data.chat;
       if (!data.busy) { if (live?.rejoined) live = null; draw(); down(); if (openedFile()) showFile(chat.messages[chat.messages.length - 1]?.files, true); return; }
       misses = 0;
-      if (!live) { live = { id, text: data.text, steps: data.steps, plan: data.plan, files: data.files, rejoined: true, waiting: true }; draw(); } else { live.text = data.text; live.steps = data.steps; live.plan = data.plan; live.files = data.files; later(); }
+      if (!live) { live = { id, text: data.text, steps: data.steps, plan: data.plan, files: data.files, sources: data.sources, rejoined: true, waiting: true }; draw(); } else { live.text = data.text; live.steps = data.steps; live.plan = data.plan; live.files = data.files; live.sources = data.sources; later(); }
     } catch (error) {
       if (error.code === 'NO_CHAT') { location.hash = ''; return; }
       misses++;
@@ -271,11 +272,11 @@ main.addEventListener('drop', event => { if (event.dataTransfer.files.length) { 
 // A picture is kept for two weeks; after that a word stands in its place.
 talk.addEventListener('error', event => { if (event.target.matches?.('.shots img')) { const gone = document.createElement('small'); gone.textContent = t('photo.gone'); event.target.closest('button').replaceWith(gone); } }, true);
 
-async function copy(node) {
+async function copy(node, sources) {
   // Both forms: tables and headings stay in Word, plain words go everywhere else.
   const copyOf = node.cloneNode(true);
   for (const table of copyOf.querySelectorAll('table')) { table.setAttribute('border', '1'); table.style.borderCollapse = 'collapse'; }
-  const html = copyOf.innerHTML, plain = node.innerText;
+  const list = sourcesCopy(sources), html = copyOf.innerHTML + list.html, plain = node.innerText + list.text;
   try {
     if (window.ClipboardItem && navigator.clipboard?.write) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
     else await navigator.clipboard.writeText(plain);
@@ -297,7 +298,7 @@ talk.addEventListener('click', event => {
   if (shown) { view(shown.querySelector('img').src); return; }
   const button = event.target.closest('[data-do]');
   if (!button) return;
-  if (button.dataset.do === 'copy') { void copy(button.closest('.answer').querySelector('.words')); return; }
+  if (button.dataset.do === 'copy') { void copy(button.closest('.answer').querySelector('.words'), chat.messages[Number(button.dataset.i)]?.sources); return; }
   if (live) return;
   if (button.dataset.do === 'again') void ask('', true);
   if (button.dataset.do === 'work') { setMode('work'); void ask('', true); }
