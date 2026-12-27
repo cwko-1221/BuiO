@@ -38,6 +38,13 @@
   // the other one opens a connection of its own. Other hostnames have no pair.
   const pair = /^app(2?)\.(.+)$/.exec(location.hostname);
   const backupOrigin = pair ? location.protocol + '//app' + (pair[1] ? '' : '2') + '.' + pair[2] + (location.port ? ':' + location.port : '') : null;
+  // Only assets from BuiO itself (never proxy-injected analytics, /cdn-cgi/ or third-party scripts) belong to our health checks and recovery UI.
+  const ownAsset = value => {
+    try {
+      const url = new URL(value, location.href);
+      return (url.origin === location.origin || url.origin === backupOrigin) && !url.pathname.startsWith('/cdn-cgi/');
+    } catch { return false; }
+  };
   let backupActive = false;
   // With a second path to fall back on, decide sooner: the sign-in check on the
   // portal gives up after five seconds.
@@ -430,7 +437,7 @@
   schedule();
   // The CDN in front of app. refuses bodies over 100 MB; app2. has no such limit.
   const uploadOrigin = () => pair && !pair[1] ? backupOrigin : '';
-  window.BuiNetwork = { device, uploadOrigin, report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, usingBackup: () => backupActive };
+  window.BuiNetwork = { device, uploadOrigin, report, makeId, pageReady, probeOrigin, checkRoute, patience, goTo, backupUrl, openBackup, ownAsset, usingBackup: () => backupActive };
 
   // Use only coarse, known operation names. Never send URLs, query strings,
   // payloads, error messages, student identifiers, credentials or answers.
@@ -520,7 +527,9 @@
   addEventListener('error', event => {
     const tag = event.target;
     if (!tag?.matches?.('script[src],link[rel="stylesheet"],link[rel="modulepreload"]')) return;
-    const path = new URL(tag.src || tag.href, location.href).pathname;
+    const address = tag.src || tag.href;
+    if (!ownAsset(address)) return;
+    const path = new URL(address, location.href).pathname;
     const asset = path.includes('/portal-assets/') ? 'portal'
       : path.startsWith('/shared/') ? 'shared'
       : path.startsWith('/socket.io/') ? 'socket-sdk'
@@ -871,9 +880,15 @@
   window.addEventListener('online', () => { offlineDone?.(); offlineDone = null; });
   window.addEventListener('pagehide', () => { jobs.clear(); renderStatus(); });
   window.addEventListener('error', event => {
-    if (event.target?.matches?.('script[src]:not([data-bui-optional]),link[rel="stylesheet"]')) {
-      ready(); recover(new Error('Resource loading'), undefined);
-    }
+    const tag = event.target;
+    if (!tag?.matches?.('script[src]:not([data-bui-optional]),link[rel="stylesheet"]')) return;
+    const address = tag.src || tag.href;
+    const own = window.BuiNetwork?.ownAsset ? window.BuiNetwork.ownAsset(address) : (() => {
+      try { const url = new URL(address, location.href); return url.origin === location.origin && !url.pathname.startsWith('/cdn-cgi/'); }
+      catch { return false; }
+    })();
+    if (!own) return;
+    ready(); recover(new Error('Resource loading'), undefined);
   }, true);
   window.addEventListener('unhandledrejection', event => { if (technical.test(String(event.reason?.message || ''))) recover(event.reason); });
   let setupDone = false;

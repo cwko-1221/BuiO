@@ -119,6 +119,9 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/slow-bootstrap.js') {
     res.setHeader('Content-Type', 'text/javascript'); setTimeout(() => res.end('window.bootFinished=true;'), 1700); return;
   }
+  if (url.pathname === '/missing-script.js' || url.pathname.startsWith('/cdn-cgi/')) {
+    res.writeHead(404).end(); return;
+  }
   res.setHeader('Content-Type', 'application/json');
   if (url.pathname === '/api/body-stall' || url.pathname === '/api/post-body-stall' || url.pathname === '/api/abort-body' || url.pathname === '/api/pet/access') {
     if (count === 1 || url.pathname !== '/api/body-stall') { res.flushHeaders(); res.write('{"success":'); return; }
@@ -323,20 +326,25 @@ try {
   assert.equal(await page.locator('#draft').inputValue(), '尚未儲存的內容');
   pass('recovery is actionable, fits mobile and preserves unsaved input');
 
-  const addScript = optional => page.evaluate(optional => new Promise(resolve => {
-    const script = document.createElement('script'); script.src = 'http://127.0.0.1:1/unreachable.js';
+  const addScript = (src, optional = false) => page.evaluate(([src, optional]) => new Promise(resolve => {
+    const script = document.createElement('script'); script.src = src;
     if (optional) script.dataset.buiOptional = '';
     script.onerror = () => { script.remove(); setTimeout(resolve, 50); }; document.head.append(script);
-  }), optional);
-  await addScript(true); assert.equal(await panel.count(), 0);
-  await addScript(false); assert.equal(await panel.count(), 1);
+  }), [src, optional]);
+  const countResourceErrors = async () => incidents.filter(e => e.outcome === 'resource-error').length + await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('buio:network:v1:') && k.includes('resource-error')).length);
+  const resourceErrorsBefore = await countResourceErrors();
+  await addScript('http://127.0.0.1:1/unreachable.js'); assert.equal(await panel.count(), 0);
+  await addScript('/cdn-cgi/scripts/beacon.js'); assert.equal(await panel.count(), 0);
+  assert.equal(await countResourceErrors(), resourceErrorsBefore);
+  await addScript('/missing-script.js', true); assert.equal(await panel.count(), 0);
+  await addScript('/missing-script.js', false); assert.equal(await panel.count(), 1);
   await page.evaluate(() => window.BuiLoading.settle()); assert.equal(await panel.count(), 0);
-  await addScript(false); assert.equal(await panel.count(), 1); // a later failure is still reported
+  await addScript('/missing-script.js', false); assert.equal(await panel.count(), 1); // a later failure is still reported
   await page.evaluate(() => { window.BuiLoading.settle(); window.BuiLoading.recover(Object.assign(new Error('Signed out'), { status: 401 })); window.BuiLoading.settle(); });
   assert.equal(await panel.getByRole('button', { name: '返回登入' }).count(), 1);
   await page.evaluate(() => { window.closeRetry = window.BuiLoading.recover(new Error('Failed to fetch'), () => {}, undefined, { automatic: false }); window.BuiLoading.settle(); });
   assert.equal(await panel.count(), 1); await page.evaluate(() => window.closeRetry()); assert.equal(await panel.count(), 0);
-  pass('scripts that retry themselves raise no notice, and a page that has opened clears only the notices offering a reload');
+  pass('third-party, /cdn-cgi/ and self-retrying scripts raise no notice, and a page that has opened clears only the notices offering a reload');
 
   assert.equal(await page.evaluate(() => window.BuiLoading.notify('請填寫題目標題')), false);
   assert.equal(await page.evaluate(() => window.BuiLoading.notify('Failed to fetch')), true);

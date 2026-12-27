@@ -792,6 +792,7 @@ export class StudentApp {
       } finally { done?.(); }
     }
     this.life.show(); await enter(this.life);
+    if (turn === this.lifeTurn && this.life?.at === 'room') (window as any).BuiLoading?.settle();
   }
   private hideLife() { this.lifeTurn++; this.life?.hide(); const root = document.querySelector<HTMLElement>('#life-root'); if (root) root.hidden = true; document.querySelector('.room-stage')?.classList.remove('life-open'); }
   private closeLife() {
