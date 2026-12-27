@@ -34,7 +34,7 @@ const server = spawn(process.execPath, ['server.js'], {
   env: {
     ...process.env, PORT: String(port), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '',
     NODE_ENV: 'test', SESSION_SECRET: 'oh-groups-live', ADMIN_PASSWORD: '246810',
-    GOOGLE_CREDENTIALS_JSON: '', ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_AI_TOKEN: '',
+    GOOGLE_CREDENTIALS_JSON: '', ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_AI_TOKEN: '',
   },
 });
 const log = [], errors = [];

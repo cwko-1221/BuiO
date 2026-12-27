@@ -7,7 +7,7 @@ import { createPlayer } from './player.js';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
 import { openWorksheet } from './worksheet.js?v=20261227-5';
-import { mountAiUsage, refreshAiUsage } from './ai-usage.js?v=20261227-4';
+import { mountAiUsage, refreshAiUsage } from './ai-usage.js?v=20261227-8';
 import { mountAudienceEditor, getAudienceGroupNames, countMatchedStudents } from '/shared/classroom-audience-editor.mjs';
 
 const app = document.getElementById('app');

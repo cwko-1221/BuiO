@@ -16,7 +16,7 @@ const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => 
 async function boot(t, { file, cloud, extraEnv = {} }) {
   const port = String(5000 + Math.floor(Math.random() * 400)), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-usage-test', GOOGLE_CREDENTIALS_JSON: '',
-    ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token',
+    ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token',
     CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/google/gemma-4-26b-a4b-it', ...extraEnv } });
   const stop = () => { if (!child.killed) child.kill(); };
   t.after(stop);

@@ -10,7 +10,7 @@ const stats = ({ limit, used, usedUp, exact }) => {
   return { left, part, state, about };
 };
 
-let slot = null, last = null, open = false, loading = false, switching = false, listened = false;
+let slot = null, last = null, openrouter = null, open = false, loading = false, switching = false, listened = false;
 
 function accountsHtml(accounts) {
   if (!Array.isArray(accounts) || accounts.length <= 1) return '';
@@ -29,23 +29,34 @@ function accountsHtml(accounts) {
   </section>`;
 }
 
+/** OpenRouter's free requests left, asked before Cloudflare: { button, panel }. */
+function freeHtml() {
+  if (!openrouter) return { button: '', panel: '' };
+  const { left, limit } = openrouter, known = Number.isFinite(left);
+  return {
+    button: `<span class="ai-usage-text"><small>OpenRouter</small> <b>${esc(!known ? t('usage.gMissing') : left ? t('usage.fLeft', { n: number(left) }) : t('usage.none'))}</b></span>`,
+    panel: `<section class="ai-usage-free"><h3>${esc(t('usage.fTitle'))}</h3><p><span>GLM 5.3 · Nemotron</span><b>${known ? `${number(left)} / ${number(limit)}` : esc(t('usage.gMissing'))}</b></p><p class="small">${esc(t('usage.fNote'))}</p></section>`,
+  };
+}
+
 function draw() {
   if (!slot?.isConnected) return;
   if (!last) { slot.hidden = true; slot.innerHTML = ''; return; }
-  const { limit, used, usedUp, exact, resetsAt, accounts = [] } = last;
-  const { left, part, state, about } = stats(last);
-  const active = accounts.length > 1 ? (accounts.find(item => item.active) || accounts[0]) : null;
-  const shortLabel = active ? `${t('usage.short')} · ${accountLabel(active)}` : t('usage.short');
+  const { resetsAt, accounts = [] } = last, total = last.total || last, free = freeHtml();
+  const { limit, used, usedUp, exact } = total;
+  const { left, part, state, about } = stats(total);
+  const shortLabel = accounts.length > 1 || openrouter ? 'Cloudflare' : t('usage.short');
   const time = new Date(resetsAt).toLocaleTimeString(document.cookie.includes('buiLang=en-US') ? 'en-GB' : 'zh-HK', { hour: 'numeric', minute: '2-digit' });
   slot.hidden = false;
   slot.dataset.state = state;
   slot.innerHTML = `<button type="button" class="ai-usage-btn" id="aiUsageBtn" data-state="${state}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="aiUsagePanel" style="--part:${part}%">
       <span class="ai-gauge"><i></i></span>
-      <span class="ai-usage-text"><small>${esc(shortLabel)}</small> <b>${esc(left === 0 ? t('usage.none') : t('usage.left', { n: about + number(left) }))}</b></span>
+      <span class="ai-usage-lines">${free.button}<span class="ai-usage-text"><small>${esc(shortLabel)}</small> <b>${esc(left === 0 ? t('usage.none') : t('usage.left', { n: about + number(left) }))}</b></span></span>
       <span class="ai-usage-caret" aria-hidden="true"></span>
     </button>
     <section class="ai-usage-panel" id="aiUsagePanel" data-state="${state}" ${open ? '' : 'hidden'}>
-      <h3>${esc(t('usage.title'))}</h3>
+      ${free.panel}
+      <h3>${esc(total.count > 1 ? t('usage.total', { n: total.count }) : t('usage.title'))}</h3>
       <p class="big"><b>${esc(left === 0 ? t('usage.none') : about + number(left))}</b>${left === 0 ? '' : ` ${esc(t('usage.leftOf', { n: number(limit) }))}`}</p>
       <div class="ai-gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(part)}" aria-label="${esc(t('usage.title'))}" style="--part:${part}%"><i></i></div>
       <p>${esc(usedUp ? t('usage.cloudSays') : t('usage.used', { n: about + number(used) }))}</p>
@@ -60,7 +71,7 @@ async function load({ force = false } = {}) {
   if (loading || switching || (!force && (!slot?.isConnected || document.hidden))) return;
   loading = true;
   // Without the figure the editor still works as before, so a silent failure keeps the last value.
-  try { last = (await api('/ai-usage')).usage; draw(); } catch { /* the last figure stays */ } finally { loading = false; }
+  try { ({ usage: last, openrouter } = await api('/ai-usage')); draw(); } catch { /* the last figure stays */ } finally { loading = false; }
 }
 
 async function choose(id) {

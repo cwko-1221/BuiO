@@ -166,8 +166,15 @@ async function today({ fresh = false } = {}) {
     const mine = mineAll.get('default') || empty();
     return { limit: LIMIT, used: Math.round(mine.neurons), usedUp: mine.usedUp, exact: false, resetsAt: resetsAt(), activeAccount: null, accounts: [] };
   }
+  // Multiple API tokens for one Cloudflare account share the same allowance.
+  const unique = [...new Map(list.map((slot, i) => [slot.account, accounts[i]])).values()];
+  const total = {
+    count: unique.length, limit: unique.length * LIMIT,
+    used: unique.reduce((sum, row) => sum + (row.usedUp ? LIMIT : Math.min(LIMIT, row.used)), 0),
+    exact: unique.every(row => row.exact), usedUp: unique.every(row => row.usedUp || row.used >= LIMIT),
+  };
   return {
-    limit: current.limit,
+    total, limit: current.limit,
     used: current.used,
     usedUp: current.usedUp,
     exact: current.exact,

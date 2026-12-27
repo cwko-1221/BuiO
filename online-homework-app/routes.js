@@ -12,6 +12,7 @@ const ai = require('./lib/ai');
 const { illustrate } = require('./lib/illustrate');
 const workersAi = require('../shared/workers-ai');
 const aiUsage = require('../shared/ai-usage');
+const openrouter = require('../shared/openrouter');
 const media = require('./lib/media');
 const speech = require('./lib/speech');
 const pronounce = require('./lib/pronounce');
@@ -111,7 +112,10 @@ router.post('/mine/:id/submit', run(async req => {
 router.use(requireTeacher);
 
 router.get('/', run(async req => ({ homeworks: await repo.listForTeacher(me(req).id, req.query.scope === 'all' ? 'all' : 'mine') })));
-router.get('/ai-usage', run(async () => ({ usage: await aiUsage.today({ fresh: true }) })));
+router.get('/ai-usage', run(async () => {
+  const [usage, free] = await Promise.all([workersAi.configured() ? aiUsage.today({ fresh: true }) : null, openrouter.today()]);
+  return { usage, openrouter: openrouter.configured() ? free || {} : null };
+}));
 router.put('/ai-account', run(async req => {
   const chosen = await workersAi.selectAccount(req.body?.account);
   console.log('[online-homework] account switched', JSON.stringify({ by: me(req).id, account: chosen.id }));

@@ -329,7 +329,7 @@ test('AI answers are repaired, checked and refused safely', async t => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
-  Object.assign(process.env, { ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two' });
+  Object.assign(process.env, { ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one,@cf/two' });
   t.after(() => { for (const key of Object.keys(process.env)) if (key.startsWith('CLOUDFLARE_')) delete process.env[key]; });
   const ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
   const says = text => [200, { success: true, result: { choices: [{ message: { content: text } }] } }];
@@ -526,7 +526,7 @@ test('pictures for all options are planned together, drawn on one sheet and cut 
   const media = require('../online-homework-app/lib/media'), ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
   const { fetch: real } = global, before = { ...process.env };
   const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
-  const overrides = { ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' };
+  const overrides = { ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' };
   Object.assign(process.env, overrides);
   t.after(() => { global.fetch = real; for (const key of Object.keys(overrides)) if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key]; });
   const plan = { fits: true, who: true, known: false, look: '皮皮是啡色松鼠', character: 'a brown squirrel', place: 'a forest', scenes: ['澆水', '唱歌', '找兔子', '收集橡果'].map((zh, i) => ({ zh, en: `the squirrel does ${i}` })) };
@@ -579,7 +579,7 @@ test('the running site keeps pupils, teachers and drafts apart', async t => {
   const port = String(5100 + Math.floor(Math.random() * 400));
   const speechLog = path.join(dir, 'speech.log');
   const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
-  const child = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-test', ...noExtraAccounts, CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_AI_TOKEN: '', GOOGLE_CREDENTIALS_JSON: '' } });
+  const child = spawn(process.execPath, ['--require', './tests/fixtures/azure-voice-stand-in.cjs', 'server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, BUIO_SPEECH_LOG: speechLog, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'online-homework-test', ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_AI_TOKEN: '', GOOGLE_CREDENTIALS_JSON: '' } });
   t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await new Promise(resolve => setTimeout(resolve, 100)); }

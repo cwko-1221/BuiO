@@ -53,7 +53,7 @@ import { start } from './lib-online-homework-live.mjs';
 if (!process.exitCode) {
   const { base, chat, errors, open, shot, wide, finish, shots } = await start('ai-usage-switch', {
     extraEnv: {
-      CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1',
+      GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1',
       CLOUDFLARE_ACCOUNT_ID2: 'stand-in-2', CLOUDFLARE_AI_TOKEN2: 'tok-2',
       CLOUDFLARE_ACCOUNT_ID3: 'stand-in-3', CLOUDFLARE_AI_TOKEN3: 'tok-3',
       CLOUDFLARE_ACCOUNT_ID4: 'stand-in-4', CLOUDFLARE_AI_TOKEN4: 'tok-4',
@@ -67,7 +67,7 @@ if (!process.exitCode) {
     await page.goto(`${base}/ai-chat`);
     const button = page.locator('#usage'), panel = page.locator('#usagePanel');
     await button.waitFor();
-    assert.match(await button.innerText(), /今日 AI · 帳戶 1\s*剩餘 約 10,000/);
+    assert.match(await button.innerText(), /Cloudflare\s*剩餘 約 60,000/);
 
     await button.click();
     await panel.waitFor();
@@ -81,7 +81,7 @@ if (!process.exitCode) {
     await panel.locator('[data-account="6"]').click();
     await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="6"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await panel.isHidden(), false, 'panel stays open after switching');
-    assert.match(await button.innerText(), /今日 AI · 帳戶 6/);
+    assert.match(await button.innerText(), /Cloudflare\s*剩餘 約 60,000/);
     assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 6/);
     await shot(page, 'switched-to-6');
 
@@ -90,7 +90,7 @@ if (!process.exitCode) {
     chat.text = '第六帳戶回答。'.repeat(120); chat.pace = 1;
     await page.fill('#text', '測試第六個帳戶');
     await page.click('#go');
-    await page.waitForFunction(() => /帳戶 6[\s\S]*9,9\d\d/.test(document.querySelector('#usage').innerText));
+    await page.waitForFunction(() => /Cloudflare[\s\S]*59,9\d\d/.test(document.querySelector('#usage').innerText));
     assert.equal(chat.accounts.at(-1), 'stand-in-6');
 
     // Switch back to Account 1, make Accounts 1-3 run out, and verify cascading auto-failover to Account 4.
@@ -103,7 +103,7 @@ if (!process.exitCode) {
     await page.fill('#text', '帳戶一至三已用完時測試自動切換');
     await page.click('#go');
     await page.waitForFunction(() => /自動切換至帳戶四成功/.test(document.querySelector('#talk').innerText));
-    await page.waitForFunction(() => /帳戶 4/.test(document.querySelector('#usage').innerText));
+    await page.waitForFunction(() => /Cloudflare[\s\S]*29,\d{3}/.test(document.querySelector('#usage').innerText));
     assert.deepEqual(chat.accounts.slice(-4), ['stand-in-1', 'stand-in-2', 'stand-in-3', 'stand-in-4']);
     await button.click();
     assert.match(await panel.locator('[data-account="1"]').innerText(), /已用完/);
@@ -138,7 +138,7 @@ if (!process.exitCode) {
     await page.click('[data-do="new"]');
     const hwBtn = page.locator('#aiUsageBtn'), hwPanel = page.locator('#aiUsagePanel');
     await hwBtn.waitFor();
-    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 4/);
+    assert.match(await hwBtn.innerText(), /Cloudflare\s*剩餘 約 2\d,\d{3}/);
     await shot(page, 'hw-collapsed');
     await hwBtn.click();
     await hwPanel.waitFor();
@@ -149,7 +149,7 @@ if (!process.exitCode) {
     await hwPanel.locator('[data-ai-account="5"]').click();
     await page.waitForFunction(() => document.querySelector('#aiUsagePanel [data-ai-account="5"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await hwPanel.isHidden(), false, 'Online Homework usage panel stays open after switching');
-    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 5/);
+    assert.match(await hwBtn.innerText(), /Cloudflare\s*剩餘 約 2\d,\d{3}/);
     assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 5/);
     await shot(page, 'hw-switched');
     await page.keyboard.press('Escape');
@@ -158,7 +158,7 @@ if (!process.exitCode) {
     await page.click('[data-do="aiPassage"]');
     await page.waitForFunction(() => /減少廢物/.test(document.querySelector('[data-c="title"]')?.value || ''));
     assert.equal(chat.accounts.at(-1), 'stand-in-5', 'Online Homework AI passage used the switched account');
-    await page.waitForFunction(() => /帳戶 5[\s\S]*剩餘/.test(document.querySelector('#aiUsageBtn')?.innerText || ''));
+    await page.waitForFunction(() => /Cloudflare[\s\S]*剩餘/.test(document.querySelector('#aiUsageBtn')?.innerText || ''));
 
     // Online Homework phone layout + English i18n check.
     await phone.page.goto(page.url());

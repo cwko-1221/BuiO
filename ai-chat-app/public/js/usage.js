@@ -10,7 +10,32 @@ const stats = ({ limit, used, usedUp, exact }) => {
   const about = exact ? '' : t('usage.about');
   return { left, part, state, about };
 };
-let last = null, loading = false, switching = false;
+const googleButton = $('googleUsage'), googlePanel = $('googlePanel');
+const freeButton = $('freeUsage'), freePanel = $('freePanel');
+let last = null, loading = false, switching = false, google = null, openrouter = null;
+/** OpenRouter's own count of today's free requests. */
+function drawFree() {
+  const known = Number.isFinite(openrouter?.left);
+  freeButton.hidden = false;
+  freeButton.innerHTML = `<small>OpenRouter</small> <b>${esc(!openrouter ? t('usage.fOff') : !known ? t('usage.gMissing') : openrouter.left ? t('usage.fLeft', { n: number(openrouter.left) }) : t('usage.none'))}</b>`;
+  freeButton.dataset.state = known && !openrouter.left ? 'none' : 'fine';
+  freePanel.innerHTML = `<h2>${esc(t('usage.fTitle'))}</h2>${known ? `<p class="big"><b>${number(openrouter.left)}</b> / ${number(openrouter.limit)}</p>` : ''}
+    <p>${esc(t(openrouter ? 'usage.fNote' : 'usage.fSetup'))}</p>${known && openrouter.limit < 1000 ? `<p class="small">${esc(t('usage.fMore'))}</p>` : ''}`;
+}
+function drawGoogle() {
+  const rows = google || [];
+  const left = rows.reduce((sum, item) => sum + (item.left || 0), 0);
+  const limit = rows.reduce((sum, item) => sum + (item.limit || 0), 0);
+  googleButton.disabled = !google;
+  googleButton.title = google ? '' : t('usage.gPaused');
+  const label = !google ? t('usage.gOff') : limit ? t('usage.gLeft', { n: number(left) }) : t('usage.gMissing');
+  googleButton.hidden = false;
+  googleButton.innerHTML = '<small>Google</small> <b>' + esc(label) + '</b>';
+  googleButton.dataset.state = limit && !left ? 'none' : 'fine';
+  googlePanel.innerHTML = `<h2>${esc(t('usage.gTitle'))}</h2>${rows.map(item =>
+    `<p class="googleRow"><span>${esc(item.name)}</span><b>${item.limit ? number(item.left) + ' / ' + number(item.limit) : esc(t('usage.gMissing'))}</b></p>`
+  ).join('')}<p class="small">${esc(t(google ? 'usage.gNote' : 'usage.gPaused'))}</p>`;
+}
 
 function accountsHtml(accounts) {
   if (!Array.isArray(accounts) || accounts.length <= 1) return '';
@@ -30,17 +55,20 @@ function accountsHtml(accounts) {
 }
 
 function draw() {
+  drawFree(); drawGoogle();
+  button.hidden = !last;
   if (!last) return;
-  const { limit, used, usedUp, exact, resetsAt, accounts = [] } = last;
-  const { left, part, state, about } = stats(last);
-  const active = accounts.length > 1 ? (accounts.find(item => item.active) || accounts[0]) : null;
-  const shortLabel = active ? `${t('usage.short')} · ${accountLabel(active)}` : t('usage.short');
+  const { resetsAt, accounts = [] } = last;
+  const total = last.total || last;
+  const { limit, used, usedUp, exact } = total;
+  const { left, part, state, about } = stats(total);
+  const shortLabel = accounts.length > 1 || openrouter || google ? 'Cloudflare' : t('usage.short');
   const time = new Date(resetsAt).toLocaleTimeString(document.documentElement.lang.startsWith('en') ? 'en-GB' : 'zh-HK', { hour: 'numeric', minute: '2-digit' });
   button.hidden = false;
   button.dataset.state = panel.dataset.state = state;
   button.style.setProperty('--part', `${part}%`);
   button.innerHTML = `<span class="gauge"><i></i></span><span><small>${esc(shortLabel)}</small> <b>${esc(left === 0 ? t('usage.none') : t('usage.left', { n: about + number(left) }))}</b></span>`;
-  panel.innerHTML = `<h2>${esc(t('usage.title'))}</h2>
+  panel.innerHTML = `<h2>${esc(total.count > 1 ? t('usage.total', { n: total.count }) : t('usage.title'))}</h2>
     <p class="big"><b>${esc(left === 0 ? t('usage.none') : about + number(left))}</b>${left === 0 ? '' : ` ${esc(t('usage.leftOf', { n: number(limit) }))}`}</p>
     <div class="gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(part)}" aria-label="${esc(t('usage.title'))}" style="--part:${part}%"><i></i></div>
     <p>${esc(usedUp ? t('usage.cloudSays') : t('usage.used', { n: about + number(used) }))}</p>
@@ -51,7 +79,7 @@ async function load() {
   if (loading || switching || document.hidden) return;
   loading = true;
   // Without the figure the page works as before, so nothing is said about a failure.
-  try { last = (await call('/api/ai-chat/usage')).usage; draw(); } catch { /* the last figure stays */ } finally { loading = false; }
+  try { ({ usage: last, openrouter, google } = await call('/api/ai-chat/usage')); draw(); } catch { /* the last figure stays */ } finally { loading = false; }
 }
 async function choose(id) {
   if (switching || !last) return;
@@ -76,7 +104,23 @@ function show(open) {
   button.setAttribute('aria-expanded', String(open));
   if (open) void load();
 }
-button.onclick = () => show(panel.hidden);
+function showGoogle(open) {
+  googlePanel.hidden = !open;
+  googleButton.setAttribute('aria-expanded', String(open));
+  if (open) void load();
+}
+function showFree(open) {
+  freePanel.hidden = !open;
+  freeButton.setAttribute('aria-expanded', String(open));
+  if (open) void load();
+}
+button.onclick = () => { showGoogle(false); showFree(false); show(panel.hidden); };
+googleButton.onclick = () => { show(false); showFree(false); showGoogle(googlePanel.hidden); };
+freeButton.onclick = () => { show(false); showGoogle(false); showFree(freePanel.hidden); };
+document.addEventListener('click', event => { if (!freePanel.hidden && !event.target.closest('#freeUsage, #freePanel')) showFree(false); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !freePanel.hidden) { showFree(false); freeButton.focus(); } });
+document.addEventListener('click', event => { if (!googlePanel.hidden && !event.target.closest('#googleUsage, #googlePanel')) showGoogle(false); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !googlePanel.hidden) { showGoogle(false); googleButton.focus(); } });
 panel.addEventListener('click', event => {
   const item = event.target.closest('.usage-account[data-account]');
   if (!item) return;

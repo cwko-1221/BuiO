@@ -8,6 +8,7 @@ const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const workersAi = require('../../shared/workers-ai');
+const ai = require('../../shared/ai');
 const usage = require('../../shared/ai-usage');
 const models = require('../models');
 const tools = require('../tools');
@@ -424,22 +425,25 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     const body = wire(asked), both = AbortSignal.any([signal, job.stop.signal]);
     // The last choice gets a second chance when the line was cut or Cloudflare was busy for a moment.
     for (const [i, name] of [...given, given.at(-1)].entries()) {
+      if (i < given.length - 1 && (ai.resting(name) || ((state.met || state.looked) && ai.logs(name)))) continue;
       if (i === given.length) await wait(RETRY, both);
       let written = '', used = null, begun = false;
       const chunk = (delta, finish = null) => ({ id: 'r', object: 'chat.completion.chunk', created: 1, model: 'school', choices: [{ index: 0, delta, finish_reason: finish }] });
-      const count = () => { state.neurons += usage.neurons({ model: name, body, usage: used, text: written }); };
+      const count = () => { if (!ai.outside(name)) state.neurons += usage.neurons({ model: name, body, usage: used, text: written }); };
       try {
         let called = false;
-        for await (const part of workersAi.stream(name, body, { signal: both, timeoutMs: 240000 })) {
+        for await (const part of ai.stream(name, body, { signal: both, timeoutMs: 240000 })) {
           if (part.text) { written += part.text; begun = true; yield chunk({ role: 'assistant', content: part.text }); }
           if (part.calls) { called = begun = true; written += part.calls.map(call => call.name + call.arguments).join(''); yield chunk({ role: 'assistant', tool_calls: part.calls.map((call, index) => ({ index, id: call.id || `call-${state.turns}-${index}`, type: 'function', function: { name: call.name, arguments: readable(call.arguments) } })) }); }
           if (part.end) { used = part.usage || null; yield chunk({}, called ? 'tool_calls' : part.end === 'length' ? 'length' : 'stop'); }
         }
-        count(); job.model = models.idOf(name); given = given.slice(Math.min(i, given.length - 1));
+        count(); job.model = models.idOf(name);
+        // The free models' limits are by the minute as well, so they are tried again at the next step.
+        given = given.filter((other, at) => at >= Math.min(i, given.length - 1) || ai.outside(other));
         return;
       } catch (error) {
         if (begun) count();
-        if (begun || i === given.length || (i === given.length - 1 && !['AI_BUSY', 'AI_UNREACHABLE'].includes(error.code)) || !['AI_MODEL', 'AI_BUSY', 'AI_UNREACHABLE', 'AI_TIMEOUT', 'AI_REJECTED'].includes(error.code)) { state.problem ||= error; throw error; }
+        if (begun || i === given.length || (i === given.length - 1 && !['AI_BUSY', 'AI_UNREACHABLE'].includes(error.code)) || !(ai.passes(name, error) || error.code === 'AI_UNREACHABLE')) { state.problem ||= error; throw error; }
       }
     }
   }

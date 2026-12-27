@@ -1,7 +1,7 @@
 // A picture for one slide, drawn by the AI: the platform suggests what to draw, the teacher
 // changes the words, chooses the model, and takes the picture only when it is right.
 import { t, esc, call } from './core.js?v=20261226-1';
-import { artModels, chosenArt, chooseArt } from './models.js?v=20261227-11';
+import { artModels, chosenArt, chooseArt } from './models.js?v=20261227-15';
 
 /** `ask`: { id, slide, changes, account, room (the slide has a place for a picture) }. Resolves to the picture, or '' when it is left. */
 export const drawPicture = ({ id, slide, changes, account, room }) => new Promise(resolve => {

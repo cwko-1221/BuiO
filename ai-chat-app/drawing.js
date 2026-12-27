@@ -4,6 +4,7 @@
 // (agent/work.js), or slide by slide with the button (routes.js). What goes out is what to draw,
 // never who: a pupil is only ever "a child".
 const workersAi = require('../shared/workers-ai');
+const ai = require('../shared/ai');
 const usage = require('../shared/ai-usage');
 const { readJson } = require('../online-homework-app/lib/ai');
 const media = require('../online-homework-app/lib/media');
@@ -40,15 +41,15 @@ const pick = (question, chosen) => (/\bklein\b/i.test(question) ? 'klein' : /\bs
 
 async function ask(system, user, accept) {
   let last;
-  for (const model of settings().textModels) {
+  for (const model of await ai.order()) {
     try {
       let written = '';
-      for await (const { text = '' } of workersAi.stream(model, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_completion_tokens: 1500, temperature: 0.5, chat_template_kwargs: { enable_thinking: false } }, { timeoutMs: 45000 })) written += text;
+      for await (const { text = '' } of ai.stream(model, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_completion_tokens: 1500, temperature: 0.5, chat_template_kwargs: { enable_thinking: false } }, { timeoutMs: 45000 })) written += text;
       const made = accept(readJson(written));
       if (made) return made;
       last = Object.assign(new Error('AI 給出的內容不完整，請再試一次。'), { status: 502, code: 'AI_FORMAT', expected: true });
     } catch (error) {
-      if (!['AI_MODEL', 'AI_BUSY', 'AI_TIMEOUT', 'AI_REJECTED'].includes(error.code)) throw error;
+      if (!ai.passes(model, error)) throw error;
       last = error;
     }
   }

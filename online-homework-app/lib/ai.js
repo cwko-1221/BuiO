@@ -1,14 +1,16 @@
 'use strict';
 
-// Cloudflare Workers AI, called from the server only, and only when a teacher
-// presses a button. What is sent: grade, subject, topic and the lesson text.
-// Never a pupil's name, class or answer.
+// OpenRouter's free models first, then Cloudflare Workers AI (shared/ai.js), called from the server
+// only, and only when a teacher presses a button. What is sent: grade, subject, topic and the
+// lesson text. Never a pupil's name or class. The work a pupil handed in, when a teacher asks
+// for help with marking it, goes to Cloudflare only. Pictures are drawn by Cloudflare.
 const { randomUUID } = require('crypto');
 const { getJyutpingList } = require('to-jyutping');
 const core = require('../public/js/core.js');
 const areas = require('../public/js/areas.js');
 
-const { settings, configured, call, stream, fail } = require('../../shared/workers-ai');
+const { settings, call, fail } = require('../../shared/workers-ai');
+const { configured, order, stream, passes, outside } = require('../../shared/ai');
 
 // Models may wrap JSON in a code fence, in thinking notes or in a sentence.
 function readJson(value) {
@@ -29,11 +31,12 @@ function readJson(value) {
   return null;
 }
 // "written" is told the answer so far, as the AI writes it.
-async function askJson(system, user, accept, patience = 100000, written = () => {}, textModels = settings().textModels, temperature = 0.6) {
+async function askJson(system, user, accept, patience = 100000, written = () => {}, textModels = null, temperature = 0.6) {
   let last;
   // The first choice gets a second chance before a dearer model is used, unless
   // Cloudflare says it is not available at all.
-  const attempts = [textModels[0], ...textModels].slice(0, 3);
+  const models = textModels || await order({ free: ['glm', 'nemotron'] }), cloud = models.filter(model => !outside(model));
+  const attempts = [...models.filter(outside), ...(cloud.length ? [cloud[0], ...cloud].slice(0, 3) : [])];
   let gone = null;
   for (const [i, model] of attempts.entries()) {
     if (model === gone) continue;
@@ -47,7 +50,7 @@ async function askJson(system, user, accept, patience = 100000, written = () => 
       if (accepted) return accepted;
       last = Object.assign(new Error('AI 給出的內容不完整，請再試一次。'), { status: 502, code: 'AI_FORMAT', expected: true });
     } catch (error) {
-      if (!['AI_MODEL', 'AI_BUSY', 'AI_TIMEOUT', 'AI_REJECTED'].includes(error.code)) throw error;
+      if (!passes(model, error)) throw error;
       if (error.code === 'AI_MODEL') gone = model;
       last = error;
     }
@@ -641,7 +644,7 @@ async function suggestMark({ question, subject, grade, images, typed }, report =
     const mistakes = (Array.isArray(data.mistakes) ? data.mistakes : []).map(item => ({ wrong: String(item?.wrong || '').trim().slice(0, 60), right: String(item?.right || '').trim().slice(0, 60) }))
       .filter(({ wrong, right }) => wrong && right && !wrong.includes('□') && hongKong(wrong) !== hongKong(right) && core.bare(text).includes(core.bare(wrong))).slice(0, 12);
     return { text, unclear: countOf(text, /□/g), mark: MARKS[level - 1], reason: say(String(data.reason || '').trim().slice(0, 300)), comment: (english ? comment : say(comment)).slice(0, 500), mistakes };
-  }, 60000, so => report('markWork', portion(70, 97, so.length / 260)));
+  }, 60000, so => report('markWork', portion(70, 97, so.length / 260)), settings().textModels);
 }
 
 module.exports = { suggestMark, distractors, fitting, settle, planPictures, drawSheet, drawCover, pictureSet, settings, inText, configured, passage, questions, wrongOnes, picture, readJson, toQuestion, readable };

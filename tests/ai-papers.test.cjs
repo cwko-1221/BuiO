@@ -101,7 +101,7 @@ before(async () => {
   base = `http://127.0.0.1:${port}`;
   const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['ACCOUNT_ID', 'AI_TOKEN', 'ACCOUNT_NAME'].map(name => [`CLOUDFLARE_${name}${i + 2}`, ''])).flat());
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-papers-test', GOOGLE_CREDENTIALS_JSON: '',
-    ...others, CLOUDFLARE_ACCOUNT_NAME: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '' } });
+    ...others, CLOUDFLARE_ACCOUNT_NAME: '', GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '' } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');

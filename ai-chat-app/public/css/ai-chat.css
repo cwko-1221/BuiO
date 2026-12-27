@@ -178,14 +178,17 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 
 /* Choosing the model: a second row in the question box, and the cards that open above it. */
 .ask { position: relative; }
-.box.two { flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 6px 8px 8px; }
+.box.two { position: relative; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 6px 8px 8px; }
 .box.two textarea { flex: 1 0 100%; padding: 7px 12px; }
 .box.two .attach { margin-left: 0; } .box.two .go { margin-left: auto; }
 .model { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--b-line); border-radius: 22px; background: #fff; font-size: .92rem; line-height: 1.3; white-space: nowrap; }
 .model:hover, .model[aria-expanded="true"] { background: var(--b-soft); }
 .model small { color: var(--b-muted); font-size: 1em; } .model[data-level="high"] small { color: var(--b-coral); } .model[data-level="medium"] small { color: var(--b-amber); }
+.think { min-height: 42px; padding: 0 12px; background: var(--b-soft); border: 1px solid var(--b-line); border-radius: 22px; font-size: .87rem; font-weight: 600; }
+.think[aria-pressed="true"] { background: var(--b-teal); color: white; border-color: var(--b-teal); }
+@media (max-width: 620px) { .box.two .think { padding: 0 8px; font-size: .78rem; } .box.two { row-gap: 5px; } }
 .model::after { width: 7px; height: 7px; margin: 4px 2px 0; border: solid var(--b-muted); border-width: 2px 0 0 2px; transform: rotate(45deg); content: ""; }
-.models { position: absolute; right: 22px; bottom: calc(100% - 4px); left: 22px; z-index: 9; max-width: 560px; max-height: calc(var(--tall, 100vh) - 270px); padding: 14px 16px; overflow-y: auto; border: 1px solid var(--b-line); border-radius: 18px; background: #fff; box-shadow: 0 14px 40px rgba(51, 41, 31, .2); }
+.models { position: absolute; right: 0; bottom: 58px; left: 0; z-index: 9; max-width: 560px; max-height: calc(var(--tall, 100vh) - 270px); padding: 14px 16px; overflow-y: auto; border: 1px solid var(--b-line); border-radius: 18px; background: #fff; box-shadow: 0 14px 40px rgba(51, 41, 31, .2); }
 .models fieldset { min-width: 0; margin: 0; padding: 0; border: 0; } .models legend { margin: 0 0 8px; padding: 0; font-weight: 700; }
 .models .pick { padding: 10px 14px; } .models .pick > span { flex: 1; min-width: 0; } .models .pick:hover, .models .pick:focus-within { border-color: var(--b-teal); }
 .pickHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -193,7 +196,6 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .models > p { margin: 4px 0 0; color: var(--b-muted); font-size: .88rem; line-height: 1.5; }
 .by { align-self: center; margin-left: 4px; color: var(--b-muted); font-size: .88rem; }
 .tray p.warn { color: #8f2f1c; }
-@media (max-width: 560px) { .models { right: 14px; left: 14px; } }
 
 /* The pupils' page: larger words, and the card shown when a pupil may need help. */
 .pupil { font-size: 18px; }

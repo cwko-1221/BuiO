@@ -1,11 +1,11 @@
 import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
-import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20261227-11';
+import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20261227-15';
 import { shrink, cover, view } from './pictures.js?v=20261227-9';
 import { PAPERS, isPaper, readPaper, papersHtml, waitingHtml } from './papers.js?v=20261227-6';
 import { cite, sourcesHtml, sourcesCopy } from './sources.js?v=20261227-7';
-import { askHtml, setAsking } from './asking.js?v=20261227-11';
-import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork } from './models.js?v=20261227-11';
+import { askHtml, setAsking } from './asking.js?v=20261227-15';
+import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork, modelCare, thinkingOn } from './models.js?v=20261227-15';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
@@ -24,6 +24,16 @@ let mode = 'chat';          // 'work': the agent, which plans, calculates and ma
 let turn = 0;               // goes up whenever another conversation is opened
 
 const api = (path, options) => call(`/api/ai-chat${path}`, options, account);
+function providerNote() {
+  const care = modelCare();
+  $('modelCare').hidden = !care; $('modelCare').textContent = care && t(care);
+  $('chatNote').hidden = Boolean(care);
+}
+
+function modelChanged() {
+  providerNote();
+  tray();
+}
 
 /** Chosen by the teacher, and kept with each conversation. */
 function setMode(value) {
@@ -31,6 +41,7 @@ function setMode(value) {
   document.querySelector(`#modes [value="${mode}"]`).checked = true;
   $('modeNote').hidden = mode !== 'work';
   forWork(mode === 'work');
+  providerNote();
   box.placeholder = t(mode === 'work' ? 'mode.ask' : 'ask');
 }
 const modeOf = messages => (messages.filter(message => message.role === 'user').pop()?.work ? 'work' : 'chat');
@@ -69,7 +80,7 @@ function answerHtml(message, i, last) {
   const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
   return `<article class="answer" aria-label="${esc(t('ai'))}">${workHtml(message)}<div class="words" data-i="${i}">${cite(renderAnswer(message.text), message.sources)}</div>${filesHtml(message, false, newest())}${sourcesHtml(message)}${cut}
-    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) }))}</small>` : ''}</div></article>`;
+    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) + (['glm', 'nemotron', 'gemma31'].includes(message.model) && message.thinking !== undefined ? ' · ' + t(message.thinking ? 'model.thinkOn' : 'model.thinkOff') : '') }))}</small>` : ''}</div></article>`;
 }
 const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
 function draw() {
@@ -121,7 +132,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   draw(); down();
   let ended = null;
   try {
-    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures, papers: files.map(({ name, kind, count, cut, text: words }) => ({ name, kind, count, cut, text: words })) }), ...(wish ? { wish } : {}), model: chosenModel(), art: chosenArt(), work, plain }) });
+    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures, papers: files.map(({ name, kind, count, cut, text: words }) => ({ name, kind, count, cut, text: words })) }), ...(wish ? { wish } : {}), model: chosenModel(), thinking: thinkingOn(), art: chosenArt(), work, plain }) });
     for await (const event of events(response)) {
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
@@ -144,7 +155,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
-  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), ask: ended.ask, steps: job.steps, plan: job.plan, files: job.files, sources: ended.sources, check: ended.check, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
+  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), ask: ended.ask, steps: job.steps, plan: job.plan, files: job.files, sources: ended.sources, check: ended.check, coded: ended.coded, model: ended.model, thinking: ended.thinking, ...(ended.cut ? { cut: ended.cut } : {}) });
   if (ended.error === 'NEEDS_WORK') here.needsWork = true;
   else if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
   // A new game opens by itself; those in an old conversation wait to be asked for.
@@ -241,7 +252,7 @@ go.addEventListener('click', event => {
 // ---------------------------------------------------------------- pictures
 function tray() {
   $('tray').hidden = !photos.length && !papers.length;
-  $('tray').innerHTML = waitingHtml(papers) + (photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>${chosenModel() === 'gemma' ? `<p class="warn">${esc(t('model.gemma.photo'))}</p>` : ''}` : '');
+  $('tray').innerHTML = waitingHtml(papers) + (photos.length ? `<ul>${photos.map((src, i) => `<li><img src="${src}" alt=""><button type="button" class="quiet" data-cover="${i}">${esc(t('photo.cover'))}</button><button type="button" class="drop" data-drop="${i}" data-icon="cross" aria-label="${esc(t('photo.remove'))}"></button></li>`).join('')}</ul><p>${esc(t('photo.note'))}</p>${['gemma', 'gemma31'].includes(chosenModel()) ? `<p class="warn">${esc(t('model.gemma.photo'))}</p>` : ''}` : '');
   $('attach').disabled = photos.length >= PHOTOS && (!makes || papers.length >= PAPERS);
   buttons();
 }
@@ -348,7 +359,8 @@ try {
   $('keep').textContent = t('keepNote', { n: keep });
   setMode('chat'); box.setAttribute('aria-label', t('askLabel'));
   $('ask').hidden = false;
-  setModels(data.models, account, tray, data.drawers);
+  setModels(data.models, account, modelChanged, data.drawers);
+  modelChanged();
   if (data.waiting) { const link = $('pupilsLink'), words = t('s.linkWaiting', { n: data.waiting }); link.dataset.waiting = data.waiting; link.setAttribute('aria-label', words); link.firstElementChild.textContent = words; }
   grow(); drawList();
   if (location.hash.length > 1) await open(); else draw();

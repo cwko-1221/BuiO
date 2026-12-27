@@ -7,6 +7,9 @@
 const express = require('express');
 const { requireAuth, requireTeacher, requireAdminUnlocked } = require('../math-app/middleware/auth');
 const workersAi = require('../shared/workers-ai');
+const ai = require('../shared/ai');
+const google = require('../shared/google-ai');
+const openrouter = require('../shared/openrouter');
 const usage = require('../shared/ai-usage');
 const repo = require('./repository');
 const { createVeil } = require('./privacy');
@@ -118,6 +121,8 @@ function history(messages, most = MEMORY) {
  */
 async function reply(body, job, shower, quiet, banned, candidates) {
   for (const [i, model] of candidates.entries()) {
+    // It said a moment ago, perhaps in this same answer, that it has had enough.
+    if (i < candidates.length - 1 && ai.resting(model)) continue;
     job.model = models.idOf(model);
     let text = '', codes = '', calls = null;
     const mark = marker(), show = part => { const out = mark.push(part); if (mark.found) job.marked = true; return out; };
@@ -128,7 +133,7 @@ async function reply(body, job, shower, quiet, banned, candidates) {
       if (banned(open && text.length > size ? text.slice(-size).replace(/^[\p{Script=Latin}\p{N}]+/u, '') : text, open)) { job.text = ''; job.tell({ clear: true }); fail('回答包含學校不容許的字詞，已取消。', 502, 'AI_BLOCKED'); }
       if (part && !quiet) { job.text += part; job.tell({ text: part }); } };
     try {
-      for await (const part of workersAi.stream(model, body, { signal: job.stop.signal, timeoutMs: body.max_completion_tokens > 4000 ? 300000 : 150000 })) {
+      for await (const part of ai.stream(model, body, { signal: job.stop.signal, timeoutMs: body.max_completion_tokens > 4000 ? 300000 : 150000 })) {
         if (part.text) { codes += part.text; say(show(shower.push(part.text))); }
         if (part.calls) calls = part.calls;
         if (part.end === 'length') job.cut = 'length';
@@ -137,7 +142,7 @@ async function reply(body, job, shower, quiet, banned, candidates) {
       if (!text.trim() && !calls && !job.stop.signal.aborted) fail('AI 給出的內容不完整，請再試一次。', 502, 'AI_FORMAT');
       return { text, calls, codes };
     } catch (error) {
-      if ((text && !quiet) || i === candidates.length - 1 || !['AI_MODEL', 'AI_BUSY', 'AI_TIMEOUT', 'AI_REJECTED', 'AI_FORMAT'].includes(error.code)) throw error;
+      if ((text && !quiet) || i === candidates.length - 1 || !(ai.passes(model, error) || error.code === 'AI_FORMAT')) throw error;
     }
   }
   return { text: '', calls: null, codes: '' };
@@ -178,11 +183,12 @@ async function answer(whole, job, owner, house = null) {
     turn.pictures = found;
   }
   const pictured = room < PICTURES;
-  const candidates = models.pick(house ? '' : job.choice, pictured);
   const wire = () => messages.map(({ pictures, ...message }) => pictures?.length ? { ...message, content: [{ type: 'text', text: message.content }, ...pictures.map(bytes => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${bytes}` } }))] } : message);
   if (looked) latest.content += '\n\n（系統提示：較早前的數字可能已過時。這次要用到的數字，先用工具查。）';
   if (!/\p{Script=Han}/u.test(questions.at(-1).replace(/X\d{3}/g, ''))) latest.content += '\n\n(Reply entirely in British English, including table headings and topic names.)';
   const page = !house && (WANTS_PAGE.test(questions.at(-1)) || messages.some(message => message.role === 'assistant' && /```html/i.test(message.content)));
+  const choose = pupils => models.pick(job.choice, { pictured, page, work: job.work, question: questions.at(-1), pupils });
+  let candidates = house ? models.forPupils() : await choose(looked || Boolean(uploads) || needsRecords(questions) || messages.slice(1).some(message => /X\d{3}/.test(message.content)));
   const file = !house && agent.able && agent.asksFile(questions.at(-1));
   if (file && !job.work && !job.plain) fail('做檔案要用「工作」模式。', 409, 'NEEDS_WORK');
   // A game is a web page, which only the ordinary assistant makes.
@@ -211,7 +217,7 @@ async function answer(whole, job, owner, house = null) {
   for (let round = 1; ; round++) {
     // Sent back for its figures, it must look something up, and a list of pupils is not figures.
     const must = sentBack && !found, first = looksOut && round === 1, choice = first ? offered.filter(tool => tool.function.name === (named ? 'read_page' : 'web_search')) : must && messages.slice(1).some(message => /X\d{3}/.test(message.content)) ? offered.filter(tool => !['find_pupils', 'start_work'].includes(tool.function.name)) : offered;
-    const body = { messages: wire(), max_completion_tokens: house ? 1500 : must || first ? 1000 : page ? 12000 : 4000, temperature: 0.6, chat_template_kwargs: { enable_thinking: false },
+    const body = { messages: wire(), max_completion_tokens: house ? 1500 : must || first ? 1000 : page ? 12000 : 4000, temperature: 0.6, chat_template_kwargs: { enable_thinking: false }, ...(job.thinking ? { thinking: true } : {}),
       ...(choice.length ? { tools: choice, tool_choice: must || first ? 'required' : round < ROUNDS ? 'auto' : 'none' } : {}) };
     const quiet = !found && offered.length > 0 && needsRecords(questions);
     const { text, calls, codes } = await reply(body, job, veil.shower(), quiet, banned, candidates);
@@ -242,6 +248,7 @@ async function answer(whole, job, owner, house = null) {
     for (const [i, { text: records, who, bad, broken }] of results.entries()) {
       messages.push({ role: 'tool', tool_call_id: wanted[i].id, content: records });
       const name = wanted[i].function.name;
+      if (tools.names.includes(name) && candidates.some(ai.logs)) candidates = await choose(true);
       // What the web says answers for a pupil's or a class's figures only when what is published was asked about.
       if (web.NAMES.includes(name) ? web.published(asked) && !/X\d{3}/.test(asked) : name !== 'find_pupils' && (!bad || broken)) found = true;
       if (web.NAMES.includes(name) && !bad) job.tell({ sources: net.list() });
@@ -302,8 +309,11 @@ router.get('/home', run(async req => home(req.session)));
 router.use((req, res, next) => (req.session.role === 'teacher' ? teacher : pupil)(req, res, next));
 teacher.use(requireTeacher);
 
-teacher.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, makes: agent.able, models: models.menu({ messages: [{ content: brief([]) }], tools: offer() }), drawers: agent.able ? drawing.menu() : [], chats: await repo.list(me(req)), waiting: await waiting().catch(() => 0) })));
-teacher.get('/usage', run(async () => ({ usage: await usage.today({ fresh: true }) })));
+teacher.get('/', run(async req => ({ account: me(req), ready: ai.configured(), keep: repo.KEEP, makes: agent.able, models: models.menu({ messages: [{ content: brief([]) }], tools: offer() }), drawers: agent.able ? drawing.menu() : [], chats: await repo.list(me(req)), waiting: await waiting().catch(() => 0) })));
+teacher.get('/usage', run(async () => {
+  const [cloud, free, googles] = await Promise.all([workersAi.configured() ? usage.today({ fresh: true }) : null, openrouter.today(), google.configured() ? google.today() : null]);
+  return { usage: cloud, openrouter: openrouter.configured() ? free || {} : null, google: googles };
+}));
 teacher.put('/account', run(async req => {
   const chosen = await workersAi.selectAccount(req.body?.account);
   console.log('[ai-chat] account switched', JSON.stringify({ by: me(req), account: chosen.id }));
@@ -429,10 +439,15 @@ const send = async (req, res, next) => {
     if (text.length > (house ? PUPIL_TEXT : MAX_TEXT)) fail(`內容太長，最多 ${house ? PUPIL_TEXT : MAX_TEXT} 字。`, 400, 'TOO_LONG');
     // A call for help is taken in even when the AI cannot answer it.
     let concern = house ? spot(text) : '';
-    if (!workersAi.configured() && !concern) fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
+    const choice = !house && typeof req.body?.model === 'string' ? req.body.model : '';
+    if (openrouter.isChoice(choice) && !openrouter.configured()) fail('未設定 OpenRouter 金鑰。', 503, 'OPENROUTER_OFF');
+    if (google.isGoogle(choice) && !google.configured()) fail('未設定 Gemini 金鑰。', 503, 'GEMINI_OFF');
+    const set = house ? workersAi.configured() : ai.configured();
+    if (!set && !concern) fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
     if (working.has(owner) || saving.has(owner)) fail('上一個回答還未完成，請稍等或先按停止。', 409, 'WORKING');
     // Held before the first wait, so two quick taps cannot both begin.
-    job = newJob(id || '', house ? '' : String(req.body?.model || ''), house ? {} : { work: Boolean(req.body?.work), plain: Boolean(req.body?.plain), art: String(req.body?.art || '') });
+    job = newJob(id || '', choice, house ? {} : { work: Boolean(req.body?.work), plain: Boolean(req.body?.plain), art: String(req.body?.art || '') });
+    job.thinking = !house && !job.work && req.body?.thinking === true;
     const mode = job.work ? { work: true } : {};
     working.set(owner, job);
     const spent = Boolean(house?.daily) && await repo.answersToday(owner) >= house.daily;
@@ -481,7 +496,7 @@ const send = async (req, res, next) => {
     let problem = null;
     try {
       if (concern && spent) fail('今日的提問次數已用完。', 429, 'DAILY');
-      if (!workersAi.configured()) fail('AI 未設定。', 503, 'AI_NOT_SET');
+      if (!set) fail('AI 未設定。', 503, 'AI_NOT_SET');
       await answer(chat, job, owner, house);
     } catch (error) { problem = error; if (!error.expected) console.error('[ai-chat]', error); }
     if (job.stop.signal.aborted) job.cut = 'stopped'; else if (problem && (job.text || job.files.length)) job.cut = 'lost';
@@ -489,11 +504,12 @@ const send = async (req, res, next) => {
     // The AI noticed what the words did not show.
     if (house && job.marked && !concern) { chat.messages.at(-1).help = true; await repo.save(chat.id, owner, chat.messages); await raise(chat.id, 'ai'); job.tell({ help: true }); }
     if (house && job.text.trim()) await repo.countAnswer(owner);
-    if (something) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.ask ? { ask: job.ask } : {}), ...(job.model ? { model: job.model } : {}), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.plan.length ? { plan: job.plan } : {}), ...(job.files.length ? { files: job.files } : {}), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
+    const answeredBy = { model: job.model, ...(['glm', 'nemotron', 'gemma31'].includes(job.model) ? { thinking: job.thinking } : {}) };
+    if (something) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.ask ? { ask: job.ask } : {}), ...(job.model ? answeredBy : {}), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.plan.length ? { plan: job.plan } : {}), ...(job.files.length ? { files: job.files } : {}), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
     // Files made only for the answer that was replaced go with it.
     if (something && replaced.length) { const kept = new Set([...chat.messages.flatMap(message => message.files || []), ...job.files].map(file => file.id)); await repo.dropFiles(chat.id, replaced.filter(file => !kept.has(file))); }
     job.tell(problem && !something ? { error: problem.code || 'FAILED', ...(problem.code === 'DAILY' ? { limit: house.daily } : {}) }
-      : { done: true, cut: job.cut, ...(job.ask ? { ask: job.ask } : {}), coded: Boolean(job.veil?.used().length), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.model && !house ? { model: job.model } : {}), ...(house?.daily ? { left: Math.max(0, house.daily - await repo.answersToday(owner)) } : {}) });
+      : { done: true, cut: job.cut, ...(job.ask ? { ask: job.ask } : {}), coded: Boolean(job.veil?.used().length), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.model && !house ? answeredBy : {}), ...(house?.daily ? { left: Math.max(0, house.daily - await repo.answersToday(owner)) } : {}) });
     res.end();
   } catch (error) {
     if (!res.headersSent) return next(error);

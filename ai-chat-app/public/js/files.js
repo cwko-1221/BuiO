@@ -3,8 +3,8 @@
 // A web presentation is played there instead, in a closed frame: no address, no network, no sign-in.
 import { t, esc, $, call, stepsHtml, toast } from './core.js?v=20261226-1';
 import { shrink, badge } from './pictures.js?v=20261227-9';
-import { drawPicture } from './draw.js?v=20261227-11';
-import { artModels } from './models.js?v=20261227-11';
+import { drawPicture } from './draw.js?v=20261227-15';
+import { artModels } from './models.js?v=20261227-15';
 
 const DEEDS = /^(?:compute|draw|slides|web|document|sheet|change|remember|check|skill\..+)$/;
 const ICONS = { slides: 'chart', web: 'play', document: 'file', sheet: 'number' };

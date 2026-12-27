@@ -1,7 +1,7 @@
 // The questions before a new presentation is made, as a card to tap through. Everything may be left
 // to the AI, so one press is enough; what is chosen goes back as the teacher's next message.
 import { t, esc } from './core.js?v=20261226-1';
-import { artModels, chosenArt, chooseArt } from './models.js?v=20261227-11';
+import { artModels, chosenArt, chooseArt } from './models.js?v=20261227-15';
 
 const LOOKS = ['daisy', 'paper', 'pixel', 'capsule', 'grove', 'bold', 'sticky', 'stripes', 'window', 'block', 'cobalt', 'night', 'poster', 'tablet'];
 const GAMES = ['quiz', 'cards', 'match', 'sort', 'order', 'fill', 'timer', 'wheel'], ONLY_WEB = ['style', 'pictures', 'games'];
