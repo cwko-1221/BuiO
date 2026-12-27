@@ -44,11 +44,22 @@ async function fetchModel(url: string, signal: AbortSignal) {
 // One queue covers the walker, scenery and residents. Leaving the town aborts queued and active downloads.
 export function createModelFetch(controller: AbortController, concurrency: number, { failFast = true, compact = false } = {}): ModelFetch {
   const { signal } = controller;
-  const lanes = Array.from({ length: concurrency }, () => Promise.resolve());
-  let next = 0;
-  return (loader, url) => {
-    const lane = next++ % lanes.length;
-    const model = lanes[lane].then(async () => {
+  // Share one waiting list. With two fixed lanes a slow download in lane 1
+  // could also stall lane 2: its replacement was queued back in lane 1.
+  const waiting: { start: () => void; cancel: (reason: unknown) => void }[] = [];
+  const cancel = () => {
+    for (const job of waiting.splice(0)) job.cancel(signal.reason);
+  };
+  let free = Math.max(1, concurrency);
+  return async (loader, url) => {
+    checkAbort(signal);
+    if (free > 0) free--;
+    else await new Promise<void>((start, reject) => {
+      if (!waiting.length) signal.addEventListener('abort', cancel, { once: true });
+      waiting.push({ start, cancel: reject });
+    });
+    try {
+      checkAbort(signal);
       const resource = new URL(url, location.href);
       if (resource.origin === location.origin && /^\/pet\/assets\/[^/]+\.glb$/.test(resource.pathname)) {
         // The full ones are asked for by a name of their own too: the network in front of the school's server had kept an
@@ -60,12 +71,17 @@ export function createModelFetch(controller: AbortController, concurrency: numbe
         throw new ModelDownloadError(String(error));
       });
       checkAbort(signal);
-      return loader.parseAsync(bytes, new URL(".", resource).href);
-    }).catch(error => {
+      // Keep the slot until decoding finishes as well, to bound memory use.
+      return await loader.parseAsync(bytes, new URL(".", resource).href);
+    } catch (error) {
       if (failFast && !signal.aborted) controller.abort(error);
       throw error;
-    });
-    lanes[lane] = model.then(() => {}, () => {});
-    return model;
+    } finally {
+      const next = waiting.shift();
+      if (next) {
+        if (!waiting.length) signal.removeEventListener('abort', cancel);
+        next.start();
+      } else free++;
+    }
   };
 }

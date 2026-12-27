@@ -79,7 +79,13 @@ export class ClassmateModels {
       if (!(node instanceof T.Mesh)) return;
       node.layers.set(CLASSMATE_LAYER);
       node.castShadow = node.receiveShadow = false;
-      if (node instanceof T.SkinnedMesh) node.frustumCulled = false;
+      if (node instanceof T.SkinnedMesh) {
+        node.frustumCulled = false;
+        // The renderer still asks for a centre for depth sorting. These opaque
+        // remote pets are never picked or culled by their skin. Use the GLB's
+        // existing bounds instead of skinning every vertex on first appearance.
+        if (!node.boundingSphere && node.geometry.boundingSphere) node.boundingSphere = node.geometry.boundingSphere.clone();
+      }
       // The base map and geometry are shared. A diffuse material keeps each
       // remote skin to one pass without uploading its local-only texture maps.
       const diffuse = (source: T.MeshStandardMaterial) => {

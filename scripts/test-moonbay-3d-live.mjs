@@ -2,14 +2,14 @@ import { tabsInView } from './lib/tabs-in-view.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, rm, readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { chromium } from 'playwright';
-import { BRIDGE_CHECKPOINTS, terrain } from '../pet-app/src/coast3d/island.ts';
+import { BRIDGE_CHECKPOINTS, DISTRICTS, terrain } from '../pet-app/src/coast3d/island.ts';
 import { CAMERA } from '../pet-app/src/coast3d/follow-camera.ts';
 import { TRIAL_MODELS } from '../pet-app/src/coast3d/trial-placements.ts';
 
@@ -28,7 +28,7 @@ await once(probe,'listening');const {port}=probe.address();
 await new Promise(resolve=>probe.close(resolve));
 const baseURL=`http://127.0.0.1:${port}`;
 const server=spawn(process.execPath,['server.js'],{windowsHide:true,cwd:root,
-  env:{...process.env,PET_APP_DIST_DIR:dist,BUIO_JSON_DB_FILE:database,PORT:String(port),NODE_ENV:'development',MOCK_AUTH:'0',SUPABASE_DB_URL:''}});
+  env:{...process.env,PET_APP_DIST_DIR:dist,BUIO_JSON_DB_FILE:database,PORT:String(port),NODE_ENV:'development',MOCK_AUTH:'0',SUPABASE_DB_URL:'',DATABASE_URL:''}});
 let browser,logs='';
 server.stdout.on('data',x=>logs+=x);server.stderr.on('data',x=>logs+=x);
 const errors=[];
@@ -55,7 +55,7 @@ function assertBearing(before,after,right,forward) {
 }
 async function enter(page) {
   await page.goto('/pet?coast3d=1');
-  const entry=page.getByRole('button',{name:'海岸小鎮',exact:true});
+  const entry=page.locator('[data-tab="park"]:visible, [data-act="out"]:visible').first();
   if(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches))
     await entry.tap({timeout:60000});
   else await entry.click({timeout:60000});
@@ -99,7 +99,8 @@ try {
     }
   }
   if(process.argv.includes('--art-review')){
-    assert.equal(await view.getAttribute('data-blender-models'),'50');
+    const authored=(await readdir(path.join(root,'pet-app/src/coast3d/models'))).filter(f=>f.endsWith('.glb'));
+    assert.equal(Number(await view.getAttribute('data-blender-models')),authored.length);
     const cameras={
       'whole-island':[],
       'square':[[129,29,133],[121,7,88],55],
@@ -208,12 +209,12 @@ try {
   const reachPitch=(browserPage,value)=>browserPage.waitForFunction(pitch=>
     Math.abs(Number(document.querySelector('.moonbay-3d').dataset.pitch)-pitch)<.001,value);
   await orbit(0,-166);
-  await reachPitch(page,CAMERA.minPitch);
+  await reachPitch(page,CAMERA.upPitch);
   assert.ok(Math.abs((await viewPose(view)).yaw)<.001);
   await page.screenshot({path:path.join(output,'play-camera-low.png')});
   await page.keyboard.press('PageDown');
-  await reachPitch(page,CAMERA.minPitch+.09);
-  await orbit(0,180);
+  await reachPitch(page,CAMERA.upPitch+.09);
+  await orbit(0,280);
   await reachPitch(page,CAMERA.maxPitch);
   await page.screenshot({path:path.join(output,'play-camera-high.png')});
   await view.locator('[data-coast="turn"]').click();
@@ -247,7 +248,8 @@ try {
   await page.waitForFunction(()=>Math.abs(Number(document.querySelector('.moonbay-3d').dataset.yaw))<.001);
   await reachPitch(page,CAMERA.pitch);
   await view.locator('[data-coast="map"]').click();
-  assert.equal(await view.locator('[data-coast-place]:visible').count(),6);
+  const destinations=await view.locator('[data-coast-place]:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.coastPlace));
+  assert.deepEqual(destinations,DISTRICTS.map(d=>d.id));
   await page.screenshot({path:path.join(output,'play-overview.png')});
   if(!process.argv.includes('--smoke')){
     for(const place of ['garden','market','observatory','marina','village','square']){
@@ -256,7 +258,7 @@ try {
         const bounds=place==='garden'?BRIDGE_CHECKPOINTS.west:BRIDGE_CHECKPOINTS.east;
         await page.waitForFunction(([x0,x1,z0,z1])=>{
           const d=document.querySelector('.moonbay-3d').dataset;
-          return Number(d.x)>x0 && Number(d.x)<x1 && Number(d.z)>z0 && Number(d.z)<z1 && d.gait==='Walk';
+          return Number(d.x)>x0 && Number(d.x)<x1 && Number(d.z)>z0 && Number(d.z)<z1 && (d.gait==='Walk'||d.gait==='Run');
         },bounds,{timeout:105000});
         await page.screenshot({path:path.join(output,place==='garden'?'play-west-bridge.png':'play-east-bridge.png')});
       }
@@ -293,7 +295,7 @@ try {
   await waitForTravel(mobile,before,.25);
   const pan={x:phoneCanvas.x+phoneCanvas.width*.88,y:phoneCanvas.y+phoneCanvas.height*.48,id:1};
   await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch,pan]});
-  await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[touch,{...pan,x:pan.x-174,y:pan.y+92}]});
+  await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[touch,{...pan,x:pan.x-174,y:pan.y+154}]});
   await mobile.waitForFunction(()=>Number(document.querySelector('.moonbay-3d').dataset.yaw)>1.54);
   await reachPitch(mobile,CAMERA.maxPitch);
   const turned=await viewPose(mobileView);

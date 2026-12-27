@@ -19,6 +19,7 @@ import { dressHarbourModel } from './harbour-material';
 import { COASTS, WIDTH, DEPTH, CHUNK, SPAWN, STAIR_LANDING_RADIUS, trails, terrain, nodes, staircase, stairLevels, shore, trailHeight, nearestTrail } from './island';
 import { makeModel } from './models';
 import { SEA_VIEW, createTerrain, createScarps, createWater, deckGeometry, deckMiter, dockEdge, groundMaterials, type ArtMaterials, type GroundSet } from './terrain';
+import type { GroundSamples } from './ground-samples';
 import { weather } from './ground';
 import { farHouse } from './far-house';
 import { coarser, grain } from './coarser';
@@ -1214,7 +1215,7 @@ const STREET_DETAIL={distance:120};
 const SPARE_REACH=[.46,.34,.22] as const;
 const SPARE_HOUSES=[.85,.68,.56] as const;
 export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, trials:TrialModel[]=[], sculpted=new Map<AssetId,Appearance>(),
-  art:ArtMaterials, deferred:ReadonlySet<AssetId>, ground:GroundSet) {
+  art:ArtMaterials, deferred:ReadonlySet<AssetId>, ground:GroundSet, samples?:GroundSamples) {
   const tier=detectDeviceTier();
   const coarseDevice=tier!=='desktop';
   const phoneDevice=tier==='phone';
@@ -1294,6 +1295,23 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   const hidden:T.Object3D[]=[];
   const instances=new InstanceView();
   group.add(instances.group);
+  // These branches have their own lifetime. Dressing another cottage
+  // rebuilds the town batches but must not rebuild the distant scenery.
+  const vistas:{root:T.Object3D;view:InstanceView}[]=[];
+  function registerVista(root:T.Object3D,kind:'town'|'sky'|'snow'){
+    root.updateWorldMatrix(true,true);
+    const view=new InstanceView();
+    root.traverse(node=>{
+      if(node instanceof T.InstancedMesh){
+        if(kind==='snow'&&node.name==='snow-firs-far')view.add(node);
+        if(kind==='sky'&&(node.parent===root||node.parent?.name==='olympus-garden'))view.add(node);
+      }else if(node instanceof T.Mesh&&/^(still|still-afar|misty-isles|coastal-understory|dock-spans|mail-and-market)$/.test(node.name)){
+        view.addStatic(node);
+      }
+    });
+    group.add(view.group);
+    vistas.push({root,view});
+  }
   function hide(node:T.Object3D){
     if(node.visible){node.visible=false;hidden.push(node);}
   }
@@ -1330,10 +1348,14 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     for(const actor of residents)trim(actor);
     if(rangesDirty)updateRanges();
     for(const child of outside)hide(child);
-    if(group.visible)instances.apply(camera,shadows,hide);
+    if(group.visible){
+      instances.apply(camera,shadows,hide);
+      for(const {root,view} of vistas)if(root.visible&&root.parent?.visible)view.apply(camera,shadows,hide);
+    }
   }
   function restoreScenery(){
     instances.restore();
+    for(const {view} of vistas)view.restore();
     for(const child of hidden)child.visible=true;
     hidden.length=0;
   }
@@ -1361,8 +1383,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   const reefs=objects.filter(p=>p.id==='shore-rock' && (p.y??0)<=.13 && shore(p.x,p.z)<1.3)
     .map(p=>[p.x,p.z,1.17*(p.scale??1)*(p.stretch?.[0]??1)] as const);
-  const edges=new Float32Array((WIDTH+1)*(DEPTH+1));
-  const pieces=createTerrain(terrainMaterial,edges), water=createWater(art.water,reefs,edges), rock=rockMaterial(ground.cliff), scarps=createScarps(rock);
+  const {pieces,edges}=createTerrain(terrainMaterial,samples);
+  const water=createWater(art.water,reefs,edges), rock=rockMaterial(ground.cliff), scarps=createScarps(rock);
   // Drawn after whatever stands on it, so hidden ground costs nothing.
   for(const piece of pieces){ranges.set(piece,{distance:135});piece.renderOrder=5;}
   sky.mesh.layers.enable(REFLECT_LAYER);
@@ -1508,7 +1530,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         const at=i*16;
         const dx=all[at+12]-x,dz=all[at+14]-z,away=dx*dx+dz*dz;
         const omit=away>limit*limit||!overview&&away>keep*keep&&dx*aimX+dz*aimZ<cone*Math.sqrt(away);
-        const next=omit?0:away>solid*solid?2:1,old=batch.membership[i];
+        const next=omit?0:(!overview&&joinBands||away>solid*solid)?2:1,old=batch.membership[i];
         if(old!==next){
           nearChanged ||= old===1||next===1;
           farChanged ||= old===2||next===2;
@@ -2539,7 +2561,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
   }
   for(const part of group.children)if(part.name.startsWith('stair-'))ranges.set(part,STREET_DETAIL);
   freezeStatic();
-  let reach=1,reducedScenery=false,sparer=0,reachAt=0;
+  let reach=1,reducedScenery=false,sparer=0,reachAt=0,joinBands=false;
   /** Props are left out past the end of their fade; while the drawn reach eases after a change, the wider of the two. */
   const cullReach=()=>Math.max(reach,fadeReach.value<1e3?fadeReach.value:0);
   /** From high above, small things shrink away sooner: they are specks by then. */
@@ -2701,7 +2723,8 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
     const all=new T.Mesh(merged,foundationMaterial);
     all.name='island-foundations';all.receiveShadow=true;group.add(all);freezeStatic();
   }
-  return {group,pieces,structures,boxes,spinners,water,joinFoundations,fountain,waterfall,sky,npcs,moonBounds,ready:housing.ready,
+  registerVista(group,'town');
+  return {group,pieces,structures,boxes,spinners,water,joinFoundations,fountain,waterfall,sky,npcs,moonBounds,ready:housing.ready,registerVista,
     limitScenery,restoreScenery,
     /** Once the seabed is there, the ground beneath the shelf only hides it: take those triangles out. */
     trimShelf(){
@@ -2720,13 +2743,17 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
         structures.push(geometry);piece.geometry=drawn;
       }
     },
-    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,level:number,still:boolean,initial=false){
+    frameScenery(camera:T.Camera,pet:{x:number;y:number;z:number},overview:boolean,level:number,still:boolean,initial=false,cpuLimited=false){
       const eye=camera.position,reduce=level>0,spare=Math.max(0,Math.min(2,level-1));
       // From a balloon more of the coastline and skyline is kept: the ranges a weak device keeps grow with the height,
       // a quarter at a time, each step faded in.
       const lift=Math.round((1+Math.max(0,eye.y-12)/10)*4)/4;
       if(lift!==rangeLift){rangeLift=lift;rangesDirty=true;}
       if(reducedScenery!==reduce||sparer!==spare){
+        // The band's shader is opaque up close. On a CPU-bound visit at the
+        // lowest level, send both parts together. Keep the two batches when
+        // shading is the bottleneck, and hold the choice until the next level.
+        joinBands=level===3&&cpuLimited;
         // Use the same transition as walking across the range boundary.
         reducedScenery=reduce;sparer=spare;rangesDirty=true;
         lastChunkX=Infinity;
@@ -2777,6 +2804,7 @@ export function createIsland(scene:T.Scene, approved:Map<AssetId,Appearance>, tr
       npcs.addResidents(models);
     },
     finish() {
+    for(const {view} of vistas)view.clear();
     instances.clear();
     housing.dispose();
     fountain.release();

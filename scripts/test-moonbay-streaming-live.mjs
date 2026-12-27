@@ -42,7 +42,7 @@ await new Promise(resolve => probe.close(resolve));
 const baseURL = 'http://127.0.0.1:' + port;
 const service = spawn(process.execPath, ['server.js'], { cwd: root, windowsHide: true, env: {
   ...process.env, PET_APP_DIST_DIR: dist, BUIO_JSON_DB_FILE: db, PORT: String(port),
-  NODE_ENV: 'development', MOCK_AUTH: '0', SUPABASE_DB_URL: '',
+  NODE_ENV: 'development', MOCK_AUTH: '0', SUPABASE_DB_URL: '', DATABASE_URL: '',
 } });
 let browser, page, output = '';
 const failures = [];
@@ -50,6 +50,7 @@ service.stdout.on('data', chunk => { output += chunk; });
 service.stderr.on('data', chunk => { output += chunk; });
 const blocked = Promise.withResolvers();
 const opened = Promise.withResolvers();
+const retry = process.env.MOONBAY_RETRY === '1';
 try {
   for (let i = 0; ; i++) {
     if (await fetch(baseURL + '/health/live').then(res => res.ok, () => false)) break;
@@ -58,7 +59,7 @@ try {
   }
   const engine = process.env.MOONBAY_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   browser = engine === 'webkit' ? await webkit.launch()
-    : tabsInView(await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }));
+    : tabsInView(await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }));
   const context = await browser.newContext({
     baseURL, viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true,
   });
@@ -81,6 +82,17 @@ try {
   await context.request.post('/api/pet/life', { data: { id: 'town-guide-heard', actions: [{ kind: 'begin' }] } }); // the guide's welcome has been heard
   page = await context.newPage();
   const requested = new Set();
+  // The town now preloads distant art behind the entry screen. Snapshot the
+  // first wave at the actual boundary, before that second wave starts.
+  await page.addInitScript(files => {
+    const fetchOriginal = window.fetch, names = new Set(files);
+    window.__initialModels = [];
+    window.fetch = function(input, ...args) {
+      const file = new URL(input.url ?? input, location.href).pathname.split('/').at(-1);
+      if (names.has(file) && !window.__moonbay3dView?.preloading) window.__initialModels.push(file);
+      return fetchOriginal.call(this, input, ...args);
+    };
+  }, models);
   page.on('pageerror', error => failures.push(error.message));
   page.on('console', message => {
     if (message.type() === 'error' && /moonbay|shader|couldn't load texture/i.test(message.text())) {
@@ -91,26 +103,50 @@ try {
     const name = new URL(request.url()).pathname.split('/').at(-1);
     if (modelFiles.has(name)) requested.add(name);
   });
+  let attempts = 0;
   await page.route(url => url.pathname.endsWith('/' + distantCottage), async route => {
+    if (++attempts === 1 && retry) return route.fulfill({ status: 404 });
     opened.resolve();
     await blocked.promise;
     await route.continue();
   });
+  // The art-review query forces every model into the first wave.
   await page.goto('/pet/');
   const started = Date.now();
-  await page.getByRole('button', { name: '海岸小鎮', exact: true }).tap();
+  await page.locator('[data-tab="park"]:visible, [data-act="out"]:visible').first().tap({ timeout: 60000 });
   const world = page.locator('.moonbay-3d[data-ready="true"]');
-  await world.or(page.locator('.moonbay-status[data-mode="notice"]')).first().waitFor({ timeout: 45000 });
-  await world.waitFor({ timeout: 1000 });
-  const readyMs = Date.now() - started;
-  const initial = new Set(requested);
+  await page.waitForFunction(() => window.__moonbay3dView?.preloading, null, { timeout: 90000 });
+  const initial = new Set(await page.evaluate(() => window.__initialModels));
   assert.ok(initial.size > 0 && initial.size <= models.length * 0.7, 'Remote island GLBs must stay out of the cold start');
   assert.ok(!initial.has(distantCottage), 'The distant cottage request must stay off the entry path');
-  assert.equal(Number(await world.getAttribute('data-models')), initial.size);
   const probeCottage = async () => {
     const finish = await page.evaluate(() => window.__moonbay3dPhysicsProbe([176,138],[176,127.7]).finish);
     assert.ok(finish.z > 129.5 && finish.z < 136, 'The player must be stopped by the cottage, even before its GLB arrives');
   };
+  const waitForCottage = async () => {
+    let timeout;
+    try {
+      await Promise.race([opened.promise, new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Missing distant cottage request')), retry ? 75000 : 12000);
+      })]);
+    } finally { clearTimeout(timeout); }
+  };
+  const release = async () => {
+    const response = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/' + distantCottage));
+    blocked.resolve();
+    assert.ok((await response).ok(), 'The cottage downloads when the held request resumes');
+  };
+  if (!retry) await waitForCottage();
+  await probeCottage();
+  // More than one other slot's worth of art must load while the cottage is held.
+  await page.waitForFunction(count => Number(document.querySelector('.moonbay-3d')?.dataset.models) >= count + 6,
+    initial.size, { timeout: 12000 });
+  const whileBlocked = requested.size;
+  assert.ok(whileBlocked > initial.size + 6 && whileBlocked <= models.length);
+  if (!retry) await release();
+  await world.or(page.locator('.moonbay-status[data-mode="notice"]')).first().waitFor({ timeout: 120000 });
+  await world.waitFor({ timeout: 1000 });
+  const readyMs = Date.now() - started;
   await probeCottage();
 
   const walk = async () => {
@@ -124,24 +160,22 @@ try {
     } finally { await page.keyboard.up('ArrowUp'); }
   };
   await walk();
-  const map = page.getByRole('button', { name: '全島地圖' });
+  const map = world.locator('[data-coast="map"]');
   await map.tap();
-  let timeout;
-  try {
-    await Promise.race([opened.promise, new Promise((_, reject) => {
-      timeout=setTimeout(() => reject(new Error('Overview did not request the distant cottage')), 15000);
-    })]);
-  } finally { clearTimeout(timeout); }
-  // Cross the next scan while the distant download is still stuck.
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  if (retry) {
+    // Keep the real 60s retry policy. A missing building must not prevent
+    // entry, map navigation, collision or movement while its retry is stuck.
+    await waitForCottage();
+    await probeCottage();
+    assert.equal(Number(await world.getAttribute('data-models')), models.length - 1);
+  }
   assert.equal(await world.getAttribute('data-ready'), 'true');
-  assert.equal(requested.size, initial.size + 1, 'Hold one remote model and confirm it does not fill the queue');
   await map.tap();
   await walk();
-  const response = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/' + distantCottage));
-  blocked.resolve();
-  assert.ok((await response).ok(), 'The authored cottage downloads after entry');
-  await page.waitForFunction(count => Number(document.querySelector('.moonbay-3d')?.dataset.models) > count, initial.size);
+  if (retry) await release();
+  await page.waitForFunction(count => Number(document.querySelector('.moonbay-3d')?.dataset.models) === count, models.length);
+  assert.equal(attempts, retry ? 2 : 1);
+  assert.equal(requested.size, models.length);
   await probeCottage();
   assert.deepEqual(failures, []);
   const modelSizes = await Promise.all(models.map(async file => {
@@ -152,7 +186,7 @@ try {
   }));
   const bytes = (files, kind) => files.reduce((sum, file) => sum + file[kind], 0);
   const initialSizes = modelSizes.filter(({file}) => initial.has(file));
-  console.log(JSON.stringify({engine, readyMs, initialModels: initial.size, totalModels: models.length,
+  console.log(JSON.stringify({engine, readyMs, initialModels: initial.size, whileBlocked, attempts, totalModels: models.length,
     initialModelBytes: bytes(initialSizes,'raw'), totalModelBytes: bytes(modelSizes,'raw'),
     initialBrotliBytes: bytes(initialSizes,'brotli'), totalBrotliBytes: bytes(modelSizes,'brotli')}));
 } catch (error) {

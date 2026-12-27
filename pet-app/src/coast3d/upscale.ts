@@ -68,23 +68,29 @@ export class Upscaler {
           vec2 pos=uv*sourceSize, c1=floor(pos-.5)+.5, f=pos-c1;
           vec2 w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f);
           vec2 w12=w1+w2, c12=(c1+w2/w12)/sourceSize, c0=(c1-1.)/sourceSize, c3=(c1+2.)/sourceSize;
-          vec3 sum=texture(source,vec2(c12.x,c0.y)).rgb*(w12.x*w0.y)
-            +texture(source,vec2(c0.x,c12.y)).rgb*(w0.x*w12.y)
-            +texture(source,c12).rgb*(w12.x*w12.y)
-            +texture(source,vec2(c3.x,c12.y)).rgb*(w3.x*w12.y)
-            +texture(source,vec2(c12.x,c3.y)).rgb*(w12.x*w3.y);
+          vec3 sum=textureLod(source,vec2(c12.x,c0.y),0.).rgb*(w12.x*w0.y)
+            +textureLod(source,vec2(c0.x,c12.y),0.).rgb*(w0.x*w12.y)
+            +textureLod(source,c12,0.).rgb*(w12.x*w12.y)
+            +textureLod(source,vec2(c3.x,c12.y),0.).rgb*(w3.x*w12.y)
+            +textureLod(source,vec2(c12.x,c3.y),0.).rgb*(w12.x*w3.y);
           return sum/(w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y);
         }
         void main(){
           ivec2 last=ivec2(sourceSize)-1, near=clamp(ivec2(floor(at*sourceSize-.5)),ivec2(0),last);
           vec3 a=texelFetch(source,near,0).rgb, b=texelFetch(source,min(near+ivec2(1,0),last),0).rgb;
           vec3 c=texelFetch(source,min(near+ivec2(0,1),last),0).rgb, d=texelFetch(source,min(near+ivec2(1,1),last),0).rgb;
-          vec3 smooth_=curve(at), plain=texture(source,at).rgb;
-          vec3 sharp=smooth_+(smooth_-plain)*sharpen;
-          vec3 result=clamp(sharp,min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
           float la=luma(a), lb=luma(b), lc=luma(c), ld=luma(d);
           float lowest=min(min(la,lb),min(lc,ld)), highest=max(max(la,lb),max(lc,ld)), range=highest-lowest;
           float edge=edges*smoothstep(.5,1.,range/max(.07,highest*.16));
+          // At full edge weight the filter below replaces the entire
+          // sharpened colour. Skip the six redundant samples. The target
+          // has no mipmaps, so use explicit level 0 inside this branch.
+          vec3 result=vec3(0.);
+          if(edge<1.){
+            vec3 smooth_=curve(at), plain=textureLod(source,at,0.).rgb;
+            vec3 sharp=smooth_+(smooth_-plain)*sharpen;
+            result=clamp(sharp,min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
+          }
           if(edge>0.){
             // Along the edge: across it the 2x2 pixels change most, so their differences point the other way.
             vec2 dir=vec2((lc+ld)-(la+lb),(la+lc)-(lb+ld));

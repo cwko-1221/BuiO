@@ -3,29 +3,21 @@ import { SEA_VIEW } from './terrain';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detectDeviceTier } from './device';
-
-function hash2(ix: number, iy: number, period: number, seed: number) {
-  const x = ((ix % period) + period) % period;
-  const y = ((iy % period) + period) % period;
-  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
-
-function tileableValueNoise(u: number, v: number, period: number, seed: number) {
-  const fx = u * period, fy = v * period;
-  const ix = Math.floor(fx), iy = Math.floor(fy);
-  const tx = fx - ix, ty = fy - iy;
-  const sx = tx * tx * (3 - 2 * tx);
-  const sy = ty * ty * (3 - 2 * ty);
-  const a = hash2(ix, iy, period, seed);
-  const b = hash2(ix + 1, iy, period, seed);
-  const c = hash2(ix, iy + 1, period, seed);
-  const d = hash2(ix + 1, iy + 1, period, seed);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
+import { tiledNoise } from './tiled-noise';
 
 /** Generate seamless multi-scale liquid wave normal map, soft organic light-ribbon map, and lacy foam noise. */
 function createWaterTextures(size = 256) {
+  const swell = tiledNoise(5, 1.1);
+  const wave = tiledNoise(11, 3.7);
+  const ripple = tiledNoise(21, 7.3);
+  const fine = tiledNoise(36, 13.9);
+  const warpX = tiledNoise(4, 9.1);
+  const warpY = tiledNoise(4, 15.7);
+  const lightA = tiledNoise(5, 5.2);
+  const lightB = tiledNoise(6, 21.4);
+  const foamA = tiledNoise(10, 31.1);
+  const foamB = tiledNoise(22, 47.3);
+  const foamC = tiledNoise(44, 63.7);
   const heights = new Float32Array(size * size);
   for (let y = 0; y < size; y++) {
     const v = y / size;
@@ -33,10 +25,10 @@ function createWaterTextures(size = 256) {
       const u = x / size;
       // Rich smooth swells + medium capillary ripples (no harsh polygonal net).
       const h =
-        tileableValueNoise(u, v, 5, 1.1) * 0.48 +
-        tileableValueNoise(u, v, 11, 3.7) * 0.30 +
-        tileableValueNoise(u, v, 21, 7.3) * 0.15 +
-        tileableValueNoise(u, v, 36, 13.9) * 0.07;
+        swell(u, v) * 0.48 +
+        wave(u, v) * 0.30 +
+        ripple(u, v) * 0.15 +
+        fine(u, v) * 0.07;
       heights[y * size + x] = h;
     }
   }
@@ -62,16 +54,16 @@ function createWaterTextures(size = 256) {
       normalData[idx + 3] = Math.round(Math.min(1, Math.max(0, h)) * 255);
 
       // Soft organic wave-ribbon light fields (flowing sunlit bands, zero Voronoi polygons/mesh).
-      const warpU = u + (tileableValueNoise(u, v, 4, 9.1) - 0.5) * 0.14;
-      const warpV = v + (tileableValueNoise(u, v, 4, 15.7) - 0.5) * 0.14;
+      const warpU = u + (warpX(u, v) - 0.5) * 0.14;
+      const warpV = v + (warpY(u, v) - 0.5) * 0.14;
       const ribbon1 = Math.sin((warpU * 2.0 + warpV * 1.0) * Math.PI * 2) * 0.5 + 0.5;
       const ribbon2 = Math.sin((warpU * -1.0 + warpV * 2.0) * Math.PI * 2) * 0.5 + 0.5;
-      const softLight1 = Math.pow(ribbon1 * tileableValueNoise(u, v, 5, 5.2), 1.35);
-      const softLight2 = Math.pow(ribbon2 * tileableValueNoise(u, v, 6, 21.4), 1.35);
+      const softLight1 = Math.pow(ribbon1 * lightA(u, v), 1.35);
+      const softLight2 = Math.pow(ribbon2 * lightB(u, v), 1.35);
       const foam =
-        tileableValueNoise(u, v, 10, 31.1) * 0.46 +
-        tileableValueNoise(u, v, 22, 47.3) * 0.34 +
-        tileableValueNoise(u, v, 44, 63.7) * 0.20;
+        foamA(u, v) * 0.46 +
+        foamB(u, v) * 0.34 +
+        foamC(u, v) * 0.20;
       causticData[idx] = Math.round(Math.min(1, softLight1 * 1.5) * 255);
       causticData[idx + 1] = Math.round(Math.min(1, softLight2 * 1.5) * 255);
       causticData[idx + 2] = Math.round(Math.min(1, foam) * 255);

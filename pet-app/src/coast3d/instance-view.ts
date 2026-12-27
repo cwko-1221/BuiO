@@ -49,6 +49,69 @@ interface Batch {
   bounds:Float32Array;
 }
 
+// Keep the order and vertices of merged scenery intact. Only the camera's
+// index list changes. This avoids another draw for each stretch of coastline.
+const BLOCK = 3 * 192;
+class StaticSections {
+  private readonly bounds:T.Sphere[]=[];
+  private readonly selected:Uint32Array;
+  private count=-1;
+  private readonly shape=new T.BufferGeometry();
+  readonly original:T.BufferGeometry;
+  epoch=-1;
+
+  constructor(readonly mesh:T.Mesh){
+    const source=this.original=mesh.geometry,index=source.index!,positions=source.attributes.position;
+    const p=new T.Vector3(),box=new T.Box3();
+    for(let i=0;i<index.count;i+=BLOCK){
+      box.makeEmpty();
+      const end=Math.min(i+BLOCK,index.count);
+      for(let j=i;j<end;j++)box.expandByPoint(p.fromBufferAttribute(positions,index.getX(j)));
+      this.bounds.push(box.getBoundingSphere(new T.Sphere()).applyMatrix4(mesh.matrixWorld));
+    }
+    this.selected=new Uint32Array(this.bounds.length);
+    for(const [key,attr] of Object.entries(source.attributes))this.shape.setAttribute(key,attr);
+    if(!source.boundingSphere)source.computeBoundingSphere();
+    this.shape.boundingSphere=source.boundingSphere;
+    this.shape.setIndex(index.clone().setUsage(T.DynamicDrawUsage));
+  }
+  select(epoch:number,eye:T.Vector3,frustum:T.Frustum,sphere:T.Sphere){
+    this.epoch=epoch;
+    let n=0,changed=false;
+    for(let i=0;i<this.bounds.length;i++){
+      sphere.copy(this.bounds[i]);
+      // Include lens/pose drift until the next test, and the 1.1 m
+      // downward displacement of the ground cover on small screens.
+      sphere.radius+=2+.055*eye.distanceTo(sphere.center);
+      if(!frustum.intersectsSphere(sphere))continue;
+      if(this.selected[n]!==i){this.selected[n]=i;changed=true;}
+      n++;
+    }
+    if(!changed&&this.count===n)return;
+    this.count=n;
+    if(!n||n===this.bounds.length)return;
+    const index=this.shape.index!,source=this.original.index!.array;
+    let written=0;
+    for(let j=0;j<n;j++){
+      const start=this.selected[j]*BLOCK;
+      // The visible stretch of a ridge normally spans many blocks.
+      // Copy each continuous run once, including a partial final block.
+      while(j+1<n&&this.selected[j+1]===this.selected[j]+1)j++;
+      const end=Math.min((this.selected[j]+1)*BLOCK,source.length);
+      index.array.set(source.subarray(start,end),written);
+      written+=end-start;
+    }
+    index.clearUpdateRanges();index.addUpdateRange(0,written);index.needsUpdate=true;
+    this.shape.setDrawRange(0,written);
+  }
+  apply(hide:(mesh:T.Mesh)=>void){
+    if(!this.count)hide(this.mesh);
+    else if(this.count<this.bounds.length)this.mesh.geometry=this.shape;
+  }
+  restore(){if(this.mesh.geometry===this.shape)this.mesh.geometry=this.original;}
+  dispose(){this.restore();this.shape.dispose();}
+}
+
 /**
  * A single draw can cover 256 metres. Three tests the union of the instances, which often
  * intersects the camera even if no individual plant or tree does. Keep an optional camera-only
@@ -59,6 +122,7 @@ interface Batch {
 export class InstanceView {
   readonly group=new T.Group();
   private readonly batches:Batch[]=[];
+  private readonly sections:StaticSections[]=[];
   private readonly frustum=new T.Frustum();
   private readonly matrix=new T.Matrix4();
   private readonly sphere=new T.Sphere();
@@ -68,6 +132,15 @@ export class InstanceView {
   private epoch=0;
 
   constructor(){this.group.matrixAutoUpdate=false;this.group.visible=false;}
+
+  /** Only permanent, indexed scenery with fixed transforms. */
+  addStatic(mesh:T.Mesh){
+    const shape=mesh.geometry;
+    if(mesh instanceof T.InstancedMesh||!shape.index||shape.index.count<4*BLOCK||
+      Array.isArray(mesh.material)||mesh.material.transparent||
+      shape.groups.length||shape.drawRange.start||shape.drawRange.count!==Infinity)return;
+    this.sections.push(new StaticSections(mesh));
+  }
 
   add(source:T.InstancedMesh){
     const capacity=source.instanceMatrix.count;
@@ -80,12 +153,19 @@ export class InstanceView {
 
   /** The island's camera and static batches are in world space. The margin covers 0.75 m
    * of travel, .045 radians of rotation, .008 of lens change, and wind. */
-  apply(camera:T.Camera,shadows:boolean,hide:(mesh:T.InstancedMesh)=>void){
+  apply(camera:T.Camera,shadows:boolean,hide:(mesh:T.Mesh)=>void){
     if(this.eye.distanceToSquared(camera.position)>.75*.75||Math.abs(this.rotation.dot(camera.quaternion))<.99975||
        !sameFraming(camera.projectionMatrix,this.projection)){
       this.eye.copy(camera.position);this.rotation.copy(camera.quaternion);this.projection.copy(camera.projectionMatrix);
       this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       this.epoch++;
+    }
+    for(const part of this.sections){
+      const mesh=part.mesh;
+      if(!mesh.visible||!mesh.parent?.visible||mesh.geometry!==part.original||
+        shadows&&mesh.castShadow||!mesh.layers.test(camera.layers))continue;
+      if(part.epoch!==this.epoch)part.select(this.epoch,this.eye,this.frustum,this.sphere);
+      part.apply(hide);
     }
     for(const batch of this.batches){
       const mesh=batch.source;
@@ -154,9 +234,14 @@ export class InstanceView {
   }
 
   /** These are borrowed for one render only. They own instance buffers, never geometry or materials. */
-  restore(){this.group.children.length=0;this.group.visible=false;}
+  restore(){
+    for(const part of this.sections)part.restore();
+    this.group.children.length=0;this.group.visible=false;
+  }
   clear(){
     this.restore();
+    for(const part of this.sections)part.dispose();
+    this.sections.length=0;
     for(const batch of this.batches)batch.view?.dispose();
     this.batches.length=0;
   }

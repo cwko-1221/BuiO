@@ -25,10 +25,19 @@ export function affordable({low,high,js,frame,least,most}:{low:Trial;high:Trial;
 export const startingLevel=(js:number,frame:number)=>js>frame*.75?2:js>frame*.42?1:0;
 
 const BURST_MS=500,WINDOW_MS=6000,SPACING_MS=1600,REST_MS=20000,REST_MOST_MS=240000,SPELL=24;
-const TARGET_MS=1000/55, RECOVER_MS=45000, SAVE_MS=15000, CPU_RELIEF_MS=700;
+const TARGET_MS=1000/55, RECOVER_MS=45000, SAVE_MS=15000, QUICK_RELIEF_MS=700;
 // A 120 Hz phone can skip alternate callbacks. At 90–110 Hz that would fall below 55.
 export const PHONE_MIN_FRAME_MS=8.8;
 export const SPAREST=3;
+
+/** A capable desktop GPU says little about the cost of submitting the scene.
+ * The first hidden picture also pays for initial uploads. Only start lighter
+ * when even the quickest of two or more subsequent pictures is too slow. */
+export function desktopStartingLevel(hidden:readonly number[]) {
+  if(hidden.length<3)return 0;
+  const best=Math.min(...hidden.slice(1));
+  return best>24?SPAREST:best>TARGET_MS?2:0;
+}
 
 /** When the browser starts delivering a steady 30 Hz, check whether ordinary game
  * frames still finish within the 55 fps budget. Never stop drawing to run the test.
@@ -160,7 +169,12 @@ export class SceneryGovernor {
     const busy=pressureWork>=(this.capped?24:12);
     const late=this.late;
     while(late.length&&now-late[0]>=WINDOW_MS)late.shift();
-    if(gap>lateMs)late.push(now);
+    // A 90 Hz browser alternating 11 and 22 ms is delivering 60 fps.
+    // Do not count every second frame as a miss. Keep full stalls and
+    // ordinary 60 Hz pacing subject to the usual burst test.
+    const missed=gap>lateMs&&!(gap<28&&this.spell.some(g=>g<15)&&
+      this.spell.reduce((sum,g)=>sum+g,0)<=this.spell.length*TARGET_MS);
+    if(missed)late.push(now);
     // Requiring thousands of *consecutive* perfect frames traps even a 59.9 fps
     // device at its lowest setting. Tolerate two isolated misses per six seconds,
     // but don't credit a missed frame towards the active-play timers.
@@ -168,17 +182,23 @@ export class SceneryGovernor {
     if(pressure)this.calmSince=now;
     const stable=settled&&!this.capped&&!pressure;
     if(!stable)this.stableMs=0;
-    else if(active&&gap<=lateMs){this.stableMs+=gap;this.playedMs+=gap;}
+    else if(active&&!missed){this.stableMs+=gap;this.playedMs+=gap;}
     if(!stable||workMs>=10||this.level>this.base)this.recoveryMs=0;
-    else if(active&&gap<=lateMs)this.recoveryMs+=gap;
+    else if(active&&!missed)this.recoveryMs+=gap;
     const burst=n>=4&&now-late[n-4]<=BURST_MS;
     const often=this.begun===0?n>=6&&now-late[n-6]<=1000:n>=(this.capped?5:7);
     // On entering a crowded harbour the first step can still cost an entire frame
     // just to submit. Reassess once the current scenery transition has finished.
     const overloaded=settled&&!this.capped&&pressureWork>=16.7&&(burst||sustained);
-    const spacing=overloaded&&this.level<SPAREST?CPU_RELIEF_MS:SPACING_MS;
+    // At 60 Hz a GPU rendering at 45 fps can deliver 16, 16, 33 ms repeatedly.
+    // Clipping the 33s to discount single stalls hides that pattern. Allow a
+    // quicker step after the scenery has changed if fresh misses keep coming
+    // with clear CPU headroom. Never use a single long frame to size this step.
+    const repeats=missed&&settled&&!this.capped&&this.pixels>this.least&&this.level>0&&
+      pressureWork<10&&this.spell.length===SPELL&&n>=6&&now-late[n-6]<=600;
+    const spacing=(overloaded&&this.level<SPAREST)||repeats?QUICK_RELIEF_MS:SPACING_MS;
     if((burst||often||sustained)&&now-this.lastChange>=spacing){
-      const last=this.spell.slice(-16),short=sustained||last.filter(g=>g>lateMs).length>=10;
+      const last=this.spell.slice(-16),short=sustained||repeats||last.filter(g=>g>lateMs).length>=10;
       // Steady at thirty may be the display's own doing (Low Power Mode): look before giving anything up for it.
       const atThirty=(g:number)=>g>30&&g<37;
       if(pressureWork<TARGET_MS&&!this.capped&&now>=this.probeAt&&last.slice(-4).every(atThirty)){
@@ -202,7 +222,8 @@ export class SceneryGovernor {
       const thin=this.level<SPAREST&&(!spare||this.level<(this.base?SPAREST:1)||this.pixels<this.begun*.62);
       if(spare&&!(this.base&&thin)){
         // The latest frames say how far off it is: at 30 a second half the pixels have to go, at 50 a sixth.
-        const recent=last.slice(-12),mean=recent.reduce((a,b)=>a+b,0)/recent.length;
+        const recent=repeats?this.spell:last.slice(-12);
+        const mean=recent.reduce((a,b)=>a+(repeats?Math.min(33.3,b):b),0)/recent.length;
         this.pixels=Math.round(Math.max(floor,this.pixels*(short?Math.min(.86,Math.max(.5,(this.capped?33.3:16.7)/mean)):.88)));
         this.cuts++;
         if(!thin)return true;

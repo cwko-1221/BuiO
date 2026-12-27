@@ -1,44 +1,7 @@
 import * as T from 'three';
 import { detectDeviceTier } from './device';
 import { SEA_VIEW } from './terrain';
-
-function hash2(ix: number, iy: number, period: number, seed: number) {
-  const x = ((ix % period) + period) % period;
-  const y = ((iy % period) + period) % period;
-  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
-
-function tileableNoise(u: number, v: number, period: number, seed: number) {
-  const fx = u * period, fy = v * period;
-  const ix = Math.floor(fx), iy = Math.floor(fy);
-  const tx = fx - ix, ty = fy - iy;
-  const sx = tx * tx * (3 - 2 * tx);
-  const sy = ty * ty * (3 - 2 * ty);
-  const a = hash2(ix, iy, period, seed);
-  const b = hash2(ix + 1, iy, period, seed);
-  const c = hash2(ix, iy + 1, period, seed);
-  const d = hash2(ix + 1, iy + 1, period, seed);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
-
-/** Tileable inverted Worley cellular billow noise (classic AAA Perlin-Worley cauliflower cloud puffs!). */
-function tileableWorleyBillow(u: number, v: number, cells: number, seed: number) {
-  const fx = u * cells, fy = v * cells;
-  const ix = Math.floor(fx), iy = Math.floor(fy);
-  let minD2 = 9.0;
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const cx = ix + dx, cy = iy + dy;
-      const px = cx + 0.15 + 0.70 * hash2(cx, cy, cells, seed);
-      const py = cy + 0.15 + 0.70 * hash2(cx, cy, cells, seed + 19.3);
-      const ddx = fx - px, ddy = fy - py;
-      const d2 = ddx * ddx + ddy * ddy;
-      if (d2 < minD2) minD2 = d2;
-    }
-  }
-  return Math.max(0, 1 - Math.sqrt(minD2) * 1.12);
-}
+import { cloudBillows, tiledNoise } from './tiled-noise';
 
 /** Seamless 256x256 AAA Perlin-Worley cloud atlas:
  *  R = macro Perlin-Worley cumulus lobes,
@@ -47,6 +10,19 @@ function tileableWorleyBillow(u: number, v: number, cells: number, seed: number)
  *  A = delicate high-altitude cirrus wisps.
  */
 function createCloudNoiseTexture(size = 256) {
+  const coverA = tiledNoise(3, 1.3);
+  const coverB = tiledNoise(6, 5.7);
+  const coverC = tiledNoise(12, 11.9);
+  const lobeA = cloudBillows(4, 21.1);
+  const lobeB = cloudBillows(8, 37.7);
+  const puffA = cloudBillows(7, 51.3);
+  const puffB = cloudBillows(14, 67.9);
+  const edge = cloudBillows(16, 83.1);
+  const detail = tiledNoise(32, 97.5);
+  const warpX = tiledNoise(3, 109.1);
+  const warpY = tiledNoise(3, 127.7);
+  const wispsA = tiledNoise(5, 139.3);
+  const wispsB = tiledNoise(12, 151.9);
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const v = y / size;
@@ -54,30 +30,30 @@ function createCloudNoiseTexture(size = 256) {
       const u = x / size;
       // R: Macro Perlin-Worley cumulus coverage & plump cloud domes
       const perlin =
-        tileableNoise(u, v, 3, 1.3) * 0.54 +
-        tileableNoise(u, v, 6, 5.7) * 0.30 +
-        tileableNoise(u, v, 12, 11.9) * 0.16;
+        coverA(u, v) * 0.54 +
+        coverB(u, v) * 0.30 +
+        coverC(u, v) * 0.16;
       const worleyMacro =
-        tileableWorleyBillow(u, v, 4, 21.1) * 0.65 +
-        tileableWorleyBillow(u, v, 8, 37.7) * 0.35;
+        lobeA(u, v) * 0.65 +
+        lobeB(u, v) * 0.35;
       const r = perlin * 0.56 + worleyMacro * 0.44;
 
       // G: Crisp Worley cauliflower puff domes
       const g =
-        tileableWorleyBillow(u, v, 7, 51.3) * 0.58 +
-        tileableWorleyBillow(u, v, 14, 67.9) * 0.42;
+        puffA(u, v) * 0.58 +
+        puffB(u, v) * 0.42;
 
       // B: Fine crisp edge detail for sunlit cumulus rims
       const b =
-        tileableWorleyBillow(u, v, 16, 83.1) * 0.55 +
-        tileableNoise(u, v, 32, 97.5) * 0.45;
+        edge(u, v) * 0.55 +
+        detail(u, v) * 0.45;
 
       // A: Stretched delicate cirrus wisps
-      const warpU = u + (tileableNoise(u, v, 3, 109.1) - 0.5) * 0.18;
-      const warpV = v + (tileableNoise(u, v, 3, 127.7) - 0.5) * 0.08;
+      const warpU = u + (warpX(u, v) - 0.5) * 0.18;
+      const warpV = v + (warpY(u, v) - 0.5) * 0.08;
       const cirrus =
-        tileableNoise(warpU, warpV * 2.4, 5, 139.3) * 0.62 +
-        tileableNoise(warpU * 1.5, warpV * 3.8, 12, 151.9) * 0.38;
+        wispsA(warpU, warpV * 2.4) * 0.62 +
+        wispsB(warpU * 1.5, warpV * 3.8) * 0.38;
 
       const idx = (y * size + x) * 4;
       data[idx] = Math.round(Math.min(1, Math.max(0, r)) * 255);

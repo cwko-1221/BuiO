@@ -11,11 +11,14 @@ const server = await createServer({
 });
 after(() => server.close());
 const load = file => server.ssrLoadModule('/src/coast3d/' + file + '.ts');
-const { SceneryGovernor, FrameCapProbe, affordable, startingLevel, PHONE_MIN_FRAME_MS } = await load('governor');
+const { SceneryGovernor, FrameCapProbe, affordable, desktopStartingLevel, startingLevel, PHONE_MIN_FRAME_MS } = await load('governor');
 const { Fades } = await load('fade');
 const { distributeGrove } = await load('grove-lod');
 const { InstanceView, sameFraming, tileBindings } = await load('instance-view');
 const { FrameHistory } = await load('frame-history');
+const { createModelFetch } = await load('model-fetch');
+const { TextureWarmup } = await load('texture-warmup');
+const { tiledNoise, cloudBillows } = await load('tiled-noise');
 const { programsReady } = await server.ssrLoadModule('/src/game/programs-ready.ts');
 const { releasePictures, memoryLevel, spareMore, mayReopen } = await load('memory');
 const { detectDeviceTier, wideScreen } = await load('device');
@@ -146,10 +149,148 @@ test('a slow processor starts with spare scenery', () => {
   assert.equal(startingLevel(8, 33.3), 0);
 });
 
+test('desktop starts lighter only with repeated over-budget draws after the upload frame', () => {
+  assert.equal(desktopStartingLevel([]),0);
+  assert.equal(desktopStartingLevel([26.1,9.5]),0);
+  assert.equal(desktopStartingLevel([150,76,8.2,21]),0);
+  assert.equal(desktopStartingLevel([36,19.5,20,19]),2);
+  assert.equal(desktopStartingLevel([132.3,72.1,43.4,36.8]),3);
+  assert.equal(desktopStartingLevel([126.8,71.4,37.8,34.4]),3);
+});
+
 test('an occasional double frame is not sustained overload', () => {
   const { g, run } = replay();
   for (let i = 0; i < 40; i++) { run(1000 / 60, 118); run(1000 / 30); }
   assert.equal(g.level, 0);
+});
+
+test('the cloud and fountain textures repeat across the seam and keep the original lattice values', () => {
+  const hash = (x, y, seed) => {
+    const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+  const noise = tiledNoise(4, 9.1), clouds = cloudBillows(7, 51.3);
+  assert.equal(noise(-.25, 2.5), hash(3, 2, 9.1));
+  assert.equal(noise(0, 0), noise(1, 1));
+  for (const point of [0, 1/256, 123/256, 255/256]) {
+    assert.equal(noise(point, point), noise(point - 1, point + 3));
+    assert.equal(clouds(point, point), clouds(point + 1, point - 1));
+    let d = Infinity;
+    for (let x = -1; x <= 7; x++) for (let y = -1; y <= 7; y++) {
+      const ix = (x + 7) % 7, iy = (y + 7) % 7;
+      d = Math.min(d, Math.hypot(point*7 - (x + .15 + .7*hash(ix, iy, 51.3)),
+        point*7 - (y + .15 + .7*hash(ix, iy, 51.3 + 19.3))));
+    }
+    assert.ok(Math.abs(clouds(point, point) - Math.max(0, 1 - d*1.12)) < 1e-12);
+  }
+});
+
+test('ground sampling releases its worker on completion, failure or leaving the town', async t => {
+  const { prepareGround } = await load('terrain');
+  let current, stops = 0;
+  class Worker {
+    constructor() { current = this; }
+    terminate() { stops++; }
+  }
+  globals(t, { Worker });
+  const a = new AbortController();
+  const done = prepareGround(a.signal), samples = { y: new Float64Array([2]) };
+  current.onmessage({ data: samples });
+  assert.equal(await done, samples);
+  const failed = prepareGround(a.signal);
+  current.onerror({ preventDefault() {} });
+  assert.equal(await failed, undefined);
+  const pending = prepareGround(a.signal);
+  a.abort();
+  assert.equal(await pending, undefined);
+  assert.equal(await prepareGround(a.signal), undefined);
+  assert.equal(stops, 3);
+});
+
+test('a slow coast download leaves the other slot available, including while the model decodes', async t => {
+  const first=Promise.withResolvers(), decoded=Promise.withResolvers(), requested=[];
+  globals(t,{location:new URL('http://localhost/pet/'),fetch:async url=>{
+    requested.push(url);
+    if(url.includes('slow'))await first.promise;
+    return new Response(new Uint8Array([url.includes('fast')?2:1]));
+  }});
+  const controller=new AbortController();
+  const take=createModelFetch(controller,2,{compact:true});
+  const loader={async parseAsync(bytes){if(new Uint8Array(bytes)[0]===2)await decoded.promise;return true;}};
+  const a=take(loader,'/pet/assets/slow.glb'), b=take(loader,'/pet/assets/fast.glb');
+  const c=take(loader,'/pet/assets/next.glb');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requested.length,2,'still decoding the second model');
+  decoded.resolve();await b;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requested.length,3,'next model can use the second slot before slow.glb finishes');
+  assert.equal(requested[2],'http://localhost/pet/assets/next.glb?quality=compact-v1');
+  first.resolve();
+  await Promise.all([a,c]);
+});
+
+test('queued coast assets cancel on exit and a non-fatal error releases its slot', async t => {
+  const seen=[], gate=Promise.withResolvers();
+  globals(t,{location:new URL('http://localhost/pet/'),fetch:async url=>{
+    seen.push(url);
+    return new Response(new Uint8Array([1]));
+  }});
+  const controller=new AbortController(),take=createModelFetch(controller,1,{failFast:false});
+  const loader={parseAsync:()=>gate.promise};
+  await assert.rejects(take({parseAsync:async()=>{throw Error('damaged asset');}},'bad.glb'),/damaged asset/);
+  const active=take(loader,'ok.glb'), queued=take(loader,'not-yet.glb');
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(queued,{name:'AbortError'});
+  await assert.rejects(take(loader,'after.glb'),{name:'AbortError'});
+  assert.equal(seen.length,2);
+  gate.resolve();await active;
+});
+
+test('late pictures decode before upload, once per frame, skipping resident and discarded textures', async () => {
+  const warmed = new WeakSet(), queue = new TextureWarmup(warmed);
+  const events = [], decode = Promise.withResolvers();
+  const texture = new T.Texture({ decode() { events.push('decode'); return decode.promise; } });
+  const plain = new T.Texture({ width: 1, height: 1 });
+  const resident = new T.Texture({ width: 1, height: 1 });
+  resident.needsUpdate = true;
+  const target = new T.WebGLRenderTarget(1, 1);
+  const discarded = new T.Texture({ width: 1, height: 1 });
+  const renderer = {
+    properties: { get: t => t === resident ? { __version: t.version } : {} },
+    initTexture(t) { events.push(t); },
+  };
+  for (const t of [target.texture, resident, discarded, texture, texture, plain]) queue.add(t);
+  discarded.dispose();
+  queue.step(renderer);
+  queue.step(renderer);
+  assert.deepEqual(events, ['decode']);
+  decode.resolve();
+  await Promise.resolve();
+  assert.deepEqual(events, ['decode']);
+  queue.step(renderer);
+  assert.deepEqual(events, ['decode', texture]);
+  queue.add(texture);
+  queue.step(renderer);
+  queue.step(renderer);
+  assert.deepEqual(events, ['decode', texture, plain]);
+  target.dispose();
+});
+
+test('an image decode finishing after exit or disposal cannot upload, and a failed decode does not block the next image', async () => {
+  for (const stop of ['leave', 'dispose', 'reject']) {
+    const queue = new TextureWarmup(new WeakSet()), decoded = Promise.withResolvers(), uploaded = [];
+    const renderer = { properties: { get: () => ({}) }, initTexture: t => uploaded.push(t) };
+    const first = new T.Texture({ decode: () => decoded.promise }), second = new T.Texture({ width: 1, height: 1 });
+    queue.add(first); queue.add(second); queue.step(renderer);
+    if (stop === 'leave') queue.clear();
+    if (stop === 'dispose') first.dispose();
+    if (stop === 'reject') decoded.reject(new Error('decode unavailable'));
+    else decoded.resolve();
+    await Promise.resolve();
+    queue.step(renderer); queue.step(renderer);
+    assert.deepEqual(uploaded, stop === 'leave' ? [] : stop === 'dispose' ? [second] : [first, second]);
+  }
 });
 
 test('a shader wait follows the live programs and stops when the room is closed', async () => {
@@ -215,6 +356,64 @@ test('the camera clips individual instances and preserves source slots, colours,
   mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
 });
 
+test('merged scenery clips whole sections, preserving vertex data, order, partial tails and shadow casters', () => {
+  const camera=new T.PerspectiveCamera(60,1,.1,300);
+  const world=new T.Group(),clips=new InstanceView(),source=new T.BufferGeometry();
+  const positions=[],indices=[];
+  // Two adjacent sections in view, one behind, another in view and a short tail.
+  for(const [x,n] of [[0,192],[1,192],[90,192],[2,192],[3,7]]){
+    const first=positions.length/3;
+    positions.push(x,0,0,x+.2,0,0,x,.2,0);
+    for(let i=0;i<n;i++)indices.push(first,first+1,first+2);
+  }
+  source.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  source.setIndex(indices);
+  const mesh=new T.Mesh(source,new T.MeshBasicMaterial());
+  mesh.castShadow=true;
+  world.position.z=-12;world.add(mesh);world.updateMatrixWorld(true);
+  clips.addStatic(mesh);
+  const render=(shadow=false)=>{
+    camera.updateMatrixWorld(true);
+    clips.apply(camera,shadow,m=>{m.visible=false;});
+    const result=mesh.visible?mesh.geometry:null;
+    clips.restore();mesh.visible=true;
+    assert.equal(mesh.geometry,source);
+    return result;
+  };
+  const clipped=render(),visible=indices.filter(i=>i<6||i>=9);
+  assert.notEqual(clipped,source);
+  assert.equal(clipped.attributes.position,source.attributes.position);
+  assert.equal(clipped.drawRange.count,visible.length);
+  assert.deepEqual([...clipped.index.array.slice(0,visible.length)],visible);
+  const version=clipped.index.version;
+  camera.position.x=.5;
+  assert.equal(render().index.version,version);
+  assert.equal(render(true),source);
+  camera.rotation.y=Math.PI;
+  assert.equal(render(),null);
+  camera.rotation.y=0;camera.position.x=90;
+  assert.equal(render().drawRange.count,192*3);
+  assert.deepEqual([...source.index.array],indices);
+  let disposed=0;
+  clipped.addEventListener('dispose',()=>disposed++);
+  clips.clear();clips.clear();
+  assert.equal(disposed,1);
+  assert.equal(render(),source);
+  source.dispose();mesh.material.dispose();
+});
+
+test('a material group or a custom draw range keeps its own index list', () => {
+  const clips=new InstanceView(),camera=new T.PerspectiveCamera(),world=new T.Group();
+  const source=new T.SphereGeometry(1,48,32);
+  const mesh=new T.Mesh(source,new T.MeshBasicMaterial());
+  mesh.position.z=30;world.add(mesh);world.updateMatrixWorld(true);
+  source.setDrawRange(3,1200);clips.addStatic(mesh);
+  source.setDrawRange(0,Infinity);source.addGroup(0,300,0);clips.addStatic(mesh);
+  clips.apply(camera,false,()=>assert.fail('mesh should not have been registered'));
+  assert.equal(mesh.geometry,source);
+  clips.restore();clips.clear();source.dispose();mesh.material.dispose();
+});
+
 test('tiles keep separate vertex array bindings without duplicating the underlying buffers', () => {
   const bind=tileBindings(), source=new T.BoxGeometry();
   source.computeBoundingSphere();
@@ -247,6 +446,24 @@ test('on-device worst second tracks submitted frames across long stalls, maps an
   for(let t=63000;t<=64000;t+=20)frame(t,'square');
   assert.equal(h.worst.frames,50);
   assert.equal(h.worst.district,'square');
+});
+
+test('the low readout separates slow-second costs from a later fast or slow frame', () => {
+  const h=new FrameHistory(), p={x:67,y:48.2,z:61};
+  for(let i=0;i<5;i++)h.frame(i*200,'market',p,321,i,1000*i);
+  h.frame(1030,'market',p,300,99,99999);
+  assert.equal(h.worst.frames,4);
+  assert.equal(h.worst.work,2.5);
+  assert.equal(h.worst.triangles,2500);
+  assert.equal(h.worst.y,48);
+  assert.equal(h.worst.maxGap,200);
+  h.pause();
+  h.frame(2000,'market',p,301);
+  h.frame(3000,'market',p,310,5,111);
+  assert.equal(h.worst.frames,1);
+  assert.equal(h.worst.work,5);
+  assert.equal(h.worst.triangles,111);
+  assert.equal(h.worst.maxGap,1000);
 });
 
 test('the phone limiter does not halve 96 or 100 Hz to below 55 fps', () => {
@@ -285,6 +502,27 @@ test('the follow camera can ease through small lens changes within the culling m
   assert.ok(!sameFraming(camera.projectionMatrix,reference));
 });
 
+test('a missed refresh at 90 Hz can still deliver 60 or 72 fps without losing sharpness', () => {
+  const simulate = pattern => {
+    const g = new SceneryGovernor({ pixels: 520000, least: 260000 });
+    let now = 0;
+    for (let i = 0; now < 14000; i++) {
+      const gap = pattern[i % pattern.length] * 1000 / 90;
+      g.tick(gap, now += gap, true, 4, true);
+      g.submitted(4);
+    }
+    return g;
+  };
+  for (const pattern of [[1, 2], [2, 1], [1, 1, 1, 2]]) {
+    const g = simulate(pattern);
+    assert.equal(g.level, 0);
+    assert.equal(g.pixels, 520000);
+  }
+  const slow = simulate([1, 2, 2]); // 54 fps
+  assert.ok(slow.level > 0);
+  assert.ok(slow.pixels < 520000);
+});
+
 test('persistent 48–54 fps is pressure even with no individual frame above 21 ms', () => {
   for (const fps of [48, 50, 54]) {
     const {g, run} = replay();
@@ -318,6 +556,27 @@ test('over-budget CPU submissions get prompt relief, then the initial detail can
   assert.equal(cold.level,3);
   for(let i=0;i<3700;i++)cold.tick(16.67,t+=16.67,true,8,true);
   assert.equal(cold.level,2);
+});
+
+test('repeated 16/16/33 ms GPU pacing gets a proportional step without chasing one brief burst', () => {
+  for (const duration of [500, 1350]) {
+    const g = new SceneryGovernor({pixels: 520000, least: 260000, recoverTo: 520000});
+    let now = 0;
+    const advance = n => {
+      const gap = n * 1000 / 60;
+      g.tick(gap, now += gap, true, 4, true);
+      g.submitted(4);
+    };
+    for (let i = 0; i < 80; i++) advance(1);
+    const start = now;
+    for (let i = 0; now - start < duration; i++) advance(i % 3 === 2 ? 2 : 1);
+    for (let i = 0; i < 60; i++) advance(1);
+    if (duration === 500) assert.equal(g.cuts, 0);
+    else {
+      assert.equal(g.cuts, 1);
+      assert.ok(g.pixels > 380000 && g.pixels < 410000);
+    }
+  }
 });
 
 test('persistent extra GPU time still gets relief after exhausting CPU-side options', () => {
@@ -733,4 +992,90 @@ test('iPad with a desktop UA, pointer, split view and disabled storage keeps its
   spareMore(3);
   assert.equal(memoryLevel('tablet'), 4);
   assert.deepEqual(Array.from({ length: 5 }, mayReopen), [true, true, true, false, false]);
+});
+
+/** Enough of a renderer to see what is sent to which shadow map, and when a map is wiped or thrown away. */
+function shadowBench(budget) {
+  const scene = new T.Scene(), sun = new T.DirectionalLight(), drawn = [], wiped = [], gone = [];
+  Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 200 });
+  const renderer = {
+    clear() { wiped.push(this.target); },
+    shadowMap: { needsUpdate: false, render(lights, from) {
+      if (!this.needsUpdate) return;
+      for (const { shadow } of lights) {
+        shadow.map ??= new T.WebGLRenderTarget(4, 4);
+        renderer.target = shadow.map; renderer.clear();
+        const visit = o => { if (!o.visible) return; if (o.isMesh) drawn.push({ map: shadow.map, name: o.name, count: o.count ?? 1, at: o.isInstancedMesh ? Array.from({ length: o.count }, (_, i) => o.instanceMatrix.array[i * 16 + 12]) : undefined }); o.children.forEach(visit); };
+        visit(from);
+      }
+      this.needsUpdate = false;
+    } },
+  };
+  const target = name => { const map = new T.WebGLRenderTarget(4, 4); map.name = name; map.addEventListener('dispose', () => gone.push(name)); return map; };
+  const pose = pass => { pass.light.position.set(0, 100, 0); pass.light.target.position.set(0, 0, 0); };
+  const frame = pass => { pass.arm(); renderer.shadowMap.render([], scene); pass.disarm(); };
+  return { scene, sun, renderer, drawn, wiped, gone, target, pose, frame, budget };
+}
+const shadowBox = (name, x = 0) => { const m = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial()); m.name = name; m.castShadow = true; m.position.x = x; return m; };
+
+test('a shadow map is drawn a share a frame: everything once, one wipe, nothing out of its reach', async () => {
+  const { ShadowPass } = await load('shadow-pass');
+  const b = shadowBench();
+  for (let i = 0; i < 9; i++) b.scene.add(shadowBox('box' + i, i));
+  b.scene.add(shadowBox('far', 45));
+  const parent = shadowBox('parent'); parent.add(shadowBox('child')); b.scene.add(parent);
+  const trees = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), 3);
+  trees.name = 'trees'; trees.castShadow = true;
+  [2, 44, 6].forEach((x, i) => trees.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 0, 0)));
+  b.scene.add(trees); b.scene.updateMatrixWorld(true);
+  const pass = new ShadowPass(b.renderer, b.scene, b.sun, { triangles: 1e9, draws: 4 }), map = b.target('next');
+  b.pose(pass); pass.begin(map, new T.Layers(), 20);
+  // A tree that changes level before its turn comes is still drawn where it was noted down.
+  trees.setMatrixAt(0, new T.Matrix4().makeTranslation(9, 0, 0));
+  const per = [];
+  while (!pass.done) { const before = b.drawn.length; b.frame(pass); per.push(b.drawn.length - before); assert.ok(per.length < 20); }
+  assert.ok(per.length > 1 && Math.max(...per) <= 4, per.join());
+  assert.deepEqual(b.drawn.filter(d => d.name).map(d => d.name).sort(), ['box0','box1','box2','box3','box4','box5','box6','box7','box8','child','parent']);
+  assert.deepEqual(b.drawn.filter(d => !d.name).map(d => d.at), [[2, 6]]);
+  assert.ok(b.drawn.every(d => d.map === map));
+  assert.equal(b.wiped.length, 1);
+  assert.equal(parent.children.length, 1);
+});
+
+test('a shadow map with very much in it is still ready within ten frames or so', async () => {
+  const { ShadowPass } = await load('shadow-pass');
+  const b = shadowBench();
+  for (let i = 0; i < 300; i++) b.scene.add(shadowBox('box' + i));
+  b.scene.updateMatrixWorld(true);
+  const pass = new ShadowPass(b.renderer, b.scene, b.sun, { triangles: 1e9, draws: 4 });
+  b.pose(pass); pass.begin(b.target('next'), new T.Layers(), 20);
+  let frames = 0; while (!pass.done && frames < 50) { b.frame(pass); frames++; }
+  assert.ok(frames <= 11, String(frames));
+});
+
+test('a sudden move while a shadow map is being drawn never throws away the map on show', async () => {
+  const { ShadowPass } = await load('shadow-pass');
+  const { ShadowFade } = await load('shadow-fade');
+  const b = shadowBench();
+  for (let i = 0; i < 9; i++) b.scene.add(shadowBox('box' + i, i));
+  b.scene.updateMatrixWorld(true);
+  const fade = new ShadowFade(b.scene, b.sun), pass = new ShadowPass(b.renderer, b.scene, b.sun, { triangles: 1e9, draws: 4 });
+  const first = b.sun.shadow.map = b.target('first'), second = fade.previous.shadow.map = b.target('second');
+  b.pose(pass); pass.begin(second, new T.Layers(), 20); b.frame(pass);
+  // The jump: the half-drawn map goes to the sun, to be drawn whole.
+  pass.cancel(); fade.hold(b.renderer);
+  assert.equal(b.sun.shadow.map, second);
+  pass.begin(fade.previous.shadow.map, new T.Layers(), 20);
+  while (!pass.done) b.frame(pass);
+  fade.take(pass.light); pass.cancel();
+  assert.equal(b.sun.shadow.map, first);
+  assert.equal(fade.previous.shadow.map, second);
+  assert.ok(fade.blending);
+  assert.deepEqual(b.gone, []);
+  // One of its own, when there was none to lend, is not left behind either.
+  pass.begin(null, new T.Layers(), 20); b.frame(pass);
+  let left = 1; pass.light.shadow.map.addEventListener('dispose', () => left--);
+  pass.dispose();
+  assert.equal(left, 0);
+  assert.deepEqual(b.gone, []);
 });

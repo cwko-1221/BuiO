@@ -51,6 +51,23 @@ export class ShadowFade {
     this.weight = 1;
   }
 
+  /**
+   * The next map is ready, drawn out of sight into the target that was the last one's (shadow-pass.ts): the sun takes it
+   * and the light it was drawn by, and the map it had fades out.
+   */
+  take(light: T.DirectionalLight) {
+    const { sun } = this, shadow = sun.shadow, previous = this.previous.shadow;
+    previous.map = shadow.map;
+    previous.matrix.copy(shadow.matrix);
+    keepShadowLift();
+    shadow.map = light.shadow.map;
+    light.shadow.map = null;
+    sun.position.copy(light.position); sun.target.position.copy(light.target.position);
+    sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+    shadow.updateMatrices(sun);
+    this.weight = 1;
+  }
+
   /** Every frame, with the pet's place: the old map gives way, and its fade circle follows the pet. */
   step(now: number, x: number, y: number, z: number, travel = 0) {
     const dt = this.last ? Math.min(.1, Math.max(0, (now - this.last) / 1000)) : 0;

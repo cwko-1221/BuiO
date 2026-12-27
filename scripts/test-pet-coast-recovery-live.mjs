@@ -53,7 +53,8 @@ try {
   page.on('console', msg => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()); });
   await page.goto('/pet');
   const ready = () => page.locator('#park-root[data-ready="true"]').waitFor({ timeout: 120000 });
-  const enter = () => page.getByRole('button', { name: '海岸小鎮', exact: true }).click();
+  // The compact room exposes the door even when the tab list is collapsed.
+  const enter = () => page.locator('[data-tab="park"]:visible, [data-act="out"]:visible').first().click();
   const state = () => page.evaluate(() => {
     const v = window.__moonbay3dView, canvas = v.renderer.domElement;
     return { memory: v.memory, pixels: canvas.width * canvas.height, last: v.last,

@@ -6,6 +6,10 @@
 // CPU throttling normally begins after loading. MOON_EARLY_CPU=1 includes loading and calibration.
 // For a recovery run, use MOON_SEED_PIXELS=260000 MOON_VIEWS=patrol MOON_MS=100000 with phone.
 // For moving classmates use MOON_VIEWS=crowd MOON_MS=10000 with Chrome and one CPU rate per run.
+// For continuous walking while rotating use MOON_VIEWS=walkPan,portPan MOON_MS=11500 MOON_LIGHT=day.
+// For the phone low readings use MOON_SEED_PIXELS=260000 MOON_EASE=3
+// and MOON_VIEWS=skyPan,plazaPan,marketPan,airMarket,airMarina (fly last).
+// MOON_FLY=1 keeps forward thrust on when rotating in the air. MOON_HEIGHT defaults to 42.
 // MOON_LIGHT=rain|day|night|dusk selects the in-game weather button after entry.
 import { tabsInView } from './lib/tabs-in-view.mjs';
 import { spawn } from 'node:child_process';
@@ -38,8 +42,12 @@ const profiles = {
 const views = { square:[121,112,0], village:[108,134,2.2], market:[72,58,.4], harbour:[146,256,.3],
   garden:[43,91,.5], observatory:[181,45,-.25], marina:[225,92,.8], future:[22,238,.1],
   castle:[331,81,-.75], summit:[557,90,1.2], sky:[], sea:[], walk:[121,112,0], orbit:[146,256,.3],
-  spawn:null, patrol:[121,112,0], crowd:null };
+  walkPan:[121,112,0], portPan:[146,256,.3], spawn:null, patrol:[121,112,0], crowd:null };
+Object.assign(views,{skyPan:[123,56,0],plazaPan:[123,56,0],marketPan:[67,61,0],airMarket:[67,61,.6],airMarina:[225,92,1.3]});
 const selected = (settings.MOON_VIEWS || 'square,walk,harbour,orbit,market,castle,sky,sea').split(',');
+const height=Number(settings.MOON_HEIGHT||42);
+const fly=settings.MOON_FLY==='1';
+assert.ok(Number.isFinite(height)&&height>30&&height<100,'Expected flight height between 30 and 100');
 for(const name of selected)assert.ok(Object.hasOwn(views,name),'Unknown route '+name);
 if(settings.MOON_LIGHT)assert.ok(['rain','night','day','dusk'].includes(settings.MOON_LIGHT));
 const crowd = selected.includes('crowd') ? await import('./lib/moonbay-benchmark-crowd.mjs') : null;
@@ -83,20 +91,21 @@ function summary(rows) {
   const gaps=rows.slice(1).map((x,i)=>x.at-rows[i].at);
   const samples=key=>rows.map(x=>x[key]);
   const pct=(a,f)=>round([...a].sort((a,b)=>a-b)[Math.ceil(a.length*f)-1]);
-  const worst=[];
+  let worst=null;
   for(let i=0,j=0;i<rows.length;i++){
     // Count the next second (t, t + 1000], including any stall immediately after this frame.
     if(rows.at(-1).at-rows[i].at<1000)break;
     while(j+1<rows.length && rows[j+1].at-rows[i].at<=1000)j++;
-    worst.push(j-i);
+    worst=Math.min(worst??Infinity,j-i);
   }
-  return {frames:rows.length,fps:round(1000/mean(gaps)),min1s:worst.length?Math.min(...worst):null,
-    p95:pct(gaps,.95),p99:pct(gaps,.99),max:round(Math.max(...gaps)),over25:gaps.filter(x=>x>25).length,
+  return {frames:rows.length,fps:round(1000/mean(gaps)),min1s:worst,
+    p95:pct(gaps,.95),p99:pct(gaps,.99),max:round(gaps.reduce((a,b)=>Math.max(a,b),0)),over25:gaps.filter(x=>x>25).length,
     over50:gaps.filter(x=>x>=50).length, work:round(mean(samples('work'))),work95:pct(samples('work'),.95),
     preRender:round(mean(samples('before'))),render:round(mean(samples('render'))),
     calls:Math.round(mean(samples('calls'))),triangles:Math.round(mean(samples('tris'))),
     shadowCalls:round(mean(samples('shadowCalls'))),shadowTris:Math.round(mean(samples('shadowTris'))),
-    endPixels:rows.at(-1).pixels,level:rows.at(-1).level};
+    endPixels:rows.at(-1).pixels,level:rows.at(-1).level,
+    afterPresentMax:round(rows.reduce((max,r)=>Math.max(max,r.work-r.before-r.render),0))};
 }
 let browser;
 try{
@@ -163,16 +172,35 @@ try{
       const layouts=async()=> (await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='LayoutCount').value;
       const results={name,engine:browser.version(),ready,info,rate,early,errors,views:{}};
       for(const label of selected){
-        if(views[label])await page.evaluate(async({label,view})=>{
+        if(views[label])await page.evaluate(async({label,view,ease,height})=>{
           const v=window.__moonbay3dView;
-          const to=view.length?null:label;
+          const to=label==='skyPan'?'sky':view.length?null:label;
           if(to && !v.layers[to])await v.openLayer(to);
-          const [x,z,yaw=0]=to?v.layers[to].realm.places[1].at:view;
+          const [x,z,yaw=0]=view.length?view:v.layers[to].realm.places[1].at;
           v.camera.rotate(yaw-v.camera.yaw,0);
-          await window.__moonbay3dPut(to,x,z);
-        },{label,view:views[label]});
+          if(label.startsWith('air')){
+            if(!v.driver){
+              const robot=v.fleet.rides.find(r=>r.kind==='robot'&&r.object);
+              if(!robot)throw Error('Robot unavailable');
+              await window.__moonbay3dPut(null,...robot.at);
+              v.nearRide=robot;
+              await v.takeRide();
+            }
+            if(!v.driver)throw Error('Robot not boarded');
+            const p=v.driver.position(),y=height;
+            Object.assign(v.driver,{x,y,z,aloft:true});
+            v.camera.shift(x-p.x,y-p.y,z-p.z);
+            v.camera.rotate(yaw-v.camera.yaw,.35-v.camera.pitch);
+          }else await window.__moonbay3dPut(to,x,z);
+          if(ease===3){
+            v.governor.level=v.governor.worst=v.scenery=3;
+            v.governor.calmSince=performance.now();
+            v.reducedGraphics=true;
+          }
+        },{label,view:views[label],ease:Number(settings.MOON_EASE),height});
         if(views[label])await page.waitForTimeout(1300);
-        if(label==='walk')await page.keyboard.down('ArrowUp');
+        const walking=label==='walk'||label.endsWith('Pan')||(fly&&label.startsWith('air'));
+        if(walking)await page.keyboard.down('ArrowUp');
         const layoutsBefore=crowd?await layouts():0;
         const cpuStart=cpuCounters();
         const data=await page.evaluate(async({duration,label})=>{
@@ -180,6 +208,8 @@ try{
           const rows=[],start=performance.now(),from=window.__moonbay3dPosition();
           const shifts=[],record=()=>shifts.push({t:Math.round(performance.now()-start),pixels:v.pixelBudget,
             level:v.governor?.level,loaded:v.allArtLoaded,deeds:!!v.deeds,held:v.governor?.held,
+            textures:v.renderer.info.memory.textures,geometries:v.renderer.info.memory.geometries,
+            programs:v.renderer.info.programs.length,
             saved:localStorage.getItem(v.pixelKey())});
           let key='',travelMs=0;
           function steer(code){
@@ -214,12 +244,15 @@ try{
             const end=performance.now(),r=this.renderer, u=this.upscaler;
             row={at:this.last,before:t-t0,render:end-t,calls:r.info.render.calls,tris:r.info.render.triangles,
               pixels:u?.active?u.target.width*u.target.height:r.domElement.width*r.domElement.height,
-              level:this.governor?.level??Number(this.reducedGraphics)};
+              level:this.governor?.level??(this.scenery||Number(this.reducedGraphics))};
             return result;
           };
           let prev=start;
           v.renderFrame=function(at){
-            if(label==='orbit'){this.camera.rotate((at-prev)*Math.PI*2/duration,0);prev=at;}
+            if(label==='orbit'||label.endsWith('Pan')||label.startsWith('air')){
+              this.camera.rotate((at-prev)*Math.PI*2/(label==='orbit'?duration:5400),0);
+              prev=at;
+            }
             if(label==='patrol'){
               const code=Math.floor(Math.max(0,at-start)/1500)%2?'ArrowDown':'ArrowUp';
               if(code!==key)steer(code);
@@ -229,7 +262,13 @@ try{
             row=undefined;shadowCalls=shadowTris=0;t0=performance.now();
             renderFrame.call(this,at);
             if(row){
-              row.work=performance.now()-t0;row.shadowCalls=shadowCalls;row.shadowTris=shadowTris;rows.push(row);
+              row.work=performance.now()-t0;row.shadowCalls=shadowCalls;row.shadowTris=shadowTris;
+              if(label.endsWith('Pan')||label.startsWith('air')){
+                row.x=+this.root.dataset.x;row.z=+this.root.dataset.z;row.yaw=+this.root.dataset.yaw;
+                row.height=+this.root.dataset.height;
+                row.busy=window.__moonbay3dFades.busy;
+              }
+              rows.push(row);
               if(peers){
                 connected=Math.min(connected,peers.peers.size);
                 minShown=Math.min(minShown,peers.avatars.size);
@@ -249,11 +288,22 @@ try{
             realm:v.realm?.id||'town',graphics:v.root.dataset.graphics};
         },{duration,label});
         const cpuEnd=cpuCounters();
-        if(label==='walk')await page.keyboard.up('ArrowUp');
+        if(walking)await page.keyboard.up('ArrowUp');
         assert.ok(data.rows.length>1,label+' no frames');
         if(label==='walk')assert.ok(Math.hypot(data.to.x-data.from.x,data.to.z-data.from.z)>.2,'walk did not move');
+        if(label.startsWith('air')){
+          assert.ok(data.rows.every(r=>r.height>30),'robot left flight');
+          assert.ok(data.rows.some(r=>Math.abs(Math.sin(r.yaw-data.rows[0].yaw))>.2),'camera did not turn');
+          if(fly)assert.ok(data.rows.some(r=>Math.hypot(r.x-data.rows[0].x,r.z-data.rows[0].z)>1),'robot did not fly forward');
+        }
+        if(label.endsWith('Pan')){
+          const first=data.rows[0];
+          assert.ok(data.rows.some(r=>Math.hypot(r.x-first.x,r.z-first.z)>.2),'walk did not move');
+          assert.ok(data.rows.some(r=>Math.abs(Math.sin(r.yaw-first.yaw))>.2),'camera did not turn');
+        }
         if(label==='patrol')assert.ok(data.travelMs>duration*.8,'pet was not travelling');
         if(views[label]?.length===0)assert.equal(data.realm,label);
+        if(label==='skyPan')assert.equal(data.realm,'sky');
         const stats=summary(data.rows);
         if(crowd){
           // A discarded avatar may still be loading at the last frame. Check actual socket

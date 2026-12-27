@@ -4,6 +4,7 @@ import { detectDeviceTier } from './device';
 import { ASSETS, objects, type Placement } from './assets';
 import { dressGround, type GroundMaps } from './ground';
 import { WIDTH, DEPTH, CHUNK, seedFastGrids, terrain, trails, type Surface } from './island';
+import { sampleGround, type GroundSamples } from './ground-samples';
 
 const colors: Record<Surface,[number,number,number]> = {
   grass:[110,156,62], soil:[200,148,99], sand:[233,197,142], stone:[197,165,145], wood:[161,111,64], rock:[145,141,143],
@@ -52,31 +53,44 @@ export function groundMaterials(art:ArtMaterials, ground:GroundSet,plots:Placeme
   return {terrainMaterial,textures,atlas};
 }
 
-export function createTerrain(material:T.Material, edgesOut?:Float32Array) {
+/** Work alongside model downloads. A blocked or missing worker must never
+ * prevent entry. In that case the same calculation runs in createTerrain. */
+export function prepareGround(signal: AbortSignal): Promise<GroundSamples | undefined> {
+  return new Promise(resolve => {
+    if (signal.aborted || typeof Worker === 'undefined') return resolve(undefined);
+    let worker: Worker;
+    try { worker = new Worker(new URL('./ground-worker.ts', import.meta.url), { type: 'module' }); }
+    catch { return resolve(undefined); }
+    const stop = (samples?: GroundSamples) => {
+      worker.terminate();
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      resolve(samples);
+    };
+    const cancel = () => stop();
+    const timer = setTimeout(cancel, 2500);
+    signal.addEventListener('abort', cancel, { once: true });
+    worker.onmessage = ({ data }: MessageEvent<GroundSamples>) => stop(data);
+    worker.onerror = event => { event.preventDefault(); cancel(); };
+    worker.onmessageerror = cancel;
+  });
+}
+
+export function createTerrain(material:T.Material, samples=sampleGround()) {
   const pieces:T.Mesh<T.BufferGeometry,T.Material>[]=[];
-  const vertices:(ReturnType<typeof terrain>)[]=[];
-  const total=(WIDTH+1)*(DEPTH+1);
-  const heights=new Float32Array(total);
-  const edges=edgesOut ?? new Float32Array(total);
-  for(let z=0;z<=DEPTH;z++) for(let x=0;x<=WIDTH;x++) {
-    const v=terrain(x,z,true);
-    const idx=z*(WIDTH+1)+x;
-    vertices.push(v);
-    heights[idx]=v.y;
-    edges[idx]=v.edge;
-  }
-  seedFastGrids(heights,edges);
+  const { y, edges, blend: weights } = samples;
+  seedFastGrids(new Float32Array(y),edges);
   // Normals use the same neighbours on both sides of every chunk boundary.
   // Use 48x48m terrain tiles (20 chunks total vs 48) to halve terrain draw calls while preserving frustum culling.
   const tileStep=CHUNK*3;
-  const get=(x:number,z:number)=>vertices[Math.min(DEPTH,Math.max(0,z))*(WIDTH+1)+Math.min(WIDTH,Math.max(0,x))];
+  const get=(x:number,z:number)=>y[Math.min(DEPTH,Math.max(0,z))*(WIDTH+1)+Math.min(WIDTH,Math.max(0,x))];
   for(let z0=0;z0<DEPTH;z0+=tileStep) for(let x0=0;x0<WIDTH;x0+=tileStep) {
     const nx=Math.min(tileStep,WIDTH-x0), nz=Math.min(tileStep,DEPTH-z0);
     const xyz:number[]=[], blend:number[]=[], normals:number[]=[], uv:number[]=[], height:number[]=[], indices:number[]=[];
     for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++) {
-      const x=x0+i,z=z0+j, v=get(x,z);
-      xyz.push(x,v.y,z); blend.push(v.soil,v.stone,v.sand,v.rock); uv.push(x,z); height.push(v.y);
-      const gx=get(x-1,z).y-get(x+1,z).y,gz=get(x,z-1).y-get(x,z+1).y;
+      const x=x0+i,z=z0+j, at=z*(WIDTH+1)+x, w=at*4;
+      xyz.push(x,y[at],z); blend.push(weights[w],weights[w+1],weights[w+2],weights[w+3]); uv.push(x,z); height.push(y[at]);
+      const gx=get(x-1,z)-get(x+1,z),gz=get(x,z-1)-get(x,z+1);
       const len=Math.hypot(gx,2,gz);normals.push(gx/len,2/len,gz/len);
       if(i<nx && j<nz) { const a=j*(nx+1)+i,b=a+nx+1;indices.push(a,b,a+1,a+1,b,b+1); }
     }
@@ -93,7 +107,7 @@ export function createTerrain(material:T.Material, edgesOut?:Float32Array) {
     mesh.visible=deepest>-.2;
     pieces.push(mesh);
   }
-  return pieces;
+  return { pieces, edges };
 }
 
 const escarpments=[
