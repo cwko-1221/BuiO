@@ -49,13 +49,16 @@ import { start } from './lib-online-homework-live.mjs';
   if (failure) { console.error(failure); process.exitCode = 1; }
 }
 
-// 2. Three accounts: manual switching inside the allowance panel, automatic failover, and phone + English layout.
+// 2. Six accounts: 2-column switcher inside AI chat & Online Homework, automatic failover, and phone + English layout.
 if (!process.exitCode) {
   const { base, chat, errors, open, shot, wide, finish, shots } = await start('ai-usage-switch', {
     extraEnv: {
       CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1',
       CLOUDFLARE_ACCOUNT_ID2: 'stand-in-2', CLOUDFLARE_AI_TOKEN2: 'tok-2',
       CLOUDFLARE_ACCOUNT_ID3: 'stand-in-3', CLOUDFLARE_AI_TOKEN3: 'tok-3',
+      CLOUDFLARE_ACCOUNT_ID4: 'stand-in-4', CLOUDFLARE_AI_TOKEN4: 'tok-4',
+      CLOUDFLARE_ACCOUNT_ID5: 'stand-in-5', CLOUDFLARE_AI_TOKEN5: 'tok-5',
+      CLOUDFLARE_ACCOUNT_ID6: 'stand-in-6', CLOUDFLARE_AI_TOKEN6: 'tok-6',
     },
   });
   let failure;
@@ -68,55 +71,55 @@ if (!process.exitCode) {
 
     await button.click();
     await panel.waitFor();
-    assert.equal(await panel.locator('.usage-account').count(), 3);
+    assert.equal(await panel.locator('.usage-account').count(), 6);
+    assert.equal(await panel.locator('.usage-account-list.many').count(), 1, 'uses 2-column grid for 4+ accounts');
     assert.equal(await panel.locator('[data-account="1"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(await panel.locator('[data-account="2"]').getAttribute('aria-pressed'), 'false');
-    assert.equal(await panel.locator('[data-account="3"]').getAttribute('aria-pressed'), 'false');
-    await shot(page, 'three-accounts-open');
+    assert.equal(await panel.locator('[data-account="6"]').getAttribute('aria-pressed'), 'false');
+    await shot(page, 'six-accounts-open');
 
-    // Switch manually to Account 3; panel stays open so the teacher sees the confirmation.
-    await panel.locator('[data-account="3"]').click();
-    await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="3"]')?.getAttribute('aria-pressed') === 'true');
+    // Switch manually to Account 6; panel stays open so the teacher sees the confirmation.
+    await panel.locator('[data-account="6"]').click();
+    await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="6"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await panel.isHidden(), false, 'panel stays open after switching');
-    assert.match(await button.innerText(), /今日 AI · 帳戶 3/);
-    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 3/);
-    await shot(page, 'switched-to-3');
+    assert.match(await button.innerText(), /今日 AI · 帳戶 6/);
+    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 6/);
+    await shot(page, 'switched-to-6');
 
-    // Close panel and send a message: it uses Account 3 and deducts only from Account 3.
+    // Close panel and send a message: it uses Account 6 and deducts only from Account 6.
     await page.keyboard.press('Escape');
-    chat.text = '第三帳戶回答。'.repeat(120); chat.pace = 1;
-    await page.fill('#text', '測試第三個帳戶');
+    chat.text = '第六帳戶回答。'.repeat(120); chat.pace = 1;
+    await page.fill('#text', '測試第六個帳戶');
     await page.click('#go');
-    await page.waitForFunction(() => /帳戶 3[\s\S]*9,9\d\d/.test(document.querySelector('#usage').innerText));
-    assert.equal(chat.accounts.at(-1), 'stand-in-3');
+    await page.waitForFunction(() => /帳戶 6[\s\S]*9,9\d\d/.test(document.querySelector('#usage').innerText));
+    assert.equal(chat.accounts.at(-1), 'stand-in-6');
 
-    // Switch back to Account 1, make Accounts 1 & 2 run out, and verify cascading auto-failover to Account 3.
+    // Switch back to Account 1, make Accounts 1-3 run out, and verify cascading auto-failover to Account 4.
     await button.click();
     await panel.locator('[data-account="1"]').click();
     await page.waitForFunction(() => document.querySelector('#usagePanel [data-account="1"]')?.getAttribute('aria-pressed') === 'true');
     await page.keyboard.press('Escape');
-    chat.brokenByAccount = { 'stand-in-1': true, 'stand-in-2': true, 'stand-in-3': false };
-    chat.text = '自動切換至帳戶三成功。'; chat.pace = 1;
-    await page.fill('#text', '帳戶一和二已用完時測試自動切換');
+    chat.brokenByAccount = { 'stand-in-1': true, 'stand-in-2': true, 'stand-in-3': true, 'stand-in-4': false, 'stand-in-5': false, 'stand-in-6': false };
+    chat.text = '自動切換至帳戶四成功。'; chat.pace = 1;
+    await page.fill('#text', '帳戶一至三已用完時測試自動切換');
     await page.click('#go');
-    await page.waitForFunction(() => /自動切換至帳戶三成功/.test(document.querySelector('#talk').innerText));
-    await page.waitForFunction(() => /帳戶 3/.test(document.querySelector('#usage').innerText));
-    assert.deepEqual(chat.accounts.slice(-3), ['stand-in-1', 'stand-in-2', 'stand-in-3']);
+    await page.waitForFunction(() => /自動切換至帳戶四成功/.test(document.querySelector('#talk').innerText));
+    await page.waitForFunction(() => /帳戶 4/.test(document.querySelector('#usage').innerText));
+    assert.deepEqual(chat.accounts.slice(-4), ['stand-in-1', 'stand-in-2', 'stand-in-3', 'stand-in-4']);
     await button.click();
     assert.match(await panel.locator('[data-account="1"]').innerText(), /已用完/);
-    assert.match(await panel.locator('[data-account="2"]').innerText(), /已用完/);
-    assert.equal(await panel.locator('[data-account="3"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await panel.locator('[data-account="3"]').innerText(), /已用完/);
+    assert.equal(await panel.locator('[data-account="4"]').getAttribute('aria-pressed'), 'true');
     await shot(page, 'after-failover');
 
     // Phone layout + English i18n check.
     const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
     await phone.page.goto(`${base}/ai-chat`);
     await phone.page.locator('#usage').waitFor();
-    assert.ok(await wide(phone.page) <= 0, 'three-account bar fits on a 360px phone');
+    assert.ok(await wide(phone.page) <= 0, 'six-account bar fits on a 360px phone');
     await phone.page.click('#usage');
     await phone.page.locator('#usagePanel .usage-account').first().waitFor();
-    await shot(phone.page, 'phone-three-accounts');
-    assert.ok(await wide(phone.page) <= 0, 'three-account panel fits on a 360px phone');
+    await shot(phone.page, 'phone-six-accounts');
+    assert.ok(await wide(phone.page) <= 0, 'six-account panel fits on a 360px phone');
 
     await phone.context.addCookies([{ name: 'buiLang', value: 'en-US', url: base }]);
     await phone.page.goto(`${base}/ai-chat`);
@@ -124,37 +127,38 @@ if (!process.exitCode) {
     await phone.page.click('#usage');
     await phone.page.locator('#usagePanel .usage-account').first().waitFor();
     const enText = await phone.page.locator('#usagePanel').innerText();
-    assert.match(enText, /Switch AI account[\s\S]*Account 1[\s\S]*Account 2[\s\S]*Account 3[\s\S]*In use/);
+    assert.match(enText, /Switch AI account[\s\S]*Account 1[\s\S]*Account 4[\s\S]*In use[\s\S]*Account 6/);
     assert.ok(!/ac\.|[\u4e00-\u9fff]/.test(enText), `English panel has no Chinese or raw keys: ${enText}`);
-    assert.ok(await wide(phone.page) <= 0, 'English three-account panel fits on a phone');
-    await shot(phone.page, 'phone-three-accounts-en');
+    assert.ok(await wide(phone.page) <= 0, 'English six-account panel fits on a phone');
+    await shot(phone.page, 'phone-six-accounts-en');
 
-    // Online Homework's AI helper also shows remaining neurons and lets teachers switch accounts.
+    // Online Homework's AI helper also shows 6 accounts in 2 columns and lets teachers switch accounts.
     chat.brokenByAccount = null;
     await page.goto(`${base}/online-homework`);
     await page.click('[data-do="new"]');
     const hwBtn = page.locator('#aiUsageBtn'), hwPanel = page.locator('#aiUsagePanel');
     await hwBtn.waitFor();
-    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 3/);
+    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 4/);
     await shot(page, 'hw-collapsed');
     await hwBtn.click();
     await hwPanel.waitFor();
-    assert.equal(await hwPanel.locator('.ai-usage-account').count(), 3);
-    assert.equal(await hwPanel.locator('[data-ai-account="3"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await hwPanel.locator('.ai-usage-account').count(), 6);
+    assert.equal(await hwPanel.locator('.ai-usage-account-list.many').count(), 1);
+    assert.equal(await hwPanel.locator('[data-ai-account="4"]').getAttribute('aria-pressed'), 'true');
     await shot(page, 'hw-open');
-    await hwPanel.locator('[data-ai-account="2"]').click();
-    await page.waitForFunction(() => document.querySelector('#aiUsagePanel [data-ai-account="2"]')?.getAttribute('aria-pressed') === 'true');
+    await hwPanel.locator('[data-ai-account="5"]').click();
+    await page.waitForFunction(() => document.querySelector('#aiUsagePanel [data-ai-account="5"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await hwPanel.isHidden(), false, 'Online Homework usage panel stays open after switching');
-    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 2/);
-    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 2/);
+    assert.match(await hwBtn.innerText(), /今日 AI · 帳戶 5/);
+    assert.match(await page.locator('.toast').innerText(), /已切換至帳戶 5/);
     await shot(page, 'hw-switched');
     await page.keyboard.press('Escape');
     assert.equal(await hwPanel.isHidden(), true);
     await page.fill('[data-ai="topic"]', '環保郊遊');
     await page.click('[data-do="aiPassage"]');
     await page.waitForFunction(() => /減少廢物/.test(document.querySelector('[data-c="title"]')?.value || ''));
-    assert.equal(chat.accounts.at(-1), 'stand-in-2', 'Online Homework AI passage used the switched account');
-    await page.waitForFunction(() => /帳戶 2[\s\S]*剩餘/.test(document.querySelector('#aiUsageBtn')?.innerText || ''));
+    assert.equal(chat.accounts.at(-1), 'stand-in-5', 'Online Homework AI passage used the switched account');
+    await page.waitForFunction(() => /帳戶 5[\s\S]*剩餘/.test(document.querySelector('#aiUsageBtn')?.innerText || ''));
 
     // Online Homework phone layout + English i18n check.
     await phone.page.goto(page.url());
@@ -162,13 +166,13 @@ if (!process.exitCode) {
     await phone.page.click('#aiUsageBtn');
     await phone.page.locator('#aiUsagePanel .ai-usage-account').first().waitFor();
     const hwEn = await phone.page.locator('#aiUsagePanel').innerText();
-    assert.match(hwEn, /Switch AI account[\s\S]*Account 1[\s\S]*Account 2[\s\S]*In use[\s\S]*Account 3/);
+    assert.match(hwEn, /Switch AI account[\s\S]*Account 1[\s\S]*Account 5[\s\S]*In use[\s\S]*Account 6/);
     assert.ok(!/oh\.|[\u4e00-\u9fff]/.test(hwEn), `Online Homework English panel has no Chinese or raw keys: ${hwEn}`);
     assert.ok(await wide(phone.page) <= 0, 'Online Homework AI usage panel fits on a 360px phone');
     await shot(phone.page, 'hw-phone-en');
 
     assert.deepEqual(errors, []);
-    console.log(`Three-account switching & failover work in AI chat and Online Homework. Pictures: ${shots}`);
+    console.log(`Six-account switching & failover work in AI chat and Online Homework. Pictures: ${shots}`);
   } catch (error) { failure = error; } finally { await finish(failure); }
   if (failure) { console.error(failure); process.exitCode = 1; }
 }

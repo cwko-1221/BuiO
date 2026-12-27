@@ -247,15 +247,16 @@ test('the live database keeps per-account usage and persisted account selection'
     });
     return mod.exports;
   };
-  const env = { CLOUDFLARE_ACCOUNT_ID: 'pg-acct-1', CLOUDFLARE_AI_TOKEN: 'pg-tok-1', CLOUDFLARE_ACCOUNT_ID2: 'pg-acct-2', CLOUDFLARE_AI_TOKEN2: 'pg-tok-2' };
+  const env = { CLOUDFLARE_ACCOUNT_ID: 'pg-acct-1', CLOUDFLARE_AI_TOKEN: 'pg-tok-1', CLOUDFLARE_ACCOUNT_ID2: 'pg-acct-2', CLOUDFLARE_AI_TOKEN2: 'pg-tok-2', CLOUDFLARE_ACCOUNT_ID10: 'pg-acct-10', CLOUDFLARE_AI_TOKEN10: 'pg-tok-10', CLOUDFLARE_ACCOUNT_ID6: 'pg-acct-6', CLOUDFLARE_AI_TOKEN6: 'pg-tok-6' };
   const w1 = loadWorkersAi(env);
+  assert.deepEqual([...w1.accounts().map(a => a.id)], ['1', '2', '6', '10'], 'discovers accounts dynamically in numeric slot order');
   await w1.ready();
   assert.equal(w1.activeAccount().id, '1');
-  await w1.selectAccount('2');
-  assert.equal(w1.activeAccount().id, '2');
+  await w1.selectAccount('6');
+  assert.equal(w1.activeAccount().id, '6');
   const w2 = loadWorkersAi(env);
   await w2.ready();
-  assert.equal(w2.activeAccount().id, '2', 'saved choice survives restart in Postgres');
+  assert.equal(w2.activeAccount().id, '6', 'saved choice survives restart in Postgres');
 
   // Test ai-usage per-account tracking and RLS in Postgres.
   let use;

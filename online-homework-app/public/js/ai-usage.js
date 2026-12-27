@@ -16,7 +16,7 @@ function accountsHtml(accounts) {
   if (!Array.isArray(accounts) || accounts.length <= 1) return '';
   return `<section class="ai-usage-accounts" aria-label="${esc(t('usage.switchTitle'))}">
     <h4>${esc(t('usage.switchTitle'))}</h4>
-    <div class="ai-usage-account-list">${accounts.map(item => {
+    <div class="ai-usage-account-list${accounts.length >= 4 ? ' many' : ''}">${accounts.map(item => {
       const { left, state, about } = stats(item);
       const label = accountLabel(item);
       const balance = left === 0 ? t('usage.none') : t('usage.left', { n: about + number(left) });

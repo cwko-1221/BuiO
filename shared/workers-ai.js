@@ -12,15 +12,19 @@ const { getPool } = require('../math-app/db/database');
 
 const SETTING_KEY = 'aiAccount';
 const REFRESH_MS = 10000;
-const MAX_SLOTS = 9;
 
 const setting = name => String(process.env[name] || '').trim();
 const postgres = () => config.db.mode === 'postgres';
 
-/** Every configured Cloudflare account, in slot order, never repeating the same credentials. */
+/** Every configured Cloudflare account, in numeric slot order, never repeating the same credentials. */
 function accounts() {
+  const slots = new Set([1]);
+  for (const key of Object.keys(process.env)) {
+    const match = /^CLOUDFLARE_(?:ACCOUNT_ID|AI_TOKEN)([1-9]\d*)$/.exec(key);
+    if (match) slots.add(Number(match[1]));
+  }
   const list = [], seen = new Set(), primaryAccount = setting('CLOUDFLARE_ACCOUNT_ID');
-  for (let n = 1; n <= MAX_SLOTS; n++) {
+  for (const n of [...slots].sort((a, b) => a - b)) {
     const suffix = n === 1 ? '' : String(n);
     const token = setting(`CLOUDFLARE_AI_TOKEN${suffix}`);
     const account = setting(`CLOUDFLARE_ACCOUNT_ID${suffix}`) || (n > 1 && token ? primaryAccount : '');
