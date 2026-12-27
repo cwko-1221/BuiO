@@ -109,14 +109,21 @@ async function selectAccount(id) {
   return { id: chosen.id, name: chosen.name };
 }
 
+// The strongest first, whatever order they are named in: about 20 for Qwen and 4 for Gemma on
+// Artificial Analysis' index in December 2026. Others keep their places behind Qwen.
+const strongest = models => [...models.filter(model => /qwen3\.8-27b/.test(model)), ...models.filter(model => !/qwen3\.8-27b/.test(model))];
+const textModels = () => (setting('CLOUDFLARE_AI_TEXT_MODEL') || '@cf/google/gemma-4-26b-a4b-it,@cf/qwen/qwen3.8-27b').split(',').map(item => item.trim()).filter(Boolean);
+
 const settings = (chosen = activeAccount()) => ({
   accountId: chosen?.id || '',
   account: chosen?.account || '',
   token: chosen?.token || '',
-  // Tried in order: the second is used when the first is withdrawn or full.
+  // For pupils, tried in order: the second is used when the first is withdrawn or full.
   // Compared on 2026-12-26 with the same tasks: Gemma was right throughout and
   // cheapest; Qwen writes well at about nine times the cost.
-  textModels: (setting('CLOUDFLARE_AI_TEXT_MODEL') || '@cf/google/gemma-4-26b-a4b-it,@cf/qwen/qwen3.8-27b').split(',').map(item => item.trim()).filter(Boolean),
+  textModels: textModels(),
+  // For teachers, who asked on 2026-12-28 for the strongest to come first.
+  bestModels: strongest(textModels()),
   // Reads handwriting. Compared on 2026-12-26: Qwen copied a pupil's mistakes as they
   // were, while Gemma quietly put them right, which is no use for marking.
   readModel: setting('CLOUDFLARE_AI_READ_MODEL') || '@cf/qwen/qwen3.8-27b',

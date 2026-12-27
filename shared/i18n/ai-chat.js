@@ -109,7 +109,7 @@
     'model.flash38.care': ['留意：每日次數很少。「工作」要用很多次，用完會轉 Cloudflare 完成。', 'Note: very few requests a day. Work takes many, and Cloudflare finishes it when they run out.'],
     'model.thinkOn': ['Thinking 開', 'Thinking on'], 'model.thinkOff': ['Thinking 關', 'Thinking off'],
     'model.thinkTip': ['開啟後會想得更深入，但需時較長。轉用 Cloudflare 回答時不適用。', 'Thinks harder, but takes longer. It does not apply when Cloudflare answers.'],
-    'model.openrouterAuto.use': ['推薦：一般情況都用這個。先用 OpenRouter 的免費 GLM 5.3；有圖片、免費次數用完或未能回應時，由 Cloudflare 回答。', 'Best for: most of the time. The free GLM 5.3 on OpenRouter comes first. Cloudflare answers when there are pictures, when the free requests run out, or when GLM cannot answer.'],
+    'model.openrouterAuto.use': ['推薦：一般情況都用這個，會先用最強的模型。先用免費的 GLM 5.3；它太忙或次數用完時改用 Qwen 3.8，再不行才用 Gemma 4。有圖片時由 Qwen 3.8 回答。', 'Best for: most of the time. The strongest model comes first: the free GLM 5.3, then Qwen 3.8 when GLM is busy or has run out, then Gemma 4. Qwen 3.8 answers when there are pictures.'],
     'model.openrouter': ['OpenRouter 免費', 'OpenRouter, free'],
     'model.glm.use': ['推薦：日常提問、查學生資料、寫作、程式、遊戲和「工作」。', 'Best for: everyday questions, pupils\' records, writing, code, games and Work.'],
     'model.glm.care': ['留意：每次都會先思考，回答可能較慢。不能看圖，有圖片時改由 Cloudflare 回答。', 'Note: it always thinks first, so answers can be slower. It cannot see pictures: Cloudflare answers those.'],

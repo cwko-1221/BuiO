@@ -123,13 +123,13 @@ test('when the quota goes half way through work, Cloudflare finishes it and Goog
   const quota = { status: 429, error: { message: 'Quota exceeded', details: [{ violations: [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier' }] }] } };
   const sheet = [['make_spreadsheet', { filename: '數', sheets: [{ name: 'a', columns: ['數'], rows: [[1]] }] }]];
   const done = await say({ text: '用 Excel 列出 1', work: true }, [sheet, quota, quota, quota], ['已做好。']);
-  assert.deepEqual([done.files.length, done.text, done.end.model], [1, '已做好。', 'gemma'], done.raw + log.slice(-1500));
+  assert.deepEqual([done.files.length, done.text, done.end.model], [1, '已做好。', 'qwen'], done.raw + log.slice(-1500));
   assert.deepEqual(google.map(item => item.model), [GEMMA, GEMMA, FLASH, HELIUM]);
   assert.equal(calls(google[3])[0].thoughtSignature, 'sig-1');
   assert.equal(cloudy.length, 1);
   assert.doesNotMatch(JSON.stringify(cloudy), /sig-1|"thinking"/);
   const next = await say({ text: '再寫一句' }, [], ['好。']);
-  assert.deepEqual([google.length, cloudy.length, next.end.model], [0, 1, 'gemma'], 'not asked again within the minute');
+  assert.deepEqual([google.length, cloudy.length, next.end.model], [0, 1, 'qwen'], 'not asked again within the minute');
   const { google: left } = await call(T, '/api/ai-chat/usage');
   assert.ok(left.every(row => row.left > 0), 'a limit by the minute does not use up the day');
 });

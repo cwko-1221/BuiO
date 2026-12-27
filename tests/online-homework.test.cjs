@@ -554,6 +554,23 @@ test('reading aloud and words to learn are never all thrown away by the check', 
   assert.equal(ai.keepable({ type: 'choice' }), false);
 });
 
+test('when Cloudflare’s allowance is gone, a free model further down still writes the questions', async t => {
+  const asked = [], server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => {
+    const { model = req.url.split('/').pop(), stream } = JSON.parse(body || '{}'); asked.push(model);
+    if (/glm/.test(model) || /ai\/run/.test(req.url)) { res.writeHead(429, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(/glm/.test(model) ? { error: { code: 429, message: 'busy upstream' } } : { success: false, errors: [{ code: 4006 }] })); }
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"title":"郊遊","text":"星期天，爺爺帶我去郊遊。我們在草地上吃午餐，十分快樂。"}' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+  }); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`, names = ['OPENROUTER_API_KEY', 'OPENROUTER_BASE_URL'];
+  t.after(() => { server.close(); for (const key of Object.keys(process.env)) if (key.startsWith('CLOUDFLARE_') || names.includes(key)) delete process.env[key]; });
+  const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat());
+  Object.assign(process.env, { ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: base, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_BASE_URL: base, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '' });
+  const made = await require('../online-homework-app/lib/ai').passage({ subject: 'chinese', grade: 'P3', level: 'normal', topic: '郊遊', length: 60, words: [] });
+  assert.equal(made.title, '郊遊');
+  assert.deepEqual(asked, ['z-ai/glm-5.3:free', 'qwen3.8-27b', 'nvidia/nemotron-3.5-super-vl:free'], 'Gemma, on the same allowance, is not asked');
+});
+
 test('pictures for all options are planned together, drawn on one sheet and cut apart', async t => {
   const media = require('../online-homework-app/lib/media'), ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
   const { fetch: real } = global, before = { ...process.env };

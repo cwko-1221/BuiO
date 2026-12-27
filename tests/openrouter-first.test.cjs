@@ -111,13 +111,13 @@ test('工作 is done by GLM, through every step', async () => {
   assert.equal(free.at(-1).messages.find(item => item.tool_calls).reasoning, '想1', 'its thoughts come back by way of Pi');
 });
 
-test('homework questions are written by the free models first, and the count is OpenRouter’s own', async () => {
+test('homework questions go to GLM, Qwen and Nemotron in turn, and the count is OpenRouter’s own', async () => {
   free.length = cloudy.length = 0; said = ['不是題目', '{"title":"郊遊","text":"星期天，爺爺帶我去郊遊。我們在草地上吃午餐，十分快樂。"}']; keyed = { free_model_daily_requests: { used: 8, limit: 50, remaining: 42 } };
   const { job, ...rest } = await call(T, '/api/online-homework/ai/passage', 'POST', { subject: 'chinese', grade: 'P3', topic: '郊遊', length: 60 });
   assert.ok(job, JSON.stringify(rest));
   let state; do { await wait(50); state = await call(T, `/api/online-homework/ai/${job}`); } while (!state.done);
   assert.equal(state.result?.title, '郊遊', state.raw);
-  assert.deepEqual([free.map(item => item.model), cloudy.length], [[GLM, NEMOTRON], 0]);
+  assert.deepEqual([free.map(item => item.model), cloudy.length], [[GLM, NEMOTRON], 1]);
   for (const url of ['/api/online-homework/ai-usage', '/api/ai-chat/usage']) { const { usage, openrouter } = await call(T, url); assert.deepEqual([openrouter, usage.total.limit], [{ limit: 50, left: 42 }, 10000]); }
 });
 
@@ -138,14 +138,31 @@ test('a teacher’s own choice is kept to in 對話, whatever OpenRouter says', 
   assert.doesNotMatch(done.raw + log, /stand-in-key/);
 });
 
+test('teachers get the strongest model that can answer, pupils the lightest', async t => {
+  const names = ['OPENROUTER_API_KEY', 'GOOGLE_AI', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], before = names.map(name => process.env[name]);
+  t.after(() => names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; }));
+  Object.assign(process.env, { OPENROUTER_API_KEY: 'stand-in-key', GOOGLE_AI: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: path.join(dir, 'unit.json'), SUPABASE_DB_URL: '' });
+  fs.writeFileSync(path.join(dir, 'unit.json'), '{}');
+  const ai = require('../shared/ai'), models = require('../ai-chat-app/models'), QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
+  assert.deepEqual(await ai.order(), [GLM, QWEN, GEMMA]);
+  assert.deepEqual(await ai.order({ free: ['glm', 'nemotron'] }), [GLM, QWEN, NEMOTRON, GEMMA]);
+  assert.deepEqual(await ai.order({ free: [], ids: [] }), [QWEN, GEMMA], 'a look at a picture');
+  assert.deepEqual(await models.pick('auto'), [GLM, QWEN, GEMMA]);
+  assert.deepEqual(await models.pick('auto', { work: true, pupils: true }), [GLM, QWEN, GEMMA]);
+  assert.deepEqual(await models.pick('glm', { work: true }), [GLM, QWEN, GEMMA]);
+  assert.deepEqual(await models.pick('auto', { pictured: true }), [QWEN]);
+  assert.deepEqual(await models.pick('gemma'), [GEMMA], 'a teacher’s own choice');
+  assert.deepEqual(models.forPupils(), [GEMMA, QWEN], 'pupils as before');
+});
+
 // From here on the free models are resting, as they would be for a minute.
 test('when the free requests go half way through work, Cloudflare finishes it', async () => {
   const done = await say({ text: '用 Excel 列出 1', work: true }, [sheet([[1]]), { broken: 429 }], ['已做好。']);
-  assert.deepEqual([done.files.length, done.text, done.end.model], [1, '已做好。', 'gemma'], done.raw + log.slice(-1500));
+  assert.deepEqual([done.files.length, done.text, done.end.model], [1, '已做好。', 'qwen'], done.raw + log.slice(-1500));
   assert.deepEqual([free.length, cloudy.length], [2, 1]);
   assert.doesNotMatch(JSON.stringify(cloudy), /想1|"thinking"|"reasoning"/);
   const next = await say({ text: '再寫一句' }, [], ['好。']);
-  assert.deepEqual([free.length, cloudy.length, next.end.model], [0, 1, 'gemma'], 'not asked again within the minute');
+  assert.deepEqual([free.length, cloudy.length, next.end.model], [0, 1, 'qwen'], 'not asked again within the minute');
 });
 
 test('what a pupil handed in goes to Cloudflare only', async t => {

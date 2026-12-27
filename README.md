@@ -43,8 +43,8 @@ npm run dev
 - `SESSION_SECRET`：正式環境必須設定的 session 密鑰
 - `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_AI_TOKEN`：網上功課的 AI 出題和老師的 AI 聊天助手；金鑰需 Workers AI 的 Read 和 Edit 權限；另加 Account Analytics 的 Read，AI 聊天助手便顯示 Cloudflare 的實際每日用量，否則由平台估算。未設定時，其他功能照常可用
 - `CLOUDFLARE_ACCOUNT_ID2`、`CLOUDFLARE_AI_TOKEN2`、`CLOUDFLARE_ACCOUNT_ID3`、`CLOUDFLARE_AI_TOKEN3`…（依編號順序可繼續新增至 `4`、`5`、`6` 或更多，以及可選的 `CLOUDFLARE_ACCOUNT_NAME`、`CLOUDFLARE_ACCOUNT_NAME2`…）：額外的 Cloudflare AI 帳戶；設定後可在 AI 聊天助手與網上功課的「今日 AI 額度」面板手動切換，全校同步，目前帳戶額度用完時亦會自動轉用下一個帳戶
-- `CLOUDFLARE_AI_TEXT_MODEL`、`CLOUDFLARE_AI_IMAGE_MODEL`：可選，更換 AI 模型；文字模型可用逗號列出後備模型
-- `OPENROUTER_API_KEY`：可選，[OpenRouter 金鑰](https://openrouter.ai/settings/keys)。設定並重啟後，老師的 AI 聊天（「對話」和「工作」）及網上功課的 AI 出題會先用免費模型 GLM 5.3（`z-ai/glm-5.3:free`），次數用完、太忙或未能回應時自動轉用 Cloudflare。老師亦可自選 Nemotron 3.5 Super VL（`nvidia/nemotron-3.5-super-vl:free`）。平台只會呼叫這兩個 `:free` 模型，不會產生費用。未設定時全部使用 Cloudflare。
+- `CLOUDFLARE_AI_TEXT_MODEL`、`CLOUDFLARE_AI_IMAGE_MODEL`：可選，更換 AI 模型；文字模型可用逗號列出後備模型。學生的 AI 按列出的次序使用；老師的功能固定先用較強的 Qwen 3.8，再用其他
+- `OPENROUTER_API_KEY`：可選，[OpenRouter 金鑰](https://openrouter.ai/settings/keys)。設定並重啟後，老師的 AI 聊天（「對話」和「工作」）及網上功課的 AI 出題會先用免費模型 GLM 5.3（`z-ai/glm-5.3:free`），次數用完、太忙或未能回應時自動轉用 Cloudflare，先用 Qwen 3.8，再用 Gemma 4（出題時 Nemotron 排在兩者之間）。老師亦可自選 Nemotron 3.5 Super VL（`nvidia/nemotron-3.5-super-vl:free`）。平台只會呼叫這兩個 `:free` 模型，不會產生費用。未設定時全部使用 Cloudflare。
 - OpenRouter 的免費次數由整個帳戶共用：每分鐘 20 次、每日 50 次，累計購買滿 10 credits 後為每日 1,000 次。「工作」每一步算一次。頁頂的餘額由 OpenRouter 提供。
 - 以下只用 Cloudflare：學生的 AI 聊天（OpenRouter 的條款要求年滿 18 歲）、批改學生已提交的作品、「自動」模式下的圖片，以及所有繪圖。NVIDIA 會記錄送到免費 Nemotron 的內容，並要求不要送出個人資料，所以涉及學生紀錄或附件時，平台會改用其他模型。老師在 AI 聊天附上的文字會先把學生姓名換成代號，圖片則會原樣送出。
 - Google AI Studio 已停用，因為香港不在[支援地區](https://ai.google.dev/gemini-api/docs/available-regions)。程式仍保留，要同時設定 `GOOGLE_AI=on` 和 `GEMINI_API_KEY` 才會啟用。

@@ -26,7 +26,7 @@ function cost(model, body) {
 
 /** `body`: what goes with every question (instructions and tools), which counts as well. */
 function menu(body) {
-  const { textModels, readModel } = workersAi.settings(), text = textModels[0], pictures = readModel || text;
+  const { bestModels, readModel } = workersAi.settings(), text = bestModels[0], pictures = readModel || text;
   const cloud = [
     { id: 'auto', ...cost(text, body), text: nameOf(text), pictures: nameOf(pictures), picturesLevel: cost(pictures, body).level },
     ...MODELS.map(({ id, name, model }) => ({ id, name, ...cost(model, body) })),
@@ -42,7 +42,7 @@ const CODE = /程式|編碼|\bcode\b|\bprogram(?:s|ming)?\b/i, REASON = /推理|
  * The models to try, in order. A teacher's own choice is kept to: another model could use
  * far more of the allowance, or quietly put a pupil's mistakes right. Work takes many
  * requests, so when a free quota runs out half way Cloudflare finishes it all the same.
- * Left to the platform, GLM comes first. It cannot see, and Nemotron's maker keeps what it is
+ * Left to the platform, the strongest comes first: GLM, then Qwen, then Gemma. It cannot see, and Nemotron's maker keeps what it is
  * sent, so pictures, which may show pupils or their work, go to Cloudflare's model that copies
  * handwriting as it stands. For the same reason Nemotron gives way once pupils come into it
  * (`pupils`). Google, when it is on, gets the model that suits the question.
@@ -50,7 +50,7 @@ const CODE = /程式|編碼|\bcode\b|\bprogram(?:s|ming)?\b/i, REASON = /推理|
 async function pick(id, { pictured = false, page = false, work = false, question = '', pupils = false } = {}) {
   const chosen = MODELS.find(item => item.id === id);
   if (chosen) return [chosen.model];
-  const cloud = forPupils(pictured);
+  const { bestModels, readModel } = workersAi.settings(), cloud = pictured && readModel ? [readModel] : bestModels;
   if (openrouter.isChoice(id) && openrouter.configured() && !(id === 'nemotron' && pupils)) {
     if (pictured && id === 'glm') return cloud;
     return work && workersAi.configured() ? [openrouter.modelOf(id), ...(id === 'glm' || pictured ? [] : openrouter.open(['glm'])), ...cloud] : [openrouter.modelOf(id)];
@@ -59,7 +59,7 @@ async function pick(id, { pictured = false, page = false, work = false, question
   const ids = pictured && MARKING.test(question) ? ['gemini', 'flash38'] : work ? undefined : page || CODE.test(question) ? ['flash38', 'gemma31', 'gemini'] : REASON.test(question) ? ['gemini', 'gemma31', 'flash38'] : undefined;
   return ai.order({ free: pictured ? [] : ['glm'], ids, cloud });
 }
-/** Cloudflare's alone, and all that a pupil's question may go to. */
+/** Cloudflare's alone, the lightest first, and all that a pupil's question may go to. */
 function forPupils(pictured = false) {
   const { textModels, readModel } = workersAi.settings();
   return pictured && readModel ? [readModel] : textModels;

@@ -1,6 +1,6 @@
 'use strict';
 
-// OpenRouter's free models first, then Cloudflare Workers AI (shared/ai.js), called from the server
+// The strongest model that can answer, OpenRouter's or Cloudflare's (shared/ai.js), called from the server
 // only, and only when a teacher presses a button. What is sent: grade, subject, topic and the
 // lesson text. Never a pupil's name or class. The work a pupil handed in, when a teacher asks
 // for help with marking it, goes to Cloudflare only. Pictures are drawn by Cloudflare.
@@ -33,24 +33,28 @@ function readJson(value) {
 // "written" is told the answer so far, as the AI writes it.
 async function askJson(system, user, accept, patience = 100000, written = () => {}, textModels = null, temperature = 0.6) {
   let last;
-  // The first choice gets a second chance before a dearer model is used, unless
-  // Cloudflare says it is not available at all.
-  const models = textModels || await order({ free: ['glm', 'nemotron'] }), cloud = models.filter(model => !outside(model));
-  const attempts = [...models.filter(outside), ...(cloud.length ? [cloud[0], ...cloud].slice(0, 3) : [])];
-  let gone = null;
+  // The strongest first. When that is Cloudflare's it gets a second chance before a weaker one
+  // is used, unless Cloudflare says it is not available at all.
+  const models = textModels || await order({ free: ['glm', 'nemotron'] });
+  const attempts = [...(models[0] && !outside(models[0]) ? [models[0]] : []), ...models].slice(0, 5);
+  let gone = null, spent = false;
   for (const [i, model] of attempts.entries()) {
-    if (model === gone) continue;
+    if (model === gone || (spent && !outside(model))) continue;
+    // Qwen writes at about a third of Gemma's speed.
+    const pace = /qwen/i.test(model) ? 2 : 1;
     try {
       let content = '';
       for await (const { text = '' } of stream(model, {
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         max_completion_tokens: 8000, temperature, chat_template_kwargs: { enable_thinking: false },
-      }, { timeoutMs: i === 0 ? patience : 100000 })) { content += text; if (text) written(content); }
+      }, { timeoutMs: pace * (i === 0 ? patience : 100000) })) { content += text; if (text) written(content); }
       const accepted = accept(readJson(content));
       if (accepted) return accepted;
       last = Object.assign(new Error('AI 給出的內容不完整，請再試一次。'), { status: 502, code: 'AI_FORMAT', expected: true });
     } catch (error) {
-      if (!passes(model, error)) throw error;
+      // With Cloudflare's allowance gone, a free model further down may still answer.
+      spent ||= error.code === 'AI_QUOTA' && !outside(model) && attempts.slice(i + 1).some(outside);
+      if (!spent && !passes(model, error)) throw error;
       if (error.code === 'AI_MODEL') gone = model;
       last = error;
     }
@@ -653,7 +657,7 @@ async function suggestMark({ question, subject, grade, images, typed }, report =
     const mistakes = (Array.isArray(data.mistakes) ? data.mistakes : []).map(item => ({ wrong: String(item?.wrong || '').trim().slice(0, 60), right: String(item?.right || '').trim().slice(0, 60) }))
       .filter(({ wrong, right }) => wrong && right && !wrong.includes('□') && hongKong(wrong) !== hongKong(right) && core.bare(text).includes(core.bare(wrong))).slice(0, 12);
     return { text, unclear: countOf(text, /□/g), mark: MARKS[level - 1], reason: say(String(data.reason || '').trim().slice(0, 300)), comment: (english ? comment : say(comment)).slice(0, 500), mistakes };
-  }, 60000, so => report('markWork', portion(70, 97, so.length / 260)), settings().textModels);
+  }, 60000, so => report('markWork', portion(70, 97, so.length / 260)), settings().bestModels);
 }
 
 module.exports = { suggestMark, keepable, distractors, fitting, settle, planPictures, drawSheet, drawCover, pictureSet, settings, inText, configured, passage, questions, wrongOnes, picture, readJson, toQuestion, readable };
