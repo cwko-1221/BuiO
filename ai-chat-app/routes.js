@@ -22,6 +22,10 @@ const agent = require('./agent/work');
 const papers = require('./papers');
 const reader = require('./agent/reader');
 const web = require('./web');
+const deckEdit = require('./deck-edit');
+const drawing = require('./drawing');
+const asking = require('./asking');
+const { mapText } = require('./agent/check');
 
 const router = express.Router();
 const MAX_TEXT = 8000;      // one question, long enough for a pasted lesson text
@@ -43,6 +47,8 @@ const { fail } = workersAi;
 // One answer at a time for each teacher. It is finished and kept even when the
 // tablet goes to sleep half way, so the page can pick it up again.
 const working = new Map();
+const saving = new Set();   // teachers whose own changes to a presentation are being put away
+const drawingFor = new Set(); // teachers for whom one picture is being drawn
 
 const today = () => new Intl.DateTimeFormat('zh-HK', { timeZone: 'Asia/Hong_Kong', dateStyle: 'full' }).format(new Date());
 const brief = (classes, notes = []) => `你是香港一所小學的教師助手，協助老師備課、出題、寫文件和解答問題，並可用工具查閱學校平台的學生資料。今天是${today()}。
@@ -140,7 +146,13 @@ async function reply(body, job, shower, quiet, banned, candidates) {
 // Cloudflare refuses a conversation that repeats arguments it cannot read.
 const readable = text => { try { return JSON.stringify(JSON.parse(text || '{}')); } catch { return '{}'; } };
 /** `house`: the school's rules, when a pupil is asking or an administrator is trying it as one. */
-async function answer(chat, job, owner, house = null) {
+async function answer(whole, job, owner, house = null) {
+  const chat = house ? whole : asking.merged(whole), request = chat.messages.at(-1);
+  // A new presentation is talked over first, unless the teacher has said it all or leaves it to the AI.
+  if (job.work && agent.able && !request.answered && agent.newDeck(chat, request.text)) {
+    job.ask = asking.open(request.text);
+    if (job.ask) { job.text = asking.intro(request.text); job.tell({ text: job.text }); return; }
+  }
   const [people, classes, notes] = await Promise.all([data.everybody(), house ? [] : tools.teaches(owner).catch(() => []), house ? [] : repo.notes(owner)]);
   // Names this conversation has shown before are recognised even when they are short.
   const known = chat.messages.flatMap(message => Array.isArray(message.people) ? message.people : []);
@@ -174,9 +186,9 @@ async function answer(chat, job, owner, house = null) {
   const file = !house && agent.able && agent.asksFile(questions.at(-1));
   if (file && !job.work && !job.plain) fail('做檔案要用「工作」模式。', 409, 'NEEDS_WORK');
   // A game is a web page, which only the ordinary assistant makes.
-  const whole = !house && agent.able && (job.work ? file || !page : agent.remembers(questions.at(-1)));
+  const hands = !house && agent.able && (job.work ? file || !page : agent.remembers(questions.at(-1)));
   // 「刪去第三張」 is about a file, not about the records.
-  if (!house && !whole && !uploads?.fresh && wantsChange(questions)) latest.content += '\n\n（系統提示：你不能更改平台上的任何資料。直接說明未有作出更改，並告訴老師要到哪個模組自己處理。）';
+  if (!house && !hands && !uploads?.fresh && wantsChange(questions)) latest.content += '\n\n（系統提示：你不能更改平台上的任何資料。直接說明未有作出更改，並告訴老師要到哪個模組自己處理。）';
   const worked = house?.answers === 'hints' ? rules.sums(questions) : [];
   if (worked.length) latest.content += `\n\n（系統提示：平台已計好以下算式，以此為準，供你核對對方的答案（包括只答了其中一個位）和準備正確的提示。不可把得數告訴對方：${worked.join('。')}。）`;
   const byKey = new Map(people.map(person => [person.key, person]));
@@ -186,11 +198,12 @@ async function answer(chat, job, owner, house = null) {
   }
   // After everything that is read out of the question itself: a file's words are not what the teacher asks.
   if (uploads) latest.content += uploads.note();
+  if (request.wish) latest.content += asking.words(request.wish);
   // Figures may come from a file just added, unless the teacher asks for the platform's own.
   const fromFile = Boolean(uploads?.fresh) && !/平台|\bplatform\b/i.test(questions.at(-1));
   const context = async () => ({ ...await tools.context(owner, veil, people), whole: /全班|全級|整班|whole class/i.test(questions.at(-1)) ? !/[AB]\s?組|group [AB]/i.test(questions.at(-1)) : !GROUPED.test(questions.slice(-3).join('\n')) });
-  const handOver = async ready => agent.work(job, { chat, owner, veil, classes, notes, turns: messages.slice(1).filter(({ role }) => role !== 'tool').map(({ role, content }) => ({ role, content })), pictures: messages.flatMap(message => message.pictures || []), questions, candidates, uploads, fromFile, net, asked: chat.messages.findLast(message => message.role === 'user').text, shared: ready || await context() });
-  if (whole) return handOver();
+  const handOver = async ready => agent.work(job, { chat, owner, veil, classes, notes, turns: messages.slice(1).filter(({ role }) => role !== 'tool').map(({ role, content }) => ({ role, content })), pictures: messages.flatMap(message => message.pictures || []), questions, candidates, uploads, fromFile, net, asked: request.text, wish: request.wish || {}, answered: Boolean(request.answered), shared: ready || await context() });
+  if (hands) return handOver();
   // What is read off a picture is not the platform's records, so it needs no look-up, unless a pupil is named.
   let shared = null, found = fromFile || pictured && !/X\d{3}/.test(questions.at(-1)) && (attached || !needsRecords(questions.slice(-1))), sentBack = 0;
   // Asked for the web in so many words, or given an address, it looks there before it speaks.
@@ -249,7 +262,7 @@ function begin(res, job) {
   const beat = setInterval(() => write(': \n\n'), 15000);
   return () => clearInterval(beat);
 }
-const newJob = (id, choice = '', { work = false, plain = false } = {}) => ({ id, choice, work, plain, model: '', marked: false, text: '', cut: '', steps: [], plan: [], files: [], check: false, veil: null, stop: new AbortController(), tell() {} });
+const newJob = (id, choice = '', { work = false, plain = false, art = '' } = {}) => ({ id, choice, work, plain, art, model: '', marked: false, text: '', cut: '', steps: [], plan: [], files: [], ask: null, check: false, veil: null, stop: new AbortController(), tell() {} });
 const refuseWord = (house, text) => { const word = rules.finder(house.words)(text); if (word) throw Object.assign(new Error(`內容包含學校不容許的字詞「${word}」，請修改後再試。`), { status: 400, code: 'BLOCKED', word, expected: true }); };
 const refused = (error, _req, res, next) => {
   if (!error.expected) return next(error);
@@ -289,7 +302,7 @@ router.get('/home', run(async req => home(req.session)));
 router.use((req, res, next) => (req.session.role === 'teacher' ? teacher : pupil)(req, res, next));
 teacher.use(requireTeacher);
 
-teacher.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, makes: agent.able, models: models.menu({ messages: [{ content: brief([]) }], tools: offer() }), chats: await repo.list(me(req)), waiting: await waiting().catch(() => 0) })));
+teacher.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, makes: agent.able, models: models.menu({ messages: [{ content: brief([]) }], tools: offer() }), drawers: agent.able ? drawing.menu() : [], chats: await repo.list(me(req)), waiting: await waiting().catch(() => 0) })));
 teacher.get('/usage', run(async () => ({ usage: await usage.today({ fresh: true }) })));
 teacher.put('/account', run(async req => {
   const chosen = await workersAi.selectAccount(req.body?.account);
@@ -337,9 +350,50 @@ teacher.get('/files/:file', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 teacher.get('/files/:file/preview', run(async req => {
-  const { id, name, kind, count, version, problems, html, bytes } = await repo.file(req.params.file, me(req)) || fail('這個檔案已不在。', 404, 'NO_FILE');
+  const file = await repo.file(req.params.file, me(req)) || fail('這個檔案已不在。', 404, 'NO_FILE'), { id, name, kind, count, version, problems, html, bytes } = file;
   // The words after 「。」 tell the AI what to do about it.
-  return { file: { id, name, kind, count, version, problems: problems.map(problem => problem.replace(/。(?:用 codemode|改成一句).*$/, '')) }, html: kind === 'web' ? bytes.toString('utf8') : html };
+  const deck = kind === 'web' && agent.able ? await deckEdit.open(file) : null;
+  return { file: { id, name, kind, count, version, ...(deck ? { slides: deck.slides, style: deck.style, logo: deck.logo, drawn: deck.drawn } : {}), problems: problems.map(problem => problem.replace(/。(?:用 codemode|改成一句).*$/, '')) }, html: deck ? deck.html : kind === 'web' ? bytes.toString('utf8') : html };
+}));
+// A web presentation is changed by hand here, without the AI: its look, its words, its pictures.
+const deckOf = async req => { const file = await repo.file(req.params.file, me(req)); if (!file || file.kind !== 'web') fail('這個檔案已不在。', 404, 'NO_FILE'); if (!agent.able) fail('工作助手未能使用。', 503, 'AGENT_OFF'); return file; };
+teacher.get('/files/:file/looks', run(async req => ({ html: await deckEdit.looks(await deckOf(req)) })));
+// One picture by the AI for one slide. First what could be drawn, for the teacher to change; then the picture,
+// which goes into the file only when the teacher takes it (/edit). `changes`: words not saved yet.
+teacher.post('/files/:file/draw', run(async req => {
+  const owner = me(req), { slide: n, changes = [], description, model } = req.body || {};
+  if (drawingFor.has(owner)) fail('上一幅圖還未畫好，請稍等。', 409, 'DRAWING');
+  drawingFor.add(owner);
+  try {
+    const file = await deckOf(req), outline = deckEdit.change(file.source, changes), slide = outline.slides[n] || fail('這份簡報剛有更新，請重新開啟再改。', 409, 'EDIT_OLD');
+    const veil = createVeil(await data.everybody(), [], [JSON.stringify(slide), String(description || '')], true, false), hide = value => veil.hide(String(value), { sure: true });
+    if (description === undefined) return { description: await drawing.idea({ title: hide(outline.title || ''), slide: mapText(slide, hide) }) };
+    const said = drawing.nobody(hide(String(description).slice(0, drawing.LONGEST)), '一位小朋友');
+    if (!said) fail('請先寫出想畫甚麼。', 400, 'NO_IDEA');
+    // Another try at this slide does not follow the picture it is to replace.
+    const key = (outline.drawn || []).find(item => item !== slide.picture), like = key ? deckEdit.pictureOf(file.bytes, key) : null;
+    const [{ bytes, error }] = await drawing.paintAll([said], { style: outline.style, model, like });
+    if (error) throw error;
+    const { mime, data: picture } = await deckEdit.take(bytes);
+    console.log('[ai-chat] drew', JSON.stringify({ by: owner, model: drawing.pick('', model) }));
+    return { picture: `data:${mime};base64,${picture.toString('base64')}` };
+  } finally { drawingFor.delete(owner); }
+}));
+teacher.post('/files/:file/edit', run(async req => {
+  const owner = me(req);
+  // An answer being written may be changing the same file, and puts the conversation away when it ends.
+  if (working.has(owner) || saving.has(owner)) fail('上一個回答還未完成，請稍等或先按停止。', 409, 'WORKING');
+  saving.add(owner);
+  try {
+    const file = await deckOf(req), { version, changes, picture, logo, style } = req.body || {};
+    if (version !== file.version) fail('這份簡報剛有更新，請重新開啟再改。', 409, 'EDIT_OLD');
+    const { row, at } = await deckEdit.revise(file, { changes, picture, logo, style }), { id, name, kind, count, problems } = row;
+    await repo.saveFile(file.chatId, row);
+    const chat = await repo.get(file.chatId, owner), card = { id, name, kind, count, version: row.version, ...(problems.length ? { check: true } : {}) };
+    const message = chat?.messages.findLast(item => item.files?.some(one => one.id === id));
+    if (message) { message.files = message.files.map(one => (one.id === id ? card : one)); await repo.save(chat.id, owner, chat.messages); }
+    return { file: card, at };
+  } finally { saving.delete(owner); }
 }));
 teacher.get('/:id/pictures/:picture', async (req, res, next) => {
   try {
@@ -376,9 +430,9 @@ const send = async (req, res, next) => {
     // A call for help is taken in even when the AI cannot answer it.
     let concern = house ? spot(text) : '';
     if (!workersAi.configured() && !concern) fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
-    if (working.has(owner)) fail('上一個回答還未完成，請稍等或先按停止。', 409, 'WORKING');
+    if (working.has(owner) || saving.has(owner)) fail('上一個回答還未完成，請稍等或先按停止。', 409, 'WORKING');
     // Held before the first wait, so two quick taps cannot both begin.
-    job = newJob(id || '', house ? '' : String(req.body?.model || ''), house ? {} : { work: Boolean(req.body?.work), plain: Boolean(req.body?.plain) });
+    job = newJob(id || '', house ? '' : String(req.body?.model || ''), house ? {} : { work: Boolean(req.body?.work), plain: Boolean(req.body?.plain), art: String(req.body?.art || '') });
     const mode = job.work ? { work: true } : {};
     working.set(owner, job);
     const spent = Boolean(house?.daily) && await repo.answersToday(owner) >= house.daily;
@@ -394,7 +448,8 @@ const send = async (req, res, next) => {
     const pictures = [];
     for (const item of sent) pictures.push((await media.image(Buffer.from(String(item).replace(/^data:[^,]*,/, ''), 'base64'), { side: 1600, quality: 78 }).catch(error => { if (error.expected) error.code = 'PICTURE'; throw error; })).bytes);
     const added = again || house ? [] : papers.clean(req.body?.papers);
-    const question = async chatId => ({ role: 'user', text, ...mode, ...(concern ? { help: true } : {}), ...(pictures.length ? { pictures: await repo.addPictures(chatId, pictures) } : {}), ...(added.length ? { papers: await repo.addPapers(chatId, added) } : {}) });
+    const wish = job.work && !again ? asking.clean(req.body?.wish) : null;
+    const question = async chatId => ({ role: 'user', text, ...mode, ...(wish ? { wish } : {}), ...(concern ? { help: true } : {}), ...(pictures.length ? { pictures: await repo.addPictures(chatId, pictures) } : {}), ...(added.length ? { papers: await repo.addPapers(chatId, added) } : {}) });
     let chat;
     const replaced = [];
     if (id) {
@@ -434,11 +489,11 @@ const send = async (req, res, next) => {
     // The AI noticed what the words did not show.
     if (house && job.marked && !concern) { chat.messages.at(-1).help = true; await repo.save(chat.id, owner, chat.messages); await raise(chat.id, 'ai'); job.tell({ help: true }); }
     if (house && job.text.trim()) await repo.countAnswer(owner);
-    if (something) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.model ? { model: job.model } : {}), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.plan.length ? { plan: job.plan } : {}), ...(job.files.length ? { files: job.files } : {}), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
+    if (something) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.ask ? { ask: job.ask } : {}), ...(job.model ? { model: job.model } : {}), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.plan.length ? { plan: job.plan } : {}), ...(job.files.length ? { files: job.files } : {}), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
     // Files made only for the answer that was replaced go with it.
     if (something && replaced.length) { const kept = new Set([...chat.messages.flatMap(message => message.files || []), ...job.files].map(file => file.id)); await repo.dropFiles(chat.id, replaced.filter(file => !kept.has(file))); }
     job.tell(problem && !something ? { error: problem.code || 'FAILED', ...(problem.code === 'DAILY' ? { limit: house.daily } : {}) }
-      : { done: true, cut: job.cut, coded: Boolean(job.veil?.used().length), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.model && !house ? { model: job.model } : {}), ...(house?.daily ? { left: Math.max(0, house.daily - await repo.answersToday(owner)) } : {}) });
+      : { done: true, cut: job.cut, ...(job.ask ? { ask: job.ask } : {}), coded: Boolean(job.veil?.used().length), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.model && !house ? { model: job.model } : {}), ...(house?.daily ? { left: Math.max(0, house.daily - await repo.answersToday(owner)) } : {}) });
     res.end();
   } catch (error) {
     if (!res.headersSent) return next(error);

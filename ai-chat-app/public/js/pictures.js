@@ -20,6 +20,19 @@ export async function shrink(file) {
   try { const image = await load(url); return finish(draw(image, Math.min(1, SIDE / Math.max(image.naturalWidth, image.naturalHeight)))); } finally { URL.revokeObjectURL(url); }
 }
 
+/** A badge keeps what is clear in it, so it stays a PNG. */
+export async function badge(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await load(url), scale = Math.min(1, 600 / Math.max(image.naturalWidth || 600, image.naturalHeight || 600)), canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || 600) * scale)); canvas.height = Math.max(1, Math.round((image.naturalHeight || 600) * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const out = canvas.toDataURL('image/png'); canvas.width = canvas.height = 0;
+    if (out.length < 100) throw new Error(t('photo.bad'));
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+
 function sheet(label, inside) {
   const node = document.createElement('div'), from = document.activeElement;
   node.className = 'cover'; node.setAttribute('role', 'dialog'); node.setAttribute('aria-modal', 'true'); node.setAttribute('aria-label', label);

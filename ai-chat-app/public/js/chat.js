@@ -1,10 +1,11 @@
 import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
-import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes } from './files.js?v=20261227-8';
-import { shrink, cover, view } from './pictures.js?v=20261226-1';
+import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20261227-11';
+import { shrink, cover, view } from './pictures.js?v=20261227-9';
 import { PAPERS, isPaper, readPaper, papersHtml, waitingHtml } from './papers.js?v=20261227-6';
 import { cite, sourcesHtml, sourcesCopy } from './sources.js?v=20261227-7';
-import { setModels, withPictures, chosenModel, modelName } from './models.js?v=20261226-1';
+import { askHtml, setAsking } from './asking.js?v=20261227-11';
+import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork } from './models.js?v=20261227-11';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
@@ -29,6 +30,7 @@ function setMode(value) {
   mode = makes && value === 'work' ? 'work' : 'chat';
   document.querySelector(`#modes [value="${mode}"]`).checked = true;
   $('modeNote').hidden = mode !== 'work';
+  forWork(mode === 'work');
   box.placeholder = t(mode === 'work' ? 'mode.ask' : 'ask');
 }
 const modeOf = messages => (messages.filter(message => message.role === 'user').pop()?.work ? 'work' : 'chat');
@@ -62,6 +64,8 @@ const questionHtml = ({ text, pictures, papers: files }) => `<article class="que
 /** The version each file of this conversation has now. */
 const newest = () => { const found = {}; for (const file of [...chat.messages, ...(isLive() ? [live] : [])].flatMap(message => message.files || [])) found[file.id] = Math.max(found[file.id] || 0, file.version); return found; };
 function answerHtml(message, i, last) {
+  // Questions still open are a card to fill in; once answered only their first line stays.
+  if (message.ask) return `<article class="answer" aria-label="${esc(t('ai'))}"><div class="words" data-i="${i}">${renderAnswer(message.text)}</div>${last ? askHtml(message.ask, `${chat.id}/${i}`) : ''}</article>`;
   const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
   return `<article class="answer" aria-label="${esc(t('ai'))}">${workHtml(message)}<div class="words" data-i="${i}">${cite(renderAnswer(message.text), message.sources)}</div>${filesHtml(message, false, newest())}${sourcesHtml(message)}${cut}
@@ -86,7 +90,8 @@ function draw() {
 // The page follows the words down, unless the reader has scrolled up.
 let follow = true;
 talk.addEventListener('scroll', () => { follow = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 60; }, { passive: true });
-const down = () => { if (follow && chat) talk.scrollTop = talk.scrollHeight; };
+// Questions to fill in are read from the top.
+const down = () => { if (!follow || !chat) return; const card = talk.querySelector('.asking'); talk.scrollTop = card ? card.closest('.answer').offsetTop - talk.offsetTop - 12 : talk.scrollHeight; };
 let painting = 0;
 function paint() {
   painting = 0;
@@ -100,11 +105,12 @@ function paint() {
   down();
 }
 /** On a wide screen a new file is shown beside the conversation while it is being worked on. */
+onFile(file => { const message = chat?.messages.findLast(item => item.files?.some(one => one.id === file.id)); if (message) { message.files = message.files.map(one => (one.id === file.id ? file : one)); draw(); } });
 function showFile(files, always) { const file = files?.[files.length - 1]; if (!file || (!always && innerWidth <= 960)) return; closeGame(); void openFile(file.id, account, true); }
 // Drawing at most a dozen times a second is enough to read, and light on a tablet.
 const later = () => { if (!painting) painting = setTimeout(paint, 80); };
 
-async function ask(text, again = false, pictures = [], plain = false, files = []) {
+async function ask(text, again = false, pictures = [], plain = false, files = [], wish = null) {
   const work = mode === 'work';
   const mine = turn, before = chat && { ...chat, messages: [...chat.messages] };
   if (chat) { delete chat.problem; delete chat.needsWork; if (again) { while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); chat.messages[chat.messages.length - 1].work = work; } else chat.messages.push({ role: 'user', text, pictures, papers: files, work }); }
@@ -115,7 +121,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   draw(); down();
   let ended = null;
   try {
-    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures, papers: files.map(({ name, kind, count, cut, text: words }) => ({ name, kind, count, cut, text: words })) }), model: chosenModel(), work, plain }) });
+    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures, papers: files.map(({ name, kind, count, cut, text: words }) => ({ name, kind, count, cut, text: words })) }), ...(wish ? { wish } : {}), model: chosenModel(), art: chosenArt(), work, plain }) });
     for await (const event of events(response)) {
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
@@ -138,7 +144,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
-  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), steps: job.steps, plan: job.plan, files: job.files, sources: ended.sources, check: ended.check, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
+  if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), ask: ended.ask, steps: job.steps, plan: job.plan, files: job.files, sources: ended.sources, check: ended.check, coded: ended.coded, model: ended.model, ...(ended.cut ? { cut: ended.cut } : {}) });
   if (ended.error === 'NEEDS_WORK') here.needsWork = true;
   else if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
   // A new game opens by itself; those in an old conversation wait to be asked for.
@@ -192,7 +198,7 @@ async function open() {
     chat = data.chat; setMode(modeOf(chat.messages));
     follow = true;
     if (data.busy) { live = null; draw(); drawList(); void rejoin(id); return; }
-    draw(); drawList(); talk.scrollTop = talk.scrollHeight;
+    draw(); drawList(); down();
   } catch (error) { if (turn === mine) { toast(error.message, true); chat = null; history.replaceState(null, '', location.pathname); draw(); drawList(); } }
 }
 addEventListener('hashchange', open);
@@ -305,6 +311,12 @@ talk.addEventListener('click', event => {
   if (button.dataset.do === 'plain') void ask('', true, [], true);
   if (['more', 'shorter'].includes(button.dataset.do)) { const words = box.value, held = photos, files = papers; void ask(t(button.dataset.do === 'more' ? 'moreText' : 'game.retryText')); box.value = words; photos = held; papers = files; tray(); grow(); }
 });
+setAsking(talk, () => (live ? null : chat?.messages[chat.messages.length - 1]?.ask || null), (text, wish) => {
+  // What is being typed or attached below is left as it is.
+  const words = box.value, held = photos, files = papers;
+  setMode('work'); void ask(text, false, [], false, [], wish);
+  box.value = words; photos = held; papers = files; tray(); grow();
+});
 side.addEventListener('click', async event => {
   const remove = event.target.closest('[data-remove]');
   if (!remove) { if (event.target.closest('a')) showSide(false); return; }
@@ -336,7 +348,7 @@ try {
   $('keep').textContent = t('keepNote', { n: keep });
   setMode('chat'); box.setAttribute('aria-label', t('askLabel'));
   $('ask').hidden = false;
-  setModels(data.models, account, tray);
+  setModels(data.models, account, tray, data.drawers);
   if (data.waiting) { const link = $('pupilsLink'), words = t('s.linkWaiting', { n: data.waiting }); link.dataset.waiting = data.waiting; link.setAttribute('aria-label', words); link.firstElementChild.textContent = words; }
   grow(); drawList();
   if (location.hash.length > 1) await open(); else draw();

@@ -13,15 +13,27 @@ const { make } = require('./fixtures/school.cjs');
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const asked = [];
+const asked = [], drew = [];
+let painted = 0, refuseDrawing = () => 0;
 let replies = [], cloud, child, dir, file, base, T, U, S, log = '';
 /** A reply is words, or a list of [tool, arguments], or a function of the request that gives either. */
 before(async () => {
   cloud = http.createServer((req, res) => {
-    let raw = '';
-    req.on('data', part => { raw += part; });
+    const parts = [];
+    req.on('data', part => { parts.push(part); });
     req.on('end', async () => {
-      const body = JSON.parse(raw);
+      const whole = Buffer.concat(parts);
+      if (/flux/.test(req.url)) {
+        const form = /multipart/.test(req.headers['content-type']), said = whole.toString('latin1');
+        drew.push({ model: req.url.split('/').pop(), prompt: form ? Buffer.from(/name="prompt"\r\n\r\n([\s\S]*?)\r\n--/.exec(said)[1], 'latin1').toString() : JSON.parse(whole).prompt, like: form && /name="input_image_0"/.test(said) });
+        const code = refuseDrawing(drew.length);
+        res.writeHead(code === 3036 ? 429 : code ? 400 : 200, { 'Content-Type': 'application/json' });
+        // Every picture is another one, as they are in truth.
+        const image = code ? null : (await require('sharp')({ create: { width: 1024, height: 1024, channels: 3, background: { r: ++painted * 9 % 256, g: 120, b: 200 } } }).jpeg().toBuffer()).toString('base64');
+        res.end(JSON.stringify(code ? { success: false, errors: [{ code }] } : { success: true, result: { image } }));
+        return;
+      }
+      const body = JSON.parse(whole);
       asked.push({ model: req.url.split('/').pop(), ...body });
       const next = replies.shift(), reply = typeof next === 'function' ? await next(body) : next ?? '完成。';
       if (reply.refuse) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end(`{"success":false,"errors":[{"code":${reply.refuse}}]}`); return; }
@@ -49,7 +61,12 @@ after(() => { child?.kill(); cloud?.closeAllConnections(); cloud?.close(); fs.rm
 
 const raw = (cookie, url, method = 'GET', body) => fetch(`${base}${url}`, { method, redirect: 'manual', headers: { cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
 const call = async (...args) => { const response = await raw(...args); return { status: response.status, ...await response.json().catch(() => ({})) }; };
-async function say(body, given = [], cookie = T) {
+/** Sends a question. When the platform asks about a new presentation first, everything is left to the AI, unless `stop`. */
+async function say(body, given = [], cookie = T, stop = false) {
+  const first = await sayOnce(body, given, cookie);
+  return first.end?.ask && !stop ? sayOnce({ chat: first.id, text: '其餘由 AI 決定', wish: {}, ...(body.art ? { art: body.art } : {}) }, given, cookie) : first;
+}
+async function sayOnce(body, given, cookie) {
   replies = given; asked.length = 0;
   const response = await raw(cookie, '/api/ai-chat/send', 'POST', { work: true, ...(typeof body === 'string' ? { text: body } : body) });
   if (!/event-stream/.test(response.headers.get('content-type'))) return { status: response.status, ...await response.json() };
@@ -269,7 +286,7 @@ test('an answer asked for again replaces the file it made', async () => {
   const first = await say('做一份 PPT', [deck('甲'), '好']);
   const second = await say({ chat: first.id, again: true }, [deck('乙'), '好了']);
   assert.deepEqual([(await raw(T, `/api/ai-chat/files/${first.files[0].id}`)).status, (await raw(T, `/api/ai-chat/files/${second.files[0].id}`)).status], [404, 200]);
-  assert.equal((await kept(first.id)).chat.messages.length, 2);
+  assert.equal((await kept(first.id)).chat.messages.length, 4, 'request, questions, answers and one file');
 });
 
 for (const mode of ['json', 'postgres']) test(`${mode}: files belong to one teacher’s conversation, and preferences to one teacher`, async t => {
@@ -334,7 +351,7 @@ test('an interactive web presentation: names only on the wheel, wrong sums sent 
   assert.deepEqual([name, kind, count, version], ['四則.html', 'web', 3, 2]);
   assert.deepEqual(done.steps, ['skill.web-slides', 'web', 'change'].flatMap(step => (step === 'web' ? ['find_pupils', 'web'] : [step])));
   const seen = await preview(id), got = await raw(T, `/api/ai-chat/files/${id}`), page = await got.text();
-  assert.equal(seen.html, page); assert.match(page, /大文/); assert.doesNotMatch(page, /X00\d/); assert.match(page, /class="pixel"/); assert.match(page, /data-answer="0"/);
+  assert.ok(seen.html.startsWith(page.replace('</body></html>', '').trimEnd()), 'the same page, with the editor added'); assert.match(page, /大文/); assert.doesNotMatch(page, /X00\d/); assert.match(page, /class="pixel"/); assert.match(page, /data-answer="0"/);
   assert.match(got.headers.get('content-type'), /text\/html/); assert.match(got.headers.get('content-disposition'), /^attachment/);
   assert.deepEqual([(await raw(U, `/api/ai-chat/files/${id}`)).status, (await raw(S, `/api/ai-chat/files/${id}/preview`)).status], [404, 403]);
 
@@ -349,3 +366,163 @@ test('a PowerPoint stays a PowerPoint, and invented marks do not get into a web 
   const made = await say('做一份網頁簡報介紹 P3 的考績', [[['exam_results', { class: 'P3' }]], [['make_web_slides', { filename: 'b', title: 'b', style: 'grove', slides: [{ layout: 'numbers', title: '中文', numbers: [{ value: '987', label: '平均' }] }] }]], '好了。', '好了。', '好了。', '好了。']);
   assert.match(results(asked[2]).at(-1), /找不到：987/); assert.equal(made.end.check, true);
 });
+
+test('a teacher’s picture goes into a web presentation, which is then changed by hand without the AI', async () => {
+  const sharp = require('sharp'), shot = async (background, format = 'jpeg') => `data:image/${format};base64,${(await sharp({ create: { width: 500, height: 300, channels: 3, background } })[format]().toBuffer()).toString('base64')}`;
+  const cover = { layout: 'cover', title: '海洋', picture: '圖1' }, quiz = { layout: 'quiz', title: '哪一種是魚？', options: ['鯨', '鮪魚'], answer: '鮪魚', explain: '鮪魚用鰓呼吸' };
+  const done = await say({ text: '用這張相片做一份互動網頁簡報介紹海洋', pictures: [await shot('#0066aa')] }, [[['open_skill', { name: 'web-slides' }]], [['make_web_slides', { filename: '海洋', title: '海洋', style: 'daisy', slides: [cover, { ...quiz, picture: '圖3' }] }]], [['change_web_slides', { replace: [{ number: 2, ...quiz }] }]], '做好了。']);
+  assert.match(JSON.stringify(asked[0].messages), /編號由舊到新是圖1 至圖1/); assert.match(results(asked[2]).at(-1), /沒有「圖3」這張圖片/);
+  const { id, version, check } = done.files[0]; assert.deepEqual([version, check], [2, undefined]);
+  const first = await preview(id), page = async () => (await raw(T, `/api/ai-chat/files/${id}`)).text();
+  assert.match(first.file.slides[0].picture, /^p[a-p]{12}$/); assert.equal(first.file.style, 'daisy'); assert.match(first.html, /textarea/); assert.doesNotMatch(await page(), /createElement\('textarea'\)/, 'the downloaded file is without the editor');
+  assert.match(await page(), /data:image\/jpeg;base64/);
+
+  // Another teacher and a pupil cannot; an old page cannot overwrite a newer one.
+  const at = `/api/ai-chat/files/${id}/edit`, words = { version: 2, changes: [{ slide: 0, at: 'title', value: '蔚藍的世界' }, { slide: 1, at: 'options.1', value: '金槍魚' }] };
+  assert.deepEqual([(await call(U, at, 'POST', words)).status, (await call(S, at, 'POST', words)).status, (await call(U, `/api/ai-chat/files/${id}/looks`)).status], [404, 403, 404]);
+  const before = asked.length, saved = await call(T, at, 'POST', words);
+  assert.deepEqual([saved.status, saved.file.version], [200, 3]);
+  assert.deepEqual([(await call(T, at, 'POST', words)).code, (await call(T, at, 'POST', { version: 3, changes: [{ slide: 0, at: 'layout', value: 'x' }] })).code], ['EDIT_OLD', 'EDIT']);
+  const looks = await call(T, `/api/ai-chat/files/${id}/looks`); assert.match(looks.html, /data-style="night"[\s\S]*蔚藍的世界/);
+  const styled = await call(T, at, 'POST', { version: 3, style: 'night', logo: await shot('#aa0000', 'png') }); assert.equal(styled.file.version, 4);
+  const now = await preview(id); assert.deepEqual([now.file.version, now.file.style, now.file.logo, now.file.slides[0].title, now.file.slides[1].answer], [4, 'night', true, '蔚藍的世界', '金槍魚']);
+  assert.equal(asked.length, before, 'no question goes to the AI');
+  assert.equal((await kept(done.id)).chat.messages.at(-1).files[0].version, 4);
+
+  // The AI goes on from what the teacher made of it; the picture itself is never part of the outline it reads.
+  await say({ chat: done.id, text: '在這份網頁簡報最後加一張結尾' }, [[['read_file', { file: id.slice(0, 8) }]], [['change_web_slides', { insert: [{ after: 2, layout: 'section', title: '再見' }] }]], '加好了。']);
+  const outline = results(asked[1]).at(-1); assert.match(outline, /蔚藍的世界/); assert.doesNotMatch(outline, /base64|"pictures"/); assert.ok(outline.length < 2000);
+  const last = await preview(id); assert.deepEqual([last.file.version, last.file.count, last.file.logo, last.file.slides[0].picture], [5, 3, true, first.file.slides[0].picture]); assert.equal((await page()).match(/data:image\//g).length, 2);
+});
+
+const deckOfFour = [
+  { layout: 'cover', title: '小水點的旅程', draw: 'A smiling blue water drop wearing a red scarf on a cloud' },
+  { layout: 'points', title: '水會蒸發', points: ['太陽把水曬暖', '水變成水蒸氣'], draw: 'The same water drop with a red scarf rising from a sunny sea, X001 watching' },
+  { layout: 'steps', title: '三個步驟', steps: [{ title: '蒸發' }, { title: '凝結' }], draw: 'steps' },
+  { layout: 'quiz', title: '雲由甚麼組成？', options: ['小水點', '棉花'], answer: '小水點' }];
+const deckMade = slides => ['make_web_slides', { filename: '水循環', title: '水循環', style: 'night', slides }];
+
+test('pictures are drawn only when the teacher asks, once each, by the model chosen, and never of a pupil', async () => {
+  drew.length = 0;
+  let done = await say('為小三做一份水循環互動簡報', [[deckMade(deckOfFour)], '好了。']);
+  assert.equal(drew.length, 0, 'nobody asked for pictures'); assert.match(results(asked[1]).at(-1), /沒有要求插圖/);
+  assert.equal((await preview(done.files[0].id)).file.slides[0].picture, undefined);
+
+  // Something else on a slide is wrong: putting it right neither loses nor draws its picture again.
+  done = await say({ text: '為小三做一份水循環互動簡報，要有插圖', art: 'schnell' }, [
+    [deckMade([deckOfFour[0], { ...deckOfFour[1], draw: deckOfFour[1].draw }, deckOfFour[2], { ...deckOfFour[3], answer: '石頭' }])],
+    body => [['change_web_slides', { file: handle(body), replace: [{ number: 4, answer: '小水點' }, { number: 2, layout: 'points', title: '水會蒸發', points: ['太陽把水曬暖', '水變成看不見的水蒸氣'] }, { number: 1, ...deckOfFour[0] }] }]], '好了，請先看一次插圖。']);
+  assert.match(asked[0].messages.at(-1).content, /老師想要插圖/);
+  assert.deepEqual(drew.map(item => [item.model, item.like]), [['flux-1-schnell', false], ['flux-1-schnell', false]]);
+  assert.match(drew[1].prompt, /night-time.*a child watching.*No text/s); assert.doesNotMatch(JSON.stringify(drew), /X\d{3}/);
+  assert.match(results(asked[1]).at(-1), /第 1、2 張畫好插圖[\s\S]*第 3 張的版面放不下/);
+  assert.ok(done.steps.includes('draw')); assert.equal(done.end.check, undefined);
+  const seen = await preview(done.files[0].id), [one, two, three] = seen.file.slides;
+  assert.match(one.picture, /^p[a-p]{12}$/); assert.match(two.picture, /^p[a-p]{12}$/); assert.notEqual(one.picture, two.picture); assert.equal(three.picture, undefined);
+  assert.deepEqual(seen.file.drawn.sort(), [one.picture, two.picture].sort()); assert.doesNotMatch(JSON.stringify(seen.file.slides), /"draw"/);
+  assert.equal((await (await raw(T, `/api/ai-chat/files/${done.files[0].id}`)).text()).match(/data:image\//g).length, 2);
+
+  // Klein follows the first picture; it may be chosen on the page or named in the question.
+  drew.length = 0;
+  await say({ text: '做一份水循環互動簡報，要有插圖', art: 'klein' }, [[deckMade(deckOfFour.slice(0, 2))], '好了。']);
+  assert.deepEqual(drew.map(item => [item.model, item.like]), [['flux-2-klein-4b', false], ['flux-2-klein-4b', true]]); assert.match(drew[1].prompt, /image 0/); assert.doesNotMatch(drew[0].prompt, /image 0/);
+  drew.length = 0;
+  await say({ text: '做一份水循環互動簡報，用 FLUX 2 klein 畫插圖', art: 'schnell' }, [[deckMade(deckOfFour.slice(0, 1))], '好了。']);
+  assert.equal(drew[0].model, 'flux-2-klein-4b');
+});
+
+test('as many pictures as were asked for, Chinese is put into English first, and a drawing that fails leaves a whole presentation', async () => {
+  drew.length = 0;
+  await say('做一份互動簡報，每張都要有插圖', [[deckMade(Array.from({ length: 7 }, (_, i) => ({ layout: 'points', title: `第${i}課`, points: ['重點'], draw: `scene number ${'abcdefg'[i]}` })))], '好了。']);
+  assert.equal(drew.length, 7, 'there is no small limit');
+
+  drew.length = 0;
+  await say('做一份互動簡報，要有插圖', [[deckMade([{ layout: 'cover', title: '海洋', draw: '一條藍色的鯨魚' }])], '{"prompts":["A blue whale in the sea"]}', '好了。']);
+  assert.equal(drew.length, 1); assert.match(drew[0].prompt, /A blue whale in the sea/); assert.doesNotMatch(drew[0].prompt, /鯨/);
+
+  drew.length = 0; refuseDrawing = () => 3030;
+  const done = await say('做一份互動簡報，要有插圖', [[deckMade([{ layout: 'cover', title: '海洋', draw: 'a whale' }, { layout: 'picture', title: '鯨魚', points: ['最大的動物'], draw: 'a whale jumping' }])], '圖片畫不到，其他已做好。']).finally(() => { refuseDrawing = () => 0; });
+  assert.equal(done.end.done, true); assert.match(results(asked[1]).at(-1), /插圖畫不到/); assert.equal(done.files.length, 1);
+  const { file } = await preview(done.files[0].id); assert.deepEqual([file.count, file.slides[1].layout, file.drawn.length], [2, 'points', 0]);
+
+  // Pictures were asked for and forgotten: it is told once.
+  await say('做一份互動簡報，要有插圖', [[deckMade([{ layout: 'cover', title: '海洋' }])], '好了。', body => [['change_web_slides', { replace: [{ number: 1, draw: 'a whale' }] }]], '好了。']);
+  assert.match(asked[2].messages.at(-1).content, /老師要插圖/); assert.equal(drew.length, 3);
+});
+
+test('a teacher has one slide’s picture drawn, looks at it, and only then puts it in', async () => {
+  const made = await say('做一份互動簡報介紹班上同學', [[deckMade([{ layout: 'cover', title: '陳大文的海洋', text: '看海' }, { layout: 'steps', title: '步驟', steps: [{ title: '一' }, { title: '二' }] }])], '好了。']), { id } = made.files[0], draw = (body, cookie = T) => call(cookie, `/api/ai-chat/files/${id}/draw`, 'POST', body);
+  assert.deepEqual((await call(T, '/api/ai-chat')).drawers.map(item => [item.id, item.neurons]), [['schnell', 58], ['klein', 104]]);
+  asked.length = drew.length = 0; replies = ['{"description":"一位小朋友在海邊看鯨魚"}'];
+  const idea = await draw({ slide: 0, changes: [{ slide: 0, at: 'text', value: '陳大文看鯨魚' }] });
+  assert.equal(idea.description, '一位小朋友在海邊看鯨魚'); assert.match(JSON.stringify(asked[0].messages), /看鯨魚/); assert.doesNotMatch(JSON.stringify(asked), /大文|X\d{3}/); assert.equal(drew.length, 0);
+  replies = ['{"prompts":["A child looking at a whale"]}'];
+  const first = await draw({ slide: 0, description: '陳大文看鯨魚', model: 'klein' });
+  assert.match(first.picture, /^data:image\/jpeg;base64,/); assert.deepEqual(drew.map(item => [item.model, item.like]), [['flux-2-klein-4b', false]]); assert.doesNotMatch(JSON.stringify([asked, drew]), /大文/);
+  assert.equal((await preview(id)).file.version, 1, 'nothing is kept yet');
+  const put = await call(T, `/api/ai-chat/files/${id}/edit`, 'POST', { version: 1, changes: [], picture: { slide: 0, data: first.picture, drawn: true } });
+  assert.equal(put.file.version, 2);
+  const seen = (await preview(id)).file; assert.deepEqual(seen.drawn, [seen.slides[0].picture]);
+  // The next slide follows it; another try at the same slide does not.
+  replies = []; await draw({ slide: 1, description: 'a whale', model: 'klein' }); await draw({ slide: 0, description: 'a whale', model: 'klein' });
+  assert.deepEqual(drew.slice(1).map(item => item.like), [true, false]);
+  // A picture of the teacher's own takes its place, and is not said to be the AI's.
+  const own = `data:image/png;base64,${(await require('sharp')({ create: { width: 60, height: 40, channels: 3, background: '#a00' } }).png().toBuffer()).toString('base64')}`;
+  await call(T, `/api/ai-chat/files/${id}/edit`, 'POST', { version: 2, changes: [], picture: { slide: 0, data: own } });
+  assert.deepEqual((await preview(id)).file.drawn, []);
+  refuseDrawing = () => 3036; const none = await draw({ slide: 0, description: 'a whale' }); refuseDrawing = () => 0;
+  assert.deepEqual([none.status, none.code], [429, 'AI_QUOTA']);
+  for (const [body, cookie, status] of [[{ slide: 0, description: '  ' }, T, 400], [{ slide: 9 }, T, 409], [{ slide: 0, description: 'x' }, U, 404], [{ slide: 0, description: 'x' }, S, 403]]) assert.equal((await draw(body, cookie)).status, status, JSON.stringify(body));
+});
+
+test('a new presentation is talked over first, without the AI, and only about what is still open', async () => {
+  const ask = async text => { const done = await say(text, [], T, true); assert.equal(asked.length, 0, text); return done; };
+  const open = await ask('幫我做一份簡報介紹海洋');
+  assert.deepEqual(open.end.ask, { format: '', questions: ['format', 'pages', 'style', 'pictures', 'grade', 'games'] }); assert.match(open.text, /想先了解/);
+  const { chat } = await kept(open.id); assert.deepEqual(chat.messages.at(-1).ask, open.end.ask); assert.equal(chat.messages.length, 2);
+  assert.deepEqual((await ask('為小三科學科做一份互動網頁簡報，要有配對和選擇題')).end.ask, { format: 'web', questions: ['pages', 'style', 'pictures'] });
+  assert.deepEqual((await ask('分析 P3 的考績，做成 PPT')).end.ask, { format: 'ppt', questions: ['pages'] });
+  assert.match((await ask('Make a presentation about whales')).text, /^A few questions/);
+  // Everything said, or left to the AI: it begins at once.
+  for (const text of ['做一份 8 頁的互動簡報，小四，用星夜風格，不要插圖', '做一份互動簡報介紹海洋，你決定就可以']) { await say(text, [[deckMade([{ layout: 'cover', title: '海洋' }])], '好了。'], T, true); assert.ok(asked.length > 1, text); }
+});
+
+test('the answers are kept to: kind, look, length and pictures', async () => {
+  drew.length = 0;
+  const open = await say('幫我做一份簡報介紹海洋', [], T, true), slide = i => ({ layout: 'points', title: `海洋生物${i}`, points: ['住在海裏'] });
+  const wish = { format: 'web', pages: 6, style: 'tablet', pictures: 'all', grade: 'P3', games: ['quiz', 'nonsense'], extra: 'x' };
+  const done = await say({ chat: open.id, text: '互動網頁簡報・約 6 張・大地色塊・每一頁配圖・小三', wish, art: 'klein' }, [
+    [deckMade([{ layout: 'cover', title: '海洋', draw: 'a blue sea' }, slide(1), { ...slide(2), draw: 'a fish' }])],
+    '好了。',
+    body => [['change_web_slides', { file: made(body), insert: [{ after: 3, ...slide(3), draw: 'a crab' }, { after: 3, ...slide(4), draw: 'a whale' }, { after: 3, layout: 'quiz', title: '哪一種是魚？', options: ['鯨', '鮪魚'], answer: '鮪魚', draw: 'a tuna' }] }]],
+    '好了。',
+    [['change_web_slides', { replace: [{ number: 2, draw: 'a turtle' }] }]],
+    '做好了。']);
+  const told = asked[0].messages.at(-1).content;
+  assert.match(told, /介紹海洋[\s\S]*必須照做[\s\S]*make_web_slides[\s\S]*約 6 張[\s\S]*style 用 tablet[\s\S]*每一頁都要配圖[\s\S]*小三學生[\s\S]*選擇題（quiz）/); assert.doesNotMatch(told, /nonsense/);
+  assert.match(asked[2].messages.at(-1).content, /老師要約 6 張，現在只有 3 張/); assert.match(asked[4].messages.at(-1).content, /第 2 張未有/);
+  const { file } = await preview(done.files[0].id);
+  assert.deepEqual([file.count, file.style, file.slides.every(item => item.picture), drew.length], [6, 'tablet', true, 6]); assert.ok(drew.every(item => /klein/.test(item.model)));
+  const { chat } = await kept(open.id); assert.deepEqual(chat.messages[2].wish, { format: 'web', pages: 6, style: 'tablet', pictures: 'all', grade: 'P3', games: ['quiz'] }); assert.equal(chat.messages.length, 4);
+
+  // Refused pictures stay refused, whatever the AI writes; asked for again, the answers still count.
+  drew.length = 0;
+  const plain = await say('幫我做一份簡報介紹天氣', [], T, true), again = [[deckMade([{ layout: 'cover', title: '天氣', draw: 'clouds' }])], '好了。'];
+  await say({ chat: plain.id, text: 'PowerPoint', wish: { format: 'web', pictures: 'none', style: 'paper' } }, again);
+  await say({ chat: plain.id, again: true }, again); assert.match(asked[0].messages.at(-1).content, /style 用 paper/); assert.equal(drew.length, 0);
+});
+
+test('answers may be typed, something else may be asked instead, and a presentation the words did not show is asked about too', async () => {
+  const typed = await say('幫我做一份簡報介紹海洋', [], T, true);
+  const done = await say({ chat: typed.id, text: '12 頁，星夜風格，不用配圖' }, [[deckMade([{ layout: 'cover', title: '海洋' }])], '好了。'], T, true);
+  assert.equal(done.end.ask, undefined); assert.match(asked[0].messages.at(-1).content, /介紹海洋[\s\S]*12 頁/);
+  const other = await say('幫我做一份簡報介紹海洋', [], T, true);
+  await say({ chat: other.id, text: '算了，先用一句說明甚麼是潮汐' }, ['潮汐是海水漲退。'], T, true); assert.doesNotMatch(asked[0].messages.at(-1).content, /介紹海洋/);
+
+  // Only the AI can tell that this needs slides: it is stopped before it writes any.
+  const hidden = await say('準備一些在課室大屏幕逐頁播放的內容，介紹水循環', [[['plan', { steps: [{ text: '做簡報', done: false }] }], ['open_skill', { name: 'web-slides' }]]], T, true);
+  assert.deepEqual(hidden.end.ask, { format: 'web', questions: ['pages', 'style', 'pictures', 'grade', 'games'] }, log.slice(-800)); assert.equal(asked.length, 1); assert.equal(hidden.files.length, 0); assert.match(hidden.text, /想先了解/);
+  // A change to a presentation is not a new one.
+  await say({ chat: typed.id, text: '在簡報最後加一張總結' }, [[['change_web_slides', { insert: [{ after: 1, layout: 'section', title: '總結' }] }]], '加好了。'], T, true); assert.ok(asked.length > 1);
+});
+const made = body => /"file":"([^"]+)"/.exec(results(body).findLast(text => /"file"/.test(text)))[1];

@@ -7,21 +7,6 @@
   function size() { scale = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = 'translate(' + (innerWidth - W * scale) / 2 + 'px,' + (innerHeight - H * scale) / 2 + 'px) scale(' + scale + ')'; }
   addEventListener('resize', size); size();
 
-  // ---------------------------------------------------------------- everything fits
-  function fit(slide) {
-    var main = slide.querySelector('main'), head = slide.querySelector('h1,h2'), t = 1, k = 1;
-    if (head) while (t > 0.45 && (head.scrollWidth > head.clientWidth + 2 || head.offsetHeight > (slide.matches('.big') ? 480 : 200))) slide.style.setProperty('--t', t -= 0.05);
-    function over() {
-      if (main.scrollHeight > main.clientHeight + 2 || main.scrollWidth > main.clientWidth + 2) return true;
-      var bad = all(main, '.flip>span,.option,.chip,.group,.steps li,.two>div,.numbers>div,.fill,.sheet,.points li').filter(function (box) { return box.scrollHeight > box.clientHeight + 3 || box.scrollWidth > box.clientWidth + 3; })[0];
-      return bad ? bad.className || bad.tagName : false;
-    }
-    while (k > 0.42 && over()) slide.style.setProperty('--k', k -= 0.04);
-    slide.dataset.fit = k.toFixed(2);
-    var out = over();
-    if (out) slide.dataset.over = out === true ? 'main' : out;
-  }
-
   // ---------------------------------------------------------------- moving about
   function go(n, back) {
     n = Math.max(0, Math.min(slides.length - 1, n));
@@ -31,12 +16,13 @@
     else { var first = slides[at].querySelector('.steps li'); if (first) first.classList.add('shown'); }
     $('count').textContent = (at + 1) + ' / ' + slides.length; $('line').style.width = (at + 1) / slides.length * 100 + '%';
     wipe(); count(slides[at]);
+    if (window.onslide) window.onslide(at);
   }
   function next() { var hidden = slides[at].querySelector('.steps li:not(.shown)'); if (hidden) hidden.classList.add('shown'); else if (at < slides.length - 1) go(at + 1); }
   function back() { if (at) go(at - 1, true); }
   $('next').onclick = next; $('back').onclick = back;
   addEventListener('keydown', function (event) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.target.tagName === 'TEXTAREA') return;
     var key = event.key, on = document.activeElement, press = on && on.tagName === 'BUTTON';
     if (key === 'ArrowRight' || key === 'PageDown' || key === 'ArrowDown' || (key === ' ' && !press)) next();
     else if (key === 'ArrowLeft' || key === 'PageUp' || key === 'ArrowUp') back();
@@ -46,7 +32,7 @@
     event.preventDefault();
   });
   var from = null;
-  stage.addEventListener('pointerdown', function (event) { from = event.target.closest('button,#ink') ? null : [event.clientX, event.clientY]; });
+  stage.addEventListener('pointerdown', function (event) { from = event.target.closest('button,textarea,#ink') ? null : [event.clientX, event.clientY]; });
   addEventListener('pointerup', function (event) { if (!from) return; var x = event.clientX - from[0], y = event.clientY - from[1]; from = null; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y) * 1.6) { if (x < 0) next(); else back(); } });
   function full() { var node = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (node.requestFullscreen) node.requestFullscreen().catch(function () {}); }
   if (!document.fullscreenEnabled) $('full').hidden = true; else $('full').onclick = full;
@@ -156,5 +142,7 @@
     play[kind](slide);
   });
   (document.fonts && document.fonts.ready || Promise.resolve()).then(function () { stage.classList.add('fitting'); slides.forEach(fit); stage.classList.remove('fitting'); document.documentElement.dataset.ready = '1'; });
+  // For the platform's editor (edit.js), which is not in the file a teacher downloads.
+  window.PLAYER = { slides: slides, go: go, at: function () { return at; }, scale: function () { return scale; } };
   go(Number((/^#(\d+)$/.exec(location.hash) || [])[1] || 1) - 1);
 }());

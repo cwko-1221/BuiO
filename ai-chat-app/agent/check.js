@@ -15,13 +15,15 @@ function createSources() {
     missing(text) { return [...new Set(numbersIn(text))].filter(value => !known.has(value) && !(Number.isInteger(value) && value <= 12)); },
   };
 }
+// What names a picture is no word: it is neither shown, nor checked, nor searched for pupils' names.
+const PICTURES = ['picture', 'pictures', 'logo', 'draw', 'drawn'];
 /** Every string and number in an outline, one per line. */
 function wordsOf(value) {
   if (Array.isArray(value)) return value.map(wordsOf).join('\n');
-  if (value && typeof value === 'object') return Object.entries(value).filter(([key]) => !['layout', 'chart', 'filename', 'style', 'emoji', 'minutes'].includes(key)).map(([, item]) => wordsOf(item)).join('\n');
+  if (value && typeof value === 'object') return Object.entries(value).filter(([key]) => !['layout', 'chart', 'filename', 'style', 'emoji', 'minutes', ...PICTURES].includes(key)).map(([, item]) => wordsOf(item)).join('\n');
   return value === undefined || value === null ? '' : String(value);
 }
-const mapText = (value, fn) => typeof value === 'string' ? fn(value) : Array.isArray(value) ? value.map(item => mapText(item, fn)) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapText(item, fn)])) : value;
+const mapText = (value, fn) => typeof value === 'string' ? fn(value) : Array.isArray(value) ? value.map(item => mapText(item, fn)) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, PICTURES.includes(key) ? item : mapText(item, fn)])) : value;
 
 // ---------------------------------------------------------------- sums
 const SIGNS = { times: '×', div: '÷', cdot: '·', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈', pm: '±', circ: '°', pi: 'π', triangle: '△', angle: '∠', square: '□', ldots: '…', dots: '…', quad: ' ', qquad: ' ', left: '', right: '', displaystyle: '' };
@@ -62,4 +64,10 @@ function checkSums(text) {
   return { right, wrong };
 }
 
-module.exports = { plainMath, createSources, wordsOf, mapText, checkSums };
+/** The sums of a web presentation, each beside its answer. Wrong choices are meant to be wrong. */
+function sumsIn(outline) {
+  const beside = (sum, answer) => `${String(sum ?? '').replace(/\s*[=＝]?\s*[?？□＿_]*\s*$/, '')} = ${answer ?? ''}`;
+  return outline.slides.flatMap(slide => [...[slide.title, slide.explain, slide.points, slide.sentences].flat().filter(Boolean).map(line => String(line).replace(/[[\]]/g, '')), ...(slide.layout === 'quiz' ? [beside(slide.title, slide.answer)] : []), ...(slide.pairs || []).map(pair => beside(pair?.left, pair?.right)), ...(slide.cards || []).map(card => beside(card?.front, card?.back))]).join('\n');
+}
+
+module.exports = { plainMath, createSources, wordsOf, mapText, checkSums, sumsIn };

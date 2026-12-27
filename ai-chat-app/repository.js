@@ -198,7 +198,7 @@ async function files(chatId) {
 /** One file whole, or null when it has gone or belongs to somebody else. */
 async function file(id, ownerId) {
   if (!isId(id)) return null;
-  if (postgres()) { const row = (await query(`SELECT ${FILE}, f.Source AS source, f.Preview AS html, f.Bytes AS bytes FROM AiChatFiles f JOIN AiChats c ON c.ID=f.ChatID WHERE f.ID=$1 AND c.OwnerID=$2`, [id, ownerId])).rows[0]; return row ? { ...row, bytes: Buffer.from(row.bytes) } : null; }
+  if (postgres()) { const row = (await query(`SELECT ${FILE}, f.ChatID AS "chatId", f.Source AS source, f.Preview AS html, f.Bytes AS bytes FROM AiChatFiles f JOIN AiChats c ON c.ID=f.ChatID WHERE f.ID=$1 AND c.OwnerID=$2`, [id, ownerId])).rows[0]; return row ? { ...row, bytes: Buffer.from(row.bytes) } : null; }
   const row = localFiles().find(item => item.id === id);
   return row && local().some(chat => chat.id === row.chatId && chat.ownerId === ownerId) ? { ...structuredClone(row), bytes: Buffer.from(row.bytes, 'base64') } : null;
 }

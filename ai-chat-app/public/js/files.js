@@ -2,8 +2,11 @@
 // made, with a preview beside the conversation. A preview is only looked at: its frame runs nothing.
 // A web presentation is played there instead, in a closed frame: no address, no network, no sign-in.
 import { t, esc, $, call, stepsHtml, toast } from './core.js?v=20261226-1';
+import { shrink, badge } from './pictures.js?v=20261227-9';
+import { drawPicture } from './draw.js?v=20261227-11';
+import { artModels } from './models.js?v=20261227-11';
 
-const DEEDS = /^(?:compute|slides|web|document|sheet|change|remember|check|skill\..+)$/;
+const DEEDS = /^(?:compute|draw|slides|web|document|sheet|change|remember|check|skill\..+)$/;
 const ICONS = { slides: 'chart', web: 'play', document: 'file', sheet: 'number' };
 const PREVIEW = `*{box-sizing:border-box}body{margin:0;padding:16px;background:#f3efe6;color:#33291f;font:16px/1.6 "Noto Sans HK","PingFang HK","Microsoft JhengHei",sans-serif}
 .slide{position:relative;aspect-ratio:16/9;margin:0 auto 14px;max-width:1100px;overflow:hidden;border:1px solid #ddd3c2;border-radius:6px;background:#fff;container-type:inline-size;line-height:1.25}.slide>*{position:absolute;margin:0}.slide p{display:flex;flex-direction:column}.slide p.middle{justify-content:center}.slide p.bottom{justify-content:flex-end}.slide p.dot>span{position:relative;padding-left:1.875cqw}.slide p.dot>span::before{content:"•";position:absolute;left:0}.slide svg{display:block;width:100%;height:100%}.slide table{border-collapse:collapse;table-layout:fixed}.slide td{padding:0 1cqw;border-bottom:1px solid #dfe5e2}.slide td.n{text-align:right}.slide tr.top{background:#0b7276;color:#fff;font-weight:700}.slide tr.hit{color:#b9432e;font-weight:700}
@@ -19,29 +22,37 @@ export function workHtml({ steps = [], plan = [], coded }) {
 /** The files of an answer, below its words. `newest`: the version each file has now; a card for an earlier one only says so. */
 export const filesHtml = ({ files = [], check }, live = false, newest = {}) => `${files.map(file => (newest[file.id] > file.version ? `<div class="game file old"><i data-icon="${ICONS[file.kind] || 'file'}"></i><div><b>${esc(file.name)}</b><small>${esc(t('file.newer', { n: newest[file.id] }))}</small></div></div>` : `<div class="game file"><i data-icon="${ICONS[file.kind] || 'file'}"></i><div><b>${esc(file.name)}</b><small>${esc(about(file))}</small></div><span class="acts"><button type="button" class="quiet" data-file="${esc(file.id)}">${esc(t(file.kind === 'web' ? 'file.play' : 'file.open'))}</button>${live ? '' : `<a class="play" href="/api/ai-chat/files/${esc(file.id)}" download data-icon="download">${esc(t('file.get'))}</a>`}</span></div>`)).join('')}${check && !live ? `<p class="care" data-icon="warning">${esc(t('file.check'))}</p>` : ''}`;
 
-let panel = null, shown = '';
-export function closeFile() { if (!panel) return; panel.remove(); panel = null; shown = ''; document.body.classList.remove('staged'); }
+let panel = null, shown = '', deck = null, told = () => {};
+/** What the page does when a teacher has changed a file by hand. */
+export const onFile = fn => { told = fn; };
+const leave = () => !deck?.changes.size || confirm(t('deck.lose'));
+export function closeFile() { if (!panel) return; deck = null; panel.remove(); panel = null; shown = ''; document.body.classList.remove('staged'); }
 export const openedFile = () => panel?.dataset.id || '';
 /** `quiet`: a file still being worked on, whose preview is only brought up to date. */
 export async function openFile(id, account, quiet = false) {
+  // Words being changed are not swept away by a file that comes in by itself.
+  if (quiet ? deck?.mode : !leave()) return;
+  await show(id, account, quiet);
+}
+async function show(id, account, quiet, at = 0, mode = '') {
   let data;
   try { data = await call(`/api/ai-chat/files/${id}/preview`, {}, account); } catch (error) { if (!quiet) toast(error.message, true); return; }
   const { file, html } = data, key = `${id}/${file.version}`;
-  if (panel && shown === key) return;
+  if (panel && shown === key && !deck?.mode) return;
   if (!panel) {
     panel = document.createElement('aside');
     panel.className = 'stage';
-    panel.innerHTML = `<header><h2></h2><a class="give" data-icon="download" download>${esc(t('file.get'))}</a><button type="button" class="quiet wider" aria-pressed="false">${esc(t('game.wide'))}</button><button type="button" class="quiet shut" data-icon="cross" aria-label="${esc(t('close'))}"></button></header><p class="given"></p><div class="broken problems" hidden></div><div class="floor"></div>`;
+    panel.innerHTML = `<header><h2></h2><a class="give" data-icon="download" download>${esc(t('file.get'))}</a><button type="button" class="quiet wider" aria-pressed="false">${esc(t('game.wide'))}</button><button type="button" class="quiet shut" data-icon="cross" aria-label="${esc(t('close'))}"></button></header><p class="given"></p><div class="deck" hidden></div><div class="broken problems" hidden></div><div class="floor"></div>`;
     const wider = panel.querySelector('.wider');
     wider.onclick = () => { const wide = panel.classList.toggle('wide'); wider.setAttribute('aria-pressed', String(wide)); wider.textContent = t(wide ? 'game.narrow' : 'game.wide'); };
-    panel.querySelector('.shut').onclick = closeFile;
+    panel.querySelector('.shut').onclick = () => { if (leave()) closeFile(); };
     document.querySelector('.columns').append(panel);
     document.body.classList.add('staged');
   }
   shown = key; panel.dataset.id = id; panel.setAttribute('aria-label', file.name);
   panel.querySelector('h2').textContent = file.name;
   panel.querySelector('.give').href = `/api/ai-chat/files/${id}`;
-  panel.querySelector('.given').textContent = t(file.kind === 'web' ? 'file.playing' : 'file.preview', { about: about(file) });
+  panel.querySelector('.given').textContent = t(file.kind === 'web' ? 'file.playing' : 'file.preview', { about: about(file) }) + (file.drawn?.length ? ` ${t('art.check', { n: file.drawn.length })}` : '');
   const wrong = panel.querySelector('.problems');
   wrong.hidden = !file.problems.length;
   wrong.innerHTML = file.problems.length ? `<b>${esc(t('file.check'))}</b><ul>${file.problems.map(problem => `<li>${esc(problem)}</li>`).join('')}</ul>` : '';
@@ -52,8 +63,84 @@ export async function openFile(id, account, quiet = false) {
   frame.title = file.name;
   frame.srcdoc = plays ? html : `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${PREVIEW}</style>${html}`;
   panel.querySelector('.floor').replaceChildren(frame);
+  deck = plays && file.slides ? { file, account, frame, mode, at, kind: '', changes: new Map(), busy: false } : null;
+  bar();
 }
-addEventListener('keydown', event => { if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closeFile(); });
+addEventListener('keydown', event => { if (event.key === 'Escape' && !document.querySelector('dialog[open]') && leave()) closeFile(); });
+
+// ---------------------------------------------------------------- a web presentation changed by hand
+const PICTURED = ['cover', 'section', 'points', 'picture', 'quiz', 'fill'];   // kinds of slide with room for one
+const LOOKS = ['daisy', 'paper', 'pixel', 'capsule', 'grove', 'bold', 'sticky', 'stripes', 'window', 'block', 'cobalt', 'night', 'poster', 'tablet'];
+const tell = message => deck?.frame.contentWindow?.postMessage(message, '*');
+/** The buttons above the slides, which are different while words are changed or a look is chosen. */
+function bar() {
+  const place = panel.querySelector('.deck'), button = (does, key, icon, main) => `<button type="button" class="${main ? 'give' : 'quiet'}" data-deck="${does}" data-icon="${icon}"${deck.busy ? ' disabled' : ''}>${esc(t(key))}</button>`;
+  place.hidden = !deck;
+  if (!deck) return;
+  const { mode, file, at } = deck, has = Boolean(file.slides[at]?.picture);
+  place.innerHTML = mode === 'edit' ? `<p>${esc(t('deck.how'))}</p>${button('picture', has ? 'deck.swap' : 'deck.picture', 'image')}${artModels().length ? button('draw', 'art.title', 'magic') : ''}${has ? button('away', 'deck.away', 'trash') : ''}${button('logo', file.logo ? 'deck.unlogo' : 'deck.logo', 'image')}${button('cancel', 'deck.cancel', 'cross')}${button('save', 'deck.save', 'check', true)}`
+    : mode === 'looks' ? `<p>${esc(t('deck.pick'))}</p>${button('cancel', 'deck.back', 'redo')}` : `${button('edit', 'deck.edit', 'pencil')}${button('looks', 'deck.looks', 'magic')}`;
+  panel.querySelector('.given').hidden = Boolean(mode);
+  place.onclick = event => { const does = event.target.closest('[data-deck]')?.dataset.deck; if (does) void act[does](); };
+}
+/** A file from this device, or null when none is chosen. */
+const choose = () => new Promise(resolve => { const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; input.onchange = () => resolve(input.files[0] || null); input.oncancel = () => resolve(null); input.click(); });
+/** Words still in their box are counted before anything is put away. */
+const finish = () => new Promise(resolve => { deck.finished = resolve; tell({ deck: 'finish' }); setTimeout(resolve, 600); });
+/** Puts the changes away and shows the new version; `mode`: what goes on after it. */
+async function keep(more, mode = '') {
+  const mine = deck;
+  if (!mine || mine.busy) return;
+  if (mine.mode === 'edit') await finish();
+  const changes = [...mine.changes.values()];
+  if (!changes.length && !more) { await show(mine.file.id, mine.account, true, mine.at); return; }
+  mine.busy = true; bar(); toast(t('deck.saving'));
+  try {
+    const { file, at } = await call(`/api/ai-chat/files/${mine.file.id}/edit`, { method: 'POST', body: JSON.stringify({ version: mine.file.version, changes, ...more }) }, mine.account);
+    told(file);
+    if (deck !== mine) return;
+    mine.changes.clear(); mine.mode = '';
+    await show(file.id, mine.account, true, at ?? mine.at, mode);
+    toast(t('deck.saved'));
+  } catch (error) { toast(error.message, true); mine.busy = false; if (deck === mine) bar(); }
+}
+const act = {
+  edit() { deck.mode = 'edit'; tell({ deck: 'edit', slides: deck.file.slides }); bar(); },
+  async looks() {
+    const mine = deck;
+    mine.busy = true; bar();
+    try {
+      const { html } = await call(`/api/ai-chat/files/${mine.file.id}/looks`, {}, mine.account);
+      if (deck !== mine) return;
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.title = t('deck.looks'); frame.srcdoc = html;
+      mine.frame.replaceWith(frame); mine.frame = frame; mine.mode = 'looks';
+    } catch (error) { toast(error.message, true); }
+    mine.busy = false; if (deck === mine) bar();
+  },
+  async cancel() { if (!leave()) return; const { file, account, at } = deck; deck.changes.clear(); await show(file.id, account, true, at); },
+  save: () => keep(),
+  async picture() { const slide = deck.at, file = await choose(); if (!file || !deck) return; try { await keep({ picture: { slide, data: await shrink(file) } }, 'edit'); } catch (error) { toast(error.message, true); } },
+  async draw() {
+    const mine = deck, slide = mine.at;
+    await finish();
+    if (deck !== mine) return;
+    const picture = await drawPicture({ id: mine.file.id, slide, changes: [...mine.changes.values()], account: mine.account, room: PICTURED.includes(mine.file.slides[slide]?.layout) });
+    if (picture && deck === mine) await keep({ picture: { slide, data: picture, drawn: true } }, 'edit');
+  },
+  away: () => keep({ picture: { slide: deck.at, data: '' } }, 'edit'),
+  async logo() { if (deck.file.logo) { await keep({ logo: '' }, 'edit'); return; } const file = await choose(); if (!file || !deck) return; try { await keep({ logo: await badge(file) }, 'edit'); } catch (error) { toast(error.message, true); } },
+};
+// Only the frame now shown is listened to, and what it says is only ever words for the server to check.
+addEventListener('message', event => {
+  const said = event.data;
+  if (!deck || event.source !== deck.frame.contentWindow || !said || typeof said !== 'object') return;
+  if (said.deck === 'ready') { if (deck.mode === 'looks') tell({ deck: 'names', names: Object.fromEntries(LOOKS.map(look => [look, t(`look.${look}`)])) }); else { if (deck.at) tell({ deck: 'go', n: deck.at }); if (deck.mode === 'edit') tell({ deck: 'edit', slides: deck.file.slides }); } deck.ready = true; }
+  else if (said.deck === 'at' && deck.mode !== 'looks' && deck.ready && Number.isInteger(said.n)) { if (deck.at !== said.n) { deck.at = said.n; if (deck.mode === 'edit' && !deck.busy) bar(); } }
+  else if (said.deck === 'change' && deck.mode === 'edit') deck.changes.set(`${said.slide} ${said.at}`, { slide: Number(said.slide), at: String(said.at), value: String(said.value) });
+  else if (said.deck === 'finished') deck.finished?.();
+  else if (said.deck === 'style' && deck.mode === 'looks' && LOOKS.includes(said.style)) void keep({ style: said.style });
+});
 
 // ---------------------------------------------------------------- what the teacher asked to have remembered
 export function setNotes(account) {

@@ -14,7 +14,7 @@ before(async () => {
 after(() => browser?.close());
 
 test('one page holds everything: its typeface, its looks and its script, and nothing from outside', async () => {
-  assert.deepEqual([...new Set(slides.map(slide => slide.layout))].sort(), [...LAYOUTS].sort());
+  assert.deepEqual([...new Set(slides.map(slide => slide.layout))].sort(), LAYOUTS.filter(layout => layout !== 'picture').sort());
   for (const style of STYLES) {
     const { count, problems, advice, bytes } = await make(slides, { style }), html = bytes.toString();
     assert.deepEqual([count, problems, advice], [slides.length, [], []], style);
@@ -81,4 +81,68 @@ test('every game can be played, by clicking, dragging and the keyboard, and ever
   const [pick, at] = await frame.evaluate(() => { const slide = document.querySelector('.slide.on'), turn = Number(/rotate\((.+)deg/.exec(slide.querySelector('.disc svg').style.transform)[1]), names = JSON.parse(slide.dataset.items); return [slide.querySelector('.pick').textContent, names[Math.floor(((360 - turn % 360) % 360) / (360 / names.length))]]; });
   assert.equal(pick, at);
   assert.deepEqual(faults, []);
+});
+
+// ---------------------------------------------------------------- changed by hand
+const edit = require('../ai-chat-app/deck-edit'), host = require('../ai-chat-app/agent/host');
+after(() => host.stop());
+const sharp = require('sharp');
+const colour = (background, format = 'jpeg') => sharp({ create: { width: 600, height: 400, channels: 4, background } })[format]().toBuffer();
+const messy = [{ layout: 'points', title: '重點', points: ['', '第一', null, '**第二**：好'] }, { layout: 'cards', title: '卡', cards: [null, { front: '甲', back: '乙' }, { front: '丙', back: '丁' }] }, { layout: 'sort', title: '分類', groups: [{ name: '一', items: ['', 'a', 'b'] }, { name: '二', items: ['c'] }] }, { layout: 'steps', title: '步驟', steps: ['', { title: '先', text: '做' }, { title: '後' }] }];
+
+test('every word that can be pressed stands where the outline says, and only words can be changed', async t => {
+  if (!browser) { t.skip('no browser'); return; }
+  const all = [...slides, ...messy], source = { title: '測試', style: 'daisy', slides: all }, { html, slides: known } = await edit.open({ bytes: (await make(all)).bytes, source }), page = await browser.newPage({ viewport: { width: 1024, height: 768 } }), faults = [];
+  page.on('pageerror', error => faults.push(error.message));
+  await page.setContent('<iframe sandbox="allow-scripts" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>');
+  await page.evaluate(text => { window.said = []; addEventListener('message', event => window.said.push(event.data)); document.querySelector('iframe').srcdoc = text; }, html);
+  const frame = await (await page.waitForSelector('iframe')).contentFrame();
+  await frame.waitForFunction(() => document.documentElement.dataset.ready);
+  const marks = await frame.evaluate(() => [...document.querySelectorAll('.slide')].flatMap((slide, n) => [...slide.querySelectorAll('[data-e]')].map(node => [n, node.dataset.e, (node.matches('.points li') ? node.lastElementChild : node).textContent, node.dataset.count])));
+  const bare = value => String(value).replace(/[*[\]\s：:%]|毫升/g, '');
+  assert.ok(marks.length > 120, String(marks.length));
+  for (const [n, at, shown, counted] of marks) {
+    const value = at.split('.').reduce((now, key) => now?.[key], known[n]);
+    if (at === 'explain' || at === 'minutes' || at === 'items') continue;
+    assert.ok(value !== undefined, `${n} ${at}`); assert.equal(bare(counted ?? shown), bare(value), `${n} ${at}`);
+    edit.change(source, [{ slide: n, at, value: String(value) }]);
+  }
+  // Pressing a word, typing and Enter.
+  await page.evaluate(list => document.querySelector('iframe').contentWindow.postMessage({ deck: 'edit', slides: list }, '*'), known);
+  await frame.waitForFunction(() => document.body.classList.contains('editing'));
+  await frame.click('.slide.on h1'); await frame.fill('#type', '水的大冒險'); await page.keyboard.press('Enter');
+  assert.equal(await frame.textContent('.slide.on h1'), '水的大冒險');
+  await frame.click('.slide.on .lead'); await frame.fill('#type', '不要'); await page.keyboard.press('Escape');
+  await frame.click('#grid'); await frame.click('#all button:nth-child(5)');
+  await frame.click('.slide.on .option:nth-child(3) .no'); assert.equal(await frame.locator('.slide.on .option.right').count(), 0, 'the quiz is not played while it is changed');
+  await frame.waitForTimeout(50);
+  assert.deepEqual(await page.evaluate(() => window.said.filter(item => item.deck === 'change')), [{ deck: 'change', slide: 0, at: 'title', value: '水的大冒險' }, { deck: 'change', slide: 4, at: 'answer', value: '2' }]);
+  assert.deepEqual(faults, []); await page.close();
+});
+
+test('changes keep a slide right: the answer follows its words, empty places go, anything but words is refused', () => {
+  const source = { title: 't', slides: [{ layout: 'quiz', title: '3 + 4', options: ['7', '8'], answer: '7', explain: 'x' }, ...messy, { layout: 'timer', title: '時間', minutes: 3 }, { layout: 'wheel', title: '抽', items: ['一', '二'] }] }, now = (slide, at, value) => edit.change(source, [{ slide, at, value }]).slides[slide];
+  assert.equal(now(0, 'options.0', '七').answer, '七'); assert.equal(now(0, 'answer', '1').answer, '8'); assert.equal(now(0, 'options.1', '九').answer, '7');
+  assert.deepEqual(now(1, 'points.0', '').points, ['**第二**：好']); assert.equal(now(2, 'cards.1.back', '新').cards[1].back, '新');
+  assert.equal(now(5, 'minutes', '5').minutes, 5); assert.deepEqual(now(6, 'items', '甲\n\n乙\n丙').items, ['甲', '乙', '丙']);
+  for (const [slide, at, value] of [[0, 'layout', 'x'], [0, 'picture', 'x'], [0, '__proto__.x', 'x'], [0, 'options.9', 'x'], [0, 'answer', '7'], [1, 'points.constructor', 'x'], [5, 'minutes', '很久'], [0, 'title', { a: 1 }]]) assert.throws(() => now(slide, at, value), error => error.code === 'EDIT', at);
+  assert.equal(source.slides[0].answer, '7', 'the file itself is untouched');
+});
+
+test('pictures live in the file, once each, and go when they are taken off', async () => {
+  const photo = await colour('#3366cc'), badge = await colour({ r: 200, g: 0, b: 0, alpha: 0.5 }, 'png'), url = bytes => `data:image/png;base64,${bytes.toString('base64')}`;
+  const source = { title: 't', style: 'block', slides: [{ layout: 'cover', title: '甲' }, { layout: 'points', title: '乙', points: ['一'] }, { layout: 'table', title: '表', columns: ['a'], rows: [['1']] }] };
+  let file = { id: 'x', name: 'n', version: 1, problems: [], source, bytes: (await makeWeb(source)).bytes };
+  const step = async body => { const { row, at } = await edit.revise(file, body); assert.deepEqual(row.problems, []); file = { ...file, ...row }; return at; };
+  assert.equal(await step({ picture: { slide: 0, data: url(photo) }, logo: url(badge) }), 0);
+  assert.equal(await step({ picture: { slide: 1, data: url(photo) } }), 1);
+  let page = file.bytes.toString();
+  assert.equal(page.match(/data:image\/jpeg;base64/g).length, 1); assert.equal(page.match(/data:image\/webp;base64/g).length, 1); assert.equal(page.match(/<figure/g).length, 2); assert.equal(page.match(/class="logo"/g).length, 3); assert.match(page, /img-src data:/);
+  assert.equal(await step({ picture: { slide: 2, data: url(photo) } }), 3, 'a table has no room for one, so it gets a slide after it');
+  assert.deepEqual(file.source.slides.map(slide => slide.layout), ['cover', 'points', 'table', 'picture']);
+  await step({ style: 'night' }); assert.match(file.bytes.toString(), /<body class="night"/);
+  assert.equal((await edit.looks(file)).match(/class="look /g).length, STYLES.length);
+  await step({ picture: { slide: 3, data: '' }, logo: '' }); await step({ picture: { slide: 0, data: '' } }); await step({ picture: { slide: 1, data: '' } });
+  assert.equal(file.source.slides.length, 3); assert.equal(file.source.pictures, undefined); assert.doesNotMatch(file.bytes.toString(), /data:image/);
+  await assert.rejects(edit.revise(file, { logo: 'data:image/png;base64,bm90IGEgcGljdHVyZQ==' }), /不能讀取這張圖片/);
 });

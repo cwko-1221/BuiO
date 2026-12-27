@@ -94,4 +94,5 @@ new MutationObserver(() => {
   answering = now;
 }).observe(go, { attributes: true, attributeFilter: ['class'] });
 setInterval(load, 120000);
+addEventListener('ai-used', () => void load());   // a picture has just been drawn
 void load();

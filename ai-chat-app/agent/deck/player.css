@@ -30,6 +30,14 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:cent
 .no{flex:none;display:grid;place-items:center;width:calc(78px*var(--k));height:calc(78px*var(--k));border-radius:50%;background:var(--c);color:var(--on);border:var(--line);font-family:var(--head);font-size:calc(42px*var(--k));line-height:1}
 .with{display:grid;grid-template-columns:1fr auto;gap:60px;align-items:center}.with>.emoji{font-size:calc(250px*var(--k))}
 
+/* pictures: the dots are in one rule for each picture, whatever number of slides show it */
+.pict{flex:none;box-sizing:content-box;width:calc(var(--w)*var(--k));margin:0 auto;padding:16px;background:#fff;border:var(--line);border-color:var(--ink);border-radius:min(var(--round),18px);box-shadow:var(--shadow)}
+.pict i,.pic,.logo i{display:block;width:100%;height:100%;background-position:center;background-size:contain;background-repeat:no-repeat}
+.with.one{grid-template-columns:auto 1fr;flex:1;min-height:0}.with.one .options{grid-template-columns:1fr;align-self:center;height:100%;max-height:640px;margin:0}
+.lead.note{align-self:center;width:fit-content;margin-inline:auto;text-align:center}.flip .pic{flex:1;min-height:0}.flip .front:has(.pic){padding-bottom:62px}
+.big.pictured main{align-items:center!important;display:grid;grid-template-columns:1fr auto;align-items:center;justify-content:stretch;gap:80px;text-align:left}.big .said{display:grid;justify-items:start;gap:38px;min-width:0}.big.pictured h1{font-size:calc(118px*var(--t))}
+.logo{position:absolute;left:34px;bottom:22px;z-index:3;width:104px;height:80px;padding:6px;border-radius:12px;background:rgba(255,255,255,.92)}.slide:has(.logo) .redo{left:160px}.big .logo{width:170px;height:130px}.tablet .big:has(.logo) main,.bold .big:has(.logo) main{padding-bottom:120px}
+
 /* cards that turn over */
 .grid{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:calc(38px*var(--k));flex:1;min-height:0;max-height:calc(var(--rows,1)*350px + 190px)}
 .flip{position:relative;perspective:2200px;min-height:0}
@@ -102,7 +110,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:cent
 .clock{display:grid;justify-items:center;gap:30px}.dial{position:relative;width:540px;height:540px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) calc(var(--left,1)*360deg),color-mix(in srgb,var(--ink) 14%,transparent) 0);border:var(--line)}
 .dial::before{content:"";position:absolute;inset:44px;border-radius:50%;background:var(--card);border:var(--line)}.dial b{position:relative;font:400 142px/1 var(--head);font-variant-numeric:tabular-nums}.s-timer.up .dial{animation:shake .4s 6}
 .row{display:flex;gap:24px;justify-content:center}.press{padding:16px 44px;font-size:40px;line-height:1.3;background:var(--c1);color:var(--on1);border:var(--line);border-radius:var(--pill,99px);box-shadow:var(--shadow)}.press:active{transform:translate(3px,3px);box-shadow:none}.press.plain{background:var(--card);color:var(--ink)}
-.s-wheel main{display:grid;grid-template-columns:720px 1fr;gap:90px;align-items:center;justify-items:center}.disc{position:relative;width:720px;height:720px}.disc svg{width:100%;height:100%;transition:transform 4.2s cubic-bezier(.12,.72,.1,1)}
+.s-wheel main{display:grid;grid-template-columns:auto 1fr;gap:90px;align-items:center;justify-items:center}.disc{position:relative;width:calc(720px*var(--k));height:calc(720px*var(--k))}.disc svg{width:100%;height:100%;transition:transform 4.2s cubic-bezier(.12,.72,.1,1)}
 .disc::after{content:"";position:absolute;right:-26px;top:50%;border:34px solid transparent;border-right:62px solid var(--ink);transform:translateY(-50%)}.pick{min-width:560px;max-width:760px;min-height:300px;display:grid;place-items:center;padding:36px;text-align:center;font:400 84px/1.3 var(--head)}.s-wheel .side{display:grid;gap:44px;justify-items:center}
 
 /* arriving */
@@ -115,6 +123,14 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:cent
 .redo{position:absolute;left:120px;bottom:30px;z-index:3;padding:10px 30px;font-size:30px;line-height:1.4;background:var(--card);color:var(--ink);border:var(--line);border-radius:var(--pill,99px);visibility:hidden}.started .redo{visibility:inherit}
 
 .fitting *{transition:none!important;animation:none!important}.fitting .in,.fitting .why,.fitting .bar,.fitting .steps li{transform:none!important}.fitting *{rotate:none!important}
+
+/* back at the slide that was being changed, without passing the cover */
+.still .slide,.still .slide *{transition:none!important;animation:none!important}
+/* while a teacher changes the words (edit.js) */
+.editing .in,.editing .steps li,.editing .why{opacity:1!important;transform:none!important;transition:none!important;animation:none!important}.editing [data-e]{cursor:text;outline:3px dashed color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:4px;border-radius:6px}.editing [data-e]:hover{outline-style:solid}
+.editing .changed{outline-color:#1a9c5b}.editing .flip{display:grid;grid-template-rows:1fr 1fr;gap:12px}.editing .flip>span{position:relative;inset:auto;transform:none!important;font-size:calc(38px*var(--k));padding:12px;gap:8px;min-height:0}.editing .flip .emoji{font-size:64px}.editing .front::after{display:none}
+.editing .gap{color:var(--accent)}.editing .redo{display:none}.editing .chip{touch-action:manipulation}.editing .option .no{cursor:pointer}.editing .option.answer .no{background:var(--good);color:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--good) 40%,transparent)}
+#type{position:fixed;z-index:80;padding:6px 8px;border:3px solid #1a73e8;border-radius:8px;background:#fff;color:#111;font:16px/1.35 var(--body);resize:none;box-shadow:0 8px 30px rgba(0,0,0,.35);-webkit-user-select:text;user-select:text}
 
 /* the bar, outside the stage */
 #bar{position:fixed;right:10px;bottom:10px;z-index:60;display:flex;align-items:center;gap:2px;padding:4px;border-radius:16px;background:rgba(20,20,24,.72);color:#fff;font:600 16px/1 system-ui,sans-serif;transition:opacity .3s}

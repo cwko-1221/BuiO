@@ -15,7 +15,10 @@ const repo = require('../repository');
 const { needsRecords, unsupported } = require('../grounding');
 const { TOOL: UPLOAD } = require('../papers');
 const web = require('../web');
-const { plainMath, createSources, wordsOf, mapText, checkSums } = require('./check');
+const { plainMath, createSources, wordsOf, mapText, checkSums, sumsIn } = require('./check');
+const deckEdit = require('../deck-edit');
+const drawing = require('../drawing');
+const asking = require('../asking');
 const host = require('./host');
 
 const { fail } = workersAi;
@@ -43,6 +46,8 @@ const sameName = name => name.replace(/\.\w+$/, '').replace(/[\s_-]*[（(]?(?:v(
 const GIVEN = /(?:按照?|根據|依照?|參考|看|讀|總結|從)\s?(?:了|一下)?(?:我)?(?:上載|附上|附件|提供)?的?(?:這|那|該)?(?:一)?(?:[一兩二三]?[份個張])?(?:的)?\s*(?:word|excel|ppt\w*|powerpoint|docx?|xlsx?|簡報|投影片|試算表)|\b(?:from|based on|using|read|summari[sz]e)\s+(?:this|the|my|that)\s+(?:word|excel|ppt\w*|powerpoint|docx?|xlsx?|slides?|spreadsheet)/gi;
 const asksFile = text => { const rest = text.replace(GIVEN, ''); return FORMAT.test(rest) && MAKING.test(rest); };
 
+/** Whether these words ask for a presentation that is not there yet, rather than for a change to one. */
+const newDeck = (chat, text) => asking.isDeck(text.replace(GIVEN, '')) && asksFile(text) && !(chat.messages.some(message => message.files?.some(file => isDeck(file.kind))) && EDIT.test(text) && !FRESH.test(text));
 const remembers = question => host.able && REMEMBER.test(question);
 /** How the ordinary assistant says that a request needs this one. The teacher then chooses. */
 const HAND_OVER = { type: 'function', function: { name: 'start_work', description: '這項要求要由工作助手完成。只在以下情況用：老師要 PowerPoint、互動網頁簡報、Word 或 Excel 檔案；要用多項資料作複雜計算或逐一比對；或要求長期記住偏好。交出後不用再回答，也不用先查資料。一般問題、查一兩項資料、寫文字、製作遊戲都不要用。', parameters: { type: 'object', properties: {} } } };
@@ -108,10 +113,12 @@ const SLIDE = { type: 'object', required: ['layout', 'title'], properties: {
 const changed = (key, description) => ({ type: 'array', items: { type: 'object', properties: { [key]: { type: 'integer', description }, ...SLIDE.properties } } });
 // What a web presentation shows (deck.mjs draws it).
 const WEB_SLIDE = { type: 'object', required: ['layout', 'title'], properties: {
-  layout: { type: 'string', enum: ['cover', 'section', 'points', 'cards', 'quiz', 'match', 'sort', 'order', 'fill', 'steps', 'two', 'numbers', 'chart', 'table', 'timer', 'wheel'], description: 'cover 封面；section 分段或結尾；points 要點；cards 按一下翻開的卡；quiz 選擇題；match 配對；sort 拖放分類；order 排次序；fill 按空格看答案；steps 逐步出現；two 左右比較；numbers 大數字；chart 圖表；table 表格；timer 倒數計時；wheel 抽籤轉盤' },
+  layout: { type: 'string', enum: ['cover', 'section', 'points', 'picture', 'cards', 'quiz', 'match', 'sort', 'order', 'fill', 'steps', 'two', 'numbers', 'chart', 'table', 'timer', 'wheel'], description: 'cover 封面；section 分段或結尾；points 要點；picture 大圖片，可配 1 至 5 點；cards 按一下翻開的卡；quiz 選擇題；match 配對；sort 拖放分類；order 排次序；fill 按空格看答案；steps 逐步出現；two 左右比較；numbers 大數字；chart 圖表；table 表格；timer 倒數計時；wheel 抽籤轉盤' },
   title: { type: 'string', description: '標題。quiz 的題目寫在這裡' }, text: { type: 'string', description: 'cover 和 section 的副題' }, emoji: { type: 'string', description: '一個 emoji：cover、section、points 用' },
+  picture: { type: 'string', description: '老師附上的圖片，寫編號，例如「圖1」。cover、section、points、picture、quiz、fill 可用。沒有圖片就不要填' },
+  draw: { type: 'string', description: '老師要求插圖時才填：請平台用 AI 畫一幅圖，用英文寫畫面（主角外貌、動作、地點、顏色），60 字以內。可用的版面和 picture 相同' },
   points: { ...texts, description: 'points 用，最多 6 點；chart 和 timer 也可加' },
-  cards: { type: 'array', description: 'cards 用，2 至 8 張', items: { type: 'object', required: ['front', 'back'], properties: { front: text, back: text, emoji: text } } },
+  cards: { type: 'array', description: 'cards 用，2 至 8 張', items: { type: 'object', required: ['front', 'back'], properties: { front: text, back: text, emoji: text, picture: { type: 'string', description: '圖片編號' } } } },
   options: { ...texts, description: 'quiz 用，2 至 6 個，不要寫 A、B' }, answer: { type: 'string', description: 'quiz 用：正確選項的完整文字' }, explain: { type: 'string', description: 'quiz 用：答對後顯示的一句解釋' },
   pairs: { type: 'array', description: 'match 用，2 至 6 對', items: { type: 'object', required: ['left', 'right'], properties: { left: text, right: text } } },
   groups: { type: 'array', description: 'sort 用，2 至 4 組，項目共 12 個以內', items: { type: 'object', required: ['name', 'items'], properties: { name: text, items: texts } } },
@@ -119,7 +126,8 @@ const WEB_SLIDE = { type: 'object', required: ['layout', 'title'], properties: {
   sentences: { ...texts, description: 'fill 用，答案放在方括號內，例如「水在 [100] °C 沸騰」' },
   steps: { type: 'array', description: 'steps 用，2 至 5 個', items: { type: 'object', required: ['title'], properties: { title: text, text, emoji: text } } },
   left: SLIDE.properties.left, right: SLIDE.properties.right, numbers: SLIDE.properties.numbers, chart: { type: 'string', enum: ['bar', 'line'] }, labels: texts, series: SLIDE.properties.series, unit: text, columns: texts, rows, minutes: { type: 'number', description: 'timer 用' } } };
-const STYLE = { type: 'string', enum: ['daisy', 'paper', 'pixel', 'capsule', 'grove', 'bold'], description: '外觀：daisy 雛菊粉彩；paper 黃紙手寫；pixel 像素太空；capsule 彩色膠囊；grove 深綠典雅；bold 螢光大字' };
+const STYLE = { type: 'string', enum: ['daisy', 'paper', 'pixel', 'capsule', 'grove', 'bold', 'sticky', 'stripes', 'window', 'block', 'cobalt', 'night', 'poster', 'tablet'], description: '外觀：daisy 雛菊粉彩；paper 黃紙手寫；pixel 像素太空；capsule 彩色膠囊；grove 深綠典雅；bold 螢光大字；sticky 便利貼；stripes 彩虹斜紋；window 懷舊電腦；block 粗框彩塊；cobalt 鈷藍方格；night 星夜；poster 藍橙海報；tablet 大地色塊' };
+const LOGO = { type: 'string', description: '校徽的圖片編號，顯示在每張的角落。老師附上校徽並要求加入時才填' };
 const webChange = (key, description) => ({ type: 'array', items: { type: 'object', description: '其他欄位和 make_web_slides 的投影片相同', properties: { [key]: { type: 'integer', description }, layout: text, title: text } } });
 const one = (item, properties) => ({ type: 'array', items: { type: 'object', required: item, properties } });
 const STEPS = { type: 'array', items: { type: ['object', 'string'], properties: { text, done: { type: 'boolean' } } } };
@@ -131,23 +139,18 @@ const TOOLS = [
   { name: 'read_file', description: '讀出這個對話以前做好的檔案內容。', parameters: { type: 'object', required: ['file'], properties: { file: text } } },
   { name: 'make_slides', description: '製作 PowerPoint。平台負責版面設計，你只給內容。回傳 problems 時用 change_slides 改正。', parameters: { type: 'object', required: ['filename', 'title', 'slides'], properties: { filename: NAME, title: { type: 'string', description: '簡報名稱，顯示在每頁底部' }, slides: { type: 'array', items: SLIDE } } } },
   { name: 'change_slides', description: '修改已做好的簡報，只需交出有改動的投影片。number 由 1 開始，按修改前的次序計算。不清楚是第幾張時，先用 read_file 看清楚。', parameters: { type: 'object', properties: { file: text, replace: changed('number', '要換掉的是第幾張'), insert: changed('after', '加在第幾張之後'), remove: { type: 'array', items: { type: 'integer' } } } } },
-  { name: 'make_web_slides', description: '製作互動網頁簡報（HTML）：在瀏覽器播放，有動畫和課堂互動。平台負責外觀，你只給內容。做之前先用 open_skill 讀 web-slides。回傳 problems 時用 change_web_slides 改正。', parameters: { type: 'object', required: ['filename', 'title', 'style', 'slides'], properties: { filename: NAME, title: text, style: STYLE, slides: { type: 'array', items: WEB_SLIDE } } } },
-  { name: 'change_web_slides', description: '修改已做好的互動網頁簡報，只需交出有改動的投影片；只換外觀就只給 style。number 由 1 開始，按修改前的次序計算。', parameters: { type: 'object', properties: { file: text, style: STYLE, replace: webChange('number', '要換掉的是第幾張'), insert: webChange('after', '加在第幾張之後'), remove: { type: 'array', items: { type: 'integer' } } } } },
+  { name: 'make_web_slides', description: '製作互動網頁簡報（HTML）：在瀏覽器播放，有動畫和課堂互動。平台負責外觀，你只給內容。做之前先用 open_skill 讀 web-slides。回傳 problems 時用 change_web_slides 改正。', parameters: { type: 'object', required: ['filename', 'title', 'style', 'slides'], properties: { filename: NAME, title: text, style: STYLE, logo: LOGO, slides: { type: 'array', items: WEB_SLIDE } } } },
+  { name: 'change_web_slides', description: '修改已做好的互動網頁簡報，只需交出有改動的投影片；只換外觀就只給 style。number 由 1 開始，按修改前的次序計算。', parameters: { type: 'object', properties: { file: text, style: STYLE, logo: LOGO, replace: webChange('number', '要換掉的是第幾張'), insert: webChange('after', '加在第幾張之後'), remove: { type: 'array', items: { type: 'integer' } } } } },
   { name: 'make_document', description: '製作 Word 文件。content 用 Markdown：# 標題、列點、1. 編號、表格、**粗體**；單獨一行 __________ 是書寫橫線；--- 另起一頁。要修改時交出完整內容和原本的 file。', parameters: { type: 'object', required: ['filename', 'title', 'content'], properties: { file: FILE, filename: NAME, title: text, content: text } } },
   { name: 'make_spreadsheet', description: '製作 Excel。格內文字以 = 開頭即為公式，第 1 行是欄名，資料由第 2 行開始。要修改時交出完整內容和原本的 file。', parameters: { type: 'object', required: ['filename', 'sheets'], properties: { file: FILE, filename: NAME, sheets: one(['name', 'columns', 'rows'], { name: text, columns: texts, rows }) } } },
   { name: 'remember', description: '記住這位老師的長期偏好，下次對話仍然有效。', parameters: { type: 'object', required: ['note'], properties: { note: text } } },
 ];
-const TOOL_WORDS = { exam_results: '考績', math_practice: '數學練習', math_mistakes: '數學錯題', missing_homework: '欠交功課紀錄', find_pupils: '學生名單', codemode: '程式計算', web_search: '網上搜尋', read_page: '網頁內容', read_upload: '上載的文件' };
+const TOOL_WORDS = { exam_results: '考績', math_practice: '數學練習', math_mistakes: '數學錯題', missing_homework: '欠交功課紀錄', find_pupils: '學生名單', codemode: '程式計算', draw: 'AI 生圖', web_search: '網上搜尋', read_page: '網頁內容', read_upload: '上載的文件' };
 const ENDING = { slides: 'pptx', web: 'html', document: 'docx', sheet: 'xlsx' };
 const nameOf = (value, kind) => `${(String(value || '').replace(/\.(pptx|docx|xlsx|html?)$/i, '').replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim() || '檔案').slice(0, 60)}.${ENDING[kind]}`;
 const isDeck = kind => kind === 'slides' || kind === 'web';
 /** An outline without the names on a wheel for drawing lots: those are only a list of the class. */
 const said = (kind, outline) => (kind === 'web' ? { ...outline, slides: outline.slides.map(({ items, ...slide }) => (slide.layout === 'wheel' ? slide : { ...slide, items })) } : outline);
-/** The sums of a web presentation, each beside its answer. Wrong choices are meant to be wrong. */
-function sumsIn(outline) {
-  const beside = (sum, answer) => `${String(sum ?? '').replace(/\s*[=＝]?\s*[?？□＿_]*\s*$/, '')} = ${answer ?? ''}`;
-  return outline.slides.flatMap(slide => [...[slide.title, slide.explain, slide.points, slide.sentences].flat().filter(Boolean).map(line => String(line).replace(/[[\]]/g, '')), ...(slide.layout === 'quiz' ? [beside(slide.title, slide.answer)] : []), ...(slide.pairs || []).map(pair => beside(pair?.left, pair?.right)), ...(slide.cards || []).map(card => beside(card?.front, card?.back))]).join('\n');
-}
 const say = value => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }], details: {} });
 /** What the AI is told is wrong with its request; anything else thrown is the platform's own trouble. */
 const no = message => { throw Object.assign(new Error(message), { said: true }); };
@@ -182,15 +185,15 @@ async function work(job, ask) {
   atWork++;
   try { await run(job, ask); } finally { atWork--; }
 }
-async function run(job, { chat, owner, veil, classes, notes, turns, pictures, questions, candidates, uploads, fromFile, net, asked, shared }) {
+async function run(job, { chat, owner, veil, classes, notes, turns, pictures, questions, candidates, uploads, fromFile, net, asked, wish = {}, answered = false, shared }) {
   const hide = value => veil.hide(value, { sure: true }), show = value => veil.show(value).replace(/學生代號/g, '學生姓名');
   // What is said to the teacher has no names of tools in it.
-  const spoken = value => show(plainMath(value).replaceAll('⁄', '/')).replace(/`?\b(exam_results|math_practice|math_mistakes|missing_homework|find_pupils|web_search|read_page|read_upload|codemode|change_slides|change_web_slides|make_\w+)\b`?/g, (_, name) => TOOL_WORDS[name] || '平台工具');
+  const spoken = value => show(plainMath(value).replaceAll('⁄', '/')).replace(/`?\b(exam_results|math_practice|math_mistakes|missing_homework|find_pupils|web_search|read_page|read_upload|codemode|draw|change_slides|change_web_slides|make_\w+)\b`?/g, (_, name) => TOOL_WORDS[name] || '平台工具');
   const known = new Set(chat.messages.flatMap(message => message.files || []).map(file => file.id));
   const sources = createSources(), made = new Map((await repo.files(chat.id)).filter(file => known.has(file.id)).map(file => [file.id, file]));
   const question = questions.at(-1), editing = made.size > 0 && EDIT.test(question) && !FRESH.test(question), records = !editing && !fromFile && needsRecords(questions);
   // `before`: it works from a file whose figures were looked up when it was made. New ones are still checked.
-  const state = { looked: false, before: (made.size > 0 || fromFile) && !records, neurons: 0, turns: 0, last: null, kept: '', script: '', problem: null, limit: false, quiet: records };
+  const state = { looked: false, before: (made.size > 0 || fromFile) && !records, neurons: 0, drew: 0, turns: 0, last: null, kept: '', script: '', problem: null, limit: false, quiet: records };
   const touched = new Set(), told = new Set(), tries = new Map();
   let session = null, shower = null;
   job.plan = []; job.files = [];
@@ -239,14 +242,62 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     const at = isDeck(kind) ? outline.slides.flatMap((slide, i) => (CODE.test(wordsOf(slide)) ? [i + 1] : [])) : [];
     return `${without ? '老師要求不要有學生姓名' : '家長會看到這個檔案，不可有學生姓名或個別分數'}，但${at.length ? `第 ${at.join('、')} 張` : '檔案內'}仍有。刪去整張或刪去姓名`;
   }
+  /** The pictures of this conversation are numbered in the order the teacher added them. */
+  const added = chat.messages.flatMap(message => message.pictures || []), pictureNo = n => (added[n - 1] ? repo.picture(added[n - 1], owner) : null);
+  // The time pictures take is not the AI's: twenty of them would use up what there is for the work.
+  const clock = { left: SECONDS * 1000, since: 0, timer: null,
+    run() { clearTimeout(this.timer); this.since = Date.now(); this.timer = setTimeout(() => { state.limit = true; halt(); }, this.left); },
+    hold() { clearTimeout(this.timer); this.left = Math.max(30000, this.left - (Date.now() - this.since)); } };
+  // Pictures the AI is asked to draw. Those of this piece of work are kept, so that a slide put right is not drawn and paid for twice.
+  const art = { wanted: wish.pictures ? wish.pictures !== 'none' : drawing.wants(asked, added.length > 0), model: drawing.pick(asked, job.art), made: new Map(), tried: 0, failed: '' };
+  const titled = slide => `${slide.layout}|${slide.title || ''}`;
+  /** Gives slides with `draw` their pictures. Returns the outline without `draw`, the pictures, and what to tell the AI. */
+  async function illustrate(outline, id) {
+    const notes = [], jobs = [], over = [], full = [], drawn = [];
+    const slides = outline.slides.map((slide, i) => {
+      if (!slide || typeof slide !== 'object' || slide.draw === undefined) return slide;
+      const { draw, ...rest } = slide, scene = drawing.nobody(draw, 'a child').slice(0, 700), own = rest.picture && !deckEdit.KEY.test(rest.picture);
+      if (!scene || own) return rest;
+      if (!art.wanted) { if (!told.has('unasked')) { told.add('unasked'); notes.push('老師沒有要求插圖，所以沒有畫'); } return rest; }
+      if (!deckEdit.PICTURED.includes(rest.layout)) { full.push(i + 1); return rest; }
+      const had = art.made.get(scene) || art.made.get(titled(rest));
+      if (had) return { ...rest, picture: had.key };
+      if (art.tried + jobs.length >= deckEdit.MOST) { over.push(i + 1); return rest; }
+      jobs.push({ i, scene });
+      return rest;
+    });
+    if (jobs.length) {
+      step('draw'); art.tried += jobs.length; clock.hold();
+      // What the AI drew before in this presentation shows how the next should look.
+      const before = [...art.made.values()][0]?.data || (id && outline.drawn?.length ? deckEdit.pictureOf((await repo.file(id, owner))?.bytes, outline.drawn[0]) : null);
+      const made = await drawing.paintAll(jobs.map(item => item.scene), { style: outline.style, model: art.model, like: before, stopped: () => job.stop.signal.aborted }).catch(error => jobs.map(() => ({ error })));
+      clock.run();
+      if (job.stop.signal.aborted) no('已停止');
+      for (const [n, { i, scene }] of jobs.entries()) {
+        const { bytes, error } = made[n], picture = bytes && await deckEdit.take(bytes).catch(() => null);
+        if (!picture) { art.failed = error?.expected ? error.message : 'AI 未能畫出圖片'; notes.push(`第 ${i + 1} 張的插圖畫不到（${art.failed}）`); continue; }
+        drawn.push(i + 1); state.drew += drawing.cost(art.model);
+        art.made.set(scene, picture); art.made.set(titled(slides[i]), picture);
+        slides[i] = { ...slides[i], picture: picture.key };
+      }
+    }
+    if (drawn.length) notes.push(`平台已為第 ${drawn.join('、')} 張畫好插圖。你看不到圖，不要描述圖中細節；在最後的回答提醒老師，插圖由 AI 繪畫，使用前先看一次`);
+    if (over.length) notes.push(`每份簡報最多 ${deckEdit.MOST} 張圖片，第 ${over.join('、')} 張沒有畫`);
+    if (full.length) notes.push(`第 ${full.join('、')} 張的版面放不下插圖，沒有畫。真的需要，就用 insert 在後面加一張 picture 版面並填 draw`);
+    // A slide that was all picture still has to say something without it.
+    const whole = slides.map((slide, i) => (outline.slides[i]?.draw !== undefined && slide.layout === 'picture' && !slide.picture ? { ...slide, layout: slide.points?.length ? 'points' : 'section' } : slide)), all = [...new Set(art.made.values())];
+    return { outline: { ...outline, slides: whole, ...(all.length || outline.drawn ? { drawn: [...(outline.drawn || []), ...all.map(picture => picture.key)] } : {}) }, fresh: all, notes };
+  }
   /** `outline` has codes for names. The file and what is kept of it have the names. */
   async function keep(kind, { id, name, outline: given, problems = [], removed, note }) {
-    const outline = neat(kind, given), plain = said(kind, outline);
+    const { outline: pictured, fresh, notes } = kind === 'web' ? await illustrate(neat(kind, given), id) : { outline: neat(kind, given), fresh: [], notes: [] };
+    note = [note, ...notes].filter(Boolean).join('；');
+    const outline = pictured, plain = said(kind, outline);
     if (!state.looked && !state.before && CODE.test(wordsOf(state.met ? plain : outline))) no('檔案提到學生，但你還未查閱資料。先用工具查。');
     const real = mapText(outline, show), title = nameOf(show(name), kind);
     // Doing the same file again in one piece of work replaces it.
     const old = made.get(id) || [...touched].map(key => made.get(key)).find(file => file.kind === kind && sameName(file.name) === sameName(title));
-    const file = await host.make(kind, real).catch(error => (error.expected ? Promise.reject(error) : no(hide(error.message))));
+    const file = await (kind === 'web' ? deckEdit.build(real, { old: old && deckEdit.named(real) ? await repo.file(old.id, owner) : null, find: pictureNo, fresh }) : host.make(kind, real)).catch(error => (error.expected ? Promise.reject(error) : no(hide(error.message))));
     const { right, wrong } = checkSums(kind === 'document' ? outline.content : kind === 'web' ? sumsIn(outline) : wordsOf(outline));
     const people = peopleIn(kind, outline);
     const found = [...problems, ...(people ? [people] : []), ...file.problems.filter(problem => !wished(problem)).map(hide), ...unproven(kind === 'sheet' ? { sheets: outline.sheets.map(sheet => ({ ...sheet, rows: sheet.rows.map(row => row.filter(cell => !/^=/.test(String(cell)))) })) } : plain), ...(wrong.length ? [`平台核算後答案有錯：${wrong.slice(0, 10).join('；')}`] : [])];
@@ -255,7 +306,7 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     for (const item of file.advice || []) told.add(item);
     const again = found.length && old?.problems.join() === found.join(), key = found.join(), tried = (tries.get(key) || 0) + 1;
     tries.set(key, tried);
-    const row = { id: old?.id || randomUUID(), name: old && touched.has(old.id) ? old.name : title, kind, count: file.count, version: (old?.version || 0) + 1, problems: found, source: real, left: found.length > 0 && tried >= TRIES };
+    const row = { id: old?.id || randomUUID(), name: old && touched.has(old.id) ? old.name : title, kind, count: file.count, version: (old?.version || 0) + 1, problems: found, source: file.outline || real, left: found.length > 0 && tried >= TRIES };
     if (job.stop.signal.aborted) no('已停止');
     await repo.saveFile(chat.id, { ...row, html: file.html, bytes: Buffer.from(file.bytes) });
     made.set(row.id, row); touched.add(row.id);
@@ -290,10 +341,10 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
   }
 
   /** Slides put in, taken out or changed in a presentation of either kind. */
-  async function changeDeck(kind, { file, style, replace = [], insert = [], remove = [], ...loose }) {
+  async function changeDeck(kind, { file, style, logo, replace = [], insert = [], remove = [], ...loose }) {
     const one = [...made.values()].filter(item => item.kind === kind), old = await find(file || (one.length === 1 ? one[0].id : [...touched].at(-1)?.slice(0, 8)), kind), deck = mapText(old.source, hide), count = deck.slides.length;
     ({ replace, insert } = placed(deck, replace, insert, loose, old.problems || []));
-    if (!replace.length && !insert.length && !remove.length && !style) no('沒有收到任何改動。例子：replace：[{ "number": 5, "title": "新標題" }]，insert：[{ "after": 5, "layout": "points", … }]，remove：[5]');
+    if (!replace.length && !insert.length && !remove.length && !style && !logo) no('沒有收到任何改動。例子：replace：[{ "number": 5, "title": "新標題" }]，insert：[{ "after": 5, "layout": "points", … }]，remove：[5]');
     const bad = [...replace.map(item => item.number), ...remove].find(n => !(n >= 1 && n <= count));
     if (bad !== undefined) no(`沒有第 ${bad} 張，共 ${count} 張`);
     // Told to take out the page with names, the AI was seen to take out another and say it had them.
@@ -307,25 +358,38 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     step('change');
     // What stood in the file before was checked when it was made.
     if (!touched.has(old.id)) sources.add(wordsOf(deck));
+    // Words put right on a slide do not cost it its picture, unless that is what the teacher wants gone.
+    const stays = (slide, now) => (slide.picture && deckEdit.PICTURED.includes(now.layout) && !/(?:刪|移|去掉|拿走|\b(?:remove|delete)\b)[^。；\n]{0,10}(?:圖|\b(?:pictures?|images?)\b)/i.test(question) ? { picture: slide.picture } : {});
     const slides = insert.filter(item => item.after <= 0).map(item => item.slide);
-    deck.slides.forEach((slide, i) => { if (!remove.includes(i + 1)) { const now = replace.find(item => item.number === i + 1)?.slide; slides.push(now ? (now.layout && now.title ? now : { ...slide, ...now }) : slide); } slides.push(...insert.filter(item => item.after === i + 1 || (i === count - 1 && item.after > count)).map(item => item.slide)); });
-    return keep(kind, { id: old.id, name: old.name, outline: { ...deck, ...(style && kind === 'web' ? { style } : {}), slides }, removed: remove.map(n => `${n}. ${deck.slides[n - 1].title || ''}`), note });
+    deck.slides.forEach((slide, i) => { if (!remove.includes(i + 1)) { const now = replace.find(item => item.number === i + 1)?.slide; slides.push(now ? (now.layout && now.title ? { ...stays(slide, now), ...now } : { ...slide, ...now }) : slide); } slides.push(...insert.filter(item => item.after === i + 1 || (i === count - 1 && item.after > count)).map(item => item.slide)); });
+    return keep(kind, { id: old.id, name: old.name, outline: { ...deck, ...(style && kind === 'web' ? { style } : {}), ...(logo && kind === 'web' ? { logo } : {}), slides }, removed: remove.map(n => `${n}. ${deck.slides[n - 1].title || ''}`), note });
+  }
+
+  /** The teacher is asked first when the AI turns out to be making a presentation that the words did not show. */
+  function talkFirst(format) {
+    if (answered || editing || touched.size || [...made.values()].some(file => isDeck(file.kind))) return;
+    const ask = asking.open(asked, { format });
+    if (!ask) return;
+    job.ask = ask; halt(); no('先等老師回答');
   }
 
   // ------------------------------------------------------------ tools
   const own = {
     plan: ({ steps }) => { job.plan = steps.slice(0, 10).map(item => (typeof item === 'string' ? { text: item } : item)).filter(item => item.text).map(item => ({ text: spoken(item.text).slice(0, 120), done: Boolean(item.done) })); job.tell({ plan: job.plan }); return say('好'); },
-    open_skill: ({ name }) => { const skill = skills.find(item => item.name === name) || no('沒有這項技能'); step(`skill.${name}`); return say(skill.body); },
-    async read_file({ file }) { const { source, kind } = await find(file), plain = mapText(source, hide), known = isDeck(kind) ? { ...plain, slides: plain.slides.map((slide, i) => ({ number: i + 1, ...slide })) } : plain; sources.add(wordsOf(known)); return say(known); },
+    open_skill: ({ name }) => { const skill = skills.find(item => item.name === name) || no('沒有這項技能'); if (/slides/.test(name)) talkFirst(name === 'web-slides' ? 'web' : /ppt|power ?point/i.test(asked) ? 'ppt' : ''); step(`skill.${name}`); return say(skill.body); },
+    async read_file({ file }) { const { source: { pictures: sizes, drawn, ...source }, kind } = await find(file), plain = mapText(source, hide), known = isDeck(kind) ? { ...plain, slides: plain.slides.map((slide, i) => ({ number: i + 1, ...slide })) } : plain; sources.add(wordsOf(known)); return say(known); },
     make_slides(deck) {
+      talkFirst(/ppt|power ?point/i.test(asked) ? 'ppt' : '');
       if (WEB_DECK.test(question) && !/ppt|powerpoint/i.test(question) && !told.has('web deck')) { told.add('web deck'); no('老師要的是在瀏覽器播放的互動網頁簡報。先用 open_skill 讀 web-slides，再用 make_web_slides。若老師其實要 PowerPoint，再呼叫一次 make_slides'); }
       const there = editing && !WEB_DECK.test(question) && [...made.values()].find(file => file.kind === 'slides' && !touched.has(file.id));
       if (there && !told.has('again')) { told.add('again'); no(`老師要的是修改「${hide(there.name)}」，不是重做。用 change_slides，file 是 ${short(there.id)}，只交出有改動的投影片。若老師真的要另一份，再呼叫一次 make_slides`); }
       step('slides'); return keep('slides', { name: deck.filename || deck.title, outline: { title: deck.title, slides: deck.slides } }); },
     make_web_slides(deck) {
+      talkFirst('web');
+      if (wish.format === 'ppt' && !told.has('ppt')) { told.add('ppt'); no('老師選了 PowerPoint。用 make_slides'); }
       const there = editing && [...made.values()].find(file => file.kind === 'web' && !touched.has(file.id));
       if (there && !told.has('again')) { told.add('again'); no(`老師要的是修改「${hide(there.name)}」，不是重做。用 change_web_slides，file 是 ${short(there.id)}，只交出有改動的投影片。若老師真的要另一份，再呼叫一次 make_web_slides`); }
-      step('web'); return keep('web', { name: deck.filename || deck.title, outline: { title: deck.title, style: deck.style, slides: deck.slides } }); },
+      step('web'); return keep('web', { name: deck.filename || deck.title, outline: { title: deck.title, style: wish.style || deck.style, ...(deck.logo ? { logo: deck.logo } : {}), slides: deck.slides } }); },
     change_slides: change => changeDeck('slides', change),
     change_web_slides: change => changeDeck('web', change),
     async make_document({ file, filename, title, content }) { const old = file ? await find(file, 'document') : null; step(old ? 'change' : 'document'); return keep('document', { id: old?.id, name: filename, outline: { title, content } }); },
@@ -405,6 +469,11 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     if (wrong.length) return wrong.map(file => `檔案 ${short(file.id)} 仍有問題：${file.problems.join('；')}。請改正。`).join('\n');
     const asking = /[？?]\s*$/.test(said);
     if (!touched.size && asksFile(question) && !asking && !state.noted) return '老師要的是檔案，但你還未製作。請用工具製作，不要只寫文字。';
+    if (art.wanted && !art.tried && !told.has('art') && [...touched].map(id => made.get(id)).some(file => file.kind === 'web' && !deckEdit.named(file.source))) { told.add('art'); return `老師要插圖，但簡報還未有圖。用 change_web_slides，在${wish.pictures === 'all' ? '每一張放得下圖' : '最需要圖'}的投影片（cover、section、points、picture、quiz、fill）填 draw，只交出 number 和 draw。`; }
+    const deck = [...touched].map(id => made.get(id)).findLast(file => isDeck(file.kind)), about = deck?.kind === 'web' ? 'change_web_slides' : 'change_slides';
+    if (deck && wish.pages && Math.abs(deck.count - wish.pages) > Math.max(1, Math.round(wish.pages / 8)) && (tries.get('pages') || 0) < 3) { tries.set('pages', (tries.get('pages') || 0) + 1); return deck.count < wish.pages ? `老師要約 ${wish.pages} 張，現在只有 ${deck.count} 張。用 ${about} 的 insert 再加 ${Math.min(8, wish.pages - deck.count)} 張有內容的投影片，不要重複。` : `老師要約 ${wish.pages} 張，現在有 ${deck.count} 張。用 ${about} 合併或刪去多出的投影片。`; }
+    const bare = wish.pictures === 'all' && deck?.kind === 'web' ? deck.source.slides.flatMap((slide, i) => (deckEdit.PICTURED.includes(slide.layout) && !slide.picture ? [i + 1] : [])) : [];
+    if (bare.length && !art.failed && !told.has('bare')) { told.add('bare'); return `老師要每一頁都有圖，但第 ${bare.join('、')} 張未有。用 change_web_slides 為這幾張填 draw，只交出 number 和 draw。`; }
     // It says so, but the file is as it was.
     if (editing && !touched.size && !asking && /已|完成|\b(?:done|updated|removed|added|changed)\b/i.test(said) && !told.has('same')) { told.add('same'); return '老師要求修改檔案，但檔案未有任何改動。用工具真正修改，再回答；若其實不用改，就如實說明。'; }
     if (state.spared && /已[^。；\n]{0,8}(?:移除|刪)|\b(?:removed|deleted)\b/i.test(said) && !told.has('spared')) { told.add('spared'); return `你說已刪去投影片，但事實不是這樣：${state.spared}。重寫最後的回答，如實說明。`; }
@@ -416,7 +485,7 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     return '';
   }
 
-  const clock = setTimeout(() => { state.limit = true; halt(); }, SECONDS * 1000);
+  clock.run();
   const stopped = () => halt();
   job.stop.signal.addEventListener('abort', stopped, { once: true });
   try {
@@ -425,9 +494,12 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
       history: turns.slice(0, -1).map(({ role, content }) => ({ role, text: content })) }, on);
     let next = editing ? turns.at(-1).content.replace(/\n\n（系統提示：較早前的數字[^）]*）/, '') : turns.at(-1).content, images = pictures, sent = 0;
     if (made.size) next += `\n\n（系統提示：這個對話已有的檔案：${[...made.values()].map(file => `${short(file.id)}（${hide(file.name)}）`).join('、')}。${editing ? '老師要修改檔案時，先用 read_file 讀出內容，然後只改要求的部分，其他內容和數字保持不變，不用重新查資料；PowerPoint 用 change_slides，互動網頁簡報用 change_web_slides。' : ''}）`;
+    if (added.length) next += `\n\n（系統提示：老師在這個對話附上過 ${added.length} 張圖片，編號由舊到新是圖1 至圖${added.length}；你現在看到的是最後 ${images.length} 張。只有互動網頁簡報可以放入圖片，在投影片的 picture 填編號；老師沒有說要放圖片，就不要放。）`;
+    if (art.wanted) next += `\n\n（系統提示：老師想要插圖。互動網頁簡報可在投影片填 draw，由平台用 AI 畫；老師指明數量或每頁都要就照做，否則選封面和最需要看圖才明白的內容。PowerPoint、Word 和 Excel 暫時不能加插圖，老師要這些檔案時如實說明。）`;
     while (next && !job.stop.signal.aborted && !state.limit) {
       await session.prompt(next, images);
       images = [];
+      if (job.ask) { job.plan = []; job.steps.length = 0; job.model = ''; job.tell({ plan: [] }); settle(asking.intro(asked)); return; }
       if (state.problem) throw state.problem;
       if (job.stop.signal.aborted || state.limit) break;
       if (state.last?.stopReason === 'error') throw new Error(state.last.error || 'The AI gave no reply');
@@ -448,10 +520,10 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     if (job.stop.signal.aborted) return;
     throw error;
   } finally {
-    clearTimeout(clock); job.stop.signal.removeEventListener('abort', stopped);
+    clearTimeout(clock.timer); job.stop.signal.removeEventListener('abort', stopped);
     await session?.close();
-    console.log('[ai-agent] work', JSON.stringify({ neurons: Math.round(state.neurons), turns: state.turns, files: touched.size, ...(state.limit ? { limit: true } : {}), ...(job.check ? { check: true } : {}) }));
+    console.log('[ai-agent] work', JSON.stringify({ neurons: Math.round(state.neurons), ...(state.drew ? { drew: Math.round(state.drew) } : {}), turns: state.turns, files: touched.size, ...(state.limit ? { limit: true } : {}), ...(job.check ? { check: true } : {}) }));
   }
 }
 
-module.exports = { work, asksFile, remembers, HAND_OVER, able: host.able };
+module.exports = { work, newDeck, asksFile, remembers, HAND_OVER, able: host.able };
