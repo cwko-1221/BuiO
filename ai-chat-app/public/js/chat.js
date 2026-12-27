@@ -1,11 +1,11 @@
 import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
-import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20261227-15';
+import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20261227-16';
 import { shrink, cover, view } from './pictures.js?v=20261227-9';
 import { PAPERS, isPaper, readPaper, papersHtml, waitingHtml } from './papers.js?v=20261227-6';
 import { cite, sourcesHtml, sourcesCopy } from './sources.js?v=20261227-7';
-import { askHtml, setAsking } from './asking.js?v=20261227-15';
-import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork, modelCare, thinkingOn } from './models.js?v=20261227-15';
+import { askHtml, setAsking } from './asking.js?v=20261227-16';
+import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork, modelCare, thinkingOn } from './models.js?v=20261227-16';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.

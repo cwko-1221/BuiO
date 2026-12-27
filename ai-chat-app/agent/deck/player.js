@@ -6,12 +6,20 @@
   var $ = function (id) { return document.getElementById(id); }, all = function (node, what) { return [].slice.call(node.querySelectorAll(what)); };
   function size() { scale = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = 'translate(' + (innerWidth - W * scale) / 2 + 'px,' + (innerHeight - H * scale) / 2 + 'px) scale(' + scale + ')'; }
   addEventListener('resize', size); size();
+  // A frame may have no size yet when this runs, and not every browser says when it gets one.
+  if (window.ResizeObserver) new ResizeObserver(size).observe(document.documentElement);
+  ['load', 'pageshow', 'focus'].forEach(function (name) { addEventListener(name, size); }); document.addEventListener('visibilitychange', size);
 
   // ---------------------------------------------------------------- moving about
+  var arrival, leaving;
   function go(n, back) {
     n = Math.max(0, Math.min(slides.length - 1, n));
-    slides[at].classList.remove('on');
+    clearTimeout(arrival); clearTimeout(leaving);
+    slides.forEach(function (slide, i) { slide.classList.toggle('near', i === at || i === n); });
+    slides[at].classList.remove('on', 'there'); void slides[n].offsetWidth;
     at = n; slides[at].classList.add('on');
+    leaving = setTimeout(function () { slides.forEach(function (slide, i) { if (i !== at) slide.classList.remove('near'); }); }, 450);
+    arrival = setTimeout(function () { slides[at].classList.add('there'); }, 2200);
     if (back) all(slides[at], '.steps li').forEach(function (item) { item.classList.add('shown'); });
     else { var first = slides[at].querySelector('.steps li'); if (first) first.classList.add('shown'); }
     $('count').textContent = (at + 1) + ' / ' + slides.length; $('line').style.width = (at + 1) / slides.length * 100 + '%';

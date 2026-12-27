@@ -3,8 +3,8 @@
 // A web presentation is played there instead, in a closed frame: no address, no network, no sign-in.
 import { t, esc, $, call, stepsHtml, toast } from './core.js?v=20261226-1';
 import { shrink, badge } from './pictures.js?v=20261227-9';
-import { drawPicture } from './draw.js?v=20261227-15';
-import { artModels } from './models.js?v=20261227-15';
+import { drawPicture } from './draw.js?v=20261227-16';
+import { artModels } from './models.js?v=20261227-16';
 
 const DEEDS = /^(?:compute|draw|slides|web|document|sheet|change|remember|check|skill\..+)$/;
 const ICONS = { slides: 'chart', web: 'play', document: 'file', sheet: 'number' };
@@ -125,7 +125,7 @@ const act = {
     const mine = deck, slide = mine.at;
     await finish();
     if (deck !== mine) return;
-    const picture = await drawPicture({ id: mine.file.id, slide, changes: [...mine.changes.values()], account: mine.account, room: PICTURED.includes(mine.file.slides[slide]?.layout) });
+    const picture = await drawPicture({ id: mine.file.id, slide, changes: [...mine.changes.values()], account: mine.account, room: PICTURED.includes(mine.file.slides[slide]?.layout), brush: mine.file.brush });
     if (picture && deck === mine) await keep({ picture: { slide, data: picture, drawn: true } }, 'edit');
   },
   away: () => keep({ picture: { slide: deck.at, data: '' } }, 'edit'),

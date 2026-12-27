@@ -16,7 +16,7 @@ function createSources() {
   };
 }
 // What names a picture is no word: it is neither shown, nor checked, nor searched for pupils' names.
-const PICTURES = ['picture', 'pictures', 'logo', 'draw', 'drawn'];
+const PICTURES = ['picture', 'pictures', 'logo', 'draw', 'drawn', 'figure'];
 /** Every string and number in an outline, one per line. */
 function wordsOf(value) {
   if (Array.isArray(value)) return value.map(wordsOf).join('\n');
@@ -24,6 +24,13 @@ function wordsOf(value) {
   return value === undefined || value === null ? '' : String(value);
 }
 const mapText = (value, fn) => typeof value === 'string' ? fn(value) : Array.isArray(value) ? value.map(item => mapText(item, fn)) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, PICTURES.includes(key) ? item : mapText(item, fn)])) : value;
+
+/** Two pieces of text that a pupil would read as the same. 1.2 is not 12. */
+const same = text => String(text ?? '').trim().normalize('NFKC').replace(/(?<!\d)[.,]|[.,](?!\d)|[\s。、!?「」'"]/g, '').toLowerCase();
+// A quiz needs a question that can be answered, not a heading such as 「小試身手 ①」.
+const ASKS = /[?？]|[＿_]{2,}|□|[（(]\s*[)）]|哪|誰|甚麼|什麼|幾|多少|怎|如何|為何|是否|嗎|呢|下列|以下|(?:選出|找出|指出|算出|計算|求)(?!正確的?答案)|\d\s*[+\-−×÷*/=＝]\s*[\d?？]|(?:是|為|叫做?|等於|屬於|需要|可以|[=＝:：…])\s*$|\b(?:which|what|how|who|where|when|why|whose|choose|find|calculate|is|are|do|does|can)\b|\.{3}\s*$/i;
+const JUDGED = /^(?:對|錯|正確|不正確|錯誤|是|不是|否|true|false|yes|no|right|wrong|[✓✔✗✘○×❌✅⭕])$/i;
+const asksSomething = (title, options = []) => ASKS.test(String(title ?? '')) || (String(title ?? '').trim().length > 5 && options.length > 1 && options.every(option => JUDGED.test(String(option).trim())));
 
 // ---------------------------------------------------------------- sums
 const SIGNS = { times: '×', div: '÷', cdot: '·', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈', pm: '±', circ: '°', pi: 'π', triangle: '△', angle: '∠', square: '□', ldots: '…', dots: '…', quad: ' ', qquad: ' ', left: '', right: '', displaystyle: '' };
@@ -70,4 +77,4 @@ function sumsIn(outline) {
   return outline.slides.flatMap(slide => [...[slide.title, slide.explain, slide.points, slide.sentences].flat().filter(Boolean).map(line => String(line).replace(/[[\]]/g, '')), ...(slide.layout === 'quiz' ? [beside(slide.title, slide.answer)] : []), ...(slide.pairs || []).map(pair => beside(pair?.left, pair?.right)), ...(slide.cards || []).map(card => beside(card?.front, card?.back))]).join('\n');
 }
 
-module.exports = { plainMath, createSources, wordsOf, mapText, checkSums, sumsIn };
+module.exports = { same, asksSomething, plainMath, createSources, wordsOf, mapText, checkSums, sumsIn };

@@ -10,10 +10,10 @@ const { getPool } = require('../math-app/db/database');
 const workersAi = require('./workers-ai');
 
 const LIMIT = 10000;        // Workers Free, for each day in UTC: it starts again at 8 a.m. in Hong Kong
-// Neurons for a million tokens, in and out: Cloudflare's price list, 2026-12-26.
-const PRICES = [[/gemma-4-26b/, 9091, 27273], [/qwen3\.8-27b/, 40909, 290909]];
+// Neurons for a million tokens, in and out, and in when Cloudflare had read them just before: its price list, 2026-12-27.
+const PRICES = [[/gemma-4-26b/, 9091, 27273], [/qwen3\.8-27b/, 40909, 290909, 4545]];
 const DEAR = [40909, 290909];   // a model that is not listed: better too much than too little
-const PICTURE = 4 * 4.8 + 4 * 9.6;  // flux-1-schnell, 1024 x 1024 in 4 steps
+const picture = (steps = 4) => 4 * 4.8 + steps * 9.6;  // flux-1-schnell, 1024 x 1024
 
 const day = () => new Date().toISOString().slice(0, 10);
 const resetsAt = () => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString(); };
@@ -32,10 +32,13 @@ function asked(body) {
 }
 function neurons({ model, body = {}, cost, usage, text = '' }) {
   if (cost > 0) return cost;  // what Cloudflare itself said
-  if (/flux-2-klein-4b/.test(model)) return 104.2;
-  if (body.prompt && !body.messages) return PICTURE;
-  const [into, out] = PRICES.find(([name]) => name.test(model))?.slice(1) || DEAR;
-  return ((usage?.prompt_tokens ?? asked(body)) * into + (usage?.completion_tokens ?? tokens(text)) * out) / 1e6;
+  const follows = Boolean(body.has?.('input_image_0'));
+  if (/flux-2-klein-4b/.test(model)) return 104.2 + (follows ? 21.5 : 0);
+  if (/flux-2-klein-9b/.test(model)) return 1363.6 + (follows ? 181.8 : 0);
+  if (body.prompt && !body.messages) return picture(body.steps);
+  const [into, out, known = into] = PRICES.find(([name]) => name.test(model))?.slice(1) || DEAR;
+  const all = usage?.prompt_tokens ?? asked(body), before = Math.min(all, Number(usage?.prompt_tokens_details?.cached_tokens) || 0);
+  return ((all - before) * into + before * known + (usage?.completion_tokens ?? tokens(text)) * out) / 1e6;
 }
 
 let schemaPromise;
@@ -161,11 +164,6 @@ async function today({ fresh = false } = {}) {
       exact: theirs !== null,
     };
   });
-  const current = accounts.find(item => item.active) || accounts[0];
-  if (!current) {
-    const mine = mineAll.get('default') || empty();
-    return { limit: LIMIT, used: Math.round(mine.neurons), usedUp: mine.usedUp, exact: false, resetsAt: resetsAt(), activeAccount: null, accounts: [] };
-  }
   // Multiple API tokens for one Cloudflare account share the same allowance.
   const unique = [...new Map(list.map((slot, i) => [slot.account, accounts[i]])).values()];
   const total = {
@@ -173,6 +171,11 @@ async function today({ fresh = false } = {}) {
     used: unique.reduce((sum, row) => sum + (row.usedUp ? LIMIT : Math.min(LIMIT, row.used)), 0),
     exact: unique.every(row => row.exact), usedUp: unique.every(row => row.usedUp || row.used >= LIMIT),
   };
+  const current = accounts.find(item => item.active) || accounts[0];
+  if (!current) {
+    const mine = mineAll.get('default') || empty();
+    return { limit: LIMIT, used: Math.round(mine.neurons), usedUp: mine.usedUp, exact: false, resetsAt: resetsAt(), activeAccount: null, accounts: [] };
+  }
   return {
     total, limit: current.limit,
     used: current.used,

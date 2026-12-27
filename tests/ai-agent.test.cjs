@@ -13,7 +13,8 @@ const { make } = require('./fixtures/school.cjs');
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const asked = [], drew = [];
+const asked = [], drew = [], directed = [], judged = [];
+let verdicts = [];
 let painted = 0, refuseDrawing = () => 0;
 let replies = [], cloud, child, dir, file, base, T, U, S, log = '';
 /** A reply is words, or a list of [tool, arguments], or a function of the request that gives either. */
@@ -34,8 +35,10 @@ before(async () => {
         return;
       }
       const body = JSON.parse(whole);
-      asked.push({ model: req.url.split('/').pop(), ...body });
-      const next = replies.shift(), reply = typeof next === 'function' ? await next(body) : next ?? '完成。';
+      // The two who help with pictures: one writes out what to draw, one looks at what came out.
+      const system = String(body.messages[0].content), user = body.messages.at(-1).content, helps = /English prompts/.test(system) && !String(replies[0]).startsWith('{"prompts"') ? 'direct' : /inspect pictures/.test(system) ? 'judge' : '';
+      if (helps) (helps === 'direct' ? directed : judged).push(user); else asked.push({ model: req.url.split('/').pop(), ...body });
+      const next = helps === 'direct' ? JSON.stringify({ prompts: user.split('\n\nWrite one')[0].split('\n').map(row => `${row.replace(/^\d+\. /, '')}, seen in soft morning light`) }) : helps ? verdicts.shift() || '{"ok":true}' : replies.shift(), reply = typeof next === 'function' ? await next(body) : next ?? '完成。';
       if (reply.refuse) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end(`{"success":false,"errors":[{"code":${reply.refuse}}]}`); return; }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const send = (delta, finish = null) => res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
@@ -414,7 +417,7 @@ test('pictures are drawn only when the teacher asks, once each, by the model cho
     body => [['change_web_slides', { file: handle(body), replace: [{ number: 4, answer: '小水點' }, { number: 2, layout: 'points', title: '水會蒸發', points: ['太陽把水曬暖', '水變成看不見的水蒸氣'] }, { number: 1, ...deckOfFour[0] }] }]], '好了，請先看一次插圖。']);
   assert.match(asked[0].messages.at(-1).content, /老師想要插圖/);
   assert.deepEqual(drew.map(item => [item.model, item.like]), [['flux-1-schnell', false], ['flux-1-schnell', false]]);
-  assert.match(drew[1].prompt, /night-time.*a child watching.*No text/s); assert.doesNotMatch(JSON.stringify(drew), /X\d{3}/);
+  assert.match(drew[1].prompt, /a child watching.*soft morning light\. Style: .*night-time.*No text/s); assert.doesNotMatch(JSON.stringify(drew), /X\d{3}/);
   assert.match(results(asked[1]).at(-1), /第 1、2 張畫好插圖[\s\S]*第 3 張的版面放不下/);
   assert.ok(done.steps.includes('draw')); assert.equal(done.end.check, undefined);
   const seen = await preview(done.files[0].id), [one, two, three] = seen.file.slides;
@@ -452,7 +455,7 @@ test('as many pictures as were asked for, Chinese is put into English first, and
 
 test('a teacher has one slide’s picture drawn, looks at it, and only then puts it in', async () => {
   const made = await say('做一份互動簡報介紹班上同學', [[deckMade([{ layout: 'cover', title: '陳大文的海洋', text: '看海' }, { layout: 'steps', title: '步驟', steps: [{ title: '一' }, { title: '二' }] }])], '好了。']), { id } = made.files[0], draw = (body, cookie = T) => call(cookie, `/api/ai-chat/files/${id}/draw`, 'POST', body);
-  assert.deepEqual((await call(T, '/api/ai-chat')).drawers.map(item => [item.id, item.neurons]), [['schnell', 58], ['klein', 104]]);
+  assert.deepEqual((await call(T, '/api/ai-chat')).drawers.map(item => [item.id, item.neurons]), [['klein', 104], ['klein9', 1364], ['schnell', 96]]);
   asked.length = drew.length = 0; replies = ['{"description":"一位小朋友在海邊看鯨魚"}'];
   const idea = await draw({ slide: 0, changes: [{ slide: 0, at: 'text', value: '陳大文看鯨魚' }] });
   assert.equal(idea.description, '一位小朋友在海邊看鯨魚'); assert.match(JSON.stringify(asked[0].messages), /看鯨魚/); assert.doesNotMatch(JSON.stringify(asked), /大文|X\d{3}/); assert.equal(drew.length, 0);
@@ -478,9 +481,9 @@ test('a teacher has one slide’s picture drawn, looks at it, and only then puts
 test('a new presentation is talked over first, without the AI, and only about what is still open', async () => {
   const ask = async text => { const done = await say(text, [], T, true); assert.equal(asked.length, 0, text); return done; };
   const open = await ask('幫我做一份簡報介紹海洋');
-  assert.deepEqual(open.end.ask, { format: '', questions: ['format', 'pages', 'style', 'pictures', 'grade', 'games'] }); assert.match(open.text, /想先了解/);
+  assert.deepEqual(open.end.ask, { format: '', questions: ['format', 'pages', 'style', 'pictures', 'brush', 'grade', 'games'] }); assert.match(open.text, /想先了解/);
   const { chat } = await kept(open.id); assert.deepEqual(chat.messages.at(-1).ask, open.end.ask); assert.equal(chat.messages.length, 2);
-  assert.deepEqual((await ask('為小三科學科做一份互動網頁簡報，要有配對和選擇題')).end.ask, { format: 'web', questions: ['pages', 'style', 'pictures'] });
+  assert.deepEqual((await ask('為小三科學科做一份互動網頁簡報，要有配對和選擇題')).end.ask, { format: 'web', questions: ['pages', 'style', 'pictures', 'brush'] });
   assert.deepEqual((await ask('分析 P3 的考績，做成 PPT')).end.ask, { format: 'ppt', questions: ['pages'] });
   assert.match((await ask('Make a presentation about whales')).text, /^A few questions/);
   // Everything said, or left to the AI: it begins at once.
@@ -521,8 +524,100 @@ test('answers may be typed, something else may be asked instead, and a presentat
 
   // Only the AI can tell that this needs slides: it is stopped before it writes any.
   const hidden = await say('準備一些在課室大屏幕逐頁播放的內容，介紹水循環', [[['plan', { steps: [{ text: '做簡報', done: false }] }], ['open_skill', { name: 'web-slides' }]]], T, true);
-  assert.deepEqual(hidden.end.ask, { format: 'web', questions: ['pages', 'style', 'pictures', 'grade', 'games'] }, log.slice(-800)); assert.equal(asked.length, 1); assert.equal(hidden.files.length, 0); assert.match(hidden.text, /想先了解/);
+  assert.deepEqual(hidden.end.ask, { format: 'web', questions: ['pages', 'style', 'pictures', 'brush', 'grade', 'games'] }, log.slice(-800)); assert.equal(asked.length, 1); assert.equal(hidden.files.length, 0); assert.match(hidden.text, /想先了解/);
   // A change to a presentation is not a new one.
   await say({ chat: typed.id, text: '在簡報最後加一張總結' }, [[['change_web_slides', { insert: [{ after: 1, layout: 'section', title: '總結' }] }]], '加好了。'], T, true); assert.ok(asked.length > 1);
 });
 const made = body => /"file":"([^"]+)"/.exec(results(body).findLast(text => /"file"/.test(text)))[1];
+
+const WEB = '做一份 5 頁的互動簡報介紹因數，小四，用星夜風格，不要插圖，你決定就可以', cover = { layout: 'cover', title: '因數' }, plainPoints = { layout: 'points', title: '甚麼是因數', points: ['可以整除的數'] };
+const MORE = '請接着上文繼續寫，不要重複已寫的部分。';
+
+test('a dearer model gets as far as a cheap one, and running out is said and gone on with', async () => {
+  // Qwen: each turn about 480 neurons, as was seen on the live site.
+  const look = Object.assign([['plan', { steps: [{ text: '做簡報', done: false }] }]], { dear: 1800 }), deck = [deckMade([cover, plainPoints, plainPoints, plainPoints, cover])];
+  const done = await say({ text: WEB, model: 'qwen' }, [look, look, look, look, look, look, deck, [['plan', { steps: [{ text: '做簡報', done: true }] }]], '做好了。'], T, true);
+  assert.deepEqual([done.end.cut, done.files.length, done.text], ['', 1, '做好了。'], log.slice(-600));
+  assert.match(asked[0].messages.at(-1).content, /技能 web-slides 的做法/); assert.match(results(asked.at(-2)).join(), /現在就製作檔案/);
+
+  const out = await say({ text: WEB, model: 'qwen' }, Array(30).fill(Object.assign([['plan', { steps: [{ text: '做簡報', done: false }] }]], { dear: 6000 })), T, true);
+  assert.deepEqual([out.end.cut, out.files.length], ['limit', 0]); assert.match(out.text, /檔案還未做好。按「繼續寫」/);
+  assert.match((await kept(out.id)).chat.messages.at(-1).text, /還未做好/, 'it is still there when the page is opened again');
+  // 「繼續寫」 is held to what was asked for.
+  const on = await say({ chat: out.id, text: MORE }, ['因數就是可以整除的數。', deck, '做好了。'], T, true);
+  assert.match(asked[0].messages.at(-1).content, /上一次還未做好檔案/); assert.match(asked[1].messages.at(-1).content, /老師要的是檔案/); assert.equal(on.files.length, 1);
+});
+
+test('a quiz without a question goes back, repeated pairs are mended by the platform, and a stubborn fault never reaches the class', async () => {
+  const quiz = { layout: 'quiz', title: '小試身手 ①', options: ['5', '6', '7'], answer: '6' }, match = { layout: 'match', title: '配對練習', pairs: [['蒸發', '衣服變乾'], ['蒸發', '水變少'], ['凝結', '杯外水珠'], ['凝結', '鏡子有霧']].map(([left, right]) => ({ left, right })) };
+  let done = await say(WEB, [[deckMade([cover, plainPoints, quiz, match, cover])], '好了。', body => [['change_web_slides', { file: made(body), replace: [{ number: 3, title: '哪一個是 18 的因數？' }] }]], '好了。'], T, true);
+  assert.match(results(asked[1]).at(-1), /第 4 張[^"]*分類[^"]*不用再改/); assert.match(asked[2].messages.at(-1).content, /第 3 張：這張 quiz 只有標題/); assert.equal(done.end.check, undefined);
+  let { file } = await preview(done.files[0].id);
+  assert.deepEqual([file.slides[2].title, file.slides[3].layout, file.slides[3].title, file.slides[3].groups.map(group => group.items.length)], ['哪一個是 18 的因數？', 'sort', '分類練習', [2, 2]]);
+  // The question was only in the wrong place.
+  done = await say(WEB, [[deckMade([cover, plainPoints, { ...quiz, text: '下面哪一個數是 18 的因數？' }, plainPoints, cover])], '好了。'], T, true);
+  ({ file } = await preview(done.files[0].id)); assert.equal(file.slides[2].title, '下面哪一個數是 18 的因數？'); assert.equal(asked.length, 3, 'made, answered, read through');
+  // Told of it three times, the AI still leaves it: the slide goes, and the teacher is told.
+  done = await say(WEB, [[deckMade([cover, plainPoints, quiz, plainPoints, cover])], '好了。', '好了。', '好了。', '好了。'], T, true);
+  ({ file } = await preview(done.files[0].id)); assert.ok(!file.slides.some(slide => slide.layout === 'quiz')); assert.deepEqual(file.problems, []); assert.equal(done.end.check, undefined);
+  assert.match(done.text, /「小試身手 ①」 有錯而未能改正，平台已把它移走/);
+});
+
+test('a quantity is drawn by the platform, never by the AI that paints', async () => {
+  drew.length = 0;
+  const stars = { layout: 'picture', title: '12 顆星星排成 3 排，每排 4 顆' };
+  const done = await say('做一份互動簡報介紹因數，要有插圖，你決定就可以', [[deckMade([{ ...cover, draw: 'a cheerful owl teacher in a library' }, { ...stars, draw: 'three rows of four golden stars' }, plainPoints])],
+    body => [['change_web_slides', { file: made(body), replace: [{ number: 2, layout: 'picture', title: stars.title, figure: { kind: 'array', rows: 3, columns: 3, emoji: '⭐' } }] }]],
+    body => [['change_web_slides', { file: made(body), replace: [{ number: 2, figure: { kind: 'array', rows: 3, columns: 4, emoji: '⭐' } }] }]], '好了。'], T, true);
+  assert.equal(drew.length, 1); assert.match(drew[0].prompt, /owl/); assert.match(results(asked[1]).at(-1), /第 2 張的 draw 要表示數量/); assert.match(results(asked[2]).at(-1), /3 排，每排 3 個（共 9 個），和這一張的文字不符/);
+  const page = (await preview(done.files[0].id)).html; assert.equal(page.match(/<text[^>]*>⭐<\/text>/g).length, 12); assert.match(page, /aria-label="3 排，每排 4 個"/); assert.equal(done.end.check, undefined);
+});
+
+test('the look of the pictures is asked for, kept to, and stays with the file', async () => {
+  const open = async text => (await say(text, [], T, true)).end.ask?.questions;
+  assert.deepEqual(await open('做一份 8 頁的互動簡報介紹海洋，小四，用星夜風格，要有插圖'), ['brush', 'games']);
+  assert.deepEqual(await open('做一份 8 頁的互動簡報介紹海洋，小四，要有水彩風格的插圖'), ['style', 'games']);
+  assert.ok(!(await open('做一份互動簡報介紹海洋，不要插圖')).includes('brush'));
+  const two = () => [deckMade([{ layout: 'cover', title: '海洋', draw: 'a blue whale' }, { layout: 'points', title: '鯨魚', points: ['最大的動物'], draw: 'a diver' }])];
+  drew.length = directed.length = 0;
+  let first = await say('做一份 8 頁的互動簡報介紹海洋，小四，用星夜風格，要有插圖', [], T, true);
+  const done = await say({ chat: first.id, text: '圖片用黏土模型風格', wish: { format: 'web', brush: 'clay' } }, [two(), '好了。'], T, true);
+  assert.match(asked[0].messages.at(-1).content, /插圖的畫風是「黏土模型」/); assert.equal(directed.length, 1); assert.match(directed[0], /1\. a blue whale\n2\. a diver/);
+  assert.equal(drew.length, 2); for (const { prompt } of drew) { assert.match(prompt, /^a [\s\S]*soft morning light\. Style: handmade clay/); assert.doesNotMatch(prompt, /night-time/); }
+  // Another picture for the same file later on looks the same; a change of look does not follow the old one.
+  drew.length = 0;
+  await say({ chat: first.id, text: '第 2 頁要重畫插圖' }, [[['change_web_slides', { replace: [{ number: 2, draw: 'a happy crab' }] }]], '好了。'], T, true);
+  assert.match(drew[0].prompt, /handmade clay/); assert.equal(drew[0].like, true);
+  await say({ chat: first.id, text: '把插圖改成水彩風格' }, [[['change_web_slides', { replace: [{ number: 1, draw: 'a blue whale' }] }]], '好了。'], T, true);
+  assert.match(drew[1].prompt, /watercolour/); assert.equal(drew[1].like, false);
+  const id = done.files[0].id; assert.equal((await preview(id)).file.brush, 'story');
+  await call(T, `/api/ai-chat/files/${id}/draw`, 'POST', { slide: 1, description: 'a crab', brush: 'real' }); assert.match(drew[2].prompt, /editorial photograph/); assert.equal(drew[2].like, false);
+  // Typed instead of chosen: one word is enough.
+  first = await say('做一份 8 頁的互動簡報介紹海洋，小四，用星夜風格', [], T, true); drew.length = 0;
+  await say({ chat: first.id, text: '水墨' }, [two(), '好了。'], T, true); assert.equal(drew.length, 2); assert.match(drew[0].prompt, /ink-wash/);
+});
+
+test('a picture that went wrong is drawn once more, and never by the dear model', async () => {
+  drew.length = judged.length = 0; verdicts = ['{"ok":false,"fix":"an owl with two wings and two feet"}', '{"ok":true}'];
+  // (Made again as a whole, with the same pictures, it keeps their look.)
+  const slides = [{ layout: 'cover', title: '貓頭鷹', draw: 'an owl' }, { layout: 'points', title: '夜行', points: ['晚上覓食'], draw: 'a mouse' }], ask = '做一份互動簡報介紹貓頭鷹，要有插圖，你決定就可以';
+  const done = await say(ask, [[deckMade(slides)], '好了。'], T, true);
+  assert.equal(drew.length, 3); assert.match(drew[1].prompt, /Most important: an owl with two wings/); assert.equal(judged.length, 2); assert.match(judged[0][1].image_url.url, /^data:image\/jpeg;base64,/); assert.equal((await preview(done.files[0].id)).file.slides.filter(slide => slide.picture).length, 2);
+  const again = await say('做一份互動簡報介紹貓頭鷹，要有水彩插圖，你決定就可以', [[deckMade(slides)], [deckMade(slides)], '好了。'], T, true); assert.equal((await preview(again.files[0].id)).file.brush, 'story');
+  drew.length = judged.length = 0;
+  await say({ text: ask, art: 'klein9' }, [[deckMade(slides)], '好了。'], T, true); assert.deepEqual([drew.map(item => item.model), judged.length], [['flux-2-klein-9b', 'flux-2-klein-9b'], 0]);
+});
+
+test('a new presentation is read through once by the AI itself, which mends what no rule knows', async () => {
+  const slides = [cover, plainPoints, { layout: 'quiz', title: '哪一個不是 12 的因數？', options: ['5', '7', '4'], answer: '5' }, { layout: 'section', title: '做得好' }];
+  const done = await say(WEB.replace('5 頁', '4 頁'), [[deckMade(slides)], '簡報已做好，共 4 張。', body => [['change_web_slides', { file: made(body), replace: [{ number: 3, options: ['5', '3', '4'] }] }]], '完成'], T, true);
+  const read = asked[2].messages.at(-1).content;
+  assert.match(asked[0].messages.at(-1).content, /好簡報的標準/); assert.match(read, /逐頁讀一次[\s\S]*"number":3[^\n]*"7"/);
+  const { file } = await preview(done.files[0].id); assert.deepEqual(file.slides[2].options, ['5', '3', '4']);
+  assert.deepEqual([done.text, done.end.cut, asked.length], ['簡報已做好，共 4 張。', '', 4], 'the teacher hears nothing of the reading');
+  // The AI goes silent while reading: what was made stands.
+  const cut = await say(WEB.replace('5 頁', '4 頁'), [[deckMade(slides)], '簡報已做好。', { refuse: 3036 }, { refuse: 3036 }, { refuse: 3036 }, { refuse: 3036 }], T, true);
+  assert.deepEqual([cut.files.length, cut.text, cut.end.done], [1, '簡報已做好。', true], JSON.stringify(cut.end));
+  // A small change is not read through.
+  await say({ chat: done.id, text: '把第 1 頁標題改為因數大冒險' }, [[['change_web_slides', { replace: [{ number: 1, title: '因數大冒險' }] }]], '改好了。'], T, true); assert.equal(asked.length, 2);
+});

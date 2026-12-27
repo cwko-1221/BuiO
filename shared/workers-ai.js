@@ -141,11 +141,13 @@ const quotaCodes = data => (data?.errors || []).map(item => Number(item.code));
 // 3036 in the documents, 4006 in what Cloudflare really sends.
 const isQuota = data => quotaCodes(data).some(code => [3036, 4006].includes(code));
 
-const send = (chosen, model, body, signal) => {
+// `session`: requests that begin with the same words go to the same machine, which has read them
+// before: the part it knows costs a ninth with Qwen (Cloudflare, prompt caching).
+const send = (chosen, model, body, signal, session = '') => {
   const { base } = settings(chosen);
   if (!chosen?.account || !chosen?.token) fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
   return fetch(`${base}/accounts/${encodeURIComponent(chosen.account)}/ai/run/${model}`, {
-    method: 'POST', headers: { Authorization: `Bearer ${chosen.token}`, ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }) }, body: body instanceof FormData ? body : JSON.stringify(body), signal });
+    method: 'POST', headers: { Authorization: `Bearer ${chosen.token}`, ...(session ? { 'x-session-affinity': session } : {}), ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }) }, body: body instanceof FormData ? body : JSON.stringify(body), signal });
 };
 function lost(error) {
   if (error.expected) throw error;
@@ -208,16 +210,21 @@ async function call(model, body, timeoutMs) {
  * An answer as it is written: yields { text } and, last, { end } with why it ended
  * ('stop', or 'length' when it reached the limit). When the body offers tools and the
  * model wants some, { calls: [{ id, name, arguments }] } comes just before the end.
- * `signal` stops the model as well.
+ * `signal` stops the model as well. `quietMs`: how long the line may be silent before it is given up.
  */
-async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
+async function* stream(model, body, { signal, timeoutMs = 120000, quietMs = 0, session = '' } = {}) {
   const { startedWith, list } = await candidates();
   for (const [i, chosen] of list.entries()) {
-    const limit = AbortSignal.timeout(timeoutMs), startedAt = Date.now();
+    const silent = new AbortController(), startedAt = Date.now();
+    let silence;
+    const heard = () => { clearTimeout(silence); if (quietMs) silence = setTimeout(() => silent.abort(new DOMException('The line is silent', 'TimeoutError')), quietMs); };
+    const limit = AbortSignal.any([AbortSignal.timeout(timeoutMs), silent.signal, ...(signal ? [signal] : [])]);
     let response;
-    try { response = await send(chosen, model, { ...body, stream: true }, signal ? AbortSignal.any([signal, limit]) : limit); } catch (error) { if (signal?.aborted) return; lost(error); }
+    heard();
+    try { response = await send(chosen, model, { ...body, stream: true }, limit, session); } catch (error) { clearTimeout(silence); if (signal?.aborted) return; lost(error); }
     if (!response.ok || !/event-stream/.test(response.headers.get('content-type') || '')) {
       const data = await response.json().catch(() => null);
+      clearTimeout(silence);
       // Some models answer in one piece all the same.
       const whole = response.ok && data?.success !== false && (data?.result?.choices?.[0]?.message?.content ?? data?.result?.response);
       if (!whole) {
@@ -241,6 +248,7 @@ async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
     const calls = [], open = new Map();
     try {
       for await (const part of response.body) {
+        heard();
         held += decoder.decode(part, { stream: true });
         const rows = held.split('\n');
         held = rows.pop();
@@ -269,7 +277,7 @@ async function* stream(model, body, { signal, timeoutMs = 120000 } = {}) {
       }
     } catch (error) { if (signal?.aborted) return; lost(error); }
     // Runs for an answer that was stopped half way too: that part was used all the same.
-    finally { tell({ accountId: chosen.id, account: chosen.account, model, body, startedAt, usage, text: written + calls.map(call => call.name + call.arguments).join('') }); }
+    finally { clearTimeout(silence); tell({ accountId: chosen.id, account: chosen.account, model, body, startedAt, usage, text: written + calls.map(call => call.name + call.arguments).join('') }); }
     const wanted = calls.filter(call => call.name);
     if (wanted.length) yield { calls: wanted };
     await saving;

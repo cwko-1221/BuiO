@@ -7,7 +7,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
-const { plainMath, wordsOf, checkSums, sumsIn } = require('./agent/check');
+const { same, plainMath, wordsOf, checkSums, sumsIn } = require('./agent/check');
 const host = require('./agent/host');
 
 const bad = message => { throw Object.assign(new Error(message), { status: 400, code: 'EDIT', expected: true }); };
@@ -22,7 +22,7 @@ const KEY = /^p[a-p]{12}$/;
 async function take(bytes) {
   try {
     const image = sharp(bytes, { limitInputPixels: 50_000_000 }).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }), clear = !(await sharp(bytes, { limitInputPixels: 50_000_000 }).stats()).isOpaque;
-    const { data, info } = await (clear ? image.webp({ quality: 82 }) : image.jpeg({ quality: 76, mozjpeg: true })).toBuffer({ resolveWithObject: true });
+    const { data, info } = await (clear ? image.webp({ quality: 82 }) : image.jpeg({ quality: 84, mozjpeg: true })).toBuffer({ resolveWithObject: true });
     return { key: `p${createHash('sha256').update(data).digest('hex').slice(0, 12).replace(/./g, digit => String.fromCharCode(97 + parseInt(digit, 16)))}`, mime: clear ? 'image/webp' : 'image/jpeg', data, w: info.width, h: info.height };
   } catch { return bad('不能讀取這張圖片，請改用 JPG 或 PNG。'); }
 }
@@ -72,7 +72,6 @@ const played = bytes => bytes.toString('utf8').replace(/<\/body><\/html>\s*$/, (
 
 // ---------------------------------------------------------------- words
 const text = value => (value === undefined || value === null ? '' : String(value).trim());
-const same = value => text(value).normalize('NFKC').replace(/[\s。．.、，,！!？?「」'"]/g, '').toLowerCase();
 const lines = value => (Array.isArray(value) ? value.map(text).filter(Boolean) : text(value) ? [text(value)] : []);
 const things = value => (Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : []);
 /** Empty places taken out, as the maker does, so that both count the same. */
@@ -154,7 +153,7 @@ async function revise(file, { changes = [], picture, logo, style }) {
 /** The page to play, and its slides as the page numbers them. One made before words could be changed is drawn anew. */
 async function open(file) {
   const bytes = file.bytes.includes('window.PLAYER') ? file.bytes : (await build(file.source, { old: file })).bytes;
-  return { html: played(bytes), slides: file.source.slides.map(tidy), style: file.source.style || 'daisy', logo: Boolean(file.source.logo), drawn: file.source.drawn || [] };
+  return { html: played(bytes), slides: file.source.slides.map(tidy), style: file.source.style || 'daisy', logo: Boolean(file.source.logo), drawn: file.source.drawn || [], brush: file.source.brush || '' };
 }
 /** The first slides in every look, to choose from. */
 const looks = async file => (await build(file.source, { old: file, what: 'looks' })).bytes.toString('utf8');

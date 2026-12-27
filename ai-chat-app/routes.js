@@ -363,7 +363,7 @@ teacher.get('/files/:file/preview', run(async req => {
   const file = await repo.file(req.params.file, me(req)) || fail('這個檔案已不在。', 404, 'NO_FILE'), { id, name, kind, count, version, problems, html, bytes } = file;
   // The words after 「。」 tell the AI what to do about it.
   const deck = kind === 'web' && agent.able ? await deckEdit.open(file) : null;
-  return { file: { id, name, kind, count, version, ...(deck ? { slides: deck.slides, style: deck.style, logo: deck.logo, drawn: deck.drawn } : {}), problems: problems.map(problem => problem.replace(/。(?:用 codemode|改成一句).*$/, '')) }, html: deck ? deck.html : kind === 'web' ? bytes.toString('utf8') : html };
+  return { file: { id, name, kind, count, version, ...(deck ? { slides: deck.slides, style: deck.style, logo: deck.logo, drawn: deck.drawn, brush: deck.brush } : {}), problems: problems.map(problem => problem.replace(/。(?:用 codemode|改成一句).*$/, '')) }, html: deck ? deck.html : kind === 'web' ? bytes.toString('utf8') : html };
 }));
 // A web presentation is changed by hand here, without the AI: its look, its words, its pictures.
 const deckOf = async req => { const file = await repo.file(req.params.file, me(req)); if (!file || file.kind !== 'web') fail('這個檔案已不在。', 404, 'NO_FILE'); if (!agent.able) fail('工作助手未能使用。', 503, 'AGENT_OFF'); return file; };
@@ -371,7 +371,7 @@ teacher.get('/files/:file/looks', run(async req => ({ html: await deckEdit.looks
 // One picture by the AI for one slide. First what could be drawn, for the teacher to change; then the picture,
 // which goes into the file only when the teacher takes it (/edit). `changes`: words not saved yet.
 teacher.post('/files/:file/draw', run(async req => {
-  const owner = me(req), { slide: n, changes = [], description, model } = req.body || {};
+  const owner = me(req), { slide: n, changes = [], description, model, brush } = req.body || {};
   if (drawingFor.has(owner)) fail('上一幅圖還未畫好，請稍等。', 409, 'DRAWING');
   drawingFor.add(owner);
   try {
@@ -381,8 +381,8 @@ teacher.post('/files/:file/draw', run(async req => {
     const said = drawing.nobody(hide(String(description).slice(0, drawing.LONGEST)), '一位小朋友');
     if (!said) fail('請先寫出想畫甚麼。', 400, 'NO_IDEA');
     // Another try at this slide does not follow the picture it is to replace.
-    const key = (outline.drawn || []).find(item => item !== slide.picture), like = key ? deckEdit.pictureOf(file.bytes, key) : null;
-    const [{ bytes, error }] = await drawing.paintAll([said], { style: outline.style, model, like });
+    const key = (outline.drawn || []).find(item => item !== slide.picture), like = key && drawing.brushOf(brush) === (outline.brush || '') ? deckEdit.pictureOf(file.bytes, key) : null;
+    const [{ bytes, error }] = await drawing.paintAll([said], { style: outline.style, brush, model, like });
     if (error) throw error;
     const { mime, data: picture } = await deckEdit.take(bytes);
     console.log('[ai-chat] drew', JSON.stringify({ by: owner, model: drawing.pick('', model) }));

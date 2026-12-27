@@ -3,6 +3,10 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
+import check from './check.js';
+import { figure } from './figure.mjs';
+
+const { same, asksSomething, wordsOf } = check;
 
 // Packed, this file stands in dist, and host.js says where the folder is.
 const folder = process.env.DECK_DIR ? pathToFileURL(`${process.env.DECK_DIR}/`) : new URL('./deck/', import.meta.url);
@@ -19,7 +23,6 @@ const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\u
 /** Which words of the outline these are, for changing them on the slide (edit.js). */
 const mark = path => ` data-e="${path}"`;
 const picture = (value, i, path = '') => (EMOJI.test(str(value)) ? `<span class="emoji${i === undefined ? '' : ' in'}"${i === undefined ? '' : ` style="--i:${i}"`} aria-hidden="true"${path ? mark(path) : ''}>${str(value)}</span>` : '');
-const same = text => str(text).normalize('NFKC').replace(/[\s。．.、，,！!？?「」'"]/g, '').toLowerCase();
 
 export const STYLES = ['daisy', 'paper', 'pixel', 'capsule', 'grove', 'bold', 'sticky', 'stripes', 'window', 'block', 'cobalt', 'night', 'poster', 'tablet'];
 const FONTS = { daisy: ['round', 'round'], paper: ['black', 'hand'], pixel: ['pixel', 'sans'], capsule: ['serif', 'sans'], grove: ['serif', 'sans'], bold: ['black', 'sans'], sticky: ['black', 'hand'], stripes: ['black', 'sans'], window: ['pixel', 'sans'], block: ['black', 'round'], cobalt: ['serif', 'serif'], night: ['serif', 'sans'], poster: ['black', 'sans'], tablet: ['black', 'sans'] };
@@ -36,10 +39,11 @@ function shuffled(items, seed) {
 }
 const colour = i => `c${i % 5 + 1}`;
 /** A picture in its frame, as large as fits in this space. Its dots stand once in the page, put there by the platform (deck-edit.js). */
-function shown(key, known, width, height, i = 0) { const { w, h } = known[key], ratio = w / h, wide = Math.min(width, height * ratio); return `<figure class="pict in" style="--i:${i};--w:${Math.round(wide)}px;aspect-ratio:${ratio.toFixed(4)}"><i class="${key}"></i></figure>`; }
+function shown(key, known, width, height, i = 0) { const { w, h } = known[key], ratio = w / h, wide = Math.min(width, height * ratio); return `<figure class="pict in" style="--i:${i};--w:${Math.round(wide)}px;aspect-ratio:${ratio.toFixed(4)}">${known[key].svg || `<i class="${key}"></i>`}</figure>`; }
 const card = (inner, i, classes = '') => `<div class="card in ${classes}" style="--i:${i}">${inner}</div>`;
 const limit = (items, low, high, name, problem) => { if (items.length < low) problem(`${name} 要有至少 ${low} 項`); if (items.length > high) problem(`${name} 最多 ${high} 項，請刪減或分成兩張`); return items.slice(0, high); };
-const long = (text, most, name, problem) => { const wide = [...str(text)].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? 1 : 0.5), 0); if (wide > most) problem(`${name}「${str(text).slice(0, 12)}…」太長（約 ${Math.round(wide)} 字），請縮至 ${most} 字內`); return text; };
+// Words are made smaller until they fit (fit.js): a little over is only advice.
+const long = (text, most, name, problem) => { const wide = [...str(text)].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? 1 : 0.5), 0); if (wide > most) problem(`${name}「${str(text).slice(0, 12)}…」太長（約 ${Math.round(wide)} 字），請縮至 ${most} 字內`, wide <= most * 1.4); return text; };
 
 // ---------------------------------------------------------------- charts
 function chart(slide, problem) {
@@ -79,7 +83,9 @@ const KINDS = {
   },
   quiz(slide, { problem, data, image }) {
     const options = limit(list(slide.options), 2, 6, 'options', problem), said = str(slide.answer);
-    let right = options.findIndex(option => same(option) === same(said));
+    if (!asksSomething(slide.title, options)) problem(`這張 quiz 只有標題「${str(slide.title)}」，沒有題目。把學生要回答的問題完整寫在 title`);
+    let right = options.indexOf(said);
+    if (right < 0) right = options.findIndex(option => same(option) === same(said));
     if (right < 0 && /^[A-Fa-f]$/.test(said)) right = said.toUpperCase().charCodeAt(0) - 65;
     if (right < 0 || right >= options.length) problem('answer 要和 options 其中一項的文字完全相同');
     if (new Set(options.map(same)).size < options.length) problem('options 有重複的選項');
@@ -158,6 +164,8 @@ KINDS.section = KINDS.cover;
 export const LAYOUTS = Object.keys(KINDS);
 /** Kinds with room for a picture beside their words; cards may have one each. */
 const PICTURED = ['cover', 'section', 'points', 'picture', 'quiz', 'fill'];
+/** Kinds that show their own `text`; on the others it stands under the title. */
+const OWN_TEXT = ['cover', 'section', 'picture'];
 const TOUCH = ['cards', 'quiz', 'match', 'sort', 'order', 'fill', 'timer', 'wheel'], AGAIN = ['cards', 'quiz', 'match', 'sort', 'order', 'fill'];
 
 // ---------------------------------------------------------------- ornaments
@@ -227,19 +235,22 @@ async function faces(style, html) {
 const ICON = { back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', grid: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>', full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>' };
 const inEnglish = slides => !/[\u3400-\u9fff]/.test(JSON.stringify(slides));
 /** The slides of an outline in one look. `known`: the size of each picture by its key. */
-function draw(slides, { style, say, known, logo, problems = [] }) {
+function draw(slides, { style, say, known, logo, problems = [], advice = [] }) {
   art ||= JSON.parse(read('art.json'));
   let plain = 0;
   return slides.map((slide, i) => {
-    const kind = str(slide.layout), title = str(slide.title), problem = text => problems.push(`第 ${i + 1} 張：${text}`), big = kind === 'cover' || kind === 'section', data = {};
+    const kind = str(slide.layout), title = str(slide.title), problem = (text, slight = false) => (slight ? advice : problems).push(`第 ${i + 1} 張：${text}`), big = kind === 'cover' || kind === 'section', data = {};
     if (!KINDS[kind]) { problem(`沒有「${kind}」這種版面，可用：${LAYOUTS.join('、')}`); return ''; }
     if (!title) problem(kind === 'quiz' ? 'title 要寫題目' : '沒有標題');
     long(title, kind === 'quiz' || kind === 'chart' ? 50 : 32, '標題', problem);
-    const image = known[slide.picture] && PICTURED.includes(kind) ? (width, height, i) => shown(slide.picture, known, width, height, i) : null;
+    const exact = slide.figure && !known[slide.picture] && PICTURED.includes(kind) ? figure(slide.figure, wordsOf(slide), problem) : null, seen = exact ? { exact: { ...exact, svg: `<svg viewBox="0 0 ${exact.w} ${exact.h}" role="img" aria-label="${esc(exact.about)}">${exact.svg}</svg>` } } : known, key = exact ? 'exact' : slide.picture;
+    const image = seen[key] && PICTURED.includes(kind) ? (width, height, i) => shown(key, seen, exact && exact.w > exact.h * 2.4 ? Math.max(width, 980) : width, height, i) : null, under = OWN_TEXT.includes(kind) || same(slide.text) === same(title) ? '' : str(slide.text);
+    long(under, 60, '說明', problem);
+    if (slide.figure && !PICTURED.includes(kind)) problem(`${kind} 版面放不下 figure，請改用 picture、points、quiz 或 fill`);
     if (slide.picture && !PICTURED.includes(kind)) problem(`${kind} 版面放不下圖片，請改用 picture、points 或 quiz`);
     const inner = KINDS[kind](slide, { problem, data, say, seed: `${i}${title}`, emoji: picture(slide.emoji, 0, 'emoji'), known, image });
     const back = big ? 'b0' : `b${plain++ % 5 + 1}`;
-    return `<section class="slide s-${kind}${big ? ' big' : ''}${image ? ' pictured' : ''} ${back}" data-kind="${kind}" aria-label="${esc(title)}"${Object.entries(data).map(([name, value]) => ` data-${name}="${esc(value)}"`).join('')}><div class="deco" aria-hidden="true">${ORNAMENT[style](i, big)}</div>${big ? '' : `<header><h2${mark('title')}>${words(title)}</h2></header>`}${AGAIN.includes(kind) ? `<button type="button" class="redo">${say.again}</button>` : ''}<main${kind === 'timer' && !list(slide.points).length ? ' class="solo"' : ''}>${inner}</main>${logo ? `<div class="logo"><i class="${logo}"></i></div>` : ''}</section>`;
+    return `<section class="slide s-${kind}${big ? ' big' : ''}${image ? ' pictured' : ''} ${back}" data-kind="${kind}" aria-label="${esc(title)}"${Object.entries(data).map(([name, value]) => ` data-${name}="${esc(value)}"`).join('')}><div class="deco" aria-hidden="true">${ORNAMENT[style](i, big)}</div>${big ? '' : `<header><h2${mark('title')}>${words(title)}</h2>${under ? `<p class="under"${mark('text')}>${words(under)}</p>` : ''}</header>`}${AGAIN.includes(kind) ? `<button type="button" class="redo">${say.again}</button>` : ''}<main${kind === 'timer' && !list(slide.points).length ? ' class="solo"' : ''}>${inner}</main>${logo ? `<div class="logo"><i class="${logo}"></i></div>` : ''}</section>`;
   }).join('\n');
 }
 const fallback = css => css.replace(/("(?:Deck|F_)[A-Za-z]+"),/g, '$1,"PingFang HK","Microsoft JhengHei","Noto Sans TC","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -250,7 +261,7 @@ export async function makeWeb(deck) {
   if (!slides.length) throw new Error('slides 不可留空');
   if (deck.style && !STYLES.includes(deck.style)) problems.push(`沒有「${str(deck.style)}」這種風格，可用：${STYLES.join('、')}`);
   const english = inEnglish(slides), say = SAY[english ? 'en' : 'zh'], known = deck.pictures || {};
-  const body = draw(slides, { style, say, known, logo: known[deck.logo] ? deck.logo : '', problems });
+  const body = draw(slides, { style, say, known, logo: known[deck.logo] ? deck.logo : '', problems, advice });
   if (slides.length > 2 && slides[0].layout !== 'cover') advice.push('第 1 張用 cover 會更好');
   if (slides.length > 5 && !slides.some(slide => TOUCH.includes(slide.layout))) advice.push('整份沒有互動版面。加入 quiz、match、sort、cards 等會更好');
   const button = (id, label, icon) => `<button type="button" id="${id}" aria-label="${say[label]}" title="${say[label]}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg></button>`;

@@ -55,6 +55,8 @@
     if (event.source !== parent || !said) return;
     if (said.deck === 'go') { document.body.classList.add('still'); P.go(Number(said.n) || 0); setTimeout(function () { document.body.classList.remove('still'); }, 60); } else if (said.deck === 'edit' && Array.isArray(said.slides)) edit(said.slides); else if (said.deck === 'finish') { if (done) done(true); tell({ deck: 'finished' }); }
   });
+  // Pages made before the player watched its own size.
+  if (window.ResizeObserver) new ResizeObserver(function () { dispatchEvent(new Event('resize')); }).observe(document.documentElement);
   function here(n) { if (done) done(true); tell({ deck: 'at', n: n, kind: P.slides[n].dataset.kind }); }
   window.onslide = here;
   document.fonts.ready.then(function () { tell({ deck: 'ready' }); here(P.at()); });

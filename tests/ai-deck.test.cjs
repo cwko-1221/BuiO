@@ -30,7 +30,7 @@ test('words from the AI are only words', async () => {
 });
 
 test('what cannot be played is sent back to the AI', async () => {
-  const wrong = async slide => (await make([{ title: 'T', ...slide }])).problems.join('；');
+  const wrong = async slide => (await make([{ title: 'T？', ...slide }])).problems.join('；');
   assert.match(await wrong({ layout: 'quiz', options: ['1', '2'], answer: '3' }), /answer 要和 options/);
   assert.match(await wrong({ layout: 'quiz', options: ['1', '1'], answer: '1' }), /重複/);
   assert.match(await wrong({ layout: 'match', pairs: [{ left: 'a', right: '水' }, { left: 'b', right: '水' }] }), /多過一個正確答案/);
@@ -41,7 +41,11 @@ test('what cannot be played is sent back to the AI', async () => {
   assert.match(await wrong({ layout: 'order', items: ['a', 'b'] }), /至少 3/);
   assert.match(await wrong({ layout: 'timer' }), /minutes/);
   assert.match(await wrong({ layout: 'video' }), /沒有「video」這種版面/);
-  assert.match(await wrong({ layout: 'points', points: ['長'.repeat(80)] }), /太長/);
+  assert.match(await wrong({ layout: 'points', points: ['長'.repeat(90)] }), /太長/);
+  assert.equal(await wrong({ layout: 'points', points: ['長'.repeat(70)] }), '', 'a little over is made smaller');
+  for (const title of ['小試身手 ①', '水循環小測', '選出正確答案']) assert.match(await wrong({ layout: 'quiz', title, options: ['甲', '乙'], answer: '甲' }), /沒有題目/, title);
+  for (const title of ['哪一個是因數？', '3 × 4 =', '水的沸點是', '香港的首長叫做＿＿']) assert.equal(await wrong({ layout: 'quiz', title, options: ['甲', '乙'], answer: '甲' }), '', title);
+  assert.equal(await wrong({ layout: 'quiz', title: '太陽從東方升起。', options: ['對', '錯'], answer: '對' }), '');
   assert.equal(await wrong({ layout: 'quiz', options: ['甲', '乙'], answer: 'B' }), '');
   await assert.rejects(make([]), /不可留空/);
 });
@@ -81,6 +85,41 @@ test('every game can be played, by clicking, dragging and the keyboard, and ever
   const [pick, at] = await frame.evaluate(() => { const slide = document.querySelector('.slide.on'), turn = Number(/rotate\((.+)deg/.exec(slide.querySelector('.disc svg').style.transform)[1]), names = JSON.parse(slide.dataset.items); return [slide.querySelector('.pick').textContent, names[Math.floor(((360 - turn % 360) % 360) / (360 / names.length))]]; });
   assert.equal(pick, at);
   assert.deepEqual(faults, []);
+});
+
+test('faults that need no AI are mended, and 1.2 is not 12', async () => {
+  const { repair } = require('../ai-chat-app/agent/repair'), one = slide => repair([slide]).slides[0];
+  assert.equal(one({ layout: 'quiz', title: '1.2 是哪一個？', options: ['12', '1.2'], answer: '1.2' }).options.length, 2);
+  assert.match((await make([{ layout: 'quiz', title: '1.2 是哪一個？', options: ['12', '1.2'], answer: '1.2' }])).bytes.toString(), /data-answer="1"/);
+  assert.equal(one({ layout: 'quiz', title: '哪個？', options: ['A. 甲', 'B. 乙'], answer: 'B. 乙' }).answer, '乙'); assert.equal(one({ layout: 'quiz', title: '哪個？', options: ['甲', '甲', '乙'], answer: 'C' }).answer, '乙');
+  assert.deepEqual(one({ layout: 'match', title: '配對', pairs: [{ left: 'a', right: '1' }, { left: 'a', right: '1' }, { left: 'b', right: '2' }] }).pairs.length, 2);
+  assert.deepEqual(one({ layout: 'sort', title: '分', groups: [{ name: 'A', items: ['貓', '狗'] }, { name: 'B', items: ['貓', '魚'] }] }).groups.map(group => group.items), [['狗'], ['魚']]);
+  assert.deepEqual(one({ layout: 'fill', title: '填', sentences: ['水在【100】度沸騰', '沒有空格'] }).sentences, ['水在[100]度沸騰']);
+  const { slides: two, moved } = repair([{ layout: 'points', title: '多', points: ['1', '2', '3', '4', '5', '6', '7', '8'], picture: 'x' }]); assert.deepEqual([two.length, moved, two[1].title, two[1].picture], [2, true, '多（續）', undefined]);
+});
+
+test('figures show exactly what they say', async () => {
+  const count = async (figure, what, title = '圖') => ((await make([{ layout: 'picture', title, figure }])).bytes.toString().match(what) || []).length, star = /<text[^>]*>⭐<\/text>/g;
+  assert.equal(await count({ kind: 'array', rows: 3, columns: 4, emoji: '⭐' }, star), 12); assert.equal(await count({ kind: 'groups', groups: 5, each: 7, emoji: '⭐' }, star), 35); assert.equal(await count({ kind: 'count', number: 23, emoji: '⭐' }, star), 23);
+  assert.equal(await count({ kind: 'fraction', parts: 8, shaded: 3 }, /<path[^>]*fill="var\(--c1\)"/g), 3); assert.equal(await count({ kind: 'line', from: 0, to: 2, step: 0.2, marks: [0.6] }, /font-size="48"/g), 11); assert.equal(await count({ kind: 'clock', hour: 3, minute: 40 }, /style="fill:#222"/g), 12);
+  const wrong = async (figure, title = '圖') => (await make([{ layout: 'picture', title, figure }])).problems.join();
+  assert.match(await wrong({ kind: 'array', rows: 3, columns: 3 }, '12 顆星，每排 4 顆'), /共 9 個/); assert.match(await wrong({ kind: 'fraction', parts: 4, shaded: 5 }), /shaded/); assert.match(await wrong({ kind: 'x' }), /kind/); assert.match(await wrong({ kind: 'line', from: 0, to: 100, step: 1 }), /最多 20 格/);
+  assert.doesNotMatch((await make([{ layout: 'picture', title: 'a', figure: { kind: 'count', number: 2, emoji: '<script>alert(1)</script>' } }])).bytes.toString(), /alert\(1\)/);
+});
+
+test('a page shown in a frame that had no size at first is drawn to its size, one slide at a time', async t => {
+  if (!browser) { t.skip('no browser'); return; }
+  const { bytes } = await make(slides), page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  await page.setContent('<div style="width:0;height:0"><iframe sandbox="allow-scripts" style="width:100%;height:100%;border:0"></iframe></div>');
+  await page.evaluate(html => { document.querySelector('iframe').srcdoc = html; }, bytes.toString());
+  const frame = await (await page.waitForSelector('iframe', { state: 'attached' })).contentFrame();
+  await frame.waitForFunction(() => document.documentElement.dataset.ready);
+  // As in browsers that never tell a frame of its first size.
+  await frame.evaluate(() => addEventListener('resize', event => event.stopImmediatePropagation(), true));
+  await page.evaluate(() => { document.querySelector('div').style.cssText = 'width:960px;height:540px'; });
+  await frame.waitForFunction(() => /scale\(0\.5\)/.test(document.getElementById('stage').style.transform), null, { timeout: 3000 });
+  assert.equal(await frame.evaluate(() => [...document.querySelectorAll('.slide')].filter(slide => getComputedStyle(slide).display !== 'none').length), 1);
+  await frame.click('#next'); await frame.waitForTimeout(700); assert.equal(await frame.evaluate(() => [...document.querySelectorAll('.slide')].filter(slide => getComputedStyle(slide).display !== 'none').length), 1); await page.close();
 });
 
 // ---------------------------------------------------------------- changed by hand
