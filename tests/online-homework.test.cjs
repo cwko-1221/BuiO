@@ -522,6 +522,38 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.equal((await ai.picture({ description: '公園', style: 'cartoon' })).toString(), 'jpg');
 });
 
+test('reading aloud and words to learn are never all thrown away by the check', async t => {
+  let written = 0, refuse = true;
+  const asked = [], proofs = [], texts = ['金像硬幣，木像大樹，水像小河，火像太陽，土像田地。這些都是大自然的好朋友。', '山上有樹木，河裏有清水。太陽溫暖大地，農夫在田裏種菜，大家都很快樂。'];
+  const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => {
+    const [system, user] = JSON.parse(body).messages.map(message => message.content), proof = system.includes('負責校對');
+    (proof ? proofs : asked).push(user);
+    const questions = [{ type: 'speak', prompt: '請朗讀下面的文字，並錄音。', text: texts[written % 2] }, { type: 'word', word: ['火', '水'][written % 2], meaning: ['fire', 'water'][written % 2] }];
+    if (!proof) written++;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ success: true, result: { response: JSON.stringify(proof ? { checks: [1, 2].map(n => ({ n, why: '沒有答案', good: !(typeof refuse === 'function' ? refuse(n, proofs.length) : refuse) })) } : { questions }) } }));
+  }); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat());
+  Object.assign(process.env, { ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'test', CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${server.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/one' });
+  t.after(() => { for (const key of Object.keys(process.env)) if (key.startsWith('CLOUDFLARE_')) delete process.env[key]; });
+  const ai = require('../online-homework-app/lib/ai');
+  const ask = { subject: 'chinese', category: 'speaking', grade: 'P3', level: 'normal', topic: '金木水火土', passage: '', counts: { speak: 1, word: 1 }, task: { kind: 'read', length: 60 } };
+  // A check that refuses everything: the teacher still gets both, and judges for themselves.
+  const made = await ai.questions(ask);
+  assert.deepEqual(made.questions.map(item => item.type).sort(), ['speak', 'word']);
+  assert.equal(made.questions.find(item => item.type === 'word').word, '火');
+  assert.match(proofs[0], /沒有標準答案，這不是問題/);
+  assert.ok(asked[1].includes(texts[0].slice(0, 20)), 'a text to read is told apart by its words, not by the sentence every such question begins with');
+  // Refused once only: the new text is taken, though its question reads the same.
+  written = 0; proofs.length = 0; refuse = (n, round) => round === 1 && n === 1;
+  const again = await ai.questions(ask);
+  assert.equal(again.questions.find(item => item.type === 'speak').text, texts[1]);
+  // A question with an answer that the check calls wrong is still never given out.
+  assert.equal(ai.keepable({ type: 'choice' }), false);
+});
+
 test('pictures for all options are planned together, drawn on one sheet and cut apart', async t => {
   const media = require('../online-homework-app/lib/media'), ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
   const { fetch: real } = global, before = { ...process.env };

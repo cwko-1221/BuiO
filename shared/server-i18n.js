@@ -135,6 +135,7 @@ const EXACT = new Map(Object.entries({
   '找不到這份作品的相片。': 'The photos of this work were not found.',
   'AI 正在看其他作品，請稍等。': 'The AI is busy with other work. Please wait.',
   'AI 給出的內容不完整，請再試一次。': 'The AI’s answer was incomplete. Please try again.',
+  'AI 出的題目未能通過核對，請再試一次，或把主題寫得具體一點。': 'The AI’s questions did not pass the check. Please try again, or make the topic more specific.',
   'AI 未能畫出圖片，請再試。': 'The AI could not draw a picture. Please try again.',
   'AI 未能完成，請再試。': 'The AI could not finish. Please try again.',
   '不能讀取這張圖片，請改用 JPG 或 PNG。': 'That picture could not be read. Use a JPG or PNG.',

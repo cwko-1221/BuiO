@@ -356,8 +356,9 @@ const shown = question => {
   if (question.type === 'mark') return `${prompt}\n${question.text.replace(/[/[\]]/g, '')}\n答案（要齊全）：${core.correctText(question)}`;
   if (question.type === 'fix') return `找出錯處並改正（錯處是故意的）\n${core.textPieces(question).map(piece => piece.text).join('')}\n答案：${core.correctText(question)}`;
   if (question.type === 'punct') return `加上標點\n答案：${question.text}`;
-  if (question.type === 'speak' || question.type === 'write') return `${prompt}\n${question.text || ''}（由老師批改，沒有標準答案）`;
-  if (question.type === 'word') return `學讀和寫：${question.word}（英文意思：${question.meaning || ''}）`;
+  if (question.type === 'speak') return question.text ? `${prompt}\n學生看到並讀出：${question.text}\n（朗讀錄音，由老師批改，沒有標準答案，這不是問題）` : `${prompt}\n（說話錄音，由老師批改，沒有標準答案，這不是問題）`;
+  if (question.type === 'write') return `${prompt}\n（寫作，由老師批改，沒有標準答案，這不是問題）`;
+  if (question.type === 'word') return `學生聽讀音、寫筆順，再讀出詞語：${question.word}（英文意思：${question.meaning || ''}）\n（這是學詞語，不是問答題，沒有標準答案，這不是問題；只核對詞語和意思）`;
   if (question.type === 'dictation') return `默寫：${question.word}（提示：${question.meaning || ''}）`;
   if (question.type === 'calc') return `${prompt}\n算式：${question.expression || ''}\n答案：${core.correctText(question)}`;
   return `${prompt}\n答案：${core.correctText(question)}`;
@@ -431,48 +432,56 @@ function settle(question, fits) {
 // Two readings side by side: is anything wrong, and has any question a second answer?
 // What is doubtful is dropped, or put in "mended" for when nothing better comes. If a
 // reading cannot be done, the teacher still checks.
+// Reading aloud, writing and words to learn have no answer that could be wrong, so one
+// that was refused is kept for when nothing better comes: the teacher reads it anyway.
+const keepable = question => ['speak', 'write', 'word'].includes(question.type);
 async function proofread(request, list, written) {
-  if (!list.length) return { good: [], mended: [] };
+  if (!list.length) return { good: [], mended: [], refused: 0 };
   const unsure = list.filter(doubtful);
   const [wrong, fits] = await Promise.all([wrongOnes(request, list, written).catch(() => new Map()), unsure.length ? fitting(request, unsure).catch(() => new Map()) : new Map()]);
   const good = [], mended = [];
   for (const [i, question] of list.entries()) {
-    if (wrong.has(i)) continue;
+    if (wrong.has(i)) { if (keepable(question)) mended.push(question); continue; }
     const at = unsure.indexOf(question), made = at < 0 ? { question } : settle(question, fits.get(at));
     if (made.question) good.push(ticked(made.question)); else if (made.mended) mended.push(made.mended);
   }
-  return { good, mended };
+  return { good, mended, refused: wrong.size };
 }
 // Unusable and wrong questions are dropped, then asked for once more.
 async function questions(request, report = silent) {
   // A question begins with its "type" and is usually about 350 characters long.
   const writing = (step, from, to, many) => text => report(step, portion(from, to, (countOf(text, /"type"\s*:/g) - 1 + Math.min(0.9, (text.length - text.lastIndexOf('"type"')) / 350)) / many));
   const checking = (step, from, to, many) => text => report(step, portion(from, to, countOf(text, /"n"\s*:/g) / many));
-  const asked = Object.values(request.counts).reduce((a, b) => a + b, 0);
+  const asked = Object.values(request.counts).reduce((a, b) => a + b, 0), told = { counts: request.counts };
   const first = await askQuestions(request, writing('write', 3, 60, asked));
   report('check', 60);
-  const { good, mended } = await proofread(request, first, checking('check', 60, 78, first.length));
+  const { good, mended, refused } = await proofread(request, first, checking('check', 60, 78, first.length));
   // One with too little to sort for this level is kept in case nothing better comes.
   const { least } = sorting(request.level), made = good.filter(question => enough(question, least));
   mended.unshift(...good.filter(question => !enough(question, least)));
+  Object.assign(told, { written: first.length, refused, kept: made.length });
   const shortOf = type => request.counts[type] - made.filter(question => question.type === type).length;
   const missing = Object.fromEntries(Object.keys(request.counts).map(type => [type, shortOf(type)]).filter(([, short]) => short > 0));
   if (Object.keys(missing).length) {
     const many = Object.values(missing).reduce((a, b) => a + b, 0);
     report('more', 78);
-    const same = question => `${question.type}|${core.plain(question.prompt)}|${core.plain(core.correctText(question))}`;
+    // Every text to read aloud comes with the same sentence above it.
+    const same = question => `${question.type}|${core.plain(question.prompt)}|${core.plain(core.correctText(question))}|${question.type === 'speak' ? core.plain(question.text) : ''}`;
     const had = new Set(first.map(same));
     try {
-      const again = (await askQuestions({ ...request, counts: missing, avoid: [...(request.avoid || []), ...first.map(question => question.prompt || question.word)] }, writing('more', 78, 92, many))).filter(question => !had.has(same(question)));
+      const again = (await askQuestions({ ...request, counts: missing, avoid: [...(request.avoid || []), ...first.map(question => question.type === 'speak' && question.text || question.prompt || question.word)] }, writing('more', 78, 92, many))).filter(question => !had.has(same(question)));
       report('recheck', 92);
       const second = await proofread(request, again, checking('recheck', 92, 99, again.length));
       made.push(...second.good);
+      Object.assign(told, { writtenAgain: again.length, refusedAgain: second.refused, keptAgain: second.good.length });
       mended.push(...second.mended);
-    } catch { /* Keep what there is. */ }
+    } catch (error) { told.again = error.code || 'failed'; /* Keep what there is. */ }
     // Still too few: a question whose second right answer has been taken out will do.
     for (const question of mended) if (shortOf(question.type) > 0) made.push(question);
   }
-  if (!made.length) fail('AI 給出的內容不完整，請再試一次。', 502, 'AI_FORMAT');
+  // Numbers only, never what was asked or written: enough to see which step lost the questions.
+  if (made.length < asked) console.warn('[online-homework] fewer questions than asked', JSON.stringify({ ...told, given: made.length }));
+  if (!made.length) fail('AI 出的題目未能通過核對，請再試一次，或把主題寫得具體一點。', 502, 'AI_CHECK');
   return { questions: made, asked };
 }
 
@@ -647,4 +656,4 @@ async function suggestMark({ question, subject, grade, images, typed }, report =
   }, 60000, so => report('markWork', portion(70, 97, so.length / 260)), settings().textModels);
 }
 
-module.exports = { suggestMark, distractors, fitting, settle, planPictures, drawSheet, drawCover, pictureSet, settings, inText, configured, passage, questions, wrongOnes, picture, readJson, toQuestion, readable };
+module.exports = { suggestMark, keepable, distractors, fitting, settle, planPictures, drawSheet, drawCover, pictureSet, settings, inText, configured, passage, questions, wrongOnes, picture, readJson, toQuestion, readable };
