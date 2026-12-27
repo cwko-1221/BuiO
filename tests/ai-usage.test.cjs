@@ -10,7 +10,7 @@ const { spawn } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', '']]));
+const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', ''], ['OPENROUTER_ACCOUNT_NAME', '']]));
 
 /** Starts the platform against an existing `file` and stand-in Cloudflare `cloud`. */
 async function boot(t, { file, cloud, extraEnv = {} }) {
@@ -25,14 +25,22 @@ async function boot(t, { file, cloud, extraEnv = {} }) {
   const T = await login('T1'), S = await login('S1');
   return {
     base, T, S, stop,
-    usage: async (cookie = T) => { const response = await fetch(`${base}/api/ai-chat/usage`, { headers: { cookie } }); return { status: response.status, ...(await response.json()).usage }; },
+    usage: async (cookie = T) => { const response = await fetch(`${base}/api/ai-chat/usage`, { headers: { cookie } }); const body = await response.json(); return { status: response.status, ...body.usage, openrouter: body.openrouter }; },
     switchAccount: async (account, cookie = T) => {
       const response = await fetch(`${base}/api/ai-chat/account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
     },
-    hwUsage: async (cookie = T) => { const response = await fetch(`${base}/api/online-homework/ai-usage`, { headers: { cookie } }); return { status: response.status, ...(await response.json()).usage }; },
+    switchOpenRouter: async (account, cookie = T) => {
+      const response = await fetch(`${base}/api/ai-chat/openrouter-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
+      return { status: response.status, ...(await response.json()) };
+    },
+    hwUsage: async (cookie = T) => { const response = await fetch(`${base}/api/online-homework/ai-usage`, { headers: { cookie } }); const body = await response.json(); return { status: response.status, ...body.usage, openrouter: body.openrouter }; },
     hwSwitchAccount: async (account, cookie = T) => {
       const response = await fetch(`${base}/api/online-homework/ai-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
+      return { status: response.status, ...(await response.json()) };
+    },
+    hwSwitchOpenRouter: async (account, cookie = T) => {
+      const response = await fetch(`${base}/api/online-homework/openrouter-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
     },
     say: async () => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好' }) })).text(),
@@ -258,6 +266,36 @@ test('the live database keeps per-account usage and persisted account selection'
   await w2.ready();
   assert.equal(w2.activeAccount().id, '6', 'saved choice survives restart in Postgres');
 
+  // Test OpenRouter dynamic discovery, deduplication and Postgres persistence across two module instances.
+  const loadOpenRouter = orEnv => {
+    const mod = { exports: {} };
+    const stand = {
+      'node:crypto': require('node:crypto'),
+      '../config': { db: { mode: 'postgres' } },
+      '../db/jsonStore': {},
+      '../math-app/db/database': { getPool: () => pool },
+      './workers-ai': { fail: (message, status, code) => { throw Object.assign(new Error(message), { status, code, expected: true }); } },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/openrouter.js'), 'utf8'), {
+      module: mod, exports: mod.exports, require: name => stand[name],
+      process: { env: orEnv }, Date, Promise, console, AbortSignal, AbortController, fetch, setTimeout, clearTimeout, TextDecoder, Set, Map,
+    });
+    return mod.exports;
+  };
+  const orEnv = {
+    OPENROUTER_API_KEY: 'or-pg-1', OPENROUTER_API_KEY2: 'or-pg-2', OPENROUTER_API_KEY3: 'or-pg-2',
+    OPENROUTER_API_KEY5: 'or-pg-5', OPENROUTER_API_KEY10: 'or-pg-10',
+  };
+  const o1 = loadOpenRouter(orEnv);
+  assert.deepEqual([...o1.accounts().map(a => a.id)], ['1', '2', '5', '10'], 'discovers OpenRouter accounts dynamically in numeric order and deduplicates keys');
+  await o1.ready();
+  assert.equal(o1.activeAccount().id, '1');
+  await o1.selectAccount('5');
+  assert.equal(o1.activeAccount().id, '5');
+  const o2 = loadOpenRouter(orEnv);
+  await o2.ready();
+  assert.equal(o2.activeAccount().id, '5', 'saved OpenRouter account choice survives restart in Postgres');
+
   // Test ai-usage per-account tracking and RLS in Postgres.
   let use;
   const stand = {
@@ -286,4 +324,114 @@ test('the live database keeps per-account usage and persisted account selection'
   const { used, usedUp } = await mod.exports.today();
   assert.deepEqual([used, usedUp], [256, false], 'a picture is counted, and shows the allowance is back');
   assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aiaccountusagedays'")).rows[0].on, true);
+});
+
+test('OpenRouter combines allowance across 5 accounts, supports manual switching, persists across restarts and auto-fails over before Cloudflare', async t => {
+  const orCalls = [];
+  const orState = {
+    'or-tok-1': { limit: 50, remaining: 29, status: 200 },
+    'or-tok-2': { limit: 50, remaining: 50, status: 200 },
+    'or-tok-3': { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' },
+    'or-tok-4': { limit: 50, remaining: 40, status: 200 },
+    'or-tok-5': { limit: 50, remaining: 50, status: 200 },
+  };
+  const openrouterServer = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', () => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const slot = orState[token];
+      if (req.url.endsWith('/key')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ data: slot ? { free_model_daily_requests: { limit: slot.limit, remaining: slot.remaining, used: slot.limit - slot.remaining } } : {} }));
+      }
+      const parsed = JSON.parse(body || '{}');
+      orCalls.push({ token, model: parsed.model });
+      if (!slot || slot.status !== 200) {
+        res.writeHead(slot?.status || 401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: { code: slot?.status || 401, message: slot?.error || 'bad key' } }));
+      }
+      slot.remaining = Math.max(0, slot.remaining - 1);
+      const isPassage = /輸出格式：\{"title"/.test(parsed.messages?.[1]?.content || '');
+      const content = isPassage ? JSON.stringify({ title: '愛護環境', text: '今天我們一起清理沙灘。\n大家把膠樽放進回收箱，沙灘變得十分整潔。' }) : `由 ${token} 回答。`;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\n`);
+      return res.end('data: [DONE]\n\n');
+    });
+  });
+  await new Promise(resolve => openrouterServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => { openrouterServer.closeAllConnections(); openrouterServer.close(); });
+
+  const plan = { used: null, graph: [] };
+  const extra = {
+    OPENROUTER_BASE_URL: `http://127.0.0.1:${openrouterServer.address().port}`,
+    OPENROUTER_API_KEY: 'or-tok-1',
+    OPENROUTER_API_KEY2: 'or-tok-2',
+    OPENROUTER_API_KEY3: 'or-tok-3',
+    OPENROUTER_API_KEY4: 'or-tok-4',
+    OPENROUTER_API_KEY5: 'or-tok-5',
+  };
+  const app = await start(t, plan, extra);
+
+  const initial = (await app.usage()).openrouter;
+  assert.equal(initial.activeAccount, '1');
+  assert.deepEqual([initial.limit, initial.left, initial.used, initial.total.count], [250, 169, 81, 5]);
+  assert.deepEqual(initial.accounts.map(a => [a.id, a.active, a.left, a.usedUp]), [
+    ['1', true, 29, false], ['2', false, 50, false], ['3', false, 0, true], ['4', false, 40, false], ['5', false, 50, false],
+  ]);
+  assert.doesNotMatch(JSON.stringify(initial), /or-tok-/, 'raw OpenRouter API keys never reach the browser');
+
+  // Permissions & validation on both modules.
+  assert.equal((await app.switchOpenRouter('2', '')).status, 401);
+  assert.equal((await app.switchOpenRouter('2', app.S)).status, 403);
+  assert.equal((await app.hwSwitchOpenRouter('2', app.S)).status, 403);
+  assert.deepEqual([(await app.switchOpenRouter('9')).status, (await app.switchOpenRouter('9')).code], [400, 'AI_ACCOUNT']);
+  assert.deepEqual([(await app.hwSwitchOpenRouter('9')).status, (await app.hwSwitchOpenRouter('9')).code], [400, 'AI_ACCOUNT']);
+
+  // Chat on account 1, then manually switch to account 4 from AI chat.
+  await app.say();
+  assert.equal(orCalls.at(-1).token, 'or-tok-1');
+  assert.equal(plan.calls.length, 0);
+
+  const switched = await app.switchOpenRouter('4');
+  assert.deepEqual([switched.status, switched.account, switched.openrouter.activeAccount, switched.openrouter.left], [200, '4', '4', 168]);
+  assert.equal((await app.hwUsage()).openrouter.activeAccount, '4', 'Online Homework mirrors the OpenRouter switch');
+
+  // Both AI chat and Online Homework now use account 4.
+  await app.say();
+  assert.equal(orCalls.at(-1).token, 'or-tok-4');
+  const passage = await app.homeworkPassage();
+  assert.equal(passage.result.title, '愛護環境');
+  assert.equal(orCalls.at(-1).token, 'or-tok-4');
+
+  // Switch from Online Homework to account 5, restart with ai-chat closed, and verify persistence.
+  const hwSwitched = await app.hwSwitchOpenRouter('5');
+  assert.deepEqual([hwSwitched.status, hwSwitched.account, hwSwitched.openrouter.activeAccount], [200, '5', '5']);
+  app.stop();
+  await wait(150);
+  const restarted = await app.restart({ HIDDEN_MODULES: 'ai-chat' });
+  assert.equal((await restarted.hwUsage()).openrouter.activeAccount, '5', 'saved OpenRouter choice survives restart with ai-chat closed');
+  const passageAfter = await restarted.homeworkPassage();
+  assert.equal(passageAfter.result.title, '愛護環境');
+  assert.equal(orCalls.at(-1).token, 'or-tok-5');
+  restarted.stop();
+  await wait(150);
+
+  // Automatic failover across OpenRouter accounts (5 -> 1 -> 2), then Cloudflare only once all 5 are exhausted.
+  const fresh = await app.restart();
+  orState['or-tok-5'] = { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' };
+  orState['or-tok-1'] = { limit: 50, remaining: 0, status: 402, error: 'Insufficient credits' };
+  const beforeLen = orCalls.length;
+  const reply1 = await fresh.say();
+  assert.match(reply1, /or-tok-2/, 'fails over from 5 (429) and 1 (402) to account 2');
+  assert.deepEqual(orCalls.slice(beforeLen).map(c => c.token), ['or-tok-5', 'or-tok-1', 'or-tok-2']);
+  assert.equal(plan.calls.length, 0, 'Cloudflare is not used while an OpenRouter account can still answer');
+  assert.equal((await fresh.usage()).openrouter.activeAccount, '2', 'failover switch is persisted');
+
+  // Exhaust remaining OpenRouter accounts -> falls back to Cloudflare.
+  orState['or-tok-2'] = { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' };
+  orState['or-tok-4'] = { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' };
+  const replyCloud = await fresh.say();
+  assert.match(replyCloud, /你好。/, 'falls back to Cloudflare once every OpenRouter account is exhausted');
+  assert.equal(plan.calls.length, 1);
 });

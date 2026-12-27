@@ -1,4 +1,4 @@
-// Today's AI allowance, in the bar at the top, and switching between configured Cloudflare accounts.
+// Today's AI allowance, in the bar at the top, and switching between configured Cloudflare / OpenRouter accounts.
 import { t, esc, $, call, toast } from './core.js?v=20261226-1';
 
 const button = $('usage'), panel = $('usagePanel'), go = $('go');
@@ -10,17 +10,53 @@ const stats = ({ limit, used, usedUp, exact }) => {
   const about = exact ? '' : t('usage.about');
   return { left, part, state, about };
 };
+const freeStats = item => {
+  const known = Number.isFinite(item?.left) && Number.isFinite(item?.limit) && item.limit > 0;
+  const usedUp = Boolean(item?.usedUp) || (known && item.left === 0);
+  const left = known ? (usedUp ? 0 : Math.max(0, item.left)) : 0;
+  const limit = known ? item.limit : 0;
+  const used = known ? Math.max(0, limit - left) : 0;
+  const part = !known ? 0 : usedUp ? 100 : Math.min(100, used / limit * 100);
+  const state = usedUp ? 'none' : known && part >= 80 ? 'low' : 'fine';
+  return { known, left, limit, used, usedUp, part, state };
+};
 const googleButton = $('googleUsage'), googlePanel = $('googlePanel');
 const freeButton = $('freeUsage'), freePanel = $('freePanel');
-let last = null, loading = false, switching = false, google = null, openrouter = null;
-/** OpenRouter's own count of today's free requests. */
+let last = null, loading = false, switching = false, switchingFree = false, google = null, openrouter = null;
+
+function freeAccountsHtml(accounts) {
+  if (!Array.isArray(accounts) || accounts.length <= 1) return '';
+  return `<section class="usage-accounts" aria-label="${esc(t('usage.fSwitchTitle'))}">
+    <h3>${esc(t('usage.fSwitchTitle'))}</h3>
+    <div class="usage-account-list${accounts.length >= 4 ? ' many' : ''}">${accounts.map(item => {
+      const { known, left, usedUp, state } = freeStats(item);
+      const label = accountLabel(item);
+      const balance = usedUp ? t('usage.none') : known ? t('usage.fLeft', { n: number(left) }) : t('usage.gMissing');
+      return `<button type="button" class="usage-account" data-openrouter-account="${esc(item.id)}" data-state="${state}" aria-pressed="${item.active ? 'true' : 'false'}"${switchingFree ? ' disabled' : ''}>
+        <span class="usage-account-head"><b>${esc(label)}</b>${item.active ? `<em class="usage-tag">${esc(t('usage.current'))}</em>` : ''}</span>
+        <small>${esc(balance)}</small>
+      </button>`;
+    }).join('')}</div>
+    <p class="small">${esc(t('usage.fSwitchNote'))}</p>
+  </section>`;
+}
+
+/** OpenRouter's own count of today's free requests across configured accounts. */
 function drawFree() {
-  const known = Number.isFinite(openrouter?.left);
+  const accounts = openrouter?.accounts || [];
+  const total = openrouter?.total || openrouter;
+  const count = total?.count || accounts.length;
+  const { known, left, limit, used, usedUp, part, state } = freeStats(total);
   freeButton.hidden = false;
-  freeButton.innerHTML = `<small>OpenRouter</small> <b>${esc(!openrouter ? t('usage.fOff') : !known ? t('usage.gMissing') : openrouter.left ? t('usage.fLeft', { n: number(openrouter.left) }) : t('usage.none'))}</b>`;
-  freeButton.dataset.state = known && !openrouter.left ? 'none' : 'fine';
-  freePanel.innerHTML = `<h2>${esc(t('usage.fTitle'))}</h2>${known ? `<p class="big"><b>${number(openrouter.left)}</b> / ${number(openrouter.limit)}</p>` : ''}
-    <p>${esc(t(openrouter ? 'usage.fNote' : 'usage.fSetup'))}</p>${known && openrouter.limit < 1000 ? `<p class="small">${esc(t('usage.fMore'))}</p>` : ''}`;
+  freeButton.innerHTML = `<small>OpenRouter</small> <b>${esc(!openrouter ? t('usage.fOff') : !known ? (usedUp ? t('usage.none') : t('usage.gMissing')) : left ? t('usage.fLeft', { n: number(left) }) : t('usage.none'))}</b>`;
+  freeButton.dataset.state = freePanel.dataset.state = openrouter ? state : 'fine';
+  const hasBasicLimit = accounts.length ? accounts.some(item => Number.isFinite(item.limit) && item.limit < 1000) : (known && limit < 1000);
+  freePanel.innerHTML = `<h2>${esc(count > 1 ? t('usage.fTotal', { n: count }) : t('usage.fTitle'))}</h2>
+    ${known ? `<p class="big"><b>${esc(left === 0 ? t('usage.none') : number(left))}</b>${left === 0 ? '' : ` ${esc(t('usage.fLeftOf', { n: number(limit) }))}`}</p>
+      <div class="gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(part)}" aria-label="${esc(t('usage.fTitle'))}" style="--part:${part}%"><i></i></div>
+      <p>${esc(t('usage.fUsed', { n: number(used) }))}</p>` : ''}
+    ${freeAccountsHtml(accounts)}
+    <p>${esc(t(openrouter ? 'usage.fNote' : 'usage.fSetup'))}</p>${hasBasicLimit ? `<p class="small">${esc(t('usage.fMore'))}</p>` : ''}`;
 }
 function drawGoogle() {
   const rows = google || [];
@@ -76,7 +112,7 @@ function draw() {
     <p>${esc(t('usage.reset', { time }))}</p><p>${esc(t('usage.shared'))}</p><p class="small">${esc(t(exact ? 'usage.exact' : 'usage.estimate'))}</p>`;
 }
 async function load() {
-  if (loading || switching || document.hidden) return;
+  if (loading || switching || switchingFree || document.hidden) return;
   loading = true;
   // Without the figure the page works as before, so nothing is said about a failure.
   try { ({ usage: last, openrouter, google } = await call('/api/ai-chat/usage')); draw(); } catch { /* the last figure stays */ } finally { loading = false; }
@@ -99,6 +135,24 @@ async function choose(id) {
     draw();
   }
 }
+async function chooseFree(id) {
+  if (switchingFree || !openrouter) return;
+  const target = (openrouter.accounts || []).find(item => item.id === id);
+  if (!target || target.active) return;
+  switchingFree = true;
+  for (const node of freePanel.querySelectorAll('.usage-account')) node.disabled = true;
+  try {
+    const data = await call('/api/ai-chat/openrouter-account', { method: 'PUT', body: JSON.stringify({ account: id }) });
+    openrouter = data.openrouter;
+    const chosen = (openrouter?.accounts || []).find(item => item.id === data.account) || target;
+    toast(t('usage.fSwitched', { name: accountLabel(chosen) }));
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    switchingFree = false;
+    drawFree();
+  }
+}
 function show(open) {
   panel.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
@@ -117,6 +171,12 @@ function showFree(open) {
 button.onclick = () => { showGoogle(false); showFree(false); show(panel.hidden); };
 googleButton.onclick = () => { show(false); showFree(false); showGoogle(googlePanel.hidden); };
 freeButton.onclick = () => { show(false); showGoogle(false); showFree(freePanel.hidden); };
+freePanel.addEventListener('click', event => {
+  const item = event.target.closest('.usage-account[data-openrouter-account]');
+  if (!item) return;
+  event.stopPropagation();
+  void chooseFree(item.dataset.openrouterAccount);
+});
 document.addEventListener('click', event => { if (!freePanel.hidden && !event.target.closest('#freeUsage, #freePanel')) showFree(false); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !freePanel.hidden) { showFree(false); freeButton.focus(); } });
 document.addEventListener('click', event => { if (!googlePanel.hidden && !event.target.closest('#googleUsage, #googlePanel')) showGoogle(false); });

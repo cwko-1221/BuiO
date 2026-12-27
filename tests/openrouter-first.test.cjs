@@ -48,7 +48,7 @@ before(async () => {
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(6400 + Math.floor(Math.random() * 300));
   base = `http://127.0.0.1:${port}`;
-  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, '']]).flat());
+  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'openrouter-first-test', GOOGLE_CREDENTIALS_JSON: '',
     ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: g, GOOGLE_AI: '', GEMINI_API_KEY: 'google-key' } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
@@ -118,7 +118,10 @@ test('homework questions go to GLM, Qwen and Nemotron in turn, and the count is 
   let state; do { await wait(50); state = await call(T, `/api/online-homework/ai/${job}`); } while (!state.done);
   assert.equal(state.result?.title, '郊遊', state.raw);
   assert.deepEqual([free.map(item => item.model), cloudy.length], [[GLM, NEMOTRON], 1]);
-  for (const url of ['/api/online-homework/ai-usage', '/api/ai-chat/usage']) { const { usage, openrouter } = await call(T, url); assert.deepEqual([openrouter, usage.total.limit], [{ limit: 50, left: 42 }, 10000]); }
+  for (const url of ['/api/online-homework/ai-usage', '/api/ai-chat/usage']) {
+    const { usage, openrouter } = await call(T, url);
+    assert.deepEqual([{ limit: openrouter.limit, left: openrouter.left, activeAccount: openrouter.activeAccount, count: openrouter.accounts.length }, usage.total.limit], [{ limit: 50, left: 42, activeAccount: '1', count: 1 }, 10000]);
+  }
 });
 
 test('Google is switched off, though a key is there', async () => {
@@ -139,9 +142,10 @@ test('a teacher’s own choice is kept to in 對話, whatever OpenRouter says', 
 });
 
 test('teachers get the strongest model that can answer, pupils the lightest', async t => {
-  const names = ['OPENROUTER_API_KEY', 'GOOGLE_AI', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], before = names.map(name => process.env[name]);
+  const extraKeys = Array.from({ length: 40 }, (_, i) => `OPENROUTER_API_KEY${i + 2}`);
+  const names = ['OPENROUTER_API_KEY', ...extraKeys, 'GOOGLE_AI', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], before = names.map(name => process.env[name]);
   t.after(() => names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; }));
-  Object.assign(process.env, { OPENROUTER_API_KEY: 'stand-in-key', GOOGLE_AI: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: path.join(dir, 'unit.json'), SUPABASE_DB_URL: '' });
+  Object.assign(process.env, { ...Object.fromEntries(extraKeys.map(k => [k, ''])), OPENROUTER_API_KEY: 'stand-in-key', GOOGLE_AI: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: path.join(dir, 'unit.json'), SUPABASE_DB_URL: '' });
   fs.writeFileSync(path.join(dir, 'unit.json'), '{}');
   const ai = require('../shared/ai'), models = require('../ai-chat-app/models'), QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
   assert.deepEqual(await ai.order(), [GLM, QWEN, GEMMA]);
@@ -166,10 +170,11 @@ test('when the free requests go half way through work, Cloudflare finishes it', 
 });
 
 test('what a pupil handed in goes to Cloudflare only', async t => {
-  const names = ['OPENROUTER_API_KEY', 'OPENROUTER_BASE_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_BASE_URL', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], kept = { ...process.env };
+  const extraKeys = Array.from({ length: 40 }, (_, i) => `OPENROUTER_API_KEY${i + 2}`);
+  const names = ['OPENROUTER_API_KEY', ...extraKeys, 'OPENROUTER_BASE_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_BASE_URL', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], kept = { ...process.env };
   t.after(() => { for (const name of names) if (kept[name] === undefined) delete process.env[name]; else process.env[name] = kept[name]; });
   const file = path.join(dir, 'unit.json'); fs.writeFileSync(file, '{}');
-  Object.assign(process.env, { OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: await listen(answering), CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: await listen(cloudflare), CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '' });
+  Object.assign(process.env, { ...Object.fromEntries(extraKeys.map(k => [k, ''])), OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: await listen(answering), CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: await listen(cloudflare), CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '' });
   free.length = cloudy.length = 0; replies = ['{"rows":["我喜歡小狗。"]}', '{"mistakes":[],"reason":"切題","level":4,"comment":"寫得清楚。"}'];
   const marked = await require('../online-homework-app/lib/ai').suggestMark({ question: { type: 'write', prompt: '寫一句' }, subject: 'chinese', grade: 'P3', images: [Buffer.from('photo')], typed: '' });
   assert.deepEqual([marked.text, cloudy.length, free.length], ['我喜歡小狗。', 2, 0]);

@@ -311,13 +311,22 @@ teacher.use(requireTeacher);
 
 teacher.get('/', run(async req => ({ account: me(req), ready: ai.configured(), keep: repo.KEEP, makes: agent.able, models: models.menu({ messages: [{ content: brief([]) }], tools: offer() }), drawers: agent.able ? drawing.menu() : [], chats: await repo.list(me(req)), waiting: await waiting().catch(() => 0) })));
 teacher.get('/usage', run(async () => {
-  const [cloud, free, googles] = await Promise.all([workersAi.configured() ? usage.today({ fresh: true }) : null, openrouter.today(), google.configured() ? google.today() : null]);
+  const [cloud, free, googles] = await Promise.all([
+    workersAi.configured() ? usage.today({ fresh: true }) : null,
+    openrouter.configured() ? openrouter.today({ fresh: true }) : null,
+    google.configured() ? google.today() : null,
+  ]);
   return { usage: cloud, openrouter: openrouter.configured() ? free || {} : null, google: googles };
 }));
 teacher.put('/account', run(async req => {
   const chosen = await workersAi.selectAccount(req.body?.account);
   console.log('[ai-chat] account switched', JSON.stringify({ by: me(req), account: chosen.id }));
   return { account: chosen.id, usage: await usage.today() };
+}));
+teacher.put('/openrouter-account', run(async req => {
+  const chosen = await openrouter.selectAccount(req.body?.account);
+  console.log('[ai-chat] openrouter account switched', JSON.stringify({ by: me(req), account: chosen.id }));
+  return { account: chosen.id, openrouter: await openrouter.today() };
 }));
 // What pupils wrote. Every teacher may read it, and says when a call for help has been seen to.
 const plain = messages => messages.map(({ people, ...message }) => ({ ...message, ...(people?.length ? { coded: true } : {}) }));

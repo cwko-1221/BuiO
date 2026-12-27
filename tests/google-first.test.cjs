@@ -43,7 +43,7 @@ before(async () => {
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(6000 + Math.floor(Math.random() * 300));
   base = `http://127.0.0.1:${port}`;
-  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, '']]).flat());
+  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'google-first-test', GOOGLE_CREDENTIALS_JSON: '',
     ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: '', GOOGLE_AI: 'on', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: g } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
@@ -135,10 +135,10 @@ test('when the quota goes half way through work, Cloudflare finishes it and Goog
 });
 
 test('a day’s quota, a refused key and a call without a signature', async t => {
-  const kept = { ...process.env };
-  t.after(() => { for (const name of ['GOOGLE_AI', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'GEMINI_BASE_URL', 'GEMINI_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_BASE_URL', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL']) if (kept[name] === undefined) delete process.env[name]; else process.env[name] = kept[name]; });
+  const kept = { ...process.env }, extraKeys = Array.from({ length: 40 }, (_, i) => `OPENROUTER_API_KEY${i + 2}`);
+  t.after(() => { for (const name of ['GOOGLE_AI', 'OPENROUTER_API_KEY', ...extraKeys, 'GEMINI_API_KEY', 'GEMINI_BASE_URL', 'GEMINI_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_BASE_URL', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL']) if (kept[name] === undefined) delete process.env[name]; else process.env[name] = kept[name]; });
   const file = path.join(dir, 'unit.json'); fs.writeFileSync(file, '{}');
-  Object.assign(process.env, { GOOGLE_AI: 'on', OPENROUTER_API_KEY: '', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: await listen(answering), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '' });
+  Object.assign(process.env, { ...Object.fromEntries(extraKeys.map(k => [k, ''])), GOOGLE_AI: 'on', OPENROUTER_API_KEY: '', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: await listen(answering), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '' });
   const ai = require('../shared/google-ai');
   const ask = async (model, messages = [{ role: 'user', content: '你好' }]) => { let end; for await (const part of ai.stream(model, { messages, max_completion_tokens: 100 })) end = part; return end; };
   google.length = 0; said = ['好'];

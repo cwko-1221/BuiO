@@ -177,8 +177,8 @@ textarea.writing { line-height:1.9; font-size:1.15rem; } .wordcount { margin:6px
 .ai-usage-btn[aria-expanded="true"] .ai-usage-caret { transform:rotate(225deg) translateY(-2px); }
 .ai-gauge { display:block; flex:none; width:44px; height:8px; overflow:hidden; border-radius:8px; background:var(--line); }
 .ai-gauge i { display:block; width:var(--part); height:100%; border-radius:inherit; background:var(--teal); transition:width .4s; }
-[data-state="low"] > .ai-gauge i,.ai-usage-panel[data-state="low"] .ai-gauge i { background:#d98a1f; }
-[data-state="none"] > .ai-gauge i,.ai-usage-panel[data-state="none"] .ai-gauge i { background:var(--coral); }
+[data-state="low"] > .ai-gauge i { background:#d98a1f; }
+[data-state="none"] > .ai-gauge i { background:var(--coral); }
 .ai-usage-panel { margin-top:8px; padding:14px 15px; border:1px solid var(--line); border-radius:14px; background:#fff; box-shadow:0 8px 24px rgb(30 50 60 / .1); line-height:1.55; }
 .ai-usage-panel h3 { margin:0; font-size:.96rem; font-weight:700; }
 .ai-usage-panel h4 { margin:0 0 8px; font-size:.88rem; color:var(--muted); }
@@ -204,5 +204,6 @@ textarea.writing { line-height:1.9; font-size:1.15rem; } .wordcount { margin:6px
 .doubts p { margin:0 0 6px; } .doubts .fixes { margin:0; }
 .ai-usage-lines { flex:1; min-width:0; display:grid; gap:2px; }
 .ai-usage-free { margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--line); }
-.ai-usage-free p:not(.small) { display:flex; justify-content:space-between; gap:8px; }
-.ai-usage-free p b { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ai-usage-free:last-child { margin-bottom:0; padding-bottom:0; border-bottom:0; }
+.ai-usage-free .ai-usage-free-row { display:flex; justify-content:space-between; gap:8px; }
+.ai-usage-free .ai-usage-free-row b { white-space:nowrap; font-variant-numeric:tabular-nums; }

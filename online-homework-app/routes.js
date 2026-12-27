@@ -113,13 +113,21 @@ router.use(requireTeacher);
 
 router.get('/', run(async req => ({ homeworks: await repo.listForTeacher(me(req).id, req.query.scope === 'all' ? 'all' : 'mine') })));
 router.get('/ai-usage', run(async () => {
-  const [usage, free] = await Promise.all([workersAi.configured() ? aiUsage.today({ fresh: true }) : null, openrouter.today()]);
+  const [usage, free] = await Promise.all([
+    workersAi.configured() ? aiUsage.today({ fresh: true }) : null,
+    openrouter.configured() ? openrouter.today({ fresh: true }) : null,
+  ]);
   return { usage, openrouter: openrouter.configured() ? free || {} : null };
 }));
 router.put('/ai-account', run(async req => {
   const chosen = await workersAi.selectAccount(req.body?.account);
   console.log('[online-homework] account switched', JSON.stringify({ by: me(req).id, account: chosen.id }));
   return { account: chosen.id, usage: await aiUsage.today() };
+}));
+router.put('/openrouter-account', run(async req => {
+  const chosen = await openrouter.selectAccount(req.body?.account);
+  console.log('[online-homework] openrouter account switched', JSON.stringify({ by: me(req).id, account: chosen.id }));
+  return { account: chosen.id, openrouter: await openrouter.today() };
 }));
 router.post('/', run(async req => ({ homework: await repo.create(me(req), req.body?.content) })));
 router.get('/bank', run(async req => ({ sets: questionBank.pgAvailable() ? await questionBank.listSets(me(req).id) : [] })));

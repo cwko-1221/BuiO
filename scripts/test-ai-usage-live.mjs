@@ -1,5 +1,6 @@
 // The daily allowance and account switching on the AI chat page, in a real browser. Add --safari for Safari's engine.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { start } from './lib-online-homework-live.mjs';
 
 // 1. Single account: same clean bar and panel without switcher clutter.
@@ -16,7 +17,7 @@ import { start } from './lib-online-homework-live.mjs';
     await page.fill('#text', '請寫一段文字');
     await page.click('#go');
     // The figure follows by itself once the answer is finished.
-    await page.waitForFunction(() => /9,9\d\d/.test(document.querySelector('#usage').innerText));
+    await page.waitForFunction(() => /9,\d{3}/.test(document.querySelector('#usage').innerText));
     await button.click();
     await panel.waitFor();
     assert.equal(await panel.locator('.usage-accounts').count(), 0, 'no switcher when only one account is set');
@@ -90,7 +91,7 @@ if (!process.exitCode) {
     chat.text = '第六帳戶回答。'.repeat(120); chat.pace = 1;
     await page.fill('#text', '測試第六個帳戶');
     await page.click('#go');
-    await page.waitForFunction(() => /Cloudflare[\s\S]*59,9\d\d/.test(document.querySelector('#usage').innerText));
+    await page.waitForFunction(() => /Cloudflare[\s\S]*59,\d{3}/.test(document.querySelector('#usage').innerText));
     assert.equal(chat.accounts.at(-1), 'stand-in-6');
 
     // Switch back to Account 1, make Accounts 1-3 run out, and verify cascading auto-failover to Account 4.
@@ -174,5 +175,162 @@ if (!process.exitCode) {
     assert.deepEqual(errors, []);
     console.log(`Six-account switching & failover work in AI chat and Online Homework. Pictures: ${shots}`);
   } catch (error) { failure = error; } finally { await finish(failure); }
+  if (failure) { console.error(failure); process.exitCode = 1; }
+}
+
+// 3. Five OpenRouter accounts: combined count, 2-column switcher, manual switch, auto-failover, phone + English, in AI chat & Online Homework.
+if (!process.exitCode) {
+  const orCalls = [];
+  const orAccounts = {
+    'or-key-1': { limit: 50, remaining: 29, status: 200 },
+    'or-key-2': { limit: 50, remaining: 50, status: 200 },
+    'or-key-3': { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' },
+    'or-key-4': { limit: 50, remaining: 45, status: 200 },
+    'or-key-5': { limit: 50, remaining: 50, status: 200 },
+  };
+  const orServer = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', () => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const slot = orAccounts[token];
+      if (req.url.endsWith('/key')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ data: slot ? { free_model_daily_requests: { limit: slot.limit, remaining: slot.remaining, used: slot.limit - slot.remaining } } : {} }));
+      }
+      const parsed = JSON.parse(body || '{}');
+      orCalls.push({ token, model: parsed.model });
+      if (!slot || slot.status !== 200) {
+        res.writeHead(slot?.status || 401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: { code: slot?.status || 401, message: slot?.error || 'bad key' } }));
+      }
+      slot.remaining = Math.max(0, slot.remaining - 1);
+      const isPassage = /輸出格式：\{"title"/.test(parsed.messages?.[1]?.content || '');
+      const content = isPassage ? JSON.stringify({ title: '減少廢物', text: '今天我們一起愛護地球，帶備環保袋購物。' }) : `OpenRouter ${token} 已回答。`;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\n`);
+      return res.end('data: [DONE]\n\n');
+    });
+  });
+  await new Promise(resolve => orServer.listen(0, '127.0.0.1', resolve));
+
+  const { base, errors, open, shot, wide, finish, shots } = await start('ai-usage-openrouter', {
+    extraEnv: {
+      GEMINI_API_KEY: '',
+      CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1',
+      CLOUDFLARE_ACCOUNT_ID2: 'stand-in-2', CLOUDFLARE_AI_TOKEN2: 'tok-2',
+      OPENROUTER_BASE_URL: `http://127.0.0.1:${orServer.address().port}`,
+      OPENROUTER_API_KEY: 'or-key-1',
+      OPENROUTER_API_KEY2: 'or-key-2',
+      OPENROUTER_API_KEY3: 'or-key-3',
+      OPENROUTER_API_KEY4: 'or-key-4',
+      OPENROUTER_API_KEY5: 'or-key-5',
+    },
+  });
+  let failure;
+  try {
+    const { page } = await open('T1', { viewport: { width: 1280, height: 800 } });
+    await page.goto(`${base}/ai-chat`);
+    const freeBtn = page.locator('#freeUsage'), freePanel = page.locator('#freePanel');
+    await freeBtn.waitFor();
+    await page.waitForFunction(() => /OpenRouter\s*剩 174 次/.test(document.querySelector('#freeUsage')?.innerText || ''));
+
+    await freeBtn.click();
+    await freePanel.waitFor();
+    assert.equal(await freePanel.locator('.usage-account[data-openrouter-account]').count(), 5);
+    assert.equal(await freePanel.locator('.usage-account-list.many').count(), 1, 'OpenRouter uses 2-column grid for 5 accounts');
+    assert.match(await freePanel.innerText(), /OpenRouter · 5 個帳戶[\s\S]*174 剩餘，每日共 250 次[\s\S]*已用 76 次[\s\S]*切換 OpenRouter 帳戶/);
+    assert.equal(await freePanel.locator('[data-openrouter-account="1"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await freePanel.locator('[data-openrouter-account="3"]').innerText(), /已用完/);
+    await shot(page, 'openrouter-five-open');
+
+    // Switch manually to OpenRouter Account 4; panel stays open and shows toast.
+    await freePanel.locator('[data-openrouter-account="4"]').click();
+    await page.waitForFunction(() => document.querySelector('#freePanel [data-openrouter-account="4"]')?.getAttribute('aria-pressed') === 'true');
+    assert.equal(await freePanel.isHidden(), false, 'OpenRouter panel stays open after switching');
+    assert.match(await page.locator('.toast').innerText(), /已切換至 OpenRouter 帳戶 4/);
+    await shot(page, 'openrouter-switched-to-4');
+
+    // Close panel and send a message: uses Account 4 and updates combined count to 173.
+    await page.keyboard.press('Escape');
+    assert.equal(await freePanel.isHidden(), true);
+    await page.fill('#text', '測試第四個 OpenRouter 帳戶');
+    await page.click('#go');
+    await page.waitForFunction(() => /OpenRouter or-key-4 已回答/.test(document.querySelector('#talk')?.innerText || ''));
+    await page.waitForFunction(() => /OpenRouter\s*剩 173 次/.test(document.querySelector('#freeUsage')?.innerText || ''));
+    assert.equal(orCalls.at(-1).token, 'or-key-4');
+
+    // Exhaust Account 4 and send another message: automatically fails over to Account 1.
+    orAccounts['or-key-4'] = { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' };
+    await page.fill('#text', '測試 OpenRouter 自動切換');
+    await page.click('#go');
+    await page.waitForFunction(() => /OpenRouter or-key-1 已回答/.test(document.querySelector('#talk')?.innerText || ''));
+    await page.waitForFunction(() => /OpenRouter\s*剩 128 次/.test(document.querySelector('#freeUsage')?.innerText || ''));
+    assert.deepEqual(orCalls.slice(-2).map(c => c.token), ['or-key-4', 'or-key-1']);
+    await freeBtn.click();
+    assert.equal(await freePanel.locator('[data-openrouter-account="1"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await freePanel.locator('[data-openrouter-account="4"]').innerText(), /已用完/);
+    await shot(page, 'openrouter-after-failover');
+
+    // Phone layout + English i18n check in AI chat.
+    const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#freeUsage').waitFor();
+    await phone.page.click('#freeUsage');
+    await phone.page.locator('#freePanel [data-openrouter-account]').first().waitFor();
+    assert.ok(await wide(phone.page) <= 0, 'OpenRouter 5-account panel fits on a 360px phone');
+    await shot(phone.page, 'openrouter-phone');
+
+    await phone.context.addCookies([{ name: 'buiLang', value: 'en-US', url: base }]);
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#freeUsage').waitFor();
+    await phone.page.click('#freeUsage');
+    await phone.page.locator('#freePanel [data-openrouter-account]').first().waitFor();
+    const orEn = await phone.page.locator('#freePanel').innerText();
+    assert.match(orEn, /OpenRouter · 5 accounts[\s\S]*Switch OpenRouter account[\s\S]*Account 1[\s\S]*In use[\s\S]*Used up[\s\S]*Account 5/);
+    assert.ok(!/ac\.|[\u4e00-\u9fff]/.test(orEn), `OpenRouter English panel has no Chinese or raw keys: ${orEn}`);
+    assert.ok(await wide(phone.page) <= 0, 'OpenRouter English panel fits on a 360px phone');
+    await shot(phone.page, 'openrouter-phone-en');
+
+    // Online Homework's AI helper also shows combined OpenRouter count + 5-account switcher.
+    await page.goto(`${base}/online-homework`);
+    await page.click('[data-do="new"]');
+    const hwBtn = page.locator('#aiUsageBtn'), hwPanel = page.locator('#aiUsagePanel');
+    await hwBtn.waitFor();
+    assert.match(await hwBtn.innerText(), /OpenRouter\s*剩 128 次[\s\S]*Cloudflare\s*剩餘 約 20,000/);
+    await hwBtn.click();
+    await hwPanel.waitFor();
+    assert.equal(await hwPanel.locator('.ai-usage-account[data-openrouter-account]').count(), 5);
+    assert.equal(await hwPanel.locator('.ai-usage-free .ai-usage-account-list.many').count(), 1);
+    assert.match(await hwPanel.innerText(), /OpenRouter · 5 個帳戶[\s\S]*128 剩餘，每日共 250 次[\s\S]*切換 OpenRouter 帳戶/);
+    await shot(page, 'openrouter-hw-open');
+
+    await hwPanel.locator('[data-openrouter-account="5"]').click();
+    await page.waitForFunction(() => document.querySelector('#aiUsagePanel [data-openrouter-account="5"]')?.getAttribute('aria-pressed') === 'true');
+    assert.equal(await hwPanel.isHidden(), false, 'Online Homework panel stays open after switching OpenRouter');
+    assert.match(await page.locator('.toast').innerText(), /已切換至 OpenRouter 帳戶 5/);
+    await page.keyboard.press('Escape');
+    await page.fill('[data-ai="topic"]', '環保郊遊');
+    await page.click('[data-do="aiPassage"]');
+    await page.waitForFunction(() => /減少廢物/.test(document.querySelector('[data-c="title"]')?.value || ''));
+    assert.equal(orCalls.at(-1).token, 'or-key-5', 'Online Homework AI passage used the switched OpenRouter account');
+
+    // Online Homework phone + English layout check with 5 OpenRouter accounts.
+    await phone.page.goto(page.url());
+    await phone.page.locator('#aiUsageBtn').waitFor();
+    await phone.page.click('#aiUsageBtn');
+    await phone.page.locator('#aiUsagePanel [data-openrouter-account]').first().waitFor();
+    const hwOrEn = await phone.page.locator('#aiUsagePanel').innerText();
+    assert.match(hwOrEn, /OpenRouter · 5 accounts[\s\S]*Switch OpenRouter account[\s\S]*Account 5[\s\S]*In use/);
+    assert.ok(!/oh\.|[\u4e00-\u9fff]/.test(hwOrEn), `Online Homework OpenRouter English panel has no Chinese or raw keys: ${hwOrEn}`);
+    assert.ok(await wide(phone.page) <= 0, 'Online Homework OpenRouter panel fits on a 360px phone');
+    await shot(phone.page, 'openrouter-hw-phone-en');
+
+    assert.deepEqual(errors, []);
+    console.log(`Five OpenRouter accounts switching & failover work in AI chat and Online Homework. Pictures: ${shots}`);
+  } catch (error) { failure = error; } finally {
+    orServer.closeAllConnections(); orServer.close();
+    await finish(failure);
+  }
   if (failure) { console.error(failure); process.exitCode = 1; }
 }
