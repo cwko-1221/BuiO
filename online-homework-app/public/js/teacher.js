@@ -6,16 +6,43 @@ import { toolReview, toolData } from './tools.js';
 import { createPlayer } from './player.js';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
-import { openWorksheet } from './worksheet.js';
+import { openWorksheet } from './worksheet.js?v=20261227-5';
 import { mountAiUsage, refreshAiUsage } from './ai-usage.js?v=20261227-4';
-import { mountAudienceEditor } from '/shared/classroom-audience-editor.mjs';
+import { mountAudienceEditor, getAudienceGroupNames, countMatchedStudents } from '/shared/classroom-audience-editor.mjs';
 
 const app = document.getElementById('app');
 const areas = window.BuiHomeworkAreas;
 const SUBJECTS = ['chinese', 'english', 'math', 'science', 'humanities', 'general-studies', 'putonghua', 'computer', 'visual-arts', 'music', 'pe'];
+const SUBJECT_GROUP = { chinese: 'chineseGroup', english: 'englishGroup', math: 'mathGroup' };
 const GRADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
 const lang = document.cookie.includes('buiLang=en-US') ? 'en-US' : 'zh-HK';
-let meta, homework, content, mine, saveTimer, saveState = 'saved', saving = Promise.resolve(), scope = 'mine';
+let meta, homework, content, mine, rosterData = null, saveTimer, saveState = 'saved', saving = Promise.resolve(), scope = 'mine';
+const sortGroups = values => [...values].sort((a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true }));
+async function loadRoster(fresh = false) {
+  if (!fresh && rosterData) return rosterData;
+  const response = await fetch('/api/classroom-audience/options', { credentials: 'include', cache: 'no-store' });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.message || t('failed'));
+  rosterData = data;
+  return rosterData;
+}
+function groupsFor(roster, grade, subject) {
+  const field = SUBJECT_GROUP[subject];
+  return field && roster ? sortGroups(getAudienceGroupNames(roster, { classNames: grade ? [grade] : [], groupField: field })) : [];
+}
+function hasSplitGroups(roster, grade, subject) {
+  const field = SUBJECT_GROUP[subject];
+  if (!field || !roster?.students || !groupsFor(roster, grade, subject).length) return false;
+  const inClass = roster.students.filter(student => String(student.className || '').trim() === grade);
+  return new Set(inClass.map(student => String(student[field] || '').trim())).size > 1;
+}
+function formatAudience(text) {
+  if (!text) return '';
+  const translated = window.BuiI18n.server(text);
+  if (lang !== 'en-US' || translated !== text) return translated;
+  return text.replace(/所有學生/g, 'All pupils').replace(/所有班級/g, 'All classes').replace(/全部組別/g, 'All groups')
+    .replace(/(^|· )中文 /g, '$1Chinese ').replace(/(^|· )英文 /g, '$1English ').replace(/(^|· )數學 /g, '$1Maths ');
+}
 // The finished recordings, the chosen voice with its corrections, and what the server holds of it.
 let clips = {}, speech, savedSpeech = '', making = null, heard = '';
 const newId = () => Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -55,7 +82,7 @@ async function list() {
   app.innerHTML = `<header class="top"><a class="ghost" href="/">← ${t('backHome')}</a><h1>${t('title')}</h1>${button('new', `＋ ${t('newHomework')}`, 'primary')}</header>
     <div class="wrap wide"><nav class="tabs">${['mine', 'all'].map(name => `<button type="button" data-scope="${name}" class="${scope === name ? 'on' : ''}">${t(`scope.${name}`)}</button>`).join('')}</nav>
     <div class="hws">${homeworks.map(row => `<div class="hw teacher"><a href="#${row.status === 'draft' ? 'edit' : 'results'}/${row.id}"><span class="subject ${esc(row.subject)}">${t(`subject.${row.subject}`)}</span>
-      <strong>${esc(row.title || t('untitled'))}</strong><span class="meta">${row.grade}${areaName(row) ? ` · ${areaName(row)}` : ''} · ${t('countN', { n: row.questionCount })}${row.dueDate ? ` · ${t('dueOn', { date: showDate(row.dueDate) })}` : ''}${row.audienceText ? ` · ${esc(window.BuiI18n.server(row.audienceText))}` : ''}${scope === 'all' ? ` · ${esc(row.ownerName)}` : ''}</span></a>
+      <strong>${esc(row.title || t('untitled'))}</strong><span class="meta">${row.grade}${row.status === 'draft' && row.group ? ` ${esc(row.group)}` : ''}${areaName(row) ? ` · ${areaName(row)}` : ''} · ${t('countN', { n: row.questionCount })}${row.dueDate ? ` · ${t('dueOn', { date: showDate(row.dueDate) })}` : ''}${row.audienceText ? ` · ${esc(formatAudience(row.audienceText))}` : ''}${scope === 'all' ? ` · ${esc(row.ownerName)}` : ''}</span></a>
       <span class="status ${row.status}">${t(`status.${row.status}`)}</span>${row.status === 'draft' ? '' : `<span class="handed"><b>${row.submitted}</b> / ${row.expected} ${t('handed')}${row.waiting ? `<em>${t('toMarkN', { n: row.waiting })}</em>` : ''}</span>`}
       <span class="tools">${button('copy', t('copy'), 'ghost', `data-id="${row.id}"`)}${scope === 'mine' ? button('delete', t('delete'), 'ghost', `data-id="${row.id}" data-title="${esc(row.title)}" data-count="${row.submitted}"`) : ''}</span></div>`).join('')
       || `<p class="empty">${t(scope === 'mine' ? 'noneMine' : 'noneAll')}</p>`}</div></div>`;
@@ -349,7 +376,7 @@ const aboutLength = value => t(english() ? 'aboutWords' : 'aboutN', { n: value }
 function drawAi() {
   const box = document.getElementById('ai');
   if (!editable()) { box.hidden = true; return; }
-  const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}</p>${meta.ai ? '<div class="ai-usage" id="aiUsage" hidden></div>' : ''}`;
+  const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}${content.group ? ` · ${esc(content.group)}` : ''}</p>${meta.ai ? '<div class="ai-usage" id="aiUsage" hidden></div>' : ''}`;
   if (!meta.ai) { box.innerHTML = `${title}<p>${t('aiOff')}</p>`; return; }
   const area = areaNow(), types = aiTypes(area), heard = content.passage.mode === 'listen';
   suitArea(area);
@@ -380,34 +407,49 @@ const askBody = counts => ({ topic: topicNow(), passage: passageNow(), listening
 function drawAll() { drawPassage(); drawWords(); drawQuestions(); drawAdders(); drawAi(); drawSpeech(); }
 const areaOptions = () => options(areas.idsOf(content.subject), content.category, id => areaName({ ...content, category: id }, true));
 const printLink = (id, from) => `<a class="ghost" href="#print/${id}/${from}" data-icon="file">${t('sheet.open')}</a>`;
+function drawGroupField(resetMissing = false) {
+  const box = document.getElementById('groupField'), setup = app.querySelector('.setup');
+  if (!box || !setup) return;
+  const available = groupsFor(rosterData, content.grade, content.subject);
+  if (resetMissing && content.group && !available.includes(content.group)) content.group = '';
+  const choices = content.group && !available.includes(content.group) ? sortGroups([...available, content.group]) : available;
+  const shown = Boolean(SUBJECT_GROUP[content.subject] && choices.length);
+  box.hidden = !shown;
+  setup.classList.toggle('has-group', shown);
+  if (shown) box.querySelector('[data-c="group"]').innerHTML = options(['', ...choices], content.group, value => value || t('allGroups'));
+}
 async function edit(id) {
-  ({ homework, mine, clips } = await api(`/${id}`));
+  let audienceText = '';
+  ([{ homework, mine, clips, audienceText }] = await Promise.all([api(`/${id}`), loadRoster(true).catch(() => rosterData || { classes: [], students: [] })]));
   speech = homework.speech; savedSpeech = JSON.stringify(speech); heard = ''; addText = false;
   content = homework.content;
   content.category = areas.areaOf(content);
+  content.group = SUBJECT_GROUP[content.subject] ? (content.group || '') : '';
   saveState = 'saved';
   const draft = editable();
   // Questions made before quotes were put right are put right when opened.
   let mended = false;
   if (draft && content.passage.text) for (const question of content.questions) if (question.evidence) { const said = core.supported(content.passage.text, question.evidence); if (said !== question.evidence) { question.evidence = said; mended = true; } }
   app.innerHTML = `<header class="top"><button type="button" class="ghost" data-do="leave">← ${t('backList')}</button><h1>${esc(t(draft ? 'editTitle' : 'viewTitle'))}</h1><span class="saved" role="status"></span>${printLink(id, 'edit')}${button('try', t('trial'))}${draft ? button('publish', `${t('publish')} →`, 'primary') : `<a class="primary" href="#results/${id}">${t('results')}</a>`}</header>
-    <div class="editor"><section class="panel setup">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}${field(t('category'), `<select data-c="category">${areaOptions()}</select>`)}`
-      : `<div><h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div></div>`}</section>
+    <div class="editor"><section class="panel setup">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}<label class="field" id="groupField" hidden><span>${t('group')}</span><select data-c="group"></select></label>${field(t('category'), `<select data-c="category">${areaOptions()}</select>`)}`
+      : `<div><h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}${content.group ? ` · ${esc(content.group)}` : audienceText ? ` · ${esc(formatAudience(audienceText))}` : ''}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div></div>`}</section>
       <aside class="panel" id="ai"></aside>
       <div class="maincol">${draft ? '<section class="panel" id="words"></section>' : ''}<section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
       ${draft ? '<section class="panel adders" id="adders"></section>' : ''}<section class="panel" id="speech"></section></div></div><input type="file" id="file" accept="image/*" hidden>`;
   if (mended) changed();
-  if (draft) drawAll(); else { drawPassage(); drawQuestions(); drawAi(); drawSpeech(); }
+  if (draft) { drawGroupField(); drawAll(); } else { drawPassage(); drawQuestions(); drawAi(); drawSpeech(); }
   showSaved();
   app.onclick = editorClick;
   app.oninput = editorInput;
   app.onpointerdown = boardDown;
   app.onkeydown = boardKey;
   app.onchange = event => { const { c } = event.target.dataset;
-    if (['subject', 'grade', 'category'].includes(c)) {
-      if (c === 'subject') { const ids = areas.idsOf(content.subject); setArea(ids.includes(content.category) ? content.category : ids[0]); app.querySelector('[data-c="category"]').innerHTML = areaOptions(); }
+    if (['subject', 'grade', 'group', 'category'].includes(c)) {
+      if (c === 'subject') { const ids = areas.idsOf(content.subject); setArea(ids.includes(content.category) ? content.category : ids[0]); app.querySelector('[data-c="category"]').innerHTML = areaOptions(); drawGroupField(true); }
+      if (c === 'grade') drawGroupField(true);
+      if (c === 'group') content.group = event.target.value;
       if (c === 'category') setArea(event.target.value);
-      if (c === 'grade') drawAi(); else { drawAll(); changed(); }
+      if (c === 'grade' || c === 'group') { drawAi(); changed(); } else { drawAll(); changed(); }
       app.querySelector('[data-c="title"]').placeholder = nameExample();
     }
     if (event.target.dataset.ai === 'kind') drawAi(); if (event.target.dataset.voice !== undefined) { speech.voice = event.target.value; keepSpeech(); } if (event.target.dataset.cCheck) drawSpeech(); if (event.target.dataset.p === 'mode') { drawPassage(); drawAi(); drawSpeech(); } if (event.target.dataset.redraw || event.target.dataset.checkField) drawQuestions(); };
@@ -904,15 +946,29 @@ async function publishDialog() {
   const looks = clean.map((question, i) => core.problems(question, content.passage.text).some(item => item.level === 'look') ? i + 1 : 0).filter(Boolean);
   const missing = [!content.title.trim() && t('needTitle'), !clean.length && t('needQuestion'), stopped.length && t('needFix', { n: stopped.join('、') })].filter(Boolean);
   if (missing.length) { toast(missing.join(' '), true); app.querySelector(stopped.length ? `[data-id="${content.questions[stopped[0] - 1].id}"]` : '[data-c="title"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
-  const response = await fetch('/api/classroom-audience/options', { credentials: 'include' });
-  const roster = await response.json();
-  if (!response.ok || !roster.success) throw new Error(roster.message || t('failed'));
-  // Start with the homework's own year, so a slip never sends it to the whole school.
-  const first = homework.publishedAt ? homework.audience : roster.classes.includes(content.grade) ? [{ classNames: [content.grade], groupField: '', groupNames: [] }] : [];
+  const roster = await loadRoster(true);
+  const groupField = SUBJECT_GROUP[content.subject] || '';
+  const available = groupsFor(roster, content.grade, content.subject);
+  // Start with the homework's own year and subject group, so a slip never sends it to the wrong class or group.
+  const first = homework.publishedAt
+    ? homework.audience
+    : roster.classes.includes(content.grade)
+      ? [{ classNames: [content.grade], groupField: groupField && (content.group || available.length) ? groupField : '', groupNames: groupField && content.group ? [content.group] : [] }]
+      : [];
   const week = new Date(Date.parse(meta.today) + 7 * 86400000).toISOString().slice(0, 10);
-  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => core.MANUAL.includes(item.type)) ? `<p class="notice">${t('hasShort')}</p>` : ''}${clean.some(item => item.type === 'word' && item.say) ? `<p class="notice">${t(meta.scoring ? 'hasSaying' : 'hasSayingOff')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
-  const go = node.querySelector('#go');
-  const editor = mountAudienceEditor(node.querySelector('#audience'), { roster, rules: first, language: lang, onChange: (rules, count) => { go.disabled = rules.length > 0 && !rules.some(rule => !rule.classNames.length && !rule.groupNames.length) && count === 0; } });
+  const node = dialog(`<h2>${t('publish')}</h2>${looks.length ? `<p class="notice" data-icon="warning">${t('lookAgain', { n: looks.join('、') })}</p>` : ''}${clean.some(item => core.MANUAL.includes(item.type)) ? `<p class="notice">${t('hasShort')}</p>` : ''}${clean.some(item => item.type === 'word' && item.say) ? `<p class="notice">${t(meta.scoring ? 'hasSaying' : 'hasSayingOff')}</p>` : ''}<div class="row">${field(t('dueDate'), `<input type="date" id="due" min="${meta.today}" value="${esc(homework.dueDate || (homework.publishedAt ? '' : week))}">`, t('dueNote'))}${field(t('coins'), `<input type="number" id="coins" min="0" max="${meta.maxCoins}" value="${homework.coins}">`, t('coinsNote'))}</div><p class="notice" id="groupNote" hidden></p><div id="audience"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="primary" id="go">${t(homework.publishedAt ? 'saveSettings' : 'publishNow')}</button></div>`);
+  const go = node.querySelector('#go'), groupNote = node.querySelector('#groupNote');
+  const updateAudienceUi = (rules, count) => {
+    go.disabled = rules.length > 0 && !rules.some(rule => !rule.classNames.length && !rule.groupNames.length) && count === 0;
+    if (!groupField) { groupNote.hidden = true; return; }
+    const splitClasses = [...new Set(rules.filter(rule => rule.classNames.length && !rule.groupNames.length).flatMap(rule => rule.classNames).filter(cls => hasSplitGroups(roster, cls, content.subject)))];
+    if (!splitClasses.length) { groupNote.hidden = true; return; }
+    const names = sortGroups(new Set(splitClasses.flatMap(cls => groupsFor(roster, cls, content.subject))));
+    groupNote.textContent = t('splitGroupNote', { classes: splitClasses.join('、'), subject: t(`subject.${content.subject}`), groups: names.join('、') });
+    groupNote.hidden = false;
+  };
+  const editor = mountAudienceEditor(node.querySelector('#audience'), { roster, rules: first, language: lang, onChange: updateAudienceUi });
+  updateAudienceUi(editor.getRules(), countMatchedStudents(roster, editor.getRules()));
   node.addEventListener('close', () => editor.destroy());
   go.onclick = () => working(go, t('saving'), async () => {
     // Pupils should find the recordings ready the first time they open it.
@@ -969,7 +1025,7 @@ function drawResults() {
   const manual = question => core.MANUAL.includes(question.type) || question.type === 'word';
   const opened = new Set([...app.querySelectorAll('details[open]')].map(node => node.dataset.q));
   app.innerHTML = `<header class="top"><a class="ghost" href="#">← ${t('backList')}</a><h1>${esc(data.homework.content.title)}</h1><a class="ghost" href="#edit/${data.homework.id}">${t('seeQuestions')}</a>${printLink(data.homework.id, 'results')}${data.mine ? `${button('settings', t(data.homework.status === 'closed' ? 'reopen' : 'settings'))}${data.homework.status === 'published' ? button('close', t('closeIt')) : ''}` : ''}${button('refresh', t('refresh'))}</header>
-    <div class="wrap wide"><p class="meta"><span class="status ${data.homework.status}">${t(`status.${data.homework.status}`)}</span> ${esc(window.BuiI18n.server(data.audienceText))}${data.homework.dueDate ? ` · ${t('dueOn', { date: showDate(data.homework.dueDate) })}` : ''}</p>
+    <div class="wrap wide"><p class="meta"><span class="status ${data.homework.status}">${t(`status.${data.homework.status}`)}</span> ${esc(formatAudience(data.audienceText))}${data.homework.dueDate ? ` · ${t('dueOn', { date: showDate(data.homework.dueDate) })}` : ''}</p>
     <div class="stats"><div><b>${done.length} / ${students.length}</b><span>${t('handed')}</span></div><div><b>${percents.length ? `${Math.round(percents.reduce((a, b) => a + b, 0) / percents.length)}%` : '—'}</b><span>${t('average')}</span></div><div><b>${done.filter(item => item.result.waiting).length}</b><span>${t('toMark')}</span></div></div>
     ${data.mine && done.some(item => item.result.waiting) ? `<div class="notice markcall"><strong>${t('toMarkN', { n: done.filter(item => item.result.waiting).length })}</strong>${button('mark', t('startMarking'), 'primary', 'data-icon="pencil"')}</div>` : ''}
     <h2>${t('byQuestion')}</h2><p class="muted">${t('rateNote')}</p><div class="qstats">${questions.map((question, i) => ({ question, i, ...questionStats(question) })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.i - b.i).map(({ question, i, rate, waiting }) => {
@@ -978,7 +1034,7 @@ function drawResults() {
         ${question.type === 'spot' ? '' : boardOf(question)}${['spot', 'punct', 'word'].includes(question.type) || (manual(question) && !core.correctText(question)) ? '' : `<p class="correct"><small>${t(manual(question) ? 'sample' : 'answer')}</small>${lines(core.correctText(question)) || '—'}</p>`}${core.byTeacher(question) && data.mine && done.length ? button('mark', t('markOneByOne'), 'primary', `data-question="${esc(question.id)}" data-icon="pencil"`) : ''}
         ${question.type === 'spot' ? spotBoard(question, done) : manual(question) ? done.map(student => `<div class="shortanswer" data-student="${esc(student.id)}"><strong>${esc(student.name)}</strong><div class="given">${workHtml(question, student.answers[question.id]?.[0])}${student.teacherMarks?.[NOTES]?.[question.id] ? `<p class="comment"><small>${t('teacherSays')}</small>${lines(student.teacherMarks[NOTES][question.id])}</p>` : ''}</div>${data.mine && core.byTeacher(question) ? levelButtons(question, core.levelOf(question, student)) : ''}</div>`).join('') || `<p class="muted">${t('nobodyYet')}</p>`
           : wrong.length ? `<ul class="wrongs">${wrong.map((row, n) => `<li><span>${lines(row.label) || '—'}</span><small>${row.names.length} · ${esc(row.names.join('、'))}</small>${row.accept && data.mine ? button('accept', `✓ ${t('acceptThis')}`, 'ghost', `data-question="${esc(question.id)}" data-n="${n}"`) : ''}</li>`).join('')}</ul>` : `<p class="muted">${t(done.length ? 'noWrong' : 'nobodyYet')}</p>`}</details>`; }).join('')}</div>
-    <h2>${t('byStudent')}</h2><div class="tablebox"><table><thead><tr><th>${t('class')}</th><th>${t('student')}</th><th>${t('progress')}</th><th>${t('scoreHead')}</th><th></th></tr></thead><tbody>${students.map(student => `<tr class="${student.state}"><td>${esc(student.className)} ${esc(student.classNo ?? '')}</td><td>${esc(student.name)}</td><td>${student.state === 'submitted' ? `✓ ${t(student.late ? 'handedLate' : 'handed')}` : student.state === 'working' ? t('doneN', { n: student.answeredCount, total: questions.length }) : t('notBegun')}</td><td>${student.state === 'submitted' ? `${student.result.percent === null ? '—' : `${student.result.percent}%`}${student.result.waiting ? ` <em>${t('toMark')}</em>` : ''}` : ''}</td><td>${student.state === 'submitted' ? button('see', t('see'), 'ghost', `data-student="${esc(student.id)}"`) : ''}</td></tr>`).join('') || `<tr><td colspan="5">${t('noStudents')}</td></tr>`}</tbody></table></div></div>`;
+    <h2>${t('byStudent')}</h2><div class="tablebox"><table><thead><tr><th>${t('class')}</th><th>${t('student')}</th><th>${t('progress')}</th><th>${t('scoreHead')}</th><th></th></tr></thead><tbody>${students.map(student => `<tr class="${student.state}"><td>${esc(student.className)} ${esc(student.classNo ?? '')}${student.group ? ` <span class="grouptag">${esc(student.group)}</span>` : ''}</td><td>${esc(student.name)}</td><td>${student.state === 'submitted' ? `✓ ${t(student.late ? 'handedLate' : 'handed')}` : student.state === 'working' ? t('doneN', { n: student.answeredCount, total: questions.length }) : t('notBegun')}</td><td>${student.state === 'submitted' ? `${student.result.percent === null ? '—' : `${student.result.percent}%`}${student.result.waiting ? ` <em>${t('toMark')}</em>` : ''}` : ''}</td><td>${student.state === 'submitted' ? button('see', t('see'), 'ghost', `data-student="${esc(student.id)}"`) : ''}</td></tr>`).join('') || `<tr><td colspan="5">${t('noStudents')}</td></tr>`}</tbody></table></div></div>`;
 }
 async function saveMarks(student, body) { Object.assign(student, await api(`/${data.homework.id}/marks/${encodeURIComponent(student.id)}`, { method: 'PUT', body }).then(({ result, teacherMarks }) => ({ result, teacherMarks }))); }
 async function suggestMark(student, question, turn, progress) {

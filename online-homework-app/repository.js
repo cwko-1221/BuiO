@@ -10,6 +10,7 @@ const core = require('./public/js/core.js');
 const areas = require('./public/js/areas.js');
 
 const SUBJECTS = ['chinese', 'english', 'math', 'science', 'humanities', 'general-studies', 'putonghua', 'computer', 'visual-arts', 'music', 'pe'];
+const SUBJECT_GROUP = { chinese: 'chineseGroup', english: 'englishGroup', math: 'mathGroup' };
 const GRADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
 const MAX_COINS = 500;
 const postgres = () => config.db.mode === 'postgres';
@@ -108,10 +109,12 @@ function cleanContent(input = {}) {
       return question;
     });
   const passage = input.passage || {};
+  const subject = SUBJECTS.includes(input.subject) ? input.subject : 'chinese';
   const content = {
     title: clip(input.title, 120),
-    subject: SUBJECTS.includes(input.subject) ? input.subject : 'chinese',
+    subject,
     grade: GRADES.includes(input.grade) ? input.grade : 'P3',
+    group: SUBJECT_GROUP[subject] ? clip(input.group, 20) : '',
     instructions: clip(input.instructions, 500),
     readAloud: input.readAloud !== false,
     passage: { title: clip(passage.title, 120), text: clip(passage.text, 6000), images: (Array.isArray(passage.images) ? passage.images : []).filter(isId).slice(0, 3),
@@ -206,9 +209,17 @@ const saveContent = (id, teacherId, content, revision) => change(id, teacherId, 
   if (Number(revision) !== homework.revision) fail('這份功課已在另一個分頁或裝置更新，請重新載入。', 409, 'STALE');
   return { ...homework, content: cleanContent(content) };
 });
+function groupFromAudience(content, audience) {
+  const field = SUBJECT_GROUP[content.subject];
+  if (!field || audience.length !== 1) return '';
+  const [rule] = audience;
+  return rule.classNames.length === 1 && rule.classNames[0] === content.grade && rule.groupField === field && rule.groupNames.length === 1
+    ? clip(rule.groupNames[0], 20) : '';
+}
 const publish = (id, teacherId, settings) => change(id, teacherId, homework => {
   checkReady(homework.content);
-  return { ...homework, ...cleanSettings(settings), status: 'published', publishedAt: homework.publishedAt || new Date().toISOString() };
+  const next = cleanSettings(settings);
+  return { ...homework, ...next, content: { ...homework.content, group: groupFromAudience(homework.content, next.audience) }, status: 'published', publishedAt: homework.publishedAt || new Date().toISOString() };
 });
 const close = (id, teacherId) => change(id, teacherId, homework => {
   if (homework.status !== 'published') fail('這份功課未派發。', 409);
@@ -269,7 +280,7 @@ async function listForTeacher(teacherId, scope) {
   const byId = new Map(counts.map(row => [row.id, row]));
   const students = await roster(year);
   return homeworks.map(({ content, ...row }) => ({
-    ...row, title: content.title, subject: content.subject, category: content.category, grade: content.grade, questionCount: content.questions.length,
+    ...row, title: content.title, subject: content.subject, category: content.category, grade: content.grade, group: content.group || '', questionCount: content.questions.length,
     audienceText: row.status === 'draft' ? '' : describeRules(row.audience),
     submitted: byId.get(row.id)?.submitted || 0, waiting: byId.get(row.id)?.waiting || 0,
     expected: row.status === 'draft' ? 0 : students.filter(student => matchesRules(student, row.audience)).length,
@@ -460,12 +471,13 @@ async function results(id) {
   if (postgres()) ({ rows: submissions } = await query(null, `SELECT ${SUBMISSION} FROM OnlineHomeworkSubmissions WHERE HomeworkID=$1`, [id]));
   else submissions = structuredClone(local().onlineHomeworkSubmissions).filter(row => row.homeworkId === id);
   const mine = new Map(submissions.map(row => [row.studentId, row]));
+  const field = SUBJECT_GROUP[homework.content.subject] || '';
   return {
     homework,
     audienceText: describeRules(homework.audience),
     students: students.filter(student => mine.has(student.studentId) || matchesRules(student, homework.audience)).map(student => {
       const work = mine.get(student.studentId);
-      return { id: student.studentId, name: student.name, className: student.className, classNo: student.classNo, state: work?.status || 'new',
+      return { id: student.studentId, name: student.name, className: student.className, classNo: student.classNo, group: field ? (student[field] || '') : '', state: work?.status || 'new',
         answeredCount: work ? Object.keys(work.answers).length : 0, late: Boolean(work?.late), submittedAt: work?.submittedAt || null,
         ...(work?.status === 'submitted' ? { answers: work.answers, teacherMarks: work.teacherMarks, result: work.result } : {}) };
     }),
@@ -597,5 +609,5 @@ async function getMedia(id) {
   return row ? { mime: row.mime, bytes: Buffer.from(row.bytes, 'base64'), ownerId: row.ownerId, spoken: Boolean(row.questionId) } : null;
 }
 
-module.exports = { SUBJECTS, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
+module.exports = { SUBJECTS, SUBJECT_GROUP, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, describeRules, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
   acceptAnswer, listForTeacher, listForStudent, openForStudent, saveProgress, submit, reward, results, setTeacherMarks, putMedia, getMedia, hasRecording, sayingOf, countSayings, putRecording, setSpeech, listClips, putClip, keepClips, hongKongToday };

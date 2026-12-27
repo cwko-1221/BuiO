@@ -64,7 +64,7 @@ export function openWorksheet(root, { content, back }) {
     const pick = (name, values, label) => `<label><span>${t(`sheet.${name}`)}</span><select data-set="${name}">${values.map(value => `<option value="${value}" ${set[name] === value ? 'selected' : ''}>${esc(label(value))}</option>`).join('')}</select></label>`;
     const writes = chosen.some(({ question }) => question.type === 'write');
     const sends = chosen.some(({ question }) => core.photosMost(question));
-    const facts = [t(`subject.${content.subject}`), areaName(content), content.grade].filter(Boolean).join(' · ');
+    const facts = [t(`subject.${content.subject}`), areaName(content), content.grade, content.group].filter(Boolean).join(' · ');
     root.innerHTML = `<header class="top"><a class="ghost" href="${back}">← ${t('sheet.back')}</a><h1>${t('sheet.title')}</h1><button type="button" class="primary" data-print ${chosen.length ? '' : 'disabled'}>${t('sheet.print')}</button></header>
       <div class="sheetset">${writes ? pick('paper', english ? PAPERS : PAPERS.slice(0, 2), value => t(`paper.${value}`)) + pick('size', SIZES, value => t(`size.${value}`)) : ''}${someByHand ? pick('only', ['all', 'hand'], value => t(`only.${value}`)) : ''}<label class="tick"><input type="checkbox" data-set="answers" ${set.answers ? 'checked' : ''}> ${t('sheet.answers')}</label></div>
       <div class="desk"><article class="paper size-${set.size}" lang="${english ? 'en' : 'zh-Hant'}">

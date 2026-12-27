@@ -245,7 +245,7 @@ router.get('/:id', run(async req => {
   const homework = await repo.get(req.params.id);
   // Another teacher's draft is private until it is given out.
   if (homework.ownerId !== me(req).id && homework.status === 'draft') repo.fail('找不到這份功課。', 404);
-  return { homework: { ...homework, speech: speech.cleanSettings(homework.speech) }, clips: await speech.current(homework), mine: homework.ownerId === me(req).id };
+  return { homework: { ...homework, speech: speech.cleanSettings(homework.speech) }, audienceText: homework.status === 'draft' ? '' : repo.describeRules(homework.audience), clips: await speech.current(homework), mine: homework.ownerId === me(req).id };
 }));
 router.put('/:id', run(async req => { const homework = await repo.saveContent(req.params.id, me(req).id, req.body?.content, req.body?.revision); return { homework, clips: await speech.current(homework) }; }));
 router.delete('/:id', run(async req => { await repo.remove(req.params.id, me(req).id); return {}; }));

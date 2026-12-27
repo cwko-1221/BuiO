@@ -763,3 +763,69 @@ test('homework keeps its strand, and older homework is placed by what is in it',
   }
   assert.deepEqual(areas.focusFor(areas.get('math', 'measures'), 'P6').map(item => item[0]), ['周界', '面積', '體積', '速率']);
 });
+
+for (const mode of ['json', 'postgres']) test(`${mode}: Chinese, English and Maths A/B groups only reach their own group`, async t => {
+  const roster = [
+    { academicYear: '2026-27', studentId: 'S001', name: '同學甲', role: 'student', className: 'P4', classNo: 1, chineseGroup: 'A組', englishGroup: 'B組', mathGroup: 'A組' },
+    { academicYear: '2026-27', studentId: 'S002', name: '同學乙', role: 'student', className: 'P4', classNo: 2, chineseGroup: 'B組', englishGroup: 'A組', mathGroup: 'B組' },
+    { academicYear: '2026-27', studentId: 'S003', name: '同學丙', role: 'student', className: 'P4', classNo: 3, chineseGroup: '', englishGroup: '', mathGroup: '' },
+    { academicYear: '2026-27', studentId: 'S004', name: '同學丁', role: 'student', className: 'P1', classNo: 1, chineseGroup: '', englishGroup: '', mathGroup: '' },
+  ];
+  const data = {};
+  let db, chain = Promise.resolve();
+  if (mode === 'postgres') {
+    db = new PGlite();
+    t.after(() => db.close());
+    await db.exec("CREATE TABLE Users(StudentID VARCHAR(20) PRIMARY KEY); INSERT INTO Users VALUES('S001'),('S002'),('S003'),('S004'),('T001')");
+  }
+  const query = async (target, text, values = []) => values.length ? target.query(text, values) : (await target.exec(text)).at(-1);
+  const database = { getPool: () => ({ query: (text, values) => query(db, text, values) }), withTransaction: fn => { const work = chain.then(() => db.transaction(tx => fn({ query: (text, values) => query(tx, text, values) }))); chain = work.catch(() => {}); return work; } };
+  const years = { getCurrentAcademicYear: async () => '2026-27', listEnrollments: async () => roster, findEnrollment: async (_year, id) => roster.find(row => row.studentId === id) || null };
+  const pets = { grantCoins: async () => {} };
+  const filename = path.join(root, 'online-homework-app/repository.js'), native = createRequire(filename), mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module: mod, exports: mod.exports, console: { ...console, warn() {} }, Date, structuredClone, Buffer, Intl, Error, process,
+    require: id => id === '../config' ? { db: { mode } } : id.endsWith('jsonStore') ? { load: () => data, save() {} } : id.endsWith('/db/database') ? database : id.endsWith('academic-years.repo') ? years : id.endsWith('pet.repo') ? pets : native(id) }, { filename });
+  const repo = mod.exports;
+
+  // Non-grouped subjects never keep a group; Chinese/English/Maths drafts keep theirs.
+  assert.equal(repo.cleanContent({ subject: 'chinese', grade: 'P4', group: ' A組 ' }).group, 'A組');
+  assert.equal(repo.cleanContent({ subject: 'science', grade: 'P4', group: 'A組' }).group, '');
+
+  const makeHw = async (title, subject, grade, group) => repo.create(teacher, {
+    title, subject, grade, group, passage: {}, questions: [{ id: 'q1', type: 'choice', prompt: '選甲', options: ['甲', '乙'], answer: 0 }],
+  });
+  const zhA = await makeHw('P4中文A組', 'chinese', 'P4', 'A組');
+  const enA = await makeHw('P4英文A組', 'english', 'P4', 'A組');
+  const maB = await makeHw('P4數學B組', 'math', 'P4', 'B組');
+  const p1Zh = await makeHw('P1中文全班', 'chinese', 'P1', '');
+  assert.equal((await repo.listForTeacher('T001', 'mine')).find(row => row.id === zhA.id).group, 'A組');
+
+  await repo.publish(zhA.id, 'T001', { audience: [{ classNames: ['P4'], groupField: 'chineseGroup', groupNames: ['A組'] }], coins: 0 });
+  await repo.publish(enA.id, 'T001', { audience: [{ classNames: ['P4'], groupField: 'englishGroup', groupNames: ['A組'] }], coins: 0 });
+  await repo.publish(maB.id, 'T001', { audience: [{ classNames: ['P4'], groupField: 'mathGroup', groupNames: ['B組'] }], coins: 0 });
+  await repo.publish(p1Zh.id, 'T001', { audience: [{ classNames: ['P1'], groupField: '', groupNames: [] }], coins: 0 });
+
+  const idsOf = async sid => (await repo.listForStudent(sid)).map(row => row.id);
+  assert.deepEqual(await idsOf('S001'), [zhA.id], 'S001 is P4 Chinese A, English B, Math A');
+  assert.deepEqual((await idsOf('S002')).sort(), [enA.id, maB.id].sort(), 'S002 is P4 Chinese B, English A, Math B');
+  assert.deepEqual(await idsOf('S003'), [], 'ungrouped P4 student does not receive group-only homework');
+  assert.deepEqual(await idsOf('S004'), [p1Zh.id], 'ungrouped P1 student receives P1 whole-class homework');
+
+  await assert.rejects(repo.openForStudent(zhA.id, 'S002'), /找不到/);
+  await assert.rejects(repo.openForStudent(enA.id, 'S001'), /找不到/);
+  await assert.rejects(repo.submit(maB.id, 'S001', { q1: [0] }), /找不到/);
+
+  const zhResults = await repo.results(zhA.id);
+  assert.deepEqual(zhResults.students.map(row => [row.id, row.group]), [['S001', 'A組']]);
+  assert.equal(zhResults.audienceText, 'P4 · 中文 A組');
+  const maResults = await repo.results(maB.id);
+  assert.deepEqual(maResults.students.map(row => [row.id, row.group]), [['S002', 'B組']]);
+
+  // Changing the published audience updates content.group to stay in sync.
+  const updated = await repo.publish(zhA.id, 'T001', { audience: [{ classNames: ['P4'], groupField: 'chineseGroup', groupNames: ['B組'] }], coins: 0 });
+  assert.equal(updated.content.group, 'B組');
+  assert.deepEqual((await repo.results(zhA.id)).students.map(row => [row.id, row.group]), [['S002', 'B組']]);
+  const wholeClass = await repo.publish(zhA.id, 'T001', { audience: [{ classNames: ['P4'], groupField: 'chineseGroup', groupNames: [] }], coins: 0 });
+  assert.equal(wholeClass.content.group, '');
+  assert.deepEqual((await repo.results(zhA.id)).students.map(row => row.id), ['S001', 'S002', 'S003']);
+});
