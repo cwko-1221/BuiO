@@ -87,12 +87,13 @@ test('Jyutping is understood however it is typed, and nothing else is', async ()
 });
 test('one press draws the passage first, then every question that suits pictures', async t => {
   const ai = require('../online-homework-app/lib/ai'), media = require('../online-homework-app/lib/media'), repo = require('../online-homework-app/repository'), { illustrate } = require('../online-homework-app/lib/illustrate');
-  const kept = { plan: ai.planPictures, sheet: ai.drawSheet, cover: ai.drawCover, image: media.image, panels: media.panels, putMedia: repo.putMedia, getMedia: repo.getMedia };
-  t.after(() => { Object.assign(ai, { planPictures: kept.plan, drawSheet: kept.sheet, drawCover: kept.cover }); Object.assign(media, { image: kept.image, panels: kept.panels }); Object.assign(repo, { putMedia: kept.putMedia, getMedia: kept.getMedia }); });
+  const kept = { plan: ai.planPictures, review: ai.reviewPictures, draw: ai.drawScenes, cover: ai.drawCover, image: media.image, panels: media.panels, putMedia: repo.putMedia, getMedia: repo.getMedia };
+  t.after(() => { Object.assign(ai, { planPictures: kept.plan, reviewPictures: kept.review, drawScenes: kept.draw, drawCover: kept.cover }); Object.assign(media, { image: kept.image, panels: kept.panels }); Object.assign(repo, { putMedia: kept.putMedia, getMedia: kept.getMedia }); });
   const drawn = [], steps = []; let n = 0, broken = () => false;
-  ai.planPictures = async ({ list, look }, report) => { report(1); return { look: look.text ? look : { text: '松鼠', en: 'a squirrel' }, place: 'a forest', cover: 'a tree', sets: list.map(item => ({ fits: !/為甚麼/.test(item.prompt), who: true, scenes: item.options.map(option => `the ${option}`) })) }; };
+  ai.planPictures = async ({ list, look }, report) => { report(1); return { look: look.text ? look : { text: '松鼠', en: 'a squirrel' }, place: 'a forest', coverCharacter: true, cover: 'a tree', sets: list.map(item => ({ fits: !/為甚麼/.test(item.prompt), who: true, scenes: item.options.map(option => `the ${option}`) })) }; };
   ai.drawCover = async ({ sample }) => { drawn.push(['cover', Boolean(sample)]); return Buffer.from('cover'); };
-  ai.drawSheet = async ({ scenes, sample }) => { drawn.push([scenes.length, Boolean(sample)]); const error = broken(); if (error) throw error; return { bytes: Buffer.from('sheet'), columns: 2, rows: 2 }; };
+  ai.reviewPictures = async () => true;
+  ai.drawScenes = async ({ scenes, sample }) => { drawn.push([scenes.length, Boolean(sample)]); const error = broken(); if (error) throw error; return scenes.map(scene => Buffer.from(scene)); };
   media.image = async bytes => ({ mime: 'image/jpeg', bytes }); media.panels = async (_, __, ___, count) => Array.from({ length: count }, () => Buffer.from('p'));
   repo.putMedia = async () => `m${++n}`; repo.getMedia = async () => null;
   const questions = Array.from({ length: 8 }, (_, i) => ({ id: `q${i}`, prompt: i === 1 ? '為甚麼？' : '做甚麼？', options: ['跑', '跳', '唱', '睡'] }));
@@ -103,6 +104,12 @@ test('one press draws the passage first, then every question that suits pictures
   assert.ok(steps.every(([, percent], i) => percent <= 100 && (!i || percent >= steps[i - 1][1])));
   // Without a passage the first question sets the character. What is drawn before the
   // allowance runs out is kept.
+  ai.reviewPictures = async ({ question }) => Boolean(question && question.id !== 'q0');
+  const rejected = await illustrate(ask, () => {}, 'T1');
+  assert.equal(rejected.image, null);
+  assert.equal(rejected.sets.length, 6);
+  assert.equal(rejected.sets.some(set => set.id === 'q0'), false);
+  ai.reviewPictures = async () => true;
   drawn.length = 0; let left = 2; broken = () => left-- > 0 ? null : Object.assign(new Error('用完'), { code: 'AI_QUOTA', expected: true });
   ai.planPictures = (plan => async (...given) => ({ ...await plan(...given), cover: '' }))(ai.planPictures);
   const some = await illustrate({ ...ask, cover: false }, () => {}, 'T1');
@@ -625,7 +632,7 @@ test('when Cloudflare’s allowance is gone, a free model further down still wri
   assert.deepEqual(asked, ['z-ai/glm-5.3:free', 'qwen3.8-27b', 'nvidia/nemotron-3.5-super-vl:free'], 'Gemma, on the same allowance, is not asked');
 });
 
-test('pictures for all options are planned together, drawn on one sheet and cut apart', async t => {
+test('pictures for all options are planned together, drawn separately with a shared reference', async t => {
   const media = require('../online-homework-app/lib/media'), ai = require('../online-homework-app/lib/ai'), repo = require('../online-homework-app/repository'), sharp = require('sharp');
   const { fetch: real } = global, before = { ...process.env };
   const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', ''], ['OPENROUTER_ACCOUNT_NAME', '']]));
@@ -635,29 +642,45 @@ test('pictures for all options are planned together, drawn on one sheet and cut 
   const plan = { fits: true, who: true, known: false, look: '皮皮是啡色松鼠', character: 'a brown squirrel', place: 'a forest', scenes: ['澆水', '唱歌', '找兔子', '收集橡果'].map((zh, i) => ({ zh, en: `the squirrel does ${i}` })) };
   const drawn = [], asked = [];
   global.fetch = async (url, options) => {
-    if (options.body instanceof FormData) { drawn.push({ url, type: options.headers['Content-Type'], prompt: options.body.get('prompt'), size: options.body.get('width'), like: options.body.has('input_image_0') }); return Response.json({ success: true, result: { image: Buffer.from('sheet').toString('base64') } }); }
+    if (options.body instanceof FormData) { drawn.push({ url, type: options.headers['Content-Type'], prompt: options.body.get('prompt'), size: options.body.get('width'), like: options.body.has('input_image_0') }); return Response.json({ success: true, result: { image: (await sharp({ create: { width: 32, height: 32, channels: 3, background: 'red' } }).jpeg().toBuffer()).toString('base64') } }); }
     asked.push(JSON.parse(options.body).messages[1].content);
     return Response.json({ success: true, result: { choices: [{ message: { content: JSON.stringify(plan) } }] } });
   };
   const ask = { passage: '小松鼠皮皮每天收集橡果。', prompt: '皮皮每天做甚麼？', options: ['照顧大樹', '唱歌', '找小兔子', '收集橡果'], wanted: [0, 1, 2, 3], style: 'cartoon', like: Buffer.from('old') };
+  const tasks = [{ prompt: '背心是甚麼顏色？' }];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options) => {
+    const content = JSON.parse(options.body).messages[1].content;
+    const isReview = Array.isArray(content);
+    assert.match(isReview ? content[0].text : content, /背心是甚麼顏色/);
+    if (isReview) assert.equal(content.filter(part => part.type === 'image_url').length, 2);
+    const result = isReview ? { checks: [{ ok: true }, { ok: false }] } : { cover: '', questions: [{ n: 1, fits: false }] };
+    return Response.json({ success: true, result: { choices: [{ message: { content: JSON.stringify(result) } }] } });
+  };
+  const safe = await ai.planPictures({ passage: ask.passage, assessment: tasks, cover: true, list: [ask] });
+  assert.deepEqual([safe.cover, safe.sets[0].fits, safe.model], ['', false, '@cf/one']);
+  assert.equal(await ai.reviewPictures({ assessment: tasks, images: [Buffer.from('D'), Buffer.from('E')] }), false);
+  global.fetch = originalFetch;
   const all = await ai.pictureSet(ask);
   assert.ok(ask.options.every(option => asked[0].includes(option)) && asked[0].includes(ask.passage), 'the text, the question and every option are read');
-  assert.equal(drawn.length, 1, 'one drawing for four options');
+  assert.equal(drawn.length, 4, 'one drawing per option');
   assert.match(drawn[0].url, /flux-2-klein-4b$/);
   assert.equal(drawn[0].type, undefined, 'a form sets its own type');
-  assert.match(drawn[0].prompt, /Top left panel: the squirrel does 0\. Top right panel: the squirrel does 1\. Bottom left panel: the squirrel does 2\. Bottom right panel: the squirrel does 3\./);
-  assert.equal(drawn[0].like, false, 'a new character does not follow an old picture');
-  assert.deepEqual([all.look, all.items.map(item => item.scene), all.sheet.columns, all.sheet.rows], [{ text: '皮皮是啡色松鼠', en: 'a brown squirrel' }, ['澆水', '唱歌', '找兔子', '收集橡果'], 2, 2]);
+  drawn.forEach(({ prompt, like }, i) => {
+    assert.deepEqual(prompt.match(/the squirrel does \d/g), ['the squirrel does ' + i]);
+    assert.equal(like, true);
+  });
+  assert.deepEqual([all.look, all.items.map(item => item.scene), all.images.length], [{ text: '皮皮是啡色松鼠', en: 'a brown squirrel' }, ['澆水', '唱歌', '找兔子', '收集橡果'], 4]);
 
   plan.known = true;
   const again = await ai.pictureSet({ ...ask, look: { text: '皮皮是啡色松鼠，戴紅圍巾', en: 'a brown squirrel, red scarf' }, wanted: [2], scenes: ['', '', '在樹後找兔子', ''] });
-  assert.equal(drawn[1].like, true, 'one drawn again follows the others');
-  assert.match(drawn[1].prompt, /the squirrel does 2.*red scarf/);
+  assert.equal(drawn[4].like, true, 'one drawn again follows the others');
+  assert.match(drawn[4].prompt, /the squirrel does 2.*red scarf/);
   assert.deepEqual([again.look.text, again.items], ['皮皮是啡色松鼠，戴紅圍巾', [{ i: 2, scene: '在樹後找兔子' }]], 'the teacher’s words stay');
   plan.fits = false;
-  assert.equal((await ai.pictureSet(ask)).sheet, undefined, 'nothing is drawn, or paid for, when pictures cannot tell the options apart');
-  assert.equal(drawn.length, 2);
-  assert.ok((await ai.pictureSet({ ...ask, force: true })).sheet);
+  assert.equal((await ai.pictureSet(ask)).images, undefined, 'nothing is drawn, or paid for, when pictures cannot tell the options apart');
+  assert.equal(drawn.length, 5);
+  assert.ok((await ai.pictureSet({ ...ask, force: true })).images);
 
   // White lines are cut off, wherever they are, and a white thing on white keeps its picture.
   const colours = ['#c0392b', '#2980b9', '#27ae60', '#ffffff'];

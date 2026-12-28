@@ -6,6 +6,7 @@ const folders = ['src', 'shared/i18n', 'report-app/js', 'report-app/css', 'buzze
   'math-app/public/js', 'math-app/public/css', 'multiplication-app/public/js', 'multiplication-app/public/css',
   'chinese-app/public/js', 'chinese-app/public/css', 'english-app/public/js', 'english-app/public/css',
   'phonics-app/public/js', 'phonics-app/public/css', 'homework-app/public/js', 'homework-app/public/css', 'online-homework-app/public/js', 'online-homework-app/public/css', 'ai-chat-app/public/js', 'ai-chat-app/public/css', 'class-games-app/public/js', 'class-games-app/public/css',
+  'arcade-app/public/shell', 'arcade-app/public/games',
   'game-app/public/js', 'game-app/public/css', 'game-hub-app/public/js', 'game-hub-app/public/css',
   'quiz-app/public/js', 'quiz-app/public/css', 'tower-defense-app/public/js', 'tower-defense-app/public/css',
   'whiteboard-app/client/dist/assets', 'science-lab-app/dist/assets', 'pet-app/dist/assets', 'pokemon-rpg-app/dist/assets', 'tmp/portal-dist/assets'];

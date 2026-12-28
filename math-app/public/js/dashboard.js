@@ -648,6 +648,7 @@
         }
 
         if (timeData.length === 0) {
+            container.style.height = "";
             container.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon"><i data-icon="chart"></i></div>
@@ -722,7 +723,7 @@
                     y: {
                         // Reserve a fixed-width column for the tick labels so
                         // multi-line tag names line up neatly on the right edge.
-                        afterFit: (scale) => { scale.width = 220; },
+                        afterFit: (scale) => { scale.width = Math.min(180, scale.chart.width * 0.52); },
                         ticks: {
                             color: '#55483a',
                             font: { size: 11 },

@@ -4,7 +4,7 @@
 // Workers AI. Requests come in the form Workers AI takes and are put into Google's own here, so
 // that every module can use either (shared/ai.js). Pupils never reach it: Google's terms do not
 // allow users under 18.
-// Switched off since 2026-12-27: Google does not offer the API in Hong Kong. GOOGLE_AI=on brings it back.
+// Google is manual only. Set GOOGLE_AI=off to disable.
 const { randomUUID } = require('node:crypto');
 const { fail } = require('./workers-ai');
 const usage = require('./google-usage');
@@ -13,7 +13,7 @@ const GEMMA = 'gemma-4-31b-it', FLASH = 'gemini-3.8-flash';
 const FIRST = 45000;        // for the first words; another model may take over after that
 const setting = name => String(process.env[name] || '').trim();
 const key = () => setting('GEMINI_API_KEY');
-const configured = () => setting('GOOGLE_AI') === 'on' && Boolean(key());
+const configured = () => !/^(off|false|0)$/i.test(setting('GOOGLE_AI')) && Boolean(key());
 const model = () => setting('GEMINI_MODEL') || 'gemini-helium';
 const base = () => setting('GEMINI_BASE_URL') || 'https://generativelanguage.googleapis.com/v1beta';
 const isModel = name => name === GEMMA || /^gemini-[\w.-]+$/.test(name);

@@ -1,0 +1,26 @@
+{
+  "size": 627,
+  "bounds": [
+    {
+      "name": "front",
+      "width": 465,
+      "height": 538
+    },
+    {
+      "name": "left",
+      "width": 218,
+      "height": 539
+    },
+    {
+      "name": "back",
+      "width": 467,
+      "height": 540
+    },
+    {
+      "name": "right",
+      "width": 225,
+      "height": 541
+    }
+  ],
+  "warnings": []
+}

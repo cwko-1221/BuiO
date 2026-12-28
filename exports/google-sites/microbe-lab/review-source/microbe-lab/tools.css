@@ -1,0 +1,33 @@
+/* Physical tools replace the former ingredient picture dock. */
+.microbe-lab .tool-dock{width:min(690px,calc(100% - 240px));padding:10px 12px 7px;min-height:112px;background:#f8f6efed}
+.tool-status{font-size:12px;color:#5b6d76;line-height:1.5;text-align:center;min-height:20px;margin-bottom:7px}
+#toolChoices{display:grid;grid-template-columns:repeat(3,1fr) .9fr;gap:7px}
+.tool-choice{display:flex;justify-content:center;align-items:center;flex-direction:column;gap:3px;padding:8px 10px;min-height:46px;background:#fffef9;border-color:#dde2db;font-size:13px;font-weight:650}
+.tool-choice small{font-size:10px;color:#70818a;font-weight:400}.tool-choice[aria-pressed=true]{border-color:#bc914d;background:#fff6e4;box-shadow:inset 0 0 0 1px #d9b87e}
+.tool-choice[data-tool=rest]{font-size:12px;background:transparent;color:#6a7b85}
+.microbe-lab .source-label{touch-action:none;font-size:12px;min-height:43px;padding:5px 11px;display:flex;flex-direction:column;align-items:center;gap:2px;border-color:#c9d3c3;background:#fffdf4f5}
+.source-label small{font-size:10px;color:#798375;font-weight:400}.microbe-lab .source-label[data-source=water]{border-color:#a7c8d6;background:#f0f9fbe8}
+.source-label:disabled{opacity:.7}.source-label:before{height:11px}
+.mix-meter{margin:10px 0 14px}.mix-meter>div:first-child{display:flex;justify-content:space-between;font-size:11px;color:#6a7f84;margin-bottom:6px}.mix-meter b{font-size:11px;font-weight:650;color:#618065;font-variant-numeric:tabular-nums}
+.mix-track{height:5px;overflow:hidden;border-radius:4px;background:#e0e6dc}.mix-track>span{display:block;height:100%;width:0;background:linear-gradient(90deg,#c1ad77,#7e9c70);border-radius:4px;transition:width .18s}
+.microbe-lab #inspector .live-reading strong{font-size:31px;letter-spacing:0}.microbe-lab #inspector .live-reading strong small{font-size:24px}.microbe-lab #inspector{max-height:calc(100dvh - 285px)}
+.microbe-lab .station-actions button{font-size:12px}.microbe-lab #dockHint{font-size:10px;margin-top:7px}
+@media(max-width:1050px){.microbe-lab .tool-dock{width:min(650px,calc(100% - 150px))}.tool-status{font-size:11px}}
+@media(max-width:760px){
+ .microbe-lab .tool-dock{width:calc(100% - 18px);min-height:104px;padding:7px 6px 5px;bottom:9px}
+ .tool-status{font-size:10px;min-height:28px;margin-bottom:4px;line-height:1.4}
+ #toolChoices{gap:4px}.tool-choice{font-size:11px;padding:6px 4px;min-height:44px;gap:3px}.tool-choice small{font-size:8px}.tool-choice[data-tool=rest]{font-size:10px}
+ .microbe-lab #dockHint{font-size:8px;line-height:1.5;margin-top:5px}
+ .microbe-lab .source-label{font-size:10px;min-height:38px;padding:4px 7px}.source-label small{font-size:8px}
+ .mix-meter{margin:8px 0 10px}.mix-meter>div:first-child{font-size:10px;margin-bottom:5px}.mix-track{height:4px}.mix-meter b{font-size:10px}
+ .microbe-lab #inspector .live-reading strong{font-size:23px}.microbe-lab #inspector .live-reading strong small{font-size:20px}
+ .microbe-lab .station-actions button{font-size:10px}
+ .microbe-lab .camera-controls{left:auto;right:10px;top:245px;bottom:auto}.microbe-lab .model-badge{right:10px;top:291px;bottom:auto}
+}
+@media(max-height:560px) and (min-width:650px){
+ .microbe-lab #inspector{max-height:calc(100dvh - 125px)}
+ .microbe-lab .tool-dock{left:auto;right:12px;bottom:8px;transform:none;width:176px;min-width:0;min-height:0;padding:6px}
+ .tool-status,.microbe-lab #dockHint,.tool-choice small{display:none}#toolChoices{grid-template-columns:1fr 1fr;gap:4px}.tool-choice{min-height:31px;padding:5px;font-size:10px}.tool-choice[data-tool=rest]{font-size:9px}
+ .microbe-lab #inspector .live-reading strong{font-size:24px}.microbe-lab #inspector .live-reading strong small{font-size:19px}.mix-meter{margin:7px 0}.mix-meter>div:first-child{font-size:9px}
+ .microbe-lab .source-label{min-height:34px;font-size:10px;padding:3px 7px}.source-label small{font-size:8px}.microbe-lab .model-badge{display:none}.microbe-lab .camera-controls{left:220px;right:auto;top:252px;bottom:auto}
+}

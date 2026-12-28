@@ -53,7 +53,7 @@ before(async () => {
   base = `http://127.0.0.1:${port}`;
   const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'openrouter-first-test', GOOGLE_CREDENTIALS_JSON: '',
-    ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: g, GOOGLE_AI: '', GEMINI_API_KEY: 'google-key' } });
+    ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: g, GOOGLE_AI: 'off', GEMINI_API_KEY: 'google-key' } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');

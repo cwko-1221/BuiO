@@ -102,7 +102,6 @@
     'error.AGENT_FULL': ['現在有幾位老師正在製作檔案，請等一兩分鐘再試。', 'Several teachers are making files right now. Please try again in a minute or two.'], 'error.AGENT_LOST': ['工作中途停止了，請再試。', 'The work stopped half way. Please try again.'], 'error.AGENT_OFF': ['暫時不能製作檔案。', 'Files cannot be made at the moment.'], 'error.NO_FILE': ['這個檔案已不在。', 'That file is no longer here.'],
 
     // Which model answers.
-    'model.googleAuto.use': ['推薦：一般情況都用這個。先用 Google：日常和「工作」用 Gemma 4 31B，推理和批改相片用 Helium，程式用 Flash。Google 額度用完或未能回應時，自動轉用 Cloudflare。', 'Best for: most of the time. Google first: Gemma 4 31B for everyday questions and Work, Helium for reasoning and marking photos, Flash for code. Cloudflare takes over when Google runs out or cannot answer.'],
     'model.gemma31.use': ['推薦：日常提問、查學生資料、備課、寫作和「工作」。每日次數最多。', 'Best for: everyday questions, pupils\' records, lesson plans, writing and Work. It has the most requests a day.'],
     'model.gemma31.care': ['留意：可在輸入框下方開關 Thinking。長對話較易達到每分鐘上限；讀手寫時可能把錯字改正。', 'Note: turn Thinking on or off below the text box. Long chats can reach the per-minute limit, and it may correct mistakes when reading handwriting.'],
     'model.flash38.use': ['推薦：寫程式、製作遊戲和複雜的要求。', 'Best for: code, games and complex requests.'],
@@ -129,9 +128,11 @@
     'usage.gTitle': ['Google 每日請求餘額', 'Google daily requests remaining'],
     'usage.gNote': ['各模型餘額不能互換。按平台的請求和免費上限估算，包括 AI 聊天和網上功課，不包括其他應用。太平洋時間午夜重設，每分鐘另有限額。', 'Model limits are separate. Estimated from the platform\'s own requests, AI chat and Online Homework together, and the free limits. Other apps are not counted. Resets at midnight Pacific time. Per-minute limits also apply.'],
     'usage.gOff': ['暫停使用', 'Paused'], 'usage.gMissing': ['暫無數據', 'Unavailable'],
-    'usage.gPaused': ['Google 未在香港提供這項服務，暫停使用。', 'Google does not offer this service in Hong Kong, so it is paused.'],
+    'usage.gPaused': ['Google 未啟用，請聯絡管理員。', 'Google is disabled. Contact the administrator.'],
     'usage.total': ['Cloudflare · {n} 個帳戶', 'Cloudflare · {n} accounts'],
-    'model.google': ['Google 額度', 'Google quota'],
+    'model.manualOnly.use': ['沒有可自動選用的模型。', 'No models are available for automatic selection.'],
+    'model.manualOnly': ['請手動選擇模型', 'Choose a model manually'],
+    'model.google': ['Google · 手動', 'Google · Manual'],
     'model.gemini.use': ['推薦：推理、分析附件和批改相片。', 'Best for: reasoning, reviewing attachments and marking photos.'],
     'model.gemini.care': ['留意：每日次數很少。「工作」要用很多次，用完會轉 Cloudflare 完成。', 'Note: very few requests a day. Work takes many, and Cloudflare finishes it when they run out.'],
     'model.gemini.note': ['AI 可能出錯，請核對。內容會送交 Google，免費版可用於改善產品。文字中的學生姓名會先換成代號，但圖片不會，請先遮去姓名。', 'AI can be wrong, so check it. What you send goes to Google, which may use it to improve its products on the free tier. Pupils\' names in text become codes first, but pictures are sent as they are: cover any names.'],

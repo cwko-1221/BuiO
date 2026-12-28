@@ -6,6 +6,10 @@ const setsRepo = require('../../game-app/repositories/questionSets.repo');
 const demoSet = require('../../game-app/lib/demoSet');
 const crystalSet = require('../../tower-defense-app/lib/defaultQuestions');
 
+const { GAMES } = require('../../arcade-app/games');
+// A bank with four choices to every question works with every game; the others only with the climb.
+const ALL_GAMES = ['climb', 'tower-defense', 'quiz', ...GAMES.map(game => game.id)];
+
 const router = express.Router();
 
 function isPreview(req) {
@@ -26,7 +30,7 @@ function publicBuiltin(set) {
     subject: null,
     questionCount: set.questions.length,
     builtin: true,
-    games: ['climb', 'tower-defense', 'quiz'],
+    games: ALL_GAMES,
   };
 }
 
@@ -38,7 +42,7 @@ router.get('/sets', requireTeacherOrPreview, async (req, res, next) => {
       available.push(...rows.map(({ supportsFourChoiceGames, ...row }) => ({
         ...row,
         builtin: false,
-        games: supportsFourChoiceGames ? ['climb', 'tower-defense', 'quiz'] : ['climb'],
+        games: supportsFourChoiceGames ? ALL_GAMES : ['climb'],
       })));
     }
     res.json({ success: true, sets: available, dbAvailable: setsRepo.pgAvailable() });

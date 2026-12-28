@@ -341,21 +341,27 @@ function drawAdders() {
 }
 
 // ---------------------------------------------------------------- the AI helper
-const ai = { model: 'auto', topic: '', level: 'normal', focus: [], genre: '', length: '', words: '', writing: '', min: '', give: true, kind: 'read', long: '', counts: {}, at: '' };
-const writerKey = () => `online-homework:writer:${meta.account}`;
+const ai = { model: 'auto', reviewModel: 'auto', blindModel: 'auto', topic: '', level: 'normal', focus: [], genre: '', length: '', words: '', writing: '', min: '', give: true, kind: 'read', long: '', counts: {}, at: '' };
+const modelRoles = ['model', 'reviewModel', 'blindModel'];
+const writerKey = role => `online-homework:writer:${meta.account}` + (role === 'model' ? '' : ":" + role);
 function writerField() {
   const choices = meta.writers || [];
   if (!choices.length) return '';
   const names = new Map(choices.map(item => [item.id, `${item.name} · ${item.provider}`]));
-  const select = `<select data-ai="model" aria-describedby="writerNote">${options(['auto', ...names.keys()], ai.model, id => names.get(id) || t('writerAuto'))}</select>`;
-  return field(t('writerLabel'), select, '<span id="writerNote"></span>');
+  return modelRoles.map(role => {
+    const select = `<select data-ai="${role}" aria-describedby="writerNote">${options(['auto', ...names.keys()], ai[role], id => names.get(id) || t('writerAuto'))}</select>`;
+    return field(t(role === 'model' ? 'writerLabel' : role), select);
+  }).join('') + '<p class="muted" id="writerNote"></p>';
 }
 function refreshWriter() {
-  const select = app.querySelector('[data-ai="model"]');
-  if (!select) return;
-  select.disabled = Boolean(aiWork);
-  const note = t(ai.model === 'auto' ? 'writerAutomatic' : 'writerManual');
-  document.getElementById('writerNote').textContent = ai.model === 'nemotron' ? note + ' ' + t('writerPrivacy') : note;
+  const note = document.getElementById('writerNote');
+  if (!note) return;
+  const choices = modelRoles.map(role => ai[role]);
+  for (const role of modelRoles) app.querySelector(`[data-ai="${role}"]`).disabled = Boolean(aiWork);
+  const hints = [t(choices.every(id => id === 'auto') ? 'writerAutomatic' : 'writerManual')];
+  if (meta.writers.some(item => choices.includes(item.id) && item.provider === 'Google')) hints.push(t('writerGoogle'));
+  if (choices.includes('nemotron')) hints.push(t('writerPrivacy'));
+  note.textContent = hints.join(' ');
 }
 const LENGTHS = { zh: ['80', '120', '200', '300', '400', '600'], en: ['50', '80', '120', '200', '300', '400'] };
 // About how much one voice reads in 30 seconds, 1, 1.5 and 2 minutes.
@@ -433,7 +439,7 @@ function drawAi() {
   const area = areaNow(), types = aiTypes(area), heard = content.passage.mode === 'listen', first = ['text', 'script'].includes(area.source);
   suitArea(area);
   ai.style = ai.style || content.look?.style || STYLES[0];
-  const pics = `<fieldset id="picsbox"><legend>${t(first ? 'step3' : 'picsTitle')}</legend><p class="muted" id="picsnote"></p>${aiSelect('style', 'style', STYLES, value => t(`style.${value}`))}${button('allPics', t('picsMake'), 'primary', 'data-icon="magic"')}<div data-progress="illustrate"></div>${button('undoPics', t('picsUndo'), 'link', 'hidden')}</fieldset>`;
+  const pics = `<fieldset id="picsbox"><legend>${t(first ? 'step3' : 'picsTitle')}</legend><p class="muted" id="picsnote"></p>${aiSelect('style', 'style', STYLES, value => t(`style.${value}`))}${button('allPics', t('picsMake'), 'primary', 'data-icon="magic"')}<div data-progress="illustrate"></div><small id="picmodels" style="overflow-wrap:anywhere"></small>${button('undoPics', t('picsUndo'), 'link', 'hidden')}</fieldset>`;
   if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>${pics}`; showAiWork(); mountAiUsage(box.querySelector('#aiUsage')); return; }
   const focus = areas.focusFor(area, content.grade);
   const folded = !first && area.source !== 'sound' && (area.source === 'any' || (area.extra && showsPassage(area)));
@@ -555,8 +561,8 @@ function editorInput(event) {
   if (data.ai) {
     ai[data.ai] = target.value;
     if (data.ai === 'min') ai.own = true;
-    if (data.ai === 'model') {
-      try { localStorage.setItem(writerKey(), ai.model); } catch { /* session only */ }
+    if (modelRoles.includes(data.ai)) {
+      try { localStorage.setItem(writerKey(data.ai), ai[data.ai]); } catch { /* session only */ }
       refreshWriter();
     }
     refreshAsk();
@@ -695,8 +701,8 @@ async function runAi(kind, body, progress) {
   const { id } = homework;
   try {
     const model = ['passage', 'questions', 'distractors'].includes(kind) ? ai.model : undefined;
-    const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, model, ...body } });
-    const made = await finished(job, progress);
+    const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, model, ...(kind === 'questions' ? { reviewModel: ai.reviewModel, blindModel: ai.blindModel } : {}), ...body } });
+    const made = await finished(job, progress, kind === 'illustrate' ? 15 : 5);
     // What was asked for one homework never lands in another.
     if (homework?.id !== id || !editable()) throw new Error(t('aiLeft'));
     return made;
@@ -721,8 +727,8 @@ async function helperWork(kind, step, run) {
   try { await run(progress); } catch (error) { toast(error.message, true); }
   finally { aiWork = null; showAiWork(); }
 }
-async function finished(job, progress = () => {}) {
-  const until = Date.now() + 5 * 60000;
+async function finished(job, progress = () => {}, minutes = 5) {
+  const until = Date.now() + minutes * 60000;
   let misses = 0;
   while (Date.now() < until) {
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -850,7 +856,7 @@ function matchPicture(question, i) {
     look = { ...(look.text === find('look').value.trim() ? look : { text: find('look').value.trim() }), style: find('style').value };
     for (const button of node.querySelectorAll('button:not([data-close]), textarea, select')) button.disabled = true;
     try {
-      const result = await runAi('pictures', { passage: storyOf(question), prompt: question.prompt, options: question.options, look, style: look.style, force, wanted: [i], like: question.images?.find((item, n) => item && n !== i) || look.like, scenes: question.options.map((_, n) => n === i ? scene : '') }, now => setBar(find('drawbar'), now));
+      const result = await runAi('pictures', { assessment: pictureTasks(), passage: storyOf(question), prompt: question.prompt, options: question.options, look, style: look.style, force, wanted: [i], like: question.images?.find((item, n) => item && n !== i) || content.passage.images[0] || look.like, scenes: question.options.map((_, n) => n === i ? scene : '') }, now => setBar(find('drawbar'), now));
       Object.assign(look, result.look);
       who = result.who;
       find('look').value = look.text;
@@ -878,19 +884,17 @@ function matchPicture(question, i) {
 const STYLES = ['storybook', 'cartoon', 'realistic'];
 const EACH = 104; // Neurons for one drawing, measured on 2026-12-27.
 let lastPics = null;
-// Choices that are only numbers or signs say nothing in a picture.
-const drawable = option => /\p{L}{2}|\p{Script=Han}/u.test(option) && !core.parseNumber(option);
-/** Where a picture would suit and there is none yet: the passage, and questions with words as choices. */
+const pictureTasks = () => content.questions.map(({ prompt, script, options }) => ({ prompt, script, options }));
 function picturePlaces() {
   const { passage } = content;
   return { cover: Boolean(passage.mode !== 'listen' && passage.text.trim().length > 20 && !passage.images.length && showsPassage(areaNow())),
-    questions: content.questions.filter(question => core.WITH_OPTIONS.includes(question.type) && question.options.length > 1 && question.options.every(option => drawable(option.trim())) && !question.images?.some(Boolean)) };
+    questions: content.questions.filter(question => core.WITH_OPTIONS.includes(question.type) && question.options.length > 1 && question.options.every(option => option.trim()) && !question.images?.some(Boolean)) };
 }
 function refreshPics() {
   const box = document.getElementById('picsbox');
   if (!box) return;
   const { cover, questions } = picturePlaces(), many = questions.length + (cover ? 1 : 0);
-  box.querySelector('#picsnote').textContent = many ? `${t('picsPlaces', { places: [cover ? t('picsPassage') : '', questions.length ? t('picsQuestions', { n: questions.length }) : ''].filter(Boolean).join(t('picsAnd')) })}${t('picsCost', { n: many * EACH })}` : t('picsNone');
+  box.querySelector('#picsnote').textContent = many ? `${t('picsPlaces', { places: [cover ? t('picsPassage') : '', questions.length ? t('picsQuestions', { n: questions.length }) : ''].filter(Boolean).join(t('picsAnd')) })}${t('picsCost', { n: (Number(cover) + questions.reduce((n, q) => n + q.options.length, 0)) * EACH })}` : t('picsNone');
   box.querySelector('[data-do="allPics"]').disabled = Boolean(aiWork) || !many;
   box.querySelector('[data-do="undoPics"]').hidden = lastPics?.homework !== homework.id;
 }
@@ -898,9 +902,16 @@ async function illustrate(progress) {
   const { cover, questions } = picturePlaces(), { passage } = content, before = passage.text;
   const words = new Map(questions.map(question => [question.id, question.options.join('\n')]));
   const look = { ...content.look, style: ai.style || content.look?.style || 'storybook' };
-  const made = await runAi('illustrate', { passage: passage.text, title: passage.title, cover, look, style: look.style,
+  if (passage.images[0]) look.like = passage.images[0];
+  const assessment = JSON.stringify(pictureTasks());
+  const made = await runAi('illustrate', { assessment: JSON.parse(assessment), existingCover: passage.images[0], passage: passage.text, title: passage.title, cover, look, style: look.style,
     questions: questions.map(({ id, prompt, script, options: list }) => ({ id, prompt, script, options: list })) }, progress);
-  // Only where nothing was changed while the AI was drawing.
+  if (made.models) {
+    const { planners, draw, review } = made.models;
+    const note = document.getElementById('picmodels');
+    if (note) note.textContent = [made.coverWarning && t('coverWarning'), planners.length && 'Prompt · ' + planners.join(', '), draw && 'Image · ' + draw, review && 'Review · ' + review].filter(Boolean).join(' / ');
+  }
+  if (passage.text !== before || assessment !== JSON.stringify(pictureTasks())) return toast(t('picsChanged'), true);
   const put = { homework: homework.id, image: null, questions: [] };
   if (made.image && passage.text === before && !passage.images.length) { passage.images.push(made.image); put.image = made.image; }
   for (const { id, images } of made.sets) {
@@ -927,7 +938,7 @@ function aiPicture(start, passage = content.passage.text) {
     const node = dialog(`<h2 data-icon="magic">${t('aiImage')}</h2>${field(t('describeImage'), `<textarea rows="3" maxlength="500" id="describe">${esc(start)}</textarea>`, t('imageNote'))}${field(t('style'), `<select id="style">${options(['storybook', 'cartoon', 'realistic'], 'storybook', value => t(`style.${value}`))}</select>`)}<div class="madeimage"></div><div id="drawbar"></div><div class="actions"><button type="button" class="ghost" data-close>${t('cancel')}</button><button type="button" class="ghost" id="make" data-icon="magic">${t('makeImage')}</button><button type="button" class="primary" id="use" disabled>${t('useImage')}</button></div>`);
     let made = null, used = false;
     node.querySelector('#make').onclick = event => working(event.currentTarget, t('drawing'), async () => {
-      ({ image: made } = await runAi('picture', { description: node.querySelector('#describe').value, style: node.querySelector('#style').value, passage, look: content.look?.text }, now => setBar(node.querySelector('#drawbar'), now)));
+      ({ image: made } = await runAi('picture', { assessment: pictureTasks(), description: node.querySelector('#describe').value, style: node.querySelector('#style').value, passage, look: content.look?.text }, now => setBar(node.querySelector('#drawbar'), now)));
       node.querySelector('.madeimage').innerHTML = `<img src="${media(made)}" alt=""><p class="muted">${t('checkImage')}</p>`;
       node.querySelector('#use').disabled = false;
     }).finally(() => setBar(node.querySelector('#drawbar'), null));
@@ -1261,8 +1272,10 @@ async function route() {
     if (!meta) {
       meta = await api('/meta'); setAccount(meta.account);
       try {
-        const saved = localStorage.getItem(writerKey());
-        if (meta.writers?.some(item => item.id === saved)) ai.model = saved;
+        for (const role of modelRoles) {
+          const saved = localStorage.getItem(writerKey(role));
+          if (meta.writers?.some(item => item.id === saved && item.provider !== 'Google')) ai[role] = saved;
+        }
       } catch { /* use automatic selection */ }
     }
     if (page === 'edit') await edit(id); else if (page === 'results') await results(id); else if (page === 'print') { ({ homework } = await api(`/${id}`)); mine = false; openWorksheet(app, { content: homework.content, back: `#${from === 'results' ? 'results' : 'edit'}/${id}` }); } else { homework = null; await list(); }

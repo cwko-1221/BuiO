@@ -9,8 +9,8 @@
   <meta name="theme-color" content="#fffdf8">
   <title data-i18n="gh.pageTitle">遊戲問答 | BuiO</title>
   <script defer src="/shared/i18n.js?v=20260910-1"></script>
-  <script defer src="/shared/i18n/game-hub.js?v=20261203-classroom-recovery-1"></script>
-  <link rel="stylesheet" href="/games/css/game-hub.css?v=20261226-2" media="print" onload="this.media='all'">
+  <script defer src="/shared/i18n/game-hub.js?v=20261227-arcade"></script>
+  <link rel="stylesheet" href="/games/css/game-hub.css?v=20261227-arcade" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/games/css/question-bank-editor.css?v=20261226" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226" media="print" onload="this.media='all'">
 </head>
@@ -27,7 +27,7 @@
 
     <section id="teacherView" class="hub-view teacher-view">
       <div class="hub-hero bui-hero" style="--hero:url('/shared/art/game-hero.webp?v=20261226');--hero-wall:#dfc3ef;--hero-text:min(36%,360px)">
-        <h1 data-i18n-html="gh.heroTitle">一個題庫，<em>三種玩法</em></h1><p data-i18n="gh.heroLead">依次選擇題庫、遊戲和課堂規則，然後進入該遊戲原有老師等待室。</p>
+        <h1 data-i18n-html="gh.heroTitle">一個題庫，<em>多種玩法</em></h1><p data-i18n="gh.heroLead">依次選擇題庫、遊戲和課堂規則，然後進入該遊戲原有老師等待室。</p>
       </div>
 
       <div class="teacher-flow">
@@ -81,6 +81,7 @@
             <label class="toggle-setting"><span><b data-i18n="gh.quizCoinReward">金幣獎勵</b><small data-i18n="gh.quizCoinRule">答對可獲得寵物樂園金幣</small></span><input id="quizCoinRewardToggle" type="checkbox"></label>
             <label><span data-i18n="gh.quizCoinsPerCorrect">每題答對金幣</span><input id="quizCoinsPerCorrectInput" type="number" min="1" max="1000" step="1" value="10" disabled></label>
           </div>
+          <div id="arcadeSettings" class="settings-panel" hidden></div>
           <button id="createGameBtn" class="create-game-button" disabled><span data-i18n="gh.createRoom">建立遊戲房間</span><small data-i18n="gh.createRoomHint">完成以上三個步驟</small></button>
           <div id="teacherHubError" class="hub-error"></div>
         </section>
@@ -99,7 +100,7 @@
   <div id="questionBankModal" class="bank-modal" hidden>
     <section class="bank-editor" role="dialog" aria-modal="true" aria-labelledby="bankEditorTitle">
       <header class="bank-editor-head">
-        <div><div class="eyebrow">QUESTION BANK BUILDER</div><h2 id="bankEditorTitle" data-i18n="gh.editorNew">新增題庫</h2><p data-i18n="gh.editorLead">所有題目均使用四選一格式，三款遊戲都可直接使用。</p></div>
+        <div><div class="eyebrow">QUESTION BANK BUILDER</div><h2 id="bankEditorTitle" data-i18n="gh.editorNew">新增題庫</h2><p data-i18n="gh.editorLead">所有題目均使用四選一格式，所有遊戲都可直接使用。</p></div>
         <button id="closeEditorBtn" class="editor-close" type="button" aria-label="關閉題庫編輯器" data-i18n-attr="aria-label:gh.editorClose">✕</button>
       </header>
       <div class="bank-editor-body">
@@ -124,6 +125,7 @@
       </footer>
     </section>
   </div>
-  <script type="module" src="/games/js/game-hub.js?v=20261203-classroom-recovery-1"></script>
+  <!-- arcade-games -->
+  <script type="module" src="/games/js/game-hub.js?v=20261227-arcade"></script>
 </body>
 </html>

@@ -1,6 +1,5 @@
 'use strict';
-// Google first, Cloudflare after it: on the running site, with stand-ins for both. Google is
-// switched off for now (GOOGLE_AI), so this keeps the way back open.
+// Google is available only by explicit teacher choice.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -45,7 +44,7 @@ before(async () => {
   base = `http://127.0.0.1:${port}`;
   const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'google-first-test', GOOGLE_CREDENTIALS_JSON: '',
-    ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: '', GOOGLE_AI: 'on', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: g } });
+    ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: '', GOOGLE_AI: '', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: g } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${base}/health/live`)).ok) break; } catch { /* starting */ } await wait(100); }
   const login = async id => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: id, password: 'fixture-password' }) })).headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
@@ -65,8 +64,13 @@ async function say(body, fromGoogle = [], fromCloud = [], cookie = T) {
 const calls = body => body.contents.flatMap(turn => turn.parts).filter(part => part.functionCall);
 const results = body => body.contents.flatMap(turn => turn.parts).filter(part => part.functionResponse).map(part => part.functionResponse);
 
+test('auto skips Google even with a key', async () => {
+  const done = await say({ text: '用邏輯推理解釋' }, [], ['好。']);
+  assert.deepEqual([google.length, cloudy.length, done.end.model], [0, 1, 'qwen']);
+});
+
 test('records are looked up by Google, which sees codes only and gets its signature back', async () => {
-  const done = await say({ text: '陳大文和黃詠詩的考試成績' }, [[['exam_results', { class: 'P3' }], ['missing_homework', { class: 'P3' }]], 'X001 和 X002 的成績已列出。']);
+  const done = await say({ model: 'gemma31', text: '陳大文和黃詠詩的考試成績' }, [[['exam_results', { class: 'P3' }], ['missing_homework', { class: 'P3' }]], 'X001 和 X002 的成績已列出。']);
   assert.deepEqual([google.map(item => item.model), cloudy.length, done.end.model], [[GEMMA, GEMMA], 0, 'gemma31'], done.raw + log.slice(-1500));
   assert.match(done.text, /大文/);
   assert.doesNotMatch(JSON.stringify(google), /大文|詠詩|secret-token|enable_thinking/);
@@ -80,31 +84,51 @@ test('records are looked up by Google, which sees codes only and gets its signat
   assert.deepEqual(second.contents.map(turn => turn.role), ['user', 'model', 'user']);
 });
 
-test('the model suits the question, and no Gemma reads work to be marked', async () => {
+test('manual selection works with text and photos', async () => {
   const jpeg = `data:image/jpeg;base64,${(await require('sharp')({ create: { width: 60, height: 40, channels: 3, background: '#fff' } }).jpeg().toBuffer()).toString('base64')}`;
   for (const [body, model] of [[{ text: '設計一個遊戲' }, FLASH], [{ text: '用邏輯推理解釋' }, HELIUM], [{ text: '寫一段通告' }, GEMMA], [{ text: '請批改這份工作紙', pictures: [jpeg] }, HELIUM], [{ text: '形容這幅圖', pictures: [jpeg] }, GEMMA]]) {
-    const done = await say(body, ['好。']);
+    const done = await say({ ...body, model: model === FLASH ? "flash38" : model === HELIUM ? "gemini" : "gemma31" }, ['好。']);
     assert.deepEqual([google[0]?.model, cloudy.length], [model, 0], body.text + done.raw);
     assert.equal(google[0].contents.at(-1).parts.some(part => part.inlineData), Boolean(body.pictures));
   }
 });
 
 test('工作 is done by Google, through every step', async () => {
-  const done = await say({ text: '用 Excel 列出 1 至 3', work: true }, [[['make_spreadsheet', { filename: '數', sheets: [{ name: 'a', columns: ['數'], rows: [[1], [2], [3]] }] }]], '已做好。']);
+  const done = await say({ model: 'gemma31', text: '用 Excel 列出 1 至 3', work: true }, [[['make_spreadsheet', { filename: '數', sheets: [{ name: 'a', columns: ['數'], rows: [[1], [2], [3]] }] }]], '已做好。']);
   assert.deepEqual([done.files.length, done.end.model, cloudy.length, google.every(item => item.model === GEMMA)], [1, 'gemma31', 0, true], done.raw + log.slice(-1500));
   assert.equal(calls(google.at(-1))[0].thoughtSignature, 'sig-1', 'the signature comes back by way of Pi');
   assert.equal(results(google.at(-1))[0].name, 'make_spreadsheet');
 });
 
-test('homework questions are written by Google first', async () => {
+test('homework passage uses explicitly selected Google model', async () => {
   google.length = cloudy.length = 0; said = ['{"title":"郊遊","text":"星期天，爺爺帶我去郊遊。我們在草地上吃午餐，十分快樂。"}'];
-  const { job, ...rest } = await call(T, '/api/online-homework/ai/passage', 'POST', { subject: 'chinese', grade: 'P3', topic: '郊遊', length: 60 });
+  const { job, ...rest } = await call(T, '/api/online-homework/ai/passage', 'POST', { subject: 'chinese', grade: 'P3', topic: '郊遊', model: 'gemma31', length: 60 });
   assert.ok(job, JSON.stringify(rest));
   let state; do { await wait(50); state = await call(T, `/api/online-homework/ai/${job}`); } while (!state.done);
   assert.equal(state.result?.title, '郊遊', state.raw);
   assert.deepEqual([google.map(item => item.model), cloudy.length], [[GEMMA], 0]);
   const [{ google: left }, { usage }] = [await call(T, '/api/ai-chat/usage'), await call(T, '/api/online-homework/ai-usage')];
   assert.ok(left[0].left < 14400 && usage.total.limit === 10000);
+});
+
+test('manual reviewers and blind solvers stay selected through a refill', async () => {
+  const path = '/api/online-homework/ai/questions';
+  const body = { subject: 'chinese', grade: 'P3', topic: '郊遊', counts: { choice: 1 } };
+  for (const role of ['reviewModel', 'blindModel']) {
+    assert.equal((await call(T, path, 'POST', { ...body, [role]: 'unknown' })).code, 'AI_MODEL');
+  }
+  google.length = cloudy.length = 0;
+  replies = ['我們去了哪裏？', '我們在哪裏吃午餐？'].map(prompt => JSON.stringify({ questions: [{ type: 'choice', prompt, options: ['公園', '課室', '車站'], answer: '公園' }] }));
+  const check = good => (request, model) => {
+    const letter = /([A-F])\. 公園/.exec(JSON.stringify(request.contents))?.[1];
+    return JSON.stringify({ checks: [model === FLASH ? { n: 1, fits: [letter] } : { n: 1, good, why: '核對' }] });
+  };
+  said = [check(false), check(false), check(true), check(true)];
+  const { job } = await call(T, path, 'POST', { ...body, passage: '我們星期天去公園郊遊，在公園吃午餐。', reviewModel: 'gemini', blindModel: 'flash38' });
+  assert.ok(job);
+  let state;
+  do { await wait(50); state = await call(T, '/api/online-homework/ai/' + job); } while (!state.done);
+  assert.deepEqual(state.result?.rounds.map(round => round.models), Array(2).fill({ write: 'Qwen 3.8', review: 'Gemini Helium', blind: 'Gemini 3.8 Flash' }), state.raw);
 });
 
 test('a pupil’s question never reaches Google', async () => {
@@ -122,10 +146,10 @@ test('a teacher’s own choice is kept to in 對話, whatever Google says', asyn
 test('when the quota goes half way through work, Cloudflare finishes it and Google is left alone', async () => {
   const quota = { status: 429, error: { message: 'Quota exceeded', details: [{ violations: [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier' }] }] } };
   const sheet = [['make_spreadsheet', { filename: '數', sheets: [{ name: 'a', columns: ['數'], rows: [[1]] }] }]];
-  const done = await say({ text: '用 Excel 列出 1', work: true }, [sheet, quota, quota, quota], ['已做好。']);
+  const done = await say({ model: 'gemma31', text: '用 Excel 列出 1', work: true }, [sheet, quota], ['已做好。']);
   assert.deepEqual([done.files.length, done.text, done.end.model], [1, '已做好。', 'qwen'], done.raw + log.slice(-1500));
-  assert.deepEqual(google.map(item => item.model), [GEMMA, GEMMA, FLASH, HELIUM]);
-  assert.equal(calls(google[3])[0].thoughtSignature, 'sig-1');
+  assert.deepEqual(google.map(item => item.model), [GEMMA, GEMMA]);
+  assert.equal(calls(google[1])[0].thoughtSignature, 'sig-1');
   assert.equal(cloudy.length, 1);
   assert.doesNotMatch(JSON.stringify(cloudy), /sig-1|"thinking"/);
   const next = await say({ text: '再寫一句' }, [], ['好。']);

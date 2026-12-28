@@ -2,6 +2,10 @@ import { normalizeQuestionImage as compressQuestionImage, readQuestionWorkbook }
 
 const leaveFor=url=>{if(window.BuiNetwork?.goTo)window.BuiNetwork.goTo(url);else location.href=url;};
 const { t, lang: uiLang } = window.BuiI18n;
+const pick = pair => pair[uiLang === 'en-US' ? 1 : 0];
+// The arcade games come from the server's own list, so a new one needs nothing here.
+const arcadeGames = JSON.parse(document.getElementById('arcadeGames')?.textContent || '[]');
+const arcadeGame = id => arcadeGames.find(game => game.id === id);
 
 // ExcelJS is ~926KB and only teachers importing or exporting a spreadsheet ever need it, yet
 // it was loaded eagerly on the portal for every student on every visit. Fetch it on demand.
@@ -101,7 +105,7 @@ function renderQuestionSets(preselectId=null){
     $('clearBankFiltersBtn').addEventListener('click',()=>{$('filterGrade').value='all';$('filterSubject').value='all';renderQuestionSets();});
     return;
   }
-  list.innerHTML=visible.map(set=>`<article class="hub-set-row" data-set-row="${escapeHtml(set.id)}"><button class="hub-set" type="button" data-select-set="${escapeHtml(set.id)}"><span class="set-orb">?</span><span><b>${escapeHtml(set.title)}</b><small class="set-meta"><span>${escapeHtml(t('gh.questionCount',{count:set.questionCount}))}${set.builtin?escapeHtml(t('gh.builtinSuffix')):''}</span><span class="set-tags">${setTagBadges(set)}</span></small></span><em>${escapeHtml(t(set.games.length===3?'gh.allGames':set.games.length===2?'gh.bothGames':'gh.climbOnly'))}</em></button>${set.builtin?'':`<div class="set-actions"><button type="button" data-edit-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.editNamed',{title:set.title}))}">${escapeHtml(t('gh.edit'))}</button><button class="danger" type="button" data-delete-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.deleteNamed',{title:set.title}))}">${escapeHtml(t('gh.delete'))}</button></div>`}</article>`).join('');
+  list.innerHTML=visible.map(set=>`<article class="hub-set-row" data-set-row="${escapeHtml(set.id)}"><button class="hub-set" type="button" data-select-set="${escapeHtml(set.id)}"><span class="set-orb">?</span><span><b>${escapeHtml(set.title)}</b><small class="set-meta"><span>${escapeHtml(t('gh.questionCount',{count:set.questionCount}))}${set.builtin?escapeHtml(t('gh.builtinSuffix')):''}</span><span class="set-tags">${setTagBadges(set)}</span></small></span><em>${escapeHtml(t(set.games.length>2?'gh.allGames':set.games.length===2?'gh.bothGames':'gh.climbOnly'))}</em></button>${set.builtin?'':`<div class="set-actions"><button type="button" data-edit-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.editNamed',{title:set.title}))}">${escapeHtml(t('gh.edit'))}</button><button class="danger" type="button" data-delete-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.deleteNamed',{title:set.title}))}">${escapeHtml(t('gh.delete'))}</button></div>`}</article>`).join('');
   list.querySelectorAll('[data-select-set]').forEach(button=>button.addEventListener('click',()=>{
     const set=questionSets.find(item=>String(item.id)===button.dataset.selectSet);if(set)selectSet(set,button);
   }));
@@ -113,6 +117,15 @@ function renderQuestionSets(preselectId=null){
     const set=visible.find(item=>String(item.id)===String(targetId));
     if(button&&set)selectSet(set,button);
   }
+}
+
+function drawArcade(){
+  document.querySelector('.game-choice-grid').insertAdjacentHTML('beforeend',arcadeGames.map(game=>`<button class="game-choice arcade" data-game="${game.id}" disabled><img class="game-art" src="/shared/art/${game.art}.webp?v=20261227" alt="" width="800" height="500"><span class="game-copy"><small>${escapeHtml(game.kicker)}</small><b>${escapeHtml(pick(game.name))}</b><em>${escapeHtml(pick(game.tag))}</em></span><strong>${escapeHtml(t('gh.choose'))}</strong></button>`).join(''));
+  document.querySelector('.room-filter').insertAdjacentHTML('beforeend',arcadeGames.map(game=>`<button data-filter="${game.id}">${escapeHtml(pick(game.name))}</button>`).join(''));
+}
+function drawArcadeSettings(game){
+  $('arcadeSettings').hidden=!game;
+  if(game)$('arcadeSettings').innerHTML=game.settings.map(({key,label,options,initial})=>`<label><span>${escapeHtml(pick(label))}</span><select data-arcade-setting="${key}">${options.map(([value,name])=>`<option value="${value}"${value===initial?' selected':''}>${escapeHtml(pick(name))}</option>`).join('')}</select></label>`).join('');
 }
 
 async function init(){
@@ -151,7 +164,7 @@ function selectSet(set,button){
   document.querySelectorAll('[data-select-set]').forEach(item=>item.classList.toggle('selected',item===button));
   $('gameStep').classList.remove('locked');$('settingsStep').classList.add('locked');
   document.querySelectorAll('[data-game]').forEach(item=>{item.classList.remove('selected');item.disabled=!set.games.includes(item.dataset.game);});
-  $('compatibilityNote').textContent=t(set.games.includes('tower-defense')?'gh.compatBoth':'gh.compatClimb');
+  $('compatibilityNote').textContent=t(set.games.includes('tower-defense')?'gh.compatBoth':'gh.compatClimb');drawArcadeSettings(null);
   $('climbSettings').hidden=true;$('towerSettings').hidden=true;$('quizSettings').hidden=true;$('createGameBtn').disabled=true;
   populateQuizStartOptions(set.questionCount);
 }
@@ -159,7 +172,7 @@ function selectSet(set,button){
 function resetSelection(){
   selectedSet=null;selectedGame=null;
   $('gameStep').classList.add('locked');$('settingsStep').classList.add('locked');
-  document.querySelectorAll('[data-game]').forEach(item=>{item.disabled=true;item.classList.remove('selected');});
+  document.querySelectorAll('[data-game]').forEach(item=>{item.disabled=true;item.classList.remove('selected');});drawArcadeSettings(null);
   $('climbSettings').hidden=true;$('towerSettings').hidden=true;$('quizSettings').hidden=true;$('createGameBtn').disabled=true;
 }
 
@@ -356,12 +369,13 @@ $('closeEditorBtn').addEventListener('click',closeEditor);$('cancelEditorBtn').a
 $('addQuestionBtn').addEventListener('click',()=>{const created=addQuestion();created.querySelector('.q-question')?.focus();});$('excelImportBtn').addEventListener('click',()=>$('excelImportInput').click());
 $('excelImportInput').addEventListener('change',importExcelQuestions);$('excelTemplateBtn').addEventListener('click',downloadExcelTemplate);$('saveSetBtn').addEventListener('click',saveSet);
 
+drawArcade();
 document.querySelectorAll('[data-game]').forEach(button=>button.addEventListener('click',()=>{
   if(button.disabled||!selectedSet)return;selectedGame=button.dataset.game;
   document.querySelectorAll('[data-game]').forEach(item=>item.classList.toggle('selected',item===button));
   $('settingsStep').classList.remove('locked');$('climbSettings').hidden=selectedGame!=='climb';$('towerSettings').hidden=selectedGame!=='tower-defense';
-  $('quizSettings').hidden=selectedGame!=='quiz';
-  $('settingsDescription').textContent=t(selectedGame==='quiz'?'gh.quizSettingsLead':selectedGame==='climb'?'gh.climbSettingsLead':'gh.towerSettingsLead');
+  $('quizSettings').hidden=selectedGame!=='quiz';drawArcadeSettings(arcadeGame(selectedGame));
+  $('settingsDescription').textContent=arcadeGame(selectedGame)?pick(arcadeGame(selectedGame).lead):t(selectedGame==='quiz'?'gh.quizSettingsLead':selectedGame==='climb'?'gh.climbSettingsLead':'gh.towerSettingsLead');
   $('createGameBtn').disabled=false;$('createGameBtn').querySelector('small').textContent=t('gh.bankPrefix',{title:selectedSet.title});
 }));
 
@@ -388,10 +402,13 @@ $('createGameBtn').addEventListener('click',()=>{
     params.set('seconds',$('quizSecondsInput').value);params.set('limit',$('quizLimitInput').value);params.set('startFrom',$('quizStartInput').value||'1');
     params.set('coinReward',reward?'1':'0');if(reward)params.set('coinsPerCorrect',String(amount));
     leaveFor(preview?`/quiz-mode/host/preview?${params}`:`/quiz-mode/host?${params}`);
+  }else if(arcadeGame(selectedGame)){
+    params.set('game',selectedGame);document.querySelectorAll('[data-arcade-setting]').forEach(field=>params.set(field.dataset.arcadeSetting,field.value));
+    leaveFor(preview?`/arcade/host/preview?${params}`:`/arcade/host?${params}`);
   }else leaveFor(preview?`/tower-defense/teacher/preview?${params}`:`/tower-defense/teacher?${params}`);
 });
 
-const roomGames = ['climb', 'tower-defense', 'quiz'];
+const roomGames = ['climb', 'tower-defense', 'quiz', ...arcadeGames.map(game => game.id)];
 const roomsByGame = new Map();
 const checkedGames = new Set();
 const roomMessages = {
@@ -515,8 +532,8 @@ function renderRooms(){
   roomSignature = signature;
   if(emptyMessage){list.innerHTML=`<div class="empty-state"><i></i>${escapeHtml(t(emptyMessage))}</div>`;return;}
   list.innerHTML=visible.map(room=>{
-    const climb=room.game==='climb',quiz=room.game==='quiz';
-    return `<button class="unified-room ${quiz?'quiz-mode':climb?'climb':'defence'}" data-room-code="${escapeHtml(room.code)}" data-room-game="${room.game}"><span class="room-game-mark">${quiz?'?':climb?'↑':'◇'}</span><span class="room-details"><small>${escapeHtml(t(quiz?'gh.quizName':climb?'gh.climbName':'gh.towerName'))}</small><b>${escapeHtml(teacherLabel(room.hostName))}</b><em>${escapeHtml(room.setTitle||t('gh.classBank'))} · ${escapeHtml(t('gh.playerCount',{count:room.players}))}</em></span><span class="room-state"><i></i>${escapeHtml(t(room.phase==='lobby'?'gh.phaseLobby':'gh.phaseLive'))}</span><strong>${escapeHtml(t('gh.join'))}</strong></button>`;
+    const climb=room.game==='climb',quiz=room.game==='quiz',arcade=arcadeGame(room.game);
+    return `<button class="unified-room ${arcade?'arcade':quiz?'quiz-mode':climb?'climb':'defence'}" data-room-code="${escapeHtml(room.code)}" data-room-game="${room.game}"><span class="room-game-mark">${arcade?`<img src="/shared/art/${arcade.art}.webp?v=20261227" alt="">`:quiz?'?':climb?'↑':'◇'}</span><span class="room-details"><small>${escapeHtml(arcade?pick(arcade.name):t(quiz?'gh.quizName':climb?'gh.climbName':'gh.towerName'))}</small><b>${escapeHtml(teacherLabel(room.hostName))}</b><em>${escapeHtml(room.setTitle||t('gh.classBank'))} · ${escapeHtml(t('gh.playerCount',{count:room.players}))}</em></span><span class="room-state"><i></i>${escapeHtml(t(room.phase==='lobby'?'gh.phaseLobby':'gh.phaseLive'))}</span><strong>${escapeHtml(t('gh.join'))}</strong></button>`;
   }).join('');
   document.querySelectorAll('[data-room-code]').forEach(button=>button.addEventListener('click',()=>joinRoom(button.dataset.roomGame,button.dataset.roomCode)));
 }
@@ -524,6 +541,7 @@ function renderRooms(){
 function joinRoom(game,code){
   stopRoomPolling();const params=new URLSearchParams({room:code,autojoin:'1'});
   if(game==='climb')leaveFor(preview?`/game/preview?${params}`:`/game?${params}`);
+  else if(arcadeGame(game)){params.set('game',game);leaveFor(preview?`/arcade/preview?${params}`:`/arcade?${params}`);}
   else if(game==='quiz')leaveFor(preview?`/quiz-mode/preview?${params}`:`/quiz-mode?${params}`);
   else leaveFor(preview?`/tower-defense/preview?classroom=1&${params}`:`/tower-defense?${params}`);
 }

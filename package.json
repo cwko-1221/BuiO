@@ -83,6 +83,8 @@
     "check:pet-redrawn-wearable-live": "node scripts/test-pet-redrawn-wearable-live.mjs",
     "dev:homework-fixture": "node scripts/start-homework-fixture.mjs",
     "check:tower-defense-live": "node scripts/test-tower-defense-live.mjs",
+    "check:arcade": "node --test tests/arcade.test.mjs",
+    "check:arcade-live": "node scripts/test-arcade-live.mjs",
     "check:game-hub-live": "node scripts/test-game-hub-live.mjs",
     "build:game-assets": "node scripts/generate-reference-extensions.mjs && node scripts/generate-fixed-bricks.mjs && node scripts/build-game-assets.mjs && node scripts/analyze-game-geometry.mjs && node scripts/pack-game-atlases.mjs",
     "build:portal": "node pet-app/build-portal.mjs",

@@ -343,10 +343,13 @@ app.get('/api/classroom/sessions', requireAuth, async (req, res, next) => {
 const climb = require('./game-app/server/socket')(io, app); // namespace /game
 const towerDefense = require('./tower-defense-app/server/socket')(io, app); // namespace /tower-defense
 const liveQuiz = require('./quiz-app/server/socket')(io, app, incidents); // namespace /quiz
+const arcade = require('./arcade-app/server/socket')(io, app); // namespace /arcade
+const { GAMES: arcadeGames } = require('./arcade-app/games');
 require('./game-hub-app/routes/hub').registerRooms(app, {
   climb: climb.listSessions,
   'tower-defense': towerDefense.listSessions,
   quiz: liveQuiz.listSessions,
+  ...Object.fromEntries(arcadeGames.map(({ id }) => [id, () => arcade.listSessions(id)])),
 });
 require('./pet-app/server/duel')(io); // student presence, invitations and authoritative duels
 require('./pet-app/server/park')(io); // shared outdoor park and verified NPC interactions
@@ -588,7 +591,9 @@ app.get('/game/host/preview', (req, res, next) => {
 // Unified quiz-game lobby
 app.use('/games/css', assetStatic(path.join(__dirname, 'game-hub-app', 'public', 'css'), CACHE_APP));
 app.use(['/games/js', /^\/boot-recovery\/[0-9]{13}\/games\/js(?=\/)/], assetStatic(path.join(__dirname, 'game-hub-app', 'public', 'js'), CACHE_APP));
-const gamesDocument = fs.readFileSync(path.join(__dirname, 'game-hub-app', 'public', 'index.html'), 'utf8');
+// The hub draws the arcade games' cards, settings and rooms from the same list the server opens rooms with.
+const gamesDocument = fs.readFileSync(path.join(__dirname, 'game-hub-app', 'public', 'index.html'), 'utf8')
+  .replace('<!-- arcade-games -->', () => '<script type="application/json" id="arcadeGames">' + JSON.stringify(arcadeGames).replace(/</g, '\\u003c') + '</script>');
 function sendGames(req, res, role) {
   const html = role
     ? gamesDocument.replace('<main class="hub-app"', '<main class="hub-app" data-auth-role="' + role + '"')
@@ -623,6 +628,18 @@ app.get('/quiz-mode', requireSession, (req, res) => {
   if (req.session.role === 'teacher') return res.redirect('/quiz-mode/host');
   sendQuiz(req, res);
 });
+
+// Arcade: many quiz games on one shared base (rooms, questions, time, results)
+// Rules that the server and the browser both run: written once for Node, wrapped here as a browser module.
+const arcadeRules = Object.fromEntries(['ink'].map(id => [id, 'const module = { exports: {} };\n' + fs.readFileSync(path.join(__dirname, 'arcade-app', 'server', 'games', id + '-rules.js'), 'utf8') + '\nexport default module.exports;\n']));
+app.get('/arcade/rules/:id.js', (req, res, next) => (arcadeRules[req.params.id] ? res.type('text/javascript').set('Cache-Control', 'no-cache').send(arcadeRules[req.params.id]) : next()));
+for (const folder of ['shell', 'games']) app.use('/arcade/' + folder, assetStatic(path.join(__dirname, 'arcade-app', 'public', folder), CACHE_APP));
+const sendArcade = page => (req, res) => res.set('Cache-Control', 'private, no-store').sendFile(path.join('arcade-app', 'public', page), { root: __dirname });
+const localOnly = (req, res, next) => (config.isProd ? next('route') : next());
+app.get('/arcade/preview', localOnly, sendArcade('play.html'));
+app.get('/arcade/host/preview', localOnly, sendArcade('host.html'));
+app.get('/arcade/host', requireSession, (req, res) => (req.session.role === 'teacher' ? sendArcade('host.html')(req, res) : res.redirect('/games')));
+app.get('/arcade', requireSession, sendArcade('play.html'));
 
 // Tower defense module
 app.use('/tower-defense/css', assetStatic(path.join(__dirname, 'tower-defense-app', 'public', 'css'), CACHE_APP));

@@ -1,0 +1,128 @@
+{
+  "sunny-golden": {
+    "center": [
+      0.035,
+      -0.69,
+      1.603
+    ],
+    "size": [
+      0.405,
+      0.415,
+      0.212
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.12
+  },
+  "blue-puppy": {
+    "center": [
+      0.001,
+      -0.385,
+      1.495
+    ],
+    "size": [
+      0.55,
+      0.52,
+      0.275
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.28
+  },
+  "golden-pup": {
+    "center": [
+      -0.002,
+      -0.414,
+      1.562
+    ],
+    "size": [
+      0.525,
+      0.52,
+      0.26
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.23
+  },
+  "star-cat": {
+    "center": [
+      0.002,
+      -0.447,
+      1.438
+    ],
+    "size": [
+      0.445,
+      0.407,
+      0.214
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.18
+  },
+  "rabbit": {
+    "center": [
+      0,
+      -0.273,
+      1.552
+    ],
+    "size": [
+      0.504,
+      0.465,
+      0.245
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.21
+  },
+  "goat": {
+    "center": [
+      0.001,
+      -0.347,
+      1.336
+    ],
+    "size": [
+      0.321,
+      0.35,
+      0.188
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.14
+  },
+  "pig": {
+    "center": [
+      0,
+      -0.293,
+      1.565
+    ],
+    "size": [
+      0.61,
+      0.55,
+      0.285
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.2
+  },
+  "kitten": {
+    "center": [
+      0.121,
+      -0.397,
+      1.262
+    ],
+    "size": [
+      0.306,
+      0.34,
+      0.215
+    ],
+    "bone": "HatSocket",
+    "pitch": 0.12
+  },
+  "turtle": {
+    "center": [
+      0,
+      -0.451,
+      1.579
+    ],
+    "size": [
+      0.59,
+      0.54,
+      0.28
+    ],
+    "bone": "HatSocket",
+    "pitch": -0.115
+  }
+}

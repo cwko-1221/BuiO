@@ -1,0 +1,1 @@
+{"name":"microbe-lab-competition","version":"1.0.0","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node --test simulation.test.mjs"},"dependencies":{"three":"0.179.1"},"devDependencies":{"vite":"8.2.1"}}

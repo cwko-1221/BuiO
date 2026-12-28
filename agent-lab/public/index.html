@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 助手試驗版</title>
+<link rel="stylesheet" href="/shared/theme.css"><link rel="stylesheet" href="/shared/icons.css"><link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="page">
+  <header class="bui-bar"><h1 class="bui-title">AI 助手 <small>試驗版・虛構學生</small></h1><span class="used" id="used"></span><button type="button" class="quiet" id="memoryOpen" data-icon="bulb">記憶</button><button type="button" class="quiet" id="fresh" data-icon="plus">新對話</button></header>
+  <div class="columns">
+    <main>
+      <div class="talk" id="talk" tabindex="-1"><div id="start" class="start"><h2>想完成甚麼工作？</h2><p>AI 會自行查資料、計算、製作檔案，再檢查一次才交給你。</p><div id="ideas" class="ideas"></div></div><div id="messages" class="messages" aria-live="polite"></div></div>
+      <form class="ask" id="ask"><textarea id="box" rows="1" maxlength="8000" aria-label="工作內容" placeholder="寫下工作內容"></textarea><div class="under"><label class="model">模型 <select id="model"></select></label><button type="button" id="stop" class="stop" data-icon="stop" hidden>停止</button><button type="submit" class="send" data-icon="send">送出</button></div></form>
+    </main>
+    <aside id="side" hidden aria-label="計劃和檔案">
+      <section id="planBox" hidden><h2>工作計劃</h2><ol id="plan"></ol></section>
+      <section id="fileBox" hidden><h2>檔案</h2><div id="tabs" class="tabs"></div><div class="fileBar"><span id="fileInfo"></span><a id="get" class="get" data-icon="download">下載</a></div><p id="fileProblem" class="problem" hidden></p><div id="preview" class="preview" tabindex="0" aria-label="預覽"></div></section>
+    </aside>
+  </div>
+</div>
+<dialog id="memory"><h2>AI 記住的偏好</h2><p>只存放在這部電腦，每次新對話都會參考。</p><ul id="notes"></ul><form method="dialog"><button class="send">關閉</button></form></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

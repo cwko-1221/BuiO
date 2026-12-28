@@ -1,0 +1,53 @@
+// 深海尋寶隊: sounds and music, all made on the device.
+export const SOUNDS = {
+  no: a => a.tone({ f: 200, to: 150, d: .14, g: .12, type: 'square' }),
+  'd:take': (a, p) => { a.tone({ f: 880, to: 1320, d: .12, g: .14, type: 'triangle', pan: p }); a.tone({ f: 1760, d: .16, w: .05, g: .06, pan: p, echo: .4 }); },
+  'd:hurt': a => { a.tone({ f: 190, to: 60, d: .32, g: .32, type: 'sawtooth' }); a.noise({ d: .28, g: .3, high: 1600, to: 200 }); },
+  'd:block': a => a.tone({ f: 1100, to: 700, d: .2, g: .14, type: 'triangle', echo: .5 }),
+  'd:lock': a => { a.noise({ d: .06, g: .22, high: 3000, to: 900 }); [784, 1175].forEach((f, i) => a.tone({ f, d: .16, w: .07 + i * .08, g: .12, type: 'triangle', echo: .3 })); }, 'd:mend': a => [392, 587].forEach((f, i) => a.tone({ f, d: .14, w: .3 + i * .08, g: .1, type: 'triangle' })), 'd:loaded': a => { a.noise({ d: .05, g: .2, high: 1800, to: 500 }); a.tone({ f: 330, to: 660, d: .16, w: .05, g: .12, type: 'triangle' }); },
+  'd:bump': (a, p, v) => a.noise({ d: .12, g: .16 * v, high: 420, to: 90 }),
+  'd:boom': (a, p) => { a.tone({ f: 130, to: 38, d: .4, g: .34, pan: p }); a.noise({ d: .35, g: .32, high: 2400, to: 120, pan: p }); },
+  'd:blast': (a, p) => { a.tone({ f: 95, to: 28, d: .7, g: .45, pan: p }); a.noise({ d: .7, g: .45, high: 3000, to: 80, pan: p }); },
+  'd:cannon': a => { a.tone({ f: 300, to: 1200, d: .22, g: .16, type: 'sawtooth' }); a.tone({ f: 90, to: 30, d: .6, w: .24, g: .42 }); a.noise({ d: .6, w: .24, g: .4, high: 2600, to: 90 }); },
+  'd:chased': (a, p) => [660, 880, 1175].forEach((f, i) => a.tone({ f, d: .12, w: i * .05, g: .1, type: 'triangle', pan: p })),
+  'd:pocket': a => [0, 1, 2, 3].forEach(i => a.tone({ f: 420 + i * 150, to: 700 + i * 170, d: .09, w: i * .05, g: .11 })), 'd:air': a => { a.noise({ d: .5, g: .14, low: 1400, to: 3200 }); [523, 784, 1047].forEach((f, i) => a.tone({ f, d: .2, w: .06 * i, g: .09, echo: .3 })); },
+  'd:pumped': a => a.noise({ d: .45, g: .18, low: 700, to: 2600 }), 'd:energy': a => a.tone({ f: 990, to: 1980, d: .12, w: .12, g: .08, type: 'square' }),
+  'd:turtle': a => [784, 988, 1175].forEach((f, i) => a.tone({ f, d: .24, w: i * .08, g: .1, echo: .5 })),
+  'd:chest': a => { a.tone({ f: 220, to: 330, d: .12, g: .16, type: 'square' }); [523, 659, 784, 1047, 1319].forEach((f, i) => a.tone({ f, d: .4, w: .12 + i * .07, g: .13, type: 'triangle', echo: .5 })); },
+  'd:dock': a => { a.noise({ d: .5, g: .2, high: 2600, to: 400 }); [659, 784, 988, 1319].forEach((f, i) => a.tone({ f, d: .22, w: .1 + i * .08, g: .13, type: 'triangle', echo: .4 })); },
+  'd:launch': a => { a.noise({ d: .9, g: .34, high: 3200, to: 180 }); a.tone({ f: 330, to: 110, d: .8, g: .14 }); }, 'd:lift': a => a.tone({ f: 180, to: 880, d: 1.1, g: .16, type: 'triangle', echo: .4 }),
+  'd:lowAir': a => [0, 1, 2].forEach(i => a.tone({ f: 740, to: 700, d: .13, w: i * .22, g: .2, type: 'square' })), 'd:full': a => a.tone({ f: 330, to: 250, d: .2, g: .12, type: 'triangle' }), 'd:noEnergy': a => SOUNDS.no(a),
+  'd:upgrade': a => { [392, 523, 659, 784].forEach((f, i) => a.tone({ f, d: .26, w: i * .07, g: .14, type: 'square' })); a.noise({ d: .1, g: .2, high: 5000 }); }, 'd:mission': a => [784, 988, 1175, 1568].forEach((f, i) => a.tone({ f, d: .3, w: i * .09, g: .12, type: 'triangle', echo: .5 })), 'd:tide': a => [523, 698, 880, 1047, 1397].forEach((f, i) => a.tone({ f, d: .5, w: i * .1, g: .12, type: 'triangle', echo: .6 })),
+  'd:dash': (a, p) => a.noise({ d: .3, g: .22, low: 500, to: 2200, pan: p }), 'd:snap': (a, p) => { a.noise({ d: .1, g: .3, high: 5000, to: 900, pan: p }); a.tone({ f: 260, to: 90, d: .14, g: .2, type: 'square', pan: p }); }, 'd:peek': (a, p) => a.tone({ f: 520, to: 620, d: .1, g: .1, type: 'square', pan: p }), 'd:spot': (a, p) => { a.tone({ f: 110, d: .24, g: .24, type: 'sawtooth', pan: p }); a.tone({ f: 117, d: .3, w: .28, g: .26, type: 'sawtooth', pan: p }); }, 'd:lit': (a, p) => [0, 1, 2, 3].forEach(i => a.tone({ f: 1300, d: .05, w: i * .24, g: .13, type: 'square', pan: p })), 'd:zap': (a, p) => { a.noise({ d: .3, g: .16, low: 3200, to: 1800, pan: p }); a.tone({ f: 120, to: 90, d: .3, g: .1, type: 'sawtooth', pan: p }); }, 'd:puff': (a, p) => a.tone({ f: 200, to: 420, d: .2, g: .16, type: 'triangle', pan: p }), 'd:sneak': (a, p) => a.tone({ f: 380, to: 520, d: .3, g: .1, type: 'triangle', pan: p }), 'd:stolen': a => [660, 520, 390].forEach((f, i) => a.tone({ f, d: .16, w: i * .09, g: .16, type: 'square' })), 'd:back': a => [520, 660, 880].forEach((f, i) => a.tone({ f, d: .16, w: i * .07, g: .14, type: 'square' })),
+  'd:bossWake': a => { a.tone({ f: 70, to: 46, d: 1.3, g: .45, type: 'sawtooth' }); a.noise({ d: 1.2, g: .3, high: 700, to: 90 }); }, 'd:bossHit': a => a.tone({ f: 420, to: 160, d: .16, g: .2, type: 'square' }), 'd:spit': (a, p) => a.tone({ f: 340, to: 620, d: .14, g: .13, type: 'triangle', pan: p }), 'd:strike': (a, p) => { a.tone({ f: 100, to: 45, d: .25, g: .28, pan: p }); a.noise({ d: .22, g: .24, high: 1600, to: 200, pan: p }); }, 'd:bossDown': a => { a.tone({ f: 160, to: 28, d: 1.4, g: .45, type: 'sawtooth' }); [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => a.tone({ f, d: .7, w: .9 + i * .1, g: .14, type: 'triangle', echo: .6 })); },
+  't:sonar': a => { a.tone({ f: 1240, d: .7, g: .2, echo: .9 }); a.tone({ f: 1240, d: .5, w: .5, g: .08, echo: .8 }); }, 't:torpedo': a => { a.noise({ d: .4, g: .24, low: 420, to: 1800 }); a.tone({ f: 220, to: 480, d: .25, g: .12, type: 'sawtooth' }); }, 't:shield': a => a.tone({ f: 330, to: 990, d: .4, g: .15, type: 'triangle', echo: .6 }), 't:balloon': a => a.tone({ f: 260, to: 780, d: .35, g: .15, type: 'triangle' }),
+};
+Object.assign(SOUNDS, {
+  'd:offer': a => [523, 659, 880].forEach((f, i) => a.tone({ f, d: .34, w: i * .11, g: .13, type: 'triangle', echo: .5 })),
+  'd:card': a => { a.noise({ d: .25, g: .12, low: 1500, to: 5200 }); [659, 988, 1319].forEach((f, i) => a.tone({ f, d: .3, w: .05 + i * .06, g: .13, type: 'triangle', echo: .5 })); },
+  'd:up': (a, p, n) => a.tone({ f: 520 * 1.0595 ** Math.min(12, n), d: .1, g: .08, type: 'square' }),
+  'd:swap': a => a.tone({ f: 520, to: 760, d: .08, g: .12, type: 'square' }), 'd:rush': a => { a.noise({ d: .34, g: .26, low: 500, to: 3200 }); a.tone({ f: 200, to: 520, d: .22, g: .1, type: 'sawtooth' }); },
+  'd:ram': (a, p) => { a.tone({ f: 240, to: 70, d: .2, g: .28, type: 'square', pan: p }); a.noise({ d: .15, g: .24, high: 3000, to: 300, pan: p }); }, 'd:pop': a => { a.tone({ f: 500, to: 1500, d: .09, g: .2 }); a.noise({ d: .1, g: .14, high: 6000, to: 2000 }); },
+  'd:gold': (a, p) => { a.tone({ f: 1319, d: .09, g: .11, type: 'triangle', pan: p }); a.tone({ f: 1976, d: .14, w: .05, g: .09, type: 'triangle', pan: p }); }, 'd:team': a => [784, 988, 1319, 1568].forEach((f, i) => a.tone({ f, d: .28, w: i * .06, g: .13, type: 'triangle', echo: .5 })),
+  'd:fired': a => { a.noise({ d: .22, g: .3, high: 4200, to: 500 }); a.tone({ f: 620, to: 180, d: .2, g: .16, type: 'sawtooth' }); }, 'd:aimed': a => [0, 1, 2].forEach(i => a.tone({ f: 988, to: 880, d: .1, w: i * .15, g: .2, type: 'square' })),
+  'd:slip': a => { a.noise({ d: .2, g: .14, low: 2000, to: 5000 }); [880, 1319].forEach((f, i) => a.tone({ f, d: .16, w: i * .07, g: .13, type: 'triangle' })); }, 'd:loot': a => { a.tone({ f: 130, to: 50, d: .25, g: .26 }); [659, 880, 1175, 1568].forEach((f, i) => a.tone({ f, d: .2, w: .08 + i * .06, g: .14, type: 'square' })); },
+  'd:robbed': a => { a.tone({ f: 150, to: 44, d: .4, g: .34 }); a.noise({ d: .3, g: .3, high: 2400, to: 160 }); [620, 470, 330].forEach((f, i) => a.tone({ f, d: .2, w: .14 + i * .11, g: .14, type: 'square' })); }, 'd:bought': a => { a.noise({ d: .06, g: .2, high: 5000 }); [880, 1319].forEach((f, i) => a.tone({ f, d: .2, w: .04 + i * .07, g: .14, type: 'triangle' })); },
+  'd:crystal': (a, p) => [1047, 1319, 1568, 2093].forEach((f, i) => a.tone({ f, d: .6, w: i * .05, g: .07, echo: .8, pan: p })), 'd:reserve': a => { a.noise({ d: .5, g: .2, low: 700, to: 2800 }); a.tone({ f: 440, to: 660, d: .3, g: .14, type: 'triangle' }); }, 'd:sos': a => [0, 1, 2].forEach(i => a.tone({ f: 660, to: 990, d: .22, w: i * .26, g: .2, type: 'square' })),
+  'e:shoal': a => [659, 784, 988, 1175, 1319, 1568].forEach((f, i) => a.tone({ f, d: .3, w: i * .06, g: .12, type: 'triangle', echo: .6 })), 'e:frenzy': a => { [0, 1, 2, 3].forEach(i => a.tone({ f: 82, to: 62, d: .18, w: i * .2, g: .36, type: 'sawtooth' })); a.noise({ d: .9, g: .16, high: 900, to: 200 }); },
+  'e:dark': a => { a.tone({ f: 440, to: 55, d: 1.3, g: .26, type: 'triangle' }); a.tone({ f: 447, to: 58, d: 1.3, g: .16, type: 'triangle' }); }, 'e:whale': a => { a.tone({ f: 130, to: 300, d: 1.4, g: .28, echo: .9 }); a.tone({ f: 290, to: 165, d: 1.5, w: 1.1, g: .22, echo: .9 }); }, 'e:volcano': a => { a.tone({ f: 60, to: 30, d: 1.6, g: .5, type: 'sawtooth' }); a.noise({ d: 1.6, g: .42, high: 900, to: 60 }); },
+});
+// Each tune is a chord loop with a bass, a soft pad and a melody picked from the chord.
+const TUNES = {
+  ship: { bpm: 104, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 65]], lead: [0, 2, 3, 2, 1, 3, 2, 0], up: 12, kind: 'triangle' },
+  sea0: { bpm: 92, chords: [[50, 57, 62, 66], [47, 54, 59, 62], [43, 55, 59, 62], [45, 57, 61, 64]], lead: [3, null, 2, 1, null, 2, 3, null], up: 12, kind: 'sine' },
+  sea1: { bpm: 84, chords: [[45, 57, 60, 64], [41, 53, 57, 60], [43, 55, 58, 62], [40, 52, 56, 59]], lead: [null, 1, null, 3, 2, null, null, 1], up: 12, kind: 'sine' },
+  sea2: { bpm: 72, chords: [[40, 52, 55, 59], [41, 53, 56, 60], [38, 50, 53, 57], [40, 52, 56, 59]], lead: [3, null, null, 2, null, null, 1, null], up: 0, kind: 'sine' },
+  boss: { bpm: 144, chords: [[40, 52, 55, 59], [40, 52, 55, 60], [43, 55, 58, 62], [42, 54, 57, 61]], lead: [0, 0, 3, 0, 2, 0, 1, 2], up: 12, kind: 'square' },
+};
+export function song(id) {
+  const t = TUNES[id]; return { bpm: t.bpm, play(step, at, note) {
+    const bar = Math.floor(step / 16) % t.chords.length, chord = t.chords[bar], beat = step % 16, pick = t.lead[(step + (Math.floor(step / 64) % 2) * 3) % t.lead.length];
+    if (beat === 0) for (const n of chord.slice(1)) note(n, { d: 60 / t.bpm * 7.4, g: .09, type: 'sine', echo: .25 }); if (id === 'boss' ? beat % 2 === 0 : beat === 0 || beat === 6 || beat === 8 || beat === 14) note(chord[0] - (id === 'boss' && beat % 4 ? 0 : 12), { d: id === 'boss' ? .16 : .5, g: .3, type: 'triangle' });
+    if (pick !== null && pick !== undefined && (id !== 'sea2' || beat % 4 === 0)) note(chord[pick] + t.up, { d: id === 'boss' ? .13 : .42, g: id === 'boss' ? .07 : .13, type: t.kind, echo: .5 });
+  } };
+}

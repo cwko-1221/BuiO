@@ -33,20 +33,20 @@ function menu(body) {
   ];
   const first = [[openrouter, 'openrouter'], [google, 'google']].filter(([from]) => from.configured());
   if (!first.length) return cloud;
-  return [{ id: 'auto', first: first[0][1], level: first[0][1] }, ...first.flatMap(([from, level]) => from.models().map(({ id, name, logs }) => ({ id, name, level, ...(logs ? { logs } : {}) }))),
+  const auto = openrouter.configured() ? [{ id: 'auto', first: 'openrouter', level: 'openrouter' }] : workersAi.configured() ? [cloud[0]] : [{ id: 'auto', level: 'manualOnly' }];
+  return [...auto, ...first.flatMap(([from, level]) => from.models().map(({ id, name, logs }) => ({ id, name, level, ...(logs ? { logs } : {}) }))),
     ...(workersAi.configured() ? cloud.slice(1) : [])];
 }
 
-const CODE = /程式|編碼|\bcode\b|\bprogram(?:s|ming)?\b/i, REASON = /推理|證明|深入分析|邏輯|\breason(?:s|ing)?\b|\bprove\b/i, MARKING = /批改|改卷|手寫|\bmark(?:s|ing)?\b|handwrit/i;
 /**
  * GLM is a first choice in both chat and work. Cloudflare can finish the reply
  * when GLM fails. Other explicit choices in chat stay on the selected model.
  * Left to the platform, the strongest comes first: GLM, then Qwen, then Gemma. It cannot see, and Nemotron's maker keeps what it is
  * sent, so pictures, which may show pupils or their work, go to Cloudflare's model that copies
  * handwriting as it stands. For the same reason Nemotron gives way once pupils come into it
- * (`pupils`). Google, when it is on, gets the model that suits the question.
+ * (`pupils`). Google requires a manual selection.
  */
-async function pick(id, { pictured = false, page = false, work = false, question = '', pupils = false } = {}) {
+async function pick(id, { pictured = false, work = false, pupils = false } = {}) {
   const chosen = MODELS.find(item => item.id === id);
   if (chosen) return [chosen.model];
   const { bestModels, readModel } = workersAi.settings(), cloud = pictured && readModel ? [readModel] : bestModels;
@@ -58,8 +58,7 @@ async function pick(id, { pictured = false, page = false, work = false, question
     return work ? [first, ...(pictured ? [] : openrouter.open(['glm'])), ...cloud] : [first];
   }
   if (google.isGoogle(id) && google.configured()) return work && workersAi.configured() ? [google.modelOf(id), ...cloud] : [google.modelOf(id)];
-  const ids = pictured && MARKING.test(question) ? ['gemini', 'flash38'] : work ? undefined : page || CODE.test(question) ? ['flash38', 'gemma31', 'gemini'] : REASON.test(question) ? ['gemini', 'gemma31', 'flash38'] : undefined;
-  return ai.order({ free: pictured ? [] : ['glm'], ids, cloud });
+  return ai.order({ free: pictured ? [] : ['glm'], cloud });
 }
 /** Cloudflare's alone, the lightest first, and all that a pupil's question may go to. */
 function forPupils(pictured = false) {

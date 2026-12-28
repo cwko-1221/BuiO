@@ -47,7 +47,7 @@ npm run dev
 - `OPENROUTER_API_KEY`（及可選的 `OPENROUTER_API_KEY2`、`OPENROUTER_API_KEY3`…、帳戶名稱 `OPENROUTER_ACCOUNT_NAME`、`OPENROUTER_ACCOUNT_NAME2`…）：可選，[OpenRouter 金鑰](https://openrouter.ai/settings/keys)。設定並重啟後，老師的 AI 聊天（「對話」和「工作」）及網上功課的 AI 出題會先用免費模型 GLM 5.3（`z-ai/glm-5.3:free`），次數用完、太忙或未能回應時會自動轉用下一個 OpenRouter 帳戶，全部用完再自動轉用 Cloudflare，先用 Qwen 3.8，再用 Gemma 4（出題時 Nemotron 排在兩者之間）。老師亦可自選 Nemotron 3.5 Super VL（`nvidia/nemotron-3.5-super-vl:free`），並在 AI 聊天助手與網上功課的額度面板查看合併餘額及手動切換帳戶（全校同步）。平台只會呼叫這兩個 `:free` 模型，不會產生費用。未設定時全部使用 Cloudflare。
 - OpenRouter 的免費次數由整個帳戶共用：每分鐘 20 次、每日 50 次，累計購買滿 10 credits 後為每日 1,000 次。「工作」每一步算一次。頁頂的餘額由 OpenRouter 提供。
 - 以下只用 Cloudflare：學生的 AI 聊天（OpenRouter 的條款要求年滿 18 歲）、批改學生已提交的作品、「自動」模式下的圖片，以及所有繪圖。NVIDIA 會記錄送到免費 Nemotron 的內容，並要求不要送出個人資料，所以涉及學生紀錄或附件時，平台會改用其他模型。老師在 AI 聊天附上的文字會先把學生姓名換成代號，圖片則會原樣送出。
-- Google AI Studio 已停用，因為香港不在[支援地區](https://ai.google.dev/gemini-api/docs/available-regions)。程式仍保留，要同時設定 `GOOGLE_AI=on` 和 `GEMINI_API_KEY` 才會啟用。
+- Google AI Studio 設定 GEMINI_API_KEY 後只供老師手動選用，GOOGLE_AI=off 可停用。請確認[支援地區](https://ai.google.dev/gemini-api/docs/available-regions)。
 - `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`：網上功課的朗讀錄音（與中文朗讀評估共用）。只在老師製作或試聽時使用；未設定時，學生會聽到裝置內置的語音
 - `SESSION_MAX_AGE_DAYS`：登入 cookie 有效期，預設為 365 日；可按學校的裝置政策調短
 - `DB_RETRY_ATTEMPTS`：資料庫唯讀查詢遇到暫時連線錯誤時的重試次數，預設為 2

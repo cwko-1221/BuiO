@@ -4,6 +4,8 @@ const config = require('../../config');
 const store = require('../../db/jsonStore');
 const { getPool } = require('../db/database');
 
+const MAX_ANALYSIS_SECONDS = 600;
+
 // Hong Kong has no daylight-saving changes. Keep the database predicate on the
 // timestamp itself, so existing time indexes remain usable in either DB mode.
 function hongKongDayBounds(now = new Date()) {
@@ -84,10 +86,10 @@ async function todayOverview(studentId, allTags) {
              CASE WHEN COUNT(*) > 0
                   THEN ROUND(CAST(SUM(CAST(IsCorrect AS INT)) AS NUMERIC) / COUNT(*) * 100, 1)
                   ELSE 0 END AS todayaccuracy,
-             COALESCE(ROUND(CAST(AVG(TimeSpent) AS NUMERIC), 1), 0) AS avgtime
+             COALESCE(ROUND(CAST(AVG(TimeSpent) FILTER (WHERE TimeSpent > 0 AND TimeSpent <= $5) AS NUMERIC), 1), 0) AS avgtime
       FROM QuestionLogs
       WHERE StudentID = $1 AND Timestamp >= $3 AND Timestamp < $4 AND Tag = ANY($2::text[])`,
-      [studentId, allTags, start, end]);
+      [studentId, allTags, start, end, MAX_ANALYSIS_SECONDS]);
     return rows[0];
   }
   const logs = store.load().questionLogs.filter(
@@ -95,7 +97,8 @@ async function todayOverview(studentId, allTags) {
       && Date.parse(l.timestamp) >= Date.parse(start) && Date.parse(l.timestamp) < Date.parse(end));
   const tq = logs.length;
   const tc = logs.filter(l => l.iscorrect).length;
-  const avg = tq > 0 ? Math.round((logs.reduce((a, l) => a + (l.timespent || 0), 0) / tq) * 10) / 10 : 0;
+  const times = logs.map(l => Number(l.timespent)).filter(seconds => seconds > 0 && seconds <= MAX_ANALYSIS_SECONDS);
+  const avg = times.length ? Math.round(times.reduce((sum, seconds) => sum + seconds, 0) / times.length * 10) / 10 : 0;
   return {
     todayquestions: tq,
     todaycorrect: tc,
@@ -159,17 +162,17 @@ async function timeAnalysis(studentId, allTags) {
              ROUND(CAST(MIN(TimeSpent) AS NUMERIC), 1) AS mintime,
              ROUND(CAST(MAX(TimeSpent) AS NUMERIC), 1) AS maxtime
       FROM QuestionLogs
-      WHERE StudentID = $1 AND TimeSpent > 0 AND Tag = ANY($2::text[])
-      GROUP BY Tag ORDER BY avgtime DESC`, [studentId, allTags]);
+      WHERE StudentID = $1 AND TimeSpent > 0 AND TimeSpent <= $3 AND Tag = ANY($2::text[])
+      GROUP BY Tag ORDER BY avgtime DESC`, [studentId, allTags, MAX_ANALYSIS_SECONDS]);
     return rows;
   }
   const logs = store.load().questionLogs.filter(
-    l => l.studentid === studentId && allTags.includes(l.tag) && (l.timespent || 0) > 0);
+    l => l.studentid === studentId && allTags.includes(l.tag) && l.timespent > 0 && l.timespent <= MAX_ANALYSIS_SECONDS);
   const byTag = new Map();
   for (const l of logs) {
     let agg = byTag.get(l.tag);
     if (!agg) { agg = { sum: 0, count: 0, min: Infinity, max: 0 }; byTag.set(l.tag, agg); }
-    agg.sum += l.timespent; agg.count += 1;
+    agg.sum += Number(l.timespent); agg.count += 1;
     if (l.timespent < agg.min) agg.min = l.timespent;
     if (l.timespent > agg.max) agg.max = l.timespent;
   }

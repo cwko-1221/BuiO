@@ -36,7 +36,7 @@ const MODULES = {
   whiteboard: { pages: ['whiteboard'], api: ['whiteboard'] },
   report: { pages: ['report.html', 'report-app'], api: ['report'] },
   chinese: { pages: ['chinese'], api: ['chinese'] },
-  game: { pages: ['games', 'game', 'quiz-mode', 'tower-defense'], api: ['games', 'game', 'tower-defense'] },
+  game: { pages: ['games', 'game', 'quiz-mode', 'tower-defense', 'arcade'], api: ['games', 'game', 'tower-defense', 'arcade'] },
   english: { pages: ['english'], api: ['english'] },
   phonics: { pages: ['phonics'], api: ['phonics'] },
 };

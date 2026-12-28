@@ -169,9 +169,11 @@ function aiRequest(kind, body = {}) {
   const common = { subject: repo.SUBJECTS.includes(body.subject) ? body.subject : 'chinese', grade: repo.GRADES.includes(body.grade) ? body.grade : 'P3',
     level: ['easy', 'normal', 'hard', 'ncs'].includes(body.level) ? body.level : 'normal', topic: text(body.topic, 500) };
   common.category = areas.get(common.subject, body.category) ? body.category : '';
-  if (['passage', 'questions', 'distractors'].includes(kind) && body.model && body.model !== 'auto') {
-    if (!ai.writerChoices().some(item => item.id === body.model)) repo.fail('所選的 AI 模型未能使用，請選擇其他模型。', 400, 'AI_MODEL');
-    common.model = body.model;
+  const roles = kind === 'questions' ? ['model', 'reviewModel', 'blindModel'] : ['passage', 'distractors'].includes(kind) ? ['model'] : [];
+  for (const role of roles) {
+    if (!body[role] || body[role] === 'auto') continue;
+    if (!ai.writerChoices().some(item => item.id === body[role])) repo.fail('所選的 AI 模型未能使用，請選擇其他模型。', 400, 'AI_MODEL');
+    common[role] = body[role];
   }
   if (kind === 'passage') {
     if (!common.topic) repo.fail('請先輸入主題。');
@@ -189,10 +191,17 @@ function aiRequest(kind, body = {}) {
     return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts,
       task: { genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: ['talk', 'answer'].includes(body.task?.kind) ? body.task.kind : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
   }
+  const assessment = Array.isArray(body.assessment) ? body.assessment.slice(0, core.MAX_QUESTIONS).map(q => ({
+    prompt: text(q?.prompt, 600), script: text(q?.script, 1500), options: Array.isArray(q?.options) ? q.options.slice(0, 6).map(o => text(o, 300)) : []
+  })) : undefined;
   if (kind === 'picture') {
-    const description = text(body.description, 500);
+    const description = text(body.description, 500), passage = text(body.passage, 6000);
     if (!description) repo.fail('請先描述圖片。');
-    return async (report, owner) => { const file = await media.image(await ai.picture({ description, style: body.style, passage: text(body.passage, 6000), look: text(body.look, 200) }, report)); return { image: await repo.putMedia(owner, file.mime, file.bytes) }; };
+    return async (report, owner) => {
+      const file = await media.image(await ai.picture({ description, style: body.style, passage, assessment, look: text(body.look, 200) }, report));
+      if (assessment?.length && !await ai.reviewPictures({ passage, assessment, images: [file.bytes] })) repo.fail('圖片可能透露答案或與課文不符，請修改描述再試。');
+      return { image: await repo.putMedia(owner, file.mime, file.bytes) };
+    };
   }
   if (kind === 'pictures') {
     const list = value => (Array.isArray(value) ? value : []).slice(0, 6);
@@ -203,9 +212,14 @@ function aiRequest(kind, body = {}) {
       // The teacher's own earlier picture, so that the character stays the same.
       const earlier = body.like && await repo.getMedia(body.like);
       const like = earlier && earlier.ownerId === owner && /^image/.test(earlier.mime) ? (await media.image(earlier.bytes, { side: 500 })).bytes : null;
-      const { sheet, ...made } = await ai.pictureSet({ like, passage: text(body.passage, 6000), prompt: text(body.prompt, 1000), options, scenes, wanted, style: body.style, force: body.force === true,
+      const { images, ...made } = await ai.pictureSet({ like, assessment, passage: text(body.passage, 6000), prompt: text(body.prompt, 1000), options, scenes, wanted, style: body.style, force: body.force === true,
         look: { text: text(body.look?.text, 200), en: text(body.look?.en, 400) } }, report);
-      if (sheet) for (const [n, bytes] of (sheet.columns > 1 ? await media.panels(sheet.bytes, sheet.columns, sheet.rows, made.items.length) : [(await media.image(sheet.bytes, { side: 640 })).bytes]).entries()) made.items[n].image = await repo.putMedia(owner, 'image/jpeg', bytes);
+      if (images) {
+        const files = await Promise.all(images.map(async bytes => (await media.image(bytes, { side: 640 })).bytes));
+        const question = { prompt: text(body.prompt, 1000), options: wanted.map(i => options[i]) };
+        if (!await ai.reviewPictures({ passage: text(body.passage, 6000), assessment, question, sample: made.who ? like : null, images: files })) repo.fail('圖片未能清楚表達選項，請修改描述再試。');
+        for (const [n, bytes] of files.entries()) made.items[n].image = await repo.putMedia(owner, 'image/jpeg', bytes);
+      }
       return made;
     };
   }
@@ -214,7 +228,7 @@ function aiRequest(kind, body = {}) {
       options: (Array.isArray(item?.options) ? item.options : []).slice(0, 6).map(option => text(option, 300)) })).filter(item => item.id && item.options.length > 1 && item.options.every(Boolean));
     const passage = text(body.passage, 6000), cover = Boolean(passage && body.cover);
     if (!cover && !questions.length) repo.fail('沒有地方需要配圖。');
-    return illustrate.bind(null, { passage, title: text(body.title, 120), cover, questions, style: body.style, look: { text: text(body.look?.text, 200), en: text(body.look?.en, 400), like: typeof body.look?.like === 'string' ? body.look.like : '' } });
+    return illustrate.bind(null, { passage, assessment, existingCover: text(body.existingCover, 100), title: text(body.title, 120), cover, questions, style: body.style, look: { text: text(body.look?.text, 200), en: text(body.look?.en, 400), like: typeof body.look?.like === 'string' ? body.look.like : '' } });
   }
   if (kind === 'distractors') {
     const question = core.clean({ id: 'fill', type: 'fill', prompt: body.question?.prompt, text: body.question?.text });

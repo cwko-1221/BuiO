@@ -18,6 +18,7 @@
     let answers = []; // marked on this device: { index, isCorrect, userAnswer, correctAnswer, timeTaken, ... }
     let timer = null;
     let questionStartTime = 0;
+    let pausedAt = null;
     let totalQuizTime = 0;
     let studentInfo = null;
     let quizTicket = null;
@@ -629,17 +630,31 @@
     // Timer
     // ========================================
     function startTimer(elapsed = 0) {
-        questionStartTime = Date.now() - elapsed * 1000;
+        const now = performance.now();
+        questionStartTime = now - elapsed * 1000;
+        pausedAt = document.hidden ? now : null;
         clearInterval(timer);
         timer = setInterval(() => {
-            const elapsed = Math.floor((Date.now() - questionStartTime) / 1000);
+            const elapsed = Math.floor(((pausedAt ?? performance.now()) - questionStartTime) / 1000);
             timerValue.textContent = elapsed;
         }, 100);
     }
 
+    document.addEventListener('visibilitychange', () => {
+        if (timer === null) return;
+        const now = performance.now();
+        if (document.hidden) {
+            pausedAt ??= now;
+        } else if (pausedAt !== null) {
+            questionStartTime += now - pausedAt;
+            pausedAt = null;
+        }
+    });
+
     function stopTimer() {
         clearInterval(timer);
-        return (Date.now() - questionStartTime) / 1000;
+        timer = null;
+        return ((pausedAt ?? performance.now()) - questionStartTime) / 1000;
     }
 
     // ========================================

@@ -230,6 +230,11 @@ const EXACT = new Map(Object.entries({
   '示範題庫無法刪除。': 'The demo question bank cannot be deleted.',
   '遊戲題庫需要 Postgres 資料庫（開發模式可使用示範題庫）。': 'Game question banks need a Postgres database (the demo bank works in development).',
   '未有學生加入。': 'No students have joined yet.',
+  '不能再加場了。': 'No more arenas can be added.',
+  '找不到這個場。': 'That arena was not found.',
+  '這個場已經滿了，請選另一個。': 'That arena is full. Please pick another.',
+  '這一隊已經滿了，請選另一隊。': 'That team is full. Please pick the other one.',
+  '現在不能轉場。': 'You cannot change arena now.',
   '遊戲已經結束。': 'The game is over.',
   '無法產生房間代碼': 'Could not generate a room code',
   '搵唔到呢個房間，請檢查代碼。': 'That room could not be found — check the code.',
@@ -364,6 +369,18 @@ const EXACT = new Map(Object.entries({
   '學生功能只供學生使用。': 'This is a student-only feature.',
   '缺少防重複提交識別碼。': 'Missing the duplicate-submission token.',
   '請提供防止重複提交識別碼。': 'Please supply a duplicate-submission token.',
+  // --- arcade games (arcade-app/server) ----------------------------------
+  '取題請求識別碼不正確。': 'That question request is not valid.',
+  '請先看清楚題目，稍後再答。': 'Take a moment to read carefully, then answer.',
+  '找不到由你開啟的課堂。': 'No class opened by you was found.',
+  '課堂正由另一個分頁控制。': 'Another tab is running this class.',
+  '請先以老師身份登入。': 'Please sign in as a teacher first.',
+  '找不到這個遊戲。': 'That game was not found.',
+  '正在建立房間。': 'The room is being created.',
+  '你尚未加入這個房間。': 'You have not joined this room yet.',
+  '房間已滿。': 'The room is full.',
+  '請稍後再試。': 'Please try again shortly.',
+  '暫時未能完成，請再試。': 'That could not be completed. Please try again.',
 }));
 
 // Messages the server builds at runtime, matched against the finished string.

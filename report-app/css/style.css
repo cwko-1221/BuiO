@@ -299,7 +299,7 @@ a { color: var(--accent-cyan); text-decoration: none; }
 .filter-group { display: flex; flex-direction: column; gap: 4px; }
 .filter-group label { font-size: 13px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
 .select {
-    color-scheme: dark; /* Force native dark UI for the dropdown */
+    color-scheme: only light;
     padding: 8px 14px;
     background: var(--bg-card);
     color: var(--text-primary);
@@ -318,12 +318,12 @@ a { color: var(--accent-cyan); text-decoration: none; }
 }
 .select:focus { outline: none; border-color: var(--accent-indigo); box-shadow: 0 0 0 3px rgba(11, 114, 118,0.15); }
 .select option {
-    background-color: #1E293B;
-    color: #33291f;
+    background-color: var(--bg-card);
+    color: var(--text-primary);
 }
 .select optgroup {
-    background-color: #0F172A;
-    color: #5a4d3f;
+    background-color: var(--bg-card-hover);
+    color: var(--text-secondary);
     font-weight: 700;
 }
 .select[multiple] {

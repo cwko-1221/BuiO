@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "case": "desktop opaque-origin sandbox, full inquiry, real 3D drag, clock pause, bilingual state, three-question analysis directly to completion, report",
+      "passed": true
+    },
+    {
+      "case": "390×844 phone, actual touchscreen taps, both rounds, English",
+      "passed": true
+    },
+    {
+      "case": "844×390 landscape, English, no horizontal overflow",
+      "passed": true
+    },
+    {
+      "case": "1024×768 tablet, English, no horizontal overflow",
+      "passed": true
+    },
+    {
+      "case": "direct file:// opening with blocked network",
+      "passed": true
+    },
+    {
+      "case": "WebGL failure shows a readable recovery screen",
+      "passed": true
+    }
+  ],
+  "htmlSha256": "8ae87a12dcfcb8f7d5cc96654708de616616ebea9e9db9bc6e784e0a4ce8a2b4",
+  "googleSitesAccountPasteVerified": false,
+  "verifiedAt": "2026-11-18T10:18:46.932Z"
+}

@@ -38,7 +38,7 @@ function cards() {
     const both = item.picturesLevel && item.picturesLevel !== item.level;
     return `<label class="pick"><input type="radio" name="model" value="${esc(item.id)}"${item.id === choice ? ' checked' : ''}><span>
       <span class="pickHead"><b>${esc(nameOf(item))}</b><em data-level="${item.level}">${esc(t(`model.${item.level}`))}</em>${both ? `<em data-level="${item.picturesLevel}">${esc(t('model.withPictures', { level: t(`model.${item.picturesLevel}`) }))}</em>` : ''}</span>
-      <small>${esc(t(`model.${item.first ? `${item.first}Auto` : item.id}.use`, item))}</small>
+      <small>${esc(t(`model.${item.level === 'manualOnly' ? 'manualOnly' : item.first ? `${item.first}Auto` : item.id}.use`, item))}</small>
       ${item.id === 'auto' ? '' : `<small>${esc(t(`model.${item.id}.care`))}</small>`}
       ${item.id !== 'auto' && item.neurons ? `<small>${esc(t('model.each', { n: item.neurons }))}</small>` : ''}</span></label>`;
   }).join('')}</fieldset>${working && drawers.length ? `<fieldset><legend>${esc(t('art.model'))}</legend><p>${esc(t('art.when'))}</p>${drawers.map(item => `<label class="pick"><input type="radio" name="drawer" value="${esc(item.id)}"${item.id === drawer ? ' checked' : ''}><span><span class="pickHead"><b>${esc(item.name)}</b><em${item.neurons > 80 ? ' data-level="medium"' : ''}>${esc(t('art.each', { n: item.neurons }))}</em></span><small>${esc(t(`art.${item.id}`))}</small></span></label>`).join('')}</fieldset>` : ''}<p>${esc(t('model.note'))}</p>`;
@@ -69,7 +69,7 @@ export function setModels(models, account, changed, artists) {
   if (!list.length) return;
   choice = list[0].id;
   key = `buio-ai-model:${account}`;
-  try { const kept = localStorage.getItem(key); if (find(kept)) choice = kept; } catch { /* private browsing */ }
+  try { const kept = localStorage.getItem(key); if (find(kept) && find(kept).level !== 'google') choice = kept; } catch { /* private browsing */ }
   try { const kept = localStorage.getItem(`${key}:art`); if (drawers.some(item => item.id === kept)) drawer = kept; } catch { /* private browsing */ }
   setThinking(false);
   try { setThinking(localStorage.getItem(key + ':thinking') === 'true'); } catch { /* private browsing */ }

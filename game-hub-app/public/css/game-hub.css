@@ -3,3 +3,4 @@
 .room-refresh-status:not([hidden]){display:flex;align-items:center;gap:12px;margin:0 0 12px;color:var(--muted);font-size:15px}
 #retryRoomsBtn{min-height:44px;padding:8px 12px;white-space:nowrap}
 #retryRoomsBtn:disabled{opacity:.6;cursor:wait}
+.game-choice.arcade{--game-color:var(--cyan)}.unified-room.arcade{--room-color:var(--cyan)}.room-game-mark{overflow:hidden}.room-game-mark img{width:100%;height:100%;object-fit:cover}

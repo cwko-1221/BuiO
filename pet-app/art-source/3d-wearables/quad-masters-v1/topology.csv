@@ -1,0 +1,12 @@
+﻿id,name,quads,triangles,ngons,quad_percent,render_triangles,texture,uv,packed
+01,teal officer hat,4756,497,0,90.54,10009,4096x4096,1,True
+02,moon tiara,4368,1113,0,79.69,9849,4096x4096,1,True
+04,ornate glasses,4582,1501,0,75.32,10665,4096x4096,1,True
+05,teal fabric pouch,5038,350,0,93.5,10426,4096x4096,1,True
+06,purple moon collar,4871,862,0,84.96,10604,4096x4096,1,True
+07,teal fabric face mask,5220,611,0,89.52,11051,4096x4096,1,True
+08,purple quilted headband,4754,347,0,93.2,9855,4096x4096,1,True
+09,green leather bag,4878,320,0,93.84,10076,4096x4096,1,True
+10,purple fairy wings,4469,934,0,82.71,9872,4096x4096,1,True
+11,seashell,4954,640,0,88.56,10548,4096x4096,1,True
+12,purple star crystal,4599,672,0,87.25,9870,4096x4096,1,True

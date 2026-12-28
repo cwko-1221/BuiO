@@ -1,0 +1,20 @@
+{
+  "passed": true,
+  "checks": [
+    "Actual centre clicks select all six materials correctly at default, zoomed and rotated camera views; hidden geometry and reflection lines cannot steal clicks",
+    "Actual pickup, continuous pointer movement and direction changes produce visible liquid waves; carrying and bench preserve thermal state",
+    "ice: automatic heating observation, freeze observation, verdict, relevant three-choice answers and record unlock",
+    "bread: automatic heating observation, freeze observation, verdict, relevant three-choice answers and record unlock",
+    "chocolate: automatic heating observation, cool observation, verdict, relevant three-choice answers and record unlock",
+    "egg: automatic heating observation, freeze observation, verdict, relevant three-choice answers and record unlock",
+    "charcoal: automatic heating observation, freeze observation, verdict, relevant three-choice answers and record unlock",
+    "butter: automatic heating observation, cool observation, verdict, relevant three-choice answers and record unlock",
+    "Air-style loading and chapter flow; larger inspector; no manual record button; dismiss/resume and bilingual automatic question recovery",
+    "Wrong answers cannot unlock the next material; records and analysis preserve the ice-water-ice evidence sequence",
+    "390px touch drag and automatic ABC questions; English observation and verdict; landscape layout",
+    "Opaque allow-scripts sandbox, denied storage and zero external requests; direct offline HTML also opens automatic questions"
+  ],
+  "sha256": "f23c45b3d991079eab98226a36cbf3aaf5f85fbdb48ed577881403ada1a6bd48",
+  "realGoogleSitesPasteTested": false,
+  "completed": "2026-11-16T14:32:14.113Z"
+}
