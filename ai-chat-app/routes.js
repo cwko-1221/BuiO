@@ -322,7 +322,7 @@ teacher.get('/usage', run(async () => {
   const [cloud, free, googles] = await Promise.all([
     workersAi.configured() ? usage.today({ fresh: true }) : null,
     openrouter.configured() ? openrouter.today({ fresh: true }) : null,
-    google.configured() ? google.today() : null,
+    google.configured() ? google.today({ fresh: true }) : null,
   ]);
   return { usage: cloud, openrouter: openrouter.configured() ? free || {} : null, google: googles };
 }));
@@ -335,6 +335,11 @@ teacher.put('/openrouter-account', run(async req => {
   const chosen = await openrouter.selectAccount(req.body?.account);
   console.log('[ai-chat] openrouter account switched', JSON.stringify({ by: me(req), account: chosen.id }));
   return { account: chosen.id, openrouter: await openrouter.today() };
+}));
+teacher.put('/google-account', run(async req => {
+  const chosen = await google.selectAccount(req.body?.account);
+  console.log('[ai-chat] google account switched', JSON.stringify({ by: me(req), account: chosen.id }));
+  return { account: chosen.id, google: await google.today() };
 }));
 // What pupils wrote. Every teacher may read it, and says when a call for help has been seen to.
 const plain = messages => messages.map(({ people, ...message }) => ({ ...message, ...(people?.length ? { coded: true } : {}) }));

@@ -42,7 +42,7 @@ before(async () => {
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(6000 + Math.floor(Math.random() * 300));
   base = `http://127.0.0.1:${port}`;
-  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', '']]));
+  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, ''], [`GEMINI_API_KEY${i + 2}`, ''], [`GEMINI_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', ''], ['GEMINI_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'google-first-test', GOOGLE_CREDENTIALS_JSON: '',
     ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: '', GOOGLE_AI: '', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: g } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
@@ -107,8 +107,8 @@ test('homework passage uses explicitly selected Google model', async () => {
   let state; do { await wait(50); state = await call(T, `/api/online-homework/ai/${job}`); } while (!state.done);
   assert.equal(state.result?.title, '郊遊', state.raw);
   assert.deepEqual([google.map(item => item.model), cloudy.length], [[GEMMA], 0]);
-  const [{ google: left }, { usage }] = [await call(T, '/api/ai-chat/usage'), await call(T, '/api/online-homework/ai-usage')];
-  assert.ok(left[0].left < 14400 && usage.total.limit === 10000);
+  const [{ google: left }, { usage, google: hwLeft }] = [await call(T, '/api/ai-chat/usage'), await call(T, '/api/online-homework/ai-usage')];
+  assert.ok(left.models[0].left < 14400 && hwLeft.models[0].left < 14400 && usage.total.limit === 10000);
 });
 
 test('manual reviewers and blind solvers stay selected through a refill', async () => {
@@ -155,11 +155,11 @@ test('when the quota goes half way through work, Cloudflare finishes it and Goog
   const next = await say({ text: '再寫一句' }, [], ['好。']);
   assert.deepEqual([google.length, cloudy.length, next.end.model], [0, 1, 'qwen'], 'not asked again within the minute');
   const { google: left } = await call(T, '/api/ai-chat/usage');
-  assert.ok(left.every(row => row.left > 0), 'a limit by the minute does not use up the day');
+  assert.ok(left.models.every(row => row.left > 0), 'a limit by the minute does not use up the day');
 });
 
 test('a day’s quota, a refused key and a call without a signature', async t => {
-  const kept = { ...process.env }, extraKeys = Array.from({ length: 40 }, (_, i) => `OPENROUTER_API_KEY${i + 2}`);
+  const kept = { ...process.env }, extraKeys = Array.from({ length: 40 }, (_, i) => [`OPENROUTER_API_KEY${i + 2}`, `GEMINI_API_KEY${i + 2}`]).flat();
   t.after(() => { for (const name of ['GOOGLE_AI', 'OPENROUTER_API_KEY', ...extraKeys, 'GEMINI_API_KEY', 'GEMINI_BASE_URL', 'GEMINI_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_BASE_URL', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL']) if (kept[name] === undefined) delete process.env[name]; else process.env[name] = kept[name]; });
   const file = path.join(dir, 'unit.json'); fs.writeFileSync(file, '{}');
   Object.assign(process.env, { ...Object.fromEntries(extraKeys.map(k => [k, ''])), GOOGLE_AI: 'on', OPENROUTER_API_KEY: '', GEMINI_API_KEY: 'stand-in-key', GEMINI_MODEL: '', GEMINI_BASE_URL: await listen(answering), BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '' });
@@ -177,7 +177,7 @@ test('a day’s quota, a refused key and a call without a signature', async t =>
   assert.deepEqual([marked.text, cloudy.length, google.length], ['我喜歡小狗。', 2, 0]);
   said = [{ status: 429, error: { message: 'x', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } }];
   await assert.rejects(ask(FLASH), { code: 'GEMINI_QUOTA' });
-  assert.equal((await ai.today()).find(row => row.id === 'flash38').left, 0);
+  assert.equal((await ai.today()).models.find(row => row.id === 'flash38').left, 0);
   assert.deepEqual(await ai.open(['flash38', 'gemma31']), [GEMMA]);
   said = [{ status: 400, error: { message: 'API key not valid: stand-in-key' } }];
   await assert.rejects(ask(GEMMA), { code: 'GEMINI_KEY' });

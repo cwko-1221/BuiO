@@ -334,3 +334,155 @@ if (!process.exitCode) {
   }
   if (failure) { console.error(failure); process.exitCode = 1; }
 }
+
+// 4. Four Google API keys: combined per-model limits, 2-column switcher, manual switch, auto-failover, phone + English, in AI chat & Online Homework.
+if (!process.exitCode) {
+  const gCalls = [];
+  const gAccounts = {
+    'g-key-1': { status: 200 },
+    'g-key-2': { status: 200 },
+    'g-key-3': { status: 200 },
+    'g-key-4': { status: 200 },
+  };
+  const gServer = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', () => {
+      const token = String(req.headers['x-goog-api-key'] || '');
+      const model = /models\/([^:]+):/.exec(req.url)?.[1] || '';
+      const slot = gAccounts[token];
+      const parsed = JSON.parse(body || '{}');
+      gCalls.push({ token, model });
+      if (!slot || slot.status !== 200) {
+        res.writeHead(slot?.status || 401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: slot?.error || { message: 'API key not valid' } }));
+      }
+      const prompt = JSON.stringify(parsed.contents || []);
+      const isPassage = /輸出格式/.test(prompt);
+      const text = isPassage ? JSON.stringify({ title: '減少廢物', text: '今天我們一起愛護地球，帶備環保袋購物。' }) : `Google ${token} 已回答。`;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      return res.end(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30 } })}\r\n\r\n`);
+    });
+  });
+  await new Promise(resolve => gServer.listen(0, '127.0.0.1', resolve));
+
+  const { base, errors, open, shot, wide, finish, shots } = await start('ai-usage-google', {
+    extraEnv: {
+      CLOUDFLARE_ACCOUNT_ID: 'stand-in-1', CLOUDFLARE_AI_TOKEN: 'tok-1',
+      OPENROUTER_API_KEY: '',
+      GOOGLE_AI: 'on',
+      GEMINI_BASE_URL: `http://127.0.0.1:${gServer.address().port}`,
+      GEMINI_API_KEY: 'g-key-1',
+      GEMINI_API_KEY2: 'g-key-2',
+      GEMINI_API_KEY3: 'g-key-3',
+      GEMINI_API_KEY4: 'g-key-4',
+    },
+  });
+  let failure;
+  try {
+    const { page } = await open('T1', { viewport: { width: 1280, height: 800 } });
+    await page.goto(`${base}/ai-chat`);
+    const gBtn = page.locator('#googleUsage'), gPanel = page.locator('#googlePanel');
+    await gBtn.waitFor();
+    await page.waitForFunction(() => /Google\s*約剩 57,760 次/.test(document.querySelector('#googleUsage')?.innerText || ''));
+
+    await gBtn.click();
+    await gPanel.waitFor();
+    assert.equal(await gPanel.locator('.usage-account[data-google-account]').count(), 4);
+    assert.equal(await gPanel.locator('.usage-account-list.many').count(), 1, 'Google uses 2-column grid for 4+ accounts');
+    assert.match(await gPanel.innerText(), /Google · 4 個帳戶[\s\S]*Gemma 4 31B\s*57,600 \/ 57,600[\s\S]*Gemini Helium\s*80 \/ 80[\s\S]*Gemini 3\.8 Flash\s*80 \/ 80[\s\S]*切換 Google 帳戶/);
+    assert.equal(await gPanel.locator('[data-google-account="1"]').getAttribute('aria-pressed'), 'true');
+    await shot(page, 'google-four-open');
+
+    // Switch manually to Google Account 3; panel stays open and shows toast.
+    await gPanel.locator('[data-google-account="3"]').click();
+    await page.waitForFunction(() => document.querySelector('#googlePanel [data-google-account="3"]')?.getAttribute('aria-pressed') === 'true');
+    assert.equal(await gPanel.isHidden(), false, 'Google panel stays open after switching');
+    assert.match(await page.locator('.toast').innerText(), /已切換至 Google 帳戶 3/);
+    await shot(page, 'google-switched-to-3');
+
+    // Close panel, choose Gemini 3.8 Flash, send a message -> uses Account 3 and updates combined count to 57,759.
+    await page.keyboard.press('Escape');
+    assert.equal(await gPanel.isHidden(), true);
+    await page.click('#model');
+    await page.locator('#modelPanel input[value="flash38"]').click();
+    await page.fill('#text', '測試第三個 Google 帳戶');
+    await page.click('#go');
+    await page.waitForFunction(() => /Google g-key-3 已回答/.test(document.querySelector('#talk')?.innerText || ''));
+    await page.waitForFunction(() => /Google\s*約剩 57,759 次/.test(document.querySelector('#googleUsage')?.innerText || ''));
+    assert.equal(gCalls.at(-1).token, 'g-key-3');
+
+    // Exhaust Account 3 on daily RPD and send another message -> fails over to Account 1 automatically.
+    gAccounts['g-key-3'] = { status: 429, error: { message: 'Quota exceeded', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } };
+    await page.fill('#text', '測試 Google 自動切換');
+    await page.click('#go');
+    await page.waitForFunction(() => /Google g-key-1 已回答/.test(document.querySelector('#talk')?.innerText || ''));
+    assert.deepEqual(gCalls.slice(-2).map(c => c.token), ['g-key-3', 'g-key-1']);
+    await gBtn.click();
+    await page.waitForFunction(() => document.querySelector('#googlePanel [data-google-account="1"]')?.getAttribute('aria-pressed') === 'true');
+    assert.match(await gPanel.innerText(), /Gemini 3\.8 Flash\s*59 \/ 80/);
+    await shot(page, 'google-after-failover');
+
+    // Phone layout + English i18n check in AI chat.
+    const phone = await open('T1', { viewport: { width: 360, height: 700 }, hasTouch: true });
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#googleUsage').waitFor();
+    await phone.page.click('#googleUsage');
+    await phone.page.locator('#googlePanel [data-google-account]').first().waitFor();
+    assert.ok(await wide(phone.page) <= 0, 'Google 4-account panel fits on a 360px phone');
+    await shot(phone.page, 'google-phone');
+
+    await phone.context.addCookies([{ name: 'buiLang', value: 'en-US', url: base }]);
+    await phone.page.goto(`${base}/ai-chat`);
+    await phone.page.locator('#googleUsage').waitFor();
+    await phone.page.click('#googleUsage');
+    await phone.page.locator('#googlePanel [data-google-account]').first().waitFor();
+    const gEn = await phone.page.locator('#googlePanel').innerText();
+    assert.match(gEn, /Google · 4 accounts[\s\S]*Switch Google account[\s\S]*Account 1[\s\S]*In use[\s\S]*Account 4/);
+    assert.ok(!/ac\.|[\u4e00-\u9fff]/.test(gEn), `Google English panel has no Chinese or raw keys: ${gEn}`);
+    assert.ok(await wide(phone.page) <= 0, 'Google English panel fits on a 360px phone');
+    await shot(phone.page, 'google-phone-en');
+
+    // Online Homework's AI helper also shows combined Google allowance + 4-account switcher.
+    await page.goto(`${base}/online-homework`);
+    await page.click('[data-do="new"]');
+    const hwBtn = page.locator('#aiUsageBtn'), hwPanel = page.locator('#aiUsagePanel');
+    await hwBtn.waitFor();
+    assert.match(await hwBtn.innerText(), /Google\s*約剩 57,739 次[\s\S]*Cloudflare\s*剩餘 約 10,000/);
+    await hwBtn.click();
+    await hwPanel.waitFor();
+    assert.equal(await hwPanel.locator('.ai-usage-account[data-google-account]').count(), 4);
+    assert.equal(await hwPanel.locator('.ai-usage-google .ai-usage-account-list.many').count(), 1);
+    assert.match(await hwPanel.innerText(), /Google · 4 個帳戶[\s\S]*切換 Google 帳戶/);
+    await shot(page, 'google-hw-open');
+
+    await hwPanel.locator('[data-google-account="4"]').click();
+    await page.waitForFunction(() => document.querySelector('#aiUsagePanel [data-google-account="4"]')?.getAttribute('aria-pressed') === 'true');
+    assert.equal(await hwPanel.isHidden(), false, 'Online Homework panel stays open after switching Google');
+    assert.match(await page.locator('.toast').innerText(), /已切換至 Google 帳戶 4/);
+    await page.keyboard.press('Escape');
+    await page.selectOption('[data-ai="model"]', 'gemma31');
+    await page.fill('[data-ai="topic"]', '環保郊遊');
+    await page.click('[data-do="aiPassage"]');
+    await page.waitForFunction(() => /減少廢物/.test(document.querySelector('[data-c="title"]')?.value || ''));
+    assert.equal(gCalls.at(-1).token, 'g-key-4', 'Online Homework AI passage used the switched Google account');
+
+    // Online Homework phone + English layout check with 4 Google accounts.
+    await phone.page.goto(page.url());
+    await phone.page.locator('#aiUsageBtn').waitFor();
+    await phone.page.click('#aiUsageBtn');
+    await phone.page.locator('#aiUsagePanel [data-google-account]').first().waitFor();
+    const hwGEn = await phone.page.locator('#aiUsagePanel').innerText();
+    assert.match(hwGEn, /Google · 4 accounts[\s\S]*Switch Google account[\s\S]*Account 4[\s\S]*In use/);
+    assert.ok(!/oh\.|[\u4e00-\u9fff]/.test(hwGEn), `Online Homework Google English panel has no Chinese or raw keys: ${hwGEn}`);
+    assert.ok(await wide(phone.page) <= 0, 'Online Homework Google panel fits on a 360px phone');
+    await shot(phone.page, 'google-hw-phone-en');
+
+    assert.deepEqual(errors, []);
+    console.log(`Four Google accounts switching & failover work in AI chat and Online Homework. Pictures: ${shots}`);
+  } catch (error) { failure = error; } finally {
+    gServer.closeAllConnections(); gServer.close();
+    await finish(failure);
+  }
+  if (failure) { console.error(failure); process.exitCode = 1; }
+}

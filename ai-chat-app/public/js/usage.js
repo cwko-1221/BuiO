@@ -1,4 +1,4 @@
-// Today's AI allowance, in the bar at the top, and switching between configured Cloudflare / OpenRouter accounts.
+// Today's AI allowance, in the bar at the top, and switching between configured Cloudflare / OpenRouter / Google accounts.
 import { t, esc, $, call, toast } from './core.js?v=20261226-1';
 
 const button = $('usage'), panel = $('usagePanel'), go = $('go');
@@ -22,7 +22,7 @@ const freeStats = item => {
 };
 const googleButton = $('googleUsage'), googlePanel = $('googlePanel');
 const freeButton = $('freeUsage'), freePanel = $('freePanel');
-let last = null, loading = false, switching = false, switchingFree = false, google = null, openrouter = null;
+let last = null, loading = false, switching = false, switchingFree = false, switchingGoogle = false, google = null, openrouter = null;
 
 function freeAccountsHtml(accounts) {
   if (!Array.isArray(accounts) || accounts.length <= 1) return '';
@@ -58,19 +58,40 @@ function drawFree() {
     ${freeAccountsHtml(accounts)}
     <p>${esc(t(openrouter ? 'usage.fNote' : 'usage.fSetup'))}</p>${hasBasicLimit ? `<p class="small">${esc(t('usage.fMore'))}</p>` : ''}`;
 }
+function googleAccountsHtml(accounts) {
+  if (!Array.isArray(accounts) || accounts.length <= 1) return '';
+  return `<section class="usage-accounts" aria-label="${esc(t('usage.gSwitchTitle'))}">
+    <h3>${esc(t('usage.gSwitchTitle'))}</h3>
+    <div class="usage-account-list${accounts.length >= 4 ? ' many' : ''}">${accounts.map(item => {
+      const { known, left, usedUp, state } = freeStats(item);
+      const label = accountLabel(item);
+      const balance = usedUp ? t('usage.none') : known ? t('usage.gLeft', { n: number(left) }) : t('usage.gMissing');
+      return `<button type="button" class="usage-account" data-google-account="${esc(item.id)}" data-state="${state}" aria-pressed="${item.active ? 'true' : 'false'}"${switchingGoogle ? ' disabled' : ''}>
+        <span class="usage-account-head"><b>${esc(label)}</b>${item.active ? `<em class="usage-tag">${esc(t('usage.current'))}</em>` : ''}</span>
+        <small>${esc(balance)}</small>
+      </button>`;
+    }).join('')}</div>
+    <p class="small">${esc(t('usage.gSwitchNote'))}</p>
+  </section>`;
+}
 function drawGoogle() {
-  const rows = google || [];
-  const left = rows.reduce((sum, item) => sum + (item.left || 0), 0);
-  const limit = rows.reduce((sum, item) => sum + (item.limit || 0), 0);
+  const rows = Array.isArray(google) ? google : (google?.models || []);
+  const accounts = Array.isArray(google) ? [] : (google?.accounts || []);
+  const count = google?.total?.count || accounts.length;
+  const left = Number.isFinite(google?.left) ? google.left : rows.reduce((sum, item) => sum + (item.left || 0), 0);
+  const limit = Number.isFinite(google?.limit) ? google.limit : rows.reduce((sum, item) => sum + (item.limit || 0), 0);
+  const used = limit ? Math.max(0, limit - left) : 0;
+  const part = limit ? Math.min(100, used / limit * 100) : 0;
+  const state = !google || !limit ? 'fine' : !left ? 'none' : part >= 80 ? 'low' : 'fine';
   googleButton.disabled = !google;
   googleButton.title = google ? '' : t('usage.gPaused');
-  const label = !google ? t('usage.gOff') : limit ? t('usage.gLeft', { n: number(left) }) : t('usage.gMissing');
+  const label = !google ? t('usage.gOff') : !limit ? t('usage.gMissing') : left ? t('usage.gLeft', { n: number(left) }) : t('usage.none');
   googleButton.hidden = false;
   googleButton.innerHTML = '<small>Google</small> <b>' + esc(label) + '</b>';
-  googleButton.dataset.state = limit && !left ? 'none' : 'fine';
-  googlePanel.innerHTML = `<h2>${esc(t('usage.gTitle'))}</h2>${rows.map(item =>
+  googleButton.dataset.state = googlePanel.dataset.state = state;
+  googlePanel.innerHTML = `<h2>${esc(count > 1 ? t('usage.gTotal', { n: count }) : t('usage.gTitle'))}</h2>${rows.map(item =>
     `<p class="googleRow"><span>${esc(item.name)}</span><b>${item.limit ? number(item.left) + ' / ' + number(item.limit) : esc(t('usage.gMissing'))}</b></p>`
-  ).join('')}<p class="small">${esc(t(google ? 'usage.gNote' : 'usage.gPaused'))}</p>`;
+  ).join('')}${googleAccountsHtml(accounts)}<p class="small">${esc(t(google ? 'usage.gNote' : 'usage.gPaused'))}</p>`;
 }
 
 function accountsHtml(accounts) {
@@ -112,7 +133,7 @@ function draw() {
     <p>${esc(t('usage.reset', { time }))}</p><p>${esc(t('usage.shared'))}</p><p class="small">${esc(t(exact ? 'usage.exact' : 'usage.estimate'))}</p>`;
 }
 async function load() {
-  if (loading || switching || switchingFree || document.hidden) return;
+  if (loading || switching || switchingFree || switchingGoogle || document.hidden) return;
   loading = true;
   // Without the figure the page works as before, so nothing is said about a failure.
   try { ({ usage: last, openrouter, google } = await call('/api/ai-chat/usage')); draw(); } catch { /* the last figure stays */ } finally { loading = false; }
@@ -153,6 +174,24 @@ async function chooseFree(id) {
     drawFree();
   }
 }
+async function chooseGoogle(id) {
+  if (switchingGoogle || !google) return;
+  const target = (google.accounts || []).find(item => item.id === id);
+  if (!target || target.active) return;
+  switchingGoogle = true;
+  for (const node of googlePanel.querySelectorAll('.usage-account')) node.disabled = true;
+  try {
+    const data = await call('/api/ai-chat/google-account', { method: 'PUT', body: JSON.stringify({ account: id }) });
+    google = data.google;
+    const chosen = (google?.accounts || []).find(item => item.id === data.account) || target;
+    toast(t('usage.gSwitched', { name: accountLabel(chosen) }));
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    switchingGoogle = false;
+    drawGoogle();
+  }
+}
 function show(open) {
   panel.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
@@ -176,6 +215,12 @@ freePanel.addEventListener('click', event => {
   if (!item) return;
   event.stopPropagation();
   void chooseFree(item.dataset.openrouterAccount);
+});
+googlePanel.addEventListener('click', event => {
+  const item = event.target.closest('.usage-account[data-google-account]');
+  if (!item) return;
+  event.stopPropagation();
+  void chooseGoogle(item.dataset.googleAccount);
 });
 document.addEventListener('click', event => { if (!freePanel.hidden && !event.target.closest('#freeUsage, #freePanel')) showFree(false); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !freePanel.hidden) { showFree(false); freeButton.focus(); } });

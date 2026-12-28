@@ -51,7 +51,7 @@ before(async () => {
   fs.writeFileSync(file, JSON.stringify(school));
   const port = String(6400 + Math.floor(Math.random() * 300));
   base = `http://127.0.0.1:${port}`;
-  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', '']]));
+  const others = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, ''], [`GEMINI_API_KEY${i + 2}`, ''], [`GEMINI_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['OPENROUTER_ACCOUNT_NAME', ''], ['GEMINI_ACCOUNT_NAME', '']]));
   child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'openrouter-first-test', GOOGLE_CREDENTIALS_JSON: '',
     ...others, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_BASE_URL: c, CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', OPENROUTER_API_KEY: 'stand-in-key', OPENROUTER_BASE_URL: g, GOOGLE_AI: 'off', GEMINI_API_KEY: 'google-key' } });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { log += part; });
@@ -193,10 +193,10 @@ test('manually chosen GLM hands a failed chat over to Qwen, then Gemma', async (
 });
 
 test('teachers get the strongest model that can answer, pupils the lightest', async t => {
-  const extraKeys = Array.from({ length: 40 }, (_, i) => `OPENROUTER_API_KEY${i + 2}`);
-  const names = ['OPENROUTER_API_KEY', ...extraKeys, 'GOOGLE_AI', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], before = names.map(name => process.env[name]);
+  const extraKeys = Array.from({ length: 40 }, (_, i) => [`OPENROUTER_API_KEY${i + 2}`, `GEMINI_API_KEY${i + 2}`]).flat();
+  const names = ['OPENROUTER_API_KEY', 'GEMINI_API_KEY', ...extraKeys, 'GOOGLE_AI', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_AI_TEXT_MODEL', 'CLOUDFLARE_AI_READ_MODEL', 'BUIO_JSON_DB_FILE', 'SUPABASE_DB_URL'], before = names.map(name => process.env[name]);
   t.after(() => names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; }));
-  Object.assign(process.env, { ...Object.fromEntries(extraKeys.map(k => [k, ''])), OPENROUTER_API_KEY: 'stand-in-key', GOOGLE_AI: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: path.join(dir, 'unit.json'), SUPABASE_DB_URL: '' });
+  Object.assign(process.env, { ...Object.fromEntries(extraKeys.map(k => [k, ''])), OPENROUTER_API_KEY: 'stand-in-key', GEMINI_API_KEY: '', GOOGLE_AI: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token', CLOUDFLARE_AI_TEXT_MODEL: '', CLOUDFLARE_AI_READ_MODEL: '', BUIO_JSON_DB_FILE: path.join(dir, 'unit.json'), SUPABASE_DB_URL: '' });
   fs.writeFileSync(path.join(dir, 'unit.json'), '{}');
   const ai = require('../shared/ai'), models = require('../ai-chat-app/models'), QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
   assert.deepEqual(await ai.order(), [GLM, QWEN, GEMMA]);

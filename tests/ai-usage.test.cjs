@@ -4,17 +4,24 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', ''], ['OPENROUTER_ACCOUNT_NAME', '']]));
+const noExtraAccounts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [[`CLOUDFLARE_ACCOUNT_ID${i + 2}`, ''], [`CLOUDFLARE_AI_TOKEN${i + 2}`, ''], [`CLOUDFLARE_ACCOUNT_NAME${i + 2}`, ''], [`OPENROUTER_API_KEY${i + 2}`, ''], [`OPENROUTER_ACCOUNT_NAME${i + 2}`, ''], [`GEMINI_API_KEY${i + 2}`, ''], [`GEMINI_ACCOUNT_NAME${i + 2}`, '']]).flat().concat([['CLOUDFLARE_ACCOUNT_NAME', ''], ['OPENROUTER_ACCOUNT_NAME', ''], ['GEMINI_ACCOUNT_NAME', '']]));
+
+const freePort = () => new Promise((resolve, reject) => {
+  const probe = net.createServer();
+  probe.once('error', reject);
+  probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(String(port))); });
+});
 
 /** Starts the platform against an existing `file` and stand-in Cloudflare `cloud`. */
 async function boot(t, { file, cloud, extraEnv = {} }) {
-  const port = String(5000 + Math.floor(Math.random() * 400)), base = `http://127.0.0.1:${port}`;
+  const port = await freePort(), base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', env: { ...process.env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test', SESSION_SECRET: 'ai-usage-test', GOOGLE_CREDENTIALS_JSON: '',
     ...noExtraAccounts, GEMINI_API_KEY: '', OPENROUTER_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_AI_TOKEN: 'secret-token',
     CLOUDFLARE_AI_BASE_URL: `http://127.0.0.1:${cloud.address().port}`, CLOUDFLARE_AI_TEXT_MODEL: '@cf/google/gemma-4-26b-a4b-it', ...extraEnv } });
@@ -25,7 +32,7 @@ async function boot(t, { file, cloud, extraEnv = {} }) {
   const T = await login('T1'), S = await login('S1');
   return {
     base, T, S, stop,
-    usage: async (cookie = T) => { const response = await fetch(`${base}/api/ai-chat/usage`, { headers: { cookie } }); const body = await response.json(); return { status: response.status, ...body.usage, openrouter: body.openrouter }; },
+    usage: async (cookie = T) => { const response = await fetch(`${base}/api/ai-chat/usage`, { headers: { cookie } }); const body = await response.json(); return { status: response.status, ...body.usage, openrouter: body.openrouter, google: body.google }; },
     switchAccount: async (account, cookie = T) => {
       const response = await fetch(`${base}/api/ai-chat/account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
@@ -34,7 +41,11 @@ async function boot(t, { file, cloud, extraEnv = {} }) {
       const response = await fetch(`${base}/api/ai-chat/openrouter-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
     },
-    hwUsage: async (cookie = T) => { const response = await fetch(`${base}/api/online-homework/ai-usage`, { headers: { cookie } }); const body = await response.json(); return { status: response.status, ...body.usage, openrouter: body.openrouter }; },
+    switchGoogle: async (account, cookie = T) => {
+      const response = await fetch(`${base}/api/ai-chat/google-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
+      return { status: response.status, ...(await response.json()) };
+    },
+    hwUsage: async (cookie = T) => { const response = await fetch(`${base}/api/online-homework/ai-usage`, { headers: { cookie } }); const body = await response.json(); return { status: response.status, ...body.usage, openrouter: body.openrouter, google: body.google }; },
     hwSwitchAccount: async (account, cookie = T) => {
       const response = await fetch(`${base}/api/online-homework/ai-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
@@ -43,9 +54,13 @@ async function boot(t, { file, cloud, extraEnv = {} }) {
       const response = await fetch(`${base}/api/online-homework/openrouter-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
     },
+    hwSwitchGoogle: async (account, cookie = T) => {
+      const response = await fetch(`${base}/api/online-homework/google-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
+      return { status: response.status, ...(await response.json()) };
+    },
     say: async model => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好', model }) })).text(),
-    homeworkPassage: async () => {
-      const started = await (await fetch(`${base}/api/online-homework/ai/passage`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: 'chinese', grade: 'P3', topic: '環保', length: 80 }) })).json();
+    homeworkPassage: async model => {
+      const started = await (await fetch(`${base}/api/online-homework/ai/passage`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: 'chinese', grade: 'P3', topic: '環保', length: 80, ...(model ? { model } : {}) }) })).json();
       for (let i = 0; i < 80; i++) {
         const job = await (await fetch(`${base}/api/online-homework/ai/${started.job}`, { headers: { cookie: T } })).json();
         if (job.done) return job;
@@ -296,6 +311,54 @@ test('the live database keeps per-account usage and persisted account selection'
   await o2.ready();
   assert.equal(o2.activeAccount().id, '5', 'saved OpenRouter account choice survives restart in Postgres');
 
+  // Test Google AI dynamic discovery, deduplication, Postgres account persistence, per-account usage and RLS.
+  const loadGoogleUsage = () => {
+    const mod = { exports: {} };
+    const stand = { 'node:crypto': require('node:crypto'), '../config': { db: { mode: 'postgres' } }, '../db/jsonStore': {}, '../math-app/db/database': { getPool: () => pool } };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/google-usage.js'), 'utf8'), {
+      module: mod, exports: mod.exports, require: name => stand[name], Date, Promise, console, Set, Map, Intl, Number, Math, Boolean, String, Object,
+    });
+    return mod.exports;
+  };
+  const gUsage = loadGoogleUsage();
+  const loadGoogleAi = gEnv => {
+    const mod = { exports: {} };
+    const stand = {
+      'node:crypto': require('node:crypto'),
+      '../config': { db: { mode: 'postgres' } },
+      '../db/jsonStore': {},
+      '../math-app/db/database': { getPool: () => pool },
+      './workers-ai': { fail: (message, status, code) => { throw Object.assign(new Error(message), { status, code, expected: true }); } },
+      './google-usage': gUsage,
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'shared/google-ai.js'), 'utf8'), {
+      module: mod, exports: mod.exports, require: name => stand[name],
+      process: { env: gEnv }, Date, Promise, console, AbortSignal, AbortController, fetch, setTimeout, clearTimeout, TextDecoder, Set, Map,
+    });
+    return mod.exports;
+  };
+  const gEnv = {
+    GEMINI_API_KEY: 'gm-pg-1', GEMINI_API_KEY2: 'gm-pg-2', GEMINI_API_KEY3: 'gm-pg-2',
+    GEMINI_API_KEY5: 'gm-pg-5', GEMINI_API_KEY10: 'gm-pg-10',
+  };
+  const g1 = loadGoogleAi(gEnv);
+  assert.deepEqual([...g1.accounts().map(a => a.id)], ['1', '2', '5', '10'], 'discovers Google accounts dynamically in numeric order and deduplicates keys');
+  await g1.ready();
+  assert.equal(g1.activeAccount().id, '1');
+  await g1.selectAccount('5');
+  assert.equal(g1.activeAccount().id, '5');
+  const g2 = loadGoogleAi(gEnv);
+  await g2.ready();
+  assert.equal(g2.activeAccount().id, '5', 'saved Google account choice survives restart in Postgres');
+  await gUsage.record('gm-pg-1', 'gemini-3.8-flash', true);
+  await gUsage.record('gm-pg-2', 'gemini-3.8-flash', false);
+  const gToday = await g2.today();
+  assert.deepEqual(Array.from(gToday.accounts, a => [a.id, a.models.find(m => m.id === 'flash38').left]), [['1', 0], ['2', 19], ['5', 20], ['10', 20]]);
+  assert.equal(gToday.models.find(m => m.id === 'flash38').left, 59, 'combines remaining requests across all 4 keys');
+  assert.equal(gToday.models.find(m => m.id === 'flash38').limit, 80);
+  assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aigoogleaccountusage'")).rows[0].on, true);
+  assert.doesNotMatch(JSON.stringify((await db.query('SELECT AccountTag FROM AiGoogleAccountUsage')).rows), /gm-pg-/, 'raw Google API keys are hashed before storing');
+
   // Test ai-usage per-account tracking and RLS in Postgres.
   let use;
   const stand = {
@@ -434,4 +497,114 @@ test('OpenRouter combines allowance across 5 accounts, supports manual switching
   const replyCloud = await fresh.say('glm');
   assert.match(replyCloud, /你好。/, 'falls back to Cloudflare once every OpenRouter account is exhausted');
   assert.equal(plan.calls.length, 1);
+});
+
+test('Google AI combines allowance across 4 keys, supports manual switching, persists across restarts and auto-fails over on quota/key errors', async t => {
+  const gCalls = [];
+  const gState = {
+    'g-tok-1': { status: 200 },
+    'g-tok-2': { status: 200 },
+    'g-tok-3': { status: 200 },
+    'g-tok-4': { status: 200 },
+  };
+  const googleServer = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', part => { body += part; });
+    req.on('end', () => {
+      const token = String(req.headers['x-goog-api-key'] || '');
+      const model = /models\/([^:]+):/.exec(req.url)?.[1] || '';
+      const slot = gState[token];
+      const parsed = JSON.parse(body || '{}');
+      gCalls.push({ token, model });
+      if (!slot || slot.status !== 200) {
+        res.writeHead(slot?.status || 401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: slot?.error || { message: 'API key not valid' } }));
+      }
+      const prompt = JSON.stringify(parsed.contents || []);
+      const isPassage = /輸出格式/.test(prompt);
+      const text = isPassage ? JSON.stringify({ title: '愛護環境', text: '今天我們一起清理沙灘。\n大家把膠樽放進回收箱，沙灘變得十分整潔。' }) : `由 ${token} 回答。`;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      return res.end(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 } })}\r\n\r\n`);
+    });
+  });
+  await new Promise(resolve => googleServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => { googleServer.closeAllConnections(); googleServer.close(); });
+
+  const plan = { used: null, graph: [] };
+  const extra = {
+    GOOGLE_AI: 'on',
+    GEMINI_BASE_URL: `http://127.0.0.1:${googleServer.address().port}`,
+    GEMINI_API_KEY: 'g-tok-1',
+    GEMINI_API_KEY2: 'g-tok-2',
+    GEMINI_API_KEY3: 'g-tok-3',
+    GEMINI_API_KEY4: 'g-tok-4',
+  };
+  const app = await start(t, plan, extra);
+
+  const initial = (await app.usage()).google;
+  assert.equal(initial.activeAccount, '1');
+  assert.equal(initial.total.count, 4);
+  assert.deepEqual(initial.models.map(m => [m.id, m.limit, m.left]), [
+    ['gemma31', 57600, 57600],
+    ['gemini', 80, 80],
+    ['flash38', 80, 80],
+  ]);
+  assert.equal(initial.left, 57760);
+  assert.doesNotMatch(JSON.stringify(initial), /g-tok-/, 'raw Google API keys never reach the browser');
+
+  // Permissions & validation on both modules.
+  assert.equal((await app.switchGoogle('2', '')).status, 401);
+  assert.equal((await app.switchGoogle('2', app.S)).status, 403);
+  assert.equal((await app.hwSwitchGoogle('2', app.S)).status, 403);
+  assert.deepEqual([(await app.switchGoogle('9')).status, (await app.switchGoogle('9')).code], [400, 'AI_ACCOUNT']);
+  assert.deepEqual([(await app.hwSwitchGoogle('9')).status, (await app.hwSwitchGoogle('9')).code], [400, 'AI_ACCOUNT']);
+
+  // Chat on account 1 using flash38, then manually switch to account 3 from AI chat.
+  await app.say('flash38');
+  assert.equal(gCalls.at(-1).token, 'g-tok-1');
+  assert.equal((await app.usage()).google.models.find(m => m.id === 'flash38').left, 79);
+
+  const switched = await app.switchGoogle('3');
+  assert.deepEqual([switched.status, switched.account, switched.google.activeAccount], [200, '3', '3']);
+  assert.equal((await app.hwUsage()).google.activeAccount, '3', 'Online Homework mirrors the Google switch');
+
+  // Both AI chat and Online Homework now use account 3.
+  await app.say('flash38');
+  assert.equal(gCalls.at(-1).token, 'g-tok-3');
+  const passage = await app.homeworkPassage('gemma31');
+  assert.equal(passage.result.title, '愛護環境');
+  assert.equal(gCalls.at(-1).token, 'g-tok-3');
+
+  // Switch from Online Homework to account 4, restart with ai-chat closed, and verify persistence.
+  const hwSwitched = await app.hwSwitchGoogle('4');
+  assert.deepEqual([hwSwitched.status, hwSwitched.account, hwSwitched.google.activeAccount], [200, '4', '4']);
+  app.stop();
+  await wait(150);
+  const restarted = await app.restart({ HIDDEN_MODULES: 'ai-chat' });
+  assert.equal((await restarted.hwUsage()).google.activeAccount, '4', 'saved Google choice survives restart with ai-chat closed');
+  const passageAfter = await restarted.homeworkPassage('gemma31');
+  assert.equal(passageAfter.result.title, '愛護環境');
+  assert.equal(gCalls.at(-1).token, 'g-tok-4');
+  restarted.stop();
+  await wait(150);
+
+  // Automatic failover across Google accounts (4 -> 1 -> 2) on daily 429 and bad key 403.
+  const fresh = await app.restart();
+  gState['g-tok-4'] = { status: 429, error: { message: 'Quota exceeded', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } };
+  gState['g-tok-1'] = { status: 403, error: { message: 'API key expired' } };
+  const beforeLen = gCalls.length;
+  const reply1 = await fresh.say('flash38');
+  assert.match(reply1, /g-tok-2/, 'fails over from 4 (daily 429) and 1 (403 key error) to account 2');
+  assert.deepEqual(gCalls.slice(beforeLen).map(c => c.token), ['g-tok-4', 'g-tok-1', 'g-tok-2']);
+  const afterFail = (await fresh.usage()).google;
+  assert.equal(afterFail.activeAccount, '2', 'failover switch is persisted');
+  assert.equal(afterFail.accounts.find(a => a.id === '4').models.find(m => m.id === 'flash38').left, 0, 'account 4 flash38 marked exhausted');
+  assert.equal(afterFail.accounts.find(a => a.id === '2').models.find(m => m.id === 'flash38').left, 19);
+
+  // Region block is IP-level and does NOT waste retries across remaining accounts.
+  gState['g-tok-2'] = { status: 400, error: { message: 'User location is not supported for the API use.' } };
+  const beforeRegion = gCalls.length;
+  const regionReply = await fresh.say('flash38');
+  assert.match(regionReply, /GEMINI_REGION/);
+  assert.deepEqual(gCalls.slice(beforeRegion).map(c => c.token), ['g-tok-2']);
 });
