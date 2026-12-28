@@ -17,10 +17,11 @@ const GAMES = [
   },
   {
     id: 'ink', name: ['墨彩大作戰', 'Ink Splash Battle'], tag: ['分隊噴墨搶地盤，答題補充墨水', 'Teams race to paint the floor; answers refill your ink'], kicker: 'TEAM TURF WAR', art: 'arcade-ink',
-    lead: ['分隊把地面噴成自己的顏色。墨水用完，答對題目就即時加滿。', 'Cover the floor in your team’s colour. When the ink runs out, a right answer fills the tank at once.'],
+    lead: ['分隊把地面噴成自己的顏色。場數和隊數可以自由選，等候時也能再改。', 'Cover the floor in your team’s colour. Choose how many arenas and teams; you can still change both while pupils join.'],
     settings: [
-      { key: 'map', label: ['場地', 'Arena'], options: [['random', ['隨機', 'Surprise']], ['studio', ['畫室大桌（易）', 'Studio Desk (easy)']], ['park', ['糖果樂園（中）', 'Candy Park (medium)']], ['roof', ['月光天台（難）', 'Moonlit Roof (hard)']]], initial: 'random' },
-      { key: 'teams', label: ['隊伍', 'Teams'], options: [[2, ['兩隊', 'Two teams']], [4, ['四隊', 'Four teams']]], initial: 2 },
+      { key: 'map', label: ['場地', 'Arena'], options: [['random', ['每場不同', 'A different one each']], ['studio', ['畫室大桌（易）', 'Studio Desk (easy)']], ['park', ['糖果樂園（中）', 'Candy Park (medium)']], ['roof', ['月光天台（難）', 'Moonlit Roof (hard)']]], initial: 'random' },
+      { key: 'arenas', label: ['同時開幾場', 'Arenas at once'], options: [[0, ['自動（每場約 8 人）', 'Automatic (about 8 pupils each)']], ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, [`${n} 場`, `${n} arena${n > 1 ? 's' : ''}`]])], initial: 0 },
+      { key: 'teams', label: ['每場幾隊', 'Teams in each arena'], options: [[2, ['2 隊', '2 teams']], [3, ['3 隊', '3 teams']], [4, ['4 隊', '4 teams']]], initial: 2 },
       MINUTES, SECONDS,
     ],
   },

@@ -316,7 +316,8 @@ for kind, what in (('fast', 'shoe'), ('big', 'nozzle'), ('star', 'star'), ('ink'
 
 # ------------------------------------------------------------------ whole arena floors, with the shadows of everything that stands on them
 MAPS = json.load(open(os.path.join(HOME, '../../arcade-app/art/ink/maps.json'), encoding='utf8')) if os.path.exists(os.path.join(HOME, '../../arcade-app/art/ink/maps.json')) else {}
-def at(x, y): return (x - 48, (30 - y) * DEEP)
+AREA = [96, 60]                # the arena being drawn; smaller ones have their own floor
+def at(x, y): return (x - AREA[0] / 2, (AREA[1] / 2 - y) * DEEP)
 def stand(id):
     """Everything on the arena, there only to throw its shadow."""
     before = set(bpy.data.objects); STANDING.append(id)
@@ -327,10 +328,16 @@ def stand(id):
 def plate(p, x, y, w, h, z, c, rc=.2, mat='paint', thick=.05, rot=0, **k): X, Y = at(x + w / 2, y + h / 2); p.slab(w, h * DEEP, thick, (X, Y, z), rc, c, mat, r=.02, rot=(0, 0, rot), cuts=False, **k)
 def disc(p, x, y, r0, r1, z, c, mat='paint', n=90): X, Y = at(x, y); p.lathe([(r0, z), (r0, z + .03), (r1, z + .03), (r1, z)] if r0 else [(0, z + .03), (r1, z + .03), (r1, z)], (X, Y, 0), c=c, mat=mat, n=n, squash=DEEP)
 def stud(f):
-    def deco(id): sprite('floor-' + id, 2880, 1800, 96, look=(0, 0, 0), tilt=T, sun=3.1, strength=.9, samples=96)(lambda: (make(f), stand(id))); return f
+    def draw(id): AREA[:] = [MAPS[id]['w'], MAPS[id]['h']]; make(lambda p: f(p, id, *AREA)); stand(id)
+    def deco(kind):
+        for id in MAPS:
+            if id.split('-')[0] == kind: sprite('floor-' + id, MAPS[id]['w'] * 30, MAPS[id]['h'] * 30, MAPS[id]['w'], look=(0, 0, 0), tilt=T, sun=3.1, strength=.9, samples=96)(lambda id=id: draw(id))
+        return f
     return deco
-def studio(p):
-    for i in range(13): p.box(97, 60 / 12 * DEEP - .06, .3, (0, (i - 6) * 5 * DEEP, -.3), c=['#dcb183', '#d3a676', '#e2ba8d'][i % 3], mat='wood', r=.05, grain='x')
+def studio(p, id, W, H):
+    k = W / 96                 # drawn for the largest arena; papers and mat shrink with it
+    def plate(p, x, y, w, h, z, c, rc=.2, **o): globals()['plate'](p, x * k, y * k, w * k, h * k, z, c, rc, **o)
+    for i in range(13): p.box(W + 1, H / 12 * DEEP - .06, .3, (0, (i - 6) * H / 12 * DEEP, -.3), c=['#dcb183', '#d3a676', '#e2ba8d'][i % 3], mat='wood', r=.05, grain='x')
     for x, y, w, h, r in ((2, 2, 27, 18, 0), (67, 2, 27, 18, 0), (2, 40, 27, 18, 0), (67, 40, 27, 18, 0), (33, 1.5, 30, 14, 0), (33, 44.5, 30, 14, 0), (2, 22, 13, 16, 0), (81, 22, 13, 16, 0)): plate(p, x, y, w, h, 0, '#fdf8ec', .4)
     for x, y, w, h in ((2, 2, 27, 18), (67, 2, 27, 18), (2, 40, 27, 18), (67, 40, 27, 18)):
         for i in range(1, 9): plate(p, x + .6, y + i * 2, w - 1.2, .07, .05, '#c9dcf0', 0, thick=.01)
@@ -341,31 +348,35 @@ def studio(p):
     plate(p, 22, 17.5, 52, 25, .02, '#cbc4dc', 1.2, thick=.1); plate(p, 23, 18.5, 50, 23, .12, '#dcd6e8', .8, thick=.02)
     for i in range(24): plate(p, 24 + i * 2.08, 18.8, .05, 22.4, .14, '#c6bedb', 0, thick=.008)
     for i in range(11): plate(p, 23.4, 20 + i * 2.05, 49.2, .05, .14, '#c6bedb', 0, thick=.008)
-    for r, c in ((9.2, '#ffffff'), (5.2, '#ffffff')): disc(p, 48, 30, r - .18, r, .14, c)
-    for x in (19.5, 76.5): plate(p, x - 2.6, 12.4, 5.2, 35.2, .16, '#ffe08a', .5, thick=.03); [plate(p, x - 2.2, 13.4 + i * 2.2, 4.4, .5, .19, '#fff4cc', .1, thick=.01) for i in range(16)]
+    for r, c in ((9.2, '#ffffff'), (5.2, '#ffffff')): disc(p, W / 2, H / 2, r * k - .18, r * k, .14, c)
+    for x, a, b in MAPS[id]['movers']:
+        a, b = min(a, b) - 2.6, max(a, b) + 2.6; n = int((b - a - 1) / 2.2); globals()['plate'](p, x - 2.6, a, 5.2, b - a, .16, '#ffe08a', .5, thick=.03)
+        for i in range(n): globals()['plate'](p, x - 2.2, a + 1 + i * (b - a - 2) / n, 4.4, .5, .19, '#fff4cc', .1, thick=.01)
     for x, y, r in ((28.5, 1.4, -20), (66, 1.6, 24), (28.5, 57.6, 18), (66, 57.4, -22), (1.8, 20.6, 40), (93, 20.6, -40)): plate(p, x, y, 2.6, .9, .06, '#8fc6ff', .05, thick=.02, rot=r)
 stud(studio)('studio')
-def park(p):
-    p.box(97, 61 * DEEP, .3, (0, 0, -.32), c='#f3c9b4', mat='stone', r=.02, cuts=False)
-    for j in range(20):
-        for i in range(32):
+def park(p, id, W, H):
+    nx, ny = round(W / 3), round(H / 3); tx, ty = W / nx, H / ny; k = W / 96; cx, cy = W / 2, H / 2
+    p.box(W + 1, (H + 1) * DEEP, .3, (0, 0, -.32), c='#f3c9b4', mat='stone', r=.02, cuts=False)
+    for j in range(ny):
+        for i in range(nx):
             c = ['#fff1e0', '#ffe3d6'][(i + j) % 2]
             if (i % 8, j % 6) in ((3, 2), (6, 5)): c = '#ffd3e2'
             if (i % 8, j % 6) in ((1, 4), (7, 1)): c = '#d8f3ea'
-            plate(p, i * 3 + .06, j * 3 + .06, 2.88, 2.88, 0, c, .35, mat='stone', thick=.06)
-    disc(p, 48, 30, 0, 12.4, .06, '#fff8ec'); disc(p, 48, 30, 11.7, 12.4, .09, '#ff9ebb'); disc(p, 48, 30, 7.2, 7.8, .09, '#8fdccf')
-    for i in range(16): a = i * math.tau / 16; disc(p, 48 + math.cos(a) * 9.7, 30 + math.sin(a) * 9.7, 0, .75, .09, SWEETS[i % 6])
-    for x, y, w, h, dx, dy in MAPS['park']['belts']: plate(p, x - .4, y - .4, w + .8, h + .8, .05, '#e8a7c0', .5, thick=.14); plate(p, x, y, w, h, .19, '#8d7bb8', .2, thick=.02)
+            plate(p, i * tx + .06, j * ty + .06, tx - .12, ty - .12, 0, c, .35, mat='stone', thick=.06)
+    disc(p, cx, cy, 0, 12.4 * k, .06, '#fff8ec'); disc(p, cx, cy, 12.4 * k - .7, 12.4 * k, .09, '#ff9ebb'); disc(p, cx, cy, 7.8 * k - .6, 7.8 * k, .09, '#8fdccf')
+    for i in range(16): a = i * math.tau / 16; disc(p, cx + math.cos(a) * 9.7 * k, cy + math.sin(a) * 9.7 * k, 0, .75 * k, .09, SWEETS[i % 6])
+    for x, y, w, h, dx, dy in MAPS[id]['belts']: plate(p, x - .4, y - .4, w + .8, h + .8, .05, '#e8a7c0', .5, thick=.14); plate(p, x, y, w, h, .19, '#8d7bb8', .2, thick=.02)
 stud(park)('park')
-def roof(p):
-    p.box(97, 61 * DEEP, .3, (0, 0, -.32), c='#686280', mat='stone', r=.02, cuts=False)
-    for j in range(15):
-        for i in range(24): plate(p, i * 4 + .05, j * 4 + .05, 3.9, 3.9, 0, ['#aaa4b8', '#9f99ae', '#b5afc2'][(i * 5 + j * 3) % 3], .12, mat='stone', thick=.06)
-    for x, y in ((24, 20), (56, 20), (24, 33), (56, 33)): plate(p, x + 1, y - 3 if y < 30 else y + 3, 14, 7, .05, '#5f4636', .1, thick=.05); [plate(p, x + 1.1, (y - 3 if y < 30 else y + 3) + .1 + i * .98, 13.8, .88, .1, ['#a97f5e', '#9d7354', '#b58a68'][i % 3], .05, mat='wood', thick=.04) for i in range(7)]
-    disc(p, 48, 30, 0, 9.6, .06, '#6f6790'); disc(p, 48, 30, 0, 9.0, .1, '#d6cde6'); disc(p, 48, 30, 6.2, 6.6, .14, '#e8b84a')
-    for i in range(8): a = i * math.tau / 8; X, Y = at(48 + math.cos(a) * 7.8, 30 + math.sin(a) * 7.8); p.prism([(math.cos(k * math.pi / 5) * (.8 if k % 2 == 0 else .36), math.sin(k * math.pi / 5) * (.8 if k % 2 == 0 else .36) * DEEP) for k in range(10)], .04, (X, Y, .13), c='#e8b84a', mat='paint')
-    for x in (0, 95): plate(p, x, 0, 1, 60, .05, '#7d7598', .1, thick=.3)
-    for y in (0, 59): plate(p, 0, y, 96, 1, .05, '#7d7598', .1, thick=.3)
+def roof(p, id, W, H):
+    nx, ny = round(W / 4), round(H / 4); tx, ty = W / nx, H / ny; k = W / 96; cx, cy = W / 2, H / 2
+    p.box(W + 1, (H + 1) * DEEP, .3, (0, 0, -.32), c='#686280', mat='stone', r=.02, cuts=False)
+    for j in range(ny):
+        for i in range(nx): plate(p, i * tx + .05, j * ty + .05, tx - .1, ty - .1, 0, ['#aaa4b8', '#9f99ae', '#b5afc2'][(i * 5 + j * 3) % 3], .12, mat='stone', thick=.06)
+    for x, y in [(round(q[0] * k), round(q[1] * H / 60)) for q in ((24, 20), (56, 20), (24, 33), (56, 33))]: plate(p, x + 1, y - 3 if y < cy else y + 3, 14 * k, 7, .05, '#5f4636', .1, thick=.05); [plate(p, x + 1.1, (y - 3 if y < cy else y + 3) + .1 + i * .98, 14 * k - .2, .88, .1, ['#a97f5e', '#9d7354', '#b58a68'][i % 3], .05, mat='wood', thick=.04) for i in range(7)]
+    disc(p, cx, cy, 0, 9.6 * k, .06, '#6f6790'); disc(p, cx, cy, 0, 9.0 * k, .1, '#d6cde6'); disc(p, cx, cy, 6.6 * k - .4, 6.6 * k, .14, '#e8b84a')
+    for i in range(8): a = i * math.tau / 8; X, Y = at(cx + math.cos(a) * 7.8 * k, cy + math.sin(a) * 7.8 * k); p.prism([(math.cos(k * math.pi / 5) * (.8 if k % 2 == 0 else .36), math.sin(k * math.pi / 5) * (.8 if k % 2 == 0 else .36) * DEEP) for k in range(10)], .04, (X, Y, .13), c='#e8b84a', mat='paint')
+    for x in (0, W - 1): plate(p, x, 0, 1, H, .05, '#7d7598', .1, thick=.3)
+    for y in (0, H - 1): plate(p, 0, y, W, 1, .05, '#7d7598', .1, thick=.3)
 stud(roof)('roof')
 
 # ------------------------------------------------------------------ the rain cloud, one for each team

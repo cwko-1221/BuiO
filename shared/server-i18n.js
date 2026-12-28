@@ -233,6 +233,8 @@ const EXACT = new Map(Object.entries({
   '不能再加場了。': 'No more arenas can be added.',
   '找不到這個場。': 'That arena was not found.',
   '這個場已經滿了，請選另一個。': 'That arena is full. Please pick another.',
+  '這個場沒有開始，請選另一個。': 'That arena did not start. Please pick another.',
+  '這個遊戲不能更改場數。': 'The number of arenas cannot be changed in this game.',
   '這一隊已經滿了，請選另一隊。': 'That team is full. Please pick the other one.',
   '現在不能轉場。': 'You cannot change arena now.',
   '遊戲已經結束。': 'The game is over.',

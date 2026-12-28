@@ -21,7 +21,7 @@ function choose(battle, hero) {
   if (map.queue.length < 6) return null;
   for (let i = 0; i < 18; i++) {
     const c = map.queue[Math.floor(Math.random() * map.queue.length)], d = map.seen[c]; if (d < 3) continue; const x = c % W, y = Math.floor(c / W); let gain = 0; for (let j = -3; j <= 3; j += 2) for (let k = -3; k <= 3; k += 2) { const a = x + k, b = y + j; if (a >= 0 && b >= 0 && a < W && b < H && !battle.map.wall[b * W + a] && battle.grid[b * W + a] !== hero.team) gain++; }
-    let worth = (gain + 1) / (d + 9); if (pull) worth *= 1 + 2.2 * Math.max(0, 1 - Math.hypot(x * CELL - pull.x, y * CELL - pull.y) / 1500); if (R.baseAt(x * CELL, y * CELL, battle.teams)) worth *= .1; if (worth > top) { top = worth; best = c; }
+    let worth = (gain + 1) / (d + 9); if (pull) worth *= 1 + 2.2 * Math.max(0, 1 - Math.hypot(x * CELL - pull.x, y * CELL - pull.y) / 1500); if (R.baseAt(battle.map, x * CELL, y * CELL, battle.teams)) worth *= .1; if (worth > top) { top = worth; best = c; }
   }
   return best < 0 ? null : route(map, best);
 }

@@ -2,6 +2,7 @@
 
 // 墨彩大作戰: numbers, maps and movement that the server and every device must agree on. The browser loads this same
 // file as /arcade/rules/ink.js, so it may only use plain JavaScript.
+// W and H are the largest arena; smaller ones use the top left of the same grid and are walled off beyond their edge.
 const W = 96, H = 60, CELL = 40, HERO = 24, TAU = Math.PI * 2;
 const MONSTER = 5;                                    // the monster's own ink; it belongs to no team
 const STEP = .4;                                      // splat sizes are sent as a count of these, in cells
@@ -42,6 +43,13 @@ const CARD_EVERY = 2;                                 // right answers for each 
 const HERO_LOOKS = 6;
 
 // ------------------------------------------------------------------ maps
+// Three sizes, by how many heroes meet in one arena.
+const SIZES = { s: { w: 64, h: 40, most: 10 }, m: { w: 80, h: 50, most: 18 }, l: { w: W, h: H, most: 250 } };
+const sizeFor = heroes => Object.keys(SIZES).find(id => heroes <= SIZES[id].most) || 'l';
+/** Teams are at least this large; computer players fill the empty places. */
+const PER_TEAM = { 2: 4, 3: 3, 4: 2 };
+const arenaSize = (teams, pupils) => sizeFor(Math.max(PER_TEAM[teams], Math.ceil(pupils / teams)) * teams);
+const floor = (id, size) => id + (size === 'l' ? '' : '-' + size);      // the name of an arena's floor picture
 // A map is one quarter; the other three are its mirror images, so every corner is the same. Things are [kind, x, y] in
 // cells from the top left, and their sizes are in PROPS.
 const PROPS = {
@@ -51,26 +59,35 @@ const PROPS = {
 };
 const MAPS = {
   studio: { name: ['畫室大桌', 'Studio Desk'], text: ['小心滑來滑去的橡皮擦，它會擦走顏色', 'Mind the sliding erasers: they rub paint away'], level: ['易', 'Easy'],
-    things: [['book', 15, 8], ['pencil', 3, 17], ['cup', 27, 3], ['tube', 36, 7], ['sharp', 24, 19], ['blocks', 10, 23], ['eraser', 35, 19], ['tape', 3, 26]], movers: [[19.5, 15, 45], [76.5, 45, 15]] },
+    things: [['book', 15, 8], ['pencil', 3, 17], ['cup', 27, 3], ['tube', 36, 7], ['sharp', 24, 19], ['blocks', 10, 23], ['eraser', 35, 19], ['tape', 3, 26]], movers: [[19.5, 15, 45], [76.5, 45, 15]],
+    s: { things: [['book', 14, 4], ['cup', 24, 1], ['pencil', 2, 14], ['sharp', 22, 13], ['tape', 7, 18]], movers: [[18.5, 11, 29], [45.5, 29, 11]] },
+    m: { things: [['book', 14, 6], ['cup', 26, 2], ['tube', 32, 6], ['pencil', 3, 15], ['sharp', 22, 16], ['eraser', 29, 16], ['tape', 5, 23]], movers: [[19, 13, 37], [61, 37, 13]] } },
   park: { name: ['糖果樂園', 'Candy Park'], text: ['踏上輸送帶會被帶走，順着走快很多', 'Conveyor belts carry you: ride along for speed'], level: ['中', 'Medium'],
     things: [['cart', 14, 5], ['candy', 24, 15], ['donut', 33, 4], ['planter', 6, 17], ['popcorn', 17, 20], ['bench', 28, 23], ['lolly', 24, 9], ['lolly', 13, 13], ['cone', 5, 26], ['cone', 40, 17]],
-    belts: [[21, 10, 3, 16, 0, 1], [72, 34, 3, 16, 0, -1], [72, 10, 3, 16, 0, 1], [21, 34, 3, 16, 0, -1], [38, 11, 20, 3, 1, 0], [38, 46, 20, 3, -1, 0]] },
+    belts: [[21, 10, 3, 16, 0, 1], [72, 34, 3, 16, 0, -1], [72, 10, 3, 16, 0, 1], [21, 34, 3, 16, 0, -1], [38, 11, 20, 3, 1, 0], [38, 46, 20, 3, -1, 0]],
+    s: { things: [['cart', 13, 3], ['donut', 24, 2], ['planter', 4, 14], ['lolly', 12, 10], ['popcorn', 14, 14], ['cone', 23, 14]], belts: [[19, 9, 3, 10, 0, 1], [42, 21, 3, 10, 0, -1], [42, 9, 3, 10, 0, 1], [19, 21, 3, 10, 0, -1], [25, 9, 14, 3, 1, 0], [25, 28, 14, 3, -1, 0]] },
+    m: { things: [['cart', 13, 4], ['donut', 27, 3], ['candy', 22, 13], ['planter', 5, 14], ['lolly', 22, 7], ['lolly', 12, 11], ['popcorn', 13, 17], ['bench', 24, 19], ['cone', 33, 17]], belts: [[18, 9, 3, 13, 0, 1], [59, 28, 3, 13, 0, -1], [59, 9, 3, 13, 0, 1], [18, 28, 3, 13, 0, -1], [32, 9, 16, 3, 1, 0], [32, 38, 16, 3, -1, 0]] } },
   roof: { name: ['月光天台', 'Moonlit Roof'], text: ['踏彈床會飛過高牆', 'Trampolines throw you over the walls'], level: ['難', 'Hard'],
-    things: [['skylight', 14, 9], ['chimney', 27, 4], ['tank', 34, 9], ['boxes', 4, 18], ['vent', 18, 19], ['dish', 29, 18], ['pipe', 13, 20], ['hut', 40, 2], ['chimney', 5, 25]], pads: [[24, 14.5], [38.5, 19.5], [9.5, 23.5]] },
+    things: [['skylight', 14, 9], ['chimney', 27, 4], ['tank', 34, 9], ['boxes', 4, 18], ['vent', 18, 19], ['dish', 29, 18], ['pipe', 13, 20], ['hut', 36, 2], ['chimney', 5, 25]], pads: [[24, 14.5], [38.5, 19.5], [9.5, 23.5]],
+    s: { things: [['skylight', 13, 3], ['chimney', 25, 3], ['boxes', 2, 13], ['vent', 14, 13], ['tank', 22, 10], ['dish', 12, 18]], pads: [[18.5, 10.5], [6, 17.5]] },
+    m: { things: [['skylight', 13, 6], ['chimney', 24, 3], ['chimney', 32, 2], ['tank', 28, 7], ['boxes', 3, 15], ['vent', 16, 16], ['dish', 25, 15], ['chimney', 5, 20]], pads: [[23, 13], [34, 15.5], [11, 19.8]] } },
 };
-const flip4 = (x, y, w, h) => [[x, y], [W - x - w, y], [x, H - y - h], [W - x - w, H - y - h]].filter(([a, b], i, all) => all.findIndex(([c, d]) => c === a && d === b) === i);
+const flip4 = (x, y, w, h, W, H) => [[x, y], [W - x - w, y], [x, H - y - h], [W - x - w, H - y - h]].filter(([a, b], i, all) => all.findIndex(([c, d]) => c === a && d === b) === i);
 /** Everything about a map that can be worked out beforehand. */
-function layout(id) {
-  const map = MAPS[id], wall = new Uint8Array(W * H), props = [];
-  for (const [kind, x, y] of map.things) { const [w, h] = PROPS[kind]; flip4(x, y, w, h).forEach(([a, b]) => { props.push({ kind, x: a, y: b, w, h, flip: a !== x }); for (let j = b; j < b + h; j++) for (let i = a; i < a + w; i++) wall[j * W + i] = 1; }); }
-  const pads = (map.pads || []).flatMap(([x, y]) => [[x, y], [W - x, y], [x, H - y], [W - x, H - y]]).map(([x, y]) => ({ x: x * CELL, y: y * CELL, dx: Math.sign(W / 2 - x), dy: Math.sign(H / 2 - y) }));
+function layout(id, size = 'l', teams = 2) {
+  const { w: mw, h: mh } = SIZES[size], map = MAPS[id][size] || MAPS[id], wall = new Uint8Array(W * H), props = [];
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (i >= mw || j >= mh) wall[j * W + i] = 1;
+  for (const [kind, x, y] of map.things) { const [w, h] = PROPS[kind]; flip4(x, y, w, h, mw, mh).forEach(([a, b]) => { props.push({ kind, x: a, y: b, w, h, flip: a !== x }); for (let j = b; j < b + h; j++) for (let i = a; i < a + w; i++) wall[j * W + i] = 1; }); }
+  const pads = (map.pads || []).flatMap(([x, y]) => [[x, y], [mw - x, y], [x, mh - y], [mw - x, mh - y]]).map(([x, y]) => ({ x: x * CELL, y: y * CELL, dx: Math.sign(mw / 2 - x), dy: Math.sign(mh / 2 - y) }));
   let open = 0; for (const c of wall) if (!c) open++;
-  return { id, wall, props, pads, belts: map.belts || [], movers: map.movers || [], open };
+  return { id, size, w: mw, h: mh, bases: basesOf(mw, mh, size === 's' ? 6.5 : 7.5, teams), wall, props, pads, belts: map.belts || [], movers: map.movers || [], open };
 }
-/** Where a team starts. Two teams sit in opposite corners. */
-const BASES = [null, { x: 7.5, y: 7.5 }, { x: W - 7.5, y: H - 7.5 }, { x: W - 7.5, y: 7.5 }, { x: 7.5, y: H - 7.5 }].map(b => b && { x: b.x * CELL, y: b.y * CELL });
+/** Where a team starts. Two teams sit in opposite corners; of three, one starts at the middle of the bottom, because an empty corner would be a gift to its neighbour. */
+const basesOf = (w, h, d, teams) => [null, { x: d, y: d }, { x: teams === 3 ? w / 2 : w - d, y: h - d }, { x: w - d, y: d }, { x: d, y: h - d }].map(b => b && { x: b.x * CELL, y: b.y * CELL });
+/** How wide a team paints: the one furthest behind a little wider, and of three teams the one that starts between the others. */
+const breadth = (team, teams, behind) => (behind ? 1.15 : 1) * (teams === 3 && team === 2 ? 1.1 : 1);
 const BASE_RADIUS = 4.6 * CELL;
-const baseAt = (x, y, teams) => { for (let t = 1; t <= teams; t++) if ((x - BASES[t].x) ** 2 + (y - BASES[t].y) ** 2 < BASE_RADIUS ** 2) return t; return 0; };
+const baseAt = ({ bases }, x, y, teams) => { for (let t = 1; t <= teams; t++) if ((x - bases[t].x) ** 2 + (y - bases[t].y) ** 2 < BASE_RADIUS ** 2) return t; return 0; };
 
 const cellAt = (x, y) => clamp(Math.floor(y / CELL), 0, H - 1) * W + clamp(Math.floor(x / CELL), 0, W - 1);
 const blocked = (wall, x, y) => x < 0 || y < 0 || x >= W * CELL || y >= H * CELL || wall[Math.floor(y / CELL) * W + Math.floor(x / CELL)] === 1;
@@ -119,10 +136,10 @@ function pace(hero, ground, { fire, swim }) {
   return v;
 }
 /** Where one shot leaves paint, worked out the same way on every device. */
-function flight(wall, gun, x, y, a, reach = gun.reach) {
+function flight({ wall, w, h }, gun, x, y, a, reach = gun.reach) {
   const dx = Math.cos(a), dy = Math.sin(a); let far = reach * CELL, d = 0;
   if (!gun.arc) for (; d < far; d += 10) if (blocked(wall, x + dx * d, y + dy * d)) { far = Math.max(0, d - 14); break; }
-  return { x: clamp(x + dx * far, 0, W * CELL - 1), y: clamp(y + dy * far, 0, H * CELL - 1), far, time: far / gun.speed };
+  return { x: clamp(x + dx * far, 0, w * CELL - 1), y: clamp(y + dy * far, 0, h * CELL - 1), far, time: far / gun.speed };
 }
 /** The two ends of a roller are painted as three splats side by side. */
 const rollerSpots = (x, y, a, rad) => [-1, 0, 1].map(s => ({ x: x + Math.cos(a) * 34 - Math.sin(a) * s * rad * .5 * CELL, y: y + Math.sin(a) * 34 + Math.cos(a) * s * rad * .5 * CELL, rad: rad * .62 }));
@@ -136,4 +153,4 @@ function leap(map, pad) { const l = Math.hypot(pad.dx, pad.dy); for (let d = PAD
 
 const BOSS = { r: 96, hero: 800, life: 75, moves: ['slam', 'spin', 'jump', 'spawn'] };
 const EVENTS = { zone: 40, flood: 14 };
-module.exports = { W, H, CELL, HERO, TAU, MONSTER, STEP, TEAMS, WEAPONS, SPECIALS, STARS, CARDS, CARD_EVERY, HERO_LOOKS, PROPS, MAPS, BASES, BASE_RADIUS, BOSS, EVENTS, MOVER, BELT_SPEED, PAD_TIME, clamp, layout, baseAt, cellAt, blocked, slide, stamp, half, sizeOf, pack, unpack, level, gear, healthOf, starsFor, pace, flight, rollerSpots, moverAt, beltAt, leap };
+module.exports = { W, H, CELL, HERO, TAU, MONSTER, STEP, TEAMS, WEAPONS, SPECIALS, STARS, CARDS, CARD_EVERY, HERO_LOOKS, PROPS, MAPS, SIZES, PER_TEAM, sizeFor, arenaSize, floor, breadth, BASE_RADIUS, BOSS, EVENTS, MOVER, BELT_SPEED, PAD_TIME, clamp, layout, baseAt, cellAt, blocked, slide, stamp, half, sizeOf, pack, unpack, level, gear, healthOf, starsFor, pace, flight, rollerSpots, moverAt, beltAt, leap };

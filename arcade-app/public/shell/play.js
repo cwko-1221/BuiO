@@ -45,7 +45,7 @@ async function start() {
   room.on('room:start', data => { listen(data); if (loaded) play(); else waiting(); }); room.on('room:time', data => { listen(data); toast(L('老師加了 2 分鐘', 'The teacher added 2 minutes')); });
   room.on('back', reply => { me = { ...me, ...reply }; timing = { ...timing, ...reply }; if (reply.shared) run?.shared?.(reply.shared); if (loaded) room.call('player:ready').catch(() => {}); if (reply.phase === 'playing' && phase === 'lobby' && loaded) play(); report(); });
   room.on('room:news', ({ item, shared }) => { me.shared = shared; run?.shared?.(shared); run?.news?.(item); }); room.on('room:peers', list => run?.peers?.(list.filter(peer => peer[0] !== me.key)));
-  room.on('room:fields', fields => { me.fields = fields; drawFields(); run?.fields?.(); }); room.on('room:closing', () => { finish(); }); room.on('room:ended', results);
+  room.on('room:fields', fields => { me.fields = fields; drawFields(); warmFields(); run?.fields?.(); }); room.on('room:closing', () => { finish(); }); room.on('room:ended', results);
   lobby();
 }
 
@@ -55,6 +55,7 @@ let choices = {};
 // Arenas: small groups inside the class. Each pupil picks one while waiting; anybody who has not is given a free seat at the start.
 const myField = () => me.fields?.list.find(field => field.players.some(player => player.key === me.key)) || null;
 const myTeam = () => myField()?.players.find(player => player.key === me.key)?.team ?? null;
+let warming; const warmFields = () => { if (!game?.warmFields || !loaded || phase !== 'lobby' || !me.fields) return; clearTimeout(warming); warming = setTimeout(() => game.warmFields(me.fields, myField()), 600); };
 async function pickField(body) {
   try { const reply = await room.call('player:field', body); me.fields = reply.fields; drawFields(); const mine = myField(); if (mine) { sound.play('tap'); game.warmPlace?.(mine.place); } return mine; }
   catch (error) { if (!body.any) toastLine(error.message); return null; }
@@ -71,7 +72,7 @@ function fieldCards(fields, adding) {
       return `<button class="side${here ? ' on' : ''}" data-field="${field.id}" data-team="${team}" aria-pressed="${here}"${full ? ' disabled' : ''}${look ? ` style="--team:${look.color};--deep:${look.dark}"` : ''}>${look ? `<b>${esc(L(look.name))}</b>` : ''}${seats(list, fields.each)}<small>${here ? L('你在這裡', 'You are here') : full ? L('已滿', 'Full') : L('按這裡加入', 'Tap to join')}</small></button>`; }).join('')}</div></div>`;
   }).join('') + (adding && fields.more ? `<button class="card field add" data-add><b>${line('plus')}${L('加一場', 'Add an arena')}</b><small>${L(`每場最多 ${fields.most} 人`, `Up to ${fields.most} pupils in each`)}</small></button>` : '');
 }
-function drawFields() { const box = $('#fields'); if (!box || !me.fields || phase !== 'lobby') return; const at = document.activeElement?.dataset, focus = at?.field && `[data-field="${at.field}"][data-team="${at.team}"]`; $('.fields', box).innerHTML = fieldCards(me.fields, timing.phase !== 'playing'); if (focus) $(focus, box)?.focus(); const mine = myField(); $('.field-tip', box).textContent = mine ? L('開始前可以隨時轉場或轉隊。兩隊人數相差太多時，開始時會自動調勻。', 'You can switch any time before the start. Teams that are far apart in size are evened out then.') : L('每場分兩隊比賽。未選的話，開始時會自動編入。', 'Two teams play in each arena. If you do not pick, you get a seat at the start.'); }
+function drawFields() { const box = $('#fields'); if (!box || !me.fields || phase !== 'lobby') return; const at = document.activeElement?.dataset, focus = at?.field && `[data-field="${at.field}"][data-team="${at.team}"]`; $('.fields', box).innerHTML = fieldCards(me.fields, timing.phase !== 'playing'); if (focus) $(focus, box)?.focus(); const mine = myField(); $('.field-tip', box).textContent = mine ? L('開始前可以隨時轉場或轉隊。各隊人數相差太多時，開始時會自動調勻。', 'You can switch any time before the start. Teams that are far apart in size are evened out then.') : L(`每場分 ${me.fields.teams} 隊比賽。未選的話，開始時會自動編入。`, `${me.fields.teams} teams play in each arena. If you do not pick, you get a seat at the start.`); }
 function askPlace() {
   const { fields } = me; if (fields.fixed || !game.place) return pickField({ add: true });
   const box = element(`<div class="ask" role="dialog" aria-modal="true"><div class="paper"><h2>${L('新一場去哪裡？', 'Where is the new arena?')}</h2><div class="cards three">${fields.places.map(id => { const at = game.place(id); return `<button class="card field ${at.kind}" data-place="${id}"><span class="where"><em>${esc(L(at.level))}</em></span><b>${esc(L(at.name))}</b><small>${esc(L(at.text))}</small></button>`; }).join('')}</div><div class="row"><button class="btn" data-no>${L('取消', 'Cancel')}</button></div></div></div>`);
@@ -87,7 +88,7 @@ async function lobby() {
   show(0);
   const load = async () => { await Promise.all([game.load({ me, lite, onProgress: show }), window.Phaser || !game.phaser ? null : script('/vendor/phaser/4.2.1/phaser.min.js')]); };
   for (let i = 0; ; i++) try { await load(); break; } catch (error) { console.warn(error); if (i > 3) { $('#loadText').textContent = L('下載未能完成。', 'The download did not finish.'); $('.load').append(element(`<button class="btn main" onclick="location.reload()">${L('重新載入', 'Reload')}</button>`)); return; } await wait(1200 * (i + 1)); }
-  if (ended) return; loaded = true; show(1); if (me.fields) game.warmPlaces?.([...new Set([myField()?.place, ...me.fields.list.map(field => field.place)])].filter(Boolean)); game.lobby?.($('#setup'), { ...ctx(), keep: values => { Object.assign(choices, values); store.set(`arcade:${me.game}:choices`, choices); } });
+  if (ended) return; loaded = true; show(1); warmFields(); if (me.fields) game.warmPlaces?.([...new Set([myField()?.place, ...me.fields.list.map(field => field.place)])].filter(Boolean)); game.lobby?.($('#setup'), { ...ctx(), keep: values => { Object.assign(choices, values); store.set(`arcade:${me.game}:choices`, choices); } });
   room.call('player:ready').then(reply => { timing = { ...timing, ...reply }; if (reply.phase === 'playing' && phase === 'lobby') late(); }).catch(() => {}); if (timing.phase === 'playing' && phase === 'lobby') late();
 }
 const waiting = () => { const text = $('#loadText'); if (text) text.textContent = L('遊戲開始了，快下載好！', 'The game has started. Nearly loaded!'); };

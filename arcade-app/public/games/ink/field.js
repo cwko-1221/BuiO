@@ -9,14 +9,14 @@ export class Field {
   /** sync: the server's full answer to game:act sync or host:look */
   constructor(sync) { this.events = []; this.splats = []; this.shots = []; this.sent = []; this.heroes = new Map(); this.me = null; this.t = 0; this.shake = 0; this.load(sync, true); }
   load(sync, first) {
-    if (first) { this.map = R.layout(sync.map); this.teams = sync.teams; this.grid = new Uint8Array(W * H); }
+    if (first) { this.map = R.layout(sync.map, sync.size, sync.teams); this.teams = sync.teams; this.grid = new Uint8Array(W * H); }
     const before = this.grid; this.grid = R.unpack(bytes(sync.grid)); this.catchUp(before, first);
     this.count = sync.count; this.seq = sync.seq; this.lost = false; this.clock(sync.t, true); this.drops = sync.drops; this.zones = sync.zones; this.double = sync.double; this.flood = sync.flood; if (first) { this.things = new Map(); this.boss = null; this.specials = new Map(); this.warns = []; }
     this.names(sync.heroes); if (sync.mine) { this.own(sync.mine, true); }
   }
   /** A few squares that differ are painted over one by one; only a long gap draws everything again. */
   catchUp(before, first) { const off = []; if (!first) for (let i = 0; i < before.length; i++) if (before[i] !== this.grid[i]) off.push(i); if (first || off.length > 900) this.redraw = 'all'; else for (const i of off) this.splats.push(i % W * 2 + 1, Math.floor(i / W) * 2 + 1, 2, this.grid[i]); }
-  names(list) { const here = new Set(); for (const h of list) { here.add(h.id); const old = this.heroes.get(h.id); if (old) Object.assign(old, h); else { const base = R.BASES[h.team]; this.heroes.set(h.id, { ...h, x: base.x, y: base.y, a: 0, hp: 1, snaps: [], shown: 0, step: 0, next: 0, moving: 0 }); } } for (const id of [...this.heroes.keys()]) if (!here.has(id)) this.heroes.delete(id); if (this.me) this.mate(); }
+  names(list) { const here = new Set(); for (const h of list) { here.add(h.id); const old = this.heroes.get(h.id); if (old) Object.assign(old, h); else { const base = this.map.bases[h.team]; this.heroes.set(h.id, { ...h, x: base.x, y: base.y, a: 0, hp: 1, snaps: [], shown: 0, step: 0, next: 0, moving: 0 }); } } for (const id of [...this.heroes.keys()]) if (!here.has(id)) this.heroes.delete(id); if (this.me) this.mate(); }
   mate() { const h = this.heroes.get(this.me.id); if (h) h.mine = true; }
   clock(t, hard) { const base = performance.now() - t; this.base = hard || this.base === undefined ? base : base < this.base ? base : this.base + (base - this.base) * .02; this.t = Math.max(this.t, t / 1000); }
   get time() { return (performance.now() - this.base) / 1000; }
@@ -31,7 +31,7 @@ export class Field {
     const now = this.time; for (const key of ['power', 'gold', 'big', 'fast', 'shield']) this.me[key + 'End'] = now + m[key]; this.mate();
   }
   buffs() { const me = this.me, t = this.time; me.power = me.powerEnd > t; me.big = me.bigEnd > t || me.goldEnd > t; me.fast = me.fastEnd > t; me.shield = me.shieldEnd > t; return me; }
-  gear() { const gun = R.gear(this.buffs()); if (this.me.behind) gun.rad *= 1.15; return gun; }
+  gear() { const gun = R.gear(this.buffs()); gun.rad *= R.breadth(this.me.team, this.teams, this.me.behind); return gun; }
   /** One frame from the server; the order of the bytes is in server/games/ink.js. */
   frame(text) {
     const b = bytes(text), v = new DataView(b.buffer); let o = 0; const u8 = () => b[o++], u16 = () => { const n = v.getUint16(o, true); o += 2; return n; };
@@ -90,7 +90,7 @@ export class Field {
       const far = +(gun.arc ? clamp(target ? target.far : input.pixels ? input.pixels / (this.zoom || 1) / CELL : gun.reach * clamp(input.far, .35, 1), gun.near, gun.reach) : gun.reach).toFixed(2); this.sent.push([sx, sy, a, far]); this.launch(me, gun, sx, sy, a, far, true); me.kick = t; this.tell('fire', { weapon: me.weapon });
     }
   }
-  launch(hero, gun, x, y, a, far, mine) { for (const turn of gun.fan || [0]) { const way = R.flight(this.map.wall, gun, x, y, a + turn, far); this.shots.push({ team: hero.team, x0: x, y0: y, x, y, a: a + turn, far: way.far, d: 0, speed: gun.speed, arc: gun.arc, rad: gun.rad, drip: gun.drip, dripAt: gun.dripAt, mine, z: 0 }); } }
+  launch(hero, gun, x, y, a, far, mine) { for (const turn of gun.fan || [0]) { const way = R.flight(this.map, gun, x, y, a + turn, far); this.shots.push({ team: hero.team, x0: x, y0: y, x, y, a: a + turn, far: way.far, d: 0, speed: gun.speed, arc: gun.arc, rad: gun.rad, drip: gun.drip, dripAt: gun.dripAt, mine, z: 0 }); } }
   fly(dt) {
     for (const s of this.shots) {
       s.d = Math.min(s.far, s.d + s.speed * dt); s.x = s.x0 + Math.cos(s.a) * s.d; s.y = s.y0 + Math.sin(s.a) * s.d; s.z = s.arc ? Math.sin(s.d / s.far * Math.PI) * Math.min(150, s.far * .42) : 0;

@@ -44,6 +44,8 @@ module.exports = function registerArcade(io, app, { hostGraceMs = 60_000, now = 
   }
   const api = room => ({ news: item => news(room, item), now: now(), players: () => [...room.players.values()], left: () => (room.endsAt - now()) / 1000, host: () => hostSoon(room),
     all: (event, data) => (event === 'game:frame' ? nsp.to(room.code).volatile : nsp.to(room.code)).emit(event, data),
+    /** To one arena: its pupils, and the teacher's screen while it shows that arena. */
+    field: (id, event, data) => { const to = [...room.players.values()].filter(player => player.field === id && player.socketId).map(player => player.socketId); if (room.hostSocket && room.hostField === id) to.push(room.hostSocket); if (to.length) (event === 'game:frame' ? nsp.to(to).volatile : nsp.to(to)).emit(event, data); },
     send: (player, event, data) => player.socketId && nsp.to(player.socketId).emit(event, data) });
 
   function drop(room) {
@@ -142,9 +144,10 @@ module.exports = function registerArcade(io, app, { hostGraceMs = 60_000, now = 
       if (room.phase === 'playing') return { ok: true, ...timing(room) };
       if (room.phase !== 'lobby') fail(409, '房間狀態不正確。');
       if (!online(room).length) fail(409, '未有學生加入。');
+      if (room.fields) { fields.seatAll(room, online(room)); fields.level(room); }       // while it still counts as waiting: arenas may still open
       room.phase = 'playing'; room.startedAt = now() + COUNTDOWN_MS; room.endsAt = room.startedAt + room.settings.minutes * 60_000;
       planEnd(room);
-      if (room.fields) { fields.seatAll(room, online(room)); fields.level(room); tellFields(room); }
+      tellFields(room);
       room.rules.start?.(room.shared, api(room), room);
       room.beat = setInterval(() => {
         const players = online(room);
@@ -166,8 +169,9 @@ module.exports = function registerArcade(io, app, { hostGraceMs = 60_000, now = 
     },
     'host:end'(socket) { const room = ofHost(socket); if (room.phase === 'lobby') fail(409, '房間狀態不正確。'); clearTimeout(room.endTimer); finish(room); return { ok: true }; },
     /** The whole picture for the classroom screen, when it starts and after it missed something. */
-    'host:look'(socket) { const room = ofHost(socket); return { ok: true, look: room.rules.look?.(room.shared) ?? null }; },
+    'host:look'(socket, body) { const room = ofHost(socket), look = room.rules.look?.(room.shared, Number(body.field)) ?? null; room.hostField = look?.field; return { ok: true, look }; },
     'host:field'(socket, body) { const room = ofHost(socket); if (!room.fields || room.phase !== 'lobby') fail(409, '房間狀態不正確。'); fields.add(room, body.place); tellFields(room); return { ok: true, fields: fields.view(room) }; },
+    'host:arrange'(socket, body) { const room = ofHost(socket); if (room.phase !== 'lobby') fail(409, '房間狀態不正確。'); fields.arrange(room, body); tellFields(room); toHost(room); return { ok: true, fields: fields.view(room) }; },
     'host:close'(socket) { close(ofHost(socket), '老師已關閉房間。'); return { ok: true }; },
   };
 
@@ -220,7 +224,7 @@ module.exports = function registerArcade(io, app, { hostGraceMs = 60_000, now = 
     'player:field'(socket, body) {
       const { room, player } = seat(socket); if (!room.fields || !['lobby', 'playing'].includes(room.phase)) fail(409, '房間狀態不正確。');
       if (body.any) { if (!player.field) fields.seatAll(room, [player]); }
-      else { if (room.phase === 'playing' && (player.field || body.add)) fail(409, '現在不能轉場。'); fields.join(room, player, body.add ? fields.add(room, body.place).id : body.id, body.team); }
+      else { if (room.phase === 'playing' && (player.field || body.add)) fail(409, '現在不能轉場。'); fields.join(room, player, body.add ? (fields.view(room).more || fail(409, '不能再加場了。'), fields.add(room, body.place).id) : body.id, body.team); }
       tellFields(room); hostSoon(room); return { ok: true, fields: fields.view(room) };
     },
     'player:leave'(socket) { leave(socket, true); return { ok: true }; },
