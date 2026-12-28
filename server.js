@@ -48,6 +48,14 @@ let shuttingDown = false;
 // keep-alive reuse so the browser's next request reaches the new instance.
 app.use((_req, res, next) => { if (shuttingDown) res.setHeader('Connection', 'close'); next(); });
 
+// A private endpoint can look like a static file to a CDN (photos, reports,
+// exports). Keep this separate from browser caching and before session redirects.
+function privateEdge(_req, res, next) {
+  res.set('Cloudflare-CDN-Cache-Control', 'no-store');
+  next();
+}
+app.use(['/api', '/health', '/whiteboard', '/report-app', '/report.html', '/science-inquiry'], privateEdge);
+
 // Memory watchdog. The instance was once killed at its 512 MB limit and the
 // logs had expired before anyone could see why. When resident memory crosses
 // the threshold, log which kinds of request were in flight (coarse route only:
@@ -478,6 +486,7 @@ app.use('/chinese/css', assetStatic(path.join(__dirname, 'chinese-app', 'public'
 app.use('/chinese/js', assetStatic(path.join(__dirname, 'chinese-app', 'public', 'js'), CACHE_APP));
 
 function requireSession(req, res, next) {
+  res.set('Cloudflare-CDN-Cache-Control', 'no-store');
   if (!req.session || !req.session.studentId) return res.redirect('/');
   next();
 }
@@ -689,10 +698,18 @@ function sendPetDocument(req, res) {
   res.set('Cache-Control', 'no-store').type('html').send(html);
 }
 const petAssets = path.join(petDist, 'assets');
+// Set edge lifetime only for successful public asset responses, never a 404 or
+// a sign-in redirect. Compact models have a separate ?quality=compact-v1 key.
+function publicMedia(res, file) {
+  if (config.isProd && /\.(?:glb|bin|wasm|webp|png|jpg|jpeg|mp3|ogg|wav)$/i.test(file)) {
+    const hashed = /-[\w-]{8,}\.\w+$/.test(path.basename(file));
+    res.set('Cloudflare-CDN-Cache-Control', hashed ? 'public, max-age=31536000' : 'public, max-age=3600');
+  }
+}
 const petAssetOptions = {
   maxAge: config.isProd ? '1y' : 0,
   immutable: config.isProd,
-  setHeaders: (res) => setPetHeaders(res),
+  setHeaders: (res, file) => { setPetHeaders(res); publicMedia(res, file); },
 };
 const compactPetAssets = express.Router().use(assetStatic(path.join(petAssets, 'compact-v1'), petAssetOptions));
 app.use('/pet/assets', (req, res, next) => {
@@ -715,6 +732,7 @@ app.use('/pet/assets', (req, res, next) => {
   catch { return serve(); }
 
   setPetHeaders(res);
+  publicMedia(res, fileName);
   res.vary('Accept-Encoding');
   res.set({
     'Content-Type': packed,
@@ -763,7 +781,7 @@ const setPokemonRpgHeaders = (res, { document = false } = {}) => {
 app.use('/pokemon-rpg/assets', assetStatic(path.join(pokemonRpgDist, 'assets'), {
   maxAge: config.isProd ? '1y' : 0,
   immutable: config.isProd,
-  setHeaders: (res) => setPokemonRpgHeaders(res),
+  setHeaders: (res, file) => { setPokemonRpgHeaders(res); publicMedia(res, file); },
 }));
 app.get('/pokemon-rpg/preview', (req, res, next) => {
   if (config.isProd) return next();

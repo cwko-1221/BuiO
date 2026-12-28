@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "scripts": {
+    "check:cdn": "node scripts/check-cdn.mjs",
     "check:science-inquiry": "node --test tests/science-inquiry.test.cjs",
     "check:science-inquiry-live": "node scripts/test-science-inquiry-live.mjs",
     "dev": "node server.js",
@@ -88,7 +89,8 @@
     "check:game-hub-live": "node scripts/test-game-hub-live.mjs",
     "build:game-assets": "node scripts/generate-reference-extensions.mjs && node scripts/generate-fixed-bricks.mjs && node scripts/build-game-assets.mjs && node scripts/analyze-game-geometry.mjs && node scripts/pack-game-atlases.mjs",
     "build:portal": "node pet-app/build-portal.mjs",
-    "postinstall": "npm --prefix whiteboard-app/client ci --include=dev --no-audit --no-fund && npm --prefix whiteboard-app/client run build && npm --prefix science-lab-app ci --include=dev --no-audit --no-fund && npm --prefix science-lab-app run build && npm --prefix pet-app ci --include=dev --no-audit --no-fund && npm --prefix pet-app run build && npm run build:portal && npm --prefix pokemon-rpg-app ci --include=dev --no-audit --no-fund && npm --prefix pokemon-rpg-app run build && node scripts/precompress-assets.mjs",
+    "preinstall": "node scripts/render-prune.mjs",
+    "postinstall": "node scripts/build-platform.mjs",
     "import:art": "node scripts/import-art.mjs",
     "build:art-prompts": "node scripts/build-art-prompts.mjs",
     "build:room-shape": "node scripts/room-shape.mjs",

@@ -2,6 +2,19 @@
 
 杯澳學校的整合式教學平台。學生與教師可從同一入口使用數學、中文、英文、互動白板、學習報告及多人闖關遊戲。
 
+## Render 部署素材
+
+Render 執行 `npm install` 時，`preinstall` 會在建置副本執行 `scripts/render-prune.mjs`，排除美術原稿、製作參考檔、QA 截圖及測試產物。完整清單列於腳本內。本機安裝與 Git 仍保留原檔，首次下載儲存庫的大小不變。
+
+新增美術素材時，先將遊戲要載入的成品放入對應模組的公開資源目錄。若建置流程日後要直接讀取原稿，請先調整排除清單並重新驗證建置。可用 `node --test tests/render-prune.test.cjs` 在暫存目錄驗證環境判斷及保留範圍。
+
+### 編譯、快取與還原
+
+- 首次取得原始碼或切換至此版本後，在根目錄執行 `npm install`（或 `npm ci`）再啟動。請勿停用 lifecycle scripts。白板、科學實驗室、寵物樂園、首頁和 RPG 由 `scripts/build-platform.mjs` 建立，毋須將生成的 dist 提交到 Git。AI 助手內附的執行依賴不受影響。
+- Render 的 postinstall 使用 `$XDG_CACHE_HOME/buio-build-v1`，每個模組保留一份成品。快取鍵包含原始碼、素材、鎖檔、建置腳本、Node 版本及 Vite 設定。跨模組新增 import 時須同步更新 fingerprint 的外部輸入清單。輸出逐檔驗證，缺損會重新編譯。沒有持久化快取時仍可完整建置。本機一律走完整建置。
+- 建置日誌中的 `[build] HIT` 表示重用已驗證的成品，`BUILD` 表示重新編譯。必要時設 `BUIO_BUILD_CACHE=off` 繞過快取，或使用 Render 的 Clear build cache & deploy。建置完成後，只有與 public 同一路徑且內容相同的寵物與 RPG 媒體會改用相對連結。設 `BUIO_DEDUP=off` 可改回獨立檔案。要恢復原設定，移除對應開關並重新部署。
+- 上線後用 `npm run check:cdn` 檢查正式網域的 Cloudflare 命中狀態，使用與部署相同版本的本機建置。完整及精簡模型分別驗證，Cloudflare 快取鍵必須包含 `quality` 查詢參數。API、登入轉址、白板與報告等受保護路徑不應由共用快取提供。請勿啟用全站 Cache Everything。
+
 ## 現有模組
 
 - 數學練習：`/math`

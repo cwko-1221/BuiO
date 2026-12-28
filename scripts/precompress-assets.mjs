@@ -42,7 +42,9 @@ async function walk(folder) {
     if (entry.isDirectory()) await walk(file); else if (entry.isFile()) await compress(file);
   }
 }
-for (const folder of folders) await walk(path.join(root, folder));
+// A verified module cache already contains its compressed sidecars.
+const restored = new Set(process.argv.slice(2));
+for (const folder of folders) if (!restored.has(folder)) await walk(path.join(root, folder));
 for (const file of ['shared/i18n.js', 'shared/reliable-request.js', 'shared/math-grading.js', 'shared/loading.js', 'shared/loading.css',
   'node_modules/phaser/dist/phaser.min.js', 'node_modules/exceljs/dist/exceljs.min.js',
   'node_modules/chart.js/dist/chart.umd.js', 'node_modules/jszip/dist/jszip.min.js']) await compress(path.join(root, file));

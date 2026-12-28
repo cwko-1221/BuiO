@@ -49,7 +49,13 @@ assert.deepEqual(catalog.pets.map((pet)=>pet.id),EXPECTED_PET_IDS);
 assert.equal(catalog.pets.flatMap((pet)=>pet.art).length,EXPECTED_PET_IDS.length*4);
 assert.equal(catalog.rooms.length,10);
 assert.equal(catalog.foods.length,12);
-assert.deepEqual(catalog.wearables.map((item)=>item.id),['01','02','13','14','04','05','06','15','16','07','08','17','09','10','18','11','12','19','20'].map((id)=>`gear-${id}`)); assert.equal(catalog.furniture.length,100);
+assert.deepEqual(catalog.wearables.map((item)=>item.id),['01','02','13','14','04','05','06','15','16','07','08','17','09','10','18','11','12','19','20'].map((id)=>`gear-${id}`));
+assert.equal(catalog.furniture.length,124);
+assert.equal(new Set(catalog.furniture.map(item=>item.id)).size,124);
+for (const item of catalog.furniture) {
+  assert.match(item.art, /^\/pet\/assets\//);
+  await fs.access(path.join('pet-app/dist', item.art.slice('/pet/'.length).split('?')[0]));
+}
 assert.equal(new Set(catalog.pets.map((pet)=>pet.id)).size,EXPECTED_PET_IDS.length);
 for(const petId of PREMIUM_PET_IDS) {
   assert.equal(catalog.pets.find((pet)=>pet.id===petId).directPrice,9999,`${petId} premium price`);
@@ -275,7 +281,7 @@ assert.equal((await fs.readdir(path.join(artRoot,'effects'))).filter((name)=>nam
 
 assert.deepEqual(assetManifest.audio,{musicThemes:12,petVoiceVariants:20,sfxEvents:15,generator:'WebAudio note events; no third-party audio'});
 pass(`${catalog.pets.length} released transparent forms, ${animated.length} animated species (${spriteManifest.clips.length} default clips, ${spriteManifest.columns} x ${spriteManifest.rows} default poses @ ${spriteManifest.frameWidth}px)`);
-pass('10 layered rooms, 100 pieces of furniture, effects and audio');
+pass('10 layered rooms, 124 published furniture items, effects and audio');
 
 const grant=await repo.grantCoins('T001',['S001','S002'],10000,{note:'測試獎勵',idempotencyKey:'grant-1'});
 const repeatedGrant=await repo.grantCoins('T001',['S001','S002'],10000,{note:'測試獎勵',idempotencyKey:'grant-1'});
