@@ -102,6 +102,10 @@
     'stop.setup': ['AI 服務的帳戶設定需要檢查，請聯絡管理員。', 'Please ask your administrator to check the AI account settings.'],
     'stop.unavailable': ['未能取得完整題目，暫時未能確定原因。請稍後再試。', 'The set is incomplete and the cause is unknown. Please retry later.'],
     aiRound: ['第 {n} 輪 · 保留 {kept} 題', 'Round {n} · Kept {kept}'], refillProgress: ['第 {n} 輪 · 已保留 {kept}／{asked} 題', 'Round {n} · Kept {kept} of {asked}'], modelHistory: ['本次使用的 AI 模型', 'AI models used'], notCompleted: ['（未完成）', ' (incomplete)'],
+    writerLabel: ['撰寫及出題模型', 'Writing and question model'], writerAuto: ['自動（按工作分配）', 'Automatic by task'],
+    writerAutomatic: ['平台自動分配撰寫、覆核和試做的模型。', 'The platform assigns models for writing, checking and solving.'],
+    writerManual: ['優先用所選模型撰寫及補題，未能完成時會自動切換。覆核和試做仍由平台分配。', 'Use this model first for writing and retries. Backups take over if needed. Checks and solving stay automatic.'],
+    writerPrivacy: ['Nemotron 的供應商會保留輸入內容，請勿輸入個人資料。', 'The Nemotron provider retains inputs. Do not enter personal information.'],
     'model.passage': ['撰寫課文', 'Passage'], 'model.write': ['出題', 'Writing'], 'model.review': ['覆核', 'Checking'], 'model.blind': ['試做', 'Solving'],
     mathNote: ['題目和答案由平台計算，不使用 AI。', 'The platform makes and works out these questions without AI.'], mathTopic: ['課題', 'Topic'], howMany: ['題數', 'How many'], addThem: ['加入', 'Add'], noBank: ['你還沒有遊戲題庫。', 'You have no game question sets yet.'],
 

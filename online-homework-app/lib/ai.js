@@ -9,7 +9,10 @@ const { getJyutpingList } = require('to-jyutping');
 const core = require('../public/js/core.js');
 const areas = require('../public/js/areas.js');
 
-const { settings, call, fail } = require('../../shared/workers-ai');
+const workers = require('../../shared/workers-ai');
+const { settings, call, fail } = workers;
+const openrouter = require('../../shared/openrouter');
+const google = require('../../shared/google-ai');
 const { configured, order, stream, passes, outside } = require('../../shared/ai');
 
 // Models may wrap JSON in a code fence, in thinking notes or in a sentence.
@@ -167,7 +170,7 @@ function cleanPassage(data) {
 const silent = () => {};
 const portion = (from, to, share) => from + (to - from) * Math.min(1, Math.max(0, share));
 const countOf = (text, pattern) => (text.match(pattern) || []).length;
-async function passage({ subject, grade, level, topic, genre, length, words, listening }, report = silent) {
+async function passage({ subject, grade, level, topic, genre, length, words, listening, model }, report = silent) {
   const size = length * (subject === 'english' ? 5.6 : 1.1) + 40;
   const finish = made => subject === 'english' ? made : subject === 'putonghua' ? localised(made) : localWords(localised(made));
   const system = [
@@ -185,7 +188,7 @@ async function passage({ subject, grade, level, topic, genre, length, words, lis
   return askJson(system, user, data => {
     const made = cleanPassage(data);
     return made ? finish(made) : null;
-  }, 30000, update, await writingModels(), 0.6, trackModel(trace, 'passage', update));
+  }, 30000, update, await writingModels(model), 0.6, trackModel(trace, 'passage', update));
 }
 
 // Hong Kong textbooks write 着, 裏 and 甚麼. 著 stays in words such as 著名.
@@ -550,8 +553,24 @@ async function proofread(request, list, written, stage, writer) {
 
 // Retain the platform's account availability and any explicitly enabled
 // providers. The usual writing order is GLM, Qwen, Nemotron.
-async function writingModels() {
+function writerChoices() {
+  const cloud = workers.configured() ? settings().bestModels : [];
+  const choices = [
+    ...(openrouter.configured() ? openrouter.models().map(item => ({ ...item, provider: 'OpenRouter' })) : []),
+    ...(google.configured() ? google.models().map(item => ({ ...item, provider: 'Google' })) : []),
+    { id: 'qwen', model: cloud.find(name => /qwen/i.test(name)), provider: 'Cloudflare' },
+    { id: 'gemma', model: cloud.find(name => /gemma/i.test(name)), provider: 'Cloudflare' },
+  ];
+  return choices.filter(item => item.model).map(({ id, name, model, provider }) => ({ id, name: name || modelLabel(model), model, provider }));
+}
+async function writingModels(choice) {
   const available = await order({ free: ['glm', 'nemotron'] });
+  // Never send a client-supplied identifier to a provider. A cooling-down
+  // preference stays saved but is skipped until it is available again.
+  if (choice && choice !== 'auto') {
+    const selected = writerChoices().find(item => item.id === choice)?.model;
+    if (available.includes(selected)) return [selected, ...available.filter(model => model !== selected)];
+  }
   const writers = available.filter(model => outside(model) || !/gemma-4/i.test(model));
   return writers.length ? writers : available;
 }
@@ -633,7 +652,7 @@ async function questions(request, report = silent) {
     try {
       // A writer that keeps producing unusable questions gives another model
       // first turn. Re-read eligibility so exhausted accounts stay out.
-      writers = await writingModels();
+      writers = await writingModels(request.model);
       if (stalled && writers.length > 1) {
         const offset = stalled % writers.length;
         writers = [...writers.slice(offset), ...writers.slice(0, offset)];
@@ -708,12 +727,12 @@ async function questions(request, report = silent) {
 }
 
 /** Wrong words for the bank of a question the teacher already has. */
-async function distractors({ subject, grade, passage: text, question, avoid }, report = silent) {
+async function distractors({ subject, grade, passage: text, question, avoid, model }, report = silent) {
   const user = [text ? `課文：\n<<<\n${text}\n>>>` : '', `填充題（方括號內是答案，學生只看到空格）：\n${question.prompt}\n${question.text}`,
     '請為這題的詞語庫想 8 個干擾詞：與答案同類、詞性相同、長短相近，學生要想一想才知道不對；但填入任何一個空格都明確錯誤，不可是答案的近義詞。', avoid.length ? `不要用：${avoid.join('、')}` : '',
     '輸出格式：{"distractors":["詞語","詞語"]}'].filter(Boolean).join('\n');
   const say = value => subject === 'english' ? value : subject === 'putonghua' ? localised(value) : localWords(localised(value));
-  const spare = await askJson(base({ subject, grade }), user, data => { const words = distinct([...avoid, ...(Array.isArray(data?.distractors) ? data.distractors.map(word => say(String(word ?? ''))) : [])], question.text).filter(word => !avoid.some(item => core.sameText(item, word)) && !(subject !== 'english' && core.hasSimplified(word))); return words.length ? words : null; }, 30000, so => report('words', portion(5, 55, so.length / 120)));
+  const spare = await askJson(base({ subject, grade }), user, data => { const words = distinct([...avoid, ...(Array.isArray(data?.distractors) ? data.distractors.map(word => say(String(word ?? ''))) : [])], question.text).filter(word => !avoid.some(item => core.sameText(item, word)) && !(subject !== 'english' && core.hasSimplified(word))); return words.length ? words : null; }, 30000, so => report('words', portion(5, 55, so.length / 120)), await writingModels(model));
   report('check', 60);
   const asked = { ...question, spare }, fits = await fitting({ subject, grade, passage: text }, [asked]).catch(() => new Map());
   const words = settle(asked, fits.get(0)).question?.spare || [];
@@ -878,4 +897,4 @@ async function suggestMark({ question, subject, grade, images, typed }, report =
   }, 60000, so => report('markWork', portion(70, 97, so.length / 260)), settings().bestModels);
 }
 
-module.exports = { suggestMark, keepable, distractors, fitting, settle, planPictures, drawSheet, drawCover, pictureSet, settings, inText, configured, passage, questions, wrongOnes, picture, readJson, toQuestion, readable };
+module.exports = { writerChoices, suggestMark, keepable, distractors, fitting, settle, planPictures, drawSheet, drawCover, pictureSet, settings, inText, configured, passage, questions, wrongOnes, picture, readJson, toQuestion, readable };

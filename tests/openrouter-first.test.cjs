@@ -143,6 +143,20 @@ test('passage and two rounds of homework use GLM for writing, Qwen for review an
   replies = [choice('爺爺帶我去哪裏？'), check(true)];
   const fallback = await generate('questions', { passage: passage.text, counts: { choice: 1 } });
   assert.deepEqual(fallback.rounds[0].models, { write: 'Qwen 3.8', review: 'GLM 5.3', blind: 'Gemma 4' });
+
+  const { writers } = await call(T, '/api/online-homework/meta');
+  assert.deepEqual(writers.map(w => w.id).sort(), ['gemma', 'glm', 'nemotron', 'qwen']);
+  assert.equal((await call(S, '/api/online-homework/meta')).writers, undefined);
+  const bad = await call(T, '/api/online-homework/ai/questions', 'POST', { model: 'not-allowed', topic: '郊遊', counts: { choice: 1 } });
+  assert.equal(bad.code, 'AI_MODEL');
+  free.length = cloudy.length = 0;
+  said = [JSON.stringify(passage)];
+  await generate('passage', { model: 'nemotron', length: 60 });
+  assert.deepEqual(free.map(q => q.model), [NEMOTRON]);
+  replies = [choice('我們在哪兒郊遊？'), check(true)];
+  said = [check(true)];
+  const manual = await generate('questions', { model: 'qwen', passage: passage.text, counts: { choice: 1 } });
+  assert.deepEqual(manual.rounds[0].models, { write: 'Qwen 3.8', review: 'GLM 5.3', blind: 'Gemma 4' });
 });
 
 test('homework questions go to GLM, Qwen and Nemotron in turn, and the count is OpenRouter’s own', async () => {

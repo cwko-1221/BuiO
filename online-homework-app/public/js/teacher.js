@@ -341,7 +341,22 @@ function drawAdders() {
 }
 
 // ---------------------------------------------------------------- the AI helper
-const ai = { topic: '', level: 'normal', focus: [], genre: '', length: '', words: '', writing: '', min: '', give: true, kind: 'read', long: '', counts: {}, at: '' };
+const ai = { model: 'auto', topic: '', level: 'normal', focus: [], genre: '', length: '', words: '', writing: '', min: '', give: true, kind: 'read', long: '', counts: {}, at: '' };
+const writerKey = () => `online-homework:writer:${meta.account}`;
+function writerField() {
+  const choices = meta.writers || [];
+  if (!choices.length) return '';
+  const names = new Map(choices.map(item => [item.id, `${item.name} · ${item.provider}`]));
+  const select = `<select data-ai="model" aria-describedby="writerNote">${options(['auto', ...names.keys()], ai.model, id => names.get(id) || t('writerAuto'))}</select>`;
+  return field(t('writerLabel'), select, '<span id="writerNote"></span>');
+}
+function refreshWriter() {
+  const select = app.querySelector('[data-ai="model"]');
+  if (!select) return;
+  select.disabled = Boolean(aiWork);
+  const note = t(ai.model === 'auto' ? 'writerAutomatic' : 'writerManual');
+  document.getElementById('writerNote').textContent = ai.model === 'nemotron' ? note + ' ' + t('writerPrivacy') : note;
+}
 const LENGTHS = { zh: ['80', '120', '200', '300', '400', '600'], en: ['50', '80', '120', '200', '300', '400'] };
 // About how much one voice reads in 30 seconds, 1, 1.5 and 2 minutes.
 const TIMES = { zh: ['110', '220', '330', '440'], en: ['65', '130', '195', '260'] };
@@ -431,7 +446,7 @@ function drawAi() {
   const usual = [...Object.keys(area.counts), ...types.filter(type => !(type in area.counts))], shown = usual.length <= 8 ? usual : usual.slice(0, 6), rest = usual.slice(shown.length);
   if (rest.some(type => ai.counts[type])) opened.push('moretypes');
   const ask = `<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}<div data-progress="questions"></div><div id="aiResult" aria-live="polite" hidden></div>`;
-  box.innerHTML = `${title}
+  box.innerHTML = `${title}${writerField()}
     ${focus.length ? `<div class="focus"><b>${t('focus')}</b> <small>${t('focusHow')}</small><div>${focus.map(item => `<button type="button" data-do="focus" data-name="${esc(item[0])}" aria-pressed="${ai.focus.includes(item[0])}">${esc(pair(item))}</button>`).join('')}</div></div>` : ''}
     ${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="400" placeholder="${esc(exampleOf())}">`)}${aiSelect('level', 'level', ['easy', 'normal', 'hard', 'ncs'], value => t(`level.${value}`))}
     ${first ? `<fieldset><legend>${t(heard ? 'step1Script' : 'step1')}</legend>${text}</fieldset>` : ''}${task}
@@ -537,7 +552,16 @@ const questionOf = target => content.questions.find(item => item.id === cardOf(t
 const linesOf = value => value.split('\n').map(line => line.trim()).filter(Boolean);
 function editorInput(event) {
   const { target } = event, data = target.dataset;
-  if (data.ai) { ai[data.ai] = target.value; if (data.ai === 'min') ai.own = true; refreshAsk(); return; }
+  if (data.ai) {
+    ai[data.ai] = target.value;
+    if (data.ai === 'min') ai.own = true;
+    if (data.ai === 'model') {
+      try { localStorage.setItem(writerKey(), ai.model); } catch { /* session only */ }
+      refreshWriter();
+    }
+    refreshAsk();
+    return;
+  }
   if (data.aiCheck) { ai[data.aiCheck] = target.checked; refreshAsk(); return; }
   if (data.count) { ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); refreshAsk(); return; }
   if (target.id === 'wordlist') return;
@@ -670,7 +694,8 @@ function setBar(box, work) {
 async function runAi(kind, body, progress) {
   const { id } = homework;
   try {
-    const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, ...body } });
+    const model = ['passage', 'questions', 'distractors'].includes(kind) ? ai.model : undefined;
+    const { job } = await api(`/ai/${kind}`, { method: 'POST', body: { subject: content.subject, category: content.category, grade: content.grade, level: ai.level, model, ...body } });
     const made = await finished(job, progress);
     // What was asked for one homework never lands in another.
     if (homework?.id !== id || !editable()) throw new Error(t('aiLeft'));
@@ -682,6 +707,7 @@ async function runAi(kind, body, progress) {
 // The helper may be drawn again while the AI works, so its bar and buttons follow this.
 let aiWork = null;
 function showAiWork() {
+  refreshWriter();
   for (const box of app.querySelectorAll('[data-progress]')) setBar(box, aiWork?.kind === box.dataset.progress ? aiWork : null);
   const write = app.querySelector('[data-do="aiPassage"]');
   if (write) write.disabled = Boolean(aiWork);
@@ -1232,7 +1258,13 @@ async function route() {
   const [page, id, from] = shown.split('/');
   document.title = pageTitle;
   try {
-    if (!meta) { meta = await api('/meta'); setAccount(meta.account); }
+    if (!meta) {
+      meta = await api('/meta'); setAccount(meta.account);
+      try {
+        const saved = localStorage.getItem(writerKey());
+        if (meta.writers?.some(item => item.id === saved)) ai.model = saved;
+      } catch { /* use automatic selection */ }
+    }
     if (page === 'edit') await edit(id); else if (page === 'results') await results(id); else if (page === 'print') { ({ homework } = await api(`/${id}`)); mine = false; openWorksheet(app, { content: homework.content, back: `#${from === 'results' ? 'results' : 'edit'}/${id}` }); } else { homework = null; await list(); }
     window.scrollTo(0, 0);
   } catch (error) {

@@ -38,6 +38,7 @@ function mathQuestion(tag) {
 router.get('/meta', run(async req => ({
   account: me(req).id, role: req.session.role, today: repo.hongKongToday(),
   ...(req.session.role === 'teacher' ? { ai: ai.configured(), speech: speech.configured(), scoring: pronounce.configured(), voices: speech.VOICES, maxCoins: repo.MAX_COINS,
+    writers: ai.writerChoices().map(({ id, name, provider }) => ({ id, name, provider })),
     mathTopics: mathTags.map(tag => ({ id: tag, name: TAG_INFO[tag].name || tag })) } : {}),
 })));
 
@@ -168,6 +169,10 @@ function aiRequest(kind, body = {}) {
   const common = { subject: repo.SUBJECTS.includes(body.subject) ? body.subject : 'chinese', grade: repo.GRADES.includes(body.grade) ? body.grade : 'P3',
     level: ['easy', 'normal', 'hard', 'ncs'].includes(body.level) ? body.level : 'normal', topic: text(body.topic, 500) };
   common.category = areas.get(common.subject, body.category) ? body.category : '';
+  if (['passage', 'questions', 'distractors'].includes(kind) && body.model && body.model !== 'auto') {
+    if (!ai.writerChoices().some(item => item.id === body.model)) repo.fail('所選的 AI 模型未能使用，請選擇其他模型。', 400, 'AI_MODEL');
+    common.model = body.model;
+  }
   if (kind === 'passage') {
     if (!common.topic) repo.fail('請先輸入主題。');
     return ai.passage.bind(null, { ...common, listening: Boolean(body.listening), genre: text(body.genre, 40), length: Math.min(800, Math.max(40, Number(body.length) || 200)),

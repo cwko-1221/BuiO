@@ -51,6 +51,11 @@ try {
   await page.goto(`${app.base}/online-homework`);
   await page.click('[data-do="new"]');
   await page.selectOption('[data-c="subject"]', 'chinese');
+  const writer = page.locator('[data-ai="model"]');
+  assert.equal(await writer.inputValue(), 'auto');
+  await writer.selectOption('nemotron');
+  assert.match(await page.innerText('#writerNote'), /保留輸入內容/);
+  await writer.selectOption('auto');
   await page.fill('[data-p="text"]', passage);
   for (const field of await page.locator('[data-count]').all()) {
     await field.fill(['short', 'fill'].includes(await field.getAttribute('data-count')) ? '1' : '0');
@@ -58,6 +63,7 @@ try {
   await page.click('[data-do="aiQuestions"]');
   const progress = page.locator('[data-progress="questions"] .aiModels');
   await progress.filter({ hasText: 'GLM 5.3 → Qwen 3.8' }).waitFor({ timeout: 7000 });
+  assert.equal(await writer.isDisabled(), true);
   const refill = page.locator('[data-do="aiMissing"]');
   await refill.waitFor();
   const result = page.locator('#aiResult');
@@ -82,6 +88,9 @@ try {
   await result.filter({ hasText: '未能在時限內完成' }).waitFor({ timeout: 5000 });
   assert.match(await result.innerText(), /暫存 1／2 題/);
   await page.unroute(jobs);
+  await writer.selectOption('gemma');
+  assert.match(await result.innerText(), /暫存 1／2 題/);
+  await writer.locator('..').screenshot({ path: `${app.folder}/manual-model.png` });
   allowFill = true;
   await refill.click();
   await page.waitForSelector('.qcard:nth-child(2)');
@@ -89,9 +98,15 @@ try {
   assert.ok(requests.slice(1).every(body => /請擬 1 題：fill 1 題/.test(body)));
   assert.equal(await refill.count(), 0);
   assert.match(await result.innerText(), /已加入 2／2 題/);
+  assert.match(await result.innerText(), /出題\s+Gemma 4\s+覆核\s+Qwen 3.8/);
   assert.equal(await page.inputValue('[data-count="short"]'), '1');
   await page.fill('[data-ai="topic"]', '另一個主題');
   assert.equal(await result.isVisible(), false);
+  await page.waitForFunction(() => document.querySelector('.saved')?.textContent === '已儲存');
+  await page.reload();
+  await writer.waitFor();
+  assert.equal(await writer.inputValue(), 'gemma');
+  await writer.selectOption('auto');
   // Eight different reading types. Hold the third round open while the editor
   // still has only four usable questions, then let the last four through.
   eight = true;
