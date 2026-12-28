@@ -48,6 +48,7 @@ npm run dev
 - OpenRouter 的免費次數由整個帳戶共用：每分鐘 20 次、每日 50 次，累計購買滿 10 credits 後為每日 1,000 次。「工作」每一步算一次。頁頂的餘額由 OpenRouter 提供。
 - 以下只用 Cloudflare：學生的 AI 聊天（OpenRouter 的條款要求年滿 18 歲）、批改學生已提交的作品、「自動」模式下的圖片，以及所有繪圖。NVIDIA 會記錄送到免費 Nemotron 的內容，並要求不要送出個人資料，所以涉及學生紀錄或附件時，平台會改用其他模型。老師在 AI 聊天附上的文字會先把學生姓名換成代號，圖片則會原樣送出。
 - `GEMINI_API_KEY`（及可選的 `GEMINI_API_KEY2`、`GEMINI_API_KEY3`…、帳戶名稱 `GEMINI_ACCOUNT_NAME`、`GEMINI_ACCOUNT_NAME2`…）：可選，Google AI Studio 金鑰，設定後只供老師手動選用（設 `GOOGLE_AI=off` 可停用）。多個金鑰會自動合併每日估算額度，老師可在 AI 聊天助手與網上功課手動切換帳戶（全校同步），目前帳戶額度用完或金鑰被拒時亦會自動轉用下一個 Google 帳戶。請確認[支援地區](https://ai.google.dev/gemini-api/docs/available-regions)。
+  - 老師在 AI 聊天助手選用 Google 時，如模型在輸出前繁忙或逾時，文字對話及工作會依序嘗試已設定且可用的 OpenRouter GLM 5.3、Cloudflare Qwen 3.8 和 Gemma 4。圖片沿用 Cloudflare 讀圖模型。學生對話仍只使用 Cloudflare。
 - `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`：網上功課的朗讀錄音（與中文朗讀評估共用）。只在老師製作或試聽時使用；未設定時，學生會聽到裝置內置的語音
 - `SESSION_MAX_AGE_DAYS`：登入 cookie 有效期，預設為 365 日；可按學校的裝置政策調短
 - `DB_RETRY_ATTEMPTS`：資料庫唯讀查詢遇到暫時連線錯誤時的重試次數，預設為 2

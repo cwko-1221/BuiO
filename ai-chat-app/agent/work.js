@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const workersAi = require('../../shared/workers-ai');
 const ai = require('../../shared/ai');
+const google = require('../../shared/google-ai');
 const usage = require('../../shared/ai-usage');
 const models = require('../models');
 const tools = require('../tools');
@@ -477,8 +478,10 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     const body = wire(asked), both = AbortSignal.any([signal, job.stop.signal]);
     // The last choice gets a second chance when the line was cut or Cloudflare was busy for a moment.
     for (const [i, name] of [...given, given.at(-1)].entries()) {
+      if (job.googleFailed && google.isModel(name)) continue;
       if (i < given.length - 1 && (ai.resting(name) || ((state.met || state.looked) && ai.logs(name)))) continue;
       if (i === given.length) await wait(RETRY, both);
+      if (job.googleFailed) job.tell({ fallback: models.idOf(name) });
       let written = '', used = null, begun = false;
       const chunk = (delta, finish = null) => ({ id: 'r', object: 'chat.completion.chunk', created: 1, model: 'school', choices: [{ index: 0, delta, finish_reason: finish }] });
       const count = () => { state.cached += Number(used?.prompt_tokens_details?.cached_tokens) || 0; if (!ai.outside(name)) state.neurons += usage.neurons({ model: name, body, usage: used, text: written }); };
@@ -496,6 +499,7 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
       } catch (error) {
         if (begun) count();
         if (begun || i === given.length || (i === given.length - 1 && !['AI_BUSY', 'AI_UNREACHABLE', 'AI_TIMEOUT'].includes(error.code)) || !(ai.passes(name, error) || error.code === 'AI_UNREACHABLE')) { state.problem ||= error; throw error; }
+        if (i < given.length - 1 && google.isModel(name) && ['AI_BUSY', 'AI_TIMEOUT'].includes(error.code)) job.googleFailed = true;
       }
     }
   }

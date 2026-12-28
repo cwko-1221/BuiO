@@ -40,7 +40,7 @@ function menu(body) {
 
 /**
  * GLM is a first choice in both chat and work. Cloudflare can finish the reply
- * when GLM fails. Other explicit choices in chat stay on the selected model.
+ * when GLM fails. Google can hand off to the same automatic order.
  * Left to the platform, the strongest comes first: GLM, then Qwen, then Gemma. It cannot see, and Nemotron's maker keeps what it is
  * sent, so pictures, which may show pupils or their work, go to Cloudflare's model that copies
  * handwriting as it stands. For the same reason Nemotron gives way once pupils come into it
@@ -57,8 +57,9 @@ async function pick(id, { pictured = false, work = false, pupils = false } = {})
     if (id === 'glm') return [first, ...cloud];
     return work ? [first, ...(pictured ? [] : openrouter.open(['glm'])), ...cloud] : [first];
   }
-  if (google.isGoogle(id) && google.configured()) return work && workersAi.configured() ? [google.modelOf(id), ...cloud] : [google.modelOf(id)];
-  return ai.order({ free: pictured ? [] : ['glm'], cloud });
+  const automatic = await ai.order({ free: pictured ? [] : ['glm'], cloud });
+  if (google.isGoogle(id) && google.configured()) return [google.modelOf(id), ...automatic];
+  return automatic;
 }
 /** Cloudflare's alone, the lightest first, and all that a pupil's question may go to. */
 function forPupils(pictured = false) {

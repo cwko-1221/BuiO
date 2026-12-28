@@ -548,6 +548,7 @@ test('Google AI combines allowance across 4 keys, supports manual switching, per
     ['gemma31', 57600, 57600],
     ['gemini', 80, 80],
     ['flash38', 80, 80],
+    ['flashLite', null, null],
   ]);
   assert.equal(initial.left, 57760);
   assert.doesNotMatch(JSON.stringify(initial), /g-tok-/, 'raw Google API keys never reach the browser');

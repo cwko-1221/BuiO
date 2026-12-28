@@ -112,7 +112,8 @@ function paint() {
   for (const [part, html] of [[above, workHtml(live)], [below, filesHtml(live, true)]]) if (part.shown !== html) { part.innerHTML = html; part.shown = html; }
   if (live.text) node.innerHTML = cite(renderAnswer(live.text, true), live.sources);
   else if (next) node.innerHTML = `<p class="thinking"><span></span><span></span><span></span>${esc(t('doing', { step: next.text }))}</p>`;
-  else node.innerHTML = thinking(live.waiting ? 'writing' : live.files?.length ? 'checking' : live.steps?.length ? 'reading' : 'thinking');
+  else if (live.fallback) node.innerHTML = `<p class="thinking" role="status">${esc(t('google.fallback', { name: modelName(live.fallback) || live.fallback }))}</p>`;
+  else node.innerHTML = thinking(live.waiting ? 'writing' : live.files?.length ? 'checking' : live.steps?.length ? 'reading' : live.slowGoogle ? 'google.wait' : 'thinking');
   down();
 }
 /** On a wide screen a new file is shown beside the conversation while it is being worked on. */
@@ -127,6 +128,10 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   if (chat) { delete chat.problem; delete chat.needsWork; if (again) { while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); chat.messages[chat.messages.length - 1].work = work; } else chat.messages.push({ role: 'user', text, pictures, papers: files, work }); }
   else chat = { id: '', title: text, messages: [{ role: 'user', text, pictures, papers: files, work }] };
   const here = chat, job = live = { id: chat.id, text: '', steps: [] };
+  const manualGoogle = !work && modelCare() === 'model.gemini.note';
+  const waitNotice = manualGoogle && setTimeout(() => {
+    if (live === job && !job.text) { job.slowGoogle = true; later(); }
+  }, 8000);
   if (!again) { box.value = ''; photos = []; papers = []; tray(); grow(); }
   follow = true;
   draw(); down();
@@ -134,6 +139,7 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   try {
     const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, pictures, papers: files.map(({ name, kind, count, cut, text: words }) => ({ name, kind, count, cut, text: words })) }), ...(wish ? { wish } : {}), model: chosenModel(), thinking: thinkingOn(), art: chosenArt(), work, plain }) });
     for await (const event of events(response)) {
+      if (event.fallback) { job.fallback = event.fallback; later(); continue; }
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
         chats = [{ ...event.chat, updatedAt: new Date().toISOString() }, ...chats.filter(row => row.id !== here.id)].slice(0, keep);
@@ -152,11 +158,13 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
       toast(error.message, true);
       return;
     }
-  }
+  } finally { if (waitNotice) clearTimeout(waitNotice); }
   if (live === job) live = null;
   if (!ended) { if (turn === mine) await rejoin(here.id); else buttons(); return; }
   if (job.text.trim() || job.files?.length) here.messages.push({ role: 'assistant', text: job.text.trim(), ask: ended.ask, steps: job.steps, plan: job.plan, files: job.files, sources: ended.sources, check: ended.check, coded: ended.coded, model: ended.model, thinking: ended.thinking, ...(ended.cut ? { cut: ended.cut } : {}) });
   if (ended.error === 'NEEDS_WORK') here.needsWork = true;
+  else if (job.fallback && ['AI_BUSY', 'AI_TIMEOUT', 'AI_UNREACHABLE'].includes(ended.error)) here.problem = t('google.exhausted');
+  else if (manualGoogle && !job.fallback && ['AI_BUSY', 'AI_TIMEOUT'].includes(ended.error)) here.problem = t(ended.error === 'AI_BUSY' ? 'google.busy' : 'google.timeout');
   else if (ended.error) here.problem = problemText(ended.error) || t('error.FAILED');
   // A new game opens by itself; those in an old conversation wait to be asked for.
   const made = ended.done && !ended.cut && pagesIn(job.text).filter(page => page.done).pop();

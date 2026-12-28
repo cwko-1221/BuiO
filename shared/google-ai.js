@@ -16,6 +16,7 @@ const { fail } = require('./workers-ai');
 const usage = require('./google-usage');
 
 const GEMMA = 'gemma-4-31b-it', FLASH = 'gemini-3.8-flash';
+const LITE = 'gemini-3.1-flash-lite';
 const FIRST = 45000;        // for the first words; another model may take over after that
 const SETTING_KEY = 'googleAccount';
 const REFRESH_MS = 10000;
@@ -103,9 +104,10 @@ function models() {
     { id: 'gemini', name: label(), model: model(), limit: ['gemini-helium', 'gemini-4-hydrogen', FLASH].includes(model()) ? 20 : null },
   ];
   if (model() !== FLASH) list.push({ id: 'flash38', name: 'Gemini 3.8 Flash', model: FLASH, limit: 20 });
+  if (model() !== LITE) list.push({ id: 'flashLite', name: 'Gemini 3.1 Flash-Lite', model: LITE, limit: null });
   return list;
 }
-const isGoogle = id => ['gemma31', 'gemini', 'flash38'].includes(id);
+const isGoogle = id => models().some(item => item.id === id);
 const modelOf = id => models().find(item => item.id === id)?.model || '';
 const idOf = name => models().find(item => item.model === name)?.id || '';
 
@@ -207,6 +209,7 @@ function refuse(chosen, status, error, name) {
   if (isRegionError(error)) fail('這個地區未能使用 Gemini API。', 403, 'GEMINI_REGION');
   if (isKeyError(status, error)) fail('Google 拒絕了金鑰或存取要求，請管理員檢查設定。', 403, 'GEMINI_KEY');
   if (status === 404) fail('Gemini 模型不可用，請管理員檢查設定。', 502, 'AI_MODEL');
+  if (status === 408 || status === 504) fail('Google 回應逾時。', 504, 'AI_TIMEOUT');
   if (status >= 500) fail('Gemini 暫時未能回應，請稍後再試。', 503, 'AI_BUSY');
   fail('Google 未能處理這個要求，請檢查內容或模型設定。', 502, 'GEMINI_REJECTED');
 }
@@ -353,7 +356,11 @@ async function* stream(name, body, { signal, timeoutMs = 120000, quietMs = 0 } =
       if (error.daily) await usage.record(chosen.key, name, true, started);
       if (signal?.aborted) return;
       if (error.expected) throw error;
-      if (limit.aborted || slow.signal.aborted) { restAll(name, 60000); fail('Gemini 太久沒有回應，請再試。', 504, 'AI_TIMEOUT'); }
+      if (limit.aborted || slow.signal.aborted) {
+        console.warn('[google-ai] timeout', JSON.stringify({ accountId: chosen.id, model: name, yielded, deadline: limit.aborted ? 'total' : 'silence' }));
+        restAll(name, 60000);
+        fail('Gemini 太久沒有回應，請再試。', 504, 'AI_TIMEOUT');
+      }
       if (error instanceof SyntaxError) fail('Gemini 回應格式不正確。', 502, 'AI_FORMAT');
       restAll(name, 30000);
       fail('暫時連不上 Gemini。', 502, 'AI_UNREACHABLE');

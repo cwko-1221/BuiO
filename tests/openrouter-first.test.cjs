@@ -209,6 +209,12 @@ test('teachers get the strongest model that can answer, pupils the lightest', as
   assert.deepEqual(await models.pick('auto', { pictured: true }), [QWEN]);
   assert.deepEqual(await models.pick('gemma'), [GEMMA], 'a teacher’s own choice');
   assert.deepEqual(models.forPupils(), [GEMMA, QWEN], 'pupils as before');
+  process.env.GEMINI_API_KEY = 'google-key';
+  for (const { id, model } of require('../shared/google-ai').models()) {
+    assert.deepEqual(await models.pick(id), [model, GLM, QWEN, GEMMA]);
+    assert.deepEqual(await models.pick(id, { work: true }), [model, GLM, QWEN, GEMMA]);
+    assert.deepEqual(await models.pick(id, { pictured: true }), [model, QWEN]);
+  }
 });
 
 // From here on the free models are resting, as they would be for a minute.

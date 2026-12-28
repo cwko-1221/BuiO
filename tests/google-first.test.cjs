@@ -136,10 +136,18 @@ test('a pupil’s question never reaches Google', async () => {
   assert.deepEqual([google.length, cloudy.length], [0, 1], done.raw);
 });
 
-test('a teacher’s own choice is kept to in 對話, whatever Google says', async () => {
+test('a Google request rejection stays on the selected model', async () => {
   const done = await say({ text: '寫一句話', model: 'gemini' }, [{ status: 400, error: { message: 'bad request stand-in-key' } }]);
   assert.deepEqual([done.end.error, google.length, cloudy.length], ['GEMINI_REJECTED', 1, 0]);
   assert.doesNotMatch(done.raw + log, /stand-in-key/);
+});
+
+test('Google overload and timeouts hand off once to Qwen when OpenRouter is absent', async () => {
+  for (const [model, status] of [['gemini', 503], ['flash38', 504], ['flashLite', 408]]) {
+    const done = await say({ text: 'hi', model }, [{ status, error: { message: 'busy' } }], ['接手回答。']);
+    assert.deepEqual([google.length, cloudy.length, done.end.model, done.text], [1, 1, 'qwen', '接手回答。'], done.raw);
+    assert.match(done.raw, /"fallback":"qwen"/);
+  }
 });
 
 // From here on Google's models are resting, as they would be for a minute.
@@ -155,7 +163,7 @@ test('when the quota goes half way through work, Cloudflare finishes it and Goog
   const next = await say({ text: '再寫一句' }, [], ['好。']);
   assert.deepEqual([google.length, cloudy.length, next.end.model], [0, 1, 'qwen'], 'not asked again within the minute');
   const { google: left } = await call(T, '/api/ai-chat/usage');
-  assert.ok(left.models.every(row => row.left > 0), 'a limit by the minute does not use up the day');
+  assert.ok(left.models.every(row => !row.usedUp && (row.id === 'flashLite' ? row.left === null : row.left > 0)), 'a limit by the minute does not use up the day');
 });
 
 test('a day’s quota, a refused key and a call without a signature', async t => {

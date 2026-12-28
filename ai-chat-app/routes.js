@@ -123,8 +123,10 @@ function history(messages, most = MEMORY) {
 async function reply(body, job, veil, quiet, banned, candidates) {
   for (const [i, model] of candidates.entries()) {
     // It said a moment ago, perhaps in this same answer, that it has had enough.
-    if (i < candidates.length - 1 && ai.resting(model)) continue;
+    if (i < candidates.length - 1 && ai.resting(model) && !google.isModel(model)) continue;
+    if (google.isModel(model) && job.googleFailed) continue;
     job.model = models.idOf(model);
+    if (job.googleFailed) job.tell({ fallback: job.model });
     const shower = veil.shower();
     let text = '', codes = '', calls = null;
     const mark = marker(), show = part => { const out = mark.push(part); if (mark.found) job.marked = true; return out; };
@@ -145,6 +147,11 @@ async function reply(body, job, veil, quiet, banned, candidates) {
       return { text, calls, codes };
     } catch (error) {
       if (job.stop.signal.aborted || i === candidates.length - 1 || !(ai.passes(model, error) || error.code === 'AI_FORMAT')) throw error;
+      if (google.isModel(model)) {
+        // Never replay a partial response or bypass a refusal in manual chat.
+        if (codes || calls || !['AI_BUSY', 'AI_TIMEOUT'].includes(error.code)) throw error;
+        job.googleFailed = true;
+      }
       if (text && !quiet) {
         if (job.model !== 'glm') throw error;
         job.text = '';

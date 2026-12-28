@@ -353,6 +353,12 @@ if (!process.exitCode) {
       const slot = gAccounts[token];
       const parsed = JSON.parse(body || '{}');
       gCalls.push({ token, model });
+      if (model === 'gemini-helium' && JSON.stringify(parsed.contents).includes('slow-google-test')) {
+        return setTimeout(() => {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: { message: 'High demand' } }));
+        }, 9500);
+      }
       if (!slot || slot.status !== 200) {
         res.writeHead(slot?.status || 401, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: slot?.error || { message: 'API key not valid' } }));
@@ -405,10 +411,19 @@ if (!process.exitCode) {
     await page.keyboard.press('Escape');
     assert.equal(await gPanel.isHidden(), true);
     await page.click('#model');
+    await page.locator('#modelPanel input[value="gemini"]').click();
+    await page.fill('#text', 'slow-google-test');
+    await page.click('#go');
+    await page.getByText(/仍在等候 Google 回覆/).waitFor({ timeout: 12000 });
+    await page.locator('#talk .by').filter({ hasText: 'Qwen 3.8' }).waitFor({ timeout: 5000 });
+    assert.equal(gCalls.length, 1, 'busy Google hands off without trying a different Google account');
+    assert.equal(await page.locator('#talk .answer').count(), 1);
+    await page.click('#model');
     await page.locator('#modelPanel input[value="flash38"]').click();
     await page.fill('#text', '測試第三個 Google 帳戶');
     await page.click('#go');
     await page.waitForFunction(() => /Google g-key-3 已回答/.test(document.querySelector('#talk')?.innerText || ''));
+    assert.equal(await page.getByText('slow-google-test', { exact: true }).and(page.locator('#talk *')).count(), 1);
     await page.waitForFunction(() => /Google\s*約剩 57,759 次/.test(document.querySelector('#googleUsage')?.innerText || ''));
     assert.equal(gCalls.at(-1).token, 'g-key-3');
 
@@ -448,7 +463,7 @@ if (!process.exitCode) {
     await page.click('[data-do="new"]');
     const hwBtn = page.locator('#aiUsageBtn'), hwPanel = page.locator('#aiUsagePanel');
     await hwBtn.waitFor();
-    assert.match(await hwBtn.innerText(), /Google\s*約剩 57,739 次[\s\S]*Cloudflare\s*剩餘 約 10,000/);
+    assert.match(await hwBtn.innerText(), /Google\s*約剩 57,739 次[\s\S]*Cloudflare\s*剩餘 約 9,\d{3}/, 'Qwen fallback uses Cloudflare allowance');
     await hwBtn.click();
     await hwPanel.waitFor();
     assert.equal(await hwPanel.locator('.ai-usage-account[data-google-account]').count(), 4);
