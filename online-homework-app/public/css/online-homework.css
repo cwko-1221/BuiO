@@ -131,6 +131,9 @@ textarea.writing { line-height:1.9; font-size:1.15rem; } .wordcount { margin:6px
 .focus small { color:var(--muted); } .focus > div { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; } .focus button { min-height:40px; padding:4px 14px; border:1px solid #b9c6d8; border-radius:99px; background:#fff; font-size:.95rem; } .focus [aria-pressed=true] { background:var(--teal); border-color:var(--teal); color:#fff; font-weight:600; }
 #ai .row .field { flex-basis:110px; margin:6px 0; } #ai fieldset { padding:8px 12px 12px; } #ai .field { margin:8px 0; } #ai .step .icon { min-width:0; }
 .aiprogress { margin-top:10px; } .aiprogress p { display:flex; justify-content:space-between; gap:10px; margin:0 0 4px; font-size:.93rem; } .aiprogress b { font-variant-numeric:tabular-nums; color:var(--teal); } .aiprogress i { display:block; height:10px; overflow:hidden; border-radius:99px; background:var(--line); } .aiprogress u { display:block; height:100%; border-radius:99px; background:var(--teal); transition:width .9s linear; }
+#aiResult,.aiModels:not(:empty) { margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--soft); font-size:.9rem; line-height:1.6; overflow-wrap:anywhere; }
+#aiResult b,#aiResult strong { color:var(--teal); display:block; } #aiResult p,#aiResult details,#aiResult details div { margin:6px 0 0; }
+#aiResult details div,.aiModels { white-space:pre-line; } #aiResult details div+div { border-top:1px solid var(--line); padding-top:6px; }
 
 .canpaste { display:none; } @media (hover:hover) and (pointer:fine) { .canpaste { display:inline; } }
 /* The worksheet: sizes are in millimetres, the same on the screen as on paper. */

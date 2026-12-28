@@ -333,17 +333,18 @@ async function* stream(name, body, { signal, timeoutMs = 120000, quietMs = 0 } =
       for await (const event of events(response.body)) {
         clearTimeout(quiet);
         if (quietMs) quiet = setTimeout(() => slow.abort(), quietMs);
-        if (event.error) {
-          const status = Number(event.error.code) || 502;
+        const choice = event.choices?.[0];
+        const problem = event.error || choice?.error;
+        if (problem || choice?.finish_reason === 'error') {
+          const status = Number(problem?.code) || 502;
           if (!yielded && hasNext && canFailover(status)) {
-            noteRefusal(chosen, status, event.error, name, true);
+            noteRefusal(chosen, status, problem, name, true);
             failover = true;
             break;
           }
-          refuse(chosen, status, event.error, name);
+          refuse(chosen, status, problem, name);
         }
         if (event.usage) used = event.usage;
-        const choice = event.choices?.[0];
         if (choice?.finish_reason) end = choice.finish_reason;
         if (end === 'content_filter') fail('AI 未能提供這個回答，請修改內容後再試。', 502, 'AI_REJECTED');
         if (choice?.delta?.reasoning) reasoning += choice.delta.reasoning;

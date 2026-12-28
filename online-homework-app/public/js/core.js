@@ -389,6 +389,15 @@ function answered(question, tries) {
 const unanswered = (questions, answers = {}) => questions.filter(question => !answered(question, answers[question.id]));
 
 // ---------------------------------------------------------------- showing answers
+// Distinguish questions that share a stock instruction such as "Fill in the blanks".
+function questionCue(question) {
+  const prompt = question.prompt || '';
+  switch (question.type) {
+    case 'sort': case 'order': case 'match': return correctText(question) || prompt;
+    case 'mark': case 'listen': return [prompt, question.text || question.script].filter(Boolean).join(' ');
+    default: return question.text || question.word || prompt;
+  }
+}
 function correctText(question) {
   switch (question.type) {
     case 'choice': case 'listen': return optionText(question, question.answer);
@@ -752,5 +761,5 @@ const SIMPLIFIED = new Set('们这个为说时过还进远从会对开关问间�
 const hasSimplified = text => Array.from(String(text || '')).some(char => SIMPLIFIED.has(char));
 
 return { byTeacher, levelOf, wroteWord, jyutpingOf, PASS_SAYING, HALF_SAYING, MAX_SAYINGS, SAYING_SECONDS, HANDS, handOf, photosMost, GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
-  sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, correctText, answerText, shuffled, clean, problems, quoted, supported, bare, hasSimplified };
+  sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, questionCue, correctText, answerText, shuffled, clean, problems, quoted, supported, bare, hasSimplified };
 });

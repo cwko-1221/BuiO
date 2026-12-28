@@ -112,7 +112,7 @@
     'model.openrouterAuto.use': ['推薦：一般情況都用這個，會先用最強的模型。先用免費的 GLM 5.3；它太忙或次數用完時改用 Qwen 3.8，再不行才用 Gemma 4。有圖片時由 Qwen 3.8 回答。', 'Best for: most of the time. The strongest model comes first: the free GLM 5.3, then Qwen 3.8 when GLM is busy or has run out, then Gemma 4. Qwen 3.8 answers when there are pictures.'],
     'model.openrouter': ['OpenRouter 免費', 'OpenRouter, free'],
     'model.glm.use': ['推薦：日常提問、查學生資料、寫作、程式、遊戲和「工作」。', 'Best for: everyday questions, pupils\' records, writing, code, games and Work.'],
-    'model.glm.care': ['留意：每次都會先思考，回答可能較慢。不能看圖，有圖片時改由 Cloudflare 回答。', 'Note: it always thinks first, so answers can be slower. It cannot see pictures: Cloudflare answers those.'],
+    'model.glm.care': ['GLM 會先思考，回答可能較慢。遇到錯誤或用完免費次數時，會自動轉用 Qwen，再嘗試 Gemma。有圖片時由 Qwen 處理。後備模型會用掉 Cloudflare 額度。', 'GLM thinks first and may take longer. If it fails or runs out of free requests, Qwen takes over, followed by Gemma if needed. Qwen handles images. Backups use Cloudflare allowance.'],
     'model.nemotron.use': ['推薦：看不涉及個人資料的圖片和圖表，例如課本插圖和海報。', 'Best for: pictures and charts without personal data, such as textbook pictures and posters.'],
     'model.nemotron.care': ['留意：NVIDIA 會記錄內容並用來改善產品。查學生資料或讀取檔案時，會自動改用其他模型。', 'Note: NVIDIA logs what it is sent to improve its products. Another model takes over for pupils\' records and attached files.'],
     'model.nemotron.note': ['AI 可能出錯，請核對。NVIDIA 會記錄送出的內容，請勿輸入個人資料，或附上有學生姓名、樣貌或作品的圖片。', 'AI can be wrong, so check it. NVIDIA logs what is sent: do not enter personal data or attach pictures showing pupils, their names or their work.'],

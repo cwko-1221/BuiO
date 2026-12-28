@@ -324,7 +324,8 @@ for (const mode of ['json', 'postgres']) test(`${mode}: a homework from draft to
 
 // ------------------------------------------------------------------ Cloudflare, played by a local stand-in
 test('AI answers are repaired, checked and refused safely', async t => {
-  const calls = [], proofs = [], blind = []; let reply, verdict = () => [{ n: 1, good: true }], fits = () => [{ n: 99, fits: [] }];
+  const { approved, solve } = require('./fixtures/homework-review.cjs');
+  const calls = [], proofs = [], blind = []; let reply, verdict = approved, fits = solve;
   const server = http.createServer((req, res) => { let body = ''; req.on('data', part => { body += part; }); req.on('end', () => { if (JSON.parse(body).messages?.[0].content.includes('正在試做功課')) { blind.push(JSON.parse(body).messages[1].content); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: true, result: { response: JSON.stringify({ checks: fits(blind.at(-1)) }) } })); } if (JSON.parse(body).messages?.[0].content.includes('負責校對')) { proofs.push(JSON.parse(body).messages[1].content); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: true, result: { response: JSON.stringify({ checks: verdict(proofs.at(-1)) }) } })); } calls.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) }); const [status, data] = reply(calls.at(-1)); res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); }); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
@@ -339,25 +340,54 @@ test('AI answers are repaired, checked and refused safely', async t => {
     { type: 'choice', prompt: '壞題', options: ['甲', '乙'], answer: '丙' }, { type: 'calc', prompt: '共有多少？', expression: '(2+3)×4', answer: '999' },
     { type: 'fill', prompt: '填', text: '他拿出[膠袋]。' }, { type: 'fill', prompt: '多出的', text: '[他]' }, { type: 'short', prompt: '沒有要求' }] })}\n\`\`\``);
   const made = await ai.questions(ask);
-  assert.deepEqual(made.questions.map(item => item.type), ['choice', 'calc', 'fill']);
-  assert.equal(made.questions[0].options[made.questions[0].answer], '膠袋');
-  assert.equal(made.questions[1].answer, '20', 'the platform, not the AI, works out the answer');
+  assert.deepEqual([made.complete, made.questions], [false, []], 'a partial set cannot be added to the homework');
+  assert.deepEqual(made.pending.map(item => item.type), ['choice', 'calc', 'fill']);
+  assert.equal(made.pending[0].options[made.pending[0].answer], '膠袋');
+  assert.equal(made.pending[1].answer, '20', 'the platform, not the AI, works out the answer');
   assert.equal(made.asked, 4);
-  assert.equal(calls.length, 2, 'what was unusable is asked for once more');
+  assert.equal(calls.length, 4, 'a loop of duplicate questions pauses after trying other writers');
+  assert.equal(made.rounds[2].models.write, 'two');
+  assert.deepEqual([made.stop, made.missing], ['stalled', { choice: 1 }]);
+  assert.deepEqual(made.issues, ['duplicates']);
   assert.match(calls[1].body.messages[1].content, /請擬 1 題：choice 1 題/);
   // The first choice is asked again before the dearer one; a withdrawn model is not.
   const tried = async answer => { const from = calls.length; reply = answer; await ai.questions({ ...ask, counts: { calc: 1 } }).catch(() => {}); return calls.slice(from).map(call => call.url.split('/').pop()); };
   assert.deepEqual(await tried(() => says('not json')), ['one', 'one', 'two']);
   assert.deepEqual(await tried(() => [400, { success: false, errors: [{ code: 5028, message: 'withdrawn' }] }]), ['one', 'two']);
-  // What a second reading calls wrong is dropped and asked for again; its failure loses nothing.
+  // A wrong or missing verdict is not a pass.
   const pick = (...prompts) => () => says(JSON.stringify({ questions: prompts.map(prompt => ({ type: 'choice', prompt, options: ['甲', '乙'], answer: '甲' })) }));
   reply = pick('好題', '錯題'); verdict = text => text.includes('錯題') ? [{ n: 1, good: true }, { n: 2, good: false, why: '事實錯誤' }] : [{ n: 1, good: true }];
   const from = calls.length;
-  assert.deepEqual((await ai.questions({ ...ask, counts: { choice: 2 } })).questions.map(item => item.prompt), ['好題']);
+  assert.deepEqual((await ai.questions({ ...ask, counts: { choice: 2 } })).pending.map(item => item.prompt), ['好題']);
   assert.match(calls[from + 1].body.messages[1].content, /請擬 1 題[\s\S]*不要重複以下題目：[\s\S]*錯題/);
+  assert.match(calls[from + 1].body.messages[1].content, /事實錯誤/);
+  // One of each of the eight reading types. The first two batches leave only
+  // 2 + 2 usable questions. A third batch must target exactly the four gaps.
+  const { reading, readingBatch, decisions } = require('./fixtures/homework-review.cjs');
+  const eight = { ...ask, passage: '我早上去公園做運動。我看見小鳥和小狗。', counts: Object.fromEntries(reading.map(q => [q.type, 1])) };
+  const start = calls.length, progress = [];
+  let batch = -1;
+  reply = () => says(JSON.stringify({ questions: readingBatch(++batch) }));
+  verdict = () => decisions(batch);
+  const recovered = await ai.questions(eight, (step, percent, info) => progress.push([step, percent, info]));
+  assert.deepEqual(recovered.questions.map(q => q.type), reading.map(q => q.type));
+  assert.equal(recovered.complete, true);
+  assert.deepEqual(recovered.pending, []);
+  assert.deepEqual(recovered.rounds.map(r => r.kept), [2, 2, 4]);
+  assert.deepEqual(recovered.missing, {});
+  assert.equal(calls.length - start, 3);
+  assert.match(calls[start + 1].body.messages[1].content, /請擬 6 題[\s\S]*欠缺明確線索/);
+  assert.match(calls[start + 2].body.messages[1].content, /請擬 4 題：sort 1 題、order 1 題、match 1 題、mark 1 題/);
+  assert.ok(progress.some(([, , info]) => info.round === 3 && info.kept === 4));
+  assert.ok(progress.every(([, pc], i) => !i || pc >= progress[i - 1][1]));
+  assert.deepEqual(recovered.rounds[0].models, { write: 'one', review: 'two', blind: 'two' }, 'when only two models are available both checks prefer the non-writer');
+  assert.doesNotMatch(JSON.stringify(recovered.rounds), /欠缺明確線索|小狗/);
+  reply = pick('好題', '錯題');
   verdict = () => null;
-  assert.equal((await ai.questions({ ...ask, counts: { choice: 2 } })).questions.length, 2);
+  await assert.rejects(ai.questions({ ...ask, counts: { choice: 2 } }), { code: 'AI_CHECK' });
   verdict = () => [{ n: 1, good: true }];
+  assert.deepEqual((await ai.questions({ ...ask, counts: { choice: 2 } })).pending.map(q => q.prompt), ['好題'], 'missing verdict');
+  verdict = approved;
   // A second right answer: 薯片 and 朱古力蛋糕 were both ordered. The answers are not shown
   // to this reading, and such a question is replaced.
   const letterOf = (text, option) => new RegExp(`([A-F])\\. ${option}`).exec(text.split('選項：').at(-1))?.[1];
@@ -373,8 +403,8 @@ test('AI answers are repaired, checked and refused safely', async t => {
   const [mended] = (await ai.questions(twice)).questions;
   assert.deepEqual([[...mended.options].sort(), mended.options[mended.answer]], [['三文治', '朱古力蛋糕', '熱奶茶'].sort(), '朱古力蛋糕']);
   fits = () => null;
-  assert.equal((await ai.questions(twice)).questions[0].options.length, 4, 'a reading that fails loses nothing');
-  fits = () => [{ n: 99, fits: [] }];
+  await assert.rejects(ai.questions(twice), { code: 'AI_CHECK' });
+  fits = solve;
   // Judging one question at a time, whatever its kind.
   const settled = (question, found) => ai.settle({ id: 'z', ...question }, found);
   const two = { type: 'multi', options: ['甲', '乙', '丙', '丁'], answers: [0, 1] };
@@ -407,7 +437,7 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.deepEqual([filled.bank, filled.spare, filled.extras], [true, ['雨傘', '水壺', '帽子'], ['雨傘', '水壺', '帽子']]);
   reply = () => says('{"distractors":["背囊","巧克力","膠袋","書本"]}');
   assert.deepEqual((await ai.distractors({ ...ask, question: filled, avoid: ['書本'] })).words, ['朱古力'], 'for a question made by hand, too');
-  fits = () => [{ n: 99, fits: [] }];
+  fits = solve;
   const usable = raw => Boolean(ai.toQuestion(raw, [raw.type], '', false, 'science'));
   assert.equal(usable({ type: 'fill', prompt: '填充', text: '植物需要[陽光]、[水分]和泥土。' }), false, 'blanks that may change places');
   assert.equal(usable({ type: 'fill', prompt: '填充', text: '[根]吸收水分，[葉]製造養分。' }), true);
@@ -512,6 +542,30 @@ test('AI answers are repaired, checked and refused safely', async t => {
 
   reply = call => call.url.endsWith('one') ? [410, { success: false, errors: [{ code: 5028 }] }] : says('{"title":"郊遊","text":"第一段有很多很多很多很多很多字。\\n第二段也有很多很多字。"}');
   assert.equal((await ai.passage({ ...ask, length: 100, words: [] })).title, '郊遊', 'a withdrawn model hands over to the next');
+  // 「生成課文」 sometimes produced the whole worksheet, with the exercises inside text.
+  const diary = '今天是星期六，我早早醒來。窗外的天空已經亮了，鳥兒在樹枝上唱歌。\n回到家後，我開始溫習功課。我希望這個美好的早晨，能讓我學習得更專注。';
+  const exercises = '請閱讀上面的日記，然後回答問題。\n問題一：日記的作者在星期幾寫這篇日記？\nA. 星期五\nB. 星期六';
+  const generate = (extra = {}) => ai.passage({ ...ask, topic: '早上', genre: '日記', length: 200, words: [], ...extra });
+  const beforeDiary = calls.length;
+  reply = () => says(JSON.stringify({ title: 'P3中國語文網上功課：早上日記閱讀理解', text: diary + '\n' + exercises }));
+  assert.deepEqual(await generate(), { title: '早上日記', text: diary });
+  assert.equal(calls.length, beforeDiary + 1, 'a usable passage needs no second request');
+  assert.doesNotMatch(calls.at(-1).body.messages[0].content, /擬寫網上功課|選擇題的錯誤選項/);
+  assert.match(calls.at(-1).body.messages[0].content, /不要出題/);
+  reply = () => says(JSON.stringify({ title: '早上', text: diary }));
+  assert.deepEqual(await generate(), { title: '早上', text: diary });
+  const speech = '「你喜歡早上跑步嗎？」小明問。「喜歡！」我答。\n讀完故事後，我終於能回答媽媽的問題了。\n我們訂了兩個目標。\n1. 早起。\n2. 做運動。';
+  for (const tail of ['問題一：他們有甚麼目標？', '\n**閱讀理解**\n1. 誰喜歡跑步？', '\n誰喜歡跑步？\nA. 朋友\nB. 我']) {
+    reply = () => says(JSON.stringify({ title: '早晨', text: speech + tail }));
+    assert.equal((await generate({ listening: true })).text, speech);
+  }
+  const english = '“Is it time for breakfast?” I asked. Dad smiled and gave me a bowl of porridge.';
+  reply = () => says(JSON.stringify({ title: 'Breakfast', text: english + '\nComprehension questions:\nQuestion 1: Who smiled?' }));
+  assert.equal((await generate({ subject: 'english' })).text, english);
+  let attempts = 0;
+  reply = () => says(JSON.stringify({ title: '早上', text: ++attempts === 1 ? exercises : diary }));
+  assert.equal((await generate()).text, diary, 'only questions: try the next response');
+  assert.equal(attempts, 2);
   const refused = async (answer, code) => { reply = () => answer; await assert.rejects(ai.questions(ask), error => { assert.equal(error.code, code); return true; }); };
   await refused([429, { success: false, errors: [{ code: 3036 }] }], 'AI_QUOTA');
   await refused([429, { success: false, errors: [{ code: 4006 }] }], 'AI_QUOTA');

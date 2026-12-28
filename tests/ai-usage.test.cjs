@@ -43,7 +43,7 @@ async function boot(t, { file, cloud, extraEnv = {} }) {
       const response = await fetch(`${base}/api/online-homework/openrouter-account`, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ account }) });
       return { status: response.status, ...(await response.json()) };
     },
-    say: async () => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好' }) })).text(),
+    say: async model => (await fetch(`${base}/api/ai-chat/send`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好', model }) })).text(),
     homeworkPassage: async () => {
       const started = await (await fetch(`${base}/api/online-homework/ai/passage`, { method: 'POST', headers: { cookie: T, 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: 'chinese', grade: 'P3', topic: '環保', length: 80 }) })).json();
       for (let i = 0; i < 80; i++) {
@@ -431,7 +431,7 @@ test('OpenRouter combines allowance across 5 accounts, supports manual switching
   // Exhaust remaining OpenRouter accounts -> falls back to Cloudflare.
   orState['or-tok-2'] = { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' };
   orState['or-tok-4'] = { limit: 50, remaining: 0, status: 429, error: 'Rate limit exceeded: free-models-per-day' };
-  const replyCloud = await fresh.say();
+  const replyCloud = await fresh.say('glm');
   assert.match(replyCloud, /你好。/, 'falls back to Cloudflare once every OpenRouter account is exhausted');
   assert.equal(plan.calls.length, 1);
 });

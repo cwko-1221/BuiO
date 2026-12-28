@@ -10,6 +10,7 @@ import bcrypt from 'bcrypt';
 import sharp from 'sharp';
 import { chromium, webkit } from 'playwright';
 import fixture from '../tests/fixtures/school.cjs';
+import homeworkReview from '../tests/fixtures/homework-review.cjs';
 
 
 export const safari = process.argv.includes('--safari');
@@ -59,10 +60,10 @@ export async function start(name, { extraEnv = {} } = {}) {
       const { messages, prompt, stream } = JSON.parse(body);
       asked.push(body);
       if (stream && !/JSON/.test(messages[0].content)) { void chatting(res, messages, account); return; }
-      const answer = prompt ? null : /正在試做功課/.test(messages[0].content) ? { checks: [{ n: 99, fits: [] }] } : /想 8 個干擾詞/.test(messages[1].content) ? { distractors: ['雨傘', '水壺', '書本', '帽子'] }
+      const answer = prompt ? null : /正在試做功課/.test(messages[0].content) ? { checks: homeworkReview.solve(messages[1].content) } : /想 8 個干擾詞/.test(messages[1].content) ? { distractors: ['雨傘', '水壺', '書本', '帽子'] }
         // The whole homework at once: every question can be drawn but those asking why.
         : /pictures for the homework/.test(messages[0].content) ? { character: 'a small orange squirrel with a red scarf', place: 'a forest', look: '小松鼠皮皮，戴紅色圍巾，在樹林裏', cover: 'the squirrel waters a big tree', questions: [...messages[1].content.matchAll(/^Question (\d+): (.*)\n(?:Pupils hear.*\n)?Choices: (.*)$/gm)].map(([, n, asks, choices]) => ({ n: Number(n), fits: !/為甚麼/.test(asks), who: true, scenes: choices.split(' / ').map((_, i) => ({ zh: '畫面', en: `the squirrel does thing ${i}` })) })) }
-        : /plan matching pictures/.test(messages[0].content) ? { fits: !/為甚麼/.test(messages[1].content), who: true, known: /already settled/.test(messages[1].content), look: '小松鼠皮皮，戴紅色圍巾，在樹林裏', character: 'a small orange squirrel with a red scarf', place: 'a forest', scenes: ['用水壺為大樹澆水', '站在樹枝上唱歌', '在草叢後找小兔子', '把橡果放進籃子'].map(zh => ({ zh, en: 'the squirrel is busy' })) } : /逐字抄錄員/.test(messages[0].content) ? { rows: ['昨天我很高與，因為', '爸爸送我一本新書。'] } : /協助香港小學老師批改/.test(messages[0].content) ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '沒有的字', right: '有' }], reason: '內容切題，但偏短。', level: 3, comment: '你寫出了收到新書的快樂。可以多寫一句書的內容。' } : /負責校對/.test(messages[0].content) ? { checks: [{ n: 1, good: true }] } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
+        : /plan matching pictures/.test(messages[0].content) ? { fits: !/為甚麼/.test(messages[1].content), who: true, known: /already settled/.test(messages[1].content), look: '小松鼠皮皮，戴紅色圍巾，在樹林裏', character: 'a small orange squirrel with a red scarf', place: 'a forest', scenes: ['用水壺為大樹澆水', '站在樹枝上唱歌', '在草叢後找小兔子', '把橡果放進籃子'].map(zh => ({ zh, en: 'the squirrel is busy' })) } : /逐字抄錄員/.test(messages[0].content) ? { rows: ['昨天我很高與，因為', '爸爸送我一本新書。'] } : /協助香港小學老師批改/.test(messages[0].content) ? { mistakes: [{ wrong: '高與', right: '高興' }, { wrong: '沒有的字', right: '有' }], reason: '內容切題，但偏短。', level: 3, comment: '你寫出了收到新書的快樂。可以多寫一句書的內容。' } : /負責校對/.test(messages[0].content) ? { checks: homeworkReview.approved(messages[1].content) } : /"prompt":"\.\.\."/.test(messages[1].content) ? { prompt: 'a grandfather and a child in a park' } : /輸出格式：\{"title"/.test(messages[1].content) ? { title: '減少廢物', text: PASSAGE } : { questions: [
         { type: 'choice', prompt: '爺爺拿出了甚麼？', options: ['兩個膠袋', '一把雨傘', '三本書', '一個水壺'], answer: '兩個膠袋', hint: '看看第二段。', explain: '第二段說爺爺拿出兩個膠袋。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'fill', prompt: '按課文填充', text: '爺爺從[背包]裏拿出兩個[膠袋]。', hint: '看看第二段。', evidence: '爺爺從背包裏拿出兩個膠袋' },
         { type: 'sort', prompt: '把物件分類', groups: [{ name: '可以回收', items: ['膠樽', '報紙'] }, { name: '不可回收', items: ['果皮', '紙巾'] }, { name: '可以重用', items: ['布袋', '飯盒'] }], evidence: '一個放可以回收的東西' },

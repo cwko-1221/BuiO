@@ -117,13 +117,15 @@ function history(messages, most = MEMORY) {
 /**
  * One reply from the AI: { text, calls, codes }, `codes` being the text before names return.
  * `quiet`: nothing is shown to the teacher yet.
- * Another model may take over only before its first word.
+ * A failed GLM draft may be cleared and restarted. Tool calls are only run
+ * after this function returns, so switching never repeats a completed action.
  */
-async function reply(body, job, shower, quiet, banned, candidates) {
+async function reply(body, job, veil, quiet, banned, candidates) {
   for (const [i, model] of candidates.entries()) {
     // It said a moment ago, perhaps in this same answer, that it has had enough.
     if (i < candidates.length - 1 && ai.resting(model)) continue;
     job.model = models.idOf(model);
+    const shower = veil.shower();
     let text = '', codes = '', calls = null;
     const mark = marker(), show = part => { const out = mark.push(part); if (mark.found) job.marked = true; return out; };
     const say = (part, open = true) => {
@@ -142,7 +144,13 @@ async function reply(body, job, shower, quiet, banned, candidates) {
       if (!text.trim() && !calls && !job.stop.signal.aborted) fail('AI 給出的內容不完整，請再試一次。', 502, 'AI_FORMAT');
       return { text, calls, codes };
     } catch (error) {
-      if ((text && !quiet) || i === candidates.length - 1 || !(ai.passes(model, error) || error.code === 'AI_FORMAT')) throw error;
+      if (job.stop.signal.aborted || i === candidates.length - 1 || !(ai.passes(model, error) || error.code === 'AI_FORMAT')) throw error;
+      if (text && !quiet) {
+        if (job.model !== 'glm') throw error;
+        job.text = '';
+        job.tell({ clear: true });
+      }
+      job.cut = '';
     }
   }
   return { text: '', calls: null, codes: '' };
@@ -220,7 +228,7 @@ async function answer(whole, job, owner, house = null) {
     const body = { messages: wire(), max_completion_tokens: house ? 1500 : must || first ? 1000 : page ? 12000 : 4000, temperature: 0.6, chat_template_kwargs: { enable_thinking: false }, ...(job.thinking ? { thinking: true } : {}),
       ...(choice.length ? { tools: choice, tool_choice: must || first ? 'required' : round < ROUNDS ? 'auto' : 'none' } : {}) };
     const quiet = !found && offered.length > 0 && needsRecords(questions);
-    const { text, calls, codes } = await reply(body, job, veil.shower(), quiet, banned, candidates);
+    const { text, calls, codes } = await reply(body, job, veil, quiet, banned, candidates);
     // Figures given without looking anything up are made up: the answer is taken back.
     if (!calls && !found && offered.length && !job.stop.signal.aborted && unsupported(questions, codes)) {
       job.text = ''; job.cut = '';

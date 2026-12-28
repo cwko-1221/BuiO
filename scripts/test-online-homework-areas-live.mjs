@@ -117,9 +117,13 @@ try {
   await teacher.click('[data-do="less"][data-type="calc"]');
   await teacher.fill('[data-ai="topic"]', '');
   await shot(teacher, 'measures');
-  const next = asked.length;
+  const next = asked.length, beforeMeasures = await teacher.locator('.qcard').count();
   await teacher.click('[data-do="aiQuestions"]');
-  await teacher.waitForFunction(() => document.querySelectorAll('.qcard').length > 3);
+  // The fixed stand-in has one choice, one fill and no calculation questions.
+  // Two out of eight must not change the teacher's existing questions.
+  await teacher.waitForSelector('[data-do="aiMissing"]');
+  assert.match(await teacher.innerText('#aiResult'), /暫存 2／8 題/);
+  assert.equal(await teacher.locator('.qcard').count(), beforeMeasures);
   assert.match(asked[next], /主題或要求：速率/, 'a point alone is enough');
   assert.match(asked[next], /只考「度量」範疇/);
   await choose('math', 'data');

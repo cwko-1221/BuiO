@@ -27,6 +27,7 @@ const answering = (req, res, body) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const row = (delta, finish_reason = null, more = {}) => res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }], ...more })}\n\n`);
   res.write(': OPENROUTER PROCESSING\n\n'); row({ reasoning: `想${free.length}` });
+  if (reply.partial) row({ content: reply.partial });
   if (reply.broken) row({ content: '' }, 'error', { error: { code: reply.broken, message: 'Rate limit exceeded: free-models-per-min' } });
   else if (typeof reply === 'string') { row({ content: reply }); row({}, 'stop', { usage: { prompt_tokens: 900, completion_tokens: 50 } }); }
   // Every call is numbered call_0 by the maker, and its arguments come in pieces.
@@ -35,7 +36,9 @@ const answering = (req, res, body) => {
 };
 const cloudflare = (req, res, body) => {
   cloudy.push({ model: req.url.split('/').pop(), ...body });
-  const reply = replies.shift() ?? '雲端完成。';
+  const next = replies.shift() ?? '雲端完成。';
+  const reply = typeof next === 'function' ? next(body) : next;
+  if (reply.status) { res.writeHead(reply.status, { 'Content-Type': 'application/json' }); res.end('{"success":false}'); return; }
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const delta = typeof reply === 'string' ? { content: reply } : { tool_calls: reply.map(([name, args], index) => ({ index, id: `c${cloudy.length}_${index}`, function: { name, arguments: JSON.stringify(args) } })) };
   res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: typeof reply === 'string' ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`);
@@ -111,6 +114,37 @@ test('工作 is done by GLM, through every step', async () => {
   assert.equal(free.at(-1).messages.find(item => item.tool_calls).reasoning, '想1', 'its thoughts come back by way of Pi');
 });
 
+test('passage and two rounds of homework use GLM for writing, Qwen for review and Gemma for blind solving', async () => {
+  const generate = async (kind, body) => {
+    const { job } = await call(T, '/api/online-homework/ai/' + kind, 'POST', { subject: 'chinese', grade: 'P3', topic: '郊遊', ...body });
+    assert.ok(job);
+    let state;
+    do { await wait(50); state = await call(T, '/api/online-homework/ai/' + job); } while (!state.done);
+    assert.ok(state.result, state.raw);
+    return state.result;
+  };
+  const choice = prompt => JSON.stringify({ questions: [{ type: 'choice', prompt, options: ['公園', '課室', '車站'], answer: '公園' }] });
+  const check = good => body => {
+    const letter = /([A-F])\. 公園/.exec(body.messages[1].content)?.[1];
+    return JSON.stringify({ checks: [letter ? { n: 1, fits: [letter] } : { n: 1, good, why: '核對' }] });
+  };
+  free.length = cloudy.length = 0;
+  said = [JSON.stringify({ title: '郊遊', text: '星期天，爺爺帶我去公園郊遊。我們在公園吃午餐，十分快樂。' }), choice('我們去了哪裏？'), choice('我們在哪裏吃午餐？')];
+  replies = [check(false), check(false), check(true), check(true)];
+  const passage = await generate('passage', { length: 60 });
+  const result = await generate('questions', { passage: passage.text, counts: { choice: 1 } });
+  assert.deepEqual(result.rounds.map(round => round.models), Array(2).fill({ write: 'GLM 5.3', review: 'Qwen 3.8', blind: 'Gemma 4' }));
+  assert.deepEqual(free.map(request => request.model), [GLM, GLM, GLM]);
+  assert.equal(cloudy.length, 4);
+  assert.equal(result.questions[0].prompt, '我們在哪裏吃午餐？');
+
+  // GLM fails without entering cooldown. Qwen actually writes, so GLM reviews.
+  said = [{ status: 400, error: 'unavailable' }, check(true)];
+  replies = [choice('爺爺帶我去哪裏？'), check(true)];
+  const fallback = await generate('questions', { passage: passage.text, counts: { choice: 1 } });
+  assert.deepEqual(fallback.rounds[0].models, { write: 'Qwen 3.8', review: 'GLM 5.3', blind: 'Gemma 4' });
+});
+
 test('homework questions go to GLM, Qwen and Nemotron in turn, and the count is OpenRouter’s own', async () => {
   free.length = cloudy.length = 0; said = ['不是題目', '{"title":"郊遊","text":"星期天，爺爺帶我去郊遊。我們在草地上吃午餐，十分快樂。"}']; keyed = { free_model_daily_requests: { used: 8, limit: 50, remaining: 42 } };
   const { job, ...rest } = await call(T, '/api/online-homework/ai/passage', 'POST', { subject: 'chinese', grade: 'P3', topic: '郊遊', length: 60 });
@@ -135,10 +169,13 @@ test('a pupil’s question never reaches OpenRouter', async () => {
   assert.deepEqual([free.length, cloudy.length], [0, 1], done.raw);
 });
 
-test('a teacher’s own choice is kept to in 對話, whatever OpenRouter says', async () => {
-  const done = await say({ text: '寫一句話', model: 'glm' }, [{ status: 400, error: 'bad request stand-in-key' }]);
-  assert.deepEqual([done.end.error, free.length, cloudy.length], ['OPENROUTER_REJECTED', 1, 0]);
+test('manually chosen GLM hands a failed chat over to Qwen, then Gemma', async () => {
+  const done = await say({ text: 'hi', model: 'glm' }, [{ status: 400, error: 'bad request stand-in-key' }], ['你好。']);
+  assert.deepEqual([done.text, done.end.model, free.length, cloudy.length], ['你好。', 'qwen', 1, 1]);
   assert.doesNotMatch(done.raw + log, /stand-in-key/);
+  const restarted = await say({ text: 'hi', model: 'glm' }, [{ partial: '未完成的回答 X12', broken: 400 }], [{ status: 503 }, '完整回答。']);
+  assert.match(restarted.raw, /"clear":true/);
+  assert.deepEqual([restarted.text, restarted.end.model, free.length, cloudy.length], ['完整回答。', 'gemma', 1, 2]);
 });
 
 test('teachers get the strongest model that can answer, pupils the lightest', async t => {
@@ -154,6 +191,7 @@ test('teachers get the strongest model that can answer, pupils the lightest', as
   assert.deepEqual(await models.pick('auto'), [GLM, QWEN, GEMMA]);
   assert.deepEqual(await models.pick('auto', { work: true, pupils: true }), [GLM, QWEN, GEMMA]);
   assert.deepEqual(await models.pick('glm', { work: true }), [GLM, QWEN, GEMMA]);
+  assert.deepEqual(await models.pick('glm'), [GLM, QWEN, GEMMA]);
   assert.deepEqual(await models.pick('auto', { pictured: true }), [QWEN]);
   assert.deepEqual(await models.pick('gemma'), [GEMMA], 'a teacher’s own choice');
   assert.deepEqual(models.forPupils(), [GEMMA, QWEN], 'pupils as before');
@@ -167,6 +205,8 @@ test('when the free requests go half way through work, Cloudflare finishes it', 
   assert.doesNotMatch(JSON.stringify(cloudy), /想1|"thinking"|"reasoning"/);
   const next = await say({ text: '再寫一句' }, [], ['好。']);
   assert.deepEqual([free.length, cloudy.length, next.end.model], [0, 1, 'qwen'], 'not asked again within the minute');
+  const manual = await say({ text: 'hi', model: 'glm' }, [], ['你好。']);
+  assert.deepEqual([free.length, cloudy.length, manual.end.model], [0, 1, 'qwen']);
 });
 
 test('what a pupil handed in goes to Cloudflare only', async t => {

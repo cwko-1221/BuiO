@@ -106,6 +106,7 @@ function changed() {
   saveState = 'dirty';
   showSaved();
   refreshPics();
+  refreshAsk();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 1200);
 }
@@ -355,7 +356,7 @@ const genresNow = area => content.passage.mode === 'listen' ? areas.SCRIPTS : ar
 // A new strand starts afresh; within it, what the teacher chose stays.
 function suitArea(area) {
   const at = `${homework.id}/${content.subject}/${content.category}`, fresh = ai.at !== at;
-  if (fresh) Object.assign(ai, { at, counts: { ...area.counts }, focus: [], genre: '', length: '', writing: '', own: false });
+  if (fresh) Object.assign(ai, { at, counts: { ...area.counts }, focus: [], genre: '', length: '', writing: '', own: false, result: null, passageTrace: null });
   const names = areas.focusFor(area, content.grade).map(item => item[0]);
   ai.focus = ai.focus.filter(name => names.includes(name));
   const genres = genresNow(area), lengths = sizes(content.passage.mode === 'listen' ? TIMES : LENGTHS);
@@ -365,18 +366,46 @@ function suitArea(area) {
   if (!ai.own || !sizes(LEAST).includes(ai.min)) ai.min = sizes(LEAST_FOR)[areas.yearOf(content.grade) - 1];
   if (!sizes(ALOUD).includes(ai.long)) ai.long = sizes(ALOUD)[1];
 }
-const totalAsked = () => Object.values(ai.counts).reduce((a, b) => a + b, 0);
+const totalAsked = (counts = ai.counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 // Questions on a strand with no passage never use one left over from another strand.
 const passageNow = () => { const area = areaNow(); return area.task || area.source === 'words' ? '' : content.passage.text; };
 // Reading and listening are about a text, so that comes first.
 const waitsForText = () => ['text', 'script'].includes(areaNow().source) && !content.passage.text.trim() && Object.entries(ai.counts).some(([type, count]) => count && !['listen', 'speak'].includes(type));
 function refreshAsk() {
   const make = app.querySelector('[data-do="aiQuestions"]');
-  if (!make) return;
+  // A subject input event precedes the change event that selects its first strand.
+  if (!make || !areaNow()) return;
   const total = totalAsked(), waits = waitsForText(), { source } = areaNow();
+  const room = core.MAX_QUESTIONS - content.questions.length;
+  const passageInfo = document.getElementById('passageModel');
+  if (passageInfo) passageInfo.textContent = aiWork?.kind !== 'passage' && ai.passageTrace?.text === content.passage.text ? ai.passageTrace.label : '';
+  if (ai.result && ai.result.scope !== askScope()) ai.result = null;
+  const missing = ai.result && totalAsked(ai.result.missing);
+  make.hidden = Boolean(missing);
   make.textContent = t('makeQuestions', { n: total });
-  make.disabled = Boolean(aiWork) || !total || total > 15 || waits;
-  document.getElementById('asknote').textContent = total > 15 ? t('askMost') : waits ? t(source === 'script' ? 'scriptFirst' : 'textFirst') : passageNow() ? t(content.passage.mode === 'listen' ? 'fromListening' : 'fromPassage') : source === 'sound' ? t('notHeard') : '';
+  make.disabled = Boolean(aiWork) || !total || total > 15 || total > room || waits;
+  document.getElementById('asknote').textContent = total > 15 ? t('askMost') : total > room ? t('tooMany', { n: core.MAX_QUESTIONS }) : waits ? t(source === 'script' ? 'scriptFirst' : 'textFirst') : passageNow() ? t(content.passage.mode === 'listen' ? 'fromListening' : 'fromPassage') : source === 'sound' ? t('notHeard') : '';
+  const box = document.getElementById('aiResult');
+  box.hidden = !ai.result || aiWork?.kind === 'questions';
+  if (!box.hidden && box.result !== ai.result) {
+    box.result = ai.result;
+    const { asked, rounds, reason } = ai.result;
+    const types = Object.entries(ai.result.missing).map(([type, n]) => `${t(`type.${type}`)} × ${n}`).join(' · ');
+    const trace = rounds.map((round, i) => `<div>${rounds.length > 1 ? `<strong>${t('aiRound', { n: i + 1, kept: round.kept })}</strong>` : ''}${esc(modelText(round, true))}</div>`).join('');
+    box.innerHTML = `<b>${t(missing ? 'pendingCount' : 'addedCount', { n: asked - missing, asked })}</b>
+      ${missing ? `<p>${esc(reason)}</p><p>${t('stillNeed', { types })}</p>${asked > missing ? `<p>${t('pendingNote')}</p>` : ''}${button('aiMissing', t('onlyMissing', { n: missing }), 'primary', 'data-icon="magic"')}` : ''}
+      ${trace ? `<details open><summary>${t('modelHistory')}</summary>${trace}</details>` : ''}`;
+  }
+  const refill = box.querySelector('[data-do="aiMissing"]');
+  if (refill) refill.disabled = Boolean(aiWork) || total > room || waits;
+}
+function modelText(trace, finished = false) {
+  return ['passage', 'write', 'review', 'blind'].flatMap(name => {
+    const chain = trace.attempts?.[name];
+    if (!chain?.length) return [];
+    const status = trace.models?.[name] ? '' : finished ? t('notCompleted') : '…';
+    return [`${t(`model.${name}`)}  ${chain.join(' → ')}${status}`];
+  }).join('\n');
 }
 const stepper = type => `<div class="step"><span>${t(`type.${type}`)}</span>${button('less', '−', 'icon', `data-type="${type}" aria-label="${esc(t('fewer', { type: t(`type.${type}`) }))}"`)}<input type="number" min="0" max="10" data-count="${type}" value="${ai.counts[type] || 0}" aria-label="${esc(t(`type.${type}`))}">${button('more', '＋', 'icon', `data-type="${type}" aria-label="${esc(t('moreOf', { type: t(`type.${type}`) }))}"`)}</div>`;
 const aiSelect = (name, label, values, say) => field(t(label), `<select data-ai="${name}">${options(values, ai[name], say)}</select>`);
@@ -396,12 +425,12 @@ function drawAi() {
   const opened = [...box.querySelectorAll('details[open]')].map(node => node.id);
   const fold = (id, summary, inside) => `<details id="${id}" ${opened.includes(id) ? 'open' : ''}><summary>${summary}</summary>${inside}</details>`;
   const text = `<div class="row">${aiSelect('genre', heard ? 'scriptKind' : 'genre', genresNow(area), value => t(`genre.${value}`))}${heard ? aiSelect('length', 'length', sizes(TIMES), value => t(`time.${sizes(TIMES).indexOf(value)}`)) : aiSelect('length', 'length', sizes(LENGTHS), aboutLength)}</div>
-    ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${['chinese', 'english'].includes(content.subject) ? `placeholder="${esc(t(english() ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t(heard ? 'makeScript' : 'makePassage'), first ? 'primary' : 'ghost', 'data-icon="magic"')}<div data-progress="passage"></div>`;
+    ${field(t('words'), `<input data-ai="words" value="${esc(ai.words)}" ${['chinese', 'english'].includes(content.subject) ? `placeholder="${esc(t(english() ? 'wordsExampleEn' : 'wordsExample'))}"` : ''}>`)}${button('aiPassage', t(heard ? 'makeScript' : 'makePassage'), first ? 'primary' : 'ghost', 'data-icon="magic"')}<div data-progress="passage"></div><div class="aiModels" id="passageModel"></div>`;
   const task = area.task === 'write' ? `<fieldset><legend>${t('writeTask')}</legend><div class="row">${aiSelect('writing', 'genre', area.genres, value => t(`genre.${value}`))}${aiSelect('min', 'writeMin', sizes(LEAST), value => t(english() ? 'wordsN' : 'charsN', { n: value }))}</div><label class="tick"><input type="checkbox" data-ai-check="give" ${ai.give ? 'checked' : ''}> ${t('giveWords')}</label></fieldset>`
     : area.task === 'speak' ? `<fieldset><legend>${t('speakTask')}</legend><div class="row">${aiSelect('kind', 'speakKind', ['read', 'talk', 'answer'], value => t(`speak.${value}`))}${ai.kind === 'read' ? aiSelect('long', 'length', sizes(ALOUD), aboutLength) : ''}</div></fieldset>` : '';
   const usual = [...Object.keys(area.counts), ...types.filter(type => !(type in area.counts))], shown = usual.length <= 8 ? usual : usual.slice(0, 6), rest = usual.slice(shown.length);
   if (rest.some(type => ai.counts[type])) opened.push('moretypes');
-  const ask = `<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}<div data-progress="questions"></div>`;
+  const ask = `<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}<div data-progress="questions"></div><div id="aiResult" aria-live="polite" hidden></div>`;
   box.innerHTML = `${title}
     ${focus.length ? `<div class="focus"><b>${t('focus')}</b> <small>${t('focusHow')}</small><div>${focus.map(item => `<button type="button" data-do="focus" data-name="${esc(item[0])}" aria-pressed="${ai.focus.includes(item[0])}">${esc(pair(item))}</button>`).join('')}</div></div>` : ''}
     ${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="400" placeholder="${esc(exampleOf())}">`)}${aiSelect('level', 'level', ['easy', 'normal', 'hard', 'ncs'], value => t(`level.${value}`))}
@@ -412,8 +441,47 @@ function drawAi() {
 }
 // What the teacher picked and typed, in the language of the homework.
 const topicNow = () => [...areaNow().focus.filter(([zh]) => ai.focus.includes(zh)).map(([zh, en]) => english() ? en : zh), ai.topic.trim()].filter(Boolean).join('；');
-const askBody = counts => ({ topic: topicNow(), passage: passageNow(), listening: content.passage.mode === 'listen', counts, avoid: content.questions.map(item => item.prompt || item.word || ''),
-  task: { genre: ai.writing && t(`genre.${ai.writing}`), min: ai.min, give: ai.give, kind: ai.kind, length: ai.long } });
+const askTask = () => ({ genre: ai.writing && t(`genre.${ai.writing}`), min: ai.min, give: ai.give, kind: ai.kind, length: ai.long });
+const askScope = () => JSON.stringify([ai.at, content.grade, ai.level, topicNow(), passageNow(), content.passage.mode, ai.counts, askTask(), content.questions.map(item => item.id)]);
+const askBody = counts => ({ topic: topicNow(), passage: passageNow(), listening: content.passage.mode === 'listen', counts, avoid: content.questions.map(core.questionCue), task: askTask() });
+function stopReason({ stop = 'unavailable', issues = [] }) {
+  if (stop !== 'stalled') return t(`stop.${stop}`);
+  const reasons = issues.map(key => t(`issue.${key}`)).join(' ');
+  return [t('stop.stalled'), reasons, t('stop.retry')].filter(Boolean).join(' ');
+}
+function generateQuestions(previous) {
+  const counts = { ...(previous?.missing || ai.counts) }, scope = askScope(), pending = previous?.pending || [];
+  if (previous && previous.scope !== scope) return;
+  return helperWork('questions', 'start', async progress => {
+    const body = askBody(counts), asked = totalAsked(), rounds = previous?.rounds || [];
+    body.avoid.unshift(...pending.map(core.questionCue));
+    let made;
+    try {
+      made = await runAi('questions', body, now => progress(now.round ? { ...now, asked, round: rounds.length + now.round, kept: pending.length + now.kept } : now));
+    } catch (error) {
+      if (error.incomplete) made = error.incomplete;
+      else if (error.offline || error.code === 'AI_TIMEOUT') made = { questions: [], stop: error.offline ? 'offline' : 'timeout' };
+      else throw error;
+    }
+    if (scope !== askScope()) throw new Error(t('aiChanged'));
+    // Count each type independently, including on resume and with an older server.
+    const missing = { ...ai.counts }, ready = [];
+    for (const question of [...pending, ...made.questions, ...(made.pending || [])]) {
+      if (!missing[question.type]) continue;
+      ready.push(question);
+      missing[question.type]--;
+    }
+    for (const type of Object.keys(missing)) if (!missing[type]) delete missing[type];
+    const complete = ready.length === asked && !Object.keys(missing).length;
+    if (complete) {
+      if (content.questions.length + asked > core.MAX_QUESTIONS) throw new Error(t('tooMany', { n: core.MAX_QUESTIONS }));
+      add(ready, true);
+    }
+    const reason = complete ? '' : stopReason(made);
+    ai.result = { scope: askScope(), asked, missing, pending: complete ? [] : ready, reason, rounds: [...rounds, ...(made.rounds || [])] };
+    toast(complete ? t('madeAll', { n: asked }) : t('madeSome', { n: ready.length, asked }) + ' ' + reason, !complete);
+  });
+}
 function drawAll() { drawPassage(); drawWords(); drawQuestions(); drawAdders(); drawAi(); drawSpeech(); }
 const areaOptions = () => options(areas.idsOf(content.subject), content.category, id => areaName({ ...content, category: id }, true));
 const printLink = (id, from) => `<a class="ghost" href="#print/${id}/${from}" data-icon="file">${t('sheet.open')}</a>`;
@@ -469,8 +537,8 @@ const questionOf = target => content.questions.find(item => item.id === cardOf(t
 const linesOf = value => value.split('\n').map(line => line.trim()).filter(Boolean);
 function editorInput(event) {
   const { target } = event, data = target.dataset;
-  if (data.ai) { ai[data.ai] = target.value; if (data.ai === 'min') ai.own = true; return; }
-  if (data.aiCheck) { ai[data.aiCheck] = target.checked; return; }
+  if (data.ai) { ai[data.ai] = target.value; if (data.ai === 'min') ai.own = true; refreshAsk(); return; }
+  if (data.aiCheck) { ai[data.aiCheck] = target.checked; refreshAsk(); return; }
   if (data.count) { ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); refreshAsk(); return; }
   if (target.id === 'wordlist') return;
   if (!editable()) return;
@@ -589,13 +657,15 @@ function add(questions, byAi = false) {
 function setBar(box, work) {
   if (!box) return;
   if (!work) { box.innerHTML = ''; return; }
-  if (!box.firstChild) box.innerHTML = '<div class="aiprogress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><p><span></span><b></b></p><i><u style="width:0"></u></i></div>';
+  if (!box.firstChild) box.innerHTML = '<div class="aiprogress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><p><span></span><b></b></p><i><u style="width:0"></u></i></div><div class="aiModels" aria-live="polite"></div>';
   const bar = box.firstChild, say = t(`step.${work.step}`);
   bar.setAttribute('aria-valuenow', work.percent);
   bar.setAttribute('aria-label', say);
   bar.querySelector('span').textContent = say;
   bar.querySelector('b').textContent = `${work.percent}%`;
   bar.querySelector('u').style.width = `${work.percent}%`;
+  const info = [work.round > 1 ? t('refillProgress', { n: work.round, kept: work.kept, asked: work.asked }) : '', modelText(work)].filter(Boolean).join('\n');
+  if (bar.nextElementSibling.textContent !== info) bar.nextElementSibling.textContent = info;
 }
 async function runAi(kind, body, progress) {
   const { id } = homework;
@@ -635,7 +705,7 @@ async function finished(job, progress = () => {}) {
     if (state.progress) progress(state.progress);
     if (state.done) { if (state.error) throw Object.assign(new Error(window.BuiI18n.server(state.error.message)), state.error, { message: window.BuiI18n.server(state.error.message) }); return state.result; }
   }
-  throw new Error(t('aiSlow'));
+  throw Object.assign(new Error(t('aiSlow')), { code: 'AI_TIMEOUT' });
 }
 function pickFile(accept = 'image/*') {
   return new Promise(resolve => { const input = document.getElementById('file'); input.accept = accept; input.value = ''; input.onchange = () => resolve(input.files[0] || null); input.click(); });
@@ -945,6 +1015,7 @@ async function editorClick(event) {
       if (content.passage.text && !await confirmed(t('replacePassage'), t('replace'))) return;
       await helperWork('passage', 'start', async progress => {
         const made = await runAi('passage', { topic: topicNow(), genre: t(`genre.${ai.genre}`), length: ai.length, listening: content.passage.mode === 'listen', words: ai.words.split(/[、,，]/) }, progress);
+        ai.passageTrace = { text: made.text, label: modelText(aiWork, true) };
         Object.assign(content.passage, made);
         delete content.passage.audio;
         if (!content.title) { content.title = made.title; app.querySelector('[data-c="title"]').value = made.title; }
@@ -952,19 +1023,17 @@ async function editorClick(event) {
       });
       drawAi();
     },
-    aiQuestions: () => helperWork('questions', 'start', async progress => {
-      const made = await runAi('questions', askBody(ai.counts), progress);
-      const count = add(made.questions, true);
-      toast(count < made.asked ? t('madeSome', { n: count, asked: made.asked }) : t('madeAll', { n: count }));
-    }),
+    aiQuestions: () => generateQuestions(),
+    aiMissing: () => ai.result && generateQuestions(ai.result),
     again: () => working(target, t('asking'), async () => {
-      const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), topic: topicNow() || content.title }, ({ percent }) => { target.innerHTML = `<span class="spin"></span>${percent}%`; });
+      const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), topic: topicNow() || content.title }, now => { target.textContent = `${now.percent}% ${modelText(now)}`; });
+      if (made.rounds?.length) toast(made.rounds.map(round => modelText(round, true)).join(' · '));
       const now = content.questions.indexOf(question);
       if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], ...(question.type === 'write' ? { hand: core.handOf(question) } : {}), byAi: true }); redraw(); }
     }),
     // The numbers of questions, and the points to test.
     less: () => count(-1), more: () => count(1),
-    focus: () => { const { name } = target.dataset, on = !ai.focus.includes(name); ai.focus = on ? [...ai.focus, name] : ai.focus.filter(item => item !== name); target.setAttribute('aria-pressed', on); },
+    focus: () => { const { name } = target.dataset, on = !ai.focus.includes(name); ai.focus = on ? [...ai.focus, name] : ai.focus.filter(item => item !== name); target.setAttribute('aria-pressed', on); refreshAsk(); },
     addText: () => { addText = true; drawPassage(); drawAi(); app.querySelector('[data-p="title"]').focus(); },
     addWords: async () => {
       const box = document.getElementById('wordlist'), had = new Set(content.questions.map(item => item.word)), words = typedWords(box.value).filter(({ word }) => word && !had.has(word) && had.add(word));

@@ -227,6 +227,7 @@ function startJob(owner, line, busy, work) {
   work(job).then(result => { job.result = result; }, error => {
     if (!error.expected) console.error('[online-homework] job failed:', error.message);
     job.error = { message: error.expected ? error.message : '未能完成，請再試。', code: error.code || 'AI_FAILED' };
+    if (error.incomplete) job.error.incomplete = error.incomplete;
   }).finally(() => { job.done = true; });
   return { job: id };
 }
@@ -237,7 +238,7 @@ router.post('/ai/:kind', run(async req => {
   return startJob(owner, `ai:${owner}`, '上一個 AI 要求仍在處理，請稍等。', job => {
     job.progress = { step: 'start', percent: 1 };
     // It never goes back, even when the AI has to begin again.
-    return work((step, percent) => { job.progress = { step, percent: Math.max(job.progress.percent, Math.min(99, Math.round(percent))) }; }, owner);
+    return work((step, percent, details) => { job.progress = { ...details, step, percent: Math.max(job.progress.percent, Math.min(99, Math.round(percent))) }; }, owner);
   });
 }));
 router.get('/ai/:id', run(async req => {

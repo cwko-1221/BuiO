@@ -39,9 +39,8 @@ function menu(body) {
 
 const CODE = /程式|編碼|\bcode\b|\bprogram(?:s|ming)?\b/i, REASON = /推理|證明|深入分析|邏輯|\breason(?:s|ing)?\b|\bprove\b/i, MARKING = /批改|改卷|手寫|\bmark(?:s|ing)?\b|handwrit/i;
 /**
- * The models to try, in order. A teacher's own choice is kept to: another model could use
- * far more of the allowance, or quietly put a pupil's mistakes right. Work takes many
- * requests, so when a free quota runs out half way Cloudflare finishes it all the same.
+ * GLM is a first choice in both chat and work. Cloudflare can finish the reply
+ * when GLM fails. Other explicit choices in chat stay on the selected model.
  * Left to the platform, the strongest comes first: GLM, then Qwen, then Gemma. It cannot see, and Nemotron's maker keeps what it is
  * sent, so pictures, which may show pupils or their work, go to Cloudflare's model that copies
  * handwriting as it stands. For the same reason Nemotron gives way once pupils come into it
@@ -53,7 +52,10 @@ async function pick(id, { pictured = false, page = false, work = false, question
   const { bestModels, readModel } = workersAi.settings(), cloud = pictured && readModel ? [readModel] : bestModels;
   if (openrouter.isChoice(id) && openrouter.configured() && !(id === 'nemotron' && pupils)) {
     if (pictured && id === 'glm') return cloud;
-    return work && workersAi.configured() ? [openrouter.modelOf(id), ...(id === 'glm' || pictured ? [] : openrouter.open(['glm'])), ...cloud] : [openrouter.modelOf(id)];
+    const first = openrouter.modelOf(id);
+    if (!workersAi.configured()) return [first];
+    if (id === 'glm') return [first, ...cloud];
+    return work ? [first, ...(pictured ? [] : openrouter.open(['glm'])), ...cloud] : [first];
   }
   if (google.isGoogle(id) && google.configured()) return work && workersAi.configured() ? [google.modelOf(id), ...cloud] : [google.modelOf(id)];
   const ids = pictured && MARKING.test(question) ? ['gemini', 'flash38'] : work ? undefined : page || CODE.test(question) ? ['flash38', 'gemma31', 'gemini'] : REASON.test(question) ? ['gemini', 'gemma31', 'flash38'] : undefined;
