@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "scripts": {
+    "audit:cdn": "node scripts/audit-cdn.mjs",
     "check:cdn": "node scripts/check-cdn.mjs",
     "check:science-inquiry": "node --test tests/science-inquiry.test.cjs",
     "check:science-inquiry-live": "node scripts/test-science-inquiry-live.mjs",
@@ -144,6 +145,7 @@
     "jszip": "3.10.1",
     "microsoft-cognitiveservices-speech-sdk": "^1.51.0",
     "multer": "^2.2.0",
+    "on-headers": "^1.1.0",
     "pg": "^8.21.0",
     "phaser": "4.2.1",
     "sharp": "^0.35.2",

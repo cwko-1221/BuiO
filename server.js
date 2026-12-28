@@ -1,7 +1,8 @@
 'use strict';
 
 const express = require('express');
-const { assetStatic } = require('./shared/asset-static');
+const { assetStatic: privateStatic } = require('./shared/asset-static');
+const { assetStatic, edgePolicy, publicFile } = require('./cdn-policy.cjs');
 const { guardedDocument, recoveryDocument } = require('./shared/boot-recovery');
 const session = require('cookie-session');
 const cors = require('cors');
@@ -47,6 +48,8 @@ let shuttingDown = false;
 // While a deploy drains this instance, finish the current response but stop
 // keep-alive reuse so the browser's next request reaches the new instance.
 app.use((_req, res, next) => { if (shuttingDown) res.setHeader('Connection', 'close'); next(); });
+
+app.use(edgePolicy);
 
 // A private endpoint can look like a static file to a CDN (photos, reports,
 // exports). Keep this separate from browser caching and before session redirects.
@@ -698,18 +701,10 @@ function sendPetDocument(req, res) {
   res.set('Cache-Control', 'no-store').type('html').send(html);
 }
 const petAssets = path.join(petDist, 'assets');
-// Set edge lifetime only for successful public asset responses, never a 404 or
-// a sign-in redirect. Compact models have a separate ?quality=compact-v1 key.
-function publicMedia(res, file) {
-  if (config.isProd && /\.(?:glb|bin|wasm|webp|png|jpg|jpeg|mp3|ogg|wav)$/i.test(file)) {
-    const hashed = /-[\w-]{8,}\.\w+$/.test(path.basename(file));
-    res.set('Cloudflare-CDN-Cache-Control', hashed ? 'public, max-age=31536000' : 'public, max-age=3600');
-  }
-}
 const petAssetOptions = {
   maxAge: config.isProd ? '1y' : 0,
   immutable: config.isProd,
-  setHeaders: (res, file) => { setPetHeaders(res); publicMedia(res, file); },
+  setHeaders: res => setPetHeaders(res),
 };
 const compactPetAssets = express.Router().use(assetStatic(path.join(petAssets, 'compact-v1'), petAssetOptions));
 app.use('/pet/assets', (req, res, next) => {
@@ -732,7 +727,7 @@ app.use('/pet/assets', (req, res, next) => {
   catch { return serve(); }
 
   setPetHeaders(res);
-  publicMedia(res, fileName);
+  publicFile(res);
   res.vary('Accept-Encoding');
   res.set({
     'Content-Type': packed,
@@ -781,7 +776,7 @@ const setPokemonRpgHeaders = (res, { document = false } = {}) => {
 app.use('/pokemon-rpg/assets', assetStatic(path.join(pokemonRpgDist, 'assets'), {
   maxAge: config.isProd ? '1y' : 0,
   immutable: config.isProd,
-  setHeaders: (res, file) => { setPokemonRpgHeaders(res); publicMedia(res, file); },
+  setHeaders: res => setPokemonRpgHeaders(res),
 }));
 app.get('/pokemon-rpg/preview', (req, res, next) => {
   if (config.isProd) return next();
@@ -860,7 +855,7 @@ app.get(['/science-lab/material-changes','/science-lab/material-changes/','/scie
   res.sendFile('material-changes/index.html',{root:scienceLabDist});
 });
 
-app.use('/science-inquiry', requireSession, assetStatic(path.join(__dirname, 'science-inquiry-app', 'public'), {
+app.use('/science-inquiry', requireSession, privateStatic(path.join(__dirname, 'science-inquiry-app', 'public'), {
   setHeaders: (res, file) => res.set('Cache-Control', file.endsWith('.html') ? 'private, no-store' : 'private, no-cache'),
 }));
 app.get(['/science-inquiry', '/science-inquiry/'], requireSession, (_req, res) => {
@@ -891,6 +886,7 @@ app.get('/multiplication-checklist', requireSession, (req, res) => {
 app.use('/homework/css', assetStatic(path.join(__dirname, 'homework-app', 'public', 'css'), CACHE_APP));
 app.use('/homework/js', assetStatic(path.join(__dirname, 'homework-app', 'public', 'js'), CACHE_APP));
 app.get('/homework/art/reward-rabbit.webp', (_req, res) => {
+  publicFile(res);
   res.sendFile('pet-app/public/assets/art/pets/crescent-rabbit-1-3683ff470a.webp', { root: __dirname, maxAge: '30d' });
 });
 app.get('/homework', requireSession, async (req, res, next) => {
@@ -917,8 +913,8 @@ const reportTeacherOnly = (req, res, next) => {
 };
 app.use('/report-app', reportTeacherOnly);
 app.get('/report-app/report.html', (_req, res) => res.redirect('/report.html'));
-app.use('/report-app/js', assetStatic(path.join(__dirname, 'report-app', 'js')));
-app.use('/report-app/css', assetStatic(path.join(__dirname, 'report-app', 'css')));
+app.use('/report-app/js', privateStatic(path.join(__dirname, 'report-app', 'js')));
+app.use('/report-app/css', privateStatic(path.join(__dirname, 'report-app', 'css')));
 app.get('/report.html', (req, res) => {
   if (!req.session || !req.session.studentId) return res.redirect('/');
   if (req.session.role !== 'teacher') return res.redirect('/quiz.html');
@@ -934,7 +930,7 @@ app.get('/buzzer', (req, res) => {
 // Whiteboard SPA — only fall back to index.html for HTML navigation requests
 const whiteboardDist = path.join(__dirname, 'whiteboard-app', 'client', 'dist');
 app.use('/whiteboard', requireSession);
-app.use('/whiteboard', assetStatic(whiteboardDist, {
+app.use('/whiteboard', privateStatic(whiteboardDist, {
   setHeaders(res, file) { res.set('Cache-Control', file.endsWith('.html') ? 'no-store' : 'private, max-age=3600'); },
 }));
 app.use('/whiteboard', (req, res, next) => {

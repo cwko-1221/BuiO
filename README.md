@@ -14,6 +14,9 @@ Render 執行 `npm install` 時，`preinstall` 會在建置副本執行 `scripts
 - Render 的 postinstall 使用 `$XDG_CACHE_HOME/buio-build-v1`，每個模組保留一份成品。快取鍵包含原始碼、素材、鎖檔、建置腳本、Node 版本及 Vite 設定。跨模組新增 import 時須同步更新 fingerprint 的外部輸入清單。輸出逐檔驗證，缺損會重新編譯。沒有持久化快取時仍可完整建置。本機一律走完整建置。
 - 建置日誌中的 `[build] HIT` 表示重用已驗證的成品，`BUILD` 表示重新編譯。必要時設 `BUIO_BUILD_CACHE=off` 繞過快取，或使用 Render 的 Clear build cache & deploy。建置完成後，只有與 public 同一路徑且內容相同的寵物與 RPG 媒體會改用相對連結。設 `BUIO_DEDUP=off` 可改回獨立檔案。要恢復原設定，移除對應開關並重新部署。
 - 上線後用 `npm run check:cdn` 檢查正式網域的 Cloudflare 命中狀態，使用與部署相同版本的本機建置。完整及精簡模型分別驗證，Cloudflare 快取鍵必須包含 `quality` 查詢參數。API、登入轉址、白板與報告等受保護路徑不應由共用快取提供。請勿啟用全站 Cache Everything。
+- 完整建置後執行 `npm run audit:cdn -- --local`，以隔離測試資料逐個檢查公開資源的 HTTP 狀態、Cloudflare 快取標頭及受保護路徑。需要測試環境的 Chromium。執行 `npm run audit:cdn -- --live` 會在正式站按目錄和副檔名各抽一個小檔案，連續請求兩次。第二次須為 HIT，REVALIDATED 仍有回源。這項抽查不代表實際流量命中率。
+- Cloudflare 保留既有寵物規則。另以 Cache Rules 的 Eligible for cache 配合來源標頭，限 `app.buioplatform.com` 的 GET、HEAD 及以下組合。科學實驗室 `/science-lab/assets/` 的 glb、wasm，`/shared/`、`/buzzer/assets/` 和 `/homework/js/` 的 mjs，以及 `/game/images/` 和 `/arcade/games/` 的 json。請勿覆蓋來源 TTL 或忽略查詢參數。
+- `cdn-policy.cjs` 對可更換的程式和圖集資料設定 60 秒邊緣快取、一般影音 1 小時、第三方套件 30 天、指定建置目錄的雜湊檔名 1 年。瀏覽器沿用各模組原設定。更新同名素材時請同步更新引用版本，緊急更新可在 Cloudflare 清除受影響的 URL。
 
 ## 現有模組
 
