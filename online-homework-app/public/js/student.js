@@ -106,7 +106,7 @@ async function play(id) {
     onSubmit: async next => {
       keep(id, { answers: next, finished: true });
       if (saving) { clearTimeout(saving.timer); saving = null; }
-      try { const data = await send(id, next); result(homework, data.submission, data.coins); }
+      try { const data = await send(id, next); result(homework, data.submission, data.coins); window.BuiSound?.play(data.coins > 0 ? 'reward' : 'complete'); }
       catch (error) {
         if (error.offline || error.status >= 500) throw new Error(t('sendKept'));
         keep(id, { answers: without(next, error.question) });

@@ -34,6 +34,7 @@ function renderStudentDashboard() {
         <div class="action-row">
           ${isModuleHidden('math') ? '' : `<button class="primary-action" id="openMathBtn">${renderIcon('math')} ${t('start_math')}</button>`}
           ${renderPetVisit()}
+          <buio-music track="school"></buio-music>
         </div>
       </div>
     </section>

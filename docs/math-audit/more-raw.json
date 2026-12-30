@@ -1,0 +1,102 @@
+[
+  {
+    "id": "new-P1-shapes-16-1",
+    "grade": "P1",
+    "category": "shapes",
+    "topic": "位置詞，從你的左至右排三件不同物件，問哪一件在另外兩件之間，僅文字足夠",
+    "question": {
+      "id": "2a7b0649",
+      "type": "choice",
+      "prompt": "桌上有三件物品，由左至右分別是：鉛筆、橡皮、尺。請問哪一件物品在鉛筆和尺之間？",
+      "hint": "想想看，甚麼東西既不在最左邊，也不在最右邊？",
+      "explain": "由左至右排列是鉛筆、橡皮、尺，所以橡皮在另外兩件物品之間。",
+      "byAi": true,
+      "options": [
+        "橡皮",
+        "書本",
+        "鉛筆",
+        "尺"
+      ],
+      "answer": 0
+    },
+    "source": "AI",
+    "batchComplete": true,
+    "verdict": "待審",
+    "reason": ""
+  },
+  {
+    "id": "new-P1-shapes-16-2",
+    "grade": "P1",
+    "category": "shapes",
+    "topic": "位置詞，從你的左至右排三件不同物件，問哪一件在另外兩件之間，僅文字足夠",
+    "question": {
+      "id": "589e374f",
+      "type": "choice",
+      "prompt": "書桌上由左至右擺放着三件文具，分別是：剪刀、直尺、膠水。請問哪一件文具在剪刀和膠水之間？",
+      "hint": "想一想，中間的那件物品是夾在兩邊的。",
+      "explain": "由左至右是剪刀、直尺、膠水，所以直尺在剪刀和膠水之間。",
+      "byAi": true,
+      "options": [
+        "剪刀",
+        "桌子",
+        "直尺",
+        "膠水"
+      ],
+      "answer": 2
+    },
+    "source": "AI",
+    "batchComplete": true,
+    "verdict": "待審",
+    "reason": ""
+  },
+  {
+    "id": "new-P5-shapes-17-1",
+    "grade": "P5",
+    "category": "shapes",
+    "topic": "直圓柱或角柱平行底面的截面形狀，只給足夠文字",
+    "question": {
+      "id": "f3a816e2",
+      "type": "choice",
+      "prompt": "一個直圓柱體，如果用一個與底面平行的平面去切它，所得到的截面形狀是甚麼？",
+      "hint": "想一想，圓柱體的上下兩個底面是甚麼形狀？平行切面與底面的形狀關係如何？",
+      "explain": "直圓柱的上下底面都是圓形，且大小相等。用平行於底面的平面切割，得到的截面與底面全等，因此也是圓形。",
+      "byAi": true,
+      "options": [
+        "圓形",
+        "橢圓形",
+        "長方形",
+        "三角形"
+      ],
+      "answer": 0
+    },
+    "source": "AI",
+    "batchComplete": true,
+    "verdict": "待審",
+    "reason": ""
+  },
+  {
+    "id": "new-P5-shapes-17-2",
+    "grade": "P5",
+    "category": "shapes",
+    "topic": "直圓柱或角柱平行底面的截面形狀，只給足夠文字",
+    "question": {
+      "id": "a67d585d",
+      "type": "choice",
+      "prompt": "一個直三棱柱（底面為三角形），如果用一個與底面平行的平面去切它，所得到的截面形狀是甚麼？",
+      "hint": "想想看，與底面平行的切面，其形狀與底面有甚麼關係？",
+      "explain": "直棱柱與底面平行的截面，其形狀與底面完全相同，因此是三角形。",
+      "byAi": true,
+      "options": [
+        "三角形",
+        "梯形",
+        "長方形",
+        "正方形"
+      ],
+      "answer": 0
+    },
+    "source": "AI",
+    "batchComplete": true,
+    "verdict": "待審",
+    "reason": ""
+  }
+]

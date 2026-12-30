@@ -8,10 +8,15 @@
     <meta name="description" content="杯澳四則特訓 - 四則運算練習" data-i18n-attr="content:m.quizDesc">
     <title data-i18n="m.quizTitle">練習中 ✦ 杯澳四則特訓</title>
     <script src="/shared/i18n.js?v=20260910-1"></script>
-    <script src="/shared/i18n/math.js?v=20261228-1"></script>
-    <link rel="stylesheet" href="/math-app/css/style.css?v=20261228-1">
+    <script src="/shared/i18n/math.js?v=20261230-1"></script>
+    <link rel="stylesheet" href="/math-app/css/style.css?v=20261230-1">
     <link rel="stylesheet" href="/shared/theme.css?v=20261226">
     <link rel="stylesheet" href="/shared/icons.css?v=20261226">
+  <script src="/shared/sound.js?v=1"></script>
+  <link rel="stylesheet" href="/shared/rescue.css?v=mathcoach3">
+  <script defer src="/shared/math-lesson.js?v=mathcoach3"></script>
+  <script defer src="/shared/rescue-screen.js?v=mathcoach3"></script>
+  <script defer src="/shared/rescue.js?v=mathcoach3" data-subject="math"></script>
 </head>
 <body>
     <div class="page-container">
@@ -20,6 +25,7 @@
             <a class="bui-back" href="/math" data-i18n="m.backMaths">返回數學練習</a>
             <strong class="bui-title" data-i18n="m.appName">杯澳四則特訓</strong>
             <div class="navbar-user">
+                <buio-sound compact></buio-sound>
                 <span id="student-name" data-i18n="m.loading">載入中...</span>
                 <div class="avatar" id="student-avatar">?</div>
             </div>
@@ -181,6 +187,6 @@
 
     <script src="/shared/reliable-request.js?v=20261225"></script>
     <script src="/shared/math-grading.js?v=20261225"></script>
-    <script src="/math-app/js/quiz.js?v=20261228-1"></script>
+    <script src="/math-app/js/quiz.js?v=20261229-rescue"></script>
 </body>
 </html>

@@ -121,12 +121,13 @@ function history(messages, most = MEMORY) {
  * after this function returns, so switching never repeats a completed action.
  */
 async function reply(body, job, veil, quiet, banned, candidates) {
+  candidates = models.remaining(job, candidates);
   for (const [i, model] of candidates.entries()) {
     // It said a moment ago, perhaps in this same answer, that it has had enough.
     if (i < candidates.length - 1 && ai.resting(model) && !google.isModel(model)) continue;
-    if (google.isModel(model) && job.googleFailed) continue;
+
     job.model = models.idOf(model);
-    if (job.googleFailed) job.tell({ fallback: job.model });
+    models.announceFallback(job, model);
     const shower = veil.shower();
     let text = '', codes = '', calls = null;
     const mark = marker(), show = part => { const out = mark.push(part); if (mark.found) job.marked = true; return out; };
@@ -150,13 +151,14 @@ async function reply(body, job, veil, quiet, banned, candidates) {
       if (google.isModel(model)) {
         // Never replay a partial response or bypass a refusal in manual chat.
         if (codes || calls || !['AI_BUSY', 'AI_TIMEOUT'].includes(error.code)) throw error;
-        job.googleFailed = true;
+
       }
       if (text && !quiet) {
         if (job.model !== 'glm') throw error;
         job.text = '';
         job.tell({ clear: true });
       }
+      job.failedModels.add(model);
       job.cut = '';
     }
   }
@@ -564,6 +566,23 @@ pupil.use((req, res, next) => {
 pupil.get('/', run(async req => ({ account: me(req), ready: workersAi.configured(), keep: repo.KEEP, most: PUPIL_TEXT, daily: req.house.daily, left: req.house.daily ? Math.max(0, req.house.daily - await repo.answersToday(me(req))) : null, chats: await repo.list(me(req)) })));
 pupil.get('/:id', open);
 pupil.post('/stop', stop);
+pupil.post('/screen-hints', run(async (req, res) => {
+  const owner = me(req), house = req.house;
+  if (!workersAi.configured() || working.has(owner)) return { steps: [] };
+  const job = newJob('');
+  working.set(owner, job);
+  const cancel = () => job.stop.abort();
+  res.once('close', cancel);
+  try {
+    if (house.daily && await repo.answersToday(owner) >= house.daily) return { steps: [] };
+    const steps = await require('./screen-hints')(req, job.stop.signal);
+    if (steps.length && !job.stop.signal.aborted) await repo.countAnswer(owner);
+    return { steps };
+  } finally {
+    res.off('close', cancel);
+    working.delete(owner);
+  }
+}));
 pupil.post('/send', send);
 pupil.use((_req, res) => res.status(403).json({ success: false, message: '權限不足，僅限教師存取' }));
 

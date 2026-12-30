@@ -1,0 +1,557 @@
+[
+  {
+    "grade": "P1",
+    "category": "shapes",
+    "topic": "三至六邊形認邊數",
+    "counts": {
+      "tool": 2
+    },
+    "instrument": "polygon",
+    "index": 1,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P2",
+    "category": "mixed",
+    "topic": "書店購買文具只買一款，付紙幣後找回多少元，價錢整數",
+    "counts": {
+      "calc": 3
+    },
+    "instrument": "",
+    "index": 2,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 1
+      }
+    ]
+  },
+  {
+    "grade": "P1",
+    "category": "number",
+    "topic": "校園花圃的花朵，兩數相加，和在12至18之間",
+    "counts": {
+      "calc": 2,
+      "choice": 1
+    },
+    "instrument": "",
+    "index": 0,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 3
+      }
+    ]
+  },
+  {
+    "grade": "P3",
+    "category": "number",
+    "topic": "等分圖形，塗出指定分數，分母5到10",
+    "counts": {
+      "tool": 2
+    },
+    "instrument": "fraction",
+    "index": 4,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P3",
+    "category": "measures",
+    "topic": "量杯讀數，毫升，整數每小格",
+    "counts": {
+      "tool": 3
+    },
+    "instrument": "jug",
+    "index": 5,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 3
+      }
+    ]
+  },
+  {
+    "grade": "P3",
+    "category": "mixed",
+    "topic": "買數包相同單價的種子及一個花盆，乘加兩步，求總價，整數元",
+    "counts": {
+      "calc": 2
+    },
+    "instrument": "",
+    "index": 6,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P4",
+    "category": "measures",
+    "topic": "求長方形相片或海報面積，長闊是整厘米，答案平方厘米",
+    "counts": {
+      "calc": 3
+    },
+    "instrument": "",
+    "index": 8,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 3
+      }
+    ]
+  },
+  {
+    "grade": "P2",
+    "category": "data",
+    "topic": "象形圖，各組收集貝殼數，每個圖案代表1枚，求相差",
+    "counts": {
+      "tool": 3
+    },
+    "instrument": "chart",
+    "index": 3,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 0
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 0
+      },
+      {
+        "models": {
+          "write": "Nemotron",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "GLM 5.3",
+            "Nemotron"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 1
+      }
+    ]
+  },
+  {
+    "grade": "P4",
+    "category": "number",
+    "topic": "因數和倍數，整除，找因數或倍數",
+    "counts": {
+      "multi": 2,
+      "choice": 1
+    },
+    "instrument": "",
+    "index": 7,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 2
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 1
+      }
+    ]
+  },
+  {
+    "grade": "P5",
+    "category": "algebra",
+    "topic": "求解方程，每題必須明列 ax+b=c 或 ax-b=c 的數字方程，x正整數且各題不同，係數為2至9",
+    "counts": {
+      "calc": 3
+    },
+    "instrument": "",
+    "index": 10,
+    "complete": true,
+    "returned": 3,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 3
+      }
+    ]
+  },
+  {
+    "grade": "P5",
+    "category": "number",
+    "topic": "異分母分數加減，答案最簡真分數，長度，單位米",
+    "counts": {
+      "calc": 2
+    },
+    "instrument": "",
+    "index": 11,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P6",
+    "category": "measures",
+    "topic": "看量角器讀角度，非整十度",
+    "counts": {
+      "tool": 2
+    },
+    "instrument": "angle",
+    "index": 12,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P6",
+    "category": "mixed",
+    "topic": "兩段單車路程的總距離，分段給定每小時速率和時數，速度為整數",
+    "counts": {
+      "calc": 2
+    },
+    "instrument": "",
+    "index": 14,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P6",
+    "category": "data",
+    "topic": "折線圖，星期一至星期五，花店每日售出花束數（束），問相差",
+    "counts": {
+      "tool": 2
+    },
+    "instrument": "chart",
+    "index": 13,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  },
+  {
+    "grade": "P4",
+    "category": "data",
+    "topic": "棒形圖，各區回收的玻璃瓶數（個），求相差",
+    "counts": {
+      "tool": 2
+    },
+    "instrument": "chart",
+    "index": 9,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 0
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 0
+      },
+      {
+        "models": {
+          "write": "Nemotron",
+          "review": "Gemma 4"
+        },
+        "attempts": {
+          "write": [
+            "Nemotron"
+          ],
+          "review": [
+            "Gemma 4"
+          ]
+        },
+        "kept": 2
+      }
+    ]
+  }
+]

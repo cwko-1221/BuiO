@@ -1,0 +1,889 @@
+[
+  {
+    "id": "new-P2-mixed-03-1",
+    "grade": "P2",
+    "category": "mixed",
+    "topic": "書店購買文具只買一款，付紙幣後找回多少元，價錢整數",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "75f12dc6",
+      "type": "calc",
+      "prompt": "在書店買一枝 3 元的鉛筆，付了一張 10 元紙幣，應找回多少元？",
+      "hint": "用付出的錢減去物品的價錢。",
+      "explain": "付款減去價錢，10 − 3 = 7。",
+      "byAi": true,
+      "answer": "7",
+      "unit": "元",
+      "expression": "10-3"
+    }
+  },
+  {
+    "id": "new-P2-mixed-03-2",
+    "grade": "P2",
+    "category": "mixed",
+    "topic": "書店購買文具只買一款，付紙幣後找回多少元，價錢整數",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "6b087c78",
+      "type": "calc",
+      "prompt": "小紅在書店買了一本 12 元的筆記簿，付了一張 20 元紙幣，應找回多少元？",
+      "hint": "用總共的錢減去花掉的錢。",
+      "explain": "20 元減去 12 元等於 8 元。",
+      "byAi": true,
+      "answer": "8",
+      "unit": "元",
+      "expression": "20 - 12"
+    }
+  },
+  {
+    "id": "new-P2-mixed-03-3",
+    "grade": "P2",
+    "category": "mixed",
+    "topic": "書店購買文具只買一款，付紙幣後找回多少元，價錢整數",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "d1012b53",
+      "type": "calc",
+      "prompt": "小華去書店買一個筆袋，筆袋的價錢是 8 元。他付了一張 20 元紙幣給店員，店員應該找回多少元？",
+      "hint": "用付出的錢減去筆袋的價錢，就是找回的錢。",
+      "explain": "20 元減去 8 元等於 12 元，所以店員應該找回 12 元。",
+      "byAi": true,
+      "answer": "12",
+      "unit": "元",
+      "expression": "20 - 8"
+    }
+  },
+  {
+    "id": "new-P1-number-01-1",
+    "grade": "P1",
+    "category": "number",
+    "topic": "校園花圃的花朵，兩數相加，和在12至18之間",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "92ad3ea8",
+      "type": "calc",
+      "prompt": "校園花圃的左邊種了 8 朵紅花，右邊種了 6 朵黃花。花圃裏一共有多少朵花？",
+      "hint": "把左邊的數量和右邊的數量加起來。",
+      "explain": "把兩邊合起來，8 + 6 = 14。",
+      "byAi": true,
+      "answer": "14",
+      "unit": "朵",
+      "expression": "8+6"
+    }
+  },
+  {
+    "id": "new-P1-number-01-2",
+    "grade": "P1",
+    "category": "number",
+    "topic": "校園花圃的花朵，兩數相加，和在12至18之間",
+    "source": "AI",
+    "question": {
+      "id": "dc6f6be6",
+      "type": "choice",
+      "prompt": "花圃中有 7 朵白花，旁邊還有 8 朵藍花。白花和藍花一共有多少朵？",
+      "hint": "計算 7 加 8 的結果。",
+      "explain": "7 加 8 等於 15，所以一共有 15 朵花。",
+      "byAi": true,
+      "options": [
+        "16 朵",
+        "17 朵",
+        "14 朵",
+        "15 朵"
+      ],
+      "answer": 3
+    }
+  },
+  {
+    "id": "new-P1-number-01-3",
+    "grade": "P1",
+    "category": "number",
+    "topic": "校園花圃的花朵，兩數相加，和在12至18之間",
+    "source": "AI",
+    "question": {
+      "id": "f53f9f22",
+      "type": "calc",
+      "prompt": "花圃的一角有 9 朵紫花，另一角有 4 朵粉花。紫花和粉花合起來一共有多少朵？",
+      "hint": "先算 9 加 1，再加剩下的數。",
+      "explain": "9 加 4 等於 13，總共是 13 朵花。",
+      "byAi": true,
+      "answer": "13",
+      "unit": "朵",
+      "expression": "9 + 4"
+    }
+  },
+  {
+    "id": "new-P3-number-05-1",
+    "grade": "P3",
+    "category": "number",
+    "topic": "等分圖形，塗出指定分數，分母5到10",
+    "source": "AI",
+    "question": {
+      "id": "09796e84",
+      "type": "tool",
+      "prompt": "把圓形的 2/5 塗上顏色。",
+      "byAi": true,
+      "tool": "fraction",
+      "shape": "circle",
+      "parts": 5,
+      "answer": "2/5"
+    }
+  },
+  {
+    "id": "new-P3-number-05-2",
+    "grade": "P3",
+    "category": "number",
+    "topic": "等分圖形，塗出指定分數，分母5到10",
+    "source": "AI",
+    "question": {
+      "id": "9a6d56dd",
+      "type": "tool",
+      "prompt": "把圓形的 4/10 塗上顏色。",
+      "byAi": true,
+      "tool": "fraction",
+      "shape": "circle",
+      "parts": 10,
+      "answer": "4/10"
+    }
+  },
+  {
+    "id": "new-P3-measures-06-1",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "量杯讀數，毫升，整數每小格",
+    "source": "AI",
+    "question": {
+      "id": "00f7230f",
+      "type": "tool",
+      "prompt": "量杯裏有多少毫升水？",
+      "byAi": true,
+      "tool": "jug",
+      "mode": "read",
+      "step": 50,
+      "tick": 3,
+      "start": 0,
+      "unit": "mL",
+      "answer": "150"
+    }
+  },
+  {
+    "id": "new-P3-measures-06-2",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "量杯讀數，毫升，整數每小格",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "84f14c23",
+      "type": "tool",
+      "prompt": "量杯裏有多少毫升水？",
+      "byAi": true,
+      "tool": "jug",
+      "mode": "read",
+      "step": 25,
+      "tick": 7,
+      "start": 0,
+      "unit": "mL",
+      "answer": "175"
+    }
+  },
+  {
+    "id": "new-P3-measures-06-3",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "量杯讀數，毫升，整數每小格",
+    "source": "AI",
+    "question": {
+      "id": "12ae07d3",
+      "type": "tool",
+      "prompt": "量杯裏有多少毫升水？",
+      "byAi": true,
+      "tool": "jug",
+      "mode": "read",
+      "step": 10,
+      "tick": 12,
+      "start": 0,
+      "unit": "mL",
+      "answer": "120"
+    }
+  },
+  {
+    "id": "new-P3-mixed-07-1",
+    "grade": "P3",
+    "category": "mixed",
+    "topic": "買數包相同單價的種子及一個花盆，乘加兩步，求總價，整數元",
+    "source": "AI",
+    "question": {
+      "id": "117cef1b",
+      "type": "calc",
+      "prompt": "小美買了 4 包花種子，每包 5 元，另外買了一個花盆，花盆 12 元。請問小美一共花了多少元？",
+      "hint": "先算出所有種子的總價，再加上花盆的價錢。",
+      "explain": "種子總價是 4 包乘以每包 5 元，等於 20 元，加上花盆 12 元，總共 32 元。",
+      "byAi": true,
+      "answer": "32",
+      "unit": "元",
+      "expression": "4 × 5 + 12"
+    }
+  },
+  {
+    "id": "new-P3-mixed-07-2",
+    "grade": "P3",
+    "category": "mixed",
+    "topic": "買數包相同單價的種子及一個花盆，乘加兩步，求總價，整數元",
+    "source": "AI",
+    "question": {
+      "id": "0d290c2f",
+      "type": "calc",
+      "prompt": "阿強買了 6 包草種子，每包 8 元，還買了一個較大的花盆，花盆 25 元。請問阿強一共花了多少元？",
+      "hint": "記得先計算種子的總金額，再將花盆的價格加進去。",
+      "explain": "種子總價是 6 包乘以每包 8 元，等於 48 元，加上花盆 25 元，總共 73 元。",
+      "byAi": true,
+      "answer": "73",
+      "unit": "元",
+      "expression": "6 × 8 + 25"
+    }
+  },
+  {
+    "id": "new-P4-measures-09-1",
+    "grade": "P4",
+    "category": "measures",
+    "topic": "求長方形相片或海報面積，長闊是整厘米，答案平方厘米",
+    "source": "AI",
+    "question": {
+      "id": "ba1d4326",
+      "type": "calc",
+      "prompt": "小明有一張長方形相片，長是 10 厘米，闊是 6 厘米。請計算這張相片的面積是多少平方厘米。",
+      "hint": "長方形的面積等於長乘以闊。",
+      "explain": "長方形面積公式為長 × 闊，即 10 × 6 = 60。",
+      "byAi": true,
+      "answer": "60",
+      "unit": "平方厘米",
+      "expression": "10 × 6"
+    }
+  },
+  {
+    "id": "new-P4-measures-09-2",
+    "grade": "P4",
+    "category": "measures",
+    "topic": "求長方形相片或海報面積，長闊是整厘米，答案平方厘米",
+    "source": "AI",
+    "question": {
+      "id": "18f99b0b",
+      "type": "calc",
+      "prompt": "學校張貼了一張長方形海報，長是 25 厘米，闊是 12 厘米。請計算這張海報的面積是多少平方厘米。",
+      "hint": "將長和闊的數值相乘即可得到面積。",
+      "explain": "長 25 厘米乘以闊 12 厘米，計算結果為 300。",
+      "byAi": true,
+      "answer": "300",
+      "unit": "平方厘米",
+      "expression": "25 × 12"
+    }
+  },
+  {
+    "id": "new-P4-measures-09-3",
+    "grade": "P4",
+    "category": "measures",
+    "topic": "求長方形相片或海報面積，長闊是整厘米，答案平方厘米",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "8c22d023",
+      "type": "calc",
+      "prompt": "小紅製作了一張長方形相片，長是 15 厘米，闊是 8 厘米。請計算這張相片的面積是多少平方厘米。",
+      "hint": "記得使用長方形的面積計算方法。",
+      "explain": "長 15 厘米乘以闊 8 厘米，計算結果為 120。",
+      "byAi": true,
+      "answer": "120",
+      "unit": "平方厘米",
+      "expression": "15 × 8"
+    }
+  },
+  {
+    "id": "new-P2-data-04-1",
+    "grade": "P2",
+    "category": "data",
+    "topic": "象形圖，各組收集貝殼數，每個圖案代表1枚，求相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "e1d8a1ec",
+      "type": "tool",
+      "prompt": "「第一組」和「第二組」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "三組同學收集的貝殼數目（枚）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "第一組",
+          "value": 6
+        },
+        {
+          "name": "第二組",
+          "value": 9
+        },
+        {
+          "name": "第三組",
+          "value": 5
+        }
+      ],
+      "unit": "枚",
+      "answer": "3"
+    }
+  },
+  {
+    "id": "new-P2-data-04-2",
+    "grade": "P2",
+    "category": "data",
+    "topic": "象形圖，各組收集貝殼數，每個圖案代表1枚，求相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "f1299f31",
+      "type": "tool",
+      "prompt": "「丙組」和「丁組」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "四組同學收集的貝殼數目（枚）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "甲組",
+          "value": 7
+        },
+        {
+          "name": "乙組",
+          "value": 4
+        },
+        {
+          "name": "丙組",
+          "value": 9
+        },
+        {
+          "name": "丁組",
+          "value": 6
+        }
+      ],
+      "unit": "枚",
+      "answer": "3"
+    }
+  },
+  {
+    "id": "new-P2-data-04-3",
+    "grade": "P2",
+    "category": "data",
+    "topic": "象形圖，各組收集貝殼數，每個圖案代表1枚，求相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "a33daa19",
+      "type": "tool",
+      "prompt": "「甲組」和「乙組」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "各組收集貝殼數（枚）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "甲組",
+          "value": 4
+        },
+        {
+          "name": "乙組",
+          "value": 9
+        },
+        {
+          "name": "丙組",
+          "value": 6
+        }
+      ],
+      "unit": "枚",
+      "answer": "5"
+    }
+  },
+  {
+    "id": "new-P4-number-08-1",
+    "grade": "P4",
+    "category": "number",
+    "topic": "因數和倍數，整除，找因數或倍數",
+    "source": "AI",
+    "question": {
+      "id": "1a1ccd9b",
+      "type": "multi",
+      "prompt": "請選出所有 12 的倍數。",
+      "explain": "12 的倍數包括 12、24、36、48 等，因為它們都可以被 12 整除。",
+      "byAi": true,
+      "options": [
+        "48",
+        "36",
+        "24",
+        "50",
+        "12"
+      ],
+      "answers": [
+        0,
+        1,
+        2,
+        4
+      ]
+    }
+  },
+  {
+    "id": "new-P4-number-08-2",
+    "grade": "P4",
+    "category": "number",
+    "topic": "因數和倍數，整除，找因數或倍數",
+    "source": "AI",
+    "question": {
+      "id": "173b45af",
+      "type": "multi",
+      "prompt": "請選出所有 18 的因數。",
+      "explain": "18 的因數包括 1、2、3、6、9、18。選項中的 1、2、3、6 都是 18 的因數，而 5 不是。",
+      "byAi": true,
+      "options": [
+        "6",
+        "1",
+        "3",
+        "5",
+        "2"
+      ],
+      "answers": [
+        0,
+        1,
+        2,
+        4
+      ]
+    }
+  },
+  {
+    "id": "new-P4-number-08-3",
+    "grade": "P4",
+    "category": "number",
+    "topic": "因數和倍數，整除，找因數或倍數",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "3bcfd3af",
+      "type": "choice",
+      "prompt": "下列哪一個數既是 12 的因數，又是 3 的倍數？",
+      "hint": "先找出 12 的所有因數，然後看看哪一個能被 3 整除。",
+      "explain": "12 的因數中，3、6 和 12 都是 3 的倍數。選項中只有 6 符合兩個條件。",
+      "byAi": true,
+      "options": [
+        "6",
+        "4",
+        "10",
+        "8"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "new-P5-algebra-11-1",
+    "grade": "P5",
+    "category": "algebra",
+    "topic": "求解方程，每題必須明列 ax+b=c 或 ax-b=c 的數字方程，x正整數且各題不同，係數為2至9",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "12837598",
+      "type": "calc",
+      "prompt": "已知 2x + 5 = 15，求 x。",
+      "hint": "先抵消常數項，再處理 x 的係數。",
+      "explain": "等式兩邊同時減去5，得到 2x = 10。兩邊再除以 2，得 x = 5。",
+      "byAi": true,
+      "answer": "5",
+      "expression": "(15-5)÷2"
+    }
+  },
+  {
+    "id": "new-P5-algebra-11-2",
+    "grade": "P5",
+    "category": "algebra",
+    "topic": "求解方程，每題必須明列 ax+b=c 或 ax-b=c 的數字方程，x正整數且各題不同，係數為2至9",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "d69f9866",
+      "type": "calc",
+      "prompt": "已知 3x − 4 = 17，求 x。",
+      "hint": "先抵消常數項，再處理 x 的係數。",
+      "explain": "等式兩邊同時加上4，得到 3x = 21。兩邊再除以 3，得 x = 7。",
+      "byAi": true,
+      "answer": "7",
+      "expression": "(17+4)÷3"
+    }
+  },
+  {
+    "id": "new-P5-algebra-11-3",
+    "grade": "P5",
+    "category": "algebra",
+    "topic": "求解方程，每題必須明列 ax+b=c 或 ax-b=c 的數字方程，x正整數且各題不同，係數為2至9",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "442da4f9",
+      "type": "calc",
+      "prompt": "已知 5x + 8 = 53，求 x。",
+      "hint": "先抵消常數項，再處理 x 的係數。",
+      "explain": "等式兩邊同時減去8，得到 5x = 45。兩邊再除以 5，得 x = 9。",
+      "byAi": true,
+      "answer": "9",
+      "expression": "(53-8)÷5"
+    }
+  },
+  {
+    "id": "new-P5-number-12-1",
+    "grade": "P5",
+    "category": "number",
+    "topic": "異分母分數加減，答案最簡真分數，長度，單位米",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "666085e3",
+      "type": "calc",
+      "prompt": "一條紅繩長 1/4 米，另一條藍繩長 1/2 米。兩條繩合共長多少米？用最簡分數作答。",
+      "hint": "先將分母通分，變成同分母分數後再加。",
+      "explain": "1/2 = 2/4，兩條合共長 1/4 + 2/4 = 3/4 米。",
+      "byAi": true,
+      "answer": "3/4",
+      "unit": "米",
+      "expression": "1/4+1/2"
+    }
+  },
+  {
+    "id": "new-P5-number-12-2",
+    "grade": "P5",
+    "category": "number",
+    "topic": "異分母分數加減，答案最簡真分數，長度，單位米",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "94eef228",
+      "type": "calc",
+      "prompt": "一條布長 5/6 米，裁去 1/3 米後，還剩多少米？用最簡分數作答。",
+      "hint": "減法前也要通分，確保分母相同。",
+      "explain": "1/3 等於 2/6，所以 5/6 - 2/6 = 3/6，化簡後為 1/2。",
+      "byAi": true,
+      "answer": "1/2",
+      "unit": "米",
+      "expression": "5/6 - 1/3"
+    }
+  },
+  {
+    "id": "new-P6-measures-13-1",
+    "grade": "P6",
+    "category": "measures",
+    "topic": "看量角器讀角度，非整十度",
+    "source": "AI",
+    "question": {
+      "id": "a12a3eea",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "byAi": true,
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 17,
+      "start": 0,
+      "unit": "°",
+      "answer": "85"
+    }
+  },
+  {
+    "id": "new-P6-measures-13-2",
+    "grade": "P6",
+    "category": "measures",
+    "topic": "看量角器讀角度，非整十度",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "c30c230d",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "byAi": true,
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 25,
+      "start": 0,
+      "unit": "°",
+      "answer": "125"
+    }
+  },
+  {
+    "id": "new-P6-mixed-15-1",
+    "grade": "P6",
+    "category": "mixed",
+    "topic": "兩段單車路程的總距離，分段給定每小時速率和時數，速度為整數",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "86ff7daa",
+      "type": "calc",
+      "prompt": "小明參加單車遠足，前 2 小時每小時行 15 公里，後 1 小時每小時行 10 公里。請問他一共行了多少公里？",
+      "hint": "先分別計算兩段路程的距離，再將它們加起來。",
+      "explain": "總距離等於各段路程距離之和，即速率乘以時間後相加。",
+      "byAi": true,
+      "answer": "40",
+      "unit": "公里",
+      "expression": "15 × 2 + 10 × 1"
+    }
+  },
+  {
+    "id": "new-P6-mixed-15-2",
+    "grade": "P6",
+    "category": "mixed",
+    "topic": "兩段單車路程的總距離，分段給定每小時速率和時數，速度為整數",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "9399cef7",
+      "type": "calc",
+      "prompt": "小紅參加長途單車活動，前 3 小時每小時行 12 公里，後 2 小時每小時行 8 公里。請問她一共行了多少公里？",
+      "hint": "注意每段路程的速率和時間不同，需分段計算距離後再求和。",
+      "explain": "將兩段路程的距離分別計算（速率×時間），然後相加得到總距離。",
+      "byAi": true,
+      "answer": "52",
+      "unit": "公里",
+      "expression": "12 × 3 + 8 × 2"
+    }
+  },
+  {
+    "id": "new-P6-data-14-1",
+    "grade": "P6",
+    "category": "data",
+    "topic": "折線圖，星期一至星期五，花店每日售出花束數（束），問相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "a038b9f3",
+      "type": "tool",
+      "prompt": "「星期二」和「星期三」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "花店星期一至星期五售出花束數（束）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 5
+        },
+        {
+          "name": "星期二",
+          "value": 8
+        },
+        {
+          "name": "星期三",
+          "value": 6
+        },
+        {
+          "name": "星期四",
+          "value": 9
+        },
+        {
+          "name": "星期五",
+          "value": 7
+        }
+      ],
+      "unit": "束",
+      "answer": "2"
+    }
+  },
+  {
+    "id": "new-P6-data-14-2",
+    "grade": "P6",
+    "category": "data",
+    "topic": "折線圖，星期一至星期五，花店每日售出花束數（束），問相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "db534524",
+      "type": "tool",
+      "prompt": "「星期四」和「星期五」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "花店星期一至星期五售出花束數（束）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 10
+        },
+        {
+          "name": "星期二",
+          "value": 12
+        },
+        {
+          "name": "星期三",
+          "value": 15
+        },
+        {
+          "name": "星期四",
+          "value": 11
+        },
+        {
+          "name": "星期五",
+          "value": 18
+        }
+      ],
+      "unit": "束",
+      "answer": "7"
+    }
+  },
+  {
+    "id": "new-P4-data-10-1",
+    "grade": "P4",
+    "category": "data",
+    "topic": "棒形圖，各區回收的玻璃瓶數（個），求相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "9fe41f02",
+      "type": "tool",
+      "prompt": "「東區」和「西區」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "各區回收的玻璃瓶數（個）",
+      "step": 10,
+      "bars": [
+        {
+          "name": "東區",
+          "value": 120
+        },
+        {
+          "name": "西區",
+          "value": 90
+        },
+        {
+          "name": "南區",
+          "value": 150
+        },
+        {
+          "name": "北區",
+          "value": 80
+        }
+      ],
+      "unit": "個",
+      "answer": "30"
+    }
+  },
+  {
+    "id": "new-P4-data-10-2",
+    "grade": "P4",
+    "category": "data",
+    "topic": "棒形圖，各區回收的玻璃瓶數（個），求相差",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "7a3207d8",
+      "type": "tool",
+      "prompt": "「西區」和「南區」相差多少？",
+      "byAi": true,
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "各區回收的玻璃瓶數（個）",
+      "step": 10,
+      "bars": [
+        {
+          "name": "東區",
+          "value": 140
+        },
+        {
+          "name": "西區",
+          "value": 110
+        },
+        {
+          "name": "南區",
+          "value": 160
+        },
+        {
+          "name": "北區",
+          "value": 70
+        }
+      ],
+      "unit": "個",
+      "answer": "50"
+    }
+  },
+  {
+    "id": "new-P1-shapes-16-1",
+    "grade": "P1",
+    "category": "shapes",
+    "topic": "位置詞，從你的左至右排三件不同物件，問哪一件在另外兩件之間，僅文字足夠",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "2a7b0649",
+      "type": "choice",
+      "prompt": "由左至右放着鉛筆、擦膠、間尺。哪件文具在鉛筆和間尺之間？",
+      "hint": "想想看，甚麼東西既不在最左邊，也不在最右邊？",
+      "explain": "由左至右排列，擦膠在中間。",
+      "byAi": true,
+      "options": [
+        "擦膠",
+        "鉛筆",
+        "間尺"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "new-P1-shapes-16-2",
+    "grade": "P1",
+    "category": "shapes",
+    "topic": "位置詞，從你的左至右排三件不同物件，問哪一件在另外兩件之間，僅文字足夠",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "589e374f",
+      "type": "choice",
+      "prompt": "書桌上由左至右擺放着三件文具，分別是：剪刀、直尺、膠水。請問哪一件文具在剪刀和膠水之間？",
+      "hint": "想一想，中間的那件物品是夾在兩邊的。",
+      "explain": "由左至右是剪刀、直尺、膠水，所以直尺在剪刀和膠水之間。",
+      "byAi": true,
+      "options": [
+        "剪刀",
+        "膠水",
+        "直尺"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "new-P5-shapes-17-1",
+    "grade": "P5",
+    "category": "shapes",
+    "topic": "直圓柱或角柱平行底面的截面形狀，只給足夠文字",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "f3a816e2",
+      "type": "choice",
+      "prompt": "一個直圓柱體，如果用一個與底面平行的平面去切它，所得到的截面形狀是甚麼？",
+      "hint": "想一想，圓柱體的上下兩個底面是甚麼形狀？平行切面與底面的形狀關係如何？",
+      "explain": "直圓柱的上下底面都是圓形，且大小相等。用平行於底面的平面切割，得到的截面與底面全等，因此也是圓形。",
+      "byAi": true,
+      "options": [
+        "圓形",
+        "五邊形",
+        "長方形",
+        "三角形"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "new-P5-shapes-17-2",
+    "grade": "P5",
+    "category": "shapes",
+    "topic": "直圓柱或角柱平行底面的截面形狀，只給足夠文字",
+    "source": "AI 原稿經修訂",
+    "question": {
+      "id": "a67d585d",
+      "type": "choice",
+      "prompt": "用平行於底面的平面切開三角柱，截面形狀是甚麼？",
+      "hint": "想想看，與底面平行的切面，其形狀與底面有甚麼關係？",
+      "explain": "平行於底面的截面與底面形狀相同，三角柱的底面是三角形。",
+      "byAi": true,
+      "options": [
+        "五邊形",
+        "梯形",
+        "三角形",
+        "圓形"
+      ],
+      "answer": 2
+    }
+  }
+]

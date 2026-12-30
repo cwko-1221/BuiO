@@ -16,9 +16,8 @@ const GROUPS = {
   teacher: ['short', 'speak', 'write', 'photo'],
 };
 const TYPES = Object.values(GROUPS).flat();
-// Only a person can say where something is in a picture, the platform works out
-// maths itself, and a photo needs no wording, so AI does not make these.
-const AI_TYPES = TYPES.filter(type => !['spot', 'label', 'tool', 'photo'].includes(type));
+// Generated diagrams use the same scale and tick index as the marking key.
+const AI_TYPES = TYPES.filter(type => !['spot', 'label', 'photo'].includes(type));
 const MANUAL = GROUPS.teacher; // Marked by the teacher.
 // A word to hear, write and say in Cantonese. The saying is scored by the platform; the
 // teacher can listen and change that part, and marks it when it could not be scored.
@@ -27,7 +26,59 @@ const byTeacher = question => MANUAL.includes(question.type) || saysWord(questio
 const PASS_SAYING = 70, HALF_SAYING = 50; // out of 100
 const MAX_SAYINGS = 5, SAYING_SECONDS = 8;
 const LEVELS = [1, 0.75, 0.5, 0.25, 0];
-const TOOLS = ['clock', 'line', 'fraction', 'chart'];
+const DIAGRAMS = {
+  scale: { unit:'g', steps:[25, 50, 10, 100], ticks:40, prompt:'磅上的物件重多少克？' },
+  jug: { unit:'mL', steps:[25, 50, 10], ticks:20, prompt:'量杯裏有多少毫升水？' },
+  ruler: { unit:'cm', steps:[0.5, 1], ticks:20, prompt:'圖中的鉛筆長多少厘米？' },
+  thermometer: { unit:'°C', steps:[1, 2], ticks:40, prompt:'溫度計顯示多少攝氏度？' },
+  angle: { unit:'°', steps:[5], ticks:36, prompt:'圖中橙色的角是多少度？' },
+};
+const UNIT_TASKS = {};
+for (const [large,small,largeZh,smallZh,factor] of [
+  ['kg','g','公斤','克',1000], ['L','mL','公升','毫升',1000],
+  ['m','cm','米','厘米',100], ['cm','mm','厘米','毫米',10]
+]) {
+  for (const mixed of [false,true]) {
+    UNIT_TASKS[large+(mixed?'Plus':'To')+small] = {large,small,largeZh,smallZh,factor,mixed};
+  }
+}
+function unitTask(tool,major,minor=0) {
+  if (!Object.hasOwn(UNIT_TASKS,tool)) return null;
+  const {largeZh,smallZh,small,factor,mixed} = UNIT_TASKS[tool];
+  const digits = String(factor).length-1;
+  const raw = String(major).trim();
+  if (!/^\d{1,3}(?:\.\d{1,3})?$/.test(raw)) return null;
+  const [whole,decimal=''] = raw.split('.');
+  if (decimal.length > digits || (mixed && decimal)) return null;
+  const converted = Number(whole)*factor + Number(decimal.padEnd(digits,'0'));
+  if (!converted || !Number.isInteger(minor) || (mixed ? minor<=0 || minor>=factor : minor!==0)) return null;
+  const prompt = Number(raw)+' '+largeZh+(mixed?' '+minor+' '+smallZh:'')+' 等於多少'+smallZh+'？';
+  return {tool,mode:'read',major:Number(raw),minor,unit:small,prompt,answer:String(converted+minor)};
+}
+const CHARTS=['bar','pie','trend','icons','grouped'];
+function unitCalculation(task) {
+  const {tool,major,minor,unit,prompt,answer}=task;
+  return {type:'calc',tool,major,minor,unit,prompt,answer,expression:major+' × '+UNIT_TASKS[tool].factor+(minor?' + '+minor:'')};
+}
+const TOOLS = ['clock', 'line', 'fraction', 'chart', 'polygon', ...Object.keys(DIAGRAMS), ...Object.keys(UNIT_TASKS)];
+const CONVERSIONS = {
+  'scale:kg': { divisor:1000, prompt:'磅上的物件重多少公斤？' },
+  'jug:L': { divisor:1000, prompt:'量杯裏有多少公升水？' },
+  'ruler:mm': { multiplier:10, prompt:'圖中的鉛筆長多少毫米？' },
+  'ruler:m': { divisor:100, prompt:'圖中的鉛筆長多少米？' },
+};
+const readingPrompt = (tool,unit) => CONVERSIONS[tool+':'+unit]?.prompt || DIAGRAMS[tool].prompt;
+function reading(tool, step, tick, start = 0, unit) {
+  const spec = DIAGRAMS[tool];
+  if (!Object.hasOwn(DIAGRAMS,tool) || !spec.steps.includes(step) ||
+      !Number.isInteger(tick) || !Number.isInteger(start) || start < 0 ||
+      (tool !== 'ruler' && start !== 0) || tick <= start || tick > spec.ticks) return null;
+  if (unit != null && typeof unit !== 'string') return null;
+  const change = CONVERSIONS[tool+':'+unit];
+  const value = (tick-start)*step;
+  return { tool, mode:'read', step, tick, start, unit:change ? unit : spec.unit,
+    answer:String(value*(change?.multiplier || 1)/(change?.divisor || 1)) };
+}
 const WITH_OPTIONS = ['choice', 'multi', 'listen'];
 const MAX_QUESTIONS = 40;
 
@@ -339,7 +390,15 @@ function partsRight(question, value) {
       return [sameText(value?.text, question.word)];
     }
     case 'word': return [...(question.write ? [wroteWord(question, value)] : []), ...(question.say ? [Number.isFinite(value?.score) && value.score >= PASS_SAYING] : [])];
-    case 'calc': return [sameNumber(value, question.answer)];
+    case 'calc': {
+      if(!sameNumber(value,question.answer))return [false];
+      if(!/最簡分數|simplest (?:form|fraction)/i.test(question.prompt))return [true];
+      const reduced=parseNumber(value);
+      const entered=String(value).normalize('NFKC').replace(/⁄/g,'/').trim();
+      if(reduced.d===1n)return [/^-?\d+$/.test(entered)];
+      const denominator=entered.match(/\/\s*(\d+)$/);
+      return [!!denominator && BigInt(denominator[1])===reduced.d];
+    }
     default: return [];
   }
 }
@@ -392,6 +451,7 @@ const unanswered = (questions, answers = {}) => questions.filter(question => !an
 // Distinguish questions that share a stock instruction such as "Fill in the blanks".
 function questionCue(question) {
   const prompt = question.prompt || '';
+  if (question.type === 'tool' && Object.hasOwn(DIAGRAMS, question.tool)) return [prompt,question.tool,question.step,question.tick,question.start].join(' ');
   switch (question.type) {
     case 'sort': case 'order': case 'match': return correctText(question) || prompt;
     case 'mark': case 'listen': return [prompt, question.text || question.script].filter(Boolean).join(' ');
@@ -594,7 +654,18 @@ function clean(input) {
     question.text = String(input.text ?? '').replace(/\u0000/g, '').slice(0, 1500);
   } else if (type === 'tool') {
     question.tool = TOOLS.includes(input.tool) ? input.tool : 'clock';
-    if (question.tool === 'clock') {
+    if (Object.hasOwn(UNIT_TASKS,question.tool)) {
+      const task = unitTask(question.tool,input.major,Number(input.minor ?? 0));
+      Object.assign(question,task || {mode:'read',major:0,minor:0,unit:UNIT_TASKS[question.tool].small,answer:''});
+    } else if (Object.hasOwn(DIAGRAMS, question.tool)) {
+      const spec = DIAGRAMS[question.tool];
+      const parsed = reading(question.tool, Number(input.step), Number(input.tick), Number(input.start ?? 0),input.unit);
+      Object.assign(question, parsed || {mode:'read', step:spec.steps[0], tick:0, start:0, unit:spec.unit, answer:''});
+    } else if (question.tool==='polygon') {
+      question.sides=Math.max(3,count(input.sides,10));
+      question.mode='read';
+      question.answer=String(question.sides);
+    } else if (question.tool === 'clock') {
       question.mode = input.mode === 'read' ? 'read' : 'set';
       question.time = Number.isInteger(input.time) ? Math.min(719, Math.max(0, input.time)) : parseTime(input.time) ?? -1;
     } else if (question.tool === 'line') {
@@ -603,6 +674,7 @@ function clean(input) {
       Object.assign(question, { shape: input.shape === 'circle' ? 'circle' : 'bar', parts: Math.max(2, count(input.parts, 24)), answer: clip(input.answer, 20) });
     } else {
       question.mode = input.mode === 'draw' ? 'draw' : 'read';
+      if(question.mode==='read' && CHARTS.includes(input.chartKind)) question.chartKind=input.chartKind;
       question.title = clip(input.title, 60);
       question.step = Math.max(1, count(input.step ?? 1, 1000));
       question.bars = (Array.isArray(input.bars) ? input.bars : []).slice(0, 8).map(bar => ({ name: clip(bar?.name, 20), value: count(bar?.value, 20000) }));
@@ -648,6 +720,8 @@ function clean(input) {
     if (mediaId(input.audio)) question.audio = input.audio;
     if (clip(input.meaning, 120)) question.meaning = clip(input.meaning, 120);
   } else if (type === 'calc') {
+    const task=unitTask(input.tool,input.major,Number(input.minor ?? 0));
+    if(task && task.prompt===question.prompt && task.answer===String(input.answer) && task.unit===input.unit) Object.assign(question,unitCalculation(task));
     question.answer = clip(input.answer, 40);
     if (clip(input.unit, 20)) question.unit = clip(input.unit, 20);
     if (clip(input.expression, 200)) question.expression = clip(input.expression, 200);
@@ -707,12 +781,19 @@ function problems(question, passage = '') {
   } else if (question.type === 'punct') {
     if (!punctMarks(question).length) stop('puncts');
   } else if (question.type === 'tool') {
-    if (question.tool === 'clock') { if (question.time < 0) stop('time'); }
+    if (Object.hasOwn(UNIT_TASKS,question.tool)) {
+      if (!unitTask(question.tool,question.major,question.minor)) stop('reading');
+    } else if (Object.hasOwn(DIAGRAMS, question.tool)) {
+      if (!reading(question.tool,question.step,question.tick,question.start)) stop('reading');
+    } else if (question.tool==='polygon') { if (!question.sides) stop('reading'); }
+    else if (question.tool === 'clock') { if (question.time < 0) stop('time'); }
     else if (question.tool === 'line') { if (!lineTicks(question).length) stop('line'); else if (lineAnswer(question) < 0) stop('lineAnswer'); }
     else if (question.tool === 'fraction') { if (!partsToColour(question)) stop('fraction'); }
     else {
+      if(question.chartKind==='pie' && question.bars.reduce((n,b)=>n+b.value,0)!==100) stop('pieTotal');
+      if(question.chartKind==='icons' && question.bars.some(b=>b.value>20)) stop('bars');
       if (question.bars.length < 2 || question.bars.some(bar => !bar.name)) stop('bars');
-      else if (chartTop(question) / question.step > 25) stop('step');
+      else if (question.chartKind!=='pie' && chartTop(question) / question.step > 25) stop('step');
       if (question.mode === 'draw' && question.bars.some(bar => bar.value % question.step && bar.value % (question.step / 2))) look('barStep');
       if (question.mode === 'read' && !parseNumber(question.answer)) stop('number');
       if (question.mode === 'draw' && !question.bars.some(bar => bar.value)) stop('bars');
@@ -760,6 +841,6 @@ function problems(question, passage = '') {
 const SIMPLIFIED = new Set('们这个为说时过还进远从会对开关问间见现觉学习书写读语词课题师爱妈爷让认识谁请谢话电车东风飞马鸟鱼龙门头长张场块坏声图国园圆边达运动劳务员听级红绿蓝颜钱银铁错钟闹闪闭灯热乐兴华业丛两严丧临举义乌买乱争亏亚产亲仅价众优伞伟传伤伦伪体侠侧侦债倾偿储儿党兰养兽农决况冻减凤凭击则刚创删剧剑剂劝办励劲势发别'.split(''));
 const hasSimplified = text => Array.from(String(text || '')).some(char => SIMPLIFIED.has(char));
 
-return { byTeacher, levelOf, wroteWord, jyutpingOf, PASS_SAYING, HALF_SAYING, MAX_SAYINGS, SAYING_SECONDS, HANDS, handOf, photosMost, GROUPS, MANUAL, LEVELS, TOOLS, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
+return { byTeacher, levelOf, wroteWord, jyutpingOf, PASS_SAYING, HALF_SAYING, MAX_SAYINGS, SAYING_SECONDS, HANDS, handOf, photosMost, GROUPS, MANUAL, LEVELS, CHARTS, unitCalculation, TOOLS, UNIT_TASKS, unitTask, DIAGRAMS, CONVERSIONS, readingPrompt, reading, MAX_PHOTOS, textPieces, targetCount, targetsText, cutWords, fixesOf, marksFound, corrects, fixesFound, punctParts, punctMarks, punctChoices, parseTime, showTime, lineTicks, lineAnswer, partsToColour, chartTop, lengthOf, TYPES, AI_TYPES, WITH_OPTIONS, optionText, labelWords, pickCount, inArea, isHeard, MAX_QUESTIONS, MAX_RECORDING, MAX_TRACK, shortAnswer, sentences, speechLang, spokenText, parseJyutping, readingGroups, passageLines, plain, sameText, parseBlanks, blanksOf, acceptBlank, parseNumber, sameNumber, showNumber, evaluate,
   sortItems, partsRight, maxTries, markOf, markHomework, answered, unanswered, questionCue, correctText, answerText, shuffled, clean, problems, quoted, supported, bare, hasSimplified };
 });

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "rev-P2-shapes-10-3",
+    "original": "P2-shapes-10-3",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "source": "主審修訂",
+    "question": {
+      "id": "rev10-3",
+      "type": "multi",
+      "prompt": "正方形有哪些性質？選出所有正確的描述。",
+      "options": [
+        "四條邊相等",
+        "只有兩個直角",
+        "四個角都是直角",
+        "有五條邊"
+      ],
+      "answers": [
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "id": "rev-P3-shapes-14-3",
+    "original": "P3-shapes-14-3",
+    "grade": "P3",
+    "category": "shapes",
+    "curriculum": "3S2",
+    "source": "主審修訂",
+    "question": {
+      "id": "rev14-3",
+      "type": "choice",
+      "prompt": "一個三角形有兩條邊等長，第三條邊較長。它屬於哪一類？",
+      "options": [
+        "等邊三角形",
+        "等腰三角形",
+        "不等邊三角形"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "rev-P4-shapes-19-2",
+    "original": "P4-shapes-19-2",
+    "grade": "P4",
+    "category": "shapes",
+    "curriculum": "4S1",
+    "source": "主審修訂",
+    "question": {
+      "id": "rev19-2",
+      "type": "match",
+      "prompt": "把圖形與符合的邊和角的性質配對。",
+      "pairs": [
+        [
+          "非正方形的長方形",
+          "四個直角，相鄰的邊不相等"
+        ],
+        [
+          "非正方形的菱形",
+          "四邊等長，四個角都不是直角"
+        ],
+        [
+          "正方形",
+          "四邊等長，四個直角"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "rev-P6-shapes-30-1",
+    "original": "P6-shapes-30-1",
+    "grade": "P6",
+    "category": "shapes",
+    "curriculum": "6S1",
+    "source": "主審修訂",
+    "question": {
+      "id": "rev30-1",
+      "type": "choice",
+      "prompt": "哪個圖形只有一條對稱軸？",
+      "options": [
+        "正方形",
+        "圓形",
+        "非等邊的等腰三角形"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "rev-P6-shapes-30-4",
+    "original": "P6-shapes-30-4",
+    "grade": "P6",
+    "category": "shapes",
+    "curriculum": "6S1",
+    "source": "主審修訂",
+    "question": {
+      "id": "rev30-4",
+      "type": "multi",
+      "prompt": "對於非正方形的長方形，哪些直線是對稱軸？",
+      "options": [
+        "連接兩條長邊中點的直線",
+        "一條對角線所在的直線",
+        "連接兩條短邊中點的直線",
+        "一條長邊所在的直線"
+      ],
+      "answers": [
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "id": "rev-P2-shapes-36-3",
+    "original": "P2-shapes-36-3",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "source": "主審修訂",
+    "question": {
+      "id": "rev36-3",
+      "type": "fill",
+      "prompt": "核對長方形的邊和角。",
+      "text": "長方形的對邊長度[相等|一樣長]，四個角都是[直角]。",
+      "bank": true,
+      "extras": [
+        "不同",
+        "曲線"
+      ]
+    }
+  }
+]

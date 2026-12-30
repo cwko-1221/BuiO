@@ -67,4 +67,16 @@ function forPupils(pictured = false) {
   return pictured && readModel ? [readModel] : textModels;
 }
 
-module.exports = { menu, pick, forPupils, idOf };
+// Tool calls can rebuild the candidate list. Keep failures on the reply itself.
+function remaining(job, candidates) {
+  job.failedModels ??= new Set();
+  return [...new Set(candidates)].filter(model => !job.failedModels.has(model));
+}
+
+function announceFallback(job, model) {
+  if (job.lastFallback === model || ![...job.failedModels].some(google.isModel)) return;
+  job.lastFallback = model;
+  job.tell({ fallback: idOf(model) });
+}
+
+module.exports = { menu, pick, forPupils, idOf, remaining, announceFallback };

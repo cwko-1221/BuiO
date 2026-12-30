@@ -472,6 +472,7 @@ const portalDist = path.join(__dirname, 'tmp', 'portal-dist');
 app.use(['/portal-assets/assets', /^\/boot-recovery\/[0-9]{13}\/portal-assets\/assets(?=\/)/],
   assetStatic(path.join(portalDist, 'assets'), { maxAge: '1y', immutable: true }));
 app.use('/vendor', assetStatic(path.join(__dirname, 'node_modules', 'exceljs', 'dist'), CACHE_VENDOR));
+app.use('/vendor/html2canvas/1.4.1', assetStatic(path.join(__dirname, 'node_modules', 'html2canvas', 'dist'), CACHE_VENDOR));
 app.use('/vendor/jszip/3.10.1', assetStatic(path.join(__dirname, 'node_modules', 'jszip', 'dist'), CACHE_VENDOR));
 app.use('/vendor/chart.js/4.4.7', assetStatic(path.join(__dirname, 'node_modules', 'chart.js', 'dist'), CACHE_VENDOR));
 app.use('/vendor/phaser/4.2.1', assetStatic(path.join(__dirname, 'node_modules', 'phaser', 'dist'), CACHE_VENDOR));

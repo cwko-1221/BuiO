@@ -23,6 +23,7 @@ export function renderSettingsPage() {
           ${renderIcon('check')} ${t('save_settings')}
         </button>
       </form>
+      <buio-sound></buio-sound>
     </div>
   `;
 }

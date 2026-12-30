@@ -1,0 +1,1180 @@
+{
+  "23e6be0a3adb376c8d": {
+    "id": "P1-mixed-07-1",
+    "verdict": "通過",
+    "reason": "原款扣支出"
+  },
+  "f20afe31d41cd517fc": {
+    "id": "P1-mixed-07-2",
+    "verdict": "通過",
+    "reason": "只加費用，不把原款算入"
+  },
+  "19e03e83089357ef1d": {
+    "id": "P1-mixed-07-3",
+    "verdict": "退修",
+    "reason": "只圈三個數，漏了扣除兩項支出"
+  },
+  "cc3a6bf2fc42782325": {
+    "id": "P1-mixed-07-4",
+    "verdict": "通過",
+    "reason": "兩項費用求和"
+  },
+  "80c857240f6662b460": {
+    "id": "P1-number-01-1",
+    "verdict": "通過",
+    "reason": "原有加新增"
+  },
+  "21e304cca8952e6c7b": {
+    "id": "P1-number-01-2",
+    "verdict": "通過",
+    "reason": "送走用減法"
+  },
+  "8893b12c6affaa97f6": {
+    "id": "P1-number-01-3",
+    "verdict": "通過",
+    "reason": "合計兩批，未圈選項"
+  },
+  "b8cbd6589638c528e3": {
+    "id": "P1-number-01-4",
+    "verdict": "通過",
+    "reason": "原有扣已吃掉"
+  },
+  "a51f8172a4f643e6ee": {
+    "id": "P2-mixed-12-1",
+    "verdict": "通過",
+    "reason": "實付扣價錢"
+  },
+  "3dc73d624c71e7d033": {
+    "id": "P2-mixed-12-2",
+    "verdict": "通過",
+    "reason": "兩種貨品求和"
+  },
+  "2a369d914a7822093c": {
+    "id": "P2-mixed-12-3",
+    "verdict": "退修",
+    "reason": "只算兩張票，欠從60元扣票價"
+  },
+  "0a0b92b06a4c7a3660": {
+    "id": "P2-mixed-12-4",
+    "verdict": "通過",
+    "reason": "原款扣玩具價"
+  },
+  "e322f57f11891c424d": {
+    "id": "P2-number-08-1",
+    "verdict": "通過",
+    "reason": "每盒件數乘盒數"
+  },
+  "26c9af151786760a25": {
+    "id": "P2-number-08-2",
+    "verdict": "通過",
+    "reason": "以包數求總件數"
+  },
+  "5731b702908f50e281": {
+    "id": "P2-number-08-3",
+    "verdict": "退修",
+    "reason": "箭嘴指向正解4×7"
+  },
+  "e495686b7d983e868f": {
+    "id": "P2-number-08-4",
+    "verdict": "通過",
+    "reason": "桌數乘每桌人數"
+  },
+  "b1a7f7f330f8041d47": {
+    "id": "P2-shapes-10-1",
+    "verdict": "通過",
+    "reason": "比較兩圖直角數"
+  },
+  "a2332f7795c08eba5d": {
+    "id": "P2-shapes-10-2",
+    "verdict": "退修",
+    "reason": "圈正解正方形"
+  },
+  "89b4d64b26fc593b93": {
+    "id": "P2-shapes-10-3",
+    "verdict": "退修",
+    "reason": "圈兩項正確描述"
+  },
+  "3d20f99d5a689da538": {
+    "id": "P2-shapes-10-4",
+    "verdict": "通過",
+    "reason": "畫圖再數直角"
+  },
+  "9d24968f259d80743a": {
+    "id": "P3-mixed-16-1",
+    "verdict": "通過",
+    "reason": "先乘再加"
+  },
+  "744ca28f10177eb9a1": {
+    "id": "P3-mixed-16-2",
+    "verdict": "退修",
+    "reason": "只算果汁費，未從40元扣除"
+  },
+  "c3f25d86967fe5341c": {
+    "id": "P3-mixed-16-3",
+    "verdict": "通過",
+    "reason": "每車人數乘車數"
+  },
+  "a2463880a8e45b4341": {
+    "id": "P3-mixed-16-4",
+    "verdict": "退修",
+    "reason": "只算總層數，未乘每層書數"
+  },
+  "71913add8310ffce69": {
+    "id": "P3-shapes-14-1",
+    "verdict": "退修",
+    "reason": "圈正解等邊三角形"
+  },
+  "f6340a1c1d63bb3dcf": {
+    "id": "P3-shapes-14-2",
+    "verdict": "退修",
+    "reason": "圈正解直角三角形"
+  },
+  "ff3437026fd94c32a6": {
+    "id": "P3-shapes-14-3",
+    "verdict": "退修",
+    "reason": "按次序標出兩個正確選項"
+  },
+  "d432577ef2c1ec68d2": {
+    "id": "P3-shapes-14-4",
+    "verdict": "退修",
+    "reason": "箭嘴指向詞庫正解等腰"
+  },
+  "3e9c2c274eaf85ecf5": {
+    "id": "P4-measures-18-1",
+    "verdict": "退修",
+    "reason": "問幾條邊配長寬和乘問號，誤導乘4"
+  },
+  "53d97af0a42e2090f0": {
+    "id": "P4-measures-18-2",
+    "verdict": "通過",
+    "reason": "四邊相等對應乘法"
+  },
+  "530048fe497964a49f": {
+    "id": "P4-measures-18-3",
+    "verdict": "通過",
+    "reason": "長乘寬"
+  },
+  "e760090d3315bc5956": {
+    "id": "P4-measures-18-4",
+    "verdict": "通過",
+    "reason": "有長寬和面積關係"
+  },
+  "3da6ba9f1f0cc43cc8": {
+    "id": "P4-number-17-1",
+    "verdict": "退修",
+    "reason": "依次指出前三項正解"
+  },
+  "494c3c96161bac37b1": {
+    "id": "P4-number-17-2",
+    "verdict": "通過",
+    "reason": "試除一項並檢視餘數"
+  },
+  "5ca8c0dbcf41e5538b": {
+    "id": "P4-number-17-3",
+    "verdict": "退修",
+    "reason": "指向一個正確選項"
+  },
+  "3aa6fa126a19685111": {
+    "id": "P4-number-17-4",
+    "verdict": "退修",
+    "reason": "只算盒內，漏加5支"
+  },
+  "1e06157f716b2343f6": {
+    "id": "P4-shapes-19-1",
+    "verdict": "退修",
+    "reason": "只指單一干擾項，未比較四邊及對邊"
+  },
+  "fc298c1607a63fb4d4": {
+    "id": "P4-shapes-19-2",
+    "verdict": "退修",
+    "reason": "先後標出正確配對"
+  },
+  "857b5cc81301b6ca98": {
+    "id": "P4-shapes-19-3",
+    "verdict": "通過",
+    "reason": "用等邊和角度條件排除"
+  },
+  "904f7f8d1ff39bd0d3": {
+    "id": "P4-shapes-19-4",
+    "verdict": "退修",
+    "reason": "圈兩項正解"
+  },
+  "e878be8fd287bd075d": {
+    "id": "P5-algebra-02-1",
+    "verdict": "通過",
+    "reason": "總重除個數"
+  },
+  "af9136fd3a1e3e13cb": {
+    "id": "P5-algebra-02-2",
+    "verdict": "通過",
+    "reason": "花費加剩餘"
+  },
+  "0c97c09a22c0458424": {
+    "id": "P5-algebra-02-3",
+    "verdict": "退修",
+    "reason": "只算兩長，未減去再平分"
+  },
+  "8780d562f863c139cf": {
+    "id": "P5-algebra-02-4",
+    "verdict": "退修",
+    "reason": "只算分掉幾瓶，未按每人兩瓶分組"
+  },
+  "fdb04f9eefcb924e0a": {
+    "id": "P5-measures-23-1",
+    "verdict": "通過",
+    "reason": "底乘高再除二"
+  },
+  "2aa67d6422c8428f4f": {
+    "id": "P5-measures-23-2",
+    "verdict": "通過",
+    "reason": "底高相乘"
+  },
+  "0a52de906483d26776": {
+    "id": "P5-measures-23-3",
+    "verdict": "通過",
+    "reason": "先算面積再乘每平方米株數"
+  },
+  "e182f87e8d29b51438": {
+    "id": "P5-measures-23-4",
+    "verdict": "通過",
+    "reason": "面積乘單價"
+  },
+  "49f40c973ea3452f43": {
+    "id": "P5-number-22-1",
+    "verdict": "退修",
+    "reason": "異分母欠通分"
+  },
+  "36c700f11c861af4c0": {
+    "id": "P5-number-22-2",
+    "verdict": "退修",
+    "reason": "異分母欠通分"
+  },
+  "603308375d3c2523c1": {
+    "id": "P5-number-22-3",
+    "verdict": "通過",
+    "reason": "公分母15，留分子給學生"
+  },
+  "30917b0b242b38e8b4": {
+    "id": "P5-number-22-4",
+    "verdict": "退修",
+    "reason": "異分母欠通分"
+  },
+  "937217c15f91129025": {
+    "id": "P6-algebra-28-1",
+    "verdict": "退修",
+    "reason": "只算支出，漏除3"
+  },
+  "7a4efa02aba0e4e7c4": {
+    "id": "P6-algebra-28-2",
+    "verdict": "退修",
+    "reason": "長寬和未減長"
+  },
+  "5fdeca1fba52a06750": {
+    "id": "P6-algebra-28-3",
+    "verdict": "退修",
+    "reason": "借出後存量未從現有數扣除"
+  },
+  "6777353e87b093fdd3": {
+    "id": "P6-algebra-28-4",
+    "verdict": "通過",
+    "reason": "年齡倍數對應除法"
+  },
+  "325755d17cc66cdc29": {
+    "id": "P6-measures-29-1",
+    "verdict": "退修",
+    "reason": "把速率說成距離"
+  },
+  "029f6fb875d9d7d41b": {
+    "id": "P6-measures-29-2",
+    "verdict": "通過",
+    "reason": "路程除時間"
+  },
+  "803ce924b8ef293ac9": {
+    "id": "P6-measures-29-3",
+    "verdict": "通過",
+    "reason": "路程除速率"
+  },
+  "06b1d58077a5de507a": {
+    "id": "P6-measures-29-4",
+    "verdict": "退修",
+    "reason": "末式停在等號"
+  },
+  "27b3a7a716e30370b0": {
+    "id": "P6-number-27-1",
+    "verdict": "通過",
+    "reason": "總量乘百分比"
+  },
+  "bc2a665e50a835059b": {
+    "id": "P6-number-27-2",
+    "verdict": "通過",
+    "reason": "人數乘百分比"
+  },
+  "f2f41386f9f9c7b856": {
+    "id": "P6-number-27-3",
+    "verdict": "通過",
+    "reason": "原價扣減價額"
+  },
+  "720585274c757c8d23": {
+    "id": "P6-number-27-4",
+    "verdict": "通過",
+    "reason": "以售價百分比相乘"
+  },
+  "fbed9b5d9a141cfe20": {
+    "id": "P5-algebra-02-1",
+    "verdict": "通過",
+    "reason": "以等重條件平分",
+    "reviewer": "主審接手"
+  },
+  "7663a41a8bd82837f4": {
+    "id": "P5-algebra-02-2",
+    "verdict": "通過",
+    "reason": "乘單價後加回餘款",
+    "reviewer": "主審接手"
+  },
+  "65f5900dad4811d813": {
+    "id": "P5-algebra-02-3",
+    "verdict": "通過",
+    "reason": "由周界扣去兩長再平分",
+    "reviewer": "主審接手"
+  },
+  "4c85cbbc9ea2c32c17": {
+    "id": "P5-algebra-02-4",
+    "verdict": "通過",
+    "reason": "先扣未派的水再按每人瓶數分組",
+    "reviewer": "主審接手"
+  },
+  "7e06d32c234d73c7a6": {
+    "id": "P1-number-01-1",
+    "verdict": "通過",
+    "reason": "兩部分合併，保留總數",
+    "reviewer": "主審接手"
+  },
+  "017ddaa33de4023830": {
+    "id": "P1-number-01-2",
+    "verdict": "通過",
+    "reason": "原數減送出量",
+    "reviewer": "主審接手"
+  },
+  "be1c8b34e0f2b0f8ff": {
+    "id": "P1-number-01-3",
+    "verdict": "通過",
+    "reason": "以線段連接表示增加",
+    "reviewer": "主審接手"
+  },
+  "abdc52a3a7362f3edb": {
+    "id": "P1-number-01-4",
+    "verdict": "通過",
+    "reason": "對齊線段求剩餘",
+    "reviewer": "主審接手"
+  },
+  "5a965447e78176864c": {
+    "id": "P1-mixed-07-1",
+    "verdict": "通過",
+    "reason": "原款扣支出",
+    "reviewer": "主審接手"
+  },
+  "c2b3626eeae035e713": {
+    "id": "P1-mixed-07-2",
+    "verdict": "通過",
+    "reason": "只合計兩項開支",
+    "reviewer": "主審接手"
+  },
+  "2022213617b74fd12b": {
+    "id": "P1-mixed-07-3",
+    "verdict": "通過",
+    "reason": "從原款依次扣兩筆支出",
+    "reviewer": "主審接手"
+  },
+  "9bb56d6bfe739a4f76": {
+    "id": "P1-mixed-07-4",
+    "verdict": "通過",
+    "reason": "兩次支出合併",
+    "reviewer": "主審接手"
+  },
+  "05694886ea98c52c89": {
+    "id": "P2-number-08-1",
+    "verdict": "通過",
+    "reason": "由盒數和每盒枝數組成乘式",
+    "reviewer": "主審接手"
+  },
+  "f05e28c8b5af0e15a4": {
+    "id": "P2-number-08-2",
+    "verdict": "通過",
+    "reason": "包數乘每包片數",
+    "reviewer": "主審接手"
+  },
+  "2482485ba3621bd979": {
+    "id": "P2-number-08-3",
+    "verdict": "通過",
+    "reason": "辨認每組及重複次數",
+    "reviewer": "主審接手"
+  },
+  "812d4774beadfb8892": {
+    "id": "P2-number-08-4",
+    "verdict": "通過",
+    "reason": "分組畫圖提示乘法",
+    "reviewer": "主審接手"
+  },
+  "eb318dfe269678cc31": {
+    "id": "P2-shapes-10-1",
+    "verdict": "通過",
+    "reason": "比對直角",
+    "reviewer": "主審接手"
+  },
+  "4c7eb4575131a27057": {
+    "id": "P2-shapes-10-2",
+    "verdict": "通過",
+    "reason": "標記等長邊",
+    "reviewer": "主審接手"
+  },
+  "0526786b78caa5d56f": {
+    "id": "P2-shapes-10-3",
+    "verdict": "退修",
+    "reason": "未教如何核對圖形包含關係，原題越級",
+    "reviewer": "主審接手"
+  },
+  "83f10483592e42f46c": {
+    "id": "P2-shapes-10-4",
+    "verdict": "通過",
+    "reason": "紙角逐一核對",
+    "reviewer": "主審接手"
+  },
+  "676debb198354fba8f": {
+    "id": "P2-mixed-12-1",
+    "verdict": "通過",
+    "reason": "付款扣售價",
+    "reviewer": "主審接手"
+  },
+  "9f76c260a33660636e": {
+    "id": "P2-mixed-12-2",
+    "verdict": "通過",
+    "reason": "合計兩項價格",
+    "reviewer": "主審接手"
+  },
+  "7eeea0bb48a611f8c3": {
+    "id": "P2-mixed-12-3",
+    "verdict": "通過",
+    "reason": "先求兩張票總價再找續",
+    "reviewer": "主審接手"
+  },
+  "3e1e8463b92835fec3": {
+    "id": "P2-mixed-12-4",
+    "verdict": "通過",
+    "reason": "原款扣去玩具價錢",
+    "reviewer": "主審接手"
+  },
+  "bed8f1f64c138376bf": {
+    "id": "P3-shapes-14-1",
+    "verdict": "通過",
+    "reason": "標出等長邊",
+    "reviewer": "主審接手"
+  },
+  "97fce6d8bb38f513d4": {
+    "id": "P3-shapes-14-2",
+    "verdict": "通過",
+    "reason": "以紙角辨認直角",
+    "reviewer": "主審接手"
+  },
+  "b7061bf551e33a1a1b": {
+    "id": "P3-shapes-14-3",
+    "verdict": "退修",
+    "reason": "只標等邊不足以驗證底角選項，應移除越級選項",
+    "reviewer": "主審接手"
+  },
+  "90aa764f5f127e39be": {
+    "id": "P3-shapes-14-4",
+    "verdict": "通過",
+    "reason": "依等邊數分類",
+    "reviewer": "主審接手"
+  },
+  "d3a037bb5bd057e652": {
+    "id": "P3-mixed-16-1",
+    "verdict": "通過",
+    "reason": "求麵包總價再加牛奶",
+    "reviewer": "主審接手"
+  },
+  "33317105baf13cdb1f": {
+    "id": "P3-mixed-16-2",
+    "verdict": "通過",
+    "reason": "果汁總價從付款扣除",
+    "reviewer": "主審接手"
+  },
+  "19245ff9ec640ca7a4": {
+    "id": "P3-mixed-16-3",
+    "verdict": "通過",
+    "reason": "每車人數乘車數",
+    "reviewer": "主審接手"
+  },
+  "38bfc2108ab10469d1": {
+    "id": "P3-mixed-16-4",
+    "verdict": "通過",
+    "reason": "分層算總層數再乘每層本數",
+    "reviewer": "主審接手"
+  },
+  "f408b46c0e0f31624c": {
+    "id": "P4-measures-18-1",
+    "verdict": "通過",
+    "reason": "先算半周界再倍增",
+    "reviewer": "主審接手"
+  },
+  "2a44d0f2e9966732a7": {
+    "id": "P4-measures-18-2",
+    "verdict": "通過",
+    "reason": "正方形四邊等長",
+    "reviewer": "主審接手"
+  },
+  "3bdf57024d5e2e9a82": {
+    "id": "P4-measures-18-3",
+    "verdict": "通過",
+    "reason": "長乘闊",
+    "reviewer": "主審接手"
+  },
+  "8be20ee5dc04627e31": {
+    "id": "P4-measures-18-4",
+    "verdict": "通過",
+    "reason": "面積不混淆周界",
+    "reviewer": "主審接手"
+  },
+  "6a75ee099ad61f95a0": {
+    "id": "P4-number-17-1",
+    "verdict": "通過",
+    "reason": "按位值逐位比較",
+    "reviewer": "主審接手"
+  },
+  "5d4576278cdb5f5ade": {
+    "id": "P4-number-17-2",
+    "verdict": "通過",
+    "reason": "逐項除以100",
+    "reviewer": "主審接手"
+  },
+  "2dc57d1c02f1ad4930": {
+    "id": "P4-number-17-3",
+    "verdict": "通過",
+    "reason": "用12除各候選因數",
+    "reviewer": "主審接手"
+  },
+  "5e451b4c7352f1fd05": {
+    "id": "P4-number-17-4",
+    "verdict": "通過",
+    "reason": "先求整盒總量再加散裝",
+    "reviewer": "主審接手"
+  },
+  "db103cbe1ef71e35a1": {
+    "id": "P4-shapes-19-1",
+    "verdict": "通過",
+    "reason": "以等邊作標記",
+    "reviewer": "主審接手"
+  },
+  "a00f15fe6e2765b181": {
+    "id": "P4-shapes-19-2",
+    "verdict": "退修",
+    "reason": "只比邊角不能消除原題配對重疊，應修題",
+    "reviewer": "主審接手"
+  },
+  "7215a7eb18a261bc41": {
+    "id": "P4-shapes-19-3",
+    "verdict": "通過",
+    "reason": "區分等邊和直角",
+    "reviewer": "主審接手"
+  },
+  "4fc0c655bb86db5712": {
+    "id": "P4-shapes-19-4",
+    "verdict": "通過",
+    "reason": "檢查各邊各角",
+    "reviewer": "主審接手"
+  },
+  "21e4e6bf9ee62b4e42": {
+    "id": "P5-measures-23-1",
+    "verdict": "通過",
+    "reason": "底乘高後減半",
+    "reviewer": "主審接手"
+  },
+  "1816a37e2abfe0b9d7": {
+    "id": "P5-measures-23-2",
+    "verdict": "通過",
+    "reason": "對應底高相乘",
+    "reviewer": "主審接手"
+  },
+  "936b2019ebee41fa7b": {
+    "id": "P5-measures-23-3",
+    "verdict": "通過",
+    "reason": "求三角形面積再乘密度",
+    "reviewer": "主審接手"
+  },
+  "91f7ce35b0df524fe8": {
+    "id": "P5-measures-23-4",
+    "verdict": "通過",
+    "reason": "先面積再乘單價",
+    "reviewer": "主審接手"
+  },
+  "4e56588791f5de965c": {
+    "id": "P5-number-22-1",
+    "verdict": "通過",
+    "reason": "通分到4",
+    "reviewer": "主審接手"
+  },
+  "17f275bd0341cd48d2": {
+    "id": "P5-number-22-2",
+    "verdict": "通過",
+    "reason": "通分到12再減",
+    "reviewer": "主審接手"
+  },
+  "9e82f606f7ac7db434": {
+    "id": "P5-number-22-3",
+    "verdict": "通過",
+    "reason": "通分到15，另須修正原題整體指涉",
+    "reviewer": "主審接手"
+  },
+  "aaa2010833824005e1": {
+    "id": "P5-number-22-4",
+    "verdict": "通過",
+    "reason": "通分到12再減",
+    "reviewer": "主審接手"
+  },
+  "40de7c92d1ac079e71": {
+    "id": "P6-number-27-1",
+    "verdict": "通過",
+    "reason": "求百分比部分",
+    "reviewer": "主審接手"
+  },
+  "1c9a2b719bfbf561ef": {
+    "id": "P6-number-27-2",
+    "verdict": "通過",
+    "reason": "先乘分子再除百",
+    "reviewer": "主審接手"
+  },
+  "78c8fbdba44e443bfa": {
+    "id": "P6-number-27-3",
+    "verdict": "通過",
+    "reason": "求減少量再扣除，題材另退修",
+    "reviewer": "主審接手"
+  },
+  "7fe8f56910628b5275": {
+    "id": "P6-number-27-4",
+    "verdict": "通過",
+    "reason": "已知剩餘百分率，題材另退修",
+    "reviewer": "主審接手"
+  },
+  "533fc97ae27d1967b6": {
+    "id": "P6-algebra-28-1",
+    "verdict": "通過",
+    "reason": "扣餘款後平分",
+    "reviewer": "主審接手"
+  },
+  "2f1403c5070e795e9e": {
+    "id": "P6-algebra-28-2",
+    "verdict": "通過",
+    "reason": "周長扣兩長再平分",
+    "reviewer": "主審接手"
+  },
+  "a41ba4b3027ec2decd": {
+    "id": "P6-algebra-28-3",
+    "verdict": "通過",
+    "reason": "先扣借出再反求增加",
+    "reviewer": "主審接手"
+  },
+  "6aaf4850ad14bb1e8f": {
+    "id": "P6-algebra-28-4",
+    "verdict": "通過",
+    "reason": "按倍數逆推",
+    "reviewer": "主審接手"
+  },
+  "24b57dc846f4d89877": {
+    "id": "P6-measures-29-1",
+    "verdict": "通過",
+    "reason": "速率乘時間",
+    "reviewer": "主審接手"
+  },
+  "2550cc84fce7234255": {
+    "id": "P6-measures-29-2",
+    "verdict": "通過",
+    "reason": "路程除時間",
+    "reviewer": "主審接手"
+  },
+  "748f19a841ba864f3d": {
+    "id": "P6-measures-29-3",
+    "verdict": "通過",
+    "reason": "路程除速率",
+    "reviewer": "主審接手"
+  },
+  "8e3291dfb0f3851441": {
+    "id": "P6-measures-29-4",
+    "verdict": "通過",
+    "reason": "分段求距離再相加",
+    "reviewer": "主審接手"
+  },
+  "d4cf6d12b66a907541": {
+    "id": "P6-shapes-30-1",
+    "verdict": "退修",
+    "reason": "沒有示範對摺檢查對稱軸",
+    "reviewer": "主審接手"
+  },
+  "c78bef9cd717c12c59": {
+    "id": "P6-shapes-30-1",
+    "verdict": "退修",
+    "reason": "未限定非等邊情況，對摺不能排除例外",
+    "reviewer": "主審接手"
+  },
+  "c2ba8c64594cb5bdbe": {
+    "id": "P6-shapes-30-2",
+    "verdict": "退修",
+    "reason": "沒有示範對摺檢查對稱軸",
+    "reviewer": "主審接手"
+  },
+  "09651eb44035769b72": {
+    "id": "P6-shapes-30-2",
+    "verdict": "通過",
+    "reason": "摺線重合連回定義",
+    "reviewer": "主審接手"
+  },
+  "ca5030e92bb4341d17": {
+    "id": "P6-shapes-30-3",
+    "verdict": "退修",
+    "reason": "沒有示範對摺檢查對稱軸",
+    "reviewer": "主審接手"
+  },
+  "81816648f62467918f": {
+    "id": "P6-shapes-30-3",
+    "verdict": "通過",
+    "reason": "對摺測試可逐條核對",
+    "reviewer": "主審接手"
+  },
+  "bd3f842e397ab4372c": {
+    "id": "P6-shapes-30-4",
+    "verdict": "退修",
+    "reason": "沒有示範對摺檢查對稱軸",
+    "reviewer": "主審接手"
+  },
+  "08d578c92034cbf7da": {
+    "id": "P6-shapes-30-4",
+    "verdict": "退修",
+    "reason": "原題對長方形定義有歧義，須先修題",
+    "reviewer": "主審接手"
+  },
+  "09166d7d5aacdcfc78": {
+    "id": "P5-shapes-32-1",
+    "verdict": "退修",
+    "reason": "只有通用提示，未引導回想圓的相關性質",
+    "reviewer": "主審接手"
+  },
+  "a0119798e317f69d85": {
+    "id": "P5-shapes-32-1",
+    "verdict": "通過",
+    "reason": "提示回想圓心字母，沒有圈選",
+    "reviewer": "主審接手"
+  },
+  "7a9ebe5ac7d2b42e08": {
+    "id": "P5-shapes-32-2",
+    "verdict": "退修",
+    "reason": "只有通用提示，未引導回想圓的相關性質",
+    "reviewer": "主審接手"
+  },
+  "14ba61b5798001e46b": {
+    "id": "P5-shapes-32-2",
+    "verdict": "通過",
+    "reason": "圖示直徑與半徑關係",
+    "reviewer": "主審接手"
+  },
+  "5c25dff8788aa0089d": {
+    "id": "P5-shapes-32-3",
+    "verdict": "退修",
+    "reason": "只有通用提示，未引導回想圓的相關性質",
+    "reviewer": "主審接手"
+  },
+  "8f4b1b5cdeccb024fe": {
+    "id": "P5-shapes-32-3",
+    "verdict": "通過",
+    "reason": "畫出穿過圓心的直徑逐項驗證",
+    "reviewer": "主審接手"
+  },
+  "cc4095a81bd79a3c6a": {
+    "id": "P5-shapes-32-4",
+    "verdict": "退修",
+    "reason": "只有通用提示，未引導回想圓的相關性質",
+    "reviewer": "主審接手"
+  },
+  "8ce85bdf913bcc62aa": {
+    "id": "P5-shapes-32-4",
+    "verdict": "通過",
+    "reason": "由直徑分作兩半",
+    "reviewer": "主審接手"
+  },
+  "7672fd6294894af2cc": {
+    "id": "P6-number-35-1",
+    "verdict": "通過",
+    "reason": "圈出原人數及增加率，求增加量",
+    "reviewer": "主審接手"
+  },
+  "2b293211af50d6710e": {
+    "id": "P6-number-35-2",
+    "verdict": "通過",
+    "reason": "圈出總量和用掉的百分率",
+    "reviewer": "主審接手"
+  },
+  "7c3c89a2bd9004618c": {
+    "id": "P6-number-35-3",
+    "verdict": "通過",
+    "reason": "分清增加額和新售價",
+    "reviewer": "主審接手"
+  },
+  "11ba23d5fa5d524d5b": {
+    "id": "P6-number-35-4",
+    "verdict": "通過",
+    "reason": "從原重求減輕量",
+    "reviewer": "主審接手"
+  },
+  "b61360073824516d12": {
+    "id": "P2-shapes-36-1",
+    "verdict": "通過",
+    "reason": "用紙角檢查",
+    "reviewer": "主審接手"
+  },
+  "db0e6258c2a89f9cc9": {
+    "id": "P2-shapes-36-2",
+    "verdict": "通過",
+    "reason": "同時檢查邊和角",
+    "reviewer": "主審接手"
+  },
+  "262b8828103a7b273e": {
+    "id": "P2-shapes-36-3",
+    "verdict": "退修",
+    "reason": "相鄰邊不一定不等長，原題不成立，草圖無法唯一作答",
+    "reviewer": "主審接手"
+  },
+  "56a5fb0c492a42aa5a": {
+    "id": "P1-mixed-38-1",
+    "verdict": "通過",
+    "reason": "合併兩組",
+    "reviewer": "主審接手"
+  },
+  "0fb122f40e7e4c94ff": {
+    "id": "P1-mixed-38-2",
+    "verdict": "通過",
+    "reason": "減去取走量，但題目須改為不退位",
+    "reviewer": "主審接手"
+  },
+  "f40d2f0451c0a27a9d": {
+    "id": "P1-mixed-38-3",
+    "verdict": "通過",
+    "reason": "合併兩批",
+    "reviewer": "主審接手"
+  },
+  "0dfc53a4004b1f9633": {
+    "id": "P5-algebra-37-3",
+    "verdict": "退修",
+    "reason": "多出的年齡誤稱用掉的部分",
+    "reviewer": "主審接手"
+  },
+  "4ccc2f39b98010d427": {
+    "id": "P5-algebra-37-3",
+    "verdict": "通過",
+    "reason": "先扣多出的歲數再除倍數",
+    "reviewer": "主審接手"
+  },
+  "cc0b6e64450182c0c5": {
+    "id": "EDB-1N1",
+    "verdict": "通過",
+    "reason": "順數移一格",
+    "reviewer": "主審接手"
+  },
+  "9e3ff80a3894f25d75": {
+    "id": "EDB-1N2",
+    "verdict": "通過",
+    "reason": "對齊求餘",
+    "reviewer": "主審接手"
+  },
+  "c8663b809a1eea1b06": {
+    "id": "EDB-1N3",
+    "verdict": "通過",
+    "reason": "由右數位",
+    "reviewer": "主審接手"
+  },
+  "553b892b8020cc7000": {
+    "id": "EDB-1M1",
+    "verdict": "通過",
+    "reason": "對齊一端比較",
+    "reviewer": "主審接手"
+  },
+  "fb7797d865c9e95ecf": {
+    "id": "EDB-1M2",
+    "verdict": "通過",
+    "reason": "保留硬幣數字辨認",
+    "reviewer": "主審接手"
+  },
+  "118886b8ca3f2a87f8": {
+    "id": "EDB-1S1",
+    "verdict": "通過",
+    "reason": "按平曲面辨認",
+    "reviewer": "主審接手"
+  },
+  "8fcb33f098d785be6f": {
+    "id": "EDB-1S3",
+    "verdict": "通過",
+    "reason": "按次序畫記號",
+    "reviewer": "主審接手"
+  },
+  "f7bb2bd273f1c7e824": {
+    "id": "EDB-2N1",
+    "verdict": "通過",
+    "reason": "十位零佔位",
+    "reviewer": "主審接手"
+  },
+  "e5cadc6b5081aac76c": {
+    "id": "EDB-2N2",
+    "verdict": "通過",
+    "reason": "兩段合併求和",
+    "reviewer": "主審接手"
+  },
+  "14d535994fb0a61828": {
+    "id": "EDB-2N4",
+    "verdict": "通過",
+    "reason": "千位按次序找",
+    "reviewer": "主審接手"
+  },
+  "d6a4251d2310251ff3": {
+    "id": "EDB-2N6",
+    "verdict": "通過",
+    "reason": "分組後逆算",
+    "reviewer": "主審接手"
+  },
+  "7c1b499c259965337b": {
+    "id": "EDB-2M2",
+    "verdict": "通過",
+    "reason": "先時後分逐格數",
+    "reviewer": "主審接手"
+  },
+  "7edf92238c78daf189": {
+    "id": "EDB-2S1",
+    "verdict": "通過",
+    "reason": "平底和曲面分開",
+    "reviewer": "主審接手"
+  },
+  "86825c99cf794d005e": {
+    "id": "EDB-2S2",
+    "verdict": "通過",
+    "reason": "以紙角逐個比對",
+    "reviewer": "主審接手"
+  },
+  "fb44468808712c29c0": {
+    "id": "EDB-2S3",
+    "verdict": "通過",
+    "reason": "從北向右轉",
+    "reviewer": "主審接手"
+  },
+  "88c258291ad0767b6a": {
+    "id": "EDB-3N1",
+    "verdict": "通過",
+    "reason": "零佔百位",
+    "reviewer": "主審接手"
+  },
+  "6073f69fa6005fb297": {
+    "id": "EDB-3N2",
+    "verdict": "通過",
+    "reason": "按盒分組",
+    "reviewer": "主審接手"
+  },
+  "48dc7d5c5b2f2211c6": {
+    "id": "EDB-3N3",
+    "verdict": "通過",
+    "reason": "用乘法驗商",
+    "reviewer": "主審接手"
+  },
+  "81d03d76357bd97373": {
+    "id": "EDB-3M1",
+    "verdict": "通過",
+    "reason": "比較量級",
+    "reviewer": "主審接手"
+  },
+  "88a4a3b22f6e28793b": {
+    "id": "EDB-3M2",
+    "verdict": "通過",
+    "reason": "線段求差",
+    "reviewer": "主審接手"
+  },
+  "8166d5d99c58458ac0": {
+    "id": "EDB-3M4",
+    "verdict": "通過",
+    "reason": "由正午數起",
+    "reviewer": "主審接手"
+  },
+  "31eea4a792871a5c2c": {
+    "id": "EDB-3S1",
+    "verdict": "通過",
+    "reason": "延長看會否相交",
+    "reviewer": "主審接手"
+  },
+  "383243bcd3051c0d2a": {
+    "id": "EDB-3S2",
+    "verdict": "通過",
+    "reason": "以紙角核對，再配合題幹邊長",
+    "reviewer": "主審接手"
+  },
+  "09be43179e56ad4298": {
+    "id": "EDB-4N1",
+    "verdict": "通過",
+    "reason": "按箱分組",
+    "reviewer": "主審接手"
+  },
+  "603a8b2f1c7ef87556": {
+    "id": "EDB-4N2",
+    "verdict": "通過",
+    "reason": "按班平分",
+    "reviewer": "主審接手"
+  },
+  "639ff8228a0a2a7b91": {
+    "id": "EDB-4N4",
+    "verdict": "通過",
+    "reason": "列出兩組正倍數",
+    "reviewer": "主審接手"
+  },
+  "fba134bad2b1b8a91a": {
+    "id": "EDB-4N5",
+    "verdict": "通過",
+    "reason": "拆數後分別乘",
+    "reviewer": "主審接手"
+  },
+  "a6d8241e113095c48e": {
+    "id": "EDB-4N8",
+    "verdict": "通過",
+    "reason": "線段求剩餘長度",
+    "reviewer": "主審接手"
+  },
+  "2cb330f26482586860": {
+    "id": "EDB-4S2",
+    "verdict": "通過",
+    "reason": "沿輪廓數邊",
+    "reviewer": "主審接手"
+  },
+  "440d41e740afcb093a": {
+    "id": "EDB-4S3",
+    "verdict": "通過",
+    "reason": "定位兩方向中間",
+    "reviewer": "主審接手"
+  },
+  "ba60c0afc928b2f099": {
+    "id": "EDB-5N1",
+    "verdict": "通過",
+    "reason": "逐位數至萬位",
+    "reviewer": "主審接手"
+  },
+  "b83b96341e69ee338b": {
+    "id": "EDB-5N2",
+    "verdict": "通過",
+    "reason": "通分比較",
+    "reviewer": "主審接手"
+  },
+  "68050e4b05f8b9b5cc": {
+    "id": "EDB-5N3",
+    "verdict": "通過",
+    "reason": "全長等分後取份",
+    "reviewer": "主審接手"
+  },
+  "b49d8d751d2d43e963": {
+    "id": "EDB-5N4",
+    "verdict": "通過",
+    "reason": "向右移兩位",
+    "reviewer": "主審接手"
+  },
+  "5673adeb0468f632a8": {
+    "id": "EDB-5N5",
+    "verdict": "通過",
+    "reason": "把薄餅平均分",
+    "reviewer": "主審接手"
+  },
+  "0cabf7fa5aacbe86e0": {
+    "id": "EDB-5A1",
+    "verdict": "通過",
+    "reason": "單價乘本數再加筆價",
+    "reviewer": "主審接手"
+  },
+  "290f8874e948491f68": {
+    "id": "EDB-5M2",
+    "verdict": "通過",
+    "reason": "底層乘層數",
+    "reviewer": "主審接手"
+  },
+  "005671f70eed68fa92": {
+    "id": "EDB-5S2",
+    "verdict": "通過",
+    "reason": "平行底面切開",
+    "reviewer": "主審接手"
+  },
+  "d9470b60cceaab147f": {
+    "id": "EDB-6N1",
+    "verdict": "通過",
+    "reason": "向左移兩位",
+    "reviewer": "主審接手"
+  },
+  "a4f15c0ddb38ca136f": {
+    "id": "EDB-6N2",
+    "verdict": "通過",
+    "reason": "先轉千分再約簡",
+    "reviewer": "主審接手"
+  },
+  "7e1b615c155c20ea3b": {
+    "id": "EDB-6N3",
+    "verdict": "通過",
+    "reason": "轉百分之幾",
+    "reviewer": "主審接手"
+  },
+  "4d1ff2c0008d798084": {
+    "id": "EDB-6M2",
+    "verdict": "通過",
+    "reason": "以單位立方體比對",
+    "reviewer": "主審接手"
+  },
+  "0b9b98ba2ffb11a51d": {
+    "id": "EDB-6M3",
+    "verdict": "通過",
+    "reason": "直徑乘圓周率",
+    "reviewer": "主審接手"
+  },
+  "670bde0f6ab28818c7": {
+    "id": "EDB-6M5",
+    "verdict": "通過",
+    "reason": "半徑平方乘圓周率",
+    "reviewer": "主審接手"
+  },
+  "11b3a6bda853f95e90": {
+    "id": "EDB-6D4",
+    "verdict": "通過",
+    "reason": "按時間看升降",
+    "reviewer": "主審接手"
+  },
+  "89766a4152cd352ccc": {
+    "id": "rev-P2-shapes-10-3",
+    "verdict": "通過",
+    "reason": "按邊和角逐項核對，不再要求包含關係",
+    "reviewer": "主審接手"
+  },
+  "10f2516419019fbde3": {
+    "id": "rev-P3-shapes-14-3",
+    "verdict": "通過",
+    "reason": "按等長邊數辨認，不考底角",
+    "reviewer": "主審接手"
+  },
+  "3f10f648f1b64b2cd6": {
+    "id": "rev-P4-shapes-19-2",
+    "verdict": "通過",
+    "reason": "邊角條件已可唯一配對",
+    "reviewer": "主審接手"
+  },
+  "5090f63cb3f756e849": {
+    "id": "rev-P6-shapes-30-1",
+    "verdict": "通過",
+    "reason": "排除等邊特例後用摺線核對",
+    "reviewer": "主審接手"
+  },
+  "74dd8a92e70bf69494": {
+    "id": "rev-P6-shapes-30-4",
+    "verdict": "通過",
+    "reason": "限定非正方形，對摺可驗證各候選軸",
+    "reviewer": "主審接手"
+  },
+  "c3fd544cefd5a8000b": {
+    "id": "rev-P2-shapes-36-3",
+    "verdict": "通過",
+    "reason": "只檢查對邊和直角，已移除錯誤假設",
+    "reviewer": "主審接手"
+  }
+}

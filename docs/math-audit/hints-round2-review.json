@@ -1,0 +1,822 @@
+{
+  "5d825196c11e87c0fa": {
+    "id": "fix-P5-algebra-02-1",
+    "verdict": "通過",
+    "reason": "兩邊同減袋重，再除蘋果數"
+  },
+  "dfc0e0f3ed08939dc5": {
+    "id": "fix-P5-algebra-02-3",
+    "verdict": "通過",
+    "reason": "先扣兩條長，再除兩條闊的條數"
+  },
+  "393bf1586ebd07e833": {
+    "id": "fix-P1-mixed-07-1",
+    "verdict": "通過",
+    "reason": "從原有的硬幣扣去存入的三個"
+  },
+  "4fc8b6090537f14812": {
+    "id": "fix-P1-mixed-07-2",
+    "verdict": "通過",
+    "reason": "把已有和新增的硬幣合併"
+  },
+  "c0eaafa219b59257f6": {
+    "id": "fix-P1-mixed-07-3",
+    "verdict": "通過",
+    "reason": "逐次減筆錢及簿錢，保留兩次計算"
+  },
+  "e9298b6d0bb1976883": {
+    "id": "fix-P1-mixed-07-4",
+    "verdict": "通過",
+    "reason": "左右手的硬幣用加法合併"
+  },
+  "cb0f5af5784913513c": {
+    "id": "fix-P2-measures-09-4",
+    "verdict": "通過",
+    "reason": "先定一格長，再用終點減起點"
+  },
+  "a175652451d519fdc5": {
+    "id": "fix-P2-shapes-10-2",
+    "verdict": "退修",
+    "reason": "只問四條等長邊卻要求逐個角核對"
+  },
+  "1189ce88dbf0e8725f": {
+    "id": "fix-P2-shapes-10-3",
+    "verdict": "通過",
+    "reason": "等邊與直角兩項判準可用於多選"
+  },
+  "478e677bb742ab5074": {
+    "id": "fix-P2-shapes-10-4",
+    "verdict": "退修",
+    "reason": "詢問對邊長度，欠對邊配對方法，紙角無關"
+  },
+  "b806b50a7869c66a73": {
+    "id": "fix-P2-mixed-12-2",
+    "verdict": "通過",
+    "reason": "先算兩項貨價再求找贖"
+  },
+  "0f72b69724d68f31b6": {
+    "id": "fix-P2-mixed-12-4",
+    "verdict": "通過",
+    "reason": "從付款扣除貨價"
+  },
+  "b4be5eb7c52fbc6311": {
+    "id": "fix-P6-data-04-1",
+    "verdict": "通過",
+    "reason": "用全圓扣兩個已知百分比再合計指定兩項"
+  },
+  "bad41901b9a17858c2": {
+    "id": "fix-P6-data-04-2",
+    "verdict": "通過",
+    "reason": "從全圓補回參考書比例再合計"
+  },
+  "59813ff86d886a2803": {
+    "id": "fix-P6-data-04-3",
+    "verdict": "通過",
+    "reason": "由已知兩項求汽水比例再合計"
+  },
+  "e7d80c8951338ec427": {
+    "id": "fix-P3-shapes-14-1",
+    "verdict": "通過",
+    "reason": "分辨按邊分類，標記及數等長邊"
+  },
+  "b027da060ea40cc3f8": {
+    "id": "fix-P3-shapes-14-2",
+    "verdict": "通過",
+    "reason": "用紙角作直角參考，可自行分類"
+  },
+  "61f4161035ab2aaba1": {
+    "id": "fix-P3-shapes-14-3",
+    "verdict": "通過",
+    "reason": "先標等邊再根據數目分類"
+  },
+  "cc7ed36f4da684c52e": {
+    "id": "fix-P3-shapes-14-4",
+    "verdict": "通過",
+    "reason": "標記相同的兩個長度，沒有直給名稱"
+  },
+  "c5849a4ee26282521b": {
+    "id": "fix-P3-data-15-1",
+    "verdict": "通過",
+    "reason": "定位橙和香蕉的棒高再加"
+  },
+  "3bb7db28cc8bc83a78": {
+    "id": "fix-P3-mixed-16-3",
+    "verdict": "通過",
+    "reason": "先算三盒價錢，再合計糖價"
+  },
+  "6484890eceaf6dcf0a": {
+    "id": "fix-P3-mixed-16-4",
+    "verdict": "通過",
+    "reason": "先算餅乾總價再求找贖"
+  },
+  "af94fa1912b2892394": {
+    "id": "fix-P4-measures-18-2",
+    "verdict": "通過",
+    "reason": "由正方形四邊等長推至四倍邊長"
+  },
+  "ff2cd2d3017c2f98b5": {
+    "id": "fix-P4-measures-18-4",
+    "verdict": "通過",
+    "reason": "指出長乘闊，未公布結果"
+  },
+  "02474e62c1446e6043": {
+    "id": "fix-P4-number-17-1",
+    "verdict": "通過",
+    "reason": "先比百位再逐位比至個位"
+  },
+  "52d28bc1dff1b0ee05": {
+    "id": "fix-P4-number-17-4",
+    "verdict": "通過",
+    "reason": "嘗試等分並乘回核對是否整除"
+  },
+  "1edac8bfd80503fd42": {
+    "id": "fix-P2-data-11-1",
+    "verdict": "通過",
+    "reason": "先讀圖例，再沿指定列點算"
+  },
+  "9c81186230d6bf4eda": {
+    "id": "fix-P4-shapes-19-1",
+    "verdict": "退修",
+    "reason": "只問邊長，核對紙角偏離判準"
+  },
+  "7223f968d1baad5f66": {
+    "id": "fix-P4-shapes-19-2",
+    "verdict": "通過",
+    "reason": "標邊和比角可用以逐項配對"
+  },
+  "44653b924a9f246006": {
+    "id": "fix-P4-shapes-19-4",
+    "verdict": "通過",
+    "reason": "檢查邊和角兩類性質以排除錯項"
+  },
+  "b7f77d7cb244f7b37d": {
+    "id": "fix-P5-shapes-24-1",
+    "verdict": "通過",
+    "reason": "從40度加兩小格，保留計算"
+  },
+  "366e8b30b05f7ad637": {
+    "id": "fix-P5-shapes-24-2",
+    "verdict": "通過",
+    "reason": "從直角增加兩小格"
+  },
+  "869bd4bb2128a7374b": {
+    "id": "fix-P5-shapes-24-3",
+    "verdict": "通過",
+    "reason": "從140度再數兩格"
+  },
+  "62be80292e5c195aa6": {
+    "id": "fix-P5-shapes-24-4",
+    "verdict": "通過",
+    "reason": "由160度數一格"
+  },
+  "8bed601f945ed17e3a": {
+    "id": "fix-P5-number-22-1",
+    "verdict": "通過",
+    "reason": "把一半改寫成四分之幾，再加四分之一"
+  },
+  "f924dac66b6ecba5a6": {
+    "id": "fix-P5-number-22-2",
+    "verdict": "通過",
+    "reason": "通分至12後相減，分子留白"
+  },
+  "a8b4b31bd74dc24e95": {
+    "id": "fix-P5-number-22-3",
+    "verdict": "通過",
+    "reason": "兩張紙同樣大，通分至15後相加"
+  },
+  "51cba9fbadb96b558a": {
+    "id": "fix-P5-number-22-4",
+    "verdict": "通過",
+    "reason": "以12作公分母，剩餘量用減法"
+  },
+  "684a1faf680dca3c1b": {
+    "id": "fix-P6-number-27-3",
+    "verdict": "通過",
+    "reason": "先求人數跌幅再由原數扣走"
+  },
+  "5a6b13342a5ebbe51b": {
+    "id": "fix-P6-number-27-4",
+    "verdict": "通過",
+    "reason": "先求增幅再加回原書量"
+  },
+  "4a7f68e5ab90fed440": {
+    "id": "fix-P6-algebra-28-1",
+    "verdict": "退修",
+    "reason": "45除3的商是每套價錢，提示錯稱餘數"
+  },
+  "e3bbd4473eb9176966": {
+    "id": "fix-P6-algebra-28-3",
+    "verdict": "通過",
+    "reason": "算每箱現存數再補回借出量"
+  },
+  "4eda2034e80b70a2e8": {
+    "id": "fix-P6-algebra-28-4",
+    "verdict": "退修",
+    "reason": "除法所得是三年後的年齡，錯稱餘數"
+  },
+  "d08106ce598ec8bc2d": {
+    "id": "fix-P6-measures-29-2",
+    "verdict": "通過",
+    "reason": "把總路程除以所用時間"
+  },
+  "1f4c67e121db5f1f69": {
+    "id": "fix-P6-measures-29-4",
+    "verdict": "通過",
+    "reason": "分段用速率乘時間再把兩段相加"
+  },
+  "0b32469b3a7b243150": {
+    "id": "fix-P5-data-25-1",
+    "verdict": "通過",
+    "reason": "由零讀刻度後加總再除以項數"
+  },
+  "a456900b5f122ff97e": {
+    "id": "fix-P5-data-25-2",
+    "verdict": "通過",
+    "reason": "提示項數作除數，數值需自行讀取"
+  },
+  "6813af1afc1d1bc11c": {
+    "id": "fix-P5-data-25-3",
+    "verdict": "通過",
+    "reason": "先按圖讀數再用平均數關係"
+  },
+  "755a62a7b6efa89254": {
+    "id": "fix-P5-data-25-4",
+    "verdict": "通過",
+    "reason": "保留各數值，指出總和除項數"
+  },
+  "485af2ff36a83daedc": {
+    "id": "fix-P6-shapes-30-1",
+    "verdict": "通過",
+    "reason": "畫摺線並檢查能否完全重疊"
+  },
+  "38540c1c850bd6cd8b": {
+    "id": "fix-P6-shapes-30-3",
+    "verdict": "通過",
+    "reason": "用不同摺線驗證，保留軸數"
+  },
+  "5c2e1204efea7cf7a9": {
+    "id": "fix-P6-shapes-30-4",
+    "verdict": "通過",
+    "reason": "把每條候選線作摺線測重合"
+  },
+  "73fa0604c4f389562a": {
+    "id": "fix-P6-mixed-31-1",
+    "verdict": "通過",
+    "reason": "對照二、三兩天讀數，大數減小數"
+  },
+  "2d39fcaac32f482524": {
+    "id": "fix-P6-mixed-31-2",
+    "verdict": "通過",
+    "reason": "讀三、四兩天重量再計差"
+  },
+  "5a9526deb5c0e1ed2f": {
+    "id": "fix-P6-mixed-31-3",
+    "verdict": "通過",
+    "reason": "讀四、五兩天時間再計差"
+  },
+  "019956e694cdc235ef": {
+    "id": "fix-P5-shapes-32-1",
+    "verdict": "退修",
+    "reason": "只叫圈資料和逐項核對，未引導在圓內試點量距"
+  },
+  "41fd763009896569c1": {
+    "id": "fix-P6-number-35-1",
+    "verdict": "通過",
+    "reason": "由團員原數計算增幅再加回"
+  },
+  "afb22a79b858b46387": {
+    "id": "fix-P6-number-35-2",
+    "verdict": "通過",
+    "reason": "先求用水量再從原有量減去"
+  },
+  "f4b245161ff7e3e28d": {
+    "id": "fix-P6-number-35-3",
+    "verdict": "通過",
+    "reason": "用原價求加幅再加回原價"
+  },
+  "d8e93eb2a27bf03fd1": {
+    "id": "fix-P6-number-35-4",
+    "verdict": "通過",
+    "reason": "由原有重量扣減減幅"
+  },
+  "3ea9ae7629c4fa8930": {
+    "id": "fix-P2-shapes-36-2",
+    "verdict": "通過",
+    "reason": "逐一核對四邊長和四個角"
+  },
+  "fe289b5a35f3fab5fd": {
+    "id": "fix-P1-mixed-38-2",
+    "verdict": "通過",
+    "reason": "明確從原有積木減去拿走的數量"
+  },
+  "4d3862b6f95962c4cf": {
+    "id": "fix-P5-algebra-37-3",
+    "verdict": "通過",
+    "reason": "等式同減多出的年齡再除倍數"
+  },
+  "986014c83a2826c25c": {
+    "id": "fix-P5-algebra-37-4",
+    "verdict": "通過",
+    "reason": "兩邊同減3再除5"
+  },
+  "6997561eb7f0b9ab4f": {
+    "id": "fix-P6-data-41-1",
+    "verdict": "通過",
+    "reason": "沿折線圖找兩天讀數再相減"
+  },
+  "924edfb30351cfa162": {
+    "id": "fix-P6-data-41-3",
+    "verdict": "通過",
+    "reason": "先讀兩日人次再求差"
+  },
+  "de925b3d2299814465": {
+    "id": "fix-P6-data-42-2",
+    "verdict": "通過",
+    "reason": "先補齊全圓再比較百分點"
+  },
+  "e5ca70c7833b0842d1": {
+    "id": "fix-P5-data-40-2",
+    "verdict": "通過",
+    "reason": "分清上午及下午兩棒再相加"
+  },
+  "add1bc09a278c4495d": {
+    "id": "fix-P5-data-40-3",
+    "verdict": "通過",
+    "reason": "定位兩區相同運動的數據後求差"
+  },
+  "e00550f701a8de9a15": {
+    "id": "new-P1-shapes-02-1",
+    "verdict": "通過",
+    "reason": "標出四邊形起點，引導逐邊計數"
+  },
+  "2f68d81748de368d43": {
+    "id": "new-P1-shapes-02-2",
+    "verdict": "通過",
+    "reason": "標出六邊形起點，到起點停避免重數"
+  },
+  "0393ad5f1ffcb127c1": {
+    "id": "new-P2-mixed-03-1",
+    "verdict": "通過",
+    "reason": "付款減筆價的方向正確，題幹幣種另修"
+  },
+  "d85a5c98aae1f68c06": {
+    "id": "new-P2-mixed-03-2",
+    "verdict": "通過",
+    "reason": "手頭金額扣除書價"
+  },
+  "877b94479b36a2453a": {
+    "id": "new-P2-mixed-03-3",
+    "verdict": "通過",
+    "reason": "從付款減去筆袋價錢"
+  },
+  "edeb515524fd19b39e": {
+    "id": "new-P1-number-01-1",
+    "verdict": "通過",
+    "reason": "把左右兩邊的花合併"
+  },
+  "c1e91e774a67b83085": {
+    "id": "new-P1-number-01-2",
+    "verdict": "通過",
+    "reason": "引導用兩段線表示兩群花並接起來"
+  },
+  "bd2915add5da00957d": {
+    "id": "new-P1-number-01-3",
+    "verdict": "通過",
+    "reason": "兩色花數合併，不直接給和"
+  },
+  "1dd1bf51761e7d9295": {
+    "id": "new-P3-number-05-1",
+    "verdict": "通過",
+    "reason": "確認五等份中一份的意義，再看分子"
+  },
+  "ed4be7e78b48d6c32f": {
+    "id": "new-P3-number-05-2",
+    "verdict": "通過",
+    "reason": "由十等份理解單份與分子的關係"
+  },
+  "dfc8ed6f8a0b45017e": {
+    "id": "new-P3-measures-06-1",
+    "verdict": "通過",
+    "reason": "以250毫升分5格，再從零數三格"
+  },
+  "e0ea1f6e73ddfa46a9": {
+    "id": "new-P3-measures-06-2",
+    "verdict": "通過",
+    "reason": "以125毫升分5格，再從125數一格"
+  },
+  "b4a4da39c49c14c060": {
+    "id": "new-P3-measures-06-3",
+    "verdict": "通過",
+    "reason": "由50毫升分5格，再從100數兩格"
+  },
+  "bf400d7b44042b5dc5": {
+    "id": "new-P3-mixed-07-1",
+    "verdict": "通過",
+    "reason": "先求四包花種子總價，再加花盆"
+  },
+  "8e139ef05ef68ef8d6": {
+    "id": "new-P3-mixed-07-2",
+    "verdict": "通過",
+    "reason": "六包草種子總價加花盆，兩次計算留白"
+  },
+  "8aca0cb69ca231a080": {
+    "id": "new-P4-measures-09-1",
+    "verdict": "通過",
+    "reason": "相片長乘闊求面積"
+  },
+  "47bd76b13a941363ab": {
+    "id": "new-P4-measures-09-2",
+    "verdict": "通過",
+    "reason": "以海報兩邊長相乘求面積"
+  },
+  "3723272a40c083003a": {
+    "id": "new-P4-measures-09-3",
+    "verdict": "通過",
+    "reason": "卡片長乘闊求面積"
+  },
+  "160ff93bb2e2ca6cc6": {
+    "id": "new-P2-data-04-1",
+    "verdict": "通過",
+    "reason": "點算第一、第二組圖例再比較"
+  },
+  "ff6804d82689bb0053": {
+    "id": "new-P2-data-04-2",
+    "verdict": "通過",
+    "reason": "按丙、丁兩行讀圖，再大減小"
+  },
+  "0dca0867d079721ff2": {
+    "id": "new-P2-data-04-3",
+    "verdict": "通過",
+    "reason": "指定甲乙兩組讀數再求差"
+  },
+  "ddf679fc30eea0e5d1": {
+    "id": "new-P4-number-08-1",
+    "verdict": "通過",
+    "reason": "每項除12檢查能否整除"
+  },
+  "4f9749be6b9d990afc": {
+    "id": "new-P4-number-08-2",
+    "verdict": "通過",
+    "reason": "由18除候選數看餘數"
+  },
+  "56218d5d92aa8cc2ce": {
+    "id": "new-P4-number-08-3",
+    "verdict": "退修",
+    "reason": "只測因數，遺漏候選數須被3整除，兩個除法方向容易混淆"
+  },
+  "31c492895c617a0ea7": {
+    "id": "new-P5-algebra-11-1",
+    "verdict": "通過",
+    "reason": "兩邊減5再除2，步驟正確"
+  },
+  "5ebae570ab79601ea2": {
+    "id": "new-P5-algebra-11-2",
+    "verdict": "通過",
+    "reason": "兩邊加4再除3，逆運算方向正確"
+  },
+  "6a961a5ef9ee261a6e": {
+    "id": "new-P5-algebra-11-3",
+    "verdict": "通過",
+    "reason": "兩邊減8再除5，不代填未知數"
+  },
+  "397458b4a28997ac66": {
+    "id": "new-P5-number-12-1",
+    "verdict": "通過",
+    "reason": "把一半通分至四分之幾，再相加"
+  },
+  "08b16389f7556bea37": {
+    "id": "new-P5-number-12-2",
+    "verdict": "通過",
+    "reason": "把三分之一通分至六分之幾，再相減約簡"
+  },
+  "3d654aee173d44e090": {
+    "id": "new-P6-measures-13-1",
+    "verdict": "通過",
+    "reason": "以10度分兩格，由80度數一格"
+  },
+  "9adb6e810eeaf1aa29": {
+    "id": "new-P6-measures-13-2",
+    "verdict": "通過",
+    "reason": "以10度分兩格，由110度數兩格"
+  },
+  "ab303ad3fe995116e1": {
+    "id": "new-P6-mixed-15-1",
+    "verdict": "通過",
+    "reason": "分段計兩小時和一小時路程再加"
+  },
+  "358dd0789a1873fb62": {
+    "id": "new-P6-mixed-15-2",
+    "verdict": "通過",
+    "reason": "分段計三小時和兩小時路程再加"
+  },
+  "10c8775a9803e89f4f": {
+    "id": "new-P6-data-14-1",
+    "verdict": "通過",
+    "reason": "對照週二和週三刻度再求差"
+  },
+  "4b811d7032e9f88021": {
+    "id": "new-P6-data-14-2",
+    "verdict": "通過",
+    "reason": "對照週四和週五刻度再求差"
+  },
+  "3388587fe2257c1bf3": {
+    "id": "new-P4-data-10-1",
+    "verdict": "通過",
+    "reason": "沿東西兩區棒高讀刻度再求差"
+  },
+  "7edf9a0d0799277fea": {
+    "id": "new-P4-data-10-2",
+    "verdict": "通過",
+    "reason": "按西南兩區對應刻度再求差"
+  },
+  "81a0dd10423d3debc4": {
+    "id": "fix-P1-mixed-07-3",
+    "verdict": "通過",
+    "reason": "先扣筆錢，再用剩餘款項扣簿錢"
+  },
+  "bb827ffb09ac5e601b": {
+    "id": "fix-P2-shapes-10-2",
+    "verdict": "通過",
+    "reason": "清楚引導比較所有邊，而非只看對邊"
+  },
+  "8f707c9a3076e9490f": {
+    "id": "fix-P2-shapes-10-4",
+    "verdict": "通過",
+    "reason": "畫圖後標出相等邊再確認對邊"
+  },
+  "531d384ef9706e300f": {
+    "id": "fix-P6-data-04-1",
+    "verdict": "通過",
+    "reason": "先算未知的排球比例，再加籃球比例"
+  },
+  "14d619bd10585c5a22": {
+    "id": "fix-P6-data-04-2",
+    "verdict": "通過",
+    "reason": "先算未知的參考書比例，再加科普書"
+  },
+  "e7531f3cfe937dd293": {
+    "id": "fix-P6-data-04-3",
+    "verdict": "通過",
+    "reason": "先算未知的汽水比例，再合併果汁比例"
+  },
+  "f1c116eef8c92cb4fa": {
+    "id": "fix-P3-data-15-1",
+    "verdict": "通過",
+    "reason": "定位橙和香蕉的棒高再加"
+  },
+  "2d263595b4814be421": {
+    "id": "fix-P3-mixed-16-3",
+    "verdict": "通過",
+    "reason": "先求三盒餅乾總價，再加糖價"
+  },
+  "a917c1430b70d5b65c": {
+    "id": "fix-P4-number-17-1",
+    "verdict": "通過",
+    "reason": "逐個數除以5，根據是否整除分類"
+  },
+  "7cdbdb1085c43c6820": {
+    "id": "fix-P4-shapes-19-1",
+    "verdict": "通過",
+    "reason": "標等長邊，再釐清要全部邊等長"
+  },
+  "24f1131dec7f0b2fc3": {
+    "id": "fix-P4-shapes-19-2",
+    "verdict": "通過",
+    "reason": "用標邊及紙角比較來確認配對條件"
+  },
+  "bff6633fa3c35ae7f2": {
+    "id": "fix-P6-number-27-3",
+    "verdict": "通過",
+    "reason": "計算減少人數再從原人數扣除"
+  },
+  "643d4eea91ab96fcfe": {
+    "id": "fix-P6-number-27-4",
+    "verdict": "通過",
+    "reason": "先算新增本數再回加"
+  },
+  "64ba9680530a172a81": {
+    "id": "fix-P6-algebra-28-1",
+    "verdict": "通過",
+    "reason": "視括號為一套，同除3再扣簿價"
+  },
+  "fe968a0c4ec9bbfeaf": {
+    "id": "fix-P6-algebra-28-3",
+    "verdict": "通過",
+    "reason": "先除箱數，再補回每箱借出的書"
+  },
+  "c07e172bfaafddecca": {
+    "id": "fix-P6-algebra-28-4",
+    "verdict": "通過",
+    "reason": "先除倍數，再由三年後倒推現齡"
+  },
+  "e6eab8210309c1b56d": {
+    "id": "fix-P5-shapes-32-1",
+    "verdict": "通過",
+    "reason": "選點並量往多個方向的距離，檢驗是否相等"
+  },
+  "0d8ca19835a9e174f7": {
+    "id": "fix-P6-number-35-1",
+    "verdict": "通過",
+    "reason": "從原團員數求增加人數再加回"
+  },
+  "53d7322b7c92354995": {
+    "id": "fix-P6-number-35-2",
+    "verdict": "通過",
+    "reason": "先算用量再從原水量扣除"
+  },
+  "0dcd527c569d1a07da": {
+    "id": "fix-P6-number-35-3",
+    "verdict": "通過",
+    "reason": "先求加幅再加回原價"
+  },
+  "43254621b723cb5805": {
+    "id": "fix-P6-number-35-4",
+    "verdict": "通過",
+    "reason": "先算減少重量再從原重量扣減"
+  },
+  "3dfc859de76c9dfba3": {
+    "id": "fix-P2-shapes-36-3",
+    "verdict": "退修",
+    "reason": "要求核對邊及角，提示只比較邊長，遺漏另一空的角"
+  },
+  "e442b59f45912a98d6": {
+    "id": "fix-P6-data-42-2",
+    "verdict": "通過",
+    "reason": "以全圓求閱讀比例，再按大小相減"
+  },
+  "525e96dde334b1c320": {
+    "id": "new-P3-mixed-07-1",
+    "verdict": "通過",
+    "reason": "四包種子的總價加花盆價格"
+  },
+  "15baf60290f8a367ab": {
+    "id": "new-P3-mixed-07-2",
+    "verdict": "通過",
+    "reason": "六包種子的總價加花盆價格"
+  },
+  "38eb06ac4f2bf7d007": {
+    "id": "fix-P3-shapes-14-2",
+    "verdict": "通過",
+    "reason": "由紙角重合辨認角的類別，沒有洩露類別名稱"
+  },
+  "5d7deecad9a32e1e2b": {
+    "id": "fix-P4-number-17-1",
+    "verdict": "通過",
+    "reason": "逐一除以5，按有無餘數放入不同組別"
+  },
+  "e0ac85d4b8899f1961": {
+    "id": "fix-P2-shapes-36-3",
+    "verdict": "通過",
+    "reason": "標記等邊並用紙角比較，兩個空格都有對應方法"
+  },
+  "b17f759853968c4e07": {
+    "id": "fix-P5-algebra-37-3",
+    "verdict": "通過",
+    "reason": "等式兩邊同減4再除3，保留 x 的值供驗算"
+  },
+  "5f05da585fa76d708e": {
+    "id": "fix-P5-algebra-37-4",
+    "verdict": "通過",
+    "reason": "等式兩邊同減3再除5，留待自行求值及驗算"
+  },
+  "e2446c8d2d74a05bba": {
+    "id": "new-P2-mixed-03-1",
+    "verdict": "通過",
+    "reason": "從10元付款扣鉛筆價，保留找贖計算"
+  },
+  "b5e298bcedbd418ef4": {
+    "id": "new-P2-mixed-03-2",
+    "verdict": "通過",
+    "reason": "付款減筆記簿價錢求找贖"
+  },
+  "36b9e9fdeac403ed86": {
+    "id": "new-P2-mixed-03-3",
+    "verdict": "通過",
+    "reason": "從20元扣除筆袋價，找贖留空"
+  },
+  "a0a8fa4a3917e082d5": {
+    "id": "new-P1-number-01-1",
+    "verdict": "通過",
+    "reason": "合併左右兩邊的花數"
+  },
+  "94219784e0bde78761": {
+    "id": "new-P3-number-05-1",
+    "verdict": "通過",
+    "reason": "指出一格是五分之一，按分子逐格塗"
+  },
+  "2193106aa564f8aa6d": {
+    "id": "new-P3-number-05-2",
+    "verdict": "通過",
+    "reason": "指出一格是十分之一，以分子控制塗色量"
+  },
+  "8c5727ae71b544a581": {
+    "id": "new-P3-measures-06-2",
+    "verdict": "通過",
+    "reason": "由125毫升分五格，從125數兩小格至水面"
+  },
+  "3625d0a9495303f47a": {
+    "id": "new-P4-measures-09-3",
+    "verdict": "通過",
+    "reason": "使用相片長和闊相乘求面積"
+  },
+  "3bebe0cd1d784d9f5c": {
+    "id": "new-P2-data-04-1",
+    "verdict": "通過",
+    "reason": "看圖例後點算第一和第二組再相減"
+  },
+  "cf03ffdbc70b91f0d3": {
+    "id": "new-P2-data-04-2",
+    "verdict": "通過",
+    "reason": "按圖例數丙、丁兩組符號再求差"
+  },
+  "15bafd9da4f5d7e73b": {
+    "id": "new-P2-data-04-3",
+    "verdict": "通過",
+    "reason": "定位甲乙兩行後大數減小數"
+  },
+  "78c5a637ba9bf5964f": {
+    "id": "new-P4-number-08-3",
+    "verdict": "通過",
+    "reason": "先用12除候選數，再用候選數除3，兼顧兩個條件"
+  },
+  "53d06433d19c03bd3a": {
+    "id": "new-P5-algebra-11-1",
+    "verdict": "通過",
+    "reason": "兩邊減5再除2，保留未知數"
+  },
+  "6276fe2b940d491a1b": {
+    "id": "new-P5-algebra-11-2",
+    "verdict": "通過",
+    "reason": "兩邊加4再除3，方向及係數正確"
+  },
+  "2d75956aac22e16de5": {
+    "id": "new-P5-algebra-11-3",
+    "verdict": "通過",
+    "reason": "兩邊同減8再除5，不直接填值"
+  },
+  "00b81a69928906888c": {
+    "id": "new-P5-number-12-1",
+    "verdict": "通過",
+    "reason": "把藍繩長度改寫為四分之幾，與紅繩相加"
+  },
+  "1f1fe390277fd0dd7e": {
+    "id": "new-P5-number-12-2",
+    "verdict": "通過",
+    "reason": "將裁去的布長改寫成六分之幾再相減約簡"
+  },
+  "94427e0a72cff93f92": {
+    "id": "new-P6-measures-13-2",
+    "verdict": "通過",
+    "reason": "由120度再向橙線數一小格"
+  },
+  "c82e1dc3d05ffc9b5e": {
+    "id": "new-P6-mixed-15-1",
+    "verdict": "通過",
+    "reason": "兩小時及一小時分段計路程，再合併"
+  },
+  "d8097ca9d0d49b1bb5": {
+    "id": "new-P6-mixed-15-2",
+    "verdict": "通過",
+    "reason": "分別計三小時和兩小時路程再加"
+  },
+  "847a8cafa8cfb2cd59": {
+    "id": "new-P6-data-14-1",
+    "verdict": "通過",
+    "reason": "沿週二、週三兩點對照刻度再求差"
+  },
+  "359a6cace3dccfc118": {
+    "id": "new-P6-data-14-2",
+    "verdict": "通過",
+    "reason": "指引讀週四、週五讀數後比較差距"
+  },
+  "40847c827609b7a2d6": {
+    "id": "new-P4-data-10-1",
+    "verdict": "通過",
+    "reason": "由東區、西區兩棒讀數，再按大小相減"
+  },
+  "c1e541508ddfccd035": {
+    "id": "new-P4-data-10-2",
+    "verdict": "通過",
+    "reason": "對照西區及南區棒高後求差"
+  },
+  "04f91ebecd4ec4de20": {
+    "id": "new-P1-shapes-16-1",
+    "verdict": "通過",
+    "reason": "先畫鉛筆等三物件的位置，再看哪個居中"
+  },
+  "9e9e23fa6fc4efad0a": {
+    "id": "new-P1-shapes-16-2",
+    "verdict": "通過",
+    "reason": "依序畫出剪刀到膠水的記號，再按相鄰位置判斷"
+  },
+  "6edbff62aed9935005": {
+    "id": "new-P5-shapes-17-1",
+    "verdict": "通過",
+    "reason": "由圓柱底部輪廓想像平行切面"
+  },
+  "158eb77e115683754f": {
+    "id": "new-P5-shapes-17-2",
+    "verdict": "通過",
+    "reason": "由三角柱底面輪廓推想平行截面，未直給形狀"
+  }
+}

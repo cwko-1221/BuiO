@@ -454,7 +454,7 @@ test('AI answers are repaired, checked and refused safely', async t => {
   assert.equal(usable({ type: 'choice', prompt: 'Choose the word to complete the sentence.', options: ['a', 'an'], answer: 'an' }), false, 'the sentence is missing');
   assert.match(ai.toQuestion({ type: 'choice', prompt: 'Complete the sentence.', text: 'I ate ____ apple.', options: ['a', 'an'], answer: 'an' }, ['choice']).prompt, /I ate ____ apple/);
   // Each subject is asked for in its own way, and none but a reading task mentions a passage.
-  const asks = async (subject, passage = '') => { const from = calls.length; reply = () => says(JSON.stringify({ questions: [{ type: 'short', prompt: '為甚麼？' }] })); await ai.questions({ ...ask, subject, passage, counts: { short: 1 } }); return calls[from].body.messages[1].content; };
+  const asks = async (subject, passage = '') => { const from = calls.length; const question=subject==='math'?{type:'calc',prompt:'3 + 4 = ?',answer:'7',expression:'3 + 4'}:{type:'short',prompt:'為甚麼？'}; reply = () => says(JSON.stringify({ questions: [question] })); await ai.questions({ ...ask, subject, passage, counts: { [question.type]: 1 } }); return calls[from].body.messages[1].content; };
   assert.match(await asks('math'), /不是閱讀理解。考數學概念/);
   assert.match(await asks('science'), /不是閱讀理解。考科學知識/);
   assert.doesNotMatch(await asks('chinese', '他拿出膠袋。'), /不是閱讀理解/);
@@ -503,9 +503,9 @@ test('AI answers are repaired, checked and refused safely', async t => {
   const word = await strand({ category: 'speaking', counts: { word: 1 } }, { type: 'word', word: '書包', meaning: 'school bag' });
   assert.deepEqual([word.question.word, word.question.jyutping], ['書包', 'syu1 baau1']);
   assert.match((await strand({ subject: 'math', category: 'measures', counts: { calc: 1 } }, { type: 'calc', prompt: '共多少？', expression: '2+3' })).said, /只考「度量」範疇[\s\S]*"expression"/);
-  const chart = (grade, topic) => strand({ subject: 'math', category: 'data', grade, topic, counts: { calc: 1 } }, { type: 'calc', prompt: '共多少？', expression: '2+3' });
-  assert.match((await chart('P3', '水果')).said, /不可考：折線圖、平均數、圓形圖/);
-  assert.match((await chart('P3', '平均數')).said, /不可考：折線圖、圓形圖/, 'unless the teacher asks for it');
+  const chart = (grade, topic) => strand({ subject: 'math', category: 'data', grade, topic, counts: { tool: 1 } }, { type:'tool',tool:'chart',title:'水果',target:0,bars:[{name:'蘋果',value:4},{name:'梨',value:6},{name:'橙',value:8}] });
+  assert.match((await chart('P3', '水果')).said, /不可考：複合棒形圖、折線圖、平均數、圓形圖/);
+  await assert.rejects(chart('P3', '平均數'));
   assert.doesNotMatch((await chart('P6', '水果')).said, /不可考：/);
   const sum = (answer, expression) => ai.toQuestion({ type: 'choice', prompt: '共多少？', options: ['12 元', '15 元'], answer, expression }, ['choice'], '', false, 'math');
   assert.ok(sum('12 元', '3×4'));
@@ -996,7 +996,7 @@ test('homework keeps its strand, and older homework is placed by what is in it',
     assert.ok(!list || types.includes(list), at);
     if (id !== 'mixed') assert.deepEqual(types.filter(type => !areas.get(subject, 'mixed').types.includes(type)), [], `${at}: the mixed strand has them all`);
   }
-  assert.deepEqual(areas.focusFor(areas.get('math', 'measures'), 'P6').map(item => item[0]), ['周界', '面積', '體積', '速率']);
+  assert.deepEqual(areas.focusFor(areas.get('math', 'measures'), 'P6').map(item => item[0]), ['單位換算', '量角器', '周界', '面積', '體積', '速率']);
 });
 
 for (const mode of ['json', 'postgres']) test(`${mode}: Chinese, English and Maths A/B groups only reach their own group`, async t => {

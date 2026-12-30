@@ -55,7 +55,7 @@ addEventListener('keydown', event => { if (event.key === 'Escape') shut(); });
 
 // ---------------------------------------------------------------- buttons
 async function act(what, game, button) {
-  if (what === 'play') { opener = button; show((await call(`/${game.id}`)).game); return; }
+  if (what === 'play') { window.BuiSound?.play('select'); opener = button; show((await call(`/${game.id}`)).game); return; }
   if (what === 'remove') { if (!confirm(t('removeAsk', { title: game.title }))) return; await call(`/${game.id}`, 'DELETE'); games = games.filter(item => item !== game); draw(); return; }
   let changed = null;
   if (what === 'toggle') changed = (await call(`/${game.id}`, 'PUT', { open: !game.open })).game;

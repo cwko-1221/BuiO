@@ -420,10 +420,7 @@ a { color: var(--accent-blue); text-decoration: none; }
     font-size: 1.6rem;
     font-weight: 800;
     margin-bottom: 8px;
-    background: linear-gradient(135deg, #33291f, #33291f);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: #33291f;
 }
 
 .login-subtitle {
@@ -572,10 +569,7 @@ a { color: var(--accent-blue); text-decoration: none; }
     font-size: 3rem;
     font-weight: 800;
     letter-spacing: 0.04em;
-    background: linear-gradient(135deg, #33291f, #33291f);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: #33291f;
     margin-bottom: 8px;
 }
 

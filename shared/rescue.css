@@ -1,0 +1,46 @@
+#buio-rescue { position:fixed; inset:0; z-index:9990; pointer-events:none; font:16px/1.5 system-ui,sans-serif; color:#33291f; }
+#buio-rescue [hidden], #buio-rescue[hidden] { display:none!important }
+#buio-rescue button {
+  cursor:pointer; border:0; border-radius:24px; padding:7px 15px; width:auto;
+  background:#def2e9; color:#095d5f; font:700 15px/1.5 system-ui,sans-serif;
+  min-height:40px; pointer-events:auto; letter-spacing:normal;
+}
+#buio-rescue .launch, #buio-rescue .next {color:white; background:#096e70; box-shadow:0 3px 0 #084e50}
+#buio-rescue .launch {position:absolute; top:calc(8px + env(safe-area-inset-top)); right:12px; border:1px solid #fff8db}
+#buio-rescue button:hover {filter:brightness(1.12)}
+#buio-rescue .show, #buio-rescue svg {position:absolute; inset:0; width:100%; height:100%}
+#buio-rescue svg {fill:none;stroke:#e85727;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px white)}
+#buio-rescue section {
+  position:absolute; margin:0; box-sizing:border-box; pointer-events:auto;
+  width:min(calc(100% - 16px),420px); padding:10px 16px 15px; max-height:calc(100dvh - 64px);overflow:auto;
+  background:#fffdf5; border:1px solid #dacdae; border-radius:18px;
+  box-shadow:0 8px 26px #543b2336; color:#382c23; text-align:left;
+}
+#buio-rescue header,#buio-rescue footer {display:flex;gap:10px;align-items:center;justify-content:space-between; padding:0; background:none; margin:0;min-height:auto}
+#buio-rescue strong {color:#096e70;font-size:15px}
+#buio-rescue .close {padding:0;width:40px;font-size:24px;background:#f6efdf;color:#62492f}
+#buio-rescue p {margin:6px 0 12px; line-height:1.55; font-size:17px; font-weight:600; overflow-wrap:anywhere}
+#buio-rescue canvas {width:100%; display:block; height:72px; object-fit:contain; background:repeating-linear-gradient(transparent 0 23px,#88b8ca40 23px 24px); margin-bottom:12px}
+#buio-rescue footer {justify-content:flex-end;flex-wrap:wrap}
+#buio-rescue .trial {display:grid;gap:4px;margin-bottom:8px}
+#buio-rescue .trial div {font-size:16px;font-weight:700;padding:3px 10px;background:#edf5f3;border-radius:9px;color:#155453}
+#buio-rescue .trial .focus {background:#ffedc9;color:#833b14}
+#buio-rescue .trial span {display:inline-block;font-size:23px;line-height:1.3;vertical-align:middle}
+body.has-rescue :is(#navbar,.topbar,.playbar) {padding-right:134px!important;box-sizing:border-box}
+@media(max-width:680px){
+  body.has-rescue :is(#navbar .navbar-user,.topbar .user,.playbar strong) {display:none!important}
+  body.has-rescue :is(#navbar .bui-title,.topbar h1) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+}
+#buio-rescue .columns {display:grid;grid-template-columns:1fr auto;gap:5px 0;padding:8px 14px 12px}
+#buio-rescue .columns header {display:contents}
+#buio-rescue .columns strong {grid-area:1/1;font-size:13px;align-self:center}
+#buio-rescue .columns .close {grid-area:1/2;justify-self:end;min-height:32px;width:32px;line-height:1}
+#buio-rescue .columns p {grid-area:1/1/2/3;justify-self:center;align-self:center;margin:0 0 0 62px;color:#a83c1a;font-size:18px}
+#buio-rescue .columns canvas {grid-column:1/-1;height:auto;margin:0;background:repeating-linear-gradient(transparent 0 21px,#88b8ca2e 21px 22px)}
+#buio-rescue .columns footer {grid-column:1/-1}
+@media(max-width:360px) {
+  #buio-rescue .columns p {font-size:15px}
+  #buio-rescue .columns strong {font-size:11px}
+}
+
+#buio-rescue .quick-demo {position:absolute;right:12px;top:calc(56px + env(safe-area-inset-top));font-size:13px;min-height:32px;box-shadow:0 2px 6px #2342}

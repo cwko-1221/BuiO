@@ -5,8 +5,8 @@ export class Sound {
   unlock() {
     if (!this.ctx) { const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return; const c = this.ctx = new Context();
       this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 1; const squash = c.createDynamicsCompressor(); this.master.connect(squash); squash.connect(c.destination);
-      this.fx = c.createGain(); this.fx.gain.value = .5; this.fx.connect(this.master); this.music = c.createGain(); this.music.gain.value = .2; this.music.connect(this.master);
-      const echo = c.createDelay(1), back = c.createGain(), wet = c.createGain(); echo.delayTime.value = .28; back.gain.value = .34; wet.gain.value = .3; echo.connect(back); back.connect(echo); echo.connect(wet); wet.connect(this.master); this.echo = echo;
+      this.fx = c.createGain(); this.fx.gain.value = .5; this.fx.connect(globalThis.BuiSound?.bus(this.master, 'effects') ?? this.master); this.music = c.createGain(); this.music.gain.value = .2; this.music.connect(globalThis.BuiSound?.bus(this.master, 'music') ?? this.master);
+      const echo = c.createDelay(1), back = c.createGain(), wet = c.createGain(); echo.delayTime.value = .28; back.gain.value = .34; wet.gain.value = .3; echo.connect(back); back.connect(echo); echo.connect(wet); wet.connect(globalThis.BuiSound?.bus(this.master, 'effects') ?? this.master); this.echo = echo;
       this.hiss = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = this.hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {});
   }

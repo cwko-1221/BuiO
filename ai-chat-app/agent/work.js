@@ -9,7 +9,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const workersAi = require('../../shared/workers-ai');
 const ai = require('../../shared/ai');
-const google = require('../../shared/google-ai');
 const usage = require('../../shared/ai-usage');
 const models = require('../models');
 const tools = require('../tools');
@@ -200,7 +199,6 @@ function wire(body) {
   };
 }
 
-const RETRY = 1500, wait = (ms, signal) => new Promise(resolve => { const timer = setTimeout(resolve, ms); signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
 let atWork = 0;
 /**
  * Does one piece of work and leaves its answer in `job`. `ask`: what answer() has made ready,
@@ -471,17 +469,15 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
   }
 
   // ------------------------------------------------------------ the AI
-  let given = candidates;
   const line = randomUUID();
-  state.most = budget(given[0]);
+  state.most = budget(candidates[0]);
   async function* model(asked, signal) {
     const body = wire(asked), both = AbortSignal.any([signal, job.stop.signal]);
-    // The last choice gets a second chance when the line was cut or Cloudflare was busy for a moment.
-    for (const [i, name] of [...given, given.at(-1)].entries()) {
-      if (job.googleFailed && google.isModel(name)) continue;
-      if (i < given.length - 1 && (ai.resting(name) || ((state.met || state.looked) && ai.logs(name)))) continue;
-      if (i === given.length) await wait(RETRY, both);
-      if (job.googleFailed) job.tell({ fallback: models.idOf(name) });
+    const given = models.remaining(job, candidates).filter(name => !((state.met || state.looked) && ai.logs(name)));
+    if (!given.length) throw (state.problem ||= Object.assign(new Error('沒有可用的模型。'), { code: 'AI_BUSY', expected: true, status: 503 }));
+    for (const [i, name] of given.entries()) {
+      if (i < given.length - 1 && ai.resting(name)) continue;
+      models.announceFallback(job, name);
       let written = '', used = null, begun = false;
       const chunk = (delta, finish = null) => ({ id: 'r', object: 'chat.completion.chunk', created: 1, model: 'school', choices: [{ index: 0, delta, finish_reason: finish }] });
       const count = () => { state.cached += Number(used?.prompt_tokens_details?.cached_tokens) || 0; if (!ai.outside(name)) state.neurons += usage.neurons({ model: name, body, usage: used, text: written }); };
@@ -493,13 +489,11 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
           if (part.end) { used = part.usage || null; yield chunk({}, called ? 'tool_calls' : part.end === 'length' ? 'length' : 'stop'); }
         }
         count(); job.model = models.idOf(name); state.most = budget(name); 
-        // The free models' limits are by the minute as well, so they are tried again at the next step.
-        given = given.filter((other, at) => at >= Math.min(i, given.length - 1) || ai.outside(other));
         return;
       } catch (error) {
         if (begun) count();
-        if (begun || i === given.length || (i === given.length - 1 && !['AI_BUSY', 'AI_UNREACHABLE', 'AI_TIMEOUT'].includes(error.code)) || !(ai.passes(name, error) || error.code === 'AI_UNREACHABLE')) { state.problem ||= error; throw error; }
-        if (i < given.length - 1 && google.isModel(name) && ['AI_BUSY', 'AI_TIMEOUT'].includes(error.code)) job.googleFailed = true;
+        job.failedModels.add(name);
+        if (begun || both.aborted || i === given.length - 1 || !(ai.passes(name, error) || error.code === 'AI_UNREACHABLE')) { state.problem ||= error; throw error; }
       }
     }
   }

@@ -1239,6 +1239,8 @@ export class Coast3dView {
     if(kind==='lost'&&this.tier!=='desktop'&&!this.beenAway())this.memory=spareMore(this.memory);
     if(!this.options.retry||!mayReopen())return false;
     this.failed=true;
+    this.life?.score?.stop();
+    audio.jet(0);audio.sled(0);audio.glide(0);audio.car(0);
     this.classmates?.destroy();this.classmates=undefined;
     this.modelAbort.abort();this.residentAbort.abort();
     cancelAnimationFrame(this.frame);this.frame=0;
@@ -1295,6 +1297,8 @@ export class Coast3dView {
   private fail(message=this.t('海岸小鎮未能載入。','The coast could not load.')) {
     if(this.failed||this.abort.signal.aborted)return;
     this.failed=true;
+    this.life?.score?.stop();
+    audio.jet(0);audio.sled(0);audio.glide(0);audio.car(0);
     this.classmates?.destroy();this.classmates=undefined;
     this.modelAbort.abort();
     this.residentAbort.abort();
@@ -1638,7 +1642,7 @@ export class Coast3dView {
     // Walked off, or went under, while the answer was on its way.
     if(this.ride||ride.riding||ride.place!==(this.realm?.id??null)||Math.hypot(ride.at[0]-p.x,ride.at[1]-p.z)>ride.reach+4){mates?.giveBack([ride.at[0],ride.rest,ride.at[1],ride.yaw]);return;}
     if(this.play?.onSkis)this.play.takeOff();
-    this.cancelRoute();this.ride=ride;this.rideSpeed=0;
+    this.cancelRoute();audio.sfx('decorate');this.ride=ride;this.rideSpeed=0;
     this.fleet!.hold(ride,'me');
     const walk=this.walk!,[x,z]=ride.at;
     if(ride.kind==='balloon'){
@@ -1672,6 +1676,7 @@ export class Coast3dView {
     const walk=this.walk!,p=(this.driver??walk).position(),high=!!this.driver?.aloft,out=this.driver?.stepOff();
     if(this.driver&&!out&&!sent){this.showStatusNote(this.t('這裡沒有落腳的地方，先駛回陸地吧！','Nowhere to stand here. Head back to dry land first!'),2800);return;}
     this.cancelRoute();
+    if(!sent)audio.sfx('step');
     this.ride=undefined;this.driver=undefined;delete this.root.dataset.riding;
     ride.put(p.x,p.y,p.z,ride.yaw);
     if(ride.kind==='balloon'){
@@ -2148,6 +2153,7 @@ export class Coast3dView {
   private openDialogue(npcId:string) {
     const profile=getNpcStory(npcId);
     const cursor=this.npcStoryCursor.get(npcId)??0;
+    audio.sfx('tap');
     this.dialogueNpc=profile;
     this.dialogueChapter=cursor%profile.chapters.length;
     this.dialoguePage=0;
@@ -2426,6 +2432,7 @@ export class Coast3dView {
       this.closeDialogue();this.quests.closeModal();
       if(this.status.dataset.mode==='notice')this.status.hidden=true;
     }
+    if(this.overview!==active)audio.sfx('tap');
     this.overview=active;this.mapNeedsRender=true;this.clearInput();this.mapDistrict='';
     this.root.dataset.overview=String(active);
     this.root.querySelector('[data-coast="map"]')!.setAttribute('aria-pressed',String(active));
@@ -2930,7 +2937,7 @@ export class Coast3dView {
     }
   };
   private renderFrame(time:number){
-    if(document.hidden||this.failed||this.abort.signal.aborted){audio.jet(0);audio.sled(0);audio.glide(0);this.frame=0;return;}
+    if(document.hidden||this.failed||this.abort.signal.aborted){audio.jet(0);audio.sled(0);audio.glide(0);audio.car(0);this.frame=0;return;}
     if(this.renderer?.getContext().isContextLost()){this.contextLost();return;}
     // The sharpness trial draws its own frames; one picture a frame, not two.
     if(this.probing){this.frame=requestAnimationFrame(this.draw);return;}
@@ -3043,6 +3050,7 @@ export class Coast3dView {
       else this.visualNormal.lerp(this.floorNormal,1-Math.exp(-dt*(grounded?9:14))).normalize();
       this.walker!.pivot.position.set(p.x,this.footY,p.z);
       const ride=this.ride;
+      audio.car(ride?.kind==='car' && canMove ? Math.min(1,Math.abs(speed)/11) : 0);
       if(ride){
         ride.put(p.x,this.footY-(driver?.006:0),p.z,driver?heading:ride.yaw);ride.usedAt=time;
         this.rideSpeed=speed;
@@ -3133,6 +3141,11 @@ export class Coast3dView {
       }
       const activeCamera=this.overview?this.mapCamera:this.camera.camera;
       if(!realm&&!this.overview&&!this.quests.isModalOpen())this.lanterns?.update(time,dt,p,activeCamera);
+      this.life?.score?.update(dt,{
+        x:p.x,y:p.y,z:p.z,speed,gait,stepped,swimming:floating,flying:flying||!!driver?.aloft,
+        district:region.id,special:area?.id??(this.snowHere?'snow':undefined),
+        light:this.lightMode,focused:!canMove||!!play?.busy,fishing:this.life.casting
+      });
       this.life?.update(dt,time,canMove&&!this.ride&&!play?.busy&&!realm&&!this.snowHere&&!floating);
       if(this.life)this.life.object.visible=!this.overview&&!realm&&!this.waterline!.under;
       this.syncDeeds(time,dt,p,activeCamera,canMove&&!this.ride&&!play?.busy);
@@ -3242,7 +3255,7 @@ export class Coast3dView {
     this.warmQueue.clear();
     FADES.settle();
     Reflect.deleteProperty(window,'__moonbay3dFades');
-    audio.jet(0);audio.sled(0);audio.glide(0);
+    audio.jet(0);audio.sled(0);audio.glide(0);audio.car(0);
     if(this.noticeTimer){window.clearTimeout(this.noticeTimer);this.noticeTimer=0;}
     this.closeDialogue();
     this.quests.destroy();

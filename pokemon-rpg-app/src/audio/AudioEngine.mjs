@@ -153,8 +153,8 @@ export class AudioEngine {
       this.musicBus = this.ctx.createGain();
       this.sfxBus = this.ctx.createGain();
 
-      this.musicBus.connect(this.master);
-      this.sfxBus.connect(this.master);
+      this.musicBus.connect(globalThis.BuiSound?.bus(this.master, 'music') ?? this.master);
+      this.sfxBus.connect(globalThis.BuiSound?.bus(this.master, 'effects') ?? this.master);
       this.master.connect(comp);
       this.syncGains();
     }
@@ -352,6 +352,8 @@ export class AudioEngine {
         this.tone({ freq: 480, freqEnd: 310, type: 'triangle', dur: 0.09, gain: 0.18 });
         break;
       case 'dialogue_blip':
+        if (now - (this.lastBlip ?? -Infinity) < .065) return;
+        this.lastBlip = now;
         this.tone({ freq: 520 + Math.random() * 90, type: 'sine', dur: 0.035, gain: 0.09 });
         break;
       case 'step_grass':

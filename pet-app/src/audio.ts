@@ -25,6 +25,11 @@ export class AudioEngine {
   private context?: AudioContext;
   private master?: GainNode;
   private music?: GainNode;
+  private ambience?: GainNode;
+  ambientOutlet() {
+    return this.context && this.ambience && this.enabled && !this.isDocumentHidden()
+      ? {context: this.context, node: this.ambience} : null;
+  }
   private sfxGain?: GainNode;
   private timer = 0;
   private step = 0;
@@ -112,7 +117,12 @@ export class AudioEngine {
       this.context = new Context();
       this.context.addEventListener('statechange', this.onAudioStateChange);
       this.master = this.context.createGain(); this.music = this.context.createGain(); this.sfxGain = this.context.createGain();
-      this.master.connect(this.context.destination); this.music.connect(this.master); this.sfxGain.connect(this.master);
+      this.master.connect(this.context.destination);
+      const mix = (window as Window & {BuiSound?: {bus(target: GainNode, channel: string): GainNode}}).BuiSound;
+      this.music.connect(mix?.bus(this.master, 'music') ?? this.master);
+      this.sfxGain.connect(mix?.bus(this.master, 'effects') ?? this.master);
+      this.ambience = this.context.createGain();
+      this.ambience.connect(mix?.bus(this.master, 'ambience') ?? this.master);
       this.updateLevels();
     }
     if (this.context.state === 'suspended') await this.context.resume();
@@ -171,6 +181,21 @@ export class AudioEngine {
     sources[0].onended=()=>gain.disconnect();set(level,now);
     this.loops.set(name,{set,stop:at=>{for(const s of sources)s.stop(at);}});
   }
+  /** Small electric car: a low motor and a softer gear harmonic, both tracking wheel speed. */
+  car(level:number) {
+    this.sustain('car',level,(context,out)=>{
+      const motor=context.createOscillator(), gears=context.createOscillator(), partial=context.createGain();
+      motor.type='triangle'; partial.gain.value=.21;
+      motor.connect(out); gears.connect(partial).connect(out);
+      motor.start(); gears.start();
+      const voices=[motor,gears];
+      return (speed,at)=>{
+        motor.frequency.setTargetAtTime(68+speed*118,at,.13);
+        gears.frequency.setTargetAtTime(204+speed*359,at,.16);
+        return voices;
+      };
+    },.085);
+  }
   /** The whirr of an electric snowmobile, higher the faster it goes. */
   sled(level:number) {
     this.sustain('sled',level,(context,out)=>{
@@ -213,6 +238,7 @@ export class AudioEngine {
     this.master.gain.value = this.enabled && !this.isDocumentHidden() ? .85 : 0;
     this.music.gain.value = this.musicPaused ? 0 : this.musicLevel;
     this.sfxGain.gain.value = this.sfxLevel;
+    if (this.ambience) this.ambience.gain.value = this.sfxLevel;
   }
 
   setTheme(theme: string) { const next=THEMES[theme]||theme==='quiet'?theme:'bedroom';if(next===this.theme)return;this.stopMusicLoop();this.theme=next;this.step=0;this.syncMusicLoop(); }

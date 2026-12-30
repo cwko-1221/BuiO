@@ -1,0 +1,106 @@
+[
+  {
+    "grade": "P1",
+    "category": "shapes",
+    "topic": "位置詞，從你的左至右排三件不同物件，問哪一件在另外兩件之間，僅文字足夠",
+    "counts": {
+      "choice": 2
+    },
+    "instrument": "",
+    "index": 15,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 1
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 1
+      }
+    ]
+  },
+  {
+    "grade": "P5",
+    "category": "shapes",
+    "topic": "直圓柱或角柱平行底面的截面形狀，只給足夠文字",
+    "counts": {
+      "choice": 2
+    },
+    "instrument": "",
+    "index": 16,
+    "complete": true,
+    "returned": 2,
+    "rounds": [
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 1
+      },
+      {
+        "models": {
+          "write": "Qwen 3.8",
+          "review": "Gemma 4",
+          "blind": "Qwen 3.8"
+        },
+        "attempts": {
+          "write": [
+            "Qwen 3.8"
+          ],
+          "review": [
+            "Gemma 4"
+          ],
+          "blind": [
+            "Qwen 3.8"
+          ]
+        },
+        "kept": 1
+      }
+    ]
+  }
+]

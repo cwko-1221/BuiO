@@ -12,7 +12,7 @@ document.addEventListener('touchmove', event => {
 }, { passive: false });
 
 import { ABILITIES, DIFFICULTIES, MAPS, TOWERS, WORLD, towerStats } from './content.js?v=20260809-path-grid-1';
-import { CrystalAudio } from './audio.js?v=20261205-optional-storage-1';
+import { CrystalAudio } from './audio.js?v=20261229-mix';
 import { requestJson, startQuestionSession, socketRequest } from './session-start.js?v=20261120-battle-1';
 import { MAP_ART, MAP_THUMB, TOWER_ART, atlasPosition } from './assets.js?v=20260817-thumbs';
 
@@ -576,6 +576,7 @@ async function openQuestion() {
   if(!simulation||!questionSessionId||$('questionPanel').classList.contains('open'))return;
   unlockAudio();
   $('questionPanel').classList.add('open');
+  audio.focusQuestion(true);
   await loadQuestion();
 }
 
@@ -675,6 +676,7 @@ async function answerQuestion(index) {
 }
 
 function closeQuestion() {
+  audio.focusQuestion(false);
   // A sent answer can already be committed. Keep its retry available until it
   // resolves, or the pupil explicitly leaves this question.
   questionRequest?.abort();

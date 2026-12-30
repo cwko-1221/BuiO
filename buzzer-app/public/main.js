@@ -149,6 +149,18 @@ function phase() {
   return session.phase;
 }
 function remaining() { return Math.min(3, Math.max(1, Math.ceil((session.opensAt - serverTime()) / 1000))); }
+let lastRound = '', heard = new Set();
+function announce(current) {
+  const key = session.id + ':' + session.round;
+  if (lastRound !== key) { heard.clear(); lastRound = key; }
+  const cue = current === 'countdown' ? 'tick' + remaining()
+    : current === 'judged' ? (session.verdict ? 'reward' : 'wrong')
+    : current === 'ended' ? 'complete'
+    : ['open','claimed'].includes(current) ? current : '';
+  if (!cue || heard.has(cue)) return;
+  heard.add(cue);
+  if (connected && !document.hidden) window.BuiSound?.play(cue);
+}
 function renderSession() {
   if (!session) return;
   const current = phase();
@@ -159,6 +171,7 @@ function renderSession() {
   app.dataset.phase = current; app.dataset.round = session.round;
   const teacher = user.role === 'teacher';
   app.classList.toggle('student-main', !teacher);
+  if (teacher) announce(current);
   if (teacher) renderTeacher(current); else renderStudent(current);
   document.querySelectorAll('[data-action]').forEach(button => {
     const activate = () => {
@@ -240,6 +253,10 @@ async function init() {
   document.documentElement.lang = english() ? 'en-US' : 'zh-HK';
   document.querySelector('#back').textContent = tr('返回平台', 'Back to platform');
   document.querySelector('#title').textContent = tr('搶答課堂', 'Buzz classroom');
+  if (user.role === 'teacher') {
+    window.BuiSound?.arm();
+    document.querySelector('#connection').insertAdjacentHTML('beforebegin','<buio-sound compact></buio-sound>');
+  }
   const id = new URL(location.href).searchParams.get('session');
   if (id) await enter(id);
   else if (user.role === 'teacher') {

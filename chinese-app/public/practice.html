@@ -10,6 +10,11 @@
   <script src="/shared/i18n/chinese.js?v=20261227-1"></script>
   <link rel="stylesheet" href="/chinese/css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3/dist/hanzi-writer.min.js"></script>
+  <script src="/shared/sound.js?v=2" data-arm></script>
+  <link rel="stylesheet" href="/shared/rescue.css?v=mathcoach3">
+  <script defer src="/shared/math-lesson.js?v=mathcoach3"></script>
+  <script defer src="/shared/rescue-screen.js?v=mathcoach3"></script>
+  <script defer src="/shared/rescue.js?v=mathcoach3" data-subject="chinese"></script>
 </head>
 <body>
   <div id="root"></div>
@@ -257,6 +262,7 @@
     }
 
     function playTts() {
+      window.BuiSound?.hush();
       const it = currentItem(); if (!it) return;
       stopTts();
       state.message = browserSpeak(it.traditionalText) ? '' : t('c.noTts');
@@ -265,6 +271,7 @@
 
     async function startRecording() {
       if (!state.pronunciationAvailable || state.submitting || rec.requested || state.recording) return;
+      window.BuiSound?.hush();
       rec.requested = true;
       stopTts();
       await new Promise(r => setTimeout(r, 150));
@@ -391,6 +398,7 @@
         await patchAttemptItem(resultPatch, itemId);
         // A pass stays a single short line. Only a retry explains itself, so the
         // child is told what the scorer actually heard.
+        window.BuiSound?.play(data.correct ? 'correct' : 'retry');
         state.message = data.correct
           ? t('c.scoreOk', { score: scoreTxt })
           : t('c.scoreBad', { score: scoreTxt, extra: data.message ? `　${data.message}` : '' });
@@ -417,6 +425,7 @@
           assessmentPronunciationProvider: 'self-assessment',
         });
       }
+      window.BuiSound?.play(correct ? 'correct' : 'retry');
       state.message = t(correct ? 'c.markedPass' : 'c.markedFail');
       render();
     }
@@ -430,6 +439,7 @@
       if (state.index < state.items.length - 1) { state.index++; state.hwDone = false; state.message = ''; render(); return; }
       try {
         const r = await api(`/api/chinese/student/attempts/${state.attemptId}/complete`, { method: 'POST' });
+        window.BuiSound?.play('complete');
         state.phase = 'done'; state.finalScore = r.score; state.message = t('c.finishedScore', { score: r.score });
         render();
       } catch (e) { toast(e.message, 'error'); }
@@ -596,6 +606,14 @@
       if (svg) _hwSvg = svg;
     }
 
+    function finishHandwriting() {
+      if (state.hwDone) return;
+      state.hwDone = true;
+      if (!rec.requested && !state.recording && !rec.stopping) window.BuiSound?.play('ink');
+      patchAttemptItem({ handwritingCorrect: true });
+      render();
+    }
+
     function runQuiz(text, key) {
       const initialContainer = document.getElementById('hanzi-writer-target');
       if (!initialContainer) return;
@@ -611,7 +629,7 @@
         if (_hwCancelled || _hwKey !== key || !container) return;
         if (idx >= chars.length) {
           captureSvg(container);
-          state.hwDone = true; patchAttemptItem({ handwritingCorrect: true }); render();
+          finishHandwriting();
           return;
         }
         container.innerHTML = '';
@@ -643,7 +661,7 @@
                 const activeContainer = document.getElementById('hanzi-writer-target');
                 if (!activeContainer || _hwCancelled || _hwKey !== key) return;
                 captureSvg(activeContainer);
-                state.hwDone = true; patchAttemptItem({ handwritingCorrect: true }); render();
+                finishHandwriting();
               }, 600);
             }
           },

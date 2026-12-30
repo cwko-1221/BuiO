@@ -24,10 +24,10 @@ export class AudioEngine {
     this.context = new AudioContext({ latencyHint: 'interactive' });
     this.master = this.context.createGain();
     this.master.gain.value = 0.22;
-    this.master.connect(this.context.destination);
+    this.master.connect(globalThis.BuiSound?.bus(this.context.destination, 'effects') ?? this.context.destination);
     this.noiseBuffer = this.context.createBuffer(1, Math.floor(this.context.sampleRate * 1.4), this.context.sampleRate);
     const channel = this.noiseBuffer.getChannelData(0);
-    for (let i = 0; i < channel.length; i += 1) channel[i] = (Math.random() * 2 - 1) * (1 - i / channel.length);
+    for (let i = 0; i < channel.length; i += 1) channel[i] = Math.random() * 2 - 1;
   }
 
   setEnabled(enabled) {
@@ -41,6 +41,14 @@ export class AudioEngine {
 
   play(name, options = {}) {
     if (!this.enabled || !this.context || this.context.state !== 'running') return;
+    // Repeated pointer events should not turn a single gesture into a buzz.
+    const spacing = { hover:.16, stir:.14, pour:.36, splash:.11, impact:.045 }[name];
+    if (spacing) {
+      this.lastCue ??= new Map();
+      const now = this.context.currentTime;
+      if (now - (this.lastCue.get(name) ?? -Infinity) < spacing) return;
+      this.lastCue.set(name, now);
+    }
     const library = {
       hover: () => this.#tone(620, .035, 'sine', .055, 740),
       pickup: () => this.#tone(310, .085, 'triangle', .12, 430),
@@ -51,8 +59,18 @@ export class AudioEngine {
       wrong: () => { this.#tone(190, .11, 'triangle', .1, 150); this.#tone(140, .12, 'triangle', .08, 115, .08); },
       step: () => { this.#tone(520, .08, 'sine', .1, 690); this.#tone(780, .12, 'triangle', .08, 920, .075); },
       success: () => this.#successChord(),
-      pour: () => this.#noise(.65, 650, .07),
-      splash: () => this.#noise(.24, 1100, .09),
+      pour: () => {
+        this.#noise(.65, 650, .07);
+        for (let i = 0; i < 5; i++) {
+          const hz = 360 + i * 72 + Math.random() * 60;
+          this.#tone(hz,.065,'sine',.045,hz*1.48,.04+i*.115+Math.random()*.04);
+        }
+      },
+      splash: () => {
+        this.#noise(.24, 1100, .09);
+        this.#tone(190,.095,'sine',.08,340);
+        this.#tone(680,.055,'sine',.045,1230,.14);
+      },
       stir: () => this.#noise(.22, 430, .045),
       whoosh: () => this.#noise(.35, 900, .04),
       impact: () => {

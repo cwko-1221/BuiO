@@ -60,7 +60,7 @@ function beep() {
   if (!settings.sound) return;
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume();
-    const oscillator = audio.createOscillator(), gain = audio.createGain(); oscillator.connect(gain); gain.connect(audio.destination);
+    const oscillator = audio.createOscillator(), gain = audio.createGain(); oscillator.connect(gain); gain.connect(globalThis.BuiSound?.bus(audio.destination, 'effects') ?? audio.destination);
     oscillator.frequency.setValueAtTime(560, audio.currentTime); oscillator.frequency.exponentialRampToValueAtTime(720, audio.currentTime + .07);
     gain.gain.setValueAtTime(.025, audio.currentTime); gain.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + .11);
     oscillator.start(); oscillator.stop(audio.currentTime + .12);

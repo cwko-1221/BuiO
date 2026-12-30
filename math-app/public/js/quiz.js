@@ -15,6 +15,8 @@
     let questions = [];
     let quizId = null;
     let currentIndex = 0;
+    window.BuiSound?.arm();
+    let streak = 0;
     let answers = []; // marked on this device: { index, isCorrect, userAnswer, correctAnswer, timeTaken, ... }
     let timer = null;
     let questionStartTime = 0;
@@ -566,6 +568,7 @@
             questions = data.questions;
             quizId = data.quizId;
             quizTicket = data.ticket;
+            streak = 0;
             answers = new Array(questions.length).fill(null);
             currentIndex = 0;
             totalQuizTime = 0;
@@ -731,6 +734,7 @@
     }
 
     function showQuestion(idx) {
+        window.BuiRescue?.reset();
         const q = questions[idx];
         currentIndex = idx;
 
@@ -744,6 +748,7 @@
         questionTag.textContent = q.category;
         questionCategory.textContent = q.tagName;
         appendFormattedMathText(questionText, q.questionText);
+        questionText.dataset.exercise = q.questionText;
 
         // Update tag icon
         const tagEl = document.getElementById('question-tag');
@@ -851,6 +856,7 @@
             return;
         }
 
+        window.BuiRescue?.reset();
         const timeTaken = stopTimer();
         const roundedTime = Math.round(timeTaken * 10) / 10;
         submitBtn.disabled = true;
@@ -876,6 +882,9 @@
         if (fractionDenominatorInput) fractionDenominatorInput.disabled = true;
         updateDots();
         showFeedback(graded.isCorrect);
+        streak = graded.isCorrect ? streak + 1 : 0;
+        const milestone = [3,5,10].includes(streak);
+        window.BuiSound?.play(!streak ? 'wrong' : milestone ? 'streak' + streak : 'correct');
         await new Promise(resolve => setTimeout(resolve, 550));
 
         const nextUnanswered = answers.findIndex(answer => answer === null);
@@ -1062,6 +1071,7 @@
         const validAnswers = answers.filter(a => a !== null);
         const correctCount = validAnswers.filter(a => a.isCorrect).length;
         const incorrectCount = validAnswers.length - correctCount;
+        if (validAnswers.length) window.BuiSound?.play(incorrectCount ? 'complete' : 'perfect');
         const accuracy = validAnswers.length > 0 
             ? Math.round(correctCount / validAnswers.length * 100) 
             : 0;

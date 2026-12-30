@@ -1,0 +1,812 @@
+[
+  {
+    "id": "EDB-1N1",
+    "curriculum": "1N1",
+    "grade": "P1",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1N1",
+      "type": "choice",
+      "prompt": "由 12 開始順數，下一個數是甚麼？",
+      "options": [
+        "13",
+        "11",
+        "14"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-1N2",
+    "curriculum": "1N2",
+    "grade": "P1",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1N2",
+      "type": "choice",
+      "prompt": "盒內有 8 粒糖，吃了 3 粒，還剩多少粒？",
+      "options": [
+        "11",
+        "5",
+        "6"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-1N3",
+    "curriculum": "1N3",
+    "grade": "P1",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1N3",
+      "type": "choice",
+      "prompt": "68 的十位數字是甚麼？",
+      "options": [
+        "8",
+        "60",
+        "6"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-1M1",
+    "curriculum": "1M1",
+    "grade": "P1",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1M1",
+      "type": "choice",
+      "prompt": "兩條絲帶左端對齊，紅帶右端比藍帶伸得更遠。哪條較長？",
+      "options": [
+        "藍帶",
+        "紅帶",
+        "一樣長"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-1M2",
+    "curriculum": "1M2",
+    "grade": "P1",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1M2",
+      "type": "choice",
+      "prompt": "香港硬幣上的「壹毫」表示多少角？",
+      "options": [
+        "5 角",
+        "10 角",
+        "1 角"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-1S1",
+    "curriculum": "1S1",
+    "grade": "P1",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1S1",
+      "type": "choice",
+      "prompt": "一個沒有尖頂、上下兩面都是圓形的直身罐頭，像哪種立體？",
+      "options": [
+        "圓柱",
+        "圓錐",
+        "球"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-1S3",
+    "curriculum": "1S3",
+    "grade": "P1",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit1S3",
+      "type": "choice",
+      "prompt": "從你的左至右排着貓、狗、兔。誰在貓和兔之間？",
+      "options": [
+        "貓",
+        "兔",
+        "狗"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-2N1",
+    "curriculum": "2N1",
+    "grade": "P2",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2N1",
+      "type": "choice",
+      "prompt": "406 的十位數字是甚麼？",
+      "options": [
+        "0",
+        "4",
+        "6"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-2N2",
+    "curriculum": "2N2",
+    "grade": "P2",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2N2",
+      "type": "choice",
+      "prompt": "兩盒分別有 128 粒和 75 粒積木，合共有多少粒？",
+      "options": [
+        "193",
+        "203",
+        "103"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-2N4",
+    "curriculum": "2N4",
+    "grade": "P2",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2N4",
+      "type": "choice",
+      "prompt": "4086 的千位數字是甚麼？",
+      "options": [
+        "4",
+        "8",
+        "6"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-2N6",
+    "curriculum": "2N6",
+    "grade": "P2",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2N6",
+      "type": "choice",
+      "prompt": "24 枝筆平均分給 6 人，每人有多少枝？",
+      "options": [
+        "6",
+        "4",
+        "18"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-2M2",
+    "curriculum": "2M2",
+    "grade": "P2",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2M2",
+      "type": "choice",
+      "prompt": "鐘面分針指向 8，時針在 3 和 4 之間，現在是幾時幾分？",
+      "options": [
+        "4 時 40 分",
+        "3 時 8 分",
+        "3 時 40 分"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-2S1",
+    "curriculum": "2S1",
+    "grade": "P2",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2S1",
+      "type": "choice",
+      "prompt": "圓錐有多少個平的底面？",
+      "options": [
+        "2",
+        "1",
+        "0"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-2S2",
+    "curriculum": "2S2",
+    "grade": "P2",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2S2",
+      "type": "choice",
+      "prompt": "兩條直線互相垂直，交點周圍有多少個直角？",
+      "options": [
+        "2",
+        "1",
+        "4"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-2S3",
+    "curriculum": "2S3",
+    "grade": "P2",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit2S3",
+      "type": "choice",
+      "prompt": "面向北方，向右轉一個直角，現在面向哪方？",
+      "options": [
+        "東",
+        "西",
+        "南"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-3N1",
+    "curriculum": "3N1",
+    "grade": "P3",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3N1",
+      "type": "choice",
+      "prompt": "57019 的百位數字是甚麼？",
+      "options": [
+        "7",
+        "1",
+        "0"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-3N2",
+    "curriculum": "3N2",
+    "grade": "P3",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3N2",
+      "type": "choice",
+      "prompt": "每盒有 126 粒珠，3 盒共有多少粒？",
+      "options": [
+        "378",
+        "338",
+        "368"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-3N3",
+    "curriculum": "3N3",
+    "grade": "P3",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3N3",
+      "type": "choice",
+      "prompt": "168 張卡平均分給 7 人，每人有多少張？",
+      "options": [
+        "21",
+        "24",
+        "28"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-3M1",
+    "curriculum": "3M1",
+    "grade": "P3",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3M1",
+      "type": "choice",
+      "prompt": "量度兩個城市之間的距離，以下哪個單位最合適？",
+      "options": [
+        "公里",
+        "厘米",
+        "毫米"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-3M2",
+    "curriculum": "3M2",
+    "grade": "P3",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3M2",
+      "type": "choice",
+      "prompt": "甲跑了 18 秒，乙跑了 23 秒。兩人所用時間相差多少秒？",
+      "options": [
+        "41",
+        "5",
+        "6"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-3M4",
+    "curriculum": "3M4",
+    "grade": "P3",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3M4",
+      "type": "choice",
+      "prompt": "下午 4 時 20 分用 24 小時報時制怎樣表示？",
+      "options": [
+        "04:20",
+        "14:20",
+        "16:20"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-3S1",
+    "curriculum": "3S1",
+    "grade": "P3",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3S1",
+      "type": "choice",
+      "prompt": "兩條直線在同一平面上，距離處處相等且不重合。它們有甚麼關係？",
+      "options": [
+        "垂直",
+        "平行",
+        "相交"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-3S2",
+    "curriculum": "3S2",
+    "grade": "P3",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit3S2",
+      "type": "choice",
+      "prompt": "有兩條邊等長，另一條較長，而且有一個直角。這個三角形屬哪一類？",
+      "options": [
+        "等邊三角形",
+        "不等邊三角形",
+        "等腰直角三角形"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-4N1",
+    "curriculum": "4N1",
+    "grade": "P4",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4N1",
+      "type": "choice",
+      "prompt": "每箱 24 瓶，16 箱共有多少瓶？",
+      "options": [
+        "384",
+        "144",
+        "364"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-4N2",
+    "curriculum": "4N2",
+    "grade": "P4",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4N2",
+      "type": "choice",
+      "prompt": "288 個橙平均分給 12 班，每班有多少個？",
+      "options": [
+        "22",
+        "26",
+        "24"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-4N4",
+    "curriculum": "4N4",
+    "grade": "P4",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4N4",
+      "type": "choice",
+      "prompt": "6 和 8 的最小公倍數是多少？",
+      "options": [
+        "24",
+        "48",
+        "2"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-4N5",
+    "curriculum": "4N5",
+    "grade": "P4",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4N5",
+      "type": "choice",
+      "prompt": "利用分配性質，以下哪式等於 38×99？",
+      "options": [
+        "38×100−1",
+        "38×100−38",
+        "38×100+38"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-4N8",
+    "curriculum": "4N8",
+    "grade": "P4",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4N8",
+      "type": "choice",
+      "prompt": "一條 5.2 米長的繩剪去 1.75 米，還剩多少米？",
+      "options": [
+        "3.45",
+        "4.55",
+        "3.55"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-4S2",
+    "curriculum": "4S2",
+    "grade": "P4",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4S2",
+      "type": "choice",
+      "prompt": "沿正方形的一條對角線剪開，得到哪兩個圖形？",
+      "options": [
+        "兩個正方形",
+        "兩個三角形",
+        "一個三角形和一個正方形"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-4S3",
+    "curriculum": "4S3",
+    "grade": "P4",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit4S3",
+      "type": "choice",
+      "prompt": "正北和正東正中間是哪個方向？",
+      "options": [
+        "西北",
+        "東南",
+        "東北"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-5N1",
+    "curriculum": "5N1",
+    "grade": "P5",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5N1",
+      "type": "choice",
+      "prompt": "7050630 的萬位數字是甚麼？",
+      "options": [
+        "7",
+        "5",
+        "0"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-5N2",
+    "curriculum": "5N2",
+    "grade": "P5",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5N2",
+      "type": "choice",
+      "prompt": "哪一個分數最大？",
+      "options": [
+        "2/3",
+        "1/2",
+        "3/4"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-5N3",
+    "curriculum": "5N3",
+    "grade": "P5",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5N3",
+      "type": "choice",
+      "prompt": "一條長 3/4 米的絲帶，用去了全長的 2/3。用去了多少米？",
+      "options": [
+        "1/2",
+        "2/7",
+        "1/4"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-5N4",
+    "curriculum": "5N4",
+    "grade": "P5",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5N4",
+      "type": "choice",
+      "prompt": "0.35 乘以 100 是多少？",
+      "options": [
+        "3.5",
+        "350",
+        "35"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-5N5",
+    "curriculum": "5N5",
+    "grade": "P5",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5N5",
+      "type": "choice",
+      "prompt": "3 個薄餅平均分給 5 人，每人的份量是幾個薄餅？",
+      "options": [
+        "3/5",
+        "5/3",
+        "1/5"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-5A1",
+    "curriculum": "5A1",
+    "grade": "P5",
+    "category": "algebra",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5A1",
+      "type": "choice",
+      "prompt": "每本書 x 元，買 4 本書和 1 支 3 元的筆。總價是多少元？",
+      "options": [
+        "4+x+3",
+        "4x+3",
+        "3x+4"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-5M2",
+    "curriculum": "5M2",
+    "grade": "P5",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5M2",
+      "type": "choice",
+      "prompt": "一個長方體長 5 厘米、闊 3 厘米、高 2 厘米。體積是多少立方厘米？",
+      "options": [
+        "30",
+        "15",
+        "10"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-5S2",
+    "curriculum": "5S2",
+    "grade": "P5",
+    "category": "shapes",
+    "source": "主審補題",
+    "question": {
+      "id": "unit5S2",
+      "type": "choice",
+      "prompt": "用平行於底面的平面切開直圓柱，截面是甚麼形狀？",
+      "options": [
+        "長方形",
+        "圓形",
+        "三角形"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-6N1",
+    "curriculum": "6N1",
+    "grade": "P6",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6N1",
+      "type": "choice",
+      "prompt": "48.5 除以 100 是多少？",
+      "options": [
+        "4.85",
+        "4850",
+        "0.485"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-6N2",
+    "curriculum": "6N2",
+    "grade": "P6",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6N2",
+      "type": "choice",
+      "prompt": "0.375 化成最簡分數是多少？",
+      "options": [
+        "3/5",
+        "3/8",
+        "37/100"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "EDB-6N3",
+    "curriculum": "6N3",
+    "grade": "P6",
+    "category": "number",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6N3",
+      "type": "choice",
+      "prompt": "0.06 化成百分數是多少？",
+      "options": [
+        "60%",
+        "0.6%",
+        "6%"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-6M2",
+    "curriculum": "6M2",
+    "grade": "P6",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6M2",
+      "type": "choice",
+      "prompt": "容器內有 750 立方厘米的水，即多少毫升？",
+      "options": [
+        "750",
+        "75",
+        "7500"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-6M3",
+    "curriculum": "6M3",
+    "grade": "P6",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6M3",
+      "type": "choice",
+      "prompt": "圓形跑道的直徑是 20 米，取 π 為 3.14。圓周長多少米？",
+      "options": [
+        "31.4",
+        "125.6",
+        "62.8"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "EDB-6M5",
+    "curriculum": "6M5",
+    "grade": "P6",
+    "category": "measures",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6M5",
+      "type": "choice",
+      "prompt": "半徑 3 厘米的圓，取 π 為 3.14。圓面積是多少平方厘米？",
+      "options": [
+        "28.26",
+        "18.84",
+        "9.42"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "EDB-6D4",
+    "curriculum": "6D4",
+    "grade": "P6",
+    "category": "mixed",
+    "source": "主審補題",
+    "question": {
+      "id": "unit6D4",
+      "type": "choice",
+      "prompt": "要表示一星期每日氣溫的變化趨勢，哪種統計圖最合適？",
+      "options": [
+        "圓形圖",
+        "折線圖",
+        "象形圖"
+      ],
+      "answer": 1
+    }
+  }
+]

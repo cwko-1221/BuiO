@@ -47,7 +47,7 @@ let questionSets=[],editingSetId=null,questionSequence=0;
 let importSequence=0;
 
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));}
-function show(id){document.querySelectorAll('.hub-view').forEach(view=>view.classList.toggle('active',view.id===id));}
+function show(id){window.BuiSound?.setScene('lobby');document.querySelectorAll('.hub-view').forEach(view=>view.classList.toggle('active',view.id===id));}
 // A Chinese title trails the name; an English one does not, so the suffix is
 // only ever appended on the Chinese side.
 function teacherLabel(name){
@@ -107,7 +107,7 @@ function renderQuestionSets(preselectId=null){
   }
   list.innerHTML=visible.map(set=>`<article class="hub-set-row" data-set-row="${escapeHtml(set.id)}"><button class="hub-set" type="button" data-select-set="${escapeHtml(set.id)}"><span class="set-orb">?</span><span><b>${escapeHtml(set.title)}</b><small class="set-meta"><span>${escapeHtml(t('gh.questionCount',{count:set.questionCount}))}${set.builtin?escapeHtml(t('gh.builtinSuffix')):''}</span><span class="set-tags">${setTagBadges(set)}</span></small></span><em>${escapeHtml(t(set.games.length>2?'gh.allGames':set.games.length===2?'gh.bothGames':'gh.climbOnly'))}</em></button>${set.builtin?'':`<div class="set-actions"><button type="button" data-edit-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.editNamed',{title:set.title}))}">${escapeHtml(t('gh.edit'))}</button><button class="danger" type="button" data-delete-set="${escapeHtml(set.id)}" aria-label="${escapeHtml(t('gh.deleteNamed',{title:set.title}))}">${escapeHtml(t('gh.delete'))}</button></div>`}</article>`).join('');
   list.querySelectorAll('[data-select-set]').forEach(button=>button.addEventListener('click',()=>{
-    const set=questionSets.find(item=>String(item.id)===button.dataset.selectSet);if(set)selectSet(set,button);
+    const set=questionSets.find(item=>String(item.id)===button.dataset.selectSet);if(set){window.BuiSound?.play('tap');selectSet(set,button);}
   }));
   list.querySelectorAll('[data-edit-set]').forEach(button=>button.addEventListener('click',()=>openEditor(button.dataset.editSet)));
   list.querySelectorAll('[data-delete-set]').forEach(button=>button.addEventListener('click',()=>deleteSet(button.dataset.deleteSet)));
@@ -241,6 +241,7 @@ function addQuestion(question,options){return insertQuestion(question,null,optio
 
 function closeEditor(){
   importSequence++;$('excelImportBtn').disabled=false;$('saveSetBtn').disabled=false;
+  window.BuiSound?.setScene('lobby');
   $('questionBankModal').hidden=true;document.body.classList.remove('modal-open');editingSetId=null;
 }
 
@@ -263,6 +264,7 @@ async function openEditor(setId=null){
       for(let index=0;index<3;index++)addQuestion(undefined,{renumber:false});
       renumberQuestions();
     }
+    window.BuiSound?.setScene('');
     $('questionBankModal').hidden=false;document.body.classList.add('modal-open');setTimeout(()=>$('editorSetTitle').focus(),0);
   }catch(error){window.BuiLoading.recover(error,()=>openEditor(setId),$('teacherHubError'));editingSetId=null;}
 }
@@ -360,7 +362,7 @@ async function saveSet(){
     const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||t('gh.saveFailed'));
     if($('filterGrade').value!=='all'&&$('filterGrade').value!==(grade||'general'))$('filterGrade').value='all';
     if($('filterSubject').value!=='all'&&$('filterSubject').value!==(subject||'general'))$('filterSubject').value='all';
-    closeEditor();await loadQuestionSets(data.setId||setBeingEdited);
+    window.BuiSound?.play('saved');closeEditor();await loadQuestionSets(data.setId||setBeingEdited);
   }catch(error){$('editorError').textContent=error.message||t('gh.saveFailed');}
 }
 
@@ -371,7 +373,7 @@ $('excelImportInput').addEventListener('change',importExcelQuestions);$('excelTe
 
 drawArcade();
 document.querySelectorAll('[data-game]').forEach(button=>button.addEventListener('click',()=>{
-  if(button.disabled||!selectedSet)return;selectedGame=button.dataset.game;
+  if(button.disabled||!selectedSet)return;selectedGame=button.dataset.game;window.BuiSound?.play('select');
   document.querySelectorAll('[data-game]').forEach(item=>item.classList.toggle('selected',item===button));
   $('settingsStep').classList.remove('locked');$('climbSettings').hidden=selectedGame!=='climb';$('towerSettings').hidden=selectedGame!=='tower-defense';
   $('quizSettings').hidden=selectedGame!=='quiz';drawArcadeSettings(arcadeGame(selectedGame));
@@ -388,6 +390,7 @@ $('quizCoinRewardToggle').addEventListener('change',()=>{
 
 $('createGameBtn').addEventListener('click',()=>{
   $('teacherHubError').textContent='';if(!selectedSet||!selectedGame)return;
+  window.BuiSound?.play('join');
   const params=new URLSearchParams({hub:'1',autocreate:'1',setId:selectedSet.id});
   if(selectedGame==='climb'){
     const maxEnergy=Math.round(Number($('maxEnergyInput').value));
@@ -539,6 +542,7 @@ function renderRooms(){
 }
 
 function joinRoom(game,code){
+  window.BuiSound?.play('join');
   stopRoomPolling();const params=new URLSearchParams({room:code,autojoin:'1'});
   if(game==='climb')leaveFor(preview?`/game/preview?${params}`:`/game?${params}`);
   else if(arcadeGame(game)){params.set('game',game);leaveFor(preview?`/arcade/preview?${params}`:`/arcade?${params}`);}

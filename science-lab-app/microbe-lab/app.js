@@ -19,7 +19,7 @@ const title=()=>b('看不見的麵包師','The invisible breadmaker');
 const brand=()=>b('微生物研究所','Microbe Lab');
 const roundName=()=>sim.round==='yeast'?b('實驗一 · 酵母的作用','Experiment 1 · The role of yeast'):b('實驗二 · 溫度的影響','Experiment 2 · The effect of temperature');
 const time=s=>`${Math.floor(s/60).toString().padStart(2,'0')}:${Math.floor(s%60).toString().padStart(2,'0')}`;
-function beep(){if(!settings.sound)return;try{audio ||= new (window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=620;g.gain.setValueAtTime(.025,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.13);o.start();o.stop(audio.currentTime+.14);}catch{}}
+function beep(){if(!settings.sound)return;try{audio ||= new (window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(globalThis.BuiSound?.bus(audio.destination, 'effects') ?? audio.destination);o.frequency.value=620;g.gain.setValueAtTime(.025,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.13);o.start();o.stop(audio.currentTime+.14);}catch{}}
 function toast(s){clearTimeout(toastTimer);$('#toast').textContent=s;$('#toast').classList.add('visible');toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),4000);}
 function shell(content,cls=''){return `<div class="stage-shell ${cls}"><div class="stage-eyebrow">MICROBE LAB <span>/</span> ${title()}</div>${content}</div>`;}
 function footer(content,label=''){return `<div class="stage-footer"><span>${label}</span>${content}</div>`;}

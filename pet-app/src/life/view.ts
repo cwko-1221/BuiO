@@ -144,7 +144,7 @@ export class LifeView {
   private minute() {
     if (this.dead || !this.store.ready) return; this.store.tick(); const box = this.hud.querySelector('.life-clock'), html = this.play.clockText(); if (box && !this.visiting && box.innerHTML !== html) box.innerHTML = html; if (this.scene !== 'none' && !this.hidden) this.music();
   }
-  private music() { if (this.hidden || this.locked || this.scene === 'none') return; this.tunes.hushed = false; const h = this.hour(); this.tunes.play(this.radio ? h >= 17 ? 'evening' : 'day' : h >= 21 || h < 5 ? 'night' : 'home'); }
+  private music() { if (this.hidden || this.locked || this.scene === 'none') return; this.tunes.hushed = false; const h = this.hour(); this.tunes.play(this.radio ? h >= 17 ? 'evening' : 'day' : h >= 21 || h < 5 ? 'night' : 'home', !this.radio && h >= 5 && h < 21 ? 'cottage' : undefined); }
   private setHint(h: { label: string } | null) {
     const key = JSON.stringify(h); if (key === this.hinted) return; this.hinted = key; const b = this.hud.querySelector<HTMLElement>('.life-act'); if (!b) return; b.hidden = !h; if (h) { b.querySelector('b')!.textContent = say(h.label, this.zh); b.querySelector('span')!.innerHTML = GLYPH.paw; }
   }
@@ -159,7 +159,7 @@ export class LifeView {
 
   // ---- coming and going ------------------------------------------------------------------------------------------------------
   /** Another tab covers the game: keep the place, but draw and play nothing. */
-  hide() { if (this.hidden) return; this.hidden = true; this.controls.enabled = false; this.controls.release(); this.stage.stop(); void this.saveNow(); void this.store.flush(); }
+  hide() { if (this.hidden) return; this.tunes.stop(); this.hidden = true; this.controls.enabled = false; this.controls.release(); this.stage.stop(); void this.saveNow(); void this.store.flush(); }
   purse() { this.play.purse(); }
   show() { if (!this.hidden) return; this.hidden = false; this.controls.enabled = true; this.stage.resize(); if (!this.locked && this.scene !== 'none' && !this.moving) this.stage.start(); this.minute(); this.play.purse(); this.play.dots(); this.music(); }
   setLocked(on: boolean) { this.locked = on; this.controls.enabled = !on && !this.hidden; if (on) { this.controls.release(); this.stage.stop(); void this.saveNow(); void this.store.flush(); } else if (!this.hidden && this.scene !== 'none' && !this.moving) this.stage.start(); }

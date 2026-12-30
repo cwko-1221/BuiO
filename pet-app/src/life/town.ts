@@ -4,7 +4,7 @@ import { FOLK, about, balloonSlot, chooseCritter, clock, homeFruit, rockHits, to
 import { Bits } from './bits';
 import './life.css';
 import './town.css';
-import { pieceAt, Tunes } from './tunes';
+import { CoastScore } from './coast-score';
 import { Palette, forgetSurfaces, loadSurfaces, shared } from './materials';
 import { forgetModels, loadModel, makeProp, type Prop } from './models';
 import { Play, type Job, type PlayApp } from './play';
@@ -58,7 +58,7 @@ export class TownLife {
   private still: Still[] = []; private fruit = new Map<number, Prop[]>(); private digs: (THREE.Object3D | null)[] = []; private weeds: (THREE.Object3D | null)[] = []; private shells: (THREE.Object3D | null)[] = []; private bottle: THREE.Object3D | null = null;
   private bugs: Bug[] = []; private fish: Fish[] = []; private loose: Loose[] = []; private shaking = new Map<number, number>(); private balloon: { prop: Prop; x: number; y: number; z: number; way: Spot; slot: number; gift?: boolean; down?: number; t: number } | null = null; private balloonWait = 25;
   private near: Target | null = null; private cast: { x: number; z: number; t: number; fish?: Fish; nibble: number; state: 'air' | 'wait' | 'bite'; at: number; dip: number } | null = null; private bobber!: Prop; private line!: THREE.Line; private reveal: THREE.Object3D | null = null;
-  private seen = new THREE.Vector3(); private look = 0; private spawn = 0; private cull = 0; private star = 0; private starWait = 14; private ambient = 5; private making = false; private later = new Set<number>(); private day = '';
+  private seen = new THREE.Vector3(); private look = 0; private spawn = 0; private cull = 0; private star = 0; private starWait = 14; private making = false; private later = new Set<number>(); private day = '';
   private shape?: THREE.BufferGeometry; private shade = new THREE.MeshBasicMaterial({ color: '#062a4a', transparent: true, opacity: .62, depthWrite: false }); private paper = new THREE.MeshLambertMaterial({ color: '#fff3d6' }); private extra: THREE.BufferGeometry[] = [];
 
   constructor(private world: TownWorld, private app: PlayApp) {
@@ -90,8 +90,7 @@ export class TownLife {
     for (const id of shelf) this.shelf.add(this.plain(await makeProp(id, palette))); this.shelf.add(new THREE.Mesh(this.fishShape(), this.shade)); this.shelf.visible = false; this.group.add(this.shelf);
     await this.setOut(); if (this.gone) return; world.scene.add(this.group); this.light();
   }
-  private tunes?: Tunes;
-  private music() { const { hour, month } = clock(this.store.now()); (this.tunes ??= new Tunes(this.app.audio)).play(pieceAt(hour, month === 12 || month < 3)); }
+  score?: CoastScore;
   private light() { const { hour, day } = clock(this.store.now()); this.world.daylight(hour >= 18.5 || hour < 6 ? 'night' : hour >= 17 ? 'dusk' : weather(day) === 'wet' ? 'rain' : 'day'); }
   /** Nothing small casts a real shadow: the town's are drawn seldom, and would stay behind when the thing is gone. */
   private plain<T extends THREE.Object3D>(prop: T) { prop.traverse(o => { o.castShadow = false; }); return prop; }
@@ -114,7 +113,9 @@ export class TownLife {
   start() {
     if (this.open || this.gone) return; this.open = true; this.shelf.removeFromParent(); const round = (act: string, glyph: string, label: string) => `<button type="button" class="life-round ${glyph}" data-act="${act}"><span>${GLYPH[glyph]}</span><small>${label}</small></button>`, t = (zh: string, en: string) => this.zh ? zh : en;
     this.hud.innerHTML = `<div class="life-corner"><div class="life-purse"><span class="life-money">${GLYPH.shells}<b data-p="shells"></b></span><span class="life-money">${GLYPH.miles}<b data-p="miles"></b></span></div><div class="life-bagrow">${round('phone', 'phone', t('手機', 'Phone'))}${round('pockets', 'bag', t('口袋', 'Pockets'))}</div></div><div class="life-notes-box" aria-live="polite"></div><div class="life-chips"></div>`;
-    this.hud.hidden = false; this.play.purse(); this.play.dots(); this.app.audio.setTheme('quiet'); this.music(); this.beat = window.setInterval(() => { this.store.tick(); this.light(); this.music(); if (this.store.state.day !== this.day && !this.making && !this.holds && !this.cast) void this.renew(); }, 4000); void this.critters(true);
+    this.hud.hidden = false; this.play.purse(); this.play.dots(); this.app.audio.setTheme('quiet');
+    this.score = new CoastScore(this.app.audio, this.sound, this.world, () => clock(this.store.now()));
+    this.beat = window.setInterval(() => { this.store.tick(); this.light(); if (this.store.state.day !== this.day && !this.making && !this.holds && !this.cast) void this.renew(); }, 4000); void this.critters(true);
     if (!this.store.state.taught) this.after(1400, () => void this.play.guide());
   }
   private tap = (e: Event) => { const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act; if (!act || this.busy || this.reveal) return; void this.app.audio.unlock(); this.play.sounds.play('tap'); this.stow(); this.play.open(act as 'phone' | 'pockets'); };
@@ -261,11 +262,11 @@ export class TownLife {
     const a = this.world.pet(); this.loose = this.loose.filter(l => { l.t += dt; const p = l.prop.position; if (!l.fly) { l.vy -= 13 * dt; p.x += l.vx * dt; p.y += l.vy * dt; p.z += l.vz * dt; if (p.y < l.floor + .1) { p.y = l.floor + .1; if (l.vy < -1.4) { l.vy *= -.35; l.vx *= .5; l.vz *= .5; } else l.vx = l.vy = l.vz = 0; } l.prop.rotation.y += dt * 3; if (l.t > .95) l.fly = .001; } else { l.fly += dt * 3.2; const k = Math.min(1, dt * 14); p.x += (a.x - p.x) * k; p.y += (a.y + a.height * .7 - p.y) * k; p.z += (a.z - p.z) * k; l.prop.scale.multiplyScalar(1 - Math.min(.5, dt * 5)); if (l.fly > 1) { l.prop.removeFromParent(); return false; } } return true; });
   }
   private sky(dt: number, t: number, free: boolean) {
+
     const p = this.world.pet(), eye = this.world.eye(), { hour } = clock(this.store.now()), ahead = Math.atan2(p.x - eye.x, p.z - eye.z), slot = balloonSlot(this.store.now());
     if (free && !this.balloon && !this.making && !this.done['a' + slot] && (this.balloonWait -= dt) < 0) { this.balloonWait = 1e9; void makeProp('balloon', this.palette).then(prop => { if (this.gone) return; this.plain(prop); const side = Math.random() < .5 ? 1 : -1, across = ahead + side * Math.PI / 2, x = p.x + Math.sin(ahead) * 9 - Math.sin(across) * 24, z = p.z + Math.cos(ahead) * 9 - Math.cos(across) * 24; this.group.add(prop); this.balloon = { prop, x, y: p.y + 4, z, way: { x: Math.sin(across), z: Math.cos(across) }, slot, t: 0 }; this.tell('有氣球帶着禮物飄過！'); }); }
     const b = this.balloon; if (b) { b.t += dt; if (!b.gift) { b.x += b.way.x * dt * .9; b.z += b.way.z * dt * .9; b.y = ease(b.y, this.world.floor(b.x, b.z) + 3.4, dt, .6); b.prop.rotation.z = Math.sin(t * 1.1) * .06; b.prop.scale.setScalar(Math.min(1.15, b.t * .8)); if (Math.hypot(b.x - p.x, b.z - p.z) > 52) { b.prop.removeFromParent(); this.balloon = null; this.balloonWait = 60; return; } } else { b.down = (b.down ?? 0) + dt; if (b.down > 20 && Math.hypot(p.x - b.x, p.z - b.z) > 1.2) { const k = Math.min(1, dt * 1.6); b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; } const floor = this.world.floor(b.x, b.z); if (floor < .1) { b.x += Math.sign(p.x - b.x) * dt * 3; b.z += Math.sign(p.z - b.z) * dt * 3; } b.y = Math.max(Math.max(floor, SURFACE), b.y - dt * 4.5); } b.prop.position.set(b.x, b.y + (b.gift ? 0 : Math.sin(t * 1.4) * .15), b.z); }
     if (this.plan.wishes && (hour >= 19 || hour < 4)) { if (this.star > 0) this.star -= dt; else if (free && (this.done.wish ?? 0) < 10 && (this.starWait -= dt) < 0) { this.starWait = 18 + Math.random() * 16; this.star = 3.6; this.sound.play('bird', 1.5); const across = ahead + Math.PI / 2; for (let i = 0; i < 18; i++) this.after(i * 28, () => this.bits.burst('spark', { x: p.x + Math.sin(ahead) * 26 + Math.sin(across) * (10 - i * 1.2), y: p.y + 17 - i * .3, z: p.z + Math.cos(ahead) * 26 + Math.cos(across) * (10 - i * 1.2) }, { life: .9, up: 0, out: 0, size: 1.5 - i * .04, spread: .05 })); } }
-    if (free && (this.ambient -= dt) < 0) { this.ambient = 4 + Math.random() * 7; this.sound.play(this.world.night() > .5 || hour >= 19 || hour < 5 ? 'cricket' : 'bird', .9 + Math.random() * .3); }
   }
 
   /** Once a frame. `free`: the pet is on foot in the town with nothing else going on. */
@@ -282,7 +283,7 @@ export class TownLife {
     if ((this.spawn += dt) > 3) { this.spawn = 0; if (free) void this.critters(); } this.bits.step(dt);
   }
   dispose() {
-    this.gone = true; clearInterval(this.beat); this.tunes?.stop(); if (this.open) this.app.audio.setTheme('bedroom'); for (const id of this.later) clearTimeout(id); this.play.dispose(); this.root.remove(); void this.store.flush(); this.group.removeFromParent(); this.bits?.dispose(); this.shape?.dispose(); this.extra.forEach(g => g.dispose()); this.line?.geometry.dispose(); (this.line?.material as THREE.Material | undefined)?.dispose(); this.shade.dispose(); this.paper.dispose(); this.palette.dispose(); shared.night.value = 0; forgetModels(); forgetSurfaces();
+    this.gone = true; clearInterval(this.beat); this.score?.stop(); if (this.open) this.app.audio.setTheme('bedroom'); for (const id of this.later) clearTimeout(id); this.play.dispose(); this.root.remove(); void this.store.flush(); this.group.removeFromParent(); this.bits?.dispose(); this.shape?.dispose(); this.extra.forEach(g => g.dispose()); this.line?.geometry.dispose(); (this.line?.material as THREE.Material | undefined)?.dispose(); this.shade.dispose(); this.paper.dispose(); this.palette.dispose(); shared.night.value = 0; forgetModels(); forgetSurfaces();
   }
 }
 export type { LifeAction };

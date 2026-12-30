@@ -20,15 +20,21 @@ export class CrystalAudio {
       this.master=this.context.createGain();
       this.musicGain=this.context.createGain();
       this.sfxGain=this.context.createGain();
-      this.musicGain.gain.value=.16;
+      this.musicGain.gain.value=this.reading ? .045 : .16;
       this.sfxGain.gain.value=.38;
-      this.musicGain.connect(this.master);
-      this.sfxGain.connect(this.master);
+      this.musicGain.connect(globalThis.BuiSound?.bus(this.master, 'music') ?? this.master);
+      this.sfxGain.connect(globalThis.BuiSound?.bus(this.master, 'effects') ?? this.master);
       this.master.connect(this.context.destination);
       this.refreshMute();
     }
     if (this.context.state!=='running' && this.context.state!=='closed') await this.context.resume();
     if (this.context.state==='running' && this.musicTheme && !this.musicTimer) this.startMusic(this.musicTheme);
+  }
+
+  focusQuestion(open) {
+    this.reading = open;
+    if (!this.musicGain) return;
+    this.musicGain.gain.setTargetAtTime(open ? .045 : .16, this.context.currentTime, open ? .09 : .24);
   }
 
   refreshMute() {

@@ -276,9 +276,12 @@ test('work stops at its allowance, when the teacher says so, and when the AI is 
   await call(T, '/api/ai-chat/stop', 'POST');
   const stopped = await going;
   assert.deepEqual([twice.status, stopped.end.done, stopped.end.cut], [409, true, 'stopped']);
-  // Busy for a moment is no reason to give up; an empty request is explained to the AI.
-  const blip = await say({ text: '寫一句鼓勵說話', model: 'gemma' }, [{ refuse: 3040 }, [['make_slides', {}]], '加油！']);
-  assert.deepEqual([blip.text, asked.length], ['加油！', 3]); assert.match(results(asked[2]).at(-1), /讀不到/);
+  // A single selected model is not retried until the next answer.
+  const encouragement = { text: '寫一句鼓勵說話', model: 'gemma' };
+  const blip = await say(encouragement, [{ refuse: 3040 }]);
+  assert.deepEqual([blip.end.error, asked.length], ['AI_BUSY', 1]);
+  const resumed = await say(encouragement, [[['make_slides', {}]], '加油！']);
+  assert.deepEqual([resumed.text, asked.length], ['加油！', 2]); assert.match(results(asked[1]).at(-1), /讀不到/);
   const used = await say('做一份 PPT', [{ refuse: 4006 }, { refuse: 4006 }, { refuse: 4006 }]);
   assert.equal(used.end.error, 'AI_QUOTA');
   assert.equal((await say('做一份 PPT', [[['make_slides', { filename: 'z', title: 'z', slides: [{ layout: 'title', title: '開始' }] }]], '好'])).files.length, 1, 'the next piece of work begins afresh');

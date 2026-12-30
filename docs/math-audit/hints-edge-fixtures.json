@@ -1,0 +1,322 @@
+[
+  {
+    "id": "Edge101",
+    "grade": "P4",
+    "category": "number",
+    "topic": "分數圖等值分數",
+    "question": {
+      "id": "edge0",
+      "type": "tool",
+      "prompt": "把圓形的 1/2 塗色。",
+      "tool": "fraction",
+      "shape": "circle",
+      "parts": 6,
+      "answer": "1/2"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge102",
+    "grade": "P4",
+    "category": "number",
+    "topic": "數線起點非零",
+    "question": {
+      "id": "edge1",
+      "type": "tool",
+      "prompt": "在數線上標出 3/2。",
+      "tool": "line",
+      "from": "1",
+      "to": "2",
+      "parts": 4,
+      "ends": true,
+      "answer": "3/2"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge103",
+    "grade": "P4",
+    "category": "number",
+    "topic": "小數數線",
+    "question": {
+      "id": "edge2",
+      "type": "tool",
+      "prompt": "在數線上標出 0.24。",
+      "tool": "line",
+      "from": "0.1",
+      "to": "0.3",
+      "parts": 10,
+      "ends": true,
+      "answer": "0.24"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge104",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "時鐘小格讀分",
+    "question": {
+      "id": "edge3",
+      "type": "tool",
+      "prompt": "時鐘顯示甚麼時間？",
+      "tool": "clock",
+      "mode": "read",
+      "time": 197
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge105",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "時鐘小格撥分",
+    "question": {
+      "id": "edge4",
+      "type": "tool",
+      "prompt": "把時鐘撥到 3 時 17 分。",
+      "tool": "clock",
+      "mode": "set",
+      "time": 197
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge106",
+    "grade": "P2",
+    "category": "shapes",
+    "topic": "七邊形起點",
+    "question": {
+      "id": "edge5",
+      "type": "tool",
+      "prompt": "多邊形有幾條邊？",
+      "tool": "polygon",
+      "sides": 7,
+      "mode": "read",
+      "answer": "7"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge107",
+    "grade": "P5",
+    "category": "data",
+    "topic": "有單位的折線圖",
+    "question": {
+      "id": "edge6",
+      "type": "tool",
+      "prompt": "「星期一」和「星期二」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "人數",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 7
+        },
+        {
+          "name": "星期二",
+          "value": 3
+        },
+        {
+          "name": "星期三",
+          "value": 9
+        }
+      ],
+      "unit": "人",
+      "answer": "4"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge108",
+    "grade": "P4",
+    "category": "data",
+    "topic": "作棒形圖",
+    "question": {
+      "id": "edge7",
+      "type": "tool",
+      "prompt": "根據表中資料，完成棒形圖。",
+      "tool": "chart",
+      "mode": "draw",
+      "title": "人數",
+      "step": 1,
+      "bars": [
+        {
+          "name": "甲",
+          "value": 5
+        },
+        {
+          "name": "乙",
+          "value": 9
+        }
+      ],
+      "unit": "人"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge109",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "首小格讀數",
+    "question": {
+      "id": "edge8",
+      "type": "tool",
+      "prompt": "量杯裏有多少公升水？",
+      "tool": "jug",
+      "mode": "read",
+      "step": 25,
+      "tick": 1,
+      "start": 0,
+      "unit": "L",
+      "answer": "0.025"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge110",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "間尺首小格",
+    "question": {
+      "id": "edge9",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少毫米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 0.5,
+      "tick": 1,
+      "start": 0,
+      "unit": "mm",
+      "answer": "5"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge111",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "間尺非零起點",
+    "question": {
+      "id": "edge10",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少毫米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 0.5,
+      "tick": 19,
+      "start": 5,
+      "unit": "mm",
+      "answer": "70"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge112",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "磅上限",
+    "question": {
+      "id": "edge11",
+      "type": "tool",
+      "prompt": "磅上的物件重多少公斤？",
+      "tool": "scale",
+      "mode": "read",
+      "step": 25,
+      "tick": 40,
+      "start": 0,
+      "unit": "kg",
+      "answer": "1"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge113",
+    "grade": "P5",
+    "category": "shapes",
+    "topic": "平角",
+    "question": {
+      "id": "edge12",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 36,
+      "start": 0,
+      "unit": "°",
+      "answer": "180"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge114",
+    "grade": "P5",
+    "category": "number",
+    "topic": "雞兔試數包含原答案",
+    "question": {
+      "id": "edge13",
+      "type": "calc",
+      "prompt": "雞和兔共 8 隻，共有 24 隻腳。兔有多少隻？",
+      "answer": "4",
+      "unit": "隻"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge115",
+    "grade": "P5",
+    "category": "mixed",
+    "topic": "試數目標過多",
+    "question": {
+      "id": "edge14",
+      "type": "calc",
+      "prompt": "雞和兔共 16 隻，共有 36 隻腳。兔有多少隻？",
+      "answer": "2",
+      "unit": "隻"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge116",
+    "grade": "P5",
+    "category": "algebra",
+    "topic": "逆運算減式",
+    "question": {
+      "id": "edge15",
+      "type": "calc",
+      "prompt": "5x − 14 = 21，求 x。",
+      "answer": "7"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge117",
+    "grade": "P3",
+    "category": "number",
+    "topic": "連續退位",
+    "question": {
+      "id": "edge16",
+      "type": "calc",
+      "prompt": "1000 − 987",
+      "answer": "13"
+    },
+    "source": "本機邊界測試"
+  },
+  {
+    "id": "Edge118",
+    "grade": "P3",
+    "category": "number",
+    "topic": "連續進位",
+    "question": {
+      "id": "edge17",
+      "type": "calc",
+      "prompt": "999 + 1",
+      "answer": "1000"
+    },
+    "source": "本機邊界測試"
+  }
+]

@@ -63,21 +63,21 @@ const AREAS = {
       ask: 'This is spelling homework. Choose useful words on the topic that suit this grade, with no repeats. "meaning" explains the word in simple English.' },
   },
   math: {
-    number: { types: ['calc', 'choice', 'fill', 'order', 'match', 'sort', 'multi', 'tool', 'short', 'photo'], counts: { calc: 4, choice: 2, fill: 2 }, tool: 'fraction', eg: ['兩位數乘法應用題', 'Two-digit multiplication word problems'],
-      ask: '只考「數」範疇：數的認識、大小比較、四則運算和應用題。',
+    number: { types: ['calc', 'choice', 'fill', 'order', 'match', 'sort', 'multi', 'tool'], counts: { calc: 4, choice: 2, fill: 2 }, tool: 'fraction', eg: ['兩位數乘法應用題', 'Two-digit multiplication word problems'],
+      ask: '只考「數」範疇：數的認識、大小比較、四則運算和應用題。tool 只用分數圖或數線。',
       focus: [['加法', 'Addition', 1, 4], ['減法', 'Subtraction', 1, 4], ['乘法', 'Multiplication', 2, 5], ['除法', 'Division', 2, 5], ['四則混合計算', 'Mixed operations', 3, 6], ['倍數和因數', 'Multiples and factors', 4, 5], ['分數', 'Fractions', 3, 6], ['小數', 'Decimals', 4, 6], ['百分數', 'Percentages', 6, 6], ['比較大小', 'Comparing numbers'], ['應用題', 'Word problems']] },
-    algebra: { types: ['fill', 'choice', 'calc', 'match', 'short', 'photo'], counts: { fill: 3, choice: 3 }, eg: ['用方程解應用題', 'Solving problems with equations'],
-      ask: '只考「代數」範疇：小四或以下考找出未知數和數的規律；小五、小六考用符號代表數、簡易方程和用方程解應用題。',
+    algebra: { types: ['fill', 'choice', 'calc', 'match'], counts: { fill: 3, choice: 3 }, eg: ['用方程解應用題', 'Solving problems with equations'],
+      ask: '只考「代數」範疇：小五、小六考用符號代表數、簡易方程和用方程解應用題。只問一個未知量，必須有唯一解，勿把代數符號放進核對用 expression。',
       focus: [['找出未知數', 'Missing numbers', 1, 4], ['數的規律', 'Number patterns'], ['用符號代表數', 'Letters for numbers', 5, 6], ['簡易方程', 'Simple equations', 5, 6]] },
-    measures: { types: ['tool', 'calc', 'choice', 'fill', 'match', 'order', 'sort', 'short', 'photo'], counts: { calc: 3, choice: 3, fill: 2 }, tool: 'clock', eg: ['計算上課時間', 'Working out lesson times'],
-      ask: '只考「度量」範疇：貨幣、時間、長度、重量、容量、周界、面積、體積和速率，按年級選取。要考選用合適單位、單位換算和生活應用。圖形的尺寸要在題目寫清楚，不可靠看圖。',
-      focus: [['時間', 'Time', 1, 5], ['貨幣', 'Money', 1, 3], ['長度和距離', 'Length and distance', 1, 5], ['重量', 'Weight', 2, 5], ['容量', 'Capacity', 2, 5], ['周界', 'Perimeter', 4, 6], ['面積', 'Area', 4, 6], ['體積', 'Volume', 5, 6], ['速率', 'Speed', 6, 6]] },
-    shapes: { types: ['choice', 'multi', 'sort', 'match', 'fill', 'spot', 'label', 'short', 'photo'], counts: { choice: 4, fill: 2, sort: 1, match: 1 }, eg: ['四邊形的特性', 'Properties of quadrilaterals'],
-      ask: '只考「圖形與空間」範疇：平面圖形、立體圖形、線、角、方向和對稱，按年級選取。題目只有文字，要用文字說明圖形的特性，不可靠看圖。',
-      focus: [['平面圖形', 'Flat shapes'], ['立體圖形', 'Solid shapes'], ['角', 'Angles', 2, 5], ['平行和垂直', 'Parallel and perpendicular', 2, 5], ['四邊形', 'Quadrilaterals', 2, 5], ['三角形', 'Triangles', 3, 6], ['方向', 'Directions', 1, 5], ['對稱', 'Symmetry', 4, 6], ['圓', 'Circles', 5, 6]] },
-    data: { types: ['tool', 'choice', 'fill', 'calc', 'multi', 'short', 'photo'], counts: { choice: 3, calc: 2, fill: 2 }, tool: 'chart', eg: ['全班最喜歡的水果', 'The class’s favourite fruit'],
-      ask: '只考「數據處理」範疇：閱讀數據、統計圖和平均數，按年級選取。題目只有文字，每題都要在題目中寫出所需的全部數據，例如「蘋果 8 人、橙 5 人、香蕉 6 人」，不可說「根據圖表」。',
-      focus: [['象形圖', 'Pictograms', 1, 4], ['棒形圖', 'Bar charts', 3, 5], ['折線圖', 'Line graphs', 5, 6], ['平均數', 'Averages', 5, 6], ['圓形圖', 'Pie charts', 6, 6]] },
+    measures: { types: ['tool', 'calc', 'choice', 'fill', 'match', 'order', 'sort'], counts: { tool: 4, calc: 2, choice: 2 }, tool: 'scale', eg: ['看磅秤和量杯讀刻度', 'Read scales and measuring jugs'],
+      ask: '只考「度量」範疇：貨幣、時間、長度、重量、容量、周界、面積、體積和速率，按年級選取。要考選用合適單位、單位換算和生活應用。tool 題只用磅秤、量杯、間尺、溫度計或時鐘，小六可使用量角器 angle。純單位換算及混合單位換算用 calc，限單一數值答案，單位填 unit，核對算式填 expression。',
+      focus: [['時間', 'Time', 1, 5], ['貨幣', 'Money', 1, 3], ['長度和距離', 'Length and distance', 1, 5], ['單位換算', 'Unit conversion', 2, 6], ['重量', 'Weight', 3, 5], ['容量', 'Capacity', 3, 5], ['量角器', 'Protractor', 6, 6], ['周界', 'Perimeter', 4, 6], ['面積', 'Area', 4, 6], ['體積', 'Volume', 5, 6], ['速率', 'Speed', 6, 6]] },
+    shapes: { tool: 'polygon', types: ['tool', 'choice', 'multi', 'sort', 'match', 'fill'], counts: { tool: 2, choice: 3, fill: 1, sort: 1, match: 1 }, eg: ['四邊形的特性', 'Properties of quadrilaterals'],
+      ask: '只考「圖形與空間」範疇：平面圖形、立體圖形、線、角、方向和對稱，按年級選取。量度角度屬小六度量。辨認多邊形邊數用 polygon。其他題考圖形性質，資料須足夠。選擇題要區分必要和充分條件，不要用互相包含的選項。',
+      focus: [['平面圖形', 'Flat shapes'], ['立體圖形', 'Solid shapes'], ['角', 'Angles', 2, 5], ['平行和垂直', 'Parallel and perpendicular', 2, 5], ['四邊形', 'Quadrilaterals', 2, 5], ['三角形', 'Triangles', 3, 6], ['方向', 'Directions', 1, 5], ['對稱', 'Symmetry', 6, 6], ['圓', 'Circles', 5, 6]] },
+    data: { types: ['tool'], counts: { tool: 5 }, tool: 'chart', eg: ['全班最喜歡的水果', 'The class’s favourite fruit'],
+      ask: '只考讀統計圖。每題必須用 chart 提供有意義的圖名、簡短類別和合理數據，不可用文字列出數據。折線圖的橫軸要按時間排列。',
+      focus: [['象形圖', 'Pictograms', 2, 4], ['棒形圖', 'Bar charts', 3, 4], ['複合棒形圖', 'Grouped bar charts', 5, 6], ['折線圖', 'Line graphs', 6, 6], ['平均數', 'Averages', 6, 6], ['圓形圖', 'Pie charts', 6, 6]] },
   },
   science: {
     life: know('只考「生命與環境」範疇：生物和非生物、植物、動物、人體、健康、生物與環境、生態。', ['植物的生長', 'How plants grow'], [['植物', 'Plants'], ['動物', 'Animals'], ['人體', 'The human body'], ['生物與環境', 'Living things and habitats'], ['環境保護', 'Protecting the environment']]),
@@ -141,7 +141,7 @@ const MIXED = {
   chinese: { types: LANGUAGE, counts: { choice: 3, fill: 2, sort: 1, order: 1 }, genres: TEXTS },
   english: { types: LANGUAGE.filter(type => type !== 'word'), counts: { choice: 3, fill: 3, order: 1, match: 1 }, genres: TEXTS },
   putonghua: { types: LANGUAGE.filter(type => !['mark', 'fix', 'punct', 'word', 'write'].includes(type)), counts: { choice: 2, listen: 2, match: 1, dictation: 2 } },
-  math: { types: ['calc', 'choice', 'fill', 'tool', 'order', 'match', 'sort', 'multi', 'spot', 'label', 'short', 'photo'], counts: { calc: 4, choice: 2, fill: 2 } },
+  math: { types: ['calc', 'choice', 'fill', 'tool', 'order', 'match', 'sort', 'multi'], counts: { calc: 3, tool: 2, choice: 2, fill: 1 } },
 };
 for (const subject of Object.keys(AREAS)) {
   // Whatever suits a strand of the subject suits its mixed homework, and nothing else.
@@ -165,5 +165,18 @@ const get = (subject, category) => { const area = (AREAS[subject] || AREAS.chine
 const yearOf = grade => Number(String(grade).slice(1)) || 3;
 const focusFor = (area, grade) => { const year = yearOf(grade); return area.focus.filter(([, , from = 1, to = 6]) => year >= from && year <= to); };
 
-return { SCRIPTS, idsOf, areaOf, get, yearOf, focusFor };
+function mathAreas(grade){
+  const y=yearOf(grade);
+  return idsOf('math').filter(k=>!(k==='algebra'&&y<5||k==='data'&&y<2));
+}
+function mathTools(grade,category){
+  const y=yearOf(grade);
+  const kinds={
+    number:y<3?[]:['fraction','line'],
+    measures:['clock','ruler',...(y>=3?['scale','jug']:[]),...(y===6?['angle']:[])],
+    shapes:['polygon'],data:y>=2?['chart']:[],algebra:[]
+  };
+  return category==='mixed'?Object.values(kinds).flat():kinds[category]||[];
+}
+return { mathAreas, mathTools, SCRIPTS, idsOf, areaOf, get, yearOf, focusFor };
 });

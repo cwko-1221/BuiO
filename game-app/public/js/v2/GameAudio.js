@@ -42,8 +42,8 @@ export class GameAudio {
     this.compressor.ratio.value=5;
     this.compressor.attack.value=.004;
     this.compressor.release.value=.18;
-    this.music.connect(this.master);
-    this.effects.connect(this.master);
+    this.music.connect(globalThis.BuiSound?.bus(this.master, 'music') ?? this.master);
+    this.effects.connect(globalThis.BuiSound?.bus(this.master, 'effects') ?? this.master);
     this.master.connect(this.compressor);
     this.compressor.connect(this.context.destination);
   }
@@ -143,6 +143,8 @@ export class GameAudio {
     const now=this.context.currentTime;
     switch (name) {
       case 'step': {
+        if (now - (this.lastStep ?? -Infinity) < .085) return;
+        this.lastStep = now;
         this.stepVariant=!this.stepVariant;
         this.noise(now,.045,.045,420);
         this.tone(this.stepVariant?105:120,now,.055,.045,'sine');

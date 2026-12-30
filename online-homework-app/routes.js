@@ -152,6 +152,20 @@ router.get('/bank/:id', run(async req => {
   return { questions };
 }));
 router.post('/math', run(async req => {
+  const topic = req.body?.topic;
+  if (typeof topic==='string' && Object.hasOwn(core.UNIT_TASKS,topic)) {
+    const spec = core.UNIT_TASKS[topic];
+    const pool = core.shuffled(20,randomUUID()).map(i=>core.unitTask(topic,i+1,spec.mixed ? 1+Math.floor(Math.random()*(spec.factor-1)) : 0));
+    return {questions:pool.slice(0,Math.min(20,Math.max(1,parseInt(req.body.count,10)||5))).map(task=>core.clean({id:randomUUID().slice(0,8),...core.unitCalculation(task)}))};
+  }
+  const [tool,unit] = typeof topic==='string' && Object.hasOwn(core.CONVERSIONS,topic) ? topic.split(':') : [topic];
+  if (typeof tool === 'string' && Object.hasOwn(core.DIAGRAMS,tool)) {
+    const spec = core.DIAGRAMS[tool];
+    const pool = spec.steps.flatMap(step=>Array.from({length:spec.ticks},(_,i)=>core.reading(tool,step,i+1,
+      tool==='ruler' ? Math.floor(Math.random()*Math.min(i+1,6)) : 0,unit)));
+    const picks = core.shuffled(pool.length,randomUUID()).slice(0,Math.min(20,Math.max(1,parseInt(req.body.count,10)||5)));
+    return {questions:picks.map(i=>core.clean({id:randomUUID().slice(0,8),type:'tool',prompt:core.readingPrompt(tool,unit),...pool[i]}))};
+  }
   if (!mathTags.includes(req.body?.topic)) repo.fail('請選擇計算課題。');
   const count = Math.min(20, Math.max(1, Number(req.body.count) || 5));
   const questions = new Map();
@@ -190,13 +204,21 @@ function aiRequest(kind, body = {}) {
   if (kind === 'questions') {
     const counts = {};
     for (const type of core.AI_TYPES) { const count = Math.min(10, Math.max(0, Number.parseInt(body.counts?.[type], 10) || 0)); if (count) counts[type] = count; }
+    if(common.subject==='math'){
+      const area=areas.get('math',common.category||'mixed');
+      const allowed=areas.mathTools(common.grade,common.category||'mixed');
+      const tool=String(body.task?.instrument||'').split(':')[0];
+      if(!areas.mathAreas(common.grade).includes(common.category||'mixed') ||
+        (counts.tool && (!allowed.length||tool&&!allowed.includes(tool))))repo.fail('請選擇這個年級已學習的範疇和工具。');
+      if(Object.keys(counts).some(k=>!area.types.includes(k)))repo.fail('請選擇適合這個數學範疇的題型。');
+    }
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     if (!total) repo.fail('請選擇題型和題數。');
     if (total > 15) repo.fail('每次最多生成 15 題。');
     const passage = text(body.passage, 6000);
     if (!passage && !common.topic) repo.fail('請先輸入主題或課文。');
     return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts,
-      task: { genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: ['talk', 'answer'].includes(body.task?.kind) ? body.task.kind : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
+      task: { instrument:typeof body.task?.instrument==='string' && (core.TOOLS.includes(body.task.instrument) || Object.hasOwn(core.CONVERSIONS,body.task.instrument)) ? body.task.instrument : '', genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: ['talk', 'answer'].includes(body.task?.kind) ? body.task.kind : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
   }
   const assessment = Array.isArray(body.assessment) ? body.assessment.slice(0, core.MAX_QUESTIONS).map(q => ({
     prompt: text(q?.prompt, 600), script: text(q?.script, 1500), options: Array.isArray(q?.options) ? q.options.slice(0, 6).map(o => text(o, 300)) : []

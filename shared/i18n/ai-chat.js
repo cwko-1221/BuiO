@@ -15,7 +15,7 @@
     'tool.missing_homework': ['欠交功課', 'Missing homework'], 'tool.online_homework': ['網上功課', 'Online homework'], 'tool.science_lab': ['科學實驗室', 'Science lab'], 'tool.word_practice': ['字詞練習', 'Word practice'],
     you: ['你', 'You'], ai: ['AI 助手', 'AI Assistant'], thinking: ['正在想…', 'Thinking…'], writing: ['仍在寫，請稍等…', 'Still writing…'],
     'google.wait': ['仍在等候 Google 回覆。繁忙或逾時會自動嘗試可用的其他供應商。', 'Waiting for Google. If busy or timed out, another available provider will be tried.'],
-    'google.fallback': ['Google 暫時未能回覆，正在改用 {name}…', 'Google could not respond. Trying {name}…'],
+    'google.fallback': ['Google 暫時未能回覆，現正使用 {name}…', 'Google could not respond. Using {name}…'],
     'google.exhausted': ['Google 和備用模型暫時未能回覆，請稍後再試。', 'Google and the backup models could not respond. Please try again later.'],
     'google.busy': ['Google 模型暫時繁忙。可稍後再試，或在下方選其他模型，再按「再試一次」。', 'The Google model is busy. Try later or choose another model below and press Try again.'],
     'google.timeout': ['等候 Google 回覆已逾時。可在下方選其他模型，再按「再試一次」，不用重新輸入問題。', 'Google did not respond in time. Choose another model below and press Try again without retyping your question.'],

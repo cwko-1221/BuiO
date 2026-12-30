@@ -247,6 +247,7 @@ document.addEventListener('visibilitychange', () => {
 const leaveFor = url => { if (window.BuiNetwork?.goTo) window.BuiNetwork.goTo(url); else window.location.href = url; };
 
 async function openModule(moduleId, mode) {
+  if (moduleId !== 'phonics') window.BuiSound?.play('tap');
   const user = state.currentUser;
   const role = mode || user.role;
 
@@ -387,6 +388,7 @@ function bindEvents() {
         adminUnlocked: false
       });
       render();
+      window.BuiSound?.play('welcome');
       refreshHomework();
       return;
     }
@@ -1038,7 +1040,7 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const sessions = getActiveSessions();
       const session = sessions.find(s => s.teacherId === btn.dataset.sessionId);
-      if (session) joinTeacherSession(session);
+      if (session) { window.BuiSound?.play('join'); joinTeacherSession(session); }
     });
   });
 
@@ -1080,6 +1082,7 @@ function renderOptionalView() {
 }
 
 function render() {
+  window.BuiSound?.setScene(state.loggedIn && state.activeView === 'dashboard' ? 'school' : '');
   if (state.loggedIn && state.currentUser.role === 'teacher' && state.activeView === 'dashboard' && !state.studentsLoaded) {
     const account = state.currentUser;
     updateState({ studentsLoaded: true });

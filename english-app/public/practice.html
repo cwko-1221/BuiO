@@ -52,6 +52,11 @@
       40%, 80% { transform: translateX(6px); }
     }
   </style>
+  <script src="/shared/sound.js?v=2" data-arm></script>
+  <link rel="stylesheet" href="/shared/rescue.css?v=mathcoach3">
+  <script defer src="/shared/math-lesson.js?v=mathcoach3"></script>
+  <script defer src="/shared/rescue-screen.js?v=mathcoach3"></script>
+  <script defer src="/shared/rescue.js?v=mathcoach3" data-subject="english"></script>
 </head>
 <body>
   <div id="root"></div>
@@ -148,7 +153,7 @@
     }
 
     async function pressTile(tileIdx) {
-      if (state.revealed) return;
+      if (state.revealed || state.slots.every(s => s.filled)) return;
       const tile = state.tiles[tileIdx];
       if (!tile || tile.used) return;
       // Find leftmost unfilled slot matching this letter.
@@ -156,8 +161,9 @@
       if (slotIdx >= 0) {
         state.slots[slotIdx] = { ...state.slots[slotIdx], filled: true };
         state.tiles[tileIdx] = { ...tile, used: true };
-        // word complete?
+        if (state.slots.some(s => !s.filled)) window.BuiSound?.play('tile');
         if (state.slots.every(s => s.filled)) {
+          window.BuiSound?.play('word');
           state.message = t('e.correct');
           await savePatch({ correct: true, heartsLeft: state.heartsLeft });
           render();
@@ -168,6 +174,7 @@
         // wrong letter
         state.tiles[tileIdx] = { ...tile, wrong: true };
         state.heartsLeft = Math.max(0, state.heartsLeft - 1);
+        window.BuiSound?.play(state.heartsLeft ? 'wrong' : 'retry');
         render();
         setTimeout(() => {
           state.tiles[tileIdx] = { letter: tile.letter, used: false, wrong: false };
@@ -204,6 +211,7 @@
       }
       try {
         const r = await api(`/api/english/student/attempts/${state.attemptId}/complete`, { method: 'POST' });
+        window.BuiSound?.play('complete');
         state.phase = 'done'; state.finalScore = r.score;
         render();
       } catch (e) { toast(e.message, 'error'); }
@@ -211,6 +219,7 @@
 
     // The device's own English voice.
     function playTts() {
+      window.BuiSound?.hush();
       const it = currentItem(); if (!it) return;
       if (!window.speechSynthesis) { toast(t('e.ttsOff'), 'error'); return; }
       speechSynthesis.cancel();

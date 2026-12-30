@@ -127,6 +127,7 @@ function cleanContent(input = {}) {
   return { ...content, category: areas.areaOf({ ...content, category: input.category }) };
 }
 function checkReady(content) {
+  if(content.subject==='math' && content.questions.some(q=>q.type==='short')) fail('數學功課不設短答題，請先更改題型。',400,'NOT_READY');
   if (!content.title) fail('請先輸入功課名稱。', 400, 'NOT_READY');
   if (!content.questions.length) fail('請先加入最少一題。', 400, 'NOT_READY');
   const at = content.questions.findIndex(question => core.problems(question).some(item => item.level === 'stop'));

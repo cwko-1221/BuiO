@@ -171,7 +171,13 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
           : `<p class="how">${t('howTrace')}</p><div class="write"><div class="cells">${[...question.word].map((_, i) => `<span data-cell="${i}"></span>`).join('')}</div><div class="pad" id="pad"></div><button type="button" class="ghost" data-icon="play" data-demo>${t('showStrokes')}</button></div>`}</section>`;
         return `${head}${writing}${question.say && (wrote || checked) ? `<section class="wordstep ${checked ? 'done' : ''}"><h3>${t('stepSay')}</h3>${sayingHtml(question)}</section>` : ''}`;
       }
-      case 'calc': return `<div class="calc"><input class="answer ${mark(right[0])}" data-value inputmode="${/\//.test(question.answer) ? 'text' : 'decimal'}" value="${esc(value)}" maxlength="30" autocomplete="off" aria-label="${esc(t('yourAnswer'))}" placeholder="${esc(t('yourAnswer'))}" ${off}>${question.unit ? `<span>${esc(question.unit)}</span>` : ''}</div>${/\//.test(question.answer) && !checked ? `<p class="how">${t('howFraction')}</p>` : ''}`;
+      case 'calc': {
+        const coins=[...question.prompt.matchAll(/(\d+)\s*個一元硬幣/g)].map(m=>Number(m[1]));
+        const picture=coins.length&&coins.every(n=>n>0)&&coins.reduce((a,b)=>a+b,0)<=10?
+          '<div aria-hidden="true" style="display:flex;flex-wrap:wrap;gap:10px;margin:8px 0">'+coins.map(n=>'<span style="display:flex;flex-wrap:wrap;gap:3px">'+
+          '<span style="display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;border:3px double #718084;background:#e5ecee;color:#31484c;font-weight:bold">$1</span>'.repeat(n)+'</span>').join('')+'</div>':'';
+        return `${picture}${Object.hasOwn(core.UNIT_TASKS,question.tool)?toolSvg(question):''}<div class="calc"><input class="answer ${mark(right[0])}" data-value inputmode="${/\//.test(question.answer) ? 'text' : 'decimal'}" value="${esc(value)}" maxlength="30" autocomplete="off" aria-label="${esc(t('yourAnswer'))}" placeholder="${esc(t('yourAnswer'))}" ${off}>${question.unit ? `<span>${esc(question.unit)}</span>` : ''}</div>${/\//.test(question.answer) && !checked ? `<p class="how">${t('howFraction')}</p>` : ''}`;
+      }
       case 'mark': case 'fix': {
         const all = core.targetCount(question), done = question.type === 'fix' ? value.length : new Set(value.map(i => core.textPieces(question)[i].target ?? `x${i}`)).size;
         return `${checked ? '' : `<p class="how">${t(question.type === 'fix' ? 'howFix' : 'howMark', { n: all, done })}</p>`}${markedText(question, value, checked ? { right: true } : { live: true, lock: found(question), now: held })}
@@ -182,7 +188,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       case 'tool': {
         const reads = typedTool(question);
         return `${checked || reads ? '' : `<p class="how">${t(`how.${question.tool}`)}</p>`}${toolData(question)}<div class="toolbox">${toolSvg(question, value, { live: !checked, right: checked })}</div>${checked || reads ? '' : toolButtons(question)}
-          ${reads ? `<div class="calc"><input class="answer ${mark(right[0])}" data-value value="${esc(value)}" maxlength="30" autocomplete="off" ${question.tool === 'chart' ? 'inputmode="decimal"' : ''} aria-label="${esc(t('yourAnswer'))}" placeholder="${esc(t(question.tool === 'clock' ? 'timeExample' : 'yourAnswer'))}" ${off}>${question.unit ? `<span>${esc(question.unit)}</span>` : ''}</div>` : ''}`;
+          ${reads ? `<div class="calc"><input class="answer ${mark(right[0])}" data-value value="${esc(value)}" maxlength="30" autocomplete="off" ${question.tool !== 'clock' ? 'inputmode="decimal"' : ''} aria-label="${esc(t('yourAnswer'))}" placeholder="${esc(t(question.tool === 'clock' ? 'timeExample' : 'yourAnswer'))}" ${off}>${question.unit ? `<span>${esc(question.unit)}</span>` : ''}</div>` : ''}`;
       }
       case 'speak': {
         let line = 0;
@@ -388,6 +394,8 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   }
 
   // ------------------------------------------------------------ screen
+  // Unsaved working is separate from marked answers and never enters a submission.
+  const workingPaper=new Map(), helped=new Set();
   function render(focus) {
     const question = questions[at];
     const { passage } = content;
@@ -402,13 +410,25 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
         return `<button type="button" data-go="${i}" class="${i === at ? 'now' : ''} ${m === undefined ? '' : m === null ? 'wait' : m === 1 ? 'right' : m > 0 ? 'part' : 'wrong'}" aria-label="${esc(t('questionN', { n: i + 1 }))}">${i + 1}</button>`; }).join('')}</div>
       ${preview ? `<p class="trial">${t('trialNote')}</p>` : ''}
       ${question ? `<main>${hasPassage ? `<section class="passage"><button type="button" class="passagehead" data-passage aria-expanded="${passageOpen}"><b>${esc(passage.title || t(heardPassage ? 'listening' : 'passage'))}</b><span>${passageOpen ? '▲' : '▼'}</span></button>${passageOpen ? `<div class="passagetext">${(passage.images || []).map(id => `<img src="${media(id)}" alt="">`).join('')}${heardPassage ? `${hearHtml('passage')}<p class="muted">${t('hearFirst')}</p>` : passage.text ? readButton('passage') : ''}${passageHtml}</div>` : ''}</section>` : ''}
-        <section class="question"><div class="qhead"><span class="qno">${at + 1}</span><span class="tag ${question.type}">${t(`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}${['dictation', 'word'].includes(question.type) ? '' : readButton('question')}</div>
+        <section class="question" data-exercise-kind="${esc(question.type)}" data-instrument="${esc(question.tool || '')}"><div class="qhead"><span class="qno">${at + 1}</span><span class="tag ${question.type}">${t(question.chartKind?'chart.'+question.chartKind:Object.hasOwn(core.UNIT_TASKS,question.tool)?'type.calc':`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}${['dictation', 'word'].includes(question.type) ? '' : readButton('question')}</div>
           ${promptOf(question) ? `<h2>${lines(promptOf(question))}</h2>` : ''}${question.image && !['spot', 'label'].includes(question.type) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
-          <div class="qbody">${body(question)}</div>${feedback(question)}
+          <div class="qbody">${body(question)}</div>
+          ${!checked && content.subject==='math'?`<details class="workpaper" ${workingPaper.has(at)?'open':''} style="margin:14px 0;color:#12645e"><summary style="cursor:pointer;font-weight:600">${t('workpaper')}</summary><textarea rows="3" class="answer" data-paper spellcheck="false" autocomplete="off" maxlength="600" style="margin-top:8px;line-height:1.65;background:#fffcf3" aria-label="${esc(t('workpaper'))}">${esc(workingPaper.get(at)||'')}</textarea></details>`:''}${feedback(question)}
           <div class="actions">${checked && manual(question) ? `<button type="button" class="ghost" data-redo>${t('changeAnswer')}</button>` : ''}${checked ? `<button type="button" class="primary" data-forward>${t(at === questions.length - 1 ? 'toEnd' : 'next')} →</button>` : `<button type="button" class="primary" data-check ${ready(question) ? '' : 'disabled'}>${t(manual(question) ? 'saveAnswer' : question.type === 'word' ? 'finishWord' : 'check')}</button>`}</div></section></main>` : finish()}
     </div>`;
     if (question?.type === 'dictation' && question.write && !typed && !checked) startWriting(question);
     if (question?.type === 'word' && document.getElementById('pad')) startWriting(question);
+    const exercise=root.querySelector('.question[data-exercise-kind]');
+    if(exercise && !checked){
+      exercise.requestMathHelp=()=>{
+        const previous=helped.has(question.id);
+        helped.add(question.id);
+        const last=triesOf(question).at(-1);
+        const result=question.expression && core.evaluate(question.expression);
+        const expression=result && core.sameNumber(core.showNumber(result,true),question.answer)?question.expression:'';
+        return {previous,math:content.subject==='math',expression,wrong:last!==undefined && !core.partsRight(question,last).every(Boolean)?last:null};
+      };
+    }
     paintReading();
     fillSounds();
     countWords();
@@ -587,6 +607,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   }
   function input(event) {
     const { dataset } = event.target;
+    if ('paper' in dataset) { workingPaper.set(at,event.target.value); return; }
     if ('photos' in dataset) { if (event.target.files.length) addPhotos(event.target.files); return; }
     if (dataset.fix) setFix(Number(dataset.fix), event.target.value.trim() || null);
     else if (dataset.input) value[Number(dataset.input)] = event.target.value;

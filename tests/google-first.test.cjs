@@ -30,6 +30,7 @@ const answering = (req, res, body) => {
 const cloudflare = (req, res, body) => {
   cloudy.push({ model: req.url.split('/').pop(), ...body });
   const reply = replies.shift() ?? '雲端完成。';
+  if (reply.status) { res.writeHead(reply.status); res.end('{}'); return; }
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const delta = typeof reply === 'string' ? { content: reply } : { tool_calls: reply.map(([name, args], index) => ({ index, id: `c${cloudy.length}_${index}`, function: { name, arguments: JSON.stringify(args) } })) };
   res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: typeof reply === 'string' ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`);
@@ -148,6 +149,32 @@ test('Google overload and timeouts hand off once to Qwen when OpenRouter is abse
     assert.deepEqual([google.length, cloudy.length, done.end.model, done.text], [1, 1, 'qwen', '接手回答。'], done.raw);
     assert.match(done.raw, /"fallback":"qwen"/);
   }
+});
+
+test('failed models stay out across lookups, but can answer the next request', async () => {
+  const lookup = [['exam_results', { class: 'P3' }]];
+  for (const work of [true, false]) {
+    // 408 does not trigger the provider-wide cooldown, so this tests the reply alone.
+    const body = { model: 'flashLite', text: '三年級考試成績', work };
+    const done = await say(body, [{ status: 408, error: { message: 'timeout' } }],
+      [lookup, { status: 503 }, lookup, '已查閱。']);
+    assert.deepEqual([google.length, done.end.model, done.text], [1, 'gemma', '已查閱。'], done.raw);
+    assert.deepEqual(cloudy.map(item => item.model.split('/').pop()), ['qwen3.8-27b', 'qwen3.8-27b', 'gemma-4-26b-a4b-it', 'gemma-4-26b-a4b-it']);
+    assert.deepEqual([...done.raw.matchAll(/"fallback":"(.*?)"/g)].map(match => match[1]), ['qwen', 'gemma']);
+    const next = await say({ ...body, text: 'hi' }, ['你好。']);
+    assert.deepEqual([google.length, cloudy.length, next.text], [1, 0, '你好。']);
+  }
+});
+
+test('a Google request error in work stays skipped after a tool call', async () => {
+  const done = await say({ model: 'flashLite', work: true, text: '三年級考試成績' },
+    [{ status: 400, error: { message: 'bad request' } }], [[['exam_results', { class: 'P3' }]], '已查閱。']);
+  assert.deepEqual([google.length, cloudy.length, done.text], [1, 2, '已查閱。'], done.raw);
+});
+
+test('work tries even the final model only once on failure', async () => {
+  const done = await say({ model: 'qwen', work: true, text: 'hi' }, [], [{ status: 503 }]);
+  assert.deepEqual([cloudy.length, done.end.error], [1, 'AI_BUSY'], done.raw);
 });
 
 // From here on Google's models are resting, as they would be for a minute.

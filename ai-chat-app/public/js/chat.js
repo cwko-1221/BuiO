@@ -123,6 +123,7 @@ function showFile(files, always) { const file = files?.[files.length - 1]; if (!
 const later = () => { if (!painting) painting = setTimeout(paint, 80); };
 
 async function ask(text, again = false, pictures = [], plain = false, files = [], wish = null) {
+  const startedAt = performance.now();
   const work = mode === 'work';
   const mine = turn, before = chat && { ...chat, messages: [...chat.messages] };
   if (chat) { delete chat.problem; delete chat.needsWork; if (again) { while (chat.messages[chat.messages.length - 1]?.role === 'assistant') chat.messages.pop(); chat.messages[chat.messages.length - 1].work = work; } else chat.messages.push({ role: 'user', text, pictures, papers: files, work }); }
@@ -169,6 +170,9 @@ async function ask(text, again = false, pictures = [], plain = false, files = []
   // A new game opens by itself; those in an old conversation wait to be asked for.
   const made = ended.done && !ended.cut && pagesIn(job.text).filter(page => page.done).pop();
   if (made && turn === mine) play(made.code);
+  else if (turn === mine && ended.done && !ended.cut && !ended.error && performance.now() - startedAt >= 8000) {
+    window.BuiSound?.play('saved');
+  }
   if (turn === mine) { const stay = talk.scrollTop; draw(); if (follow) down(); else talk.scrollTop = stay; } else buttons();
 }
 

@@ -1,0 +1,1342 @@
+[
+  {
+    "id": "edge-001",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "scale",
+    "question": {
+      "id": "edge-001",
+      "type": "tool",
+      "prompt": "磅上的物件重多少克？",
+      "tool": "scale",
+      "mode": "read",
+      "step": 25,
+      "tick": 28,
+      "start": 0,
+      "unit": "g",
+      "answer": "700"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-002",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "scale",
+    "question": {
+      "id": "edge-002",
+      "type": "tool",
+      "prompt": "磅上的物件重多少克？",
+      "tool": "scale",
+      "mode": "read",
+      "step": 50,
+      "tick": 40,
+      "start": 0,
+      "unit": "g",
+      "answer": "2000"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-003",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "scale",
+    "question": {
+      "id": "edge-003",
+      "type": "tool",
+      "prompt": "磅上的物件重多少克？",
+      "tool": "scale",
+      "mode": "read",
+      "step": 10,
+      "tick": 40,
+      "start": 0,
+      "unit": "g",
+      "answer": "400"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-004",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "scale",
+    "question": {
+      "id": "edge-004",
+      "type": "tool",
+      "prompt": "磅上的物件重多少克？",
+      "tool": "scale",
+      "mode": "read",
+      "step": 100,
+      "tick": 40,
+      "start": 0,
+      "unit": "g",
+      "answer": "4000"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-005",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "scale:kg",
+    "question": {
+      "id": "edge-005",
+      "type": "tool",
+      "prompt": "磅上的物件重多少公斤？",
+      "tool": "scale",
+      "mode": "read",
+      "step": 25,
+      "tick": 13,
+      "start": 0,
+      "unit": "kg",
+      "answer": "0.325"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-006",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "jug",
+    "question": {
+      "id": "edge-006",
+      "type": "tool",
+      "prompt": "量杯裏有多少毫升水？",
+      "tool": "jug",
+      "mode": "read",
+      "step": 25,
+      "tick": 14,
+      "start": 0,
+      "unit": "mL",
+      "answer": "350"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-007",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "jug",
+    "question": {
+      "id": "edge-007",
+      "type": "tool",
+      "prompt": "量杯裏有多少毫升水？",
+      "tool": "jug",
+      "mode": "read",
+      "step": 50,
+      "tick": 20,
+      "start": 0,
+      "unit": "mL",
+      "answer": "1000"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-008",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "jug",
+    "question": {
+      "id": "edge-008",
+      "type": "tool",
+      "prompt": "量杯裏有多少毫升水？",
+      "tool": "jug",
+      "mode": "read",
+      "step": 10,
+      "tick": 20,
+      "start": 0,
+      "unit": "mL",
+      "answer": "200"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-009",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "jug:L",
+    "question": {
+      "id": "edge-009",
+      "type": "tool",
+      "prompt": "量杯裏有多少公升水？",
+      "tool": "jug",
+      "mode": "read",
+      "step": 25,
+      "tick": 14,
+      "start": 0,
+      "unit": "L",
+      "answer": "0.35"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-010",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "ruler",
+    "question": {
+      "id": "edge-010",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少厘米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 0.5,
+      "tick": 14,
+      "start": 3,
+      "unit": "cm",
+      "answer": "5.5"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-011",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "ruler",
+    "question": {
+      "id": "edge-011",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少厘米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 1,
+      "tick": 20,
+      "start": 3,
+      "unit": "cm",
+      "answer": "17"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-012",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "ruler:mm",
+    "question": {
+      "id": "edge-012",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少毫米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 0.5,
+      "tick": 17,
+      "start": 4,
+      "unit": "mm",
+      "answer": "65"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-013",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "ruler:m",
+    "question": {
+      "id": "edge-013",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 0.5,
+      "tick": 17,
+      "start": 4,
+      "unit": "m",
+      "answer": "0.065"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-014",
+    "grade": "P6",
+    "category": "measures",
+    "topic": "thermometer",
+    "question": {
+      "id": "edge-014",
+      "type": "tool",
+      "prompt": "溫度計顯示多少攝氏度？",
+      "tool": "thermometer",
+      "mode": "read",
+      "step": 1,
+      "tick": 28,
+      "start": 0,
+      "unit": "°C",
+      "answer": "28"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-015",
+    "grade": "P6",
+    "category": "measures",
+    "topic": "thermometer",
+    "question": {
+      "id": "edge-015",
+      "type": "tool",
+      "prompt": "溫度計顯示多少攝氏度？",
+      "tool": "thermometer",
+      "mode": "read",
+      "step": 2,
+      "tick": 40,
+      "start": 0,
+      "unit": "°C",
+      "answer": "80"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-016",
+    "grade": "P6",
+    "category": "measures",
+    "topic": "angle",
+    "question": {
+      "id": "edge-016",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 25,
+      "start": 0,
+      "unit": "°",
+      "answer": "125"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-017",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "kgTog",
+    "question": {
+      "id": "edge-017",
+      "type": "calc",
+      "prompt": "1.5 公斤 等於多少克？",
+      "tool": "kgTog",
+      "major": 1.5,
+      "minor": 0,
+      "unit": "g",
+      "answer": "1500",
+      "expression": "1.5 × 1000"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-018",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "kgPlusg",
+    "question": {
+      "id": "edge-018",
+      "type": "calc",
+      "prompt": "1 公斤 250 克 等於多少克？",
+      "tool": "kgPlusg",
+      "major": 1,
+      "minor": 250,
+      "unit": "g",
+      "answer": "1250",
+      "expression": "1 × 1000 + 250"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-019",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "LTomL",
+    "question": {
+      "id": "edge-019",
+      "type": "calc",
+      "prompt": "1.5 公升 等於多少毫升？",
+      "tool": "LTomL",
+      "major": 1.5,
+      "minor": 0,
+      "unit": "mL",
+      "answer": "1500",
+      "expression": "1.5 × 1000"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-020",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "LPlusmL",
+    "question": {
+      "id": "edge-020",
+      "type": "calc",
+      "prompt": "1 公升 250 毫升 等於多少毫升？",
+      "tool": "LPlusmL",
+      "major": 1,
+      "minor": 250,
+      "unit": "mL",
+      "answer": "1250",
+      "expression": "1 × 1000 + 250"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-021",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "mTocm",
+    "question": {
+      "id": "edge-021",
+      "type": "calc",
+      "prompt": "1.5 米 等於多少厘米？",
+      "tool": "mTocm",
+      "major": 1.5,
+      "minor": 0,
+      "unit": "cm",
+      "answer": "150",
+      "expression": "1.5 × 100"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-022",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "mPluscm",
+    "question": {
+      "id": "edge-022",
+      "type": "calc",
+      "prompt": "1 米 25 厘米 等於多少厘米？",
+      "tool": "mPluscm",
+      "major": 1,
+      "minor": 25,
+      "unit": "cm",
+      "answer": "125",
+      "expression": "1 × 100 + 25"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-023",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "cmTomm",
+    "question": {
+      "id": "edge-023",
+      "type": "calc",
+      "prompt": "1.5 厘米 等於多少毫米？",
+      "tool": "cmTomm",
+      "major": 1.5,
+      "minor": 0,
+      "unit": "mm",
+      "answer": "15",
+      "expression": "1.5 × 10"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-024",
+    "grade": "P5",
+    "category": "measures",
+    "topic": "cmPlusmm",
+    "question": {
+      "id": "edge-024",
+      "type": "calc",
+      "prompt": "1 厘米 2 毫米 等於多少毫米？",
+      "tool": "cmPlusmm",
+      "major": 1,
+      "minor": 2,
+      "unit": "mm",
+      "answer": "12",
+      "expression": "1 × 10 + 2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-025",
+    "grade": "P1",
+    "category": "measures",
+    "topic": "報時",
+    "question": {
+      "id": "edge-025",
+      "type": "tool",
+      "prompt": "時鐘顯示甚麼時間？",
+      "tool": "clock",
+      "mode": "read",
+      "time": 0
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-026",
+    "grade": "P1",
+    "category": "measures",
+    "topic": "報時",
+    "question": {
+      "id": "edge-026",
+      "type": "tool",
+      "prompt": "時鐘顯示甚麼時間？",
+      "tool": "clock",
+      "mode": "read",
+      "time": 30
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-027",
+    "grade": "P2",
+    "category": "measures",
+    "topic": "報時",
+    "question": {
+      "id": "edge-027",
+      "type": "tool",
+      "prompt": "時鐘顯示甚麼時間？",
+      "tool": "clock",
+      "mode": "read",
+      "time": 197
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-028",
+    "grade": "P2",
+    "category": "measures",
+    "topic": "報時",
+    "question": {
+      "id": "edge-028",
+      "type": "tool",
+      "prompt": "時鐘顯示甚麼時間？",
+      "tool": "clock",
+      "mode": "read",
+      "time": 719
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-029",
+    "grade": "P3",
+    "category": "measures",
+    "topic": "撥鐘",
+    "question": {
+      "id": "edge-029",
+      "type": "tool",
+      "prompt": "把時鐘撥到 3 時 45 分。",
+      "tool": "clock",
+      "mode": "set",
+      "time": 225
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-030",
+    "grade": "P4",
+    "category": "number",
+    "topic": "分數圖",
+    "question": {
+      "id": "edge-030",
+      "type": "tool",
+      "prompt": "把圖形的 4/6 塗上顏色。",
+      "tool": "fraction",
+      "shape": "circle",
+      "parts": 6,
+      "answer": "4/6"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-031",
+    "grade": "P4",
+    "category": "number",
+    "topic": "分數圖",
+    "question": {
+      "id": "edge-031",
+      "type": "tool",
+      "prompt": "把圖形的 1/2 塗上顏色。",
+      "tool": "fraction",
+      "shape": "bar",
+      "parts": 6,
+      "answer": "1/2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-032",
+    "grade": "P4",
+    "category": "number",
+    "topic": "分數圖",
+    "question": {
+      "id": "edge-032",
+      "type": "tool",
+      "prompt": "把圖形的 3/4 塗上顏色。",
+      "tool": "fraction",
+      "shape": "circle",
+      "parts": 8,
+      "answer": "3/4"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-033",
+    "grade": "P4",
+    "category": "number",
+    "topic": "分數圖",
+    "question": {
+      "id": "edge-033",
+      "type": "tool",
+      "prompt": "把圖形的 5/8 塗上顏色。",
+      "tool": "fraction",
+      "shape": "bar",
+      "parts": 16,
+      "answer": "5/8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-034",
+    "grade": "P4",
+    "category": "number",
+    "topic": "數線",
+    "question": {
+      "id": "edge-034",
+      "type": "tool",
+      "prompt": "在數線上標出 3/8。",
+      "tool": "line",
+      "from": "0",
+      "to": "1",
+      "parts": 8,
+      "ends": true,
+      "answer": "3/8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-035",
+    "grade": "P4",
+    "category": "number",
+    "topic": "數線",
+    "question": {
+      "id": "edge-035",
+      "type": "tool",
+      "prompt": "在數線上標出 3/2。",
+      "tool": "line",
+      "from": "1",
+      "to": "2",
+      "parts": 4,
+      "ends": true,
+      "answer": "3/2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-036",
+    "grade": "P4",
+    "category": "number",
+    "topic": "數線",
+    "question": {
+      "id": "edge-036",
+      "type": "tool",
+      "prompt": "在數線上標出 16。",
+      "tool": "line",
+      "from": "10",
+      "to": "30",
+      "parts": 10,
+      "ends": true,
+      "answer": "16"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-037",
+    "grade": "P4",
+    "category": "number",
+    "topic": "數線",
+    "question": {
+      "id": "edge-037",
+      "type": "tool",
+      "prompt": "在數線上標出 0.7。",
+      "tool": "line",
+      "from": "0",
+      "to": "1",
+      "parts": 10,
+      "ends": true,
+      "answer": "0.7"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-038",
+    "grade": "P3",
+    "category": "shapes",
+    "topic": "多邊形",
+    "question": {
+      "id": "edge-038",
+      "type": "tool",
+      "prompt": "圖中多邊形有多少條邊？",
+      "tool": "polygon",
+      "sides": 3,
+      "mode": "read",
+      "answer": "3"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-039",
+    "grade": "P3",
+    "category": "shapes",
+    "topic": "多邊形",
+    "question": {
+      "id": "edge-039",
+      "type": "tool",
+      "prompt": "圖中多邊形有多少條邊？",
+      "tool": "polygon",
+      "sides": 4,
+      "mode": "read",
+      "answer": "4"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-040",
+    "grade": "P3",
+    "category": "shapes",
+    "topic": "多邊形",
+    "question": {
+      "id": "edge-040",
+      "type": "tool",
+      "prompt": "圖中多邊形有多少條邊？",
+      "tool": "polygon",
+      "sides": 5,
+      "mode": "read",
+      "answer": "5"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-041",
+    "grade": "P3",
+    "category": "shapes",
+    "topic": "多邊形",
+    "question": {
+      "id": "edge-041",
+      "type": "tool",
+      "prompt": "圖中多邊形有多少條邊？",
+      "tool": "polygon",
+      "sides": 8,
+      "mode": "read",
+      "answer": "8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-042",
+    "grade": "P3",
+    "category": "shapes",
+    "topic": "多邊形",
+    "question": {
+      "id": "edge-042",
+      "type": "tool",
+      "prompt": "圖中多邊形有多少條邊？",
+      "tool": "polygon",
+      "sides": 10,
+      "mode": "read",
+      "answer": "10"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-043",
+    "grade": "P3",
+    "category": "data",
+    "topic": "bar read",
+    "question": {
+      "id": "edge-043",
+      "type": "tool",
+      "prompt": "圖中「橙」的數值是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-044",
+    "grade": "P3",
+    "category": "data",
+    "topic": "bar sum",
+    "question": {
+      "id": "edge-044",
+      "type": "tool",
+      "prompt": "「橙」和「桃」合共是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "14"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-045",
+    "grade": "P3",
+    "category": "data",
+    "topic": "bar difference",
+    "question": {
+      "id": "edge-045",
+      "type": "tool",
+      "prompt": "「橙」和「桃」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-046",
+    "grade": "P6",
+    "category": "data",
+    "topic": "bar mean",
+    "question": {
+      "id": "edge-046",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "6"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-047",
+    "grade": "P6",
+    "category": "data",
+    "topic": "pie sum",
+    "question": {
+      "id": "edge-047",
+      "type": "tool",
+      "prompt": "「橙」和「桃」合共佔百分之幾？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "pie",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 25
+        },
+        {
+          "name": "橙",
+          "value": 50
+        },
+        {
+          "name": "桃",
+          "value": 25
+        }
+      ],
+      "unit": "%",
+      "answer": "75"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-048",
+    "grade": "P6",
+    "category": "data",
+    "topic": "pie difference",
+    "question": {
+      "id": "edge-048",
+      "type": "tool",
+      "prompt": "「橙」和「桃」相差多少個百分點？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "pie",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 25
+        },
+        {
+          "name": "橙",
+          "value": 50
+        },
+        {
+          "name": "桃",
+          "value": 25
+        }
+      ],
+      "unit": "",
+      "answer": "25"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-049",
+    "grade": "P6",
+    "category": "data",
+    "topic": "trend read",
+    "question": {
+      "id": "edge-049",
+      "type": "tool",
+      "prompt": "圖中「二月」的數值是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "一月",
+          "value": 4
+        },
+        {
+          "name": "二月",
+          "value": 8
+        },
+        {
+          "name": "三月",
+          "value": 6
+        }
+      ],
+      "unit": "個",
+      "answer": "8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-050",
+    "grade": "P6",
+    "category": "data",
+    "topic": "trend sum",
+    "question": {
+      "id": "edge-050",
+      "type": "tool",
+      "prompt": "「二月」和「三月」合共是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "一月",
+          "value": 4
+        },
+        {
+          "name": "二月",
+          "value": 8
+        },
+        {
+          "name": "三月",
+          "value": 6
+        }
+      ],
+      "unit": "個",
+      "answer": "14"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-051",
+    "grade": "P6",
+    "category": "data",
+    "topic": "trend difference",
+    "question": {
+      "id": "edge-051",
+      "type": "tool",
+      "prompt": "「二月」和「三月」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "一月",
+          "value": 4
+        },
+        {
+          "name": "二月",
+          "value": 8
+        },
+        {
+          "name": "三月",
+          "value": 6
+        }
+      ],
+      "unit": "個",
+      "answer": "2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-052",
+    "grade": "P6",
+    "category": "data",
+    "topic": "trend mean",
+    "question": {
+      "id": "edge-052",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "一月",
+          "value": 4
+        },
+        {
+          "name": "二月",
+          "value": 8
+        },
+        {
+          "name": "三月",
+          "value": 6
+        }
+      ],
+      "unit": "個",
+      "answer": "6"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-053",
+    "grade": "P2",
+    "category": "data",
+    "topic": "icons read",
+    "question": {
+      "id": "edge-053",
+      "type": "tool",
+      "prompt": "圖中「橙」的數值是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-054",
+    "grade": "P2",
+    "category": "data",
+    "topic": "icons sum",
+    "question": {
+      "id": "edge-054",
+      "type": "tool",
+      "prompt": "「橙」和「桃」合共是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "14"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-055",
+    "grade": "P2",
+    "category": "data",
+    "topic": "icons difference",
+    "question": {
+      "id": "edge-055",
+      "type": "tool",
+      "prompt": "「橙」和「桃」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-056",
+    "grade": "P6",
+    "category": "data",
+    "topic": "icons mean",
+    "question": {
+      "id": "edge-056",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "水果銷量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 4
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "桃",
+          "value": 6
+        }
+      ],
+      "unit": "",
+      "answer": "6"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-057",
+    "grade": "P3",
+    "category": "data",
+    "topic": "繪圖",
+    "question": {
+      "id": "edge-057",
+      "type": "tool",
+      "prompt": "按表完成棒形圖。",
+      "tool": "chart",
+      "mode": "draw",
+      "title": "水果數量",
+      "step": 1,
+      "bars": [
+        {
+          "name": "梨",
+          "value": 3
+        },
+        {
+          "name": "橙",
+          "value": 5
+        }
+      ],
+      "unit": ""
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-058",
+    "grade": "P2",
+    "category": "number",
+    "topic": "52 − 28",
+    "question": {
+      "id": "edge-058",
+      "type": "calc",
+      "prompt": "52 − 28",
+      "answer": "24",
+      "expression": "52-28"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-059",
+    "grade": "P2",
+    "category": "number",
+    "topic": "502 − 167",
+    "question": {
+      "id": "edge-059",
+      "type": "calc",
+      "prompt": "502 − 167",
+      "answer": "335",
+      "expression": "502-167"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-060",
+    "grade": "P1",
+    "category": "number",
+    "topic": "37 + 8",
+    "question": {
+      "id": "edge-060",
+      "type": "calc",
+      "prompt": "37 + 8",
+      "answer": "45",
+      "expression": "37+8"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-061",
+    "grade": "P5",
+    "category": "mixed",
+    "topic": "雞和兔共 8 隻，共有 22 隻腳。兔有多少隻？",
+    "question": {
+      "id": "edge-061",
+      "type": "calc",
+      "prompt": "雞和兔共 8 隻，共有 22 隻腳。兔有多少隻？",
+      "answer": "3",
+      "expression": "(22-8×2)÷2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-062",
+    "grade": "P5",
+    "category": "mixed",
+    "topic": "雞和兔共10隻，共有30隻腳。雞有多少隻？",
+    "question": {
+      "id": "edge-062",
+      "type": "calc",
+      "prompt": "雞和兔共10隻，共有30隻腳。雞有多少隻？",
+      "answer": "5",
+      "expression": "(40-30)÷2"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-063",
+    "grade": "P6",
+    "category": "algebra",
+    "topic": "已知 3x + 5 = 20，求 x。",
+    "question": {
+      "id": "edge-063",
+      "type": "calc",
+      "prompt": "已知 3x + 5 = 20，求 x。",
+      "answer": "5",
+      "expression": "(20-5)÷3"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-064",
+    "grade": "P6",
+    "category": "algebra",
+    "topic": "已知 4x - 7 = 17，求 x。",
+    "question": {
+      "id": "edge-064",
+      "type": "calc",
+      "prompt": "已知 4x - 7 = 17，求 x。",
+      "answer": "6",
+      "expression": "(17+7)÷4"
+    },
+    "source": "fixture"
+  },
+  {
+    "id": "edge-065",
+    "grade": "P4",
+    "category": "mixed",
+    "topic": "帶200元，買3盒每盒25元的茶和30元麵粉，剩多少元？",
+    "question": {
+      "id": "edge-065",
+      "type": "calc",
+      "prompt": "帶200元，買3盒每盒25元的茶和30元麵粉，剩多少元？",
+      "answer": "95",
+      "expression": "200-(3×25+30)"
+    },
+    "source": "fixture"
+  }
+]

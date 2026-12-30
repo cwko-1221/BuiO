@@ -66,6 +66,7 @@ async function saveEditor() {
     state.record = result.record;
     state.localDraft = null;
     if (unchanged) state.homeworks = structuredClone(result.record.homeworks);
+    if (unchanged) window.BuiSound?.play('saved');
     state.message = unchanged ? result.message : t('h.savedWithNewEdits'); state.messageType = 'success';
   } catch (error) {
     if (revision !== state.recordRequest || resource !== recordResource(editorScope())) return;

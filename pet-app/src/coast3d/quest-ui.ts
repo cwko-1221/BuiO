@@ -1,3 +1,4 @@
+import { audio } from '../audio';
 import type { Locale } from '../types';
 import { api } from '../api';
 import { getNpcStory } from './npc-stories';
@@ -389,6 +390,9 @@ export class CoastQuestController {
   }
 
   private openModal(state: ModalState, npcId: string | null) {
+    if (state.kind.endsWith('-complete')) audio.sfx('win');
+    else if (state.kind === 'postman-wrong') audio.beep(false);
+    else if (state.kind.endsWith('-intro')) audio.sfx('tap');
     this.modal = state;
     this.modalNpcId = npcId;
     this.root.dataset.questModal = state.kind;
@@ -481,6 +485,7 @@ export class CoastQuestController {
     const q = this.lantern;
     if (!q) return;
     if (event.kind === 'wrong') {
+      audio.beep(false);
       q.misses += 1;
       const rescue = q.misses % 3 === 0;
       if (rescue) this.lanterns?.showHint();
@@ -495,6 +500,7 @@ export class CoastQuestController {
       return;
     }
     q.found = event.found;
+    audio.chime(q.found - 1);
     this.renderHud();
     if (event.done) void this.completeLantern(q);
   }
@@ -1286,6 +1292,7 @@ export class CoastQuestController {
         if (totalBtn && this.modal.kind === 'bakery-checkout' && this.bakery) {
           const picked = Number(totalBtn.dataset.qtotal);
           if (picked === this.bakery.totalCost) {
+            audio.chime(3);
             this.modal.phase = 'change';
             this.modal.feedback = undefined;
           } else {
@@ -1299,6 +1306,7 @@ export class CoastQuestController {
                   'So close! Multiply each item’s quantity by its price, then add them up!',
                 );
             this.modal.feedback = hint;
+            audio.beep(false);
             this.modal.feedbackOk = false;
           }
           this.renderModal();
@@ -1310,6 +1318,7 @@ export class CoastQuestController {
           const picked = Number(changeBtn.dataset.qchange);
           if (picked === this.bakery.change) {
             this.bakery.stage = 'return-bakery';
+            audio.sfx('coin');
             this.modal.phase = 'packed';
             this.modal.feedback = undefined;
             this.syncMarkers();
@@ -1319,6 +1328,7 @@ export class CoastQuestController {
               `再想一下喔：用零用金 $${this.bakery.budget} 減掉總價 $${this.bakery.totalCost} 等於多少呢？`,
               `Try again: what is $${this.bakery.budget} minus $${this.bakery.totalCost}?`,
             );
+            audio.beep(false);
             this.modal.feedbackOk = false;
           }
           this.renderModal();
@@ -1328,6 +1338,7 @@ export class CoastQuestController {
         const actBtn = target.closest<HTMLElement>('[data-qact]');
         if (!actBtn) return;
         const act = actBtn.dataset.qact;
+        if (act?.startsWith('accept-')) audio.sfx('decorate');
 
         if (act === 'close') {
           this.closeModal();
@@ -1389,8 +1400,10 @@ export class CoastQuestController {
               `再檢查看看食譜喔！「${name}」需要 ${mismatch.qty} ${unit}，目前籃子裡是 ${cur} ${unit}。`,
               `Check the recipe! You need ${mismatch.qty} ${name}, but you picked ${cur}.`,
             );
+            audio.beep(false);
             this.modal.feedbackOk = false;
           } else {
+            audio.chime(1);
             this.modal.phase = 'total';
             this.modal.feedback = undefined;
           }

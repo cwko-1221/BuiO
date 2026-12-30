@@ -499,7 +499,7 @@ function playTone(frequency, { at, duration = .12, volume = .035, type = 'sine' 
   gain.gain.exponentialRampToValueAtTime(volume, startAt + .008);
   gain.gain.exponentialRampToValueAtTime(.0001, startAt + duration);
   oscillator.connect(gain);
-  gain.connect(context.destination);
+  gain.connect(globalThis.BuiSound?.bus(context.destination, 'effects') ?? context.destination);
   oscillator.start(startAt);
   oscillator.stop(startAt + duration + .015);
 }

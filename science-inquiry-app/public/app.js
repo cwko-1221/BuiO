@@ -185,7 +185,7 @@ function renderCommentEditor(id){
       });
     } catch(error) {uploadError(error.message);$('uploadProgress').hidden=true;}
     finally{state.saving=false;for(const element of $('uploadForm').elements)element.disabled=false;$('closeUpload').disabled=false;}
-    if(result){const item=result.item;closeDialog();state.scope='mine';renderTabs();await load();const saving=Math.max(0,Math.round((1-item.videoBytes/item.originalBytes)*100));notice(tr(`影片已提交，現正審核中。${saving>0?`影片大小已減少 ${saving}%。`:''}老師發佈後，同學便可觀看。`,`Submitted for review.${saving>0?` Video size reduced by ${saving}%.`:''} Classmates can watch after a teacher publishes it.`));}
+    if(result){const item=result.item;closeDialog();window.BuiSound?.play('saved');state.scope='mine';renderTabs();await load();const saving=Math.max(0,Math.round((1-item.videoBytes/item.originalBytes)*100));notice(tr(`影片已提交，現正審核中。${saving>0?`影片大小已減少 ${saving}%。`:''}老師發佈後，同學便可觀看。`,`Submitted for review.${saving>0?` Video size reduced by ${saving}%.`:''} Classmates can watch after a teacher publishes it.`));}
   }
   $('tabs').addEventListener('click',event=>{const button=event.target.closest('[data-scope]');if(!button||state.scope===button.dataset.scope)return;state.scope=button.dataset.scope;notice('');renderTabs();load();});
   $('tabs').addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const tabs=[...$('tabs').querySelectorAll('button')];const i=tabs.indexOf(document.activeElement);const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;event.preventDefault();tabs[next].click();tabs[next].focus();});
@@ -213,7 +213,7 @@ function renderCommentEditor(id){
       if(commentButton){
         if(!publicComment)throw new Error(tr('請先輸入老師回應。','Please write a reply first.'));
         await api(`/videos/${item.id}/comments`,{method:'POST',body:JSON.stringify({message:publicComment,commentId})});
-        await load();notice(item.status==='published'?tr('老師回應已發佈。','Teacher reply posted.'):tr('老師回應已儲存，影片發佈後會顯示在發現廣場。','Reply saved. It will appear in Discover when the video is published.'));
+        await load();window.BuiSound?.play('saved');notice(item.status==='published'?tr('老師回應已發佈。','Teacher reply posted.'):tr('老師回應已儲存，影片發佈後會顯示在發現廣場。','Reply saved. It will appear in Discover when the video is published.'));
       }else{
         const note=element.querySelector('[data-note]').value.trim();
         if(review.dataset.review==='rejected'&&!note)throw new Error(tr('請先填寫退回原因。','Please explain why the video is being returned.'));

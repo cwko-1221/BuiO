@@ -1,3 +1,4 @@
+import { Recording, type MusicTrack } from './recording';
 import type { AudioEngine } from '../audio';
 /** Unhurried guitar, electric piano and shaker, written for this place: a different piece as the day goes by. */
 type Piece = { beat: number; swing: number; chords: string[]; tune: string; voice: 'reed' | 'bell' | 'keys'; shaker: number };
@@ -16,10 +17,31 @@ const notes = Object.fromEntries(Object.entries(PIECES).map(([k, p]) => [k, p.tu
 export class Tunes {
   private piece = ''; private timer = 0; private at = 0; private bar = 0; private bus?: GainNode; private hiss?: AudioBuffer; hushed = false;
   constructor(private audio: AudioEngine) {}
-  play(piece: string) { if (piece === this.piece) return; this.piece = PIECES[piece] ? piece : ''; const old = this.bus; this.bus = undefined; if (old) { const now = old.context.currentTime; old.gain.setTargetAtTime(0, now, .35); setTimeout(() => old.disconnect(), 2500); } this.at = 0; this.bar = 0; clearInterval(this.timer); this.timer = 0; if (this.piece) { this.timer = window.setInterval(this.fill, 220); this.fill(); } }
+  private recording = new Recording();
+  private track?: MusicTrack;
+  private scale = 1;
+  private recorded = false;
+  private fallback = false;
+  play(piece: string, track?: MusicTrack, scale = 1) {
+    this.scale = scale;
+    if (this.track !== track) {
+      this.recording.stop();
+      this.track = track;
+      this.recorded = this.fallback = false;
+    }
+    const outlet = this.audio.musicOutlet();
+    if (track && outlet) {
+      this.recording.start(track, outlet.context, outlet.node, .76 * scale, () => {
+        this.recorded = true;
+        this.arrange('');
+      }, () => { this.fallback = true; this.arrange(piece); });
+    }
+    if (!this.recorded && (!track || this.fallback)) this.arrange(piece);
+  }
+  private arrange(piece: string) { if (piece === this.piece) return; this.piece = PIECES[piece] ? piece : ''; const old = this.bus; this.bus = undefined; if (old) { const now = old.context.currentTime; old.gain.setTargetAtTime(0, now, .35); setTimeout(() => old.disconnect(), 2500); } this.at = 0; this.bar = 0; clearInterval(this.timer); this.timer = 0; if (this.piece) { this.timer = window.setInterval(this.fill, 220); this.fill(); } }
   /** Write the bars that are about to be heard. */
   private fill = () => {
-    const out = this.audio.musicOutlet(), p = PIECES[this.piece]; if (!out || !p) { this.at = 0; return; } const c = out.context; if (!this.bus) { this.bus = c.createGain(); this.bus.gain.value = 0; this.bus.connect(out.node); } this.bus.gain.setTargetAtTime(this.hushed ? .35 : 1, c.currentTime, .4);
+    const out = this.audio.musicOutlet(), p = PIECES[this.piece]; if (!out || !p) { this.at = 0; return; } const c = out.context; if (!this.bus) { this.bus = c.createGain(); this.bus.gain.value = 0; this.bus.connect(out.node); } this.bus.gain.setTargetAtTime((this.hushed ? .35 : 1) * this.scale, c.currentTime, .4);
     if (this.at < c.currentTime - .1) this.at = c.currentTime + .12; while (this.at < c.currentTime + .9) { this.write(p, this.at); this.at += 60 / p.beat * 4; this.bar++; }
   };
   private write(p: Piece, t0: number) {

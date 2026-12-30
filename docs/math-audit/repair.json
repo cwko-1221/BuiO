@@ -1,0 +1,1683 @@
+[
+  {
+    "id": "fix-P5-algebra-02-1",
+    "original": "P5-algebra-02-1",
+    "grade": "P5",
+    "category": "algebra",
+    "curriculum": "5A2",
+    "topic": "用字母 x 的簡易方程，未知量只出現一次，整數解",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix02-1",
+      "type": "calc",
+      "prompt": "3 個同樣重的蘋果連袋重 465 克。袋重 15 克。每個蘋果重 x 克，3x + 15 = 465。求 x。",
+      "answer": "150",
+      "unit": "克",
+      "expression": "(465-15)÷3"
+    }
+  },
+  {
+    "id": "fix-P5-algebra-02-3",
+    "original": "P5-algebra-02-3",
+    "grade": "P5",
+    "category": "algebra",
+    "curriculum": "5A2",
+    "topic": "用字母 x 的簡易方程，未知量只出現一次，整數解",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix02-3",
+      "type": "calc",
+      "prompt": "長方形長 15 厘米，闊 x 厘米，周界是 46 厘米。已知 2x + 30 = 46，求 x。",
+      "answer": "8",
+      "unit": "厘米",
+      "expression": "(46-30)÷2"
+    }
+  },
+  {
+    "id": "fix-P1-mixed-07-1",
+    "original": "P1-mixed-07-1",
+    "grade": "P1",
+    "category": "mixed",
+    "curriculum": "1M2、1N4",
+    "topic": "生活中以一元硬幣計算，只有兩個數相加或相減，20以內，不找贖",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix07-1",
+      "type": "calc",
+      "prompt": "小明有 5 個一元硬幣，放了 3 個到錢箱，手上還剩多少元？",
+      "answer": "2",
+      "unit": "元",
+      "expression": "5-3"
+    }
+  },
+  {
+    "id": "fix-P1-mixed-07-2",
+    "original": "P1-mixed-07-2",
+    "grade": "P1",
+    "category": "mixed",
+    "curriculum": "1M2、1N4",
+    "topic": "生活中以一元硬幣計算，只有兩個數相加或相減，20以內，不找贖",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix07-2",
+      "type": "calc",
+      "prompt": "桌上有 2 個一元硬幣，再放上 1 個一元硬幣，合共有多少元？",
+      "answer": "3",
+      "unit": "元",
+      "expression": "2+1"
+    }
+  },
+  {
+    "id": "fix-P1-mixed-07-3",
+    "original": "P1-mixed-07-3",
+    "grade": "P2",
+    "category": "mixed",
+    "curriculum": "2N5",
+    "topic": "兩次支出後剩餘金額",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix07-3",
+      "type": "calc",
+      "prompt": "小美有 10 元，買了 4 元的筆和 3 元的簿，還剩多少元？",
+      "answer": "3",
+      "unit": "元",
+      "expression": "10-4-3"
+    }
+  },
+  {
+    "id": "fix-P1-mixed-07-4",
+    "original": "P1-mixed-07-4",
+    "grade": "P1",
+    "category": "mixed",
+    "curriculum": "1M2、1N4",
+    "topic": "生活中以一元硬幣計算，只有兩個數相加或相減，20以內，不找贖",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix07-4",
+      "type": "calc",
+      "prompt": "小文左手有 6 個一元硬幣，右手有 3 個一元硬幣，一共有多少元？",
+      "answer": "9",
+      "unit": "元",
+      "expression": "6+3"
+    }
+  },
+  {
+    "id": "fix-P2-measures-09-4",
+    "original": "P2-measures-09-4",
+    "grade": "P2",
+    "category": "measures",
+    "curriculum": "2M1、1M3",
+    "topic": "量度鉛筆長度整厘米，step=1，不用小數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix09-4",
+      "type": "tool",
+      "prompt": "圖中的鉛筆長多少厘米？",
+      "tool": "ruler",
+      "mode": "read",
+      "step": 1,
+      "tick": 15,
+      "start": 3,
+      "unit": "cm",
+      "answer": "12"
+    }
+  },
+  {
+    "id": "fix-P2-shapes-10-2",
+    "original": "P2-shapes-10-2",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "topic": "正方形和長方形的邊和直角。不要依賴未提供的圖片",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix10-2",
+      "type": "choice",
+      "prompt": "哪種圖形一定有四條一樣長的邊？",
+      "options": [
+        "三角形",
+        "正方形",
+        "圓形"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "fix-P2-shapes-10-3",
+    "original": "P2-shapes-10-3",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "topic": "正方形和長方形的邊和直角。不要依賴未提供的圖片",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix10-3",
+      "type": "multi",
+      "prompt": "正方形有哪些性質？選出所有正確的描述。",
+      "options": [
+        "四條邊相等",
+        "只有兩個直角",
+        "四個角都是直角",
+        "有五條邊"
+      ],
+      "answers": [
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "id": "fix-P2-shapes-10-4",
+    "original": "P2-shapes-10-4",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "topic": "正方形和長方形的邊和直角。不要依賴未提供的圖片",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix10-4",
+      "type": "fill",
+      "prompt": "看長方形的邊。",
+      "text": "長方形的每組對邊長度都[相等|一樣長]。",
+      "bank": true,
+      "extras": [
+        "不相等",
+        "有時相等"
+      ]
+    }
+  },
+  {
+    "id": "fix-P2-mixed-12-2",
+    "original": "P2-mixed-12-2",
+    "grade": "P2",
+    "category": "mixed",
+    "curriculum": "2N5、2M3",
+    "topic": "以元為單位購物，100以內找贖，簡單加減，不用小數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix12-2",
+      "type": "calc",
+      "prompt": "媽媽買了 38 元的米和 12 元的麵，付了 100 元，應找回多少元？",
+      "answer": "50",
+      "unit": "元",
+      "expression": "100-(38+12)"
+    }
+  },
+  {
+    "id": "fix-P2-mixed-12-4",
+    "original": "P2-mixed-12-4",
+    "grade": "P2",
+    "category": "mixed",
+    "curriculum": "2N5、2M3",
+    "topic": "以元為單位購物，100以內找贖，簡單加減，不用小數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix12-4",
+      "type": "calc",
+      "prompt": "小紅買了 32 元的玩具，付了一張 50 元紙幣，應找回多少元？",
+      "answer": "18",
+      "unit": "元",
+      "expression": "50-32"
+    }
+  },
+  {
+    "id": "fix-P6-data-04-1",
+    "original": "P6-data-04-1",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D3",
+    "topic": "圓形圖，三或四項，每項整數百分比，總和100，問兩項合共百分之幾",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix04-1",
+      "type": "tool",
+      "prompt": "「籃球」和「排球」合共佔百分之幾？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "pie",
+      "title": "六年(1)班同學最喜歡的運動（%）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "足球",
+          "value": 50
+        },
+        {
+          "name": "籃球",
+          "value": 25
+        },
+        {
+          "name": "排球",
+          "value": 25
+        }
+      ],
+      "unit": "%",
+      "answer": "50"
+    }
+  },
+  {
+    "id": "fix-P6-data-04-2",
+    "original": "P6-data-04-2",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D3",
+    "topic": "圓形圖，三或四項，每項整數百分比，總和100，問兩項合共百分之幾",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix04-2",
+      "type": "tool",
+      "prompt": "「科普書」和「參考書」合共佔百分之幾？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "pie",
+      "title": "學校圖書館各類書籍數量（%）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "故事書",
+          "value": 25
+        },
+        {
+          "name": "科普書",
+          "value": 50
+        },
+        {
+          "name": "參考書",
+          "value": 25
+        }
+      ],
+      "unit": "%",
+      "answer": "75"
+    }
+  },
+  {
+    "id": "fix-P6-data-04-3",
+    "original": "P6-data-04-3",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D3",
+    "topic": "圓形圖，三或四項，每項整數百分比，總和100，問兩項合共百分之幾",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix04-3",
+      "type": "tool",
+      "prompt": "「果汁」和「汽水」合共佔百分之幾？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "pie",
+      "title": "某商店上週銷售各類飲品（%）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "礦泉水",
+          "value": 25
+        },
+        {
+          "name": "果汁",
+          "value": 25
+        },
+        {
+          "name": "汽水",
+          "value": 50
+        }
+      ],
+      "unit": "%",
+      "answer": "75"
+    }
+  },
+  {
+    "id": "fix-P3-shapes-14-1",
+    "original": "P3-shapes-14-1",
+    "grade": "P3",
+    "category": "shapes",
+    "curriculum": "3S2",
+    "topic": "三角形，等邊、等腰、直角三角形的性質",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix14-1",
+      "type": "choice",
+      "prompt": "哪種三角形一定有三條相等的邊？",
+      "options": [
+        "直角三角形",
+        "不等邊三角形",
+        "等邊三角形"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "fix-P3-shapes-14-2",
+    "original": "P3-shapes-14-2",
+    "grade": "P3",
+    "category": "shapes",
+    "curriculum": "3S2",
+    "topic": "三角形，等邊、等腰、直角三角形的性質",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix14-2",
+      "type": "choice",
+      "prompt": "一個三角形有一個角與長方形紙張的角完全重合。它屬於哪一類？",
+      "options": [
+        "直角三角形",
+        "等邊三角形",
+        "三個角都小於直角的三角形"
+      ],
+      "answer": 0
+    }
+  },
+  {
+    "id": "fix-P3-shapes-14-3",
+    "original": "P3-shapes-14-3",
+    "grade": "P3",
+    "category": "shapes",
+    "curriculum": "3S2",
+    "topic": "三角形，等邊、等腰、直角三角形的性質",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix14-3",
+      "type": "choice",
+      "prompt": "一個三角形有兩條邊等長，第三條邊較長。它屬於哪一類？",
+      "options": [
+        "等邊三角形",
+        "等腰三角形",
+        "不等邊三角形"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "fix-P3-shapes-14-4",
+    "original": "P3-shapes-14-4",
+    "grade": "P3",
+    "category": "shapes",
+    "curriculum": "3S2",
+    "topic": "三角形，等邊、等腰、直角三角形的性質",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix14-4",
+      "type": "fill",
+      "prompt": "三角形的邊長分別是 5、5、8 厘米。",
+      "text": "按邊長分類，這是[等腰]三角形。",
+      "bank": true,
+      "extras": [
+        "不等邊",
+        "等邊"
+      ]
+    }
+  },
+  {
+    "id": "fix-P3-data-15-1",
+    "original": "P3-data-15-1",
+    "grade": "P3",
+    "category": "data",
+    "curriculum": "3D1",
+    "topic": "棒形圖，水果、運動或閱讀，每格1，求合共或相差",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix15-1",
+      "type": "tool",
+      "prompt": "「橙」和「香蕉」合共是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "三甲班每人最喜歡的一種水果（人）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "蘋果",
+          "value": 5
+        },
+        {
+          "name": "橙",
+          "value": 8
+        },
+        {
+          "name": "香蕉",
+          "value": 3
+        }
+      ],
+      "unit": "人",
+      "answer": "11"
+    }
+  },
+  {
+    "id": "fix-P3-mixed-16-3",
+    "original": "P3-mixed-16-3",
+    "grade": "P3",
+    "category": "mixed",
+    "curriculum": "3N4",
+    "topic": "購物及分組，乘加或乘減兩步運算，整數元",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix16-3",
+      "type": "calc",
+      "prompt": "媽媽買了 3 盒每盒 40 元的餅乾和一包 12 元的糖。一共要付多少元？",
+      "answer": "132",
+      "unit": "元",
+      "expression": "3×40+12"
+    }
+  },
+  {
+    "id": "fix-P3-mixed-16-4",
+    "original": "P3-mixed-16-4",
+    "grade": "P3",
+    "category": "mixed",
+    "curriculum": "3N4",
+    "topic": "購物及分組，乘加或乘減兩步運算，整數元",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix16-4",
+      "type": "calc",
+      "prompt": "小琪買了 6 包每包 8 元的餅乾，付了 50 元。應找回多少元？",
+      "answer": "2",
+      "unit": "元",
+      "expression": "50-6×8"
+    }
+  },
+  {
+    "id": "fix-P4-measures-18-2",
+    "original": "P4-measures-18-2",
+    "grade": "P4",
+    "category": "measures",
+    "curriculum": "4M1、4M2",
+    "topic": "長方形正方形周界或面積，厘米或平方厘米，整數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix18-2",
+      "type": "calc",
+      "prompt": "正方形紙板的邊長是 6 厘米，周界是多少厘米？",
+      "answer": "24",
+      "unit": "厘米",
+      "expression": "6×4"
+    }
+  },
+  {
+    "id": "fix-P4-measures-18-4",
+    "original": "P4-measures-18-4",
+    "grade": "P4",
+    "category": "measures",
+    "curriculum": "4M1、4M2",
+    "topic": "長方形正方形周界或面積，厘米或平方厘米，整數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix18-4",
+      "type": "calc",
+      "prompt": "長方形杯墊長 15 厘米，闊 10 厘米，面積是多少平方厘米？",
+      "answer": "150",
+      "unit": "平方厘米",
+      "expression": "15×10"
+    }
+  },
+  {
+    "id": "fix-P4-number-17-1",
+    "original": "P4-number-17-1",
+    "grade": "P4",
+    "category": "number",
+    "curriculum": "4N3",
+    "topic": "倍數和因數，大小比較，整數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix17-1",
+      "type": "sort",
+      "prompt": "把各數按是否為 5 的倍數分類。",
+      "groups": [
+        {
+          "name": "是 5 的倍數",
+          "items": [
+            "125",
+            "215",
+            "525"
+          ]
+        },
+        {
+          "name": "不是 5 的倍數",
+          "items": [
+            "512",
+            "251",
+            "523"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "fix-P4-number-17-4",
+    "original": "P4-number-17-4",
+    "grade": "P4",
+    "category": "number",
+    "curriculum": "4N3",
+    "topic": "倍數和因數，大小比較，整數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix17-4",
+      "type": "choice",
+      "prompt": "要把 36 支鉛筆平均分組，不可有餘數。哪個組數是 36 的因數？",
+      "options": [
+        "5",
+        "8",
+        "9",
+        "10"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "fix-P2-data-11-1",
+    "original": "P2-data-11-1",
+    "grade": "P2",
+    "category": "data",
+    "curriculum": "2D1",
+    "topic": "象形圖，每個符號代表一個，讀圖，只使用read、sum、difference",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix11-1",
+      "type": "tool",
+      "prompt": "「小明」的籃內有多少個蘋果？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "icons",
+      "title": "各人籃內的蘋果數量（個）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "小明",
+          "value": 6
+        },
+        {
+          "name": "小華",
+          "value": 4
+        },
+        {
+          "name": "小強",
+          "value": 9
+        }
+      ],
+      "unit": "個",
+      "answer": "6"
+    }
+  },
+  {
+    "id": "fix-P4-shapes-19-1",
+    "original": "P4-shapes-19-1",
+    "grade": "P4",
+    "category": "shapes",
+    "curriculum": "4S1",
+    "topic": "平行四邊形、梯形、菱形、長方形和正方形的性質，不考面積",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix19-1",
+      "type": "choice",
+      "prompt": "下列哪種圖形的四條邊一定等長？",
+      "options": [
+        "梯形",
+        "正方形",
+        "非正方形的長方形"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "fix-P4-shapes-19-2",
+    "original": "P4-shapes-19-2",
+    "grade": "P4",
+    "category": "shapes",
+    "curriculum": "4S1",
+    "topic": "平行四邊形、梯形、菱形、長方形和正方形的性質，不考面積",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix19-2",
+      "type": "match",
+      "prompt": "把圖形與符合的邊和角的性質配對。",
+      "pairs": [
+        [
+          "非正方形的長方形",
+          "四個直角，相鄰的邊不相等"
+        ],
+        [
+          "非正方形的菱形",
+          "四邊等長，四個角都不是直角"
+        ],
+        [
+          "正方形",
+          "四邊等長，四個直角"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "fix-P4-shapes-19-4",
+    "original": "P4-shapes-19-4",
+    "grade": "P4",
+    "category": "shapes",
+    "curriculum": "4S1",
+    "topic": "平行四邊形、梯形、菱形、長方形和正方形的性質，不考面積",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix19-4",
+      "type": "multi",
+      "prompt": "下列哪些性質適用於所有長方形？",
+      "options": [
+        "兩組對邊各自等長",
+        "有四個直角",
+        "四邊一定等長",
+        "只有三個角"
+      ],
+      "answers": [
+        0,
+        1
+      ]
+    }
+  },
+  {
+    "id": "fix-P5-shapes-24-1",
+    "original": "P5-shapes-24-1",
+    "grade": "P6",
+    "category": "measures",
+    "curriculum": "6M1",
+    "topic": "量角器讀數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix24-1",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 10,
+      "start": 0,
+      "unit": "°",
+      "answer": "50"
+    }
+  },
+  {
+    "id": "fix-P5-shapes-24-2",
+    "original": "P5-shapes-24-2",
+    "grade": "P6",
+    "category": "measures",
+    "curriculum": "6M1",
+    "topic": "量角器讀數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix24-2",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 20,
+      "start": 0,
+      "unit": "°",
+      "answer": "100"
+    }
+  },
+  {
+    "id": "fix-P5-shapes-24-3",
+    "original": "P5-shapes-24-3",
+    "grade": "P6",
+    "category": "measures",
+    "curriculum": "6M1",
+    "topic": "量角器讀數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix24-3",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 30,
+      "start": 0,
+      "unit": "°",
+      "answer": "150"
+    }
+  },
+  {
+    "id": "fix-P5-shapes-24-4",
+    "original": "P5-shapes-24-4",
+    "grade": "P6",
+    "category": "measures",
+    "curriculum": "6M1",
+    "topic": "量角器讀數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix24-4",
+      "type": "tool",
+      "prompt": "圖中橙色的角是多少度？",
+      "tool": "angle",
+      "mode": "read",
+      "step": 5,
+      "tick": 33,
+      "start": 0,
+      "unit": "°",
+      "answer": "165"
+    }
+  },
+  {
+    "id": "fix-P5-number-22-1",
+    "original": "P5-number-22-1",
+    "grade": "P5",
+    "category": "number",
+    "curriculum": "5N2",
+    "topic": "異分母分數的加減，答案用最簡分數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix22-1",
+      "type": "calc",
+      "prompt": "小明的水壺裏有 1/2 杯水，他又倒入了 1/4 杯水。請問現在水壺裏共有幾杯水？用最簡分數作答。",
+      "answer": "3/4",
+      "unit": "杯",
+      "expression": "1/2 + 1/4"
+    }
+  },
+  {
+    "id": "fix-P5-number-22-2",
+    "original": "P5-number-22-2",
+    "grade": "P5",
+    "category": "number",
+    "curriculum": "5N2",
+    "topic": "異分母分數的加減，答案用最簡分數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix22-2",
+      "type": "calc",
+      "prompt": "一條繩子長 3/4 米，小強剪去 1/6 米用來綁蝴蝶結。請問還剩下幾米？用最簡分數作答。",
+      "answer": "7/12",
+      "unit": "米",
+      "expression": "3/4 - 1/6"
+    }
+  },
+  {
+    "id": "fix-P5-number-22-3",
+    "original": "P5-number-22-3",
+    "grade": "P5",
+    "category": "number",
+    "curriculum": "5N2",
+    "topic": "異分母分數的加減，答案用最簡分數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix22-3",
+      "type": "calc",
+      "prompt": "美美用了一張紙的 1/5，再用了另一張同樣大小的紙的 1/3。合共相等於一張紙的幾分之幾？用最簡分數作答。",
+      "answer": "8/15",
+      "unit": "張",
+      "expression": "1/5+1/3"
+    }
+  },
+  {
+    "id": "fix-P5-number-22-4",
+    "original": "P5-number-22-4",
+    "grade": "P5",
+    "category": "number",
+    "curriculum": "5N2",
+    "topic": "異分母分數的加減，答案用最簡分數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix22-4",
+      "type": "calc",
+      "prompt": "一個水缸原本裝有 5/6 缸水，小強放學回家後用水缸的水澆花，用去了 1/4 缸水。請問水缸裏還剩下幾缸水？用最簡分數作答。",
+      "answer": "7/12",
+      "unit": "缸",
+      "expression": "5/6 - 1/4"
+    }
+  },
+  {
+    "id": "fix-P6-number-27-3",
+    "original": "P6-number-27-3",
+    "grade": "P6",
+    "category": "number",
+    "curriculum": "6N4",
+    "topic": "百分數，求一個數的百分之幾、商店折扣，答案為整數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix27-3",
+      "type": "calc",
+      "prompt": "上月有 200 人參加活動，本月參加人數減少了 10%。本月有多少人參加？",
+      "answer": "180",
+      "unit": "人",
+      "expression": "200-200×10÷100"
+    }
+  },
+  {
+    "id": "fix-P6-number-27-4",
+    "original": "P6-number-27-4",
+    "grade": "P6",
+    "category": "number",
+    "curriculum": "6N4",
+    "topic": "百分數，求一個數的百分之幾、商店折扣，答案為整數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix27-4",
+      "type": "calc",
+      "prompt": "圖書角原有 150 本書，本月增加了 20%。現有多少本書？",
+      "answer": "180",
+      "unit": "本",
+      "expression": "150+150×20÷100"
+    }
+  },
+  {
+    "id": "fix-P6-algebra-28-1",
+    "original": "P6-algebra-28-1",
+    "grade": "P6",
+    "category": "algebra",
+    "curriculum": "6A1",
+    "topic": "用一元一次方程解應用題，設未知量 x，整數解",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix28-1",
+      "type": "calc",
+      "prompt": "3 套文具共售 45 元。每套有一枝 x 元的筆和一本 5 元的簿。已知 3(x + 5) = 45，求 x。",
+      "answer": "10",
+      "unit": "元",
+      "expression": "45÷3-5"
+    }
+  },
+  {
+    "id": "fix-P6-algebra-28-3",
+    "original": "P6-algebra-28-3",
+    "grade": "P6",
+    "category": "algebra",
+    "curriculum": "6A1",
+    "topic": "用一元一次方程解應用題，設未知量 x，整數解",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix28-3",
+      "type": "calc",
+      "prompt": "圖書館有 5 箱書，每箱原有 x 本。每箱借出 9 本後合共剩下 105 本。已知 5(x − 9) = 105，求 x。",
+      "answer": "30",
+      "unit": "本",
+      "expression": "105÷5+9"
+    }
+  },
+  {
+    "id": "fix-P6-algebra-28-4",
+    "original": "P6-algebra-28-4",
+    "grade": "P6",
+    "category": "algebra",
+    "curriculum": "6A1",
+    "topic": "用一元一次方程解應用題，設未知量 x，整數解",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix28-4",
+      "type": "calc",
+      "prompt": "小明今年 x 歲。爸爸今年 45 歲，是小明 3 年後歲數的 3 倍。已知 3(x + 3) = 45，求 x。",
+      "answer": "12",
+      "unit": "歲",
+      "expression": "45÷3-3"
+    }
+  },
+  {
+    "id": "fix-P6-measures-29-2",
+    "original": "P6-measures-29-2",
+    "grade": "P6",
+    "category": "measures",
+    "curriculum": "6M4",
+    "topic": "速率、時間和距離，公里、每小時和小時",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix29-2",
+      "type": "calc",
+      "prompt": "小明在平路步行 3 小時，行了 12 公里。他的平均速率是多少公里每小時？",
+      "answer": "4",
+      "unit": "公里/小時",
+      "expression": "12÷3"
+    }
+  },
+  {
+    "id": "fix-P6-measures-29-4",
+    "original": "P6-measures-29-4",
+    "grade": "P6",
+    "category": "measures",
+    "curriculum": "6M4",
+    "topic": "速率、時間和距離，公里、每小時和小時",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix29-4",
+      "type": "calc",
+      "prompt": "旅遊巴首 2 小時以每小時 80 公里行駛，接着 1 小時以每小時 60 公里行駛。全程多少公里？",
+      "answer": "220",
+      "unit": "公里",
+      "expression": "80×2+60×1"
+    }
+  },
+  {
+    "id": "fix-P5-data-25-1",
+    "original": "P5-data-25-1",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D1",
+    "topic": "讀棒形圖求平均數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix25-1",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "三名同學上月閱讀量（本）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "阿明",
+          "value": 4
+        },
+        {
+          "name": "阿強",
+          "value": 6
+        },
+        {
+          "name": "阿珍",
+          "value": 8
+        }
+      ],
+      "unit": "本",
+      "answer": "6"
+    }
+  },
+  {
+    "id": "fix-P5-data-25-2",
+    "original": "P5-data-25-2",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D1",
+    "topic": "讀棒形圖求平均數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix25-2",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "四班學生今天借書量（本）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "甲班",
+          "value": 12
+        },
+        {
+          "name": "乙班",
+          "value": 8
+        },
+        {
+          "name": "丙班",
+          "value": 10
+        },
+        {
+          "name": "丁班",
+          "value": 14
+        }
+      ],
+      "unit": "本",
+      "answer": "11"
+    }
+  },
+  {
+    "id": "fix-P5-data-25-3",
+    "original": "P5-data-25-3",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D1",
+    "topic": "讀棒形圖求平均數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix25-3",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "五名同學每週閱讀量（本）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "小明",
+          "value": 3
+        },
+        {
+          "name": "小美",
+          "value": 5
+        },
+        {
+          "name": "小強",
+          "value": 7
+        },
+        {
+          "name": "小華",
+          "value": 4
+        },
+        {
+          "name": "小麗",
+          "value": 6
+        }
+      ],
+      "unit": "本",
+      "answer": "5"
+    }
+  },
+  {
+    "id": "fix-P5-data-25-4",
+    "original": "P5-data-25-4",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D1",
+    "topic": "讀棒形圖求平均數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix25-4",
+      "type": "tool",
+      "prompt": "圖中各項數值的平均數是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "bar",
+      "title": "五間書店今日售出圖畫書（本）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "文華書店",
+          "value": 12
+        },
+        {
+          "name": "明德書店",
+          "value": 15
+        },
+        {
+          "name": "啟思書店",
+          "value": 18
+        },
+        {
+          "name": "耀中書店",
+          "value": 9
+        },
+        {
+          "name": "育才書店",
+          "value": 6
+        }
+      ],
+      "unit": "本",
+      "answer": "12"
+    }
+  },
+  {
+    "id": "fix-P6-shapes-30-1",
+    "original": "P6-shapes-30-1",
+    "grade": "P6",
+    "category": "shapes",
+    "curriculum": "6S1",
+    "topic": "軸對稱圖形和對稱軸的性質，避免無圖時要看圖",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix30-1",
+      "type": "choice",
+      "prompt": "哪個圖形只有一條對稱軸？",
+      "options": [
+        "正方形",
+        "圓形",
+        "非等邊的等腰三角形"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "fix-P6-shapes-30-3",
+    "original": "P6-shapes-30-3",
+    "grade": "P6",
+    "category": "shapes",
+    "curriculum": "6S1",
+    "topic": "軸對稱圖形和對稱軸的性質，避免無圖時要看圖",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix30-3",
+      "type": "fill",
+      "prompt": "試想像沿不同直線對摺正方形。",
+      "text": "正方形共有[4|四]條對稱軸。",
+      "bank": true,
+      "extras": [
+        "2",
+        "3",
+        "5"
+      ]
+    }
+  },
+  {
+    "id": "fix-P6-shapes-30-4",
+    "original": "P6-shapes-30-4",
+    "grade": "P6",
+    "category": "shapes",
+    "curriculum": "6S1",
+    "topic": "軸對稱圖形和對稱軸的性質，避免無圖時要看圖",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix30-4",
+      "type": "multi",
+      "prompt": "對於非正方形的長方形，哪些直線是對稱軸？",
+      "options": [
+        "連接兩條長邊中點的直線",
+        "一條對角線所在的直線",
+        "連接兩條短邊中點的直線",
+        "一條長邊所在的直線"
+      ],
+      "answers": [
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "id": "fix-P6-mixed-31-1",
+    "original": "P6-mixed-31-1",
+    "grade": "P6",
+    "category": "mixed",
+    "curriculum": "6D2",
+    "topic": "折線圖按星期一至星期五數據比較差額，標籤為星期幾",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix31-1",
+      "type": "tool",
+      "prompt": "「星期二」和「星期三」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "本週每日閱讀時間（分鐘）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 12
+        },
+        {
+          "name": "星期二",
+          "value": 18
+        },
+        {
+          "name": "星期三",
+          "value": 15
+        },
+        {
+          "name": "星期四",
+          "value": 20
+        },
+        {
+          "name": "星期五",
+          "value": 10
+        }
+      ],
+      "unit": "分鐘",
+      "answer": "3"
+    }
+  },
+  {
+    "id": "fix-P6-mixed-31-2",
+    "original": "P6-mixed-31-2",
+    "grade": "P6",
+    "category": "mixed",
+    "curriculum": "6D2",
+    "topic": "折線圖按星期一至星期五數據比較差額，標籤為星期幾",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix31-2",
+      "type": "tool",
+      "prompt": "「星期三」和「星期四」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "每日收集廢紙重量（公斤）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 4
+        },
+        {
+          "name": "星期二",
+          "value": 6
+        },
+        {
+          "name": "星期三",
+          "value": 5
+        },
+        {
+          "name": "星期四",
+          "value": 8
+        },
+        {
+          "name": "星期五",
+          "value": 3
+        }
+      ],
+      "unit": "公斤",
+      "answer": "3"
+    }
+  },
+  {
+    "id": "fix-P6-mixed-31-3",
+    "original": "P6-mixed-31-3",
+    "grade": "P6",
+    "category": "mixed",
+    "curriculum": "6D2",
+    "topic": "折線圖按星期一至星期五數據比較差額，標籤為星期幾",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix31-3",
+      "type": "tool",
+      "prompt": "「星期四」和「星期五」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "本週每日練琴時間（分鐘）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 12
+        },
+        {
+          "name": "星期二",
+          "value": 8
+        },
+        {
+          "name": "星期三",
+          "value": 15
+        },
+        {
+          "name": "星期四",
+          "value": 10
+        },
+        {
+          "name": "星期五",
+          "value": 14
+        }
+      ],
+      "unit": "分鐘",
+      "answer": "4"
+    }
+  },
+  {
+    "id": "fix-P5-shapes-32-1",
+    "original": "P5-shapes-32-1",
+    "grade": "P5",
+    "category": "shapes",
+    "curriculum": "5S1",
+    "topic": "圓的基本性質，只考半徑直徑圓心，不要圓周公式、圓面積",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix32-1",
+      "type": "choice",
+      "prompt": "圓內哪一點到圓周上各點的距離都相同？",
+      "options": [
+        "一條半徑的中點",
+        "圓心",
+        "圓周上的一點"
+      ],
+      "answer": 1
+    }
+  },
+  {
+    "id": "fix-P6-number-35-1",
+    "original": "P6-number-35-1",
+    "grade": "P6",
+    "category": "number",
+    "curriculum": "6N4",
+    "topic": "簡單百分數應用，增加或減少指定百分率後求數量，不能是折扣、利息或求原數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix35-1",
+      "type": "calc",
+      "prompt": "合唱團原有 20 人，新學期人數增加了 10%。現有多少人？",
+      "answer": "22",
+      "unit": "人",
+      "expression": "20+20×10÷100"
+    }
+  },
+  {
+    "id": "fix-P6-number-35-2",
+    "original": "P6-number-35-2",
+    "grade": "P6",
+    "category": "number",
+    "curriculum": "6N4",
+    "topic": "簡單百分數應用，增加或減少指定百分率後求數量，不能是折扣、利息或求原數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix35-2",
+      "type": "calc",
+      "prompt": "水箱原有 50 公升水，用去了 20%。餘下多少公升？",
+      "answer": "40",
+      "unit": "公升",
+      "expression": "50-50×20÷100"
+    }
+  },
+  {
+    "id": "fix-P6-number-35-3",
+    "original": "P6-number-35-3",
+    "grade": "P6",
+    "category": "number",
+    "curriculum": "6N4",
+    "topic": "簡單百分數應用，增加或減少指定百分率後求數量，不能是折扣、利息或求原數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix35-3",
+      "type": "calc",
+      "prompt": "一件球衣原價 80 元，售價增加了 25%。新售價是多少元？",
+      "answer": "100",
+      "unit": "元",
+      "expression": "80+80×25÷100"
+    }
+  },
+  {
+    "id": "fix-P6-number-35-4",
+    "original": "P6-number-35-4",
+    "grade": "P6",
+    "category": "number",
+    "curriculum": "6N4",
+    "topic": "簡單百分數應用，增加或減少指定百分率後求數量，不能是折扣、利息或求原數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix35-4",
+      "type": "calc",
+      "prompt": "貨倉原有 40 公斤米，存量減少了 5%。剩餘多少公斤？",
+      "answer": "38",
+      "unit": "公斤",
+      "expression": "40-40×5÷100"
+    }
+  },
+  {
+    "id": "fix-P2-shapes-36-2",
+    "original": "P2-shapes-36-2",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "topic": "長方形和正方形直角及對邊，不能考二者包含關係，不用度數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix36-2",
+      "type": "choice",
+      "prompt": "哪種圖形四邊等長，而且有四個直角？",
+      "options": [
+        "圓形",
+        "三角形",
+        "正方形"
+      ],
+      "answer": 2
+    }
+  },
+  {
+    "id": "fix-P2-shapes-36-3",
+    "original": "P2-shapes-36-3",
+    "grade": "P2",
+    "category": "shapes",
+    "curriculum": "2S4",
+    "topic": "長方形和正方形直角及對邊，不能考二者包含關係，不用度數",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix36-3",
+      "type": "fill",
+      "prompt": "核對長方形的邊和角。",
+      "text": "長方形的對邊長度[相等|一樣長]，四個角都是[直角]。",
+      "bank": true,
+      "extras": [
+        "有時相等",
+        "比直角小的角"
+      ]
+    }
+  },
+  {
+    "id": "fix-P1-mixed-38-2",
+    "original": "P1-mixed-38-2",
+    "grade": "P1",
+    "category": "mixed",
+    "curriculum": "1N4",
+    "topic": "收集玩具，以數量比較和兩數加減解答，不超過18，不用金錢、不可退位",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix38-2",
+      "type": "calc",
+      "prompt": "桌上有 14 塊積木，拿走 4 塊，還剩多少塊？",
+      "answer": "10",
+      "unit": "塊",
+      "expression": "14-4"
+    }
+  },
+  {
+    "id": "fix-P5-algebra-37-3",
+    "original": "P5-algebra-37-3",
+    "grade": "P5",
+    "category": "algebra",
+    "curriculum": "5A2",
+    "topic": "每題必須寫出含 x 的簡易方程 ax+b=c 或 ax-b=c，係數為整數，用逆運算求 x，附代入驗算提示",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix37-3",
+      "type": "calc",
+      "prompt": "小明 x 歲，爸爸的年齡比他的 3 倍多 4 歲。爸爸 34 歲，3x + 4 = 34。求 x。",
+      "hint": "逆運算求得 x 後，把它代回方程左邊，核對是否等於右邊。",
+      "answer": "10",
+      "unit": "歲",
+      "expression": "(34-4)÷3"
+    }
+  },
+  {
+    "id": "fix-P5-algebra-37-4",
+    "original": "P5-algebra-37-4",
+    "grade": "P5",
+    "category": "algebra",
+    "curriculum": "5A2",
+    "topic": "每題必須寫出含 x 的簡易方程 ax+b=c 或 ax-b=c，係數為整數，用逆運算求 x，附代入驗算提示",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix37-4",
+      "type": "calc",
+      "prompt": "已知 5x + 3 = 43，用逆運算求 x。",
+      "hint": "逆運算求得 x 後，把它代回方程左邊，核對是否等於右邊。",
+      "answer": "8",
+      "expression": "(43-3)÷5"
+    }
+  },
+  {
+    "id": "fix-P6-data-41-1",
+    "original": "P6-data-41-1",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D2",
+    "topic": "折線圖，每日的數據按時間排序，橫軸用星期一至星期四，問相差",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix41-1",
+      "type": "tool",
+      "prompt": "「星期二」和「星期三」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "每天閱讀的故事數量（篇）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 2
+        },
+        {
+          "name": "星期二",
+          "value": 5
+        },
+        {
+          "name": "星期三",
+          "value": 4
+        },
+        {
+          "name": "星期四",
+          "value": 6
+        }
+      ],
+      "unit": "篇",
+      "answer": "1"
+    }
+  },
+  {
+    "id": "fix-P6-data-41-3",
+    "original": "P6-data-41-3",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D2",
+    "topic": "折線圖，每日的數據按時間排序，橫軸用星期一至星期四，問相差",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix41-3",
+      "type": "tool",
+      "prompt": "「星期三」和「星期四」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "trend",
+      "title": "公園每日入場人次（百人次）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "星期一",
+          "value": 5
+        },
+        {
+          "name": "星期二",
+          "value": 8
+        },
+        {
+          "name": "星期三",
+          "value": 12
+        },
+        {
+          "name": "星期四",
+          "value": 6
+        }
+      ],
+      "unit": "百人次",
+      "answer": "6"
+    }
+  },
+  {
+    "id": "fix-P6-data-42-2",
+    "original": "P6-data-42-2",
+    "grade": "P6",
+    "category": "data",
+    "curriculum": "6D3",
+    "topic": "圓形圖比較兩個百分率",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix42-2",
+      "type": "tool",
+      "prompt": "「遊戲」和「閱讀」相差多少個百分點？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "pie",
+      "title": "六年級學生週末活動時間分佈（百分比）",
+      "step": 1,
+      "bars": [
+        {
+          "name": "運動",
+          "value": 25
+        },
+        {
+          "name": "遊戲",
+          "value": 25
+        },
+        {
+          "name": "閱讀",
+          "value": 50
+        }
+      ],
+      "unit": "個百分點",
+      "answer": "25"
+    }
+  },
+  {
+    "id": "fix-P5-data-40-2",
+    "original": "P5-data-40-2",
+    "grade": "P5",
+    "category": "data",
+    "curriculum": "5D1",
+    "topic": "複合棒形圖，兩組比較，數據為整千，問合共或相差",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix40-2",
+      "type": "tool",
+      "prompt": "「果汁·上午」和「果汁·下午」合共是多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "grouped",
+      "title": "全港某連鎖店週日飲品銷量（瓶）",
+      "step": 1000,
+      "bars": [
+        {
+          "name": "汽水·上午",
+          "value": 6000
+        },
+        {
+          "name": "汽水·下午",
+          "value": 4000
+        },
+        {
+          "name": "果汁·上午",
+          "value": 8000
+        },
+        {
+          "name": "果汁·下午",
+          "value": 5000
+        },
+        {
+          "name": "牛奶·上午",
+          "value": 3000
+        },
+        {
+          "name": "牛奶·下午",
+          "value": 7000
+        }
+      ],
+      "unit": "瓶",
+      "answer": "13000"
+    }
+  },
+  {
+    "id": "fix-P5-data-40-3",
+    "original": "P5-data-40-3",
+    "grade": "P5",
+    "category": "data",
+    "curriculum": "5D1",
+    "topic": "複合棒形圖，兩組比較，數據為整千，問合共或相差",
+    "source": "逐題修訂",
+    "question": {
+      "id": "fix40-3",
+      "type": "tool",
+      "prompt": "「踢毽·東區」和「踢毽·西區」相差多少？",
+      "tool": "chart",
+      "mode": "read",
+      "chartKind": "grouped",
+      "title": "兩區全年體育活動參加人次（人次）",
+      "step": 1000,
+      "bars": [
+        {
+          "name": "跑步·東區",
+          "value": 10000
+        },
+        {
+          "name": "跑步·西區",
+          "value": 12000
+        },
+        {
+          "name": "跳繩·東區",
+          "value": 15000
+        },
+        {
+          "name": "跳繩·西區",
+          "value": 9000
+        },
+        {
+          "name": "踢毽·東區",
+          "value": 7000
+        },
+        {
+          "name": "踢毽·西區",
+          "value": 11000
+        }
+      ],
+      "unit": "人次",
+      "answer": "4000"
+    }
+  }
+]
