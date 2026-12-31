@@ -287,12 +287,21 @@ export function concept(session){
         text(170,108,'先讀小時，再讀分鐘');
     }
   }else if(r.visual==='frac-of-whole'){
-    const den=r.den||4, num=r.num||1, tot=r.tot||20, per=session.filled('unitShare')||(done0?String(tot/den):'？');
+    const den=r.den||4, num=r.num||1, num2=r.num2||0, tot=r.tot||20, per=session.filled('unitShare')||(done0?String(tot/den):'？');
     const dx=300/den;
     art=text(170,18,'總數 '+tot+' '+(r.unit||'')+' 平均分成 '+den+' 份')+
-      repeat(den,i=>rect(20+i*dx,30,dx,42,i<num?(r.isRem?'#ffd8a8':'#57b8ad'):'#fff')+
-        text(20+i*dx+dx/2,57,per))+
-      text(170,96,r.isRem?'橙色是去掉的 '+num+' 份，白色是餘下的 '+(den-num)+' 份':'塗色取走其中的 '+num+' 份（共 '+num+'/'+den+'）');
+      repeat(den,i=>{
+        const fill=i<num?(r.isRem?'#ffd8a8':'#57b8ad'):(i<num+num2?(r.isRem?'#f4b084':'#ffdc97'):'#fff');
+        return rect(20+i*dx,30,dx,42,fill)+text(20+i*dx+dx/2,57,per);
+      })+
+      text(170,96,num2?(r.isRem?'彩色是已賣出／去掉的 '+num+' 份和 '+num2+' 份，白色是剩下的':r.isDiff?'綠格 '+num+' 份與黃格 '+num2+' 份相差多少份？':'綠格 '+num+' 份（'+num+'/'+den+'）＋ 黃格 '+num2+' 份（'+num2+'/'+den+'）'):
+        (r.isRem?'橙色是去掉的 '+num+' 份，白色是餘下的 '+(den-num)+' 份':'塗色取走其中的 '+num+' 份（共 '+num+'/'+den+'）'));
+  }else if(r.visual==='frac-two-parts'){
+    const p1=session.filled('part1'), p2=session.filled('part2');
+    art=text(170,18,'總數 '+r.tot+' '+(r.unit||'')+'：先分別算出兩部分')+
+      rect(20,30,142,42,'#bce6df')+text(91,56,r.n1+'/'+r.d1+' → '+(p1!=null?p1+' '+(r.unit||''):'？'))+
+      rect(178,30,142,42,'#ffdc97')+text(249,56,r.n2+'/'+r.d2+' → '+(p2!=null?p2+' '+(r.unit||''):'？'))+
+      text(170,96,p1!=null&&p2!=null?(r.isRem?'從總數 '+r.tot+' 減去這兩部分':r.isDiff?'比較兩部分相差多少':'把這兩部分合起來'):'先用除法找 1 份，再乘分子');
   }else if(r.visual==='position'){
     const aligned=lab.pos==='align';
     if(r.compareRibbon){

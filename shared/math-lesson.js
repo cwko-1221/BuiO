@@ -212,7 +212,7 @@
       [/硬幣.*毫/,'看看硬幣上表示數量的字','「毫」和「角」是同一單位','Read the numeral on the coin.','A hou and a jiao are the same unit.'],
       [/左至右|右至左/,'依次畫記號代表每一件物件','看相鄰記號的左右位置','Draw a mark for each item in order.','Check the neighbours.'],
       [/截面.*形狀|截面是甚麼/,'先描出柱體底面的輪廓','想像沿平行於底面的方向切開','Trace the base of the prism or cylinder.','Imagine a slice parallel to that base.'],
-      [/罐頭|圓錐|圓柱/,'畫出立體，找頂和底','用手摸一摸，分清平面和曲面','Sketch the top and base.','Distinguish flat and curved surfaces.'],
+      [/罐頭.*(?:形狀|立體|像|平面|曲面)|圓錐|圓柱/,'畫出立體，找頂和底','用手摸一摸，分清平面和曲面','Sketch the top and base.','Distinguish flat and curved surfaces.'],
       [/分針指向/,'看時針剛走過哪個數字','分針由 12 起，每大格數 5 分鐘','Which hour has just passed?','Count in fives from twelve.'],
       [/面向|正北和|指南針/,'畫十字，標上北下南、左西右東','由起始方向找出所問位置','Mark north, south, west and east.','Trace the direction from the starting point.'],
       [/垂直|距離處處相等/,'畫兩條直線，向兩端延長','會相交嗎？如果相交，用紙角對照','Extend both lines.','If they cross, compare with a square corner.'],

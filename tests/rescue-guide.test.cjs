@@ -312,10 +312,24 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
    assert.doesNotMatch(st.ask,/做選擇題|做多選題|做填充題|排除不對/);
   }
  }
- // 4. All AI hint panels must dock in the lower half of the viewport (never right sidebar)
+ // 4. AI hint panel sits in-flow directly below the question card without scrolling the viewport
  const css=fs.readFileSync(require('path').join(__dirname,'../shared/rescue/guide.css'),'utf8');
- assert.match(css,/\.rg-panel\{[^}]*bottom:0;top:auto;width:100%/);
+ assert.match(css,/\.rg-panel\{[^}]*position:relative/);
  assert.doesNotMatch(css,/padding-right:var\(--rg-width\)/);
- const classicCss=fs.readFileSync(require('path').join(__dirname,'../shared/rescue.css'),'utf8');
- assert.match(classicCss,/#buio-rescue section \{[^}]*bottom:0; top:auto/);
+ const guideSrc=fs.readFileSync(require('path').join(__dirname,'../shared/rescue/guide.js'),'utf8');
+ assert.doesNotMatch(guideSrc,/scrollIntoView/);
+ // 5. Adversarial false-positive mismatch audit (casual words like 上午/下午, 罐頭, A盒, 之間, 長度約 must NEVER trigger wrong topics!)
+ const juiceSame=prepare({text:'一箱果汁有 24 盒，上午賣出全部的 1/6，下午賣出全部的 3/6，上午和下午共賣出多少盒？',verify:verify('16'),exerciseKind:'calc'},core);
+ assert.equal(juiceSame?.plan.relation.visual,'frac-of-whole');
+ assert.doesNotMatch(JSON.stringify(juiceSame.plan.steps),/時針|分針|鐘面/);
+ const juiceDiff=prepare({text:'一箱果汁有 24 盒，上午賣出全部的 1/3，下午賣出全部的 1/4，上午和下午共賣出多少盒？',verify:verify('14'),exerciseKind:'calc'},core);
+ assert.equal(juiceDiff?.plan.relation.visual,'frac-two-parts');
+ // Even without verify(), casual words must NEVER hijack into clock, 3D solid, algebra, position, or choose-unit!
+ assert.equal(prepare({text:'商店上午賣出 15 個蘋果，下午賣出 20 個蘋果，共賣出多少個？',exerciseKind:'choice'},core),null);
+ assert.equal(prepare({text:'超市有 24 個罐頭，賣出 8 個，還剩多少個？',exerciseKind:'choice'},core),null);
+ assert.equal(prepare({text:'A 盒有 12 顆糖，B 盒有 15 顆糖，共有多少顆？',exerciseKind:'choice'},core),null);
+ assert.equal(prepare({text:'配對等值分數。',exerciseKind:'match'},core),null);
+ assert.equal(prepare({text:'一條繩長度約 12 米，剪去 3 米，還剩多少米？',verify:verify('9'),exerciseKind:'calc'},core)?.plan.kind,'part-whole');
+ assert.equal(prepare({text:'一塊長方形木板長 1.5 米，闊 0.8 米，面積是多少平方米？',verify:verify('1.2'),exerciseKind:'calc'},core)?.plan.kind,'area');
+ assert.equal(prepare({text:'50 和 60 之間有多少個偶數？',exerciseKind:'choice'},core)?.plan.relation.visual,'prime');
 });

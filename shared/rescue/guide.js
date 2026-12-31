@@ -101,10 +101,12 @@ export function mount(session,heading,close){
   const wrap=document.createElement('aside');
   wrap.className='rg-panel';wrap.setAttribute('aria-label','解題引導');
   const saved=[...heading.childNodes];
-  document.body.append(wrap);document.body.classList.add('rg-open');
+  const cardRoot=heading.closest('.question, #question-card');
+  if(cardRoot)cardRoot.after(wrap);
+  else document.body.append(wrap);
+  document.body.classList.add('rg-open');
   const isStory=p.steps[0].stage==='read';
   if(isStory)heading.classList.add('rg-stem');
-  const cardRoot=heading.closest('.question');
   function syncTool(s){
     const toolEl=cardRoot?.querySelector('.mathtool');
     if(!toolEl)return;
@@ -237,7 +239,6 @@ export function mount(session,heading,close){
   wrap.ondragover=e=>e.preventDefault();
   wrap.ondrop=e=>{e.preventDefault();const b=e.target.closest('[data-act="drop"]');if(b){session.state.card=e.dataTransfer.getData('text/plain');b.dispatchEvent(new MouseEvent('click',{bubbles:true}))}};
   draw();
-  heading.scrollIntoView({block:'start'});
   return ()=>{
     syncTool(null);
     heading.removeEventListener('click',click);

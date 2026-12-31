@@ -219,7 +219,7 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
   }
 
   // D2. Sort format (分類，例如按是否為 5 或 100 的倍數分類)
-  if(kind==='sort'||/分類/.test(raw)){
+  if(kind==='sort'||(/分類/.test(raw)&&/倍數|因數|圖形|角|質數|奇數|偶數/.test(raw))){
     const mDiv=raw.match(/(\d+)\s*的倍數/);
     const d=mDiv?mDiv[1]:'';
     return makeConcept(raw,'factor',[
@@ -227,8 +227,8 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     ],'逐個數檢驗後，放進正確的分類框。',{div:Number(d)||5});
   }
 
-  // D3. Match format (圖形與性質配對)
-  if(kind==='match'||/配對/.test(raw)){
+  // D3. Match format (圖形與性質配對 — only when actually about shapes/geometry!)
+  if((kind==='match'||/配對/.test(raw))&&/圖形|方形|菱形|四邊形|梯形|三角形|邊|角/.test(raw)){
     return makeConcept(raw,'quad',[
       {ask:'分辨正方形、長方形和菱形時，要看哪兩項？',accept:'both',tip:'同時檢查「四條邊是否等長」和「四個角是否都是直角」。',example:'正方形兩項都有；長方形有四角直角；菱形四邊等長。',why:'邊長和角度兩項條件合起來才能唯一分辨圖形。',mistakes:{sides:'正方形和菱形都四邊等長，只看邊長分不開！',angles:'正方形和長方形都有四個直角，只看角分不開！'},choices:[['both','同時看邊長和有沒有四個直角'],['sides','只看四條邊是否等長'],['angles','只看有沒有四個直角']]}
     ],'逐一核對每個圖形的邊和角，完成配對。');
@@ -260,16 +260,17 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     ],'按圓心、半徑和直徑的關係作答。');
   }
 
-  // D6. Triangles (等邊、等腰、直角三角形)
-  if(/三角形/.test(raw)&&/邊|角|等邊|等腰|直角/.test(raw)){
+  // D6. Triangles (等邊、等腰、直角三角形 — conceptual/classification, not area/perimeter calculation)
+  if(/三角形/.test(raw)&&/邊|角|等邊|等腰|直角/.test(raw)&&!/面積|周界|周長|多少平方米|多少平方厘米|多少元/.test(raw)){
     return makeConcept(raw,'tri',[
       {ask:'按邊長分類，等邊和等腰三角形怎樣區分？',accept:'sides',tip:'三條邊都等長叫等邊；有兩條邊等長叫等腰。',example:'邊長 5、5、8 厘米有兩邊相等，是等腰三角形。',why:'數清楚有幾條邊長度相等。',mistakes:{mix:'等邊要求三條邊全等，兩邊相等是等腰三角形！'},choices:[['sides','等邊：三邊等長；等腰：至少兩邊等長'],['mix','等邊只要兩邊等長']]},
       {ask:'有一個角與紙角（直角）重合，是甚麼三角形？',accept:'right',tip:'含有一個直角（90°）的三角形是直角三角形。',example:'三角尺有一個直角，所以是直角三角形。',why:'辨認直角即可判斷直角三角形。',mistakes:{eq:'有直角稱為直角三角形，不一定三邊等長！'},choices:[['right','直角三角形'],['eq','等邊三角形']]}
     ],'對照邊長和直角特徵，選出或填寫正確答案。');
   }
 
-  // D7. Quadrilaterals, perpendicular & parallel lines (正方形、長方形、菱形、梯形、平行四邊形、垂直、平行)
-  if(/正方形|長方形|菱形|梯形|平行四邊形|互相垂直|距離處處相等|平行線|互相平行|四條.*(?:相等|一樣長|等長)|四邊等長|四個角.*直角/.test(raw)){
+  // D7. Quadrilaterals, perpendicular & parallel lines (conceptual/properties — never hijack numeric area/perimeter/fraction stories)
+  if(/正方形|長方形|菱形|梯形|平行四邊形|互相垂直|距離處處相等|平行線|互相平行|四條.*(?:相等|一樣長|等長)|四邊等長|四個角.*直角/.test(raw)&&
+     (!/面積|周界|周長|多少平方米|多少平方厘米|多少元|多少米|多少厘米|幾分之幾/.test(raw)||/性質|描述|正確|直角|對邊|四條邊|對角線|平行|垂直|甚麼圖形|哪個圖形/.test(raw))){
     if(/距離處處相等|平行線|互相平行/.test(raw)){
       return makeConcept(raw,'parallel',[
         {ask:'兩條直線處處距離相等且永不相交，叫甚麼？',accept:'parallel',tip:'像火車路軌一樣，兩條線處處保持相同距離，無限延長也不會相交。',example:'長方形的上下兩條對邊就是一組平行線。',why:'同平面內永不相交、處處等距的兩條直線互相平行。',mistakes:{perp:'互相垂直的兩條直線會相交成直角，不會處處保持相同距離！'},choices:[['parallel','互相平行（平行線）'],['perp','互相垂直']]}
@@ -286,8 +287,8 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     ],'逐條核對每項描述是否適用於題目指定的圖形。');
   }
 
-  // D8. 3D Solids, cross-sections, volume, prisms/pyramids (立體、截面、圓柱、圓錐、角柱、角錐、長方體、正方體、球體、體積)
-  if(/截面|立體|圓柱|圓錐|角柱|角錐|長方體|正方體|球體|體積|立方厘米|罐頭|頂點.*稜|稜.*面/.test(raw)){
+  // D8. 3D Solids, cross-sections, volume, prisms/pyramids (require solid/shape context for 罐頭!)
+  if(/截面|立體|圓柱|圓錐|角柱|角錐|長方體|正方體|球體|體積|立方厘米|頂點.*稜|稜.*面/.test(raw)||(/罐頭/.test(raw)&&/形狀|立體|像|平面|曲面|底面|尖頂/.test(raw))){
     if(/體積/.test(raw)){
       return makeConcept(raw,'solid',[
         {ask:'求長方體體積，要把長、闊、高怎樣運算？',accept:'mul',tip:'體積 ＝ 長 × 闊 × 高。',example:'長 5、闊 3、高 2，體積 = 5×3×2 = 30 立方厘米。',why:'底面積（長×闊）再乘高得體積。',mistakes:{add:'相加只算邊長和，體積要用乘法：長 × 闊 × 高！'},choices:[['mul','長 × 闊 × 高'],['add','長 ＋ 闊 ＋ 高']]}
@@ -316,8 +317,8 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     ],'將角度與 90° 直角比較，選出正確名稱。');
   }
 
-  // D8c. Choosing appropriate measurement units (選用合適單位 mm/cm/m/km, g/kg, mL/L)
-  if(/合適的?單位|哪個單位|甚麼單位|(?:量度|測量).*(?:長度|距離|高度|重量|容量|厚度)|(?:長度|高度|重量|容量|距離)約(?:為|是)?\s*\d+/.test(raw)){
+  // D8c. Choosing appropriate measurement units (must actually ask for the unit, not a story problem with "約 12 米")
+  if(/合適的?單位|哪一?個單位|甚麼單位|用甚麼單位|最適合用哪|(?:量度|測量).*(?:長度|距離|高度|重量|容量|厚度).*(?:單位|用哪|最適合)|(?:長度|高度|重量|容量|距離)約(?:為|是)?\s*\d+\s*(?:___|？|\?|\(\s*\))/.test(raw)){
     const dim=/重量|重約|公斤|克|kg|體重|書包重|蘋果重|米重/.test(raw)?'weight':
       /容量|毫升|公升|mL|水瓶|水壺|杯|湯匙|浴缸|水箱/.test(raw)?'capacity':'length';
     const qMap={
@@ -411,9 +412,11 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     ],'把每個選項逐一用除法檢驗，看餘數是否為 0。',{div:nums[0]||5});
   }
 
-  // D11. Position, Direction (including 8 directions & observation point), Comparison without numbers
-  if(/面向|向右轉|向左轉|正北|正東|正南|正西|東南|東北|西南|西北|指南針|哪個方向|之間|左端對齊/.test(raw)){
-    if(/面向|向右轉|向左轉|正北|正東|正南|正西|東南|東北|西南|西北|指南針|哪個方向/.test(raw)){
+  // D11. Position, Direction (strict "之間" so numeric ranges / distances never trigger position!)
+  const isCompass=/面向|向右轉|向左轉|正北|正東|正南|正西|東南|東北|西南|西北|指南針|哪個方向/.test(raw);
+  const isPosition=/左端對齊|由左至右|由右至左|從左至右|從右至左|左邊|右邊/.test(raw)||(/之間/.test(raw)&&!/\d+\s*(?:和|與|至)\s*\d+|距離|相差|小時|分鐘|分數|質數|偶數|奇數|倍數|因數/.test(raw));
+  if(isCompass||isPosition){
+    if(isCompass){
       const eight=/東南|東北|西南|西北|哪個方向/.test(raw);
       return makeConcept(raw,'compass',[
         eight
@@ -442,30 +445,38 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
       {ask:'比較幾個多位數或小數時，先對齊甚麼？',accept:'high',tip:'先對齊小數點（或個位），再由最高位逐位往右比較。',example:'例如比 0.48 和 0.5：個位都是 0，比十分位 5 > 4，所以 0.5 較大。',why:'對齊數位再由左至右比，才不會被位數長短誤導。',mistakes:{len:'小數位多不代表數值大！例如 0.5 比 0.489 大！'},choices:[['high','對齊小數點與數位，從最高位逐位比'],['len','數字越長的小數一定越大']]}
     ],'把選項的小數點或個位對齊，由左至右比較。',{sub:'order',banner:'比較數的大小',diagramNote:'先對齊小數點／個位，再由最高位逐位比'});
   }
-  if(/壹毫|硬幣|紙幣|毫(?!升|米)|角(?=錢|硬幣|\s*$)/.test(raw)&&!/毫升|毫米|三角|直角|銳角|鈍角|角柱|角錐|量角/.test(raw)){
+  if(/壹毫|硬幣|幾毫|多少毫|多少角|幾角|幣值|毫(?!升|米)/.test(raw)&&!/毫升|毫米|三角|直角|銳角|鈍角|角柱|角錐|量角/.test(raw)){
     return makeConcept(raw,'format',[
       {ask:'在香港貨幣中，1 元等於多少角（毫）？',accept:'10',tip:'1 元 ＝ 10 角 ＝ 10 毫，1 毫就是 1 角（0.1 元）。',example:'例如 1 元 5 角 ＝ 1.5 元 ＝ 15 毫。',why:'掌握元與角（毫）的十進換算。',mistakes:{100:'1 元是 10 角（10 毫），不是 100 角！'},choices:[['10','10 角（10 毫）'],['100','100 角']]}
     ],'先統一成元或角，再點算總幣值。',{banner:'香港貨幣換算',diagramNote:'1 元 ＝ 10 角 ＝ 10 毫；1 毫 ＝ 1 角'});
   }
-  if(/24\s*小時|上午|下午|經過.*(?:小時|分鐘)|用了.*(?:小時|分鐘)|開始.*結束|結束.*開始|鐘面|時針|分針|閏年|二月有|大月|小月/.test(raw)){
-    if(/24\s*小時/.test(raw)){
+  // Strict time-calc triggers: NEVER match bare "上午/下午" in non-time stories (e.g. "上午賣出 1/6，下午賣出 3/6")!
+  const is24h=/24\s*小時/.test(raw);
+  const isElapsed=(/經過|開始|結束/.test(raw)&&/(?:\d+[:：]\d+|\d+\s*時|\d+\s*分鐘|多少小時|多少分鐘|幾小時|幾分鐘|多久)/.test(raw))||
+    (/(?:上午|下午)\s*\d+[:：時]/.test(raw)&&/(?:到|至|經過|多久|分鐘|小時)/.test(raw));
+  const isCalendar=/閏年|二月有|大月|小月|平年/.test(raw);
+  const isClock=/鐘面|時針|分針|幾時幾分/.test(raw);
+  if(is24h||isElapsed||isCalendar||isClock){
+    if(is24h){
       return makeConcept(raw,'time-calc',[
         {ask:'下午改為 24 小時報時，小時要怎樣改？',accept:'add12',tip:'中午 12 時後（下午 1:00–11:59），小時加 12，分鐘保持不變。',example:'例如下午 3:45 → 3+12 = 15，寫成 15:45。',why:'24 小時制由午夜 00:00 連續數到 23:59。',mistakes:{sub12:'下午轉 24 小時制是加 12；24 小時制轉下午才減 12！'},choices:[['add12','小時加 12，分鐘不變'],['sub12','小時減 12，分鐘也加 12']]}
       ],'按上午不變、下午小時加 12 的規則換算。',{mode:'24h'});
     }
-    if(/經過|開始|結束|到.*\d+[:：]\d+|\d+\s*時\s*\d*\s*分/.test(raw)&&!/鐘面|時針|分針/.test(raw)){
+    if(isElapsed&&!isClock){
       return makeConcept(raw,'time-calc',[
         {ask:'計算兩段時間相差多久時，1 小時等於多少分鐘？',accept:'60',tip:'時間是 60 進制（1 小時 = 60 分鐘），可先跳到下一個整點再加零數。',example:'例如 2:20 → 3:00（40 分）→ 4:05（65 分），共 1 小時 45 分。',why:'分段跳到整點，就不易把 60 進制算成 100 進制。',mistakes:{100:'1 小時是 60 分鐘，不是 100 分鐘！千萬別當普通小數相減！'},choices:[['60','60 分鐘（可先跳到整點再分段加）'],['100','100 分鐘']]}
       ],'在時間線上先跳到整點，再把各段分鐘加起來。',{mode:'elapsed'});
     }
-    if(/閏年|二月|大月|小月/.test(raw)){
+    if(isCalendar){
       return makeConcept(raw,'time-calc',[
         {ask:'平年與閏年的二月分別有多少日？怎樣判斷閏年？',accept:'leap',tip:'平年二月 28 日，閏年二月 29 日；一般年份能被 4 整除（整百年須被 400 整除）就是閏年。',example:'例如 2024 ÷ 4 = 506（整除），所以 2024 是閏年。',why:'用年份除以 4 檢查餘數是否為 0。',mistakes:{two:'能被 2 整除不一定是閏年（如 2022 不是），要能被 4 整除！'},choices:[['leap','閏年二月 29 日，年份一般能被 4 整除'],['two','只要是雙數年份就是閏年']]}
       ],'年份除 4 查餘數，或按大小月判斷。',{mode:'calendar'});
     }
-    return makeConcept(raw,'time-calc',[
-      {ask:'鐘面上分針每走 1 大格代表多少分鐘？',accept:'5',tip:'鐘面 12 大格共 60 分鐘，每大格 5 分鐘。',example:'分針指着 8，代表 8×5 = 40 分鐘。',why:'時針看剛過哪個數，分針數字乘 5 得分鐘。',mistakes:{1:'分針指着 8 不是 8 分鐘，是 8×5 = 40 分鐘！'},choices:[['5','5 分鐘（數字 × 5）'],['1','1 分鐘']]}
-    ],'先看時針定幾時，再用分針乘 5 算分鐘。',{mode:'clock'});
+    if(isClock){
+      return makeConcept(raw,'time-calc',[
+        {ask:'鐘面上分針每走 1 大格代表多少分鐘？',accept:'5',tip:'鐘面 12 大格共 60 分鐘，每大格 5 分鐘。',example:'分針指着 8，代表 8×5 = 40 分鐘。',why:'時針看剛過哪個數，分針數字乘 5 得分鐘。',mistakes:{1:'分針指着 8 不是 8 分鐘，是 8×5 = 40 分鐘！'},choices:[['5','5 分鐘（數字 × 5）'],['1','1 分鐘']]}
+      ],'先看時針定幾時，再用分針乘 5 算分鐘。',{mode:'clock'});
+    }
   }
   if(/個\s*\d+\s*相加/.test(raw)){
     const m=raw.match(/(\d+)\s*個\s*(\d+)\s*相加/);
@@ -494,7 +505,8 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
       {ask:'要清楚顯示數據隨時間的「變化趨勢」，應用哪種圖？',accept:'trend',tip:'折線圖用線段連接各日數據，最易看出上升或下降趨勢。',example:'一星期每日氣溫變化最適合用折線圖。',why:'折線圖看趨勢，棒形圖比數量，圓形圖看百分比。',mistakes:{pie:'圓形圖用來表示各部分佔整體百分比，不是看時間趨勢！'},choices:[['trend','折線圖（看時間上升／下降趨勢）'],['pie','圓形圖']]}
     ],'依圖表用途選出最合適的一種。',{sub:'charts',banner:'選擇合適的統計圖',diagramNote:'趨勢→折線圖｜比較→棒形圖｜比例→圓形圖'});
   }
-  const mAlgVar=raw.match(/(?:^|[^a-zA-Z])([a-zA-Z])(?=\s*(?:元|歲|個|本|枝|支|件|張|盒|包|顆|粒|米|厘米|公斤|克|公升|人|名|倍))|代數式/);
+  // Lowercase algebra letters only (avoid matching uppercase labels like "A 盒", "B 袋", or unit abbreviations after digits like "5 m")
+  const mAlgVar=raw.match(/(?:^|[^a-zA-Z0-9.])([a-z])(?=\s*(?:元|歲|個|本|枝|支|件|張|盒|包|顆|粒|米|厘米|公斤|克|公升|人|名|倍))|代數式/);
   if(mAlgVar&&/總價|一共|共|多|少|年後|年前|代數式|表示/.test(raw)){
     const sym=mAlgVar[1]||'x';
     const isMul=/每|倍/.test(raw);

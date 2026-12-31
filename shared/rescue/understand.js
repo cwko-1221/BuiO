@@ -83,7 +83,7 @@ export function understand(input,core){
   // 2. Perimeter & Area (周界 / 面積，以題意區分圍住與鋪滿)
   const isPerim=/周界|周長|圍欄|四周|圍住|圍上|花邊|繞一圈/.test(text);
   const isArea=/面積|地磚|鋪滿|鋪磚|花苗|草皮|平方/.test(text);
-  if((isPerim||isArea)&&!(isPerim&&isArea)&&values.every(x=>/^\d+$/.test(x))&&!/[xX]/.test(text)){
+  if((isPerim||isArea)&&!(isPerim&&isArea)&&values.every(x=>/^\d+(?:\.\d+)?$/.test(x))&&!/[xX]/.test(text)){
     const isSq=/正方形/.test(text), isTri=/三角形/.test(text), isPara=/平行四邊形/.test(text);
     const lenUnits=new Set(['米','厘米','毫米','公里']);
     const dims=givens.filter(g=>lenUnits.has(g.unit));
@@ -204,7 +204,45 @@ export function understand(input,core){
       return make('fractions',{m:e,d:e,n,e,common:e,op:'-',whole1:true,expression:exp},givens,unknown);
     }
   }
-  // 5c. Fraction of a quantity (e.g. "班上有 24 名學生，男生佔 3/8，男生有多少名？")
+  // 5d. Multi-fraction of a whole quantity (e.g. "一箱果汁有 24 盒，上午賣出全部的 1/6，下午賣出全部的 3/6，上午和下午共賣出多少盒？")
+  if(values.length===3){
+    const fracs=givens.filter(g=>g.value.includes('/'));
+    const wholes=givens.filter(g=>/^\d+$/.test(g.value));
+    if(fracs.length===2&&wholes.length===1){
+      const wholeG=wholes[0], tot=+wholeG.value;
+      const [n1,d1]=fracs[0].value.split('/').map(Number);
+      const [n2,d2]=fracs[1].value.split('/').map(Number);
+      const isRem=/剩|餘下/.test(ask.quote);
+      const isDiff=/相差|多多少|少多少|多幾|少幾/.test(ask.quote);
+      const isSum=!isRem&&!isDiff&&/共|一共|合共|總共/.test(ask.quote);
+      if(d1>n1&&n1>0&&d2>n2&&n2>0&&(isRem||isDiff||isSum)){
+        const exp=isRem?tot+'×(1-'+fracs[0].value+'-'+fracs[1].value+')':
+          isDiff?tot+'×('+(n1*d2>=n2*d1?fracs[0].value+'-'+fracs[1].value:fracs[1].value+'-'+fracs[0].value)+')':
+          tot+'×('+fracs[0].value+'+'+fracs[1].value+')';
+        if(valid(exp)){
+          if(d1===d2&&tot%d1===0){
+            const targetParts=isRem?(d1-n1-n2):isDiff?Math.abs(n1-n2):(n1+n2);
+            const step2Ask=isRem?'去掉 '+n1+' 份和 '+n2+' 份，還剩幾份？':isDiff?'兩段塗色相差多少份？':'把 '+n1+' 份和 '+n2+' 份合起，共幾份？';
+            const step2Tip=isRem?'全部 '+d1+' 份減去 '+n1+' 份和 '+n2+' 份。':isDiff?'用較大的分子減較小的分子。':'把兩個分子相加（'+n1+' + '+n2+'）。';
+            return make('concept',{visual:'frac-of-whole',tot,num:n1,num2:n2,den:d1,unit:wholeG.unit,isRem,isDiff,prompts:[
+              {ask:'把 '+tot+' 平均分成 '+d1+' 份，每份是多少？',accept:String(tot/d1),task:'fill',key:'unitShare',tip:'用總數 '+tot+' 除以分母 '+d1+'。',example:'例如 24 平均分成 6 份，每份 24÷6 = 4。',why:'先求 1 份（1/'+d1+'）是多少。'},
+              {ask:step2Ask,accept:String(targetParts),task:'fill',key:'targetParts',tip:step2Tip,example:isRem?'全部 6 份用去 1 份和 3 份，還剩 2 份。':'1 份加 3 份等於 4 份。',why:'同分母每份一樣大，直接加減份數。'}
+            ],finalAsk:'用每份的數量乘以份數，寫出答案。',expression:exp},[],{});
+          }
+          if(tot%d1===0&&tot%d2===0){
+            const v1=(tot/d1)*n1, v2=(tot/d2)*n2;
+            const opChoice=isRem?'subAll':isDiff?'sub':'add';
+            return make('concept',{visual:'frac-two-parts',tot,n1,d1,n2,d2,v1,v2,unit:wholeG.unit,isRem,isDiff,prompts:[
+              {ask:'先算第一部分：'+tot+' 的 '+n1+'/'+d1+' 是多少？',accept:String(v1),task:'fill',key:'part1',tip:'先把 '+tot+' 除以 '+d1+' 得 1 份，再乘 '+n1+'。',example:'例如 24 的 1/3 是 24÷3×1 = 8。',why:'先分別算出每部分實際有多少'+wholeG.unit+'。'},
+              {ask:'再算第二部分：'+tot+' 的 '+n2+'/'+d2+' 是多少？',accept:String(v2),task:'fill',key:'part2',tip:'先把 '+tot+' 除以 '+d2+' 得 1 份，再乘 '+n2+'。',example:'例如 24 的 1/4 是 24÷4×1 = 6。',why:'求出第二部分的實際數量。'},
+              {ask:isRem?'算出兩部分後，怎樣求剩下的數量？':isDiff?'求兩部分相差多少，要用加還是減？':'求兩部分合共多少，要用加還是減？',accept:opChoice,tip:isRem?'用總數減去兩部分之和。':isDiff?'用較大數量減去較小數量。':'把剛才算出的兩部分相加。',example:'對照題目問「共」、「相差」還是「還剩」。',why:'按題意把兩部分合併、比較或從總數扣除。',
+                choices:isRem?[['subAll','總數減去兩部分'],['add','把兩部分加起來']]:[['add','把兩部分相加'],['sub','較大部分 − 較小部分']]}
+            ],finalAsk:'按剛才的兩部分數量列式計算答案。',expression:exp},[],{});
+          }
+        }
+      }
+    }
+  }
   if(values.length===2&&values.some(x=>x.includes('/'))&&values.some(x=>/^\d+$/.test(x))&&/佔|其中|用了|吃了|看了|全部的/.test(text)){
     const fracG=givens.find(g=>g.value.includes('/'));
     const wholeG=givens.find(g=>g!==fracG);
