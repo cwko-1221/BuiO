@@ -286,6 +286,14 @@ export function concept(session){
         rect(176,30,140,54,'#ffdc97')+text(246,52,'長針（分針）')+text(246,74,'大格數 × 5 分鐘')+
         text(170,108,'先讀小時，再讀分鐘');
     }
+  }else if(r.visual==='frac-complement'){
+    const den=r.den||5, num=r.num||2, compFrac=session.filled('compFrac'), mulDone=session.filled('mulOp');
+    const dx=300/den, splitX=20+num*dx;
+    art=text(170,16,'整體 '+r.tot+' '+(r.unit||'')+' ＝ '+r.wholeFrac)+
+      repeat(den,i=>rect(20+i*dx,26,dx,34,i<num?'#ffdc97':(compFrac?'#57b8ad':'#eef7ec')))+
+      text((20+splitX)/2,76,r.givenLabel+' '+num+'/'+den)+
+      text((splitX+320)/2,76,r.targetLabel+' '+(compFrac||('？/'+den)))+
+      text(170,104,mulDone?r.tot+' × '+r.compStr+' ＝ ？':compFrac?'已知'+r.targetLabel+'佔 '+r.compStr+'，由整體 '+r.tot+' 求數量':done0?'用 '+r.wholeFrac+' − '+num+'/'+den+' 算出'+r.targetLabel+'佔幾分之幾':'整體由'+r.givenLabel+'和'+r.targetLabel+'合起來，共 '+r.wholeFrac);
   }else if(r.visual==='frac-of-whole'){
     const den=r.den||4, num=r.num||1, num2=r.num2||0, tot=r.tot||20, per=session.filled('unitShare')||(done0?String(tot/den):'？');
     const dx=300/den;

@@ -243,18 +243,39 @@ export function understand(input,core){
       }
     }
   }
-  if(values.length===2&&values.some(x=>x.includes('/'))&&values.some(x=>/^\d+$/.test(x))&&/佔|其中|用了|吃了|看了|全部的/.test(text)){
+  // 5c. Fraction of a quantity — direct (e.g. "24 名學生，男生佔 3/8，男生有多少名？") OR complement (e.g. "班上有 30 人，其中 2/5 是女生，男生有多少人？")
+  if(values.length===2&&values.some(x=>x.includes('/'))&&values.some(x=>/^\d+$/.test(x))&&/佔|其中|用了|吃了|看了|全部的|是/.test(text)){
     const fracG=givens.find(g=>g.value.includes('/'));
     const wholeG=givens.find(g=>g!==fracG);
     const [num,den]=fracG.value.split('/').map(Number);
     const tot=+wholeG.value;
-    const isRem=/剩|餘下/.test(ask.quote);
-    const exp=isRem?tot+'-'+tot+'×'+fracG.value:tot+'×'+fracG.value;
-    if(den>num&&num>0&&tot%den===0&&valid(exp)){
-      return make('concept',{visual:'frac-of-whole',tot,num,den,unit:wholeG.unit,isRem,prompts:[
-        {ask:'把 '+tot+' 平均分成 '+den+' 份，每份是多少？',accept:String(tot/den),task:'fill',key:'unitShare',tip:'用總數 '+tot+' 除以分母 '+den+'。',example:'例如 12 平均分成 4 份，每份 12÷4 = 3。',why:'先求 1 份（1/'+den+'）是多少。'},
-        {ask:isRem?'用去 '+num+' 份後，還剩幾份？':'取 '+num+'/'+den+'，要把 1 份乘以多少？',accept:String(isRem?den-num:num),task:'fill',tip:isRem?'全部 '+den+' 份減去用去的 '+num+' 份。':'分子是 '+num+'，代表取 '+num+' 份。',example:isRem?'全部 5 份用了 2 份，還剩 3 份。':'取 3 份就把 1 份乘 3。',why:'用 1 份的數量乘以所需份數。'}
-      ],finalAsk:'用每份的數量乘以份數，寫出答案。',expression:exp},[],{});
+    if(den>num&&num>0){
+      const directExp=tot+'×'+fracG.value;
+      const compExp=tot+'×(1-'+fracG.value+')';
+      const compNum=den-num, compStr=compNum+'/'+den;
+      if(valid(compExp)&&!valid(directExp)){
+        // Complement fraction-of-whole: e.g. 2/5 是女生 → 男生佔 5/5 − 2/5 = 3/5 → 30 × 3/5
+        const afterFrac=text.slice(fracG.start+fracG.quote.length).match(/^\s*(?:是|為)?\s*([一-龥]{1,3})/)?.[1]||'';
+        const givenLabel=afterFrac&&!/多少|幾|剩下|還剩|餘下/.test(afterFrac)?afterFrac:'已知部分';
+        const askSubj=ask.quote.match(/([一-龥]{1,3}?)(?:有|佔)?(?:多少|幾)/)?.[1]||'';
+        const targetLabel=askSubj&&askSubj!==givenLabel&&!/還剩|剩下|餘下|一共|共有/.test(askSubj)?askSubj:'餘下部分';
+        const wholeFrac=den+'/'+den;
+        return make('concept',{visual:'frac-complement',tot,num,den,compNum,compStr,wholeFrac,unit:wholeG.unit,givenLabel,targetLabel,prompts:[
+          {ask:givenLabel+'佔 '+num+'/'+den+'，怎樣求'+targetLabel+'？',accept:'sub',tip:'全部整體是 1，也就是 '+wholeFrac+'，減去'+givenLabel+'的 '+num+'/'+den+'。',example:'例如女生佔 2/5，男生就是 5/5 − 2/5。',why:'兩部分合起來是一個整體（'+wholeFrac+'）。',
+            mistakes:{same:num+'/'+den+' 是'+givenLabel+'，題目要問的是'+targetLabel+'！',add:'整體最多是 '+wholeFrac+'，要減去'+givenLabel+'才得出'+targetLabel+'！'},
+            choices:[['sub',wholeFrac+' − '+num+'/'+den],['same','直接用 '+num+'/'+den],['add',wholeFrac+' ＋ '+num+'/'+den]]},
+          {ask:'算一算：'+wholeFrac+' − '+num+'/'+den+' ＝ ？',task:'fill',accept:compStr,key:'compFrac',tip:'同分母分數相減，分母不變（'+den+'），分子相減（'+den+' − '+num+'）。',example:'例如 5/5 − 2/5 = 3/5（輸入 3/5）。',why:'先求出'+targetLabel+'佔整體的幾分之幾。'},
+          {ask:targetLabel+'佔 '+compStr+'，怎樣算'+targetLabel+'？',accept:'mul',key:'mulOp',tip:'求整體 '+tot+' 的 '+compStr+'，把整體乘以 '+compStr+'。',example:'例如 30 的 3/5，列式 30 × 3/5。',why:'「整體的幾分之幾」用乘法計算。',
+            mistakes:{wrongFrac:num+'/'+den+' 是'+givenLabel+'，要乘剛算出的 '+compStr+'！',div:'求整體的幾分之幾要用乘法，不是除法！'},
+            choices:[['mul',tot+' × '+compStr],['wrongFrac',tot+' × '+num+'/'+den],['div',tot+' ÷ '+compStr]]}
+        ],finalAsk:'計算 '+tot+' × '+compStr+'，先約簡再寫答案。',expression:compExp},[],{});
+      }
+      if(tot%den===0&&valid(directExp)){
+        return make('concept',{visual:'frac-of-whole',tot,num,den,unit:wholeG.unit,isRem:false,prompts:[
+          {ask:'把 '+tot+' 平均分成 '+den+' 份，每份是多少？',accept:String(tot/den),task:'fill',key:'unitShare',tip:'用總數 '+tot+' 除以分母 '+den+'。',example:'例如 12 平均分成 4 份，每份 12÷4 = 3。',why:'先求 1 份（1/'+den+'）是多少。'},
+          {ask:'取 '+num+'/'+den+'，要把 1 份乘以多少？',accept:String(num),task:'fill',tip:'分子是 '+num+'，代表取 '+num+' 份。',example:'取 3 份就把 1 份乘 3。',why:'用 1 份的數量乘以所需份數。'}
+        ],finalAsk:'用每份的數量乘以份數，寫出答案。',expression:directExp},[],{});
+      }
     }
   }
   if(matches.length<2||/[%％]|速率|小時|周界|周長|面積|倍|最少|餘數/.test(text))return understandExtra(input,core);

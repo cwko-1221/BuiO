@@ -169,7 +169,8 @@ export function mount(session,heading,close){
     }
     if(['fill','digit','numerator'].includes(s.task)||w.needSubtotal){
       if(w.needSubtotal)controls+='<strong>'+esc(print(w.prefix))+' ＝ </strong>';
-      controls+='<input aria-label="這一步的數" maxlength="12" inputmode="numeric">'+button('核對這步','test');
+      const imode=String(s.accept||'').includes('/')?'text':'numeric';
+      controls+='<input aria-label="這一步的數" maxlength="12" inputmode="'+imode+'">'+button('核對這步','test');
     }
     if(w.gate&&s.task==='choose')controls=controls.replaceAll('data-act="answer"','').replace(/<button[\s\S]*$/,'')+button('再看一次圖','gate');
     if(s.stage==='check'&&session.equation)controls+='<output>'+esc(print(session.equation))+' ＝ ？</output>';

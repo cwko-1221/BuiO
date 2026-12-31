@@ -324,6 +324,14 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
  assert.doesNotMatch(JSON.stringify(juiceSame.plan.steps),/時針|分針|鐘面/);
  const juiceDiff=prepare({text:'一箱果汁有 24 盒，上午賣出全部的 1/3，下午賣出全部的 1/4，上午和下午共賣出多少盒？',verify:verify('14'),exerciseKind:'calc'},core);
  assert.equal(juiceDiff?.plan.relation.visual,'frac-two-parts');
+ // Complement fraction-of-whole (5/5 - 2/5 = 3/5 -> 30 × 3/5)
+ const classBoys=prepare({text:'班上有 30 人，其中 2/5 是女生，男生有多少人？',verify:verify('18'),exerciseKind:'calc'},core);
+ assert.equal(classBoys?.plan.relation.visual,'frac-complement');
+ assert.deepEqual(classBoys.plan.steps.slice(0,-1).map(s=>s.accept),['sub','3/5','mul']);
+ assert.doesNotMatch(JSON.stringify(classBoys.plan.steps),/18/);
+ for(const st of classBoys.plan.steps)assert.ok(st.ask.length<=25,'ask too long: '+st.ask);
+ for(const a of ['sub','3/5','mul'])assert.equal(classBoys.attempt(a),true);
+ assert.ok(classBoys.finished);
  // Even without verify(), casual words must NEVER hijack into clock, 3D solid, algebra, position, or choose-unit!
  assert.equal(prepare({text:'商店上午賣出 15 個蘋果，下午賣出 20 個蘋果，共賣出多少個？',exerciseKind:'choice'},core),null);
  assert.equal(prepare({text:'超市有 24 個罐頭，賣出 8 個，還剩多少個？',exerciseKind:'choice'},core),null);
