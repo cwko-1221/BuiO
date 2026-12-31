@@ -99,14 +99,14 @@ export function animateStep(wrap) {
   if (pEl && typeof pEl.animate === 'function') {
     runningAnims.push(pEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.45 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 420, easing: 'ease-out', fill: 'both' }
+      { duration: 780, easing: 'ease-out', fill: 'both' }
     ));
   }
   const outEl = wrap.querySelector('output');
   if (outEl && typeof outEl.animate === 'function') {
     runningAnims.push(outEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.5 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 360, delay: 180, easing: 'ease-out', fill: 'both' }
+      { duration: 580, delay: 420, easing: 'ease-out', fill: 'both' }
     ));
   }
   const statusEl = wrap.querySelector('[role=status]:not(:empty)');
@@ -271,7 +271,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight;
+        cursor += weight + 4;
       } else {
         const origOp = el.style.opacity;
         el.style.opacity = '0';
@@ -351,7 +351,7 @@ export function animateStep(wrap) {
           ghostGroup.remove();
         };
         cleanups.push(restore);
-        const weight = Math.max(12, Math.min(44, inkChars.length * 14));
+        const weight = Math.max(18, Math.min(56, inkChars.length * 20));
         tasks.push({
           start: cursor,
           weight,
@@ -381,7 +381,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight;
+        cursor += weight + 4;
       } else {
         // Smooth left-to-right handwritten clip reveal for Chinese/mixed labels
         const cid = 'rg-clip-' + (++clipSeq);
@@ -402,7 +402,7 @@ export function animateStep(wrap) {
           cp.remove();
         };
         cleanups.push(restore);
-        const weight = Math.max(10, Math.min(30, bbox.width * 0.16));
+        const weight = Math.max(14, Math.min(38, bbox.width * 0.2));
         tasks.push({
           start: cursor,
           weight,
@@ -413,7 +413,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight;
+        cursor += weight + 3;
       }
     }
   }
@@ -426,7 +426,7 @@ export function animateStep(wrap) {
   }
 
   const totalWeight = cursor;
-  const duration = Math.max(700, Math.min(1380, totalWeight * 3.8));
+  const duration = Math.max(2100, Math.min(4400, totalWeight * 12.5));
   const pencil = createPencil(pencilScale);
   svg.classList.add('rg-animating');
   svg.append(pencil);
@@ -435,7 +435,7 @@ export function animateStep(wrap) {
   let finished = false;
   const started = new Set();
   const completed = new Set();
-  const t0 = performance.now() + 90;
+  const t0 = performance.now() + 260;
 
   function cleanupAll() {
     if (finished) return;
@@ -476,7 +476,7 @@ export function animateStep(wrap) {
 
     if (tip && Number.isFinite(tip.x) && Number.isFinite(tip.y)) {
       pencil.setAttribute('transform', `translate(${tip.x.toFixed(1)},${tip.y.toFixed(1)})`);
-      pencil.setAttribute('opacity', progress > 0.92 ? String(Math.max(0, (1 - progress) / 0.08)) : '1');
+      pencil.setAttribute('opacity', progress > 0.95 ? String(Math.max(0, (1 - progress) / 0.05)) : '1');
     }
 
     if (progress >= 1) {
