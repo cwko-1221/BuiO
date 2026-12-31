@@ -364,8 +364,14 @@ window.visualViewport?.addEventListener('resize', () => { fit(); down(); });
 addEventListener('resize', fit);
 fit();
 
+addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 try {
   const data = await api('/');
+  if (data.role !== 'teacher') {
+    // Do not draw a teacher's cards from a pupil's session, or vice versa.
+    if (!location.search.includes('refreshRole')) location.replace('/ai-chat?refreshRole=1');
+    throw new Error(t('signIn'));
+  }
   ({ account, ready, chats, keep, makes = false } = data);
   if (makes) { $('file').accept += ',.docx,.pdf,.xlsx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation'; const attach = $('attach'); attach.dataset.icon = 'plus'; attach.title = t('paper.add'); attach.setAttribute('aria-label', t('paper.add')); setNotes(account); $('modes').hidden = false; $('modes').addEventListener('change', event => { setMode(event.target.value); box.focus(); }); }
   $('keep').textContent = t('keepNote', { n: keep });

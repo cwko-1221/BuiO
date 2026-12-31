@@ -713,6 +713,12 @@ test('the running site keeps pupils, teachers and drafts apart', async t => {
   const [T, S] = [await login('T001'), await login('S001')];
   const call = async (cookie, url, method = 'GET', body) => { const response = await fetch(`${base}/api/online-homework${url}`, { method, headers: { ...(cookie ? { cookie } : {}), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: response.status, ...await response.json().catch(() => ({})) }; };
   assert.equal((await call('', '/meta')).status, 401);
+  for (const [cookie, script] of [[T, 'teacher'], [S, 'student']]) {
+    const page = await fetch(base + '/online-homework', { headers: { cookie } });
+    assert.match(page.headers.get('cache-control'), /no-store/);
+    assert.equal(page.headers.get('cloudflare-cdn-cache-control'), 'no-store');
+    assert.ok((await page.text()).includes('/online-homework/js/' + script + '.js?'));
+  }
   assert.equal((await call(S, '/')).status, 403);
   assert.equal((await call(S, '/ai/passage', 'POST', { topic: 'x' })).status, 403);
   const meta = await call(T, '/meta');
@@ -727,6 +733,8 @@ test('the running site keeps pupils, teachers and drafts apart', async t => {
   assert.equal((await call(S, `/mine/${homework.id}`)).status, 404);
   assert.equal((await call(T, `/${homework.id}/publish`, 'POST', { audience: [], coins: 5 })).status, 200);
   assert.equal((await call(S, '/mine')).homeworks.length, 1);
+  assert.equal((await call(S, '/mine/' + homework.id)).homework.id, homework.id);
+  assert.equal((await call(S, '/' + homework.id + '/results')).status, 403);
   const sent = await call(S, `/mine/${homework.id}/submit`, 'POST', { answers: all });
   assert.deepEqual([sent.submission.result.percent, sent.coins], [75, { amount: 5, paid: true }]);
   const sharp = require('sharp');

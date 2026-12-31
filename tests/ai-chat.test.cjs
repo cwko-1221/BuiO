@@ -616,9 +616,16 @@ test('pupils ask only when their class is open, under the school’s rules, and 
   assert.doesNotMatch(JSON.stringify(asked), /黃詠詩/);
   assert.deepEqual([(await say(wing, '賭博好玩嗎')).code, (await say(wing, 'x'.repeat(1001))).code, (await say(wing, ' ')).code, asked.length], ['BLOCKED', 'TOO_LONG', 'EMPTY', 1]);
   assert.equal((await call(wing, '/api/ai-chat')).models, undefined);
-  assert.equal((await call(wing, '/api/ai-chat/send', 'POST', { text: '看圖', pictures: ['x'], model: 'gemini' })).events.at(-1).left, 1, 'no pictures and no choice of model');
+  assert.equal((await call(wing, '/api/ai-chat/send', 'POST', { text: '看圖', pictures: ['x'] })).code, 'PICTURE');
+  const jpeg = await require('sharp')({ create: { width: 80, height: 80, channels: 3, background: '#fff' } }).withExif({ IFD0: { Copyright: 'SECRET-PLACE' } }).jpeg().toBuffer();
+  const shot = await call(wing, '/api/ai-chat/send', 'POST', { text: '看圖', pictures: ['data:image/jpeg;base64,' + jpeg.toString('base64')], model: 'gemini' });
+  assert.equal(shot.events.at(-1).left, 1);
   assert.equal(asked.length, 2, 'pupils stay on Workers AI even with a Gemini key configured');
-  assert.equal(typeof asked.at(-1).messages.at(-1).content, 'string');
+  const sentPhoto = asked.at(-1).messages.at(-1).content[1].image_url.url;
+  assert.match(sentPhoto, /^data:image\/jpeg;base64,/);
+  assert.equal(Buffer.from(sentPhoto.split(',')[1], 'base64').includes('SECRET-PLACE'), false);
+  assert.equal(asked.at(-1).tools, undefined);
+  assert.equal(fs.readFileSync(file, 'utf8').includes(sentPhoto.split(',')[1]), false);
 
   // Nothing made for teachers answers a pupil, and nobody reads another pupil's chats.
   const shut = await Promise.all([['/api/ai-chat/pupils'], [`/api/ai-chat/pupils/${first.chat}`], ['/api/ai-chat/usage'], ['/api/ai-chat/account', 'PUT', { account: '1' }], [`/api/ai-chat/${first.chat}`, 'DELETE'], [`/api/ai-chat/pupils/${first.chat}/handled`, 'POST', {}], [api]].map(args => call(wing, ...args)));

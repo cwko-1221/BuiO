@@ -1,14 +1,42 @@
+import { shrink, cover } from './pictures.js?v=20261226-1';
 // The pupils' page: ask, and be led to the answer. What a pupil may ask is decided on the server.
 import { render } from './markdown.js?v=20261226-4';
 import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { helpHtml, questionHtml, answerHtml, byDay, frame } from './pupil-talk.js?v=20261227-1';
 
 const talk = $('talk'), box = $('text'), go = $('go');
-const STARTS = [['hint', 'pencil'], ['why', 'bulb'], ['word', 'letter'], ['write', 'book']];
+const STARTS = [['hint', 'pencil'], ['picture', 'camera'], ['why', 'bulb'], ['word', 'letter'], ['write', 'book'], ['practice', 'target']];
 let account = '', ready = false, chats = [], left = null, most = 1000;
 let chat = null;            // { id, title, messages, problem }
 let live = null;            // the answer being written: { id, text }
 let turn = 0;               // goes up whenever another conversation is opened
+
+let photo = '', reading = false;
+function preview(value) {
+  photo = value;
+  $('photoDraft').hidden = !photo;
+  if (photo) $('photoPreview').src = photo;
+  else $('photoPreview').removeAttribute('src');
+  buttons();
+}
+$('addPhoto').onclick = () => $('choosePhoto').click();
+$('choosePhoto').onchange = async event => {
+  const file = event.target.files[0], mine = turn;
+  event.target.value = '';
+  if (!file || live || reading) return;
+  reading = true; buttons();
+  try {
+    const jpeg = await shrink(file);
+    if (mine === turn) preview(jpeg);
+  } catch (error) { toast(error.message, true); }
+  finally { reading = false; buttons(); }
+};
+$('dropPhoto').onclick = () => preview('');
+$('coverPhoto').onclick = async () => {
+  const original = photo;
+  try { const masked = await cover(original); if (masked && photo === original) preview(masked); }
+  catch (error) { toast(error.message, true); }
+};
 
 const api = (path, options) => call(`/api/ai-chat${path}`, options, account);
 let follow = true;
@@ -27,7 +55,8 @@ function buttons() {
   go.setAttribute('aria-label', t(stopping ? 'stop' : 'send'));
   go.classList.toggle('stop', stopping);
   // A pupil with no questions left may still write: a call for help is always taken in.
-  go.disabled = stopping ? false : !ready || Boolean(live) || !box.value.trim();
+  $('addPhoto').disabled = !ready || Boolean(live) || reading;
+  go.disabled = stopping ? false : !ready || Boolean(live) || reading || (!box.value.trim() && !photo);
   $('left').hidden = left === null;
   $('left').textContent = left === null ? '' : left ? t('p.left', { n: left }) : t('p.none');
   $('left').classList.toggle('low', left !== null && left <= 2);
@@ -35,7 +64,7 @@ function buttons() {
 function draw() {
   if (!chat) {
     talk.innerHTML = `<section class="start"><h2>${esc(t('p.hello'))}</h2><p>${esc(t('p.helloNote'))}</p>${ready ? '' : `<p class="problem">${esc(t('p.notReady'))}</p>`}
-      <div class="starts">${STARTS.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`p.${name}.name`))}</b><small>${esc(t(`p.${name}.about`))}</small></span></button>`).join('')}</div></section>`;
+      ${ready && left !== 0 ? `<div class="starts">${STARTS.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`p.${name}.name`))}</b><small>${esc(t(`p.${name}.about`))}</small></span></button>`).join('')}</div>` : ''}</section>`;
   } else {
     const { messages } = chat, last = messages.length - 1;
     talk.innerHTML = `<div class="messages">${messages.map(message => message.role === 'user' ? questionHtml(message) + (message.help ? helpHtml() : '') : answerHtml(message)).join('')}
@@ -55,15 +84,16 @@ function paint() {
 const later = () => { if (!painting) painting = setTimeout(paint, 80); };
 
 async function ask(text, again = false) {
+  const attachment = again ? '' : photo;
   const mine = turn, before = chat && { ...chat, messages: [...chat.messages] };
   if (chat) { delete chat.problem; if (!again) chat.messages.push({ role: 'user', text }); } else chat = { id: '', title: text, messages: [{ role: 'user', text }] };
   const here = chat, job = live = { id: chat.id, text: '' };
-  if (!again) { box.value = ''; grow(); }
+  if (!again) { box.value = ''; preview(''); grow(); }
   follow = true;
   draw(); down();
   let ended = null;
   try {
-    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text }) }) });
+    const response = await api('/send', { method: 'POST', stream: true, headers: { Accept: 'text/event-stream' }, body: JSON.stringify({ chat: here.id || null, ...(again ? { again: true } : { text, ...(attachment ? { pictures: [attachment] } : {}) }) }) });
     for await (const event of events(response)) {
       if (event.chat) {
         here.id = job.id = event.chat.id; here.title = event.chat.title;
@@ -79,7 +109,7 @@ async function ask(text, again = false) {
       if (error.code === 'DAILY') left = 0;
       if (turn !== mine) return;
       chat = before;
-      if (!again) { box.value = text; grow(); }
+      if (!again) { box.value = text; preview(attachment); grow(); }
       draw();
       toast(error.message, true);
       return;
@@ -123,6 +153,7 @@ async function open() {
   const id = location.hash.slice(1);
   if (chat && id === chat.id) return;
   const mine = ++turn;
+  preview('');
   if (live?.rejoined) live = null;
   showSide(false);
   if (!id) { chat = null; draw(); drawList(); talk.scrollTop = 0; return; }
@@ -152,9 +183,9 @@ box.addEventListener('click', () => {
 function submit() {
   if (go.disabled || live) return;
   const text = box.value.replace(/[〔〕]/g, '').trim();
-  if (!text) return;
+  if (!text && !photo) return;
   if (touch) box.blur();
-  void ask(text);
+  void ask(text || t('p.photoAsk'));
 }
 $('ask').addEventListener('submit', event => { event.preventDefault(); submit(); });
 go.addEventListener('click', event => {
@@ -165,15 +196,27 @@ go.addEventListener('click', event => {
 });
 talk.addEventListener('click', event => {
   const start = event.target.closest('[data-start]');
-  if (start) {
+  if (start && ready && left !== 0 && !live) {
+    if (start.dataset.start === 'picture') {
+      // Use the existing picker. Cancelling it must leave the draft alone.
+      if (!photo) $('addPhoto').click();
+      else box.focus();
+      return;
+    }
     box.value = t(`p.${start.dataset.start}.text`); grow(); box.focus();
     const from = box.value.indexOf('〔'); if (from >= 0) box.setSelectionRange(from, box.value.indexOf('〕') + 1);
   } else if (event.target.closest('[data-again]') && !live) void ask('', true);
 });
 $('newChat').onclick = () => { history.pushState(null, '', location.pathname); chat = chat ? { id: ' ' } : null; void open(); if (!touch) box.focus(); };
 
+addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 try {
   const data = await api('/');
+  if (data.role !== 'student') {
+    // Do not draw a teacher's cards from a pupil's session, or vice versa.
+    if (!location.search.includes('refreshRole')) location.replace('/ai-chat?refreshRole=1');
+    throw new Error(t('signIn'));
+  }
   ({ account, ready, chats, left, most } = data);
   box.maxLength = most;
   box.placeholder = t('p.ask'); box.setAttribute('aria-label', t('askLabel'));

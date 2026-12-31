@@ -257,3 +257,9 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .drawing .brush { display: grid; gap: 6px; margin: 12px 0; } .drawing .brush select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--b-line); border-radius: 12px; background: #fff; color: inherit; font: inherit; }
 .asking textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--b-line); border-radius: 12px; background: #fff; color: inherit; font: inherit; line-height: 1.6; resize: vertical; } .asking .begin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @media (max-width: 560px) { .asking { padding: 14px; } .q-style .chips { display: flex; flex-wrap: nowrap; margin: 0 -14px; padding: 3px 14px 8px; overflow-x: auto; scroll-snap-type: x proximity; } .q-style .chip { flex: 0 0 132px; scroll-snap-align: center; } .asking .begin button { flex: 1 1 auto; } }
+
+.pupil #addPhoto { min-height:44px; padding:6px; flex:none; }
+.pupil #photoDraft:not([hidden]) { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:4px 0 8px; }
+.pupil #photoDraft img { width:58px; height:48px; object-fit:contain; border-radius:8px; }
+.pupil #photoDraft small { flex-basis:100%; line-height:1.4; }
+.pupil #photoDraft button { min-height:44px; padding:4px 8px; }

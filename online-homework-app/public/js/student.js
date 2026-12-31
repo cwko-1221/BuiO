@@ -119,7 +119,11 @@ async function play(id) {
 async function route() {
   await saveNow();
   app.onclick = app.oninput = app.onkeydown = app.onpointerdown = null;
-  const id = location.hash.slice(1);
+  // A link copied from the teacher's address bar carries an editor/results route.
+  // Only open the pupil endpoint. It independently checks publication and audience.
+  const hash = location.hash.slice(1);
+  const id = hash.match(/^(?:(?:edit|results|print|mine)\/)?([a-zA-Z0-9_-]+)(?:\/(?:edit|results))?$/)?.[1] || '';
+  if (hash !== id) history.replaceState(null, '', location.pathname + location.search + (id ? '#' + id : ''));
   try {
     if (!account) { const meta = await api('/meta'); account = meta.account; today = meta.today; setAccount(account); }
     if (id) await play(id); else { await list(); resend(); }

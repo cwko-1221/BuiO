@@ -1345,7 +1345,13 @@ async function route() {
   document.title = pageTitle;
   try {
     if (!meta) {
-      meta = await api('/meta'); setAccount(meta.account);
+      const session = await api('/meta');
+      if (session.role !== 'teacher') {
+        location.replace('/online-homework?view=student' + location.hash);
+        return;
+      }
+      meta = session;
+      setAccount(meta.account);
       try {
         for (const role of modelRoles) {
           const saved = localStorage.getItem(writerKey(role));

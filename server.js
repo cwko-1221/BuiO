@@ -539,17 +539,19 @@ app.use('/online-homework/css', assetStatic(path.join(__dirname, 'online-homewor
 app.use('/online-homework/js', assetStatic(path.join(__dirname, 'online-homework-app', 'public', 'js'), CACHE_APP));
 app.get('/online-homework', requireSession, (req, res) => {
   const page = req.session.role === 'teacher' ? 'teacher.html' : 'index.html';
-  res.sendFile(path.join('online-homework-app', 'public', page), { root: __dirname });
+  res.vary('Cookie').set({ 'Cache-Control': 'private, no-store', 'Cloudflare-CDN-Cache-Control': 'no-store' }).sendFile(path.join('online-homework-app', 'public', page), { root: __dirname });
 });
 
 // AI chat: teachers, and pupils of the classes an administrator has opened
 app.use('/ai-chat/css', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'css'), CACHE_APP));
 app.use('/ai-chat/js', assetStatic(path.join(__dirname, 'ai-chat-app', 'public', 'js'), CACHE_APP));
 app.get('/ai-chat', requireSession, async (req, res, next) => {
+  // The same URL serves two different sets of controls on shared school devices.
+  res.vary('Cookie').set({ 'Cache-Control': 'private, no-store', 'Cloudflare-CDN-Cache-Control': 'no-store' });
   if (req.session.role !== 'teacher') {
     try {
       if (!await require('./ai-chat-app/routes').isOpenFor(req.session.studentId)) return res.redirect('/');
-      return res.set('Cache-Control', 'no-store').sendFile(path.join('ai-chat-app', 'public', 'student.html'), { root: __dirname });
+      return res.sendFile(path.join('ai-chat-app', 'public', 'student.html'), { root: __dirname });
     } catch (error) { return next(error); }
   }
   // The games the AI writes run in a frame of their own that may not go to any address.
