@@ -19,9 +19,23 @@ function makeVerify(q) {
       return bl.length === 1 && bl[0].accept.some(x => core.sameNumber(x, s));
     }
     if (q.type === 'choice') {
-      const opt = core.optionText(q, q.answer).trim();
-      const m = opt.match(/^(\d+(?:\/\d+|\.\d+)?)\s*(?:%|％|[一-龥]*)$/);
-      return !!m && core.sameNumber(m[1], s);
+      const rawOpt = core.optionText(q, q.answer).trim()
+        .replace(/^(?:共|約|合共|一共|大約|[a-zA-Z□]\s*[=＝]|HK\$|\$|＄)\s*/i, '').trim();
+      if (/餘|[:：]/.test(rawOpt)) return false;
+      const m = rawOpt.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s*(%|％|°C|℃|°|cm²|m²|cm³|m³|km\/h|m\/s|mm|cm|km|kg|mL|ml|L|g|m|[一-龥]*)$/i);
+      if (m) {
+        if (core.sameNumber(m[1], s)) return true;
+        if (m[2] === '%' || m[2] === '％') {
+          const dec = core.evaluate(m[1] + '÷100');
+          if (dec && core.sameNumber(core.showNumber(dec, true), s)) return true;
+        }
+        return false;
+      }
+      if (/^[\d\s.+−\-×÷*/()]+$/.test(rawOpt) && /[+−\-×÷*/]/.test(rawOpt)) {
+        const ev = core.evaluate(rawOpt);
+        if (ev && core.sameNumber(core.showNumber(ev, true), s)) return true;
+      }
+      return false;
     }
     return false;
   };

@@ -443,8 +443,10 @@
         window.BuiGuide.prepareStored?.(payload,window.BuiHomeworkCore);
       if(session){
         lessons.set(key,lesson={session,wrong:attempt.wrong});
-      }else if(allowAi&&window.BuiGuide.prepareOrganizer&&!root.querySelector('.qimage, .board img')){
-        // Tier 3 & 4: mount interactive organizer immediately while asking AI (max 12s, respects consent)
+      }else if(allowAi&&window.BuiGuide.prepareOrganizer&&!root.querySelector('.qimage, .board img')&&
+        (subject==='math'||['calc','fill','choice'].includes(payload.exerciseKind))&&
+        (text.match(/\d+(?:\/\d+|\.\d+)?/g)||[]).length>=2){
+        // Tier 3 & 4: mount interactive organizer only for quantitative word problems (>=2 numbers) while asking AI (max 12s)
         const org=window.BuiGuide.prepareOrganizer(payload,window.BuiHomeworkCore,true);
         lessons.set(key,lesson={session:org,wrong:attempt.wrong,pending:true});
         launch.setAttribute('aria-expanded','true');
@@ -759,7 +761,7 @@
         }
       }
       const stem=screen.body.texts.filter((_,k)=>screen.nodes[k].matches('h2,.filltext')).join(' ');
-      const plan=story||(protectedType?window.mathLesson.concept(stem,type,en):
+      const plan=story||(protectedType?window.mathLesson.concept(stem,type,en,false):
         type==='calc' && !root.dataset.instrument && (window.mathLesson.reasoning(prompt,en,screen.attempt?.wrong,expression)||
         (expression&&!window.mathLesson.columns(prompt,en)&&window.mathLesson.operations(prompt,expression,en))));
       if(plan){

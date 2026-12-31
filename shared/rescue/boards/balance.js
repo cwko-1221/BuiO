@@ -1,36 +1,39 @@
 import {svg,text,line,rect,button,choice,renderChoices} from './common.js';
 export function balance(session){
   const {plan:p,step:s,state:w,work}=session;
-  const r=p.relation;
+  const r=p.relation, sym=r.sym||'x';
   const left=w.left||'',right=w.right||'',move=left===right?0:(left==='+'||right==='-'?12:-12);
   const operation=k=>k?(k==='+'?' ＋ ':' − ')+r.offset:'';
   let lhs='', rhs='';
-  if(r.mode==='div'){
+  if(r.mode==='sub-unknown'){
+    lhs=r.minuend+' − '+sym;
+    rhs=String(r.right);
+  }else if(r.mode==='div'){
     const adjusted=s.task!=='balance'&&r.offset;
     const filled=session.filled('afterOffset');
-    lhs=r.offset&&!adjusted?'x ÷ '+r.divisor+operation(r.op)+operation(left):'x ÷ '+r.divisor;
+    lhs=r.offset&&!adjusted?sym+' ÷ '+r.divisor+operation(r.op)+operation(left):sym+' ÷ '+r.divisor;
     rhs=r.offset?(adjusted?(filled||r.right+operation(r.undo)):r.right+operation(right)):String(r.right);
   }else if(r.mode==='combine'){
     const comb=session.filled('combined');
-    lhs=comb?comb+'x':r.k1+'x '+(r.op==='+'?'＋':'−')+' '+r.k2+'x';
+    lhs=comb?comb+sym:r.k1+sym+' '+(r.op==='+'?'＋':'−')+' '+r.k2+sym;
     rhs=String(r.right);
   }else if(r.mode==='grouped'){
     const afterDiv=session.filled('afterDiv');
     if(s.task==='choose'){
-      lhs=r.outer+'(x '+(r.op==='+'?'＋':'−')+' '+r.offset+')';
+      lhs=r.outer+'('+sym+' '+(r.op==='+'?'＋':'−')+' '+r.offset+')';
       rhs=String(r.right);
     }else if(afterDiv==null){
-      lhs='x '+(r.op==='+'?'＋':'−')+' '+r.offset;
+      lhs=sym+' '+(r.op==='+'?'＋':'−')+' '+r.offset;
       rhs=r.right+' ÷ '+r.outer;
     }else if(s.task==='balance'){
-      lhs='x'+operation(r.op)+operation(left);
+      lhs=sym+operation(r.op)+operation(left);
       rhs=afterDiv+operation(right);
     }else{
-      lhs='x';
+      lhs=sym;
       rhs=afterDiv+operation(r.undo);
     }
   }else{
-    const base=(r.factor===1?'':r.factor)+'x';
+    const base=(r.factor===1?'':r.factor)+sym;
     const adjusted=s.task!=='balance'&&r.offset;
     const filled=session.filled('afterOffset')??work[p.steps.findIndex(t=>t.task==='fill')]?.result;
     lhs=adjusted?base:base+operation(r.op)+operation(left);

@@ -180,7 +180,7 @@
   };
   // A checked numeric expression supplies the dependency order, not a result
   // to show the pupil. Each later operation refers to the previous subtotal.
-  lesson.concept=function(text,type,en=false){
+  lesson.concept=function(text,type,en=false,fallback=true){
     const say=(zh,english)=>en?english:zh;
     const pair=(a,b)=>[a,b].map(caption=>({target:0,caption}));
     if(!en){
@@ -248,6 +248,7 @@
     if(/每|個.*相加/.test(text))return pair(say('一組有多少？共有幾組？','How many in one group? How many groups?'),say('畫出每組，想想重複加哪個數','Draw groups. Which number repeats?'));
     if(/還剩|相差|一共|共有|合共/.test(text))return pair(say('把兩個數畫成兩段線','Draw a line segment for each quantity.'),/相差|剩/.test(text)?say('對齊起點，找多出的一段','Align the starts. Find the difference.'):say('把兩段接起來，求全長','Join them to find the total.'));
     if(/分數|\d+\s*\/\s*\d+/.test(text))return pair(say('先看每份大小是否一樣','Are the parts the same size?'),say('把整體分成相同大小的份再比較','Use equal parts before comparing.'));
+    if(!fallback)return null;
     if(type==='match')return pair(say('先找每一對必須符合的條件','Find the condition for a match.'),say('配好後，從另一邊倒轉核對','Check each pair in reverse.'));
     if(type==='sort')return pair(say('先看每一欄的分類條件','Read each category rule.'),say('逐項試放，再檢查有沒有例外','Check each item against the rule.'));
     return pair(say('圈出已知資料，想想要求甚麼','Find what is given and what is needed.'),say('把你的選擇代回題目，逐項核對','Test your choice against each condition.'));

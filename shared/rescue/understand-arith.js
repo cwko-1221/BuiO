@@ -222,93 +222,115 @@ export function understandArith({text,verify},core){
     if(den>0&&valid((whole*den+num)+'/'+den))
       return make('convert',{mode:'mixed-to-improper',whole,num,den,fromText:whole+' '+num+'/'+den,toTemplate:'？/？',expression:(whole*den+num)+'/'+den});
   }
-  // 1e. Fraction to decimal: 49/25 = ?
-  const mF2D=clean.match(/^(\d+)\/(\d+)\s*=\s*\?$/);
+  // 1e. Fraction to decimal: 49/25 = ? or 把 3/8 化成小數
+  const mF2D=clean.match(/^(?:(?:把|將)\s*)?(\d+)\/(\d+)\s*(?:=\s*\?$|化成小數)/);
   if(mF2D){
     const num=+mF2D[1], den=+mF2D[2];
     if(den>0&&valid(num+'/'+den))
       return make('convert',{mode:'frac-to-dec',title:'分數化小數',num,den,fromText:num+'/'+den,toTemplate:'？（小數）',expression:num+'/'+den});
   }
-  // 1f. Decimal to fraction: 0.375 = ?/? or 0.375 = ?（最簡分數） or 0.375 化成最簡分數是多少？
-  const mD2F=clean.match(/^(\d+\.\d+)\s*(?:=\s*\?(?:\/\?|\(最簡分數\))|化成最簡分數)/);
+  // 1f. Decimal to fraction: 0.375 = ?/? or 把 0.375 化成最簡分數是多少？
+  const mD2F=clean.match(/^(?:(?:把|將)\s*)?(\d+\.\d+)\s*(?:=\s*\?(?:\/\?|\(最簡分數\))|化成(?:最簡)?分數)/);
   if(mD2F){
     const dec=mD2F[1], dp=dec.split('.')[1].length, pow=10**dp;
     if(valid(dec))
       return make('convert',{mode:'dec-to-frac',title:'小數化分數',dp,pow,fromText:dec,toTemplate:'？/？',expression:dec});
   }
-  // 1g. Percent to decimal: 41% = ? or 41% 化成小數
-  const mP2D=clean.match(/^(\d+(?:\.\d+)?)%\s*(?:=\s*\?|化成小數)/);
+  // 1g. Percent to decimal: 41% = ? or 把 41% 化成小數
+  const mP2D=clean.match(/^(?:(?:把|將)\s*)?(\d+(?:\.\d+)?)%\s*(?:=\s*\?|化成小數)/);
   if(mP2D){
     const pv=mP2D[1], exp=pv+'÷100';
     if(valid(exp))
       return make('convert',{mode:'pct-to-dec',title:'百分數化小數',pv,fromText:pv+'%',toTemplate:'？（小數）',expression:exp});
   }
-  // 1h. Decimal to percent: 0.06 = ?% or 0.06 化成百分數
-  const mD2P=clean.match(/^(\d+(?:\.\d+)?)\s*(?:=\s*\?%|化成百分數)/);
+  // 1h. Decimal to percent: 0.06 = ?% or 把 0.06 化成百分數
+  const mD2P=clean.match(/^(?:(?:把|將)\s*)?(\d+(?:\.\d+)?)\s*(?:=\s*\?%|化成百分數)/);
   if(mD2P){
     const dec=mD2P[1];
     if(valid(dec+'×100')||valid(dec))
       return make('convert',{mode:'dec-to-pct',title:'小數化百分數',dec,fromText:dec,toTemplate:'？%',expression:dec+'×100'});
   }
-  // 1i. Fraction to percent: 1/8 = ?%
-  const mF2P=clean.match(/^(\d+)\/(\d+)\s*=\s*\?%$/);
+  // 1i. Fraction to percent: 1/8 = ?% or 把 3/4 化成百分數
+  const mF2P=clean.match(/^(?:(?:把|將)\s*)?(\d+)\/(\d+)\s*(?:=\s*\?%$|化成百分數)/);
   if(mF2P){
     const num=+mF2P[1], den=+mF2P[2];
     if(den>0&&(valid(num+'/'+den+'×100')||valid(num+'/'+den)))
       return make('convert',{mode:'frac-to-pct',title:'分數化百分數',num,den,fromText:num+'/'+den,toTemplate:'？%',expression:num+'/'+den+'×100'});
   }
-  // 1j. Percent to fraction: 25% = ?/?
-  const mP2F=clean.match(/^(\d+(?:\.\d+)?)%\s*=\s*\?\/\?$/);
+  // 1j. Percent to fraction: 25% = ?/? or 把 25% 化成最簡分數
+  const mP2F=clean.match(/^(?:(?:把|將)\s*)?(\d+(?:\.\d+)?)%\s*(?:=\s*\?\/\?$|化成(?:最簡)?分數)/);
   if(mP2F){
     const pv=mP2F[1], exp=pv+'÷100';
     if(valid(exp))
       return make('convert',{mode:'pct-to-frac',title:'百分數化分數',pv,fromText:pv+'%',toTemplate:'？/？',expression:exp});
   }
 
-  // 2. Algebra Equations (direct OR embedded inside Chinese prompt like "已知 3(x + 5) = 45，求 x。")
+  // 2. Algebra Equations (direct OR embedded inside Chinese prompt like "已知 3(x + 5) = 45，求 x。" or "□ + 15 = 42" or "3y − 4 = 11")
+  const symTok='(?:[a-zA-Z]|□)';
   const numTok='\\d+(?:\\/\\d+|\\.\\d+)?%?', valExpr=t=>t.endsWith('%')?'('+t.slice(0,-1)+'÷100)':'('+t+')';
-  const eqRegex=new RegExp('('+numTok+'\\s*\\(\\s*[xX]\\s*[+-]\\s*'+numTok+'\\s*\\)\\s*=\\s*'+numTok+'|\\d*(?:\\.\\d+|\\/\\d+|%)?\\s*[xX]\\s*[+-]\\s*\\d*(?:\\.\\d+|\\/\\d+|%)?\\s*[xX]\\s*=\\s*'+numTok+'|[xX]\\s*[÷/]\\s*'+numTok+'(?:\\s*[+-]\\s*'+numTok+')?\\s*=\\s*'+numTok+'|\\d*(?:\\.\\d+|\\/\\d+|%)?\\s*[xX□](?:\\s*[+-]\\s*'+numTok+')?\\s*=\\s*'+numTok+')');
+  const eqRegex=new RegExp('('+numTok+'\\s*\\(\\s*'+symTok+'\\s*[+-]\\s*'+numTok+'\\s*\\)\\s*=\\s*'+numTok+'|\\d*(?:\\.\\d+|\\/\\d+|%)?\\s*'+symTok+'\\s*[+-]\\s*\\d*(?:\\.\\d+|\\/\\d+|%)?\\s*'+symTok+'\\s*=\\s*'+numTok+'|'+symTok+'\\s*[÷/]\\s*'+numTok+'(?:\\s*[+-]\\s*'+numTok+')?\\s*=\\s*'+numTok+'|\\d*(?:\\.\\d+|\\/\\d+|%)?\\s*(?:×\\s*)?'+symTok+'(?:\\s*[+-]\\s*'+numTok+')?\\s*=\\s*'+numTok+'|'+numTok+'\\s*[+-×]\\s*'+symTok+'\\s*=\\s*'+numTok+')');
   const eqSource=clean.match(eqRegex)?.[1];
   if(eqSource){
     const s=eqSource.replace(/\s+/g,'');
     // 2a. Grouped: a(x ± b) = c (a may be int, decimal, fraction or %)
-    const mg=s.match(/^(\d+(?:\/\d+|\.\d+)?%?)\([xX]([+-])(\d+(?:\/\d+|\.\d+)?%?)\)=(\d+(?:\/\d+|\.\d+)?%?)$/);
+    const mg=s.match(/^(\d+(?:\/\d+|\.\d+)?%?)\(([a-zA-Z□])([+-])(\d+(?:\/\d+|\.\d+)?%?)\)=(\d+(?:\/\d+|\.\d+)?%?)$/);
     if(mg){
-      const outer=mg[1], op=mg[2], offset=mg[3], right=mg[4];
+      const outer=mg[1], sym=mg[2], op=mg[3], offset=mg[4], right=mg[5];
       const undo=op==='+'?'-':'+';
       const afterDivR=core.evaluate(valExpr(right)+'÷'+valExpr(outer));
       const expression=valExpr(right)+'÷'+valExpr(outer)+undo+valExpr(offset);
       if(afterDivR&&valid(expression)&&core.evaluate(expression).n>=0n){
         const afterDiv=core.showNumber(afterDivR,right.includes('/')||offset.includes('/')||outer.includes('/'));
-        return make('balance',{mode:'grouped',outer,op,offset,right,undo,afterDiv,expression});
+        return make('balance',{mode:'grouped',sym,outer,op,offset,right,undo,afterDiv,expression});
       }
     }
     // 2b. Combine like terms: ax ± bx = c
-    const mc=s.match(/^(\d*(?:\.\d+|\/\d+|%)?)[xX]([+-])(\d*(?:\.\d+|\/\d+|%)?)[xX]=(\d+(?:\/\d+|\.\d+)?%?)$/);
-    if(mc){
-      const k1s=mc[1]||'1', op=mc[2], k2s=mc[3]||'1', right=mc[4];
+    const mc=s.match(/^(\d*(?:\.\d+|\/\d+|%)?)([a-zA-Z□])([+-])(\d*(?:\.\d+|\/\d+|%)?)([a-zA-Z□])=(\d+(?:\/\d+|\.\d+)?%?)$/);
+    if(mc&&mc[2]===mc[5]){
+      const k1s=mc[1]||'1', sym=mc[2], op=mc[3], k2s=mc[4]||'1', right=mc[6];
       const combR=core.evaluate(valExpr(k1s)+op+valExpr(k2s));
       const factorStr=combR?core.showNumber(combR,k1s.includes('/')||k2s.includes('/')):'';
       const expression=valExpr(right)+'÷('+factorStr+')';
       if(combR&&combR.n>0n&&valid(expression)&&core.evaluate(expression).n>=0n)
-        return make('balance',{mode:'combine',k1:k1s,k2:k2s,op,factor:factorStr,right,expression});
+        return make('balance',{mode:'combine',sym,k1:k1s,k2:k2s,op,factor:factorStr,right,expression});
     }
     // 2c. Division with optional offset: x ÷ a [± b] = c
-    const md=s.match(/^[xX][÷/](\d+(?:\.\d+)?)(?:([+-])(\d+(?:\/\d+|\.\d+)?))?=(\d+(?:\/\d+|\.\d+)?)$/);
+    const md=s.match(/^([a-zA-Z□])[÷/](\d+(?:\.\d+)?)(?:([+-])(\d+(?:\/\d+|\.\d+)?))?=(\d+(?:\/\d+|\.\d+)?)$/);
     if(md){
-      const divisor=md[1], op=md[2]||'', offset=md[3]||'', right=md[4];
+      const sym=md[1], divisor=md[2], op=md[3]||'', offset=md[4]||'', right=md[5];
       const undo=op==='+'?'-':'+';
       const afterOffR=offset?core.evaluate(valExpr(right)+undo+valExpr(offset)):core.evaluate(valExpr(right));
       const expression=offset?'('+valExpr(right)+undo+valExpr(offset)+')×'+divisor:valExpr(right)+'×'+divisor;
       if(afterOffR&&valid(expression)&&core.evaluate(expression).n>=0n){
         const afterOffset=core.showNumber(afterOffR,right.includes('/')||offset.includes('/'));
-        return make('balance',{mode:'div',divisor,op,offset:offset||0,undo,right,afterOffset,expression});
+        return make('balance',{mode:'div',sym,divisor,op,offset:offset||0,undo,right,afterOffset,expression});
       }
     }
-    // 2d. Standard: ax ± b = c (integers, decimals, fractions, %)
-    const ms=s.match(/^(\d*(?:\.\d+|\/\d+|%)?)[xX□](?:([+-])(\d+(?:\/\d+|\.\d+)?%?))?=(\d+(?:\/\d+|\.\d+)?%?)$/);
+    // 2d. Left-constant forms: b + □ = c, b × □ = c, b − □ = c
+    const ml=s.match(/^(\d+(?:\/\d+|\.\d+)?%?)([+-×])([a-zA-Z□])=(\d+(?:\/\d+|\.\d+)?%?)$/);
+    if(ml){
+      const leftC=ml[1], op=ml[2], sym=ml[3], right=ml[4];
+      if(op==='+'){
+        const expression=valExpr(right)+'-'+valExpr(leftC);
+        const res=core.evaluate(expression);
+        if(res&&res.n>=0n&&valid(expression))
+          return make('balance',{sym,factor:1,op:'+',offset:leftC,right,undo:'-',afterOffset:core.showNumber(res,right.includes('/')||leftC.includes('/')),expression});
+      }else if(op==='×'){
+        const expression=valExpr(right)+'÷'+valExpr(leftC);
+        const res=core.evaluate(expression);
+        if(res&&res.n>=0n&&valid(expression))
+          return make('balance',{sym,factor:leftC,op:'',offset:0,right,undo:'',afterOffset:right,expression});
+      }else if(op==='-'){
+        const expression=valExpr(leftC)+'-'+valExpr(right);
+        const res=core.evaluate(expression);
+        if(res&&res.n>=0n&&valid(expression))
+          return make('balance',{mode:'sub-unknown',sym,minuend:leftC,right,expression});
+      }
+    }
+    // 2e. Standard: ax ± b = c (integers, decimals, fractions, %)
+    const ms=s.match(/^(\d*(?:\.\d+|\/\d+|%)?)×?([a-zA-Z□])(?:([+-])(\d+(?:\/\d+|\.\d+)?%?))?=(\d+(?:\/\d+|\.\d+)?%?)$/);
     if(ms){
-      const factorRaw=ms[1]||'1', op=ms[2]||'', offset=ms[3]||'', right=ms[4];
+      const factorRaw=ms[1]||'1', sym=ms[2], op=ms[3]||'', offset=ms[4]||'', right=ms[5];
       const factor=factorRaw==='1'?1:factorRaw;
       const undo=op==='+'?'-':'+';
       const afterOffR=offset?core.evaluate(valExpr(right)+undo+valExpr(offset)):core.evaluate(valExpr(right));
@@ -316,7 +338,7 @@ export function understandArith({text,verify},core){
       if((factor!==1||offset)&&afterOffR&&valid(expression)&&core.evaluate(expression).n>=0n){
         const isF=right.includes('/')||offset.includes('/')||String(factor).includes('/');
         const afterOffset=core.showNumber(afterOffR,isF);
-        return make('balance',{factor,op,offset:offset||0,right,undo,afterOffset,expression});
+        return make('balance',{sym,factor,op,offset:offset||0,right,undo,afterOffset,expression});
       }
     }
   }
@@ -342,12 +364,12 @@ export function understandArith({text,verify},core){
     return make('columns',{a:pad(aRaw),b:pad(bRaw),op,dp,expression:compact});
   }
 
-  // 4. 2-operand Heterogenous Fractions (+/-) -> fractions (bar model), Homogenous -> ops-tree
+  // 4. 2-operand Fractions (+/-) -> fractions visual bar model (both heterogeneous & same-denominator!)
   const mFrac=compact.match(/^(\d+\/\d+)([+-])(\d+\/\d+)$/);
   if(mFrac){
     const [m,d]=mFrac[1].split('/').map(Number), [n,e]=mFrac[3].split('/').map(Number), op=mFrac[2];
     const common=d*e/gcd(d,e);
-    if(d!==e&&d>m&&m>0&&e>n&&n>0&&common<=120&&valid(compact)&&core.evaluate(compact).n>=0n){
+    if(d>=m&&m>0&&e>=n&&n>0&&common<=120&&valid(compact)&&core.evaluate(compact).n>=0n){
       return make('fractions',{m,d,n,e,common,op,expression:compact});
     }
     const tree=buildOpsTree(exprOnly,core,valid);

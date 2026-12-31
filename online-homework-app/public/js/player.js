@@ -445,15 +445,32 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
             return blanks.length===1&&blanks[0].accept.some(x=>core.sameNumber(x,value));
           }
           if(question.type==='choice'){
-            const answer=core.optionText(question,question.answer).trim().match(/^(\d+(?:\.\d+)?)\s*[一-龥]*$/);
-            return !!answer&&core.sameNumber(answer[1],value);
+            const rawOpt=core.optionText(question,question.answer).trim()
+              .replace(/^(?:共|約|合共|一共|大約|[a-zA-Z□]\s*[=＝]|HK\$|\$|＄)\s*/i,'').trim();
+            if(/餘|[:：]/.test(rawOpt))return false;
+            const m=rawOpt.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s*(%|％|°C|℃|°|cm²|m²|cm³|m³|km\/h|m\/s|mm|cm|km|kg|mL|ml|L|g|m|[一-龥]*)$/i);
+            if(m){
+              if(core.sameNumber(m[1],value))return true;
+              if(m[2]==='%'||m[2]==='％'){
+                const dec=core.evaluate(m[1]+'÷100');
+                if(dec&&core.sameNumber(core.showNumber(dec,true),value))return true;
+              }
+              return false;
+            }
+            if(/^[\d\s.+−\-×÷*/()]+$/.test(rawOpt)&&/[+−\-×÷*/]/.test(rawOpt)){
+              const ev=core.evaluate(rawOpt);
+              if(ev&&core.sameNumber(core.showNumber(ev,true),value))return true;
+            }
+            return false;
           }
           return false;
         };
         // Safe visible structural metadata only — never expose answer keys or correct option indices.
         const safeMeta={type:question.type,tool:question.tool||'',mode:question.mode||'',step:question.step,tick:question.tick,start:question.start,time:question.time,sides:question.sides,unit:question.unit||'',parts:question.parts,shape:question.shape||'',from:question.from,to:question.to,min:question.min,max:question.max,chartKind:question.chartKind||'',title:question.title||'',bars:Array.isArray(question.bars)?question.bars.map(b=>({name:b.name,value:b.value})):undefined,major:question.major,minor:question.minor};
         const qHash=window.BuiGuide?.questionHash?.(question)||'';
-        return {previous,key:question,math:content.subject==='math',expression,verify,tool:question.tool||'',exerciseKind:question.type,question:safeMeta,storedPlan:question.rescuePlan||null,questionHash:qHash,wrong:last!==undefined && !core.partsRight(question,last).every(Boolean)?last:null};
+        const isWrong=last!==undefined && !core.partsRight(question,last).every(Boolean);
+        const wrongVal=!isWrong?null:(question.type==='choice'?core.optionText(question,last).trim():last);
+        return {previous,key:question,math:content.subject==='math',expression,verify,tool:question.tool||'',exerciseKind:question.type,question:safeMeta,storedPlan:question.rescuePlan||null,questionHash:qHash,wrong:wrongVal};
       };
     }
     paintReading();

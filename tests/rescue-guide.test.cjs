@@ -61,7 +61,7 @@ const sets={
   ['3 × ('+(5+i)+' + 4) - 6',3*(9+i)-6],
   ['['+(2+i)+' × (4 + 3)] + 10',(2+i)*7+10],
   [(10+i)+' + 4 × 3',(10+i)+12],
-  ['1/'+(4+i%5)+' + 2/'+(4+i%5),'3/'+(4+i%5)]][i%4],
+  ['1/'+(5+i%5)+' + 2/'+(5+i%5)+' + 1/'+(5+i%5),'4/'+(5+i%5)]][i%4],
  convert:i=>[
   ['1/'+(2+i%5)+' = ?/'+(2+i%5)*3,'1/'+(2+i%5)],
   [(2*(1+i%4))+'/'+(4*(1+i%4))+' = ?/?（最簡分數）','1/2'],
@@ -239,4 +239,71 @@ test('different errors resume at different steps',()=>{
  assert.ok(new Set([190,20,999].map(n=>start(pct,180,n).index)).size>=3);
  const spd='一輛巴士 3 小時行了 180 公里。照這樣的速率，行 5 小時，可以行多少公里？';
  assert.ok(new Set([60,900,999].map(n=>start(spd,300,n).index)).size>=3);
+});
+test('no generic test-taking boilerplate on choice questions; real P1-P6 topics and unseen AI fallback',()=>{
+ const fs=require('fs');
+ const lesson=require('../shared/math-lesson');
+ // 1. Unseen conceptual choice question must return null from prepare() and mathLesson.concept(..., false)
+ const unseen='下列哪一項關於古埃及記數符號的說法正確？';
+ assert.equal(prepare({text:unseen,exerciseKind:'choice',question:{type:'choice',options:['甲','乙']}},core),null);
+ assert.equal(lesson.concept(unseen,'choice',false,false),null);
+ // 2. Choice verification: fractions, percentages, metric/symbol units, currency, expression options
+ const choiceVerify=(opt)=>exp=>{
+  const v=core.evaluate(exp); if(!v)return false;
+  const s=core.showNumber(v,true);
+  const rawOpt=String(opt||'').trim().replace(/^(?:共|約|合共|一共|大約|[a-zA-Z□]\s*[=＝]|HK\$|\$|＄)\s*/i,'').trim();
+  if(/餘|[:：]/.test(rawOpt))return false;
+  const m=rawOpt.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s*(%|％|°C|℃|°|cm²|m²|cm³|m³|km\/h|m\/s|mm|cm|km|kg|mL|ml|L|g|m|[一-龥]*)$/i);
+  if(m){if(core.sameNumber(m[1],s))return true; if(m[2]==='%'||m[2]==='％'){const d=core.evaluate(m[1]+'÷100');return !!d&&core.sameNumber(core.showNumber(d,true),s);}return false;}
+  if(/^[\d\s.+−\-×÷*/()]+$/.test(rawOpt)&&/[+−\-×÷*/]/.test(rawOpt)){const ev=core.evaluate(rawOpt);return !!ev&&core.sameNumber(core.showNumber(ev,true),s);}
+  return false;
+ };
+ assert.equal(prepare({text:'0.375 化成最簡分數是多少？',verify:choiceVerify('3/8'),exerciseKind:'choice'},core)?.plan.kind,'convert');
+ assert.equal(prepare({text:'0.06 化成百分數是多少？',verify:choiceVerify('6%'),exerciseKind:'choice'},core)?.plan.kind,'convert');
+ assert.equal(prepare({text:'把 3/4 化成百分數是多少？',verify:choiceVerify('75%'),exerciseKind:'choice'},core)?.plan.kind,'convert');
+ assert.equal(prepare({text:'小明有 45 顆糖，給了朋友 12 顆，又買了 8 顆。下列哪一條算式可以求出現在有多少顆？',verify:choiceVerify('45 − 12 + 8'),exerciseKind:'choice'},core)?.plan.kind,'part-whole');
+ assert.equal(prepare({text:'長方形房間長 6 米，闊 4 米，面積是多少？',verify:choiceVerify('24 m²'),exerciseKind:'choice'},core)?.plan.kind,'area');
+ assert.equal(prepare({text:'媽媽買了 2 張戲票，每張 35 元。她付了 100 元。應找回多少元？',verify:choiceVerify('$30'),exerciseKind:'choice'},core)?.plan.kind,'part-whole');
+ assert.equal(prepare({text:'小紅想買一本故事書，價錢是 12 元。她手上有 20 元紙幣，買完故事書後，她還剩下多少元？',verify:verify('8'),exerciseKind:'calc'},core)?.plan.kind,'part-whole');
+ assert.equal(prepare({text:'一班有 6 張桌子，每張桌子坐 5 個學生。請問一班最多可以坐多少個學生？ 一班最多可以坐 ___ 個學生。',verify:verify('30'),exerciseKind:'fill'},core)?.plan.kind,'groups');
+ // 3. All new P1-P6 choice/fill topics & bidirectional unit conversion & □/arbitrary-letter equations & fractions
+ const cases=[
+  ['觀察數列：3, 7, 11, 15, ___，找出規律。',null,'concept','pattern'],
+  ['125° 是哪一種角？',null,'concept','angle-type'],
+  ['量度鉛筆的長度，最適合用哪個單位？',null,'concept','choose-unit'],
+  ['下列哪一個數是質數？',null,'concept','prime'],
+  ['下列哪一個數是偶數？',null,'concept','prime'],
+  ['12 和 18 的最大公因數是多少？',null,'concept','hcf-lcm'],
+  ['6 和 8 的最小公倍數是多少？',null,'concept','hcf-lcm'],
+  ['把 3478 四捨五入取至百位是多少？',null,'concept','rounding'],
+  ['下午 3 時 45 分用 24 小時報時制表示是甚麼？',null,'concept','time-calc'],
+  ['由下午 2:20 到下午 4:05 經過了多少分鐘？',null,'concept','time-calc'],
+  ['下列哪一年是閏年？',null,'concept','time-calc'],
+  ['公園在學校的哪個方向？',null,'concept','compass'],
+  ['五角柱有多少個面？',null,'concept','solid'],
+  ['下列哪一個小數最大？',null,'concept','format'],
+  ['2500 克等於多少公斤？',verify('2.5'),'unit-convert',null],
+  ['350 厘米等於多少米？',verify('3.5'),'unit-convert',null],
+  ['3000 米等於多少公里？',verify('3'),'unit-convert',null],
+  ['□ + 15 = 42',verify('27'),'balance',null],
+  ['50 − □ = 18',verify('32'),'balance',null],
+  ['3y − 4 = 11',verify('5'),'balance',null],
+  ['1/7 + 2/7',verify('3/7'),'fractions',null],
+  ['一條繩長 5/8 米，剪去 2/8 米，還剩多少米？',verify('3/8'),'fractions',null],
+  ['一個蛋糕，小明吃了 2/5，還剩幾分之幾？',verify('3/5'),'fractions',null],
+  ['班上有 24 名學生，男生佔 3/8，男生有多少名？',verify('9'),'concept','frac-of-whole']
+ ];
+ for(const [text,v,expKind,expVisual] of cases){
+  const sess=prepare({text,verify:v||undefined,exerciseKind:'choice'},core);
+  assert.ok(sess,'expected plan for '+text);
+  assert.equal(sess.plan.kind,expKind,text);
+  if(expVisual)assert.equal(sess.plan.relation.visual,expVisual,text);
+  for(const st of sess.plan.steps){
+   assert.ok(st.ask.length<=25,'ask too long ('+st.ask.length+'): '+st.ask);
+   assert.doesNotMatch(st.ask,/做選擇題|做多選題|做填充題|排除不對/);
+  }
+ }
+ // 4. Desktop panel must not jump to bottom when compact
+ const css=fs.readFileSync(require('path').join(__dirname,'../shared/rescue/guide.css'),'utf8');
+ assert.doesNotMatch(css,/\.rg-open\s+\.rg-panel\.compact\{top:auto;bottom:0/);
 });

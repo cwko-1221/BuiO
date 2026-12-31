@@ -19,17 +19,20 @@ export function understand(input,core){
     const gcd=(a,b)=>b?gcd(b,a%b):a;
     const common=d*e/gcd(d,e);
     const expression=a+op+b;
-    if(!op||!(d>m&&m>0&&e>n&&n>0)||d===e||common>120||!valid(expression)||core.evaluate(expression).n<0n)return null;
+    if(!op||!(d>=m&&m>0&&e>=n&&n>0)||common>120||!valid(expression)||core.evaluate(expression).n<0n)return null;
     return make('fractions',{m,d,n,e,common,op,expression},givens,unknown);
   };
   // Normalize Chinese numeral "兩" after a verb (e.g., "買了兩張電影票") without touching "兩條繩合共"
   const textNorm=text.replace(/(買了?|付了?|送了?|吃了?|拿了?|用了?)兩(?=[張個盒包輛本枝支件瓶杯塊條片套箱袋罐])/g,'$12');
   const clauses=[...textNorm.matchAll(/[^，。？！；,!?;\n]+/g)].map(m=>({quote:m[0].trim(),start:m.index+m[0].search(/\S/)})).filter(c=>c.quote);
-  let ask=clauses.findLast(c=>/多少|幾|求出|計算|面積|周界|周長|___/.test(c.quote));
+  let ask=clauses.findLast(c=>/多少|幾|求出|計算|面積|周界|周長|算式|列式|___/.test(c.quote));
   if(!ask||/原來有多少|原有多少|還差/.test(ask.quote)||!clauses.length||!verify||!/[一-龥]/.test(text)||/[=＝]|年齡|歲/.test(text)){
     return understandExtra(input,core);
   }
-  if(clauses.filter(c=>/[？?]/.test(textNorm.slice(c.start,c.start+c.quote.length+2))&&/多少|幾/.test(c.quote)).length>1)return null;
+  const askWithQ=clauses.filter(c=>/[？?]/.test(textNorm.slice(c.start,c.start+c.quote.length+2))&&/多少|幾/.test(c.quote));
+  if(askWithQ.length>1)return null;
+  // For fill questions that repeat the question as a blank sentence ("...多少個學生？ 一班最多可以坐 ___ 個學生。"),
+  // prefer the sentence with "___" as ask only when all givens precede it.
   if(/\d/.test(ask.quote)){
     const tail=ask.quote.match(/(?:合共|一共|共有|總共|還剩|餘下|現有|本月|今年|最少需要|最多可|有)?(?:多少|幾)[^\d]*$/)?.[0];
     if(!tail)return understandExtra(input,core);
@@ -42,8 +45,8 @@ export function understand(input,core){
     const clause=clauses.findLast(c=>c.start<=m.index);
     const start=i?Math.max(clause.start,matches[i-1].index+matches[i-1][0].length):clause.start;
     const prefix=textNorm.slice(start,m.index);
-    // Support implicit fraction unit like "一張紙的 1/5"
-    const unit=afterUnit||(m[0].includes('/')&&/紙的|條的|杯的|缸的|盒的/.test(prefix)?'份':'');
+    // Support implicit fraction unit like "一張紙的 1/5", "吃了 2/5", "男生佔 3/8"
+    const unit=afterUnit||(m[0].includes('/')?'份':'');
     const before=prefix.match(/(?:平均分給|每[^，。；\d]{0,8}|(?:送|分|交)?給[^，。\d]{0,4}|(?:又|再)?買(?:了|回)?|吃了|拿走了?|剪去|用去了?|用了?|倒入了?|付了|帶了?|放入|賣出|借出了?|增加了?|減少了?|多了|少了|長(?:是|為)?|闊(?:是|為)?|寬(?:是|為)?|邊長(?:是|為)?|底(?:是|為)?|高(?:是|為)?|行了?|首|前|後|接着|收到)[ ]*$/)?.[0]||'';
     const from=m.index-before.length;
     const end=m.index+m[0].length;
@@ -184,7 +187,37 @@ export function understand(input,core){
         return story('rate',{mode:'find-time',dist:d.id,speed:v.id,timeUnit,expression:d.value+'÷'+v.value});
       }
     }
-    return null;
+    return understandExtra(input,core);
+  }
+  // 5b. Whole-minus-fraction word problem (e.g. "一個蛋糕，吃了 2/5，還剩幾分之幾？" or "1 公升果汁，喝去 3/5 公升，還剩多少？")
+  if(values.length===1&&values[0].includes('/')&&/剩|餘下/.test(ask.quote)&&/一[個條瓶盒杯張塊份]|1\s*[個條瓶盒杯張塊份公升米]/.test(text)){
+    const [n,e]=values[0].split('/').map(Number);
+    const exp='1-'+values[0];
+    if(e>n&&n>0&&e<=20&&valid(exp)){
+      return make('fractions',{m:e,d:e,n,e,common:e,op:'-',whole1:true,expression:exp},givens,unknown);
+    }
+  }
+  if(values.length===2&&values[0]==='1'&&values[1].includes('/')&&/剩|餘下/.test(ask.quote)){
+    const [n,e]=values[1].split('/').map(Number);
+    const exp='1-'+values[1];
+    if(e>n&&n>0&&e<=20&&valid(exp)){
+      return make('fractions',{m:e,d:e,n,e,common:e,op:'-',whole1:true,expression:exp},givens,unknown);
+    }
+  }
+  // 5c. Fraction of a quantity (e.g. "班上有 24 名學生，男生佔 3/8，男生有多少名？")
+  if(values.length===2&&values.some(x=>x.includes('/'))&&values.some(x=>/^\d+$/.test(x))&&/佔|其中|用了|吃了|看了|全部的/.test(text)){
+    const fracG=givens.find(g=>g.value.includes('/'));
+    const wholeG=givens.find(g=>g!==fracG);
+    const [num,den]=fracG.value.split('/').map(Number);
+    const tot=+wholeG.value;
+    const isRem=/剩|餘下/.test(ask.quote);
+    const exp=isRem?tot+'-'+tot+'×'+fracG.value:tot+'×'+fracG.value;
+    if(den>num&&num>0&&tot%den===0&&valid(exp)){
+      return make('concept',{visual:'frac-of-whole',tot,num,den,unit:wholeG.unit,isRem,prompts:[
+        {ask:'把 '+tot+' 平均分成 '+den+' 份，每份是多少？',accept:String(tot/den),task:'fill',key:'unitShare',tip:'用總數 '+tot+' 除以分母 '+den+'。',example:'例如 12 平均分成 4 份，每份 12÷4 = 3。',why:'先求 1 份（1/'+den+'）是多少。'},
+        {ask:isRem?'用去 '+num+' 份後，還剩幾份？':'取 '+num+'/'+den+'，要把 1 份乘以多少？',accept:String(isRem?den-num:num),task:'fill',tip:isRem?'全部 '+den+' 份減去用去的 '+num+' 份。':'分子是 '+num+'，代表取 '+num+' 份。',example:isRem?'全部 5 份用了 2 份，還剩 3 份。':'取 3 份就把 1 份乘 3。',why:'用 1 份的數量乘以所需份數。'}
+      ],finalAsk:'用每份的數量乘以份數，寫出答案。',expression:exp},[],{});
+    }
   }
   if(matches.length<2||/[%％]|速率|小時|周界|周長|面積|倍|最少|餘數/.test(text))return understandExtra(input,core);
   if(values.length===2&&values.every(x=>x.includes('/'))&&sameUnits){
@@ -198,7 +231,7 @@ export function understand(input,core){
     const long=+a>=+b?'a':'b';
     return story('compare',{long,expression:long==='a'?a+'-'+b:b+'-'+a});
   }
-  const payment=givens.find(g=>/付|交了|拿出|帶/.test(g.label)&&g.unit==='元');
+  const payment=givens.find(g=>(/付|交了|拿出|帶|手上有|原有/.test(g.label)||text.slice(g.start+g.quote.length,g.start+g.quote.length+4).includes('紙幣'))&&g.unit==='元');
   const rate=givens.find(g=>/每/.test(g.label));
   if(payment&&/找回|找續|找多少|找給|應找|剩/.test(ask.quote)){
     const others=givens.filter(g=>g!==payment);
@@ -248,7 +281,7 @@ export function understand(input,core){
       return story('groups',{mode:'nested',groups:base.id,each:rates[0].id,third:rates[1].id,expression:exp});
     }
   }
-  if(rate&&values.length<=3&&/共|總|合計|需要|花了|付/.test(ask.quote)){
+  if(rate&&values.length<=3&&/共|總|合計|需要|花了|付|最多可|可坐|可裝|可載|算式|列式/.test(ask.quote)){
     const count=givens.find(g=>g!==rate&&g.unit!==rate.unit);
     const extra=givens.find(g=>g!==count&&g!==rate);
     if(count&&+count.value<=60&&+count.value>=1&&(!extra||extra.unit===rate.unit)){

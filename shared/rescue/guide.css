@@ -21,11 +21,12 @@ body.rg-open{--rg-width:clamp(355px,39vw,480px);padding-right:var(--rg-width);bo
 .rg-chip{border-radius:10px;padding:5px 9px}
 .rg-stem .rg-focus{outline:2px solid #c14424;outline-offset:1px}
 .rg-panel .rg-drop{border:2px dashed #0b7371;background:#f1fcfa}
-.rg-panel.compact svg{max-height:115px}
+.rg-panel.compact svg{max-height:130px}
 @media(max-width:759px){
 body.rg-open{padding-right:0;padding-bottom:52dvh;scroll-padding-bottom:51dvh}
 .rg-open #app{padding-bottom:50dvh}
 .rg-panel{top:auto;width:100%;max-height:50dvh;border-radius:18px 18px 0 0;padding:6px 12px max(8px,env(safe-area-inset-bottom))}
+.rg-panel.compact{top:auto;bottom:0;height:auto}
 .rg-panel svg{max-height:118px}
 .rg-panel.compact svg{max-height:76px}
 .rg-panel p{margin:2px 0 6px;font-size:16px}
@@ -37,7 +38,7 @@ body.rg-open{padding-right:0;padding-bottom:52dvh;scroll-padding-bottom:51dvh}
 
 .rg-controls input{width:90px}.rg-hint svg rect:first-of-type{stroke:#c54d15;stroke-width:3}.rg-controls button[data-act=card]{touch-action:manipulation}.rg-open .rg-stem{line-height:1.75}
 
-.rg-controls [data-act]{cursor:pointer}.rg-panel svg [data-act]:hover rect{stroke:#a74a18;stroke-width:3}.rg-open .rg-stem{scroll-margin-top:80px}.rg-open .rg-stem .rg-fact,.rg-open .rg-stem .rg-goal{border-radius:10px;box-shadow:0 0 0 1px currentColor}.rg-open .rg-panel.compact{top:auto;bottom:0;height:auto}.rg-panel [role=status]:empty{display:none}.rg-panel svg text{pointer-events:none}
+.rg-controls [data-act]{cursor:pointer}.rg-panel svg [data-act]:hover rect{stroke:#a74a18;stroke-width:3}.rg-open .rg-stem{scroll-margin-top:80px}.rg-open .rg-stem .rg-fact,.rg-open .rg-stem .rg-goal{border-radius:10px;box-shadow:0 0 0 1px currentColor}.rg-panel [role=status]:empty{display:none}.rg-panel svg text{pointer-events:none}
 body.rg-open.has-rescue :is(#navbar,.topbar,.playbar){padding-right:12px!important}
 .rg-open #question-text.rg-stem,.rg-open #question-text.rg-stem button{font:600 19px/1.6 system-ui,sans-serif;letter-spacing:normal;white-space:normal}
 .rg-open #question-text.rg-stem{margin:12px auto;text-align:left}

@@ -159,11 +159,140 @@ export function concept(session){
     const dirs=['北','東','南','西'];
     art='<circle cx="170" cy="58" r="36" fill="#eef7ec" stroke="#185b63" stroke-width="2"/>'+
       line(170,26,170,90)+line(138,58,202,58)+
-      text(170,16,'北')+text(218,62,done0||rot===90?'東':'？')+text(170,110,done0||rot===180?'南':'？')+text(122,62,done0||rot===270?'西':'？')+
+      (r.eight?'<line x1="146" y1="34" x2="194" y2="82" stroke="#9ebbc0" stroke-width="1.5" stroke-dasharray="3 2"/><line x1="194" y1="34" x2="146" y2="82" stroke="#9ebbc0" stroke-width="1.5" stroke-dasharray="3 2"/>'+
+        text(218,32,'東北')+text(218,90,'東南')+text(122,90,'西南')+text(122,32,'西北'):'')+
+      text(170,16,'北')+text(220,62,done0||r.eight||rot===90?'東':'？')+text(170,112,done0||r.eight||rot===180?'南':'？')+text(120,62,done0||r.eight||rot===270?'西':'？')+
       '<g transform="rotate('+rot+' 170 58)"><path d="M170 28L178 58H162Z" fill="#d75421"/><circle cx="170" cy="58" r="5" fill="#185b63"/></g>';
     labBar='<div class="rg-lab">'+
       labBtn('↻ 向右轉 90°（目前面向：'+dirs[lab.comp||0]+'）','comp:cw',false)+
       labBtn('↺ 重設向北','comp:reset',false)+'</div>';
+  }else if(r.visual==='angle-type'){
+    const test=lab.ang==='test';
+    art=text(170,16,'按下方按鈕，用 90° 紙角量度三種角！')+
+      // Acute (<90°)
+      '<path d="M24 84H88M24 84L70 40" stroke="#185b63" stroke-width="3" stroke-linecap="round"/>'+
+      '<path d="M44 84A20 20 0 0 0 38 70" fill="none" stroke="#086d70" stroke-width="2.5"/>'+
+      // Right (=90°)
+      '<path d="M138 84H202M138 84V30" stroke="#185b63" stroke-width="3" stroke-linecap="round"/>'+
+      rect(138,72,12,12,'#ffd8a8','stroke="#b2461b" stroke-width="1.8"')+
+      // Obtuse (>90°)
+      '<path d="M266 84H324M266 84L236 38" stroke="#185b63" stroke-width="3" stroke-linecap="round"/>'+
+      '<path d="M286 84A20 20 0 0 0 255 67" fill="none" stroke="#d75421" stroke-width="2.5"/>';
+    if(test){
+      art+='<path d="M24 84V34M24 72H36V84" fill="none" stroke="#c14424" stroke-width="2" stroke-dasharray="4 3"/>'+
+        '<path d="M266 84V34M266 72H278V84" fill="none" stroke="#c14424" stroke-width="2" stroke-dasharray="4 3"/>'+
+        text(56,104,'小於 90°')+text(170,104,'等於 90°')+text(286,104,'大於 90°');
+    }else{
+      art+=text(56,104,done0?'銳角 (<90°)':'角甲')+text(170,104,done0?'直角 (=90°)':'角乙')+text(286,104,done0?'鈍角 (>90°)':'角丙');
+    }
+    labBar='<div class="rg-lab">'+labBtn(test?'收起直角紙角':'放上 90° 直角紙角比較','ang:test',test)+'</div>';
+  }else if(r.visual==='choose-unit'){
+    const dim=r.dim||'length';
+    const items=dim==='weight'?[['回形針','約 1 克(g)','#bce6df'],['一個蘋果','約 200 克(g)','#ffdc97'],['一袋米','約 5 公斤(kg)','#d8f4d8']]:
+      dim==='capacity'?[['滴管一滴','約 1 毫升(mL)','#bce6df'],['盒裝飲品','約 250 毫升','#ffdc97'],['大支水','約 1 公升(L)','#d8f4d8']]:
+      [['硬幣厚','2 毫米(mm)','#bce6df'],['手指闊','1 厘米(cm)','#ffdc97'],['課室門高','2 米(m)','#d8f4d8'],['兩站距離','1 公里(km)','#f9d5c5']];
+    const w=Math.floor(308/items.length)-6;
+    art=text(170,18,'香港生活實物尺標（由小到大）')+
+      items.map((it,i)=>rect(16+i*(w+8),30,w,56,it[2])+text(16+i*(w+8)+w/2,52,it[0])+text(16+i*(w+8)+w/2,74,it[1])).join('')+
+      text(170,108,'想想題目物體跟哪個實物最接近');
+  }else if(r.visual==='pattern'){
+    const seq=r.seq||[3,7,11,15];
+    const showJump=lab.pat==='jump'||done0;
+    const n=Math.min(seq.length,4), bw=54, gap=14, totalW=(n+1)*bw+n*gap, x0=Math.round((340-totalW)/2);
+    art=text(170,16,'觀察相鄰兩數的變化規律');
+    for(let i=0;i<=n;i++){
+      const x=x0+i*(bw+gap);
+      const isQ=i===n;
+      art+=rect(x,52,bw,36,isQ?'#ffdc97':'#bce6df',isQ?'stroke="#b2461b" stroke-dasharray="4 3" stroke-width="2"':'')+
+        text(x+bw/2,76,isQ?'？':String(seq[i]));
+      if(i<n){
+        const mx=x+bw+gap/2;
+        art+='<path d="M'+(x+bw/2)+' 50 Q'+mx+' 24 '+(x+bw+gap+bw/2)+' 50" fill="none" stroke="#c14424" stroke-width="2"/>';
+        const diffVal=i<n-1?(r.kind==='geom'?'×'+(seq[i+1]/seq[i]):(seq[i+1]-seq[i]>0?'+':'')+(seq[i+1]-seq[i])):'?';
+        art+=text(mx,34,showJump&&i<n-1?diffVal:'？');
+      }
+    }
+    art+=text(170,110,showJump?'找出每步箭嘴上的規律，推算最後一格「？」':'先按下方按鈕觀察相鄰兩數的變化');
+    labBar='<div class="rg-lab">'+labBtn(showJump?'隱藏箭嘴差值':'顯示前兩步箭嘴變化','pat:jump',lab.pat==='jump')+'</div>';
+  }else if(r.visual==='prime'){
+    const demo=lab.pr||'';
+    if(r.parity){
+      art=text(170,16,'偶數（雙數）與奇數（單數）成對實驗')+
+        rect(20,28,142,68,'#eef7ec')+text(91,48,'偶數：兩粒一對')+[0,1,2].map(c=>'<circle cx="'+(60+c*26)+'" cy="66" r="6" fill="#086d70"/><circle cx="'+(60+c*26)+'" cy="82" r="6" fill="#086d70"/>').join('')+
+        rect(178,28,142,68,'#fff3e6')+text(249,48,'奇數：多出 1 粒')+[0,1,2].map(c=>'<circle cx="'+(212+c*26)+'" cy="66" r="6" fill="#086d70"/>'+(c<2?'<circle cx="'+(212+c*26)+'" cy="82" r="6" fill="#086d70"/>':'<circle cx="'+(212+c*26)+'" cy="82" r="6" fill="#c14424"/>')).join('')+
+        text(170,114,'個位 0,2,4,6,8 是偶數；1,3,5,7,9 是奇數');
+    }else{
+      const n=demo==='7'?7:6;
+      art=text(170,16,'點陣排長方形實驗：能排成多於一行嗎？');
+      if(demo==='7'){
+        art+=rect(24,28,292,62,'#eef7ec')+[0,1,2,3,4,5,6].map(i=>'<circle cx="'+(62+i*36)+'" cy="59" r="8" fill="#086d70"/>').join('')+
+          text(170,110,'7 粒只能排 1×7（只有 1 和 7 兩個因數 → 質數）');
+      }else if(demo==='6'){
+        art+=rect(24,28,292,62,'#fff0bd')+[0,1,2].map(c=>'<circle cx="'+(134+c*36)+'" cy="46" r="8" fill="#d75421"/><circle cx="'+(134+c*36)+'" cy="72" r="8" fill="#d75421"/>').join('')+
+          text(170,110,'6 粒可排成 2×3（因數有 1,2,3,6 → 合成數）');
+      }else{
+        art+=rect(24,28,292,62,'#eef7ec')+text(170,64,'按下方按鈕試排 6 粒與 7 粒！')+
+          text(170,110,'注意：1 只有 1 個因數，既非質數也非合成數');
+      }
+      labBar='<div class="rg-lab">'+
+        labBtn('試排 6 粒（2×3）','pr:6',demo==='6')+
+        labBtn('試排 7 粒（只能 1×7）','pr:7',demo==='7')+'</div>';
+    }
+  }else if(r.visual==='hcf-lcm'){
+    const demo=lab.hl==='demo', isHcf=r.mode==='hcf';
+    art=text(170,16,isHcf?'最大公因數（HCF）列表法':'最小公倍數（LCM）列表法');
+    if(demo){
+      art+=rect(20,26,300,32,'#bce6df')+text(170,47,isHcf?'例 4 的因數：1, [2], 4':'例 4 的倍數：4, 8, [12], 16…')+
+        rect(20,64,300,32,'#ffdc97')+text(170,85,isHcf?'例 6 的因數：1, [2], 3, 6 → HCF=2':'例 6 的倍數：6, [12], 18… → LCM=12')+
+        text(170,114,'照這個方法列出 '+r.a+' 和 '+r.b+' 的'+(isHcf?'因數':'倍數')+'！');
+    }else{
+      art+=rect(20,26,300,32,'#bce6df')+text(170,47,r.a+' 的'+(isHcf?'因數：1, …, '+r.a:'倍數：'+r.a+', '+(r.a*2)+', …'))+
+        rect(20,64,300,32,'#ffdc97')+text(170,85,r.b+' 的'+(isHcf?'因數：1, …, '+r.b:'倍數：'+r.b+', '+(r.b*2)+', …'))+
+        text(170,114,'分別列齊兩行，再圈出共同的'+(isHcf?'最大數':'最小數'));
+    }
+    labBar='<div class="rg-lab">'+labBtn(demo?'返回題目兩數':'看小例子示範（4 和 6）','hl:demo',demo)+'</div>';
+  }else if(r.visual==='rounding'){
+    const showRule=lab.rnd==='rule'||done0;
+    art=text(170,16,'四捨五入取至'+(r.target||'指定數位')+(r.num?'（題目：'+r.num+'）':''))+
+      rect(20,30,145,42,'#bce6df')+text(92,56,'0、1、2、3、4 → 捨去')+
+      rect(175,30,145,42,'#ffd8a8')+text(247,56,'5、6、7、8、9 → 進 1')+
+      text(170,96,showRule?'關鍵：看「'+(r.target||'指定數位')+'」右邊緊鄰的那一位數字！':'先按下方按鈕記住看哪一位');
+    labBar='<div class="rg-lab">'+labBtn(showRule?'收起提示':'標出要看的決定位','rnd:rule',lab.rnd==='rule')+'</div>';
+  }else if(r.visual==='time-calc'){
+    if(r.mode==='24h'){
+      const pm=lab.tm==='pm'||done0;
+      art=text(170,16,'12 小時制 ↔ 24 小時報時制對照')+
+        rect(20,30,300,30,'#eef7ec')+text(170,50,'上午 1:00–11:59 → 01:00–11:59（小時不變）')+
+        rect(20,66,300,30,pm?'#ffdc97':'#fff')+text(170,86,'下午 1:00–11:59 → 小時 ＋12（例 3:45 → 15:45）')+
+        text(170,114,'注意：分鐘數字完全不用改！');
+      labBar='<div class="rg-lab">'+labBtn('對照下午換算規則','tm:pm',lab.tm==='pm')+'</div>';
+    }else if(r.mode==='elapsed'){
+      art=text(170,16,'時間線分段跳躍法（1 小時 ＝ 60 分鐘）')+
+        line(32,62,308,62)+
+        '<circle cx="48" cy="62" r="6" fill="#086d70"/><circle cx="170" cy="62" r="6" fill="#e08a2e"/><circle cx="292" cy="62" r="6" fill="#c14424"/>'+
+        '<path d="M48 54 Q109 24 170 54" fill="none" stroke="#086d70" stroke-width="2.5"/>'+
+        '<path d="M170 54 Q231 24 292 54" fill="none" stroke="#d75421" stroke-width="2.5"/>'+
+        text(48,84,'起點')+text(170,84,'下一個整點')+text(292,84,'終點')+
+        text(109,34,'先湊滿 60 分')+text(231,34,'再加餘下時間')+
+        text(170,110,'分段相加，避免 60 進制算錯！');
+    }else if(r.mode==='calendar'){
+      art=text(170,16,'年、月、日與閏年檢查表')+
+        rect(20,28,145,58,'#bce6df')+text(92,50,'大月 31 日')+text(92,72,'1,3,5,7,8,10,12 月')+
+        rect(175,28,145,58,'#ffdc97')+text(247,50,'小月 30 日')+text(247,72,'4,6,9,11 月')+
+        text(170,108,'二月：平年 28 日，閏年（能被 4 整除）29 日');
+    }else{
+      art=text(170,16,'看鐘面兩步曲')+
+        rect(24,30,140,54,'#bce6df')+text(94,52,'短針（時針）')+text(94,74,'看剛走過的數字')+
+        rect(176,30,140,54,'#ffdc97')+text(246,52,'長針（分針）')+text(246,74,'大格數 × 5 分鐘')+
+        text(170,108,'先讀小時，再讀分鐘');
+    }
+  }else if(r.visual==='frac-of-whole'){
+    const den=r.den||4, num=r.num||1, tot=r.tot||20, per=session.filled('unitShare')||(done0?String(tot/den):'？');
+    const dx=300/den;
+    art=text(170,18,'總數 '+tot+' '+(r.unit||'')+' 平均分成 '+den+' 份')+
+      repeat(den,i=>rect(20+i*dx,30,dx,42,i<num?(r.isRem?'#ffd8a8':'#57b8ad'):'#fff')+
+        text(20+i*dx+dx/2,57,per))+
+      text(170,96,r.isRem?'橙色是去掉的 '+num+' 份，白色是餘下的 '+(den-num)+' 份':'塗色取走其中的 '+num+' 份（共 '+num+'/'+den+'）');
   }else if(r.visual==='position'){
     const aligned=lab.pos==='align';
     if(r.compareRibbon){

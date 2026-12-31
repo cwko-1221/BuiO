@@ -2,8 +2,14 @@ import {task,build,check} from './common.js';
 export default function unitConvert({relation:r}){
   const steps=[];
   const wrongFactor=r.factor===1000?'100':r.factor===100?'10':'100';
-  steps.push({...task('unitConvert','choose','1 '+r.largeZh+'等於多少'+r.smallZh+'？',String(r.factor),'記住大單位換小單位的進率。','例如 1 公斤 = 1000 克，1 米 = 100 厘米。','大單位化小單位要乘以進率 '+r.factor+'。',{[wrongFactor]:'進率不對！再想一想 1 '+r.largeZh+' 有多少'+r.smallZh+'。'}),
+  steps.push({...task('unitConvert','choose','1 '+r.largeZh+'等於多少'+r.smallZh+'？',String(r.factor),'記住大單位與小單位之間的進率。','例如 1 公斤 = 1000 克，1 米 = 100 厘米。','進率是 '+r.factor+'。',{[wrongFactor]:'進率不對！再想一想 1 '+r.largeZh+' 有多少'+r.smallZh+'。'}),
     choices:[[String(r.factor),String(r.factor)+' '+r.smallZh],[wrongFactor,wrongFactor+' '+r.smallZh]],toolCue:'unit:1'});
+  if(r.dir==='toLarge'){
+    steps.push({...task('unitConvert','choose','小單位換成大單位，要用乘還是除？','div','把很多小單位合成較少的大單位，數字會變小。','例如 2500 克 = 2500 ÷ 1000 = 2.5 公斤。','小化大用除法，大化小用乘法。',{mul:'小單位換成大單位數字會變小，應該用除法！'}),
+      choices:[['div','除以 '+r.factor],['mul','乘以 '+r.factor]],toolCue:'unit:1'});
+    steps.push({...check('unitConvert','計算 '+r.smallVal+' ÷ '+r.factor+'，注意小數點位置。'),toolCue:'unit:2'});
+    return steps;
+  }
   if(r.minor){
     const majorSmall=String(Math.round(Number(r.major)*r.factor));
     steps.push({...task('unitConvert','fill','先把 '+r.major+' '+r.largeZh+' 換成多少'+r.smallZh+'？',majorSmall,'用 '+r.major+' 乘以 '+r.factor+'。','例如 2 公斤 = 2000 克。','先統一成相同小單位。'),key:'majorPart',toolCue:'unit:1'});
