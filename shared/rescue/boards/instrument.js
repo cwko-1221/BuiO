@@ -51,12 +51,12 @@ export function instrument(session){
       const k=r.parts/r.den;
       art=text(170,20,'擴分對照：'+r.num+'/'+r.den+' ＝ ？/'+(parts??'？'));
       if(r.shape==='circle'){
-        h=eqDone?164:148;
+        h=eqDone?168:148;
         art+=pie(82,74,28,r.den,r.num)+text(82,126,'目標 '+r.num+'/'+r.den)+
           '<path d="M132 74H204m-8-6l8 6-8 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
           text(168,61,'× '+(sc??'？'))+
-          pie(254,74,28,parts?r.parts:r.den,0,sc?k:0)+text(254,126,sc?'切成 '+r.parts+' 份（每大份 '+k+' 小格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
-        if(eqDone)art+=text(170,154,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
+          pie(254,74,28,parts?r.parts:r.den,0,sc?k:0)+text(250,126,sc?'共 '+r.parts+' 份（每大份 '+k+' 格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
+        if(eqDone)art+=text(170,158,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
       }else{
         h=eqDone?150:132;
         const dx1=116/r.den, dx2=116/(parts?r.parts:r.den);

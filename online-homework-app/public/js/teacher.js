@@ -3,7 +3,7 @@ import { speak, hush, prepareSound } from './voice.js';
 import { areasHtml, boardHtml, boxStyle, pinHtml } from './board.js';
 import { markedText, punctuated } from './text.js';
 import { toolReview, toolData } from './tools.js';
-import { createPlayer } from './player.js?v=guide14';
+import { createPlayer } from './player.js?v=guide15';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
 import { openWorksheet } from './worksheet.js?v=20261227-5';

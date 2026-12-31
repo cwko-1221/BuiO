@@ -361,4 +361,11 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
  assert.match(guideSrc,/animateStep/);
  assert.match(guideSrc,/button\('重播','replay'\)/);
  assert.match(css,/repeating-linear-gradient/);
+ // 7. Fraction shading tool parses question.answer even when text omits raw fraction, and grades accurately via core.partsRight
+ const eqCircleQ={type:'tool',tool:'fraction',shape:'circle',parts:8,answer:'3/4'};
+ const eqCircleSess=prepare({text:'把圓形塗上指定分數。',tool:'fraction',question:eqCircleQ},core);
+ assert.equal(eqCircleSess?.plan.relation.num,3);
+ assert.equal(eqCircleSess?.plan.relation.den,4);
+ assert.deepEqual(core.partsRight(eqCircleQ,[0,1,2,3,4,5]),[true]);
+ assert.deepEqual(core.partsRight(eqCircleQ,[0,1,2]),[false]);
 });

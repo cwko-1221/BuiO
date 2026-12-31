@@ -78,7 +78,7 @@ export function understandTool(input,core){
   // 5. Fraction shading tool
   if(t==='fraction'){
     const parts=question?.parts||input.parts||4;
-    const m=raw.match(/(\d+)\s*\/\s*(\d+)/);
+    const m=raw.match(/(\d+)\s*\/\s*(\d+)/)||String(question?.answer||'').match(/(\d+)\s*\/\s*(\d+)/);
     const num=m?+m[1]:question?.numerator||1, den=m?+m[2]:question?.denominator||parts;
     return {version:1,kind:'instrument',text:raw,givens:[],unknown:{},relation:{tool:'fraction',shape:question?.shape||'bar',parts,num,den,targetFrac:num+'/'+den}};
   }
