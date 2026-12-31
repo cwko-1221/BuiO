@@ -99,14 +99,14 @@ export function animateStep(wrap) {
   if (pEl && typeof pEl.animate === 'function') {
     runningAnims.push(pEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.45 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 1050, easing: 'ease-out', fill: 'both' }
+      { duration: 1350, easing: 'ease-out', fill: 'both' }
     ));
   }
   const outEl = wrap.querySelector('output');
   if (outEl && typeof outEl.animate === 'function') {
     runningAnims.push(outEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.5 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 760, delay: 560, easing: 'ease-out', fill: 'both' }
+      { duration: 950, delay: 750, easing: 'ease-out', fill: 'both' }
     ));
   }
   const statusEl = wrap.querySelector('[role=status]:not(:empty)');
@@ -271,7 +271,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 6;
+        cursor += weight + 8;
       } else {
         const origOp = el.style.opacity;
         el.style.opacity = '0';
@@ -381,7 +381,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 6;
+        cursor += weight + 8;
       } else {
         // Smooth left-to-right handwritten clip reveal for Chinese/mixed labels
         const cid = 'rg-clip-' + (++clipSeq);
@@ -413,7 +413,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 5;
+        cursor += weight + 7;
       }
     }
   }
@@ -426,16 +426,17 @@ export function animateStep(wrap) {
   }
 
   const totalWeight = cursor;
-  const duration = Math.max(3000, Math.min(6200, totalWeight * 17.5));
+  const duration = Math.max(5200, Math.min(10500, totalWeight * 30));
   const pencil = createPencil(pencilScale);
   svg.classList.add('rg-animating');
   svg.append(pencil);
 
   let frame = 0;
   let finished = false;
+  let lastTip = null;
   const started = new Set();
   const completed = new Set();
-  const t0 = performance.now() + 340;
+  const t0 = performance.now() + 450;
 
   function cleanupAll() {
     if (finished) return;
@@ -475,8 +476,12 @@ export function animateStep(wrap) {
     }
 
     if (tip && Number.isFinite(tip.x) && Number.isFinite(tip.y)) {
+      lastTip = tip;
       pencil.setAttribute('transform', `translate(${tip.x.toFixed(1)},${tip.y.toFixed(1)})`);
-      pencil.setAttribute('opacity', progress > 0.95 ? String(Math.max(0, (1 - progress) / 0.05)) : '1');
+      pencil.setAttribute('opacity', progress > 0.96 ? String(Math.max(0, (1 - progress) / 0.04)) : '1');
+    } else if (lastTip) {
+      // Gentle pen-lift between strokes
+      pencil.setAttribute('transform', `translate(${(lastTip.x + 2.5).toFixed(1)},${(lastTip.y - 3.5).toFixed(1)})`);
     }
 
     if (progress >= 1) {

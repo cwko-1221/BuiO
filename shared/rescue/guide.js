@@ -5,7 +5,7 @@ import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
 import {bar} from './boards/bar.js';
 import {esc,fmtHtml,button,cards} from './boards/common.js';
-import {animateStep} from './animate.js?v=guide12';
+import {animateStep} from './animate.js?v=guide13';
 import groups from './plans/groups.js';
 import fractions from './plans/fractions.js';
 import columns from './plans/columns.js';
