@@ -3,7 +3,7 @@ import { speak, hush, prepareSound } from './voice.js';
 import { areasHtml, boardHtml, boxStyle, pinHtml } from './board.js';
 import { markedText, punctuated } from './text.js';
 import { toolReview, toolData } from './tools.js';
-import { createPlayer } from './player.js';
+import { createPlayer } from './player.js?v=guide3';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
 import { openWorksheet } from './worksheet.js?v=20261227-5';
@@ -1220,11 +1220,7 @@ async function publishDialog() {
   updateAudienceUi(editor.getRules(), countMatchedStudents(roster, editor.getRules()));
   node.addEventListener('close', () => editor.destroy());
   go.onclick = () => working(go, t('saving'), async () => {
-    // Pupils should find the recordings ready the first time they open it.
-    if (meta.speech && homework.status === 'draft' && missingNow()) {
-      const show = setInterval(() => { if (making) go.innerHTML = `<span class="spin"></span>${t('makingReading', making)}`; }, 300);
-      try { await makeReading(); } catch (error) { if (!await confirmed(t('publishUnread', { why: error.message }), t('publishAnyway'))) return; } finally { clearInterval(show); }
-    }
+    // Only the explicit recording button may start speech generation.
     await api(`/${homework.id}/publish`, { method: 'POST', body: { audience: editor.getRules(), dueDate: node.querySelector('#due').value, coins: Number(node.querySelector('#coins').value) } });
     node.close();
     window.BuiSound?.play('saved');
