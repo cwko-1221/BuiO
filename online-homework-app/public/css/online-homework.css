@@ -178,6 +178,10 @@ textarea.writing { line-height:1.9; font-size:1.15rem; } .wordcount { margin:6px
 .ai-usage-text small { color:var(--muted); font-size:1em; }
 .ai-usage-caret { flex:none; width:8px; height:8px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(45deg) translateY(-2px); transition:transform .2s; }
 .ai-usage-btn[aria-expanded="true"] .ai-usage-caret { transform:rotate(225deg) translateY(-2px); }
+.rg-frac { display:inline-flex; flex-direction:column; align-items:center; vertical-align:middle; line-height:1.05; margin:0 .16em; font-size:.86em; font-weight:700; }
+.rg-fn { display:block; padding:0 .18em .05em; border-bottom:1.8px solid currentColor; text-align:center; min-width:1.15em; }
+.rg-fd { display:block; padding:.05em .18em 0; text-align:center; min-width:1.15em; }
+.rg-mixed { display:inline-flex; align-items:center; gap:.08em; vertical-align:middle; }
 .ai-gauge { display:block; flex:none; width:44px; height:8px; overflow:hidden; border-radius:8px; background:var(--line); }
 .ai-gauge i { display:block; width:var(--part); height:100%; border-radius:inherit; background:var(--teal); transition:width .4s; }
 [data-state="low"] > .ai-gauge i { background:#d98a1f; }

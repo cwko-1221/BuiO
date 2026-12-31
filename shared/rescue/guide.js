@@ -4,7 +4,7 @@ import {Session} from './session.js';
 import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
 import {bar} from './boards/bar.js';
-import {esc,button,cards} from './boards/common.js';
+import {esc,fmtHtml,button,cards} from './boards/common.js';
 import groups from './plans/groups.js';
 import fractions from './plans/fractions.js';
 import columns from './plans/columns.js';
@@ -76,11 +76,11 @@ function stem(p,s,w){
     const active=s.stage==='read'||w.identify;
     const found=id==='goal'?s.task!=='tap':w.identify||!active||w.selected.includes(id);
     const cls=[found?id==='goal'?'rg-goal':'rg-fact':'',s.focus===id||w.level>1&&s.stage==='read'&&(s.task==='tap'?id==='goal':!found)?'rg-focus':''].join(' ');
-    out+=esc(p.text.slice(at,start));
-    out+=active?button(quote,'answer',id,'class="'+cls+'"'):'<span class="'+cls+'">'+esc(quote)+'</span>';
+    out+=fmtHtml(p.text.slice(at,start));
+    out+=active?button(quote,'answer',id,'class="'+cls+'"'):'<span class="'+cls+'">'+fmtHtml(quote)+'</span>';
     at=start+quote.length;
   }
-  return out+esc(p.text.slice(at));
+  return out+fmtHtml(p.text.slice(at));
 }
 const print=v=>String(v).replaceAll('-','−');
 function demonstration(session){
@@ -157,29 +157,29 @@ export function mount(session,heading,close){
       controls=controls.replace(/<rect /g,m=>part++===index?'<rect data-act="drop" ':m);
       if(s.board==='line')controls=controls.replace('<svg ','<svg data-act="drop" ');
     }
-    if(s.stage==='read'&&['tap','collect'].includes(s.task))controls=cards(p).filter(([id])=>w.selected.includes(id)||id==='goal'&&s.task==='collect').map(([id,v])=>'<span class="rg-chip">'+esc(id==='goal'?'求 '+v:v)+'</span>').join('');
+    if(s.stage==='read'&&['tap','collect'].includes(s.task))controls=cards(p).filter(([id])=>w.selected.includes(id)||id==='goal'&&s.task==='collect').map(([id,v])=>'<span class="rg-chip">'+fmtHtml(id==='goal'?'求 '+v:v)+'</span>').join('');
     if(['count','paint','strike'].includes(s.task)){
       controls+=button('−','count','-1')+'<strong>'+ (w.count??s.start??0)+'</strong>'+button('＋','count','1')+button('畫好了','test');
     }
     if(s.task==='build'&&!w.needSubtotal){
       const rawTokens=typeof s.tokens==='function'?[...new Set(s.tokens(session).filter(Boolean))]:s.tokens;
       const tokens=w.subtotal?[w.subtotal,s.partial.tail,'+','-','×','÷']:p.kind==='fractions'?[...session.fractionValues,'+','-']:rawTokens;
-      controls+='<output>'+esc(print(w.tokens.join(''))||'選數字和符號')+'</output>'+
+      controls+='<output>'+fmtHtml(print(w.tokens.join(''))||'選數字和符號')+'</output>'+
         tokens.map(t=>button(print(t),'token',t)).join('')+button('刪去','del')+button('對照圖','test','','class="rg-main"');
     }
     if(['fill','digit','numerator'].includes(s.task)||w.needSubtotal){
-      if(w.needSubtotal)controls+='<strong>'+esc(print(w.prefix))+' ＝ </strong>';
+      if(w.needSubtotal)controls+='<strong>'+fmtHtml(print(w.prefix))+' ＝ </strong>';
       const imode=String(s.accept||'').includes('/')?'text':'numeric';
       controls+='<input aria-label="這一步的數" maxlength="12" inputmode="'+imode+'">'+button('核對這步','test');
     }
     if(w.gate&&s.task==='choose')controls=controls.replaceAll('data-act="answer"','').replace(/<div class="rg-choices">[\s\S]*$|<button[\s\S]*$/,'')+button('再看一次圖','gate');
-    if(s.stage==='check'&&session.equation)controls+='<output>'+esc(print(session.equation))+' ＝ ？</output>';
-    if(w.assisted&&!['digit','fill'].includes(s.task)&&!w.needSubtotal)controls=(controls.match(/<svg[\s\S]*?<\/svg>/)?.[0]||'')+'<div>'+esc(demonstration(session))+'</div>'+button('完成這一步','assist');
+    if(s.stage==='check'&&session.equation)controls+='<output>'+fmtHtml(print(session.equation))+' ＝ ？</output>';
+    if(w.assisted&&!['digit','fill'].includes(s.task)&&!w.needSubtotal)controls=(controls.match(/<svg[\s\S]*?<\/svg>/)?.[0]||'')+'<div>'+fmtHtml(demonstration(session))+'</div>'+button('完成這一步','assist');
     wrap.classList.toggle('compact',session.finished);
     wrap.classList.toggle('rg-hint',w.level>=2);
     wrap.innerHTML='<header><strong>'+labels[s.stage]+'　'+(session.index+1)+' / '+p.steps.length+'</strong>'+button('關閉','close')+'</header>'+
-      '<p tabindex="-1">'+esc(w.needSubtotal?'第一步算出多少？':w.rephrase?s.help[1]:s.ask)+'</p><div class="rg-controls">'+controls+'</div>'+
-      '<div role="status">'+esc(w.message)+'</div><footer>'+
+      '<p tabindex="-1">'+fmtHtml(w.needSubtotal?'第一步算出多少？':w.rephrase?s.help[1]:s.ask)+'</p><div class="rg-controls">'+controls+'</div>'+
+      '<div role="status">'+fmtHtml(w.message)+'</div><footer>'+
       (session.index?button('上一步','back'):'')+button('重做這步','redo')+(!session.finished&&!w.assisted?button('再幫我一點','help'):'')+'</footer>';
     wrap.scrollTop=0;
   }

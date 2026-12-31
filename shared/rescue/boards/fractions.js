@@ -1,4 +1,4 @@
-import {svg,text,rect,repeat,button,choice} from './common.js';
+import {svg,text,rect,repeat,button,choice,fmtHtml} from './common.js';
 export function fractions(session){
   const {plan:p,step:s,state:w}=session,r=p.relation;
   const factors=s.task==='divide'?(w.factors||[1,1]):session.factors;
@@ -19,8 +19,8 @@ export function fractions(session){
     for(const [i,k] of factors.entries())controls+='<div>'+button('−','factor',i+':-1','aria-label="減少第'+(i+1)+'條分格"')+' '+(i?'下':'上')+' × '+k+' '+button('＋','factor',i+':1','aria-label="增加第'+(i+1)+'條分格"')+'</div>';
     controls+=button('對齊了','test');
   }
-  if(s.task==='numerator')controls+='<strong>'+(s.row?r.n+'/'+r.e:r.m+'/'+r.d)+' ＝ ？ / '+r.d*factors[0]+'</strong>';
+  if(s.task==='numerator')controls+='<strong>'+fmtHtml((s.row?r.n+'/'+r.e:r.m+'/'+r.d)+' ＝ ？/'+r.d*factors[0])+'</strong>';
   if(s.task==='choose')controls+=choice('接起來','+')+choice('劃去','-');
-  if(ready&&s.task!=='choose')controls+='<span>'+session.fractionValues.join('　與　')+'</span>';
+  if(ready&&s.task!=='choose')controls+='<span>'+fmtHtml(session.fractionValues.join('　與　'))+'</span>';
   return svg('兩條同樣長的分數條',art,120)+controls;
 }

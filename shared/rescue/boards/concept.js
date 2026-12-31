@@ -291,9 +291,9 @@ export function concept(session){
     const dx=300/den, splitX=20+num*dx;
     art=text(170,16,'整體 '+r.tot+' '+(r.unit||'')+' ＝ '+r.wholeFrac)+
       repeat(den,i=>rect(20+i*dx,26,dx,34,i<num?'#ffdc97':(compFrac?'#57b8ad':'#eef7ec')))+
-      text((20+splitX)/2,76,r.givenLabel+' '+num+'/'+den)+
-      text((splitX+320)/2,76,r.targetLabel+' '+(compFrac||('？/'+den)))+
-      text(170,104,mulDone?r.tot+' × '+r.compStr+' ＝ ？':compFrac?'已知'+r.targetLabel+'佔 '+r.compStr+'，由整體 '+r.tot+' 求數量':done0?'用 '+r.wholeFrac+' − '+num+'/'+den+' 算出'+r.targetLabel+'佔幾分之幾':'整體由'+r.givenLabel+'和'+r.targetLabel+'合起來，共 '+r.wholeFrac);
+      text((20+splitX)/2,80,r.givenLabel+' '+num+'/'+den)+
+      text((splitX+320)/2,80,r.targetLabel+' '+(compFrac||('？/'+den)))+
+      text(170,108,mulDone?r.tot+' × '+r.compStr+' ＝ ？':compFrac?'已知'+r.targetLabel+'佔 '+r.compStr+'，由整體 '+r.tot+' 求數量':done0?'用 '+r.wholeFrac+' − '+num+'/'+den+' 算出'+r.targetLabel+'佔幾分之幾':'整體由'+r.givenLabel+'和'+r.targetLabel+'合起來，共 '+r.wholeFrac);
   }else if(r.visual==='frac-of-whole'){
     const den=r.den||4, num=r.num||1, num2=r.num2||0, tot=r.tot||20, per=session.filled('unitShare')||(done0?String(tot/den):'？');
     const dx=300/den;

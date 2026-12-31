@@ -332,6 +332,19 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
  for(const st of classBoys.plan.steps)assert.ok(st.ask.length<=25,'ask too long: '+st.ask);
  for(const a of ['sub','3/5','mul'])assert.equal(classBoys.attempt(a),true);
  assert.ok(classBoys.finished);
+ // Vertical stacked fractions in HTML & SVG (never raw "/" in displayed fractions, while keeping km/h untouched)
+ const {fmtHtml,text:svgText}=require('../shared/rescue/boards/common.js');
+ const htmlF=fmtHtml('女生佔 2/5，計算 5/5 − 2/5 和 1 3/4，速率 60 km/h');
+ assert.match(htmlF,/rg-frac.*rg-fn">2<.*rg-fd">5</);
+ assert.match(htmlF,/rg-mixed.*>1<.*rg-fn">3<.*rg-fd">4</);
+ assert.match(htmlF,/km\/h/);
+ assert.doesNotMatch(htmlF.replace(/km\/h/g,''),/\d\/\d/);
+ const svgF=svgText(170,18,'擴分對照：3/4 ＝ ？/8');
+ assert.match(svgF,/<line /);
+ assert.match(svgF,/rg-svg-f.*>3</);
+ assert.match(svgF,/rg-svg-f.*>4</);
+ assert.match(svgF,/rg-svg-f.*>？</);
+ assert.doesNotMatch(svgF,/>[^<]*\/[^<]*</);
  // Even without verify(), casual words must NEVER hijack into clock, 3D solid, algebra, position, or choose-unit!
  assert.equal(prepare({text:'商店上午賣出 15 個蘋果，下午賣出 20 個蘋果，共賣出多少個？',exerciseKind:'choice'},core),null);
  assert.equal(prepare({text:'超市有 24 個罐頭，賣出 8 個，還剩多少個？',exerciseKind:'choice'},core),null);

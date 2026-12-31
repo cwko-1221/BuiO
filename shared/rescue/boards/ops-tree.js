@@ -59,8 +59,10 @@ export function opsTree(session){
           edges='<rect x="'+Math.max(8,bx)+'" y="'+(P.y-19)+'" width="'+Math.min(324,bw)+'" height="'+(L.y-P.y+36)+'" rx="12" fill="#fff7db" fill-opacity=".85" stroke="#d79c38" stroke-dasharray="5 3" stroke-width="2"/>'+edges;
         }
       }else{
-        const w=Math.max(38,Math.min(64,n.text.length*11+14));
-        nodes+=rect(P.x-w/2,P.y-13,w,26,'#eef7ec')+text(P.x,P.y+5,n.text);
+        const isF=n.text.includes('/');
+        const w=Math.max(38,Math.min(64,(isF?3:n.text.length)*11+14));
+        const bh=isF?34:26;
+        nodes+=rect(P.x-w/2,P.y-bh/2,w,bh,'#eef7ec')+text(P.x,P.y+5,n.text);
       }
     }
     render(tree);

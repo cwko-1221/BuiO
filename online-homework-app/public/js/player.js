@@ -87,7 +87,14 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   const seedOf = question => `${seed}:${question.id}`;
 
   // ------------------------------------------------------------ one question
-  function chip(label, attributes, extra = '') { return `<button type="button" class="chip ${extra}" ${attributes}>${esc(label)}</button>`; }
+  const isMath = content.subject === 'math';
+  const showFrac = html => isMath ? html.replace(/(?:(\d+)\s+)?(\d+|？|\?)\s*\/\s*(\d+|？|\?)/g, (_, w, n, d) => {
+    const f = `<span class="rg-frac"><span class="rg-fn">${n}</span><span class="rg-fd">${d}</span></span>`;
+    return w ? `<span class="rg-mixed"><span>${w}</span>${f}</span>` : f;
+  }) : html;
+  const showText = value => showFrac(esc(value));
+  const showLines = value => showFrac(lines(value));
+  function chip(label, attributes, extra = '') { return `<button type="button" class="chip ${extra}" ${attributes}>${showText(label)}</button>`; }
   const mark = right => checked ? (right ? 'right' : 'wrong') : '';
   function body(question) {
     const lock = locked(question);
@@ -104,7 +111,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
             const wrongBefore = !checked && before === i;
             const state = checked ? correct(i) ? many && !chosen(i) ? 'missed' : 'right' : chosen(i) ? 'wrong' : '' : wrongBefore ? 'wrong' : chosen(i) ? 'on' : '';
             const image = question.images?.[i], letter = 'ABCDEF'[i];
-            return `<button type="button" class="option ${state}" data-option="${i}" aria-pressed="${chosen(i)}" ${off || (wrongBefore ? 'disabled' : '')}><b>${letter}</b>${image ? `<img src="${media(image)}" alt="${option ? '' : esc(t('optionN', { n: letter }))}">` : ''}${option ? `<span>${esc(option)}</span>` : ''}</button>`;
+            return `<button type="button" class="option ${state}" data-option="${i}" aria-pressed="${chosen(i)}" ${off || (wrongBefore ? 'disabled' : '')}><b>${letter}</b>${image ? `<img src="${media(image)}" alt="${option ? '' : esc(t('optionN', { n: letter }))}">` : ''}${option ? `<span>${showText(option)}</span>` : ''}</button>`;
           }).join('')}</div>`;
       }
       case 'spot': {
@@ -122,7 +129,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       case 'fill': {
         let i = -1;
         const text = core.parseBlanks(question.text).map(part => {
-          if (!part.accept) return lines(part.text);
+          if (!part.accept) return showLines(part.text);
           i++;
           const size = Math.min(16, Math.max(4, ...part.accept.map(item => [...item].reduce((sum, char) => sum + (char > '\u00ff' ? 2 : 1), 1))));
           const state = checked ? mark(right[i]) : lock[i] ? 'right' : '';
@@ -413,7 +420,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
       ${preview ? `<p class="trial">${t('trialNote')}</p>` : ''}
       ${question ? `<main>${hasPassage ? `<section class="passage"><button type="button" class="passagehead" data-passage aria-expanded="${passageOpen}"><b>${esc(passage.title || t(heardPassage ? 'listening' : 'passage'))}</b><span>${passageOpen ? '▲' : '▼'}</span></button>${passageOpen ? `<div class="passagetext">${(passage.images || []).map(id => `<img src="${media(id)}" alt="">`).join('')}${heardPassage ? `${hearHtml('passage')}<p class="muted">${t('hearFirst')}</p>` : passage.text ? readButton('passage') : ''}${passageHtml}</div>` : ''}</section>` : ''}
         <section class="question" data-exercise-kind="${esc(question.type)}" data-instrument="${esc(question.tool || '')}"><div class="qhead"><span class="qno">${at + 1}</span><span class="tag ${question.type}">${t(question.chartKind?'chart.'+question.chartKind:Object.hasOwn(core.UNIT_TASKS,question.tool)?'type.calc':`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}${['dictation', 'word'].includes(question.type) ? '' : readButton('question')}</div>
-          ${promptOf(question) ? `<h2>${lines(promptOf(question))}</h2>` : ''}${question.image && !['spot', 'label'].includes(question.type) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
+          ${promptOf(question) ? `<h2${isMath ? ` data-exercise="${esc(promptOf(question))}"` : ''}>${showLines(promptOf(question))}</h2>` : ''}${question.image && !['spot', 'label'].includes(question.type) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
           <div class="qbody">${body(question)}</div>
           ${!checked && content.subject==='math'?paperMarkup(t):''}${feedback(question)}
           <div class="actions">${checked && manual(question) ? `<button type="button" class="ghost" data-redo>${t('changeAnswer')}</button>` : ''}${checked ? `<button type="button" class="primary" data-forward>${t(at === questions.length - 1 ? 'toEnd' : 'next')} →</button>` : `<button type="button" class="primary" data-check ${ready(question) ? '' : 'disabled'}>${t(manual(question) ? 'saveAnswer' : question.type === 'word' ? 'finishWord' : 'check')}</button>`}</div></section></main>` : finish()}

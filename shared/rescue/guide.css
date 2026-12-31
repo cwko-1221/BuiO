@@ -61,3 +61,8 @@ text.rg-tool-hl{fill:#d75421!important;stroke:none!important;font-weight:800;fil
 .rg-lab button.on{background:#e7942f;border-color:#b2461b;color:#fff}
 .rg-tree-node{cursor:pointer}
 .rg-tree-node:hover rect,.rg-tree-node:hover circle{stroke:#b2461b;stroke-width:3}
+.rg-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 .16em;font-size:.86em;font-weight:700}
+.rg-fn{display:block;padding:0 .18em .05em;border-bottom:1.8px solid currentColor;text-align:center;min-width:1.15em}
+.rg-fd{display:block;padding:.05em .18em 0;text-align:center;min-width:1.15em}
+.rg-mixed{display:inline-flex;align-items:center;gap:.08em;vertical-align:middle}
+.rg-panel svg text.rg-svg-f{font-size:12px;font-weight:700}
