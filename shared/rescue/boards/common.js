@@ -2,7 +2,8 @@ export const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;')
 export const button=(label,kind,value='',attrs='')=>'<button type="button" data-act="'+kind+'" data-val="'+esc(value)+'" '+attrs+'>'+esc(label)+'</button>';
 export const choice=(label,value)=>button(label,'answer',value);
 export function renderChoices(choices,seed=''){
-  if(!Array.isArray(choices)||choices.length<=1)return (choices||[]).map(([v,l])=>choice(l,v)).join('');
+  if(!Array.isArray(choices)||!choices.length)return '';
+  if(choices.length===1)return '<div class="rg-choices">'+choice(choices[0][1],choices[0][0])+'</div>';
   // Deterministic seeded Fisher-Yates shuffle so correct option is not biased to index 0
   let h=2166136261;
   for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}
@@ -12,7 +13,7 @@ export function renderChoices(choices,seed=''){
     const j=h%(i+1);
     [arr[i],arr[j]]=[arr[j],arr[i]];
   }
-  return arr.map(([v,l])=>choice(l,v)).join('');
+  return '<div class="rg-choices">'+arr.map(([v,l])=>choice(l,v)).join('')+'</div>';
 }
 export const svg=(name,content,height=112)=>'<svg role="img" aria-label="'+esc(name)+'" viewBox="0 0 340 '+height+'">'+content+'</svg>';
 export const text=(x,y,t)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle">'+esc(t)+'</text>';
