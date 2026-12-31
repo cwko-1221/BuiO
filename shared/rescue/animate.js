@@ -99,14 +99,14 @@ export function animateStep(wrap) {
   if (pEl && typeof pEl.animate === 'function') {
     runningAnims.push(pEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.45 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 780, easing: 'ease-out', fill: 'both' }
+      { duration: 1050, easing: 'ease-out', fill: 'both' }
     ));
   }
   const outEl = wrap.querySelector('output');
   if (outEl && typeof outEl.animate === 'function') {
     runningAnims.push(outEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.5 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 580, delay: 420, easing: 'ease-out', fill: 'both' }
+      { duration: 760, delay: 560, easing: 'ease-out', fill: 'both' }
     ));
   }
   const statusEl = wrap.querySelector('[role=status]:not(:empty)');
@@ -271,7 +271,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 4;
+        cursor += weight + 6;
       } else {
         const origOp = el.style.opacity;
         el.style.opacity = '0';
@@ -381,7 +381,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 4;
+        cursor += weight + 6;
       } else {
         // Smooth left-to-right handwritten clip reveal for Chinese/mixed labels
         const cid = 'rg-clip-' + (++clipSeq);
@@ -413,7 +413,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 3;
+        cursor += weight + 5;
       }
     }
   }
@@ -426,7 +426,7 @@ export function animateStep(wrap) {
   }
 
   const totalWeight = cursor;
-  const duration = Math.max(2100, Math.min(4400, totalWeight * 12.5));
+  const duration = Math.max(3000, Math.min(6200, totalWeight * 17.5));
   const pencil = createPencil(pencilScale);
   svg.classList.add('rg-animating');
   svg.append(pencil);
@@ -435,7 +435,7 @@ export function animateStep(wrap) {
   let finished = false;
   const started = new Set();
   const completed = new Set();
-  const t0 = performance.now() + 260;
+  const t0 = performance.now() + 340;
 
   function cleanupAll() {
     if (finished) return;
