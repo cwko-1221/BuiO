@@ -1,0 +1,67 @@
+<p>BuiO Learning (the website and the app) is run by {{nameEn}} (“the school”) for its own pupils and teachers. This page says what is collected, how it is used, which companies handle it, and how parents and pupils can see it or have it deleted.</p>
+<p class="small">Effective date: {{effectiveDate}}</p>
+<h2>In short</h2>
+<ul>
+<li>The school makes every account. Pupils give no e-mail address, telephone number or home address.</li>
+<li>There are no advertisements and no tracking across other apps or websites. Data is never sold.</li>
+<li>Nothing can be paid for in the app. Coins in Pet Paradise are earned by learning or given by a teacher. They cannot be bought.</li>
+<li>Before AI or speech scoring is used, the app names the company that receives the data and asks for agreement.</li>
+</ul>
+<h2>What is collected</h2>
+<dl>
+<div><dt>Account</dt><dd>Name, pupil or teacher number, class, class number, subject groups and language. Passwords are kept only as hashes, which cannot be turned back into the password.</dd></div>
+<div><dt>Learning records</dt><dd>Answers, scores and times in each subject, homework and missing homework, science lab progress, results of class games, and assessment results imported by teachers.</dd></div>
+<div><dt>Work that pupils hand in</dt><dd>Text, handwriting and photos in online homework, reading recordings, science inquiry videos (one minute at most; location details are removed before storing), and what teachers and pupils write and draw on whiteboards.</dd></div>
+<div><dt>Pet Paradise</dt><dd>Pets, coins, items and game progress, and what is needed for classmates to visit and to meet in the same place.</dd></div>
+<div><dt>Reward shop</dt><dd>When pupils exchange coins for real gifts at school: which gift, when, and whether a teacher has handed it over.</dd></div>
+<div><dt>“Tell a teacher”</dt><dd>When a pupil reports a science inquiry video or a reply, the reporter, the reason and the time are kept. Only teachers see this. The pupil who was reported is not told.</dd></div>
+<div><dt>AI chat</dt><dd>Chats store text and replies. Teachers’ chats can also store pictures and files. Pupils may select one photo per question. The platform re-encodes it and sends it to Cloudflare AI for that question only, without saving it in chat. Cover names and faces first. They are not automatically masked. A teacher opens it for pupils class by class. Teachers can read pupils’ chats. If something a pupil writes suggests that the pupil is unsafe or needs help, the platform tells teachers by itself. They see the pupil’s name, class and those words.</dd></div>
+<div><dt>Technical records</dt><dd>Connection errors, page speed and server records, used to find faults.</dd></div>
+</dl>
+<h2>What the app asks permission for</h2>
+<ul>
+<li>Camera: science inquiry videos and photos of homework.</li>
+<li>Microphone: reading practice, sound for videos, and the class sound level activity. That activity only measures how loud it is and records nothing.</li>
+<li>Photos: only the photo or video you choose is read.</li>
+<li>Notifications: the homework reminder is made by the device itself and can be turned off in the app’s settings.</li>
+</ul>
+<p>The app does not read your location or contacts. Permissions can be changed at any time in iOS Settings.</p>
+<h2>What it is used for</h2>
+<p>Teaching only: signing in and carrying on with learning, marking and feedback, showing teachers how pupils are doing, running class activities, and keeping the platform safe and working.</p>
+<h2>Companies that handle data for the school</h2>
+<p>The platform uses the services below. Their servers may be outside Hong Kong.</p>
+<dl>
+<div><dt>Render</dt><dd>Runs the platform’s server and keeps server records.</dd></div>
+<div><dt>Supabase</dt><dd>The database, and storage for recordings, videos and photos.</dd></div>
+<div><dt>Cloudflare</dt><dd>Delivers the pages and protects against attacks. Its AI is used in the AI chat of pupils and teachers, in online homework to write questions, read handwriting and mark, and for the hints of “AI Help”. Most maths hints are generated on the device or from a pre-validated structure without sending any picture. When an unrecognised text-only maths problem needs analysis, only the veiled question text (never the pupil’s answer or a picture) is sent to identify the mathematical relationship. No picture is sent for listening, dictation or photo questions. Vision hints are used only when an image or handwriting is required, sending the subject, language and one picture to the school platform. The picture may include the question, illustrations, reading passage, the pupil’s current answer, working and marks on maths scratch paper. Names in the picture are not replaced by codes. Please do not write names. The platform may send the same picture to Cloudflare AI twice, first to transcribe sums, then to generate hints. If the platform finds an error, the second request can also include the equation and the check result. What pupils type to the AI and the work they hand in go to no other AI company.</dd></div>
+<div><dt>Microsoft Azure speech</dt><dd>Reads text aloud and scores pupils’ reading recordings.</dd></div>
+<div><dt>OpenRouter and the makers of its models (Z.ai, NVIDIA)</dt><dd>Used only for teachers’ AI chat and for writing homework, and usually tried first. They receive the teacher’s request and the material the teacher adds. NVIDIA keeps what it is sent, so it is not used once pupils’ records are involved. In teachers’ AI chat, pupils’ names are first replaced by codes and Hong Kong identity card numbers are removed.</dd></div>
+<div><dt>Google</dt><dd>Receives a teacher’s request and material only when the teacher chooses a Google model.</dd></div>
+<div><dt>Exa</dt><dd>Receives the search words when a teacher searches the web in the AI chat.</dd></div>
+</dl>
+<p>A few pages load code or fonts from jsDelivr, cdnjs, SheetJS or Google Fonts. The QR code on the login page is made by goqr.me (api.qrserver.com), which receives only the platform’s address. Some pictures and emoji in Chinese practice are loaded from GitHub. These companies therefore receive the device’s network address.</p>
+<h2>Who can see it</h2>
+<ul>
+<li>Teachers of the school can see pupils’ learning records and the work they hand in.</li>
+<li>Classmates can see your name, pet and scores in games, rankings and visits.</li>
+<li>Other pupils see a science inquiry video only after a teacher has approved it.</li>
+</ul>
+<h2>How long it is kept</h2>
+<ul>
+<li>Pictures in the AI chat: 14 days. Files in the AI chat: 180 days. At most 100 chats are kept for each account.</li>
+<li>Unfinished whiteboards: 2 hours.</li>
+<li>Accounts, learning records, recordings and videos: {{retentionEn}}</li>
+</ul>
+<p>Your agreement to AI and speech services is recorded only on your device. You can withdraw it in the app’s settings.</p>
+<p>For offline practice, the app stores the student’s name, account ID and practice questions on the device. A question list is available offline for 14 days and is deleted when the student signs out or switches accounts.</p>
+<p>The app keeps unfinished maths questions and progress, pending answers, marking results and reasons why work was not counted separately for each account. It sends answers only when the same student is signed in and online. Once the platform confirms processing, the app removes those pending answers. Maths sets must reach the platform within 30 days of issue. Results and notices stay on the device until shown on the student’s home page.</p>
+<p>The app uses server time for cleanup. It removes maths drafts over 30 days old during sync. A separate timer starts when the app first syncs while the student is signed out or another account is in use. If the student has not returned, the app deletes their remaining offline work at the next such sync more than 30 days later.</p>
+<h2>Seeing, correcting and deleting data</h2>
+<p>The school makes the accounts, so the school corrects and deletes them. Parents and pupils can ask the school to show, correct or delete personal data, including the whole account, recordings, videos and AI chats. The school checks who is asking and then acts. Pupils cannot delete AI chats themselves, because teachers need them to look after pupils’ safety.</p>
+<h2>Security</h2>
+<p>Connections are encrypted. Recordings and videos are in private storage and can be opened only after signing in. A sign-in lasts at most 365 days. Please sign out on a shared device.</p>
+<h2>Children</h2>
+<p>The platform is a school’s tool for its teachers and students. Students are about 6 to 12 and use it as arranged by the school. Please do not type telephone numbers, addresses or identity card numbers in exercises, videos or the AI chat.</p>
+<h2>Contact the school</h2>
+<p>{{privacyContactEn}}<br>E-mail: {{email}}<br>Telephone: {{phone}}<br>Address: {{addressEn}}</p>
+<p>Changes to this policy are published on this page. The school updates this page before it adds a new service provider.</p>

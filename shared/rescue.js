@@ -132,6 +132,28 @@
   const find = sel => host.querySelector(sel);
   const launch = find('.launch'), show = find('.show'), panel = find('section'), paper = find('canvas');
   const ctx = paper.getContext('2d'), caption = find('p'), ring = find('ellipse'), arrow = find('path');
+  const signs=document.createElement('div');
+  signs.className='signs';
+  signs.hidden=true;
+  paper.after(signs);
+  function askSign(step){
+    signs.replaceChildren();
+    signs.hidden=!step.choose;
+    find('.next').hidden=!!step.choose;
+    if(!step.choose)return;
+    for(const op of ('+-'.includes(step.choose)?'+-':'×÷')){
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=op==='-'?'−':op;
+      button.onclick=()=>{
+        if(steps?.[index]!==step)return;
+        if(op===step.choose)return advance();
+        caption.textContent=step.retry+' 再選一次。';
+        layout();
+      };
+      signs.append(button);
+    }
+  }
   const trial=document.createElement('div');
   trial.className='trial';
   trial.hidden=true;
@@ -360,9 +382,7 @@
   function local(screen) {
     const text = screen.body.texts[0] || '';
     if (subject === 'math' || (/^[\d\s.()+×÷%/=-]+$/.test(text) && /[+×÷-]/.test(text))) {
-      const lesson = window.mathLesson(text,en);
-      return [lesson.first,Object.values(lesson.methods)[0]].map(row=>({...row,target:0,
-      quote:row.formula.split('=')[0].replace(/([+×÷-])/g,' $1 ').replace(/\s+/g,' ').trim()}));
+      return window.mathLesson.drill(text,en);
     }
     if (subject === 'homework') {
       const guide = homeworkGuide(root);
@@ -376,10 +396,10 @@
     return steps[subject].map((caption,i)=>({caption,target: i && subject !== 'homework' ? Math.max(0,screen.nodes.findIndex(el=>el.matches('.tts-btn'))) : 0}));
   }
 
-  let root, screen, steps, index, marker, controller, timer, frame, layoutFrame, source;
+  let root, screen, steps, index, marker, controller, frame, layoutFrame, source;
   function stop() {
+    find('svg').querySelectorAll('.continuation').forEach(n=>n.remove());
     marker?.traceLine?.remove();
-    clearTimeout(timer);
     cancelAnimationFrame(frame);
     marker?.count?.setAttribute('display','none');
     if (marker?.svg) {
@@ -402,7 +422,65 @@
     launch.textContent=launchLabel;
     launch.removeAttribute('aria-busy');
   }
+  const lessons=new WeakMap();
+  let unmount;
+  function guided(attempt,allowAi=false){
+    if(en||!window.BuiGuide||!window.BuiHomeworkCore||!attempt?.math)return false;
+    const heading=subject==='math'?root:root.querySelector('h2')||root.querySelector('.filltext');
+    if(!heading)return false;
+    const key=attempt.key||root;
+    const fillEl=subject==='homework'&&root.dataset.exerciseKind==='fill'?root.querySelector('.filltext'):null;
+    let text=heading.dataset.exercise||heading.textContent||'';
+    if(fillEl&&fillEl!==heading){
+      const copy=fillEl.cloneNode(true);
+      copy.querySelectorAll('button,input').forEach(ch=>ch.replaceWith(' ___ '));
+      text=(text+' '+copy.textContent).trim();
+    }
+    const payload={...attempt,text,tool:attempt.tool||root.dataset.instrument||'',exerciseKind:attempt.exerciseKind||root.dataset.exerciseKind||''};
+    let lesson=lessons.get(key);
+    if(!lesson||lesson.wrong!==attempt.wrong||lesson.session.plan.text!==text.trim()){
+      const session=window.BuiGuide.prepare(payload,window.BuiHomeworkCore)||
+        window.BuiGuide.prepareStored?.(payload,window.BuiHomeworkCore);
+      if(session){
+        lessons.set(key,lesson={session,wrong:attempt.wrong});
+      }else if(allowAi&&window.BuiGuide.prepareOrganizer&&!root.querySelector('.qimage, .board img')){
+        // Tier 3 & 4: mount interactive organizer immediately while asking AI (max 12s, respects consent)
+        const org=window.BuiGuide.prepareOrganizer(payload,window.BuiHomeworkCore,true);
+        lessons.set(key,lesson={session:org,wrong:attempt.wrong,pending:true});
+        launch.setAttribute('aria-expanded','true');
+        unmount=window.BuiGuide.mount(org,heading,reset);
+        const aiCtrl=controller=new AbortController();
+        const timer=setTimeout(()=>aiCtrl.abort(),12000);
+        fetch('/api/ai-chat/screen-hints',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({mode:'understand',subject,texts:[text.slice(0,600)],english:false}),
+          signal:aiCtrl.signal
+        }).then(r=>r.ok?r.json():null).then(data=>{
+          clearTimeout(timer);
+          if(aiCtrl.signal.aborted||controller!==aiCtrl)return;
+          controller=null;
+          const aiSess=data?.understanding&&window.BuiGuide.prepareStored({...payload,understanding:data.understanding},window.BuiHomeworkCore);
+          if(aiSess){
+            lessons.set(key,{session:aiSess,wrong:attempt.wrong});
+            unmount?.();
+            unmount=window.BuiGuide.mount(aiSess,heading,reset);
+          }else{
+            org.plan.relation.waiting=false;
+          }
+        }).catch(()=>{
+          clearTimeout(timer);
+          if(controller===aiCtrl)controller=null;
+          org.plan.relation.waiting=false;
+        });
+        return true;
+      }else return false;
+    }
+    launch.setAttribute('aria-expanded','true');
+    unmount=window.BuiGuide.mount(lesson.session,heading,reset);
+    return true;
+  }
   function reset() {
+    unmount?.();unmount=null;
     stop();
     controller?.abort();
     ready();
@@ -412,7 +490,11 @@
     caption.textContent = '';
     ctx.clearRect(0,0,paper.width,paper.height);
   }
-  window.BuiRescue = {reset};
+  window.BuiRescue = {reset,review(){
+    sync();
+    const attempt=root?.requestMathHelp?.(true);
+    if(attempt?.wrong!=null&&!unmount)guided(attempt);
+  }};
   function erase() {
     stop();
     controller?.abort();
@@ -425,7 +507,7 @@
     if (root !== next) reset();
     root = next;
     host.hidden = !root?.getClientRects().length;
-    if (host.hidden && screen) reset();
+    if (host.hidden && (screen||unmount)) reset();
     document.body.classList.toggle('has-rescue',!host.hidden);
   }
   const observer = new MutationObserver(sync);
@@ -433,11 +515,27 @@
     {childList:true,subtree:true,attributes:true,attributeFilter:['style','data-exercise']});
   sync();
 
-  function locate(el,quote) {
+  function locate(el,quote,occurrence=0) {
     if (!quote) return el;
+    if(el.dataset.exercise && /^\d+\s*\/\s*\d+$/.test(quote)){
+      const matches=[...el.querySelectorAll('.display-fraction')].filter(n=>
+        n.firstChild.textContent+'/'+n.lastChild.textContent===quote.replace(/\s/g,''));
+      if(matches[occurrence])return matches[occurrence];
+    }
+    const normal=s=>s.replace(/[−－–]/g,'-').replace(/（/g,'(').replace(/）/g,')');
+    quote=normal(quote);
+    const number = /^\d+(?:\.\d+)?$/.test(quote);
     const walk = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
-      const node = walk.currentNode, at = node.data.indexOf(quote);
+      const node = walk.currentNode;
+      let at = -1;
+      // A cue for 3 must not circle a digit in 23 or 3.5.
+      const contents=normal(node.data);
+      while ((at = contents.indexOf(quote,at+1)) >= 0) {
+        if (number && (/\d\.?$/.test(node.data.slice(0,at)) ||
+            /^\.?\d/.test(node.data.slice(at+quote.length)))) continue;
+        if (occurrence-- === 0) break;
+      }
       if (at < 0) continue;
       const range = new Range();
       range.setStart(node,at);
@@ -448,7 +546,10 @@
   }
   function layout() {
     if (!marker) return;
-    const r = marker.anchor.getBoundingClientRect(), point = marker.point;
+    const point = marker.point;
+    const lines=marker.anchor instanceof Range&&!point?
+      [...marker.anchor.getClientRects()].filter(r=>r.width&&r.height):[];
+    const r=lines[0]||marker.anchor.getBoundingClientRect();
     const x = r.left + r.width * (point ? point[0]/100 : .5);
     const y = r.top + r.height * (point ? point[1]/100 : .5);
     const rx = point ? 34 : Math.min(innerWidth/2-9,r.width/2+9);
@@ -457,13 +558,14 @@
     let left = Math.max(8,Math.min(innerWidth-w-8,x-w/2));
     const navBottom = subject === 'homework' ? Math.max(68,(document.querySelector('.dots')?.getBoundingClientRect().bottom || 0)+10) : 68;
     const roomUnder=subject==='homework' && root.getBoundingClientRect().bottom+12+h < innerHeight;
-    const below = roomUnder || y+ry+32+h < innerHeight || (y-ry-32-h < navBottom && y < innerHeight/2);
-    let top = Math.max(64,Math.min(innerHeight-h-8,below ? y+ry+32 : y-ry-32-h));
+    const bottom=lines.length>1?lines.at(-1).bottom+6:y+ry;
+    const below = roomUnder || bottom+32+h < innerHeight || (y-ry-32-h < navBottom && y < innerHeight/2);
+    let top = Math.max(64,Math.min(innerHeight-h-8,below ? bottom+32 : y-ry-32-h));
     const right = x+rx+w+55 < innerWidth;
     const graphic=root.dataset.instrument && root.querySelector('.mathtool')?.getBoundingClientRect();
     const instrument=graphic && y>=graphic.top && y<=graphic.bottom && graphic;
     const beside = instrument && instrument.right + w + 25 < innerWidth;
-    const side = beside || !instrument && !roomUnder && (right || x-rx-w-55 > 0);
+    const side = beside || lines.length<2 && !instrument && !roomUnder && (right || x-rx-w-55 > 0);
     if (beside) {
       left = instrument.right+14;
       top = Math.max(66,Math.min(innerHeight-h-8,y-h/2));
@@ -484,7 +586,21 @@
     const visible = !marker.writeOnly && !marker.count && !marker.svg && y+ry>0 && y-ry<innerHeight;
     find('svg').style.visibility = visible ? 'visible':'hidden';
     for (const [attr,v] of Object.entries({cx:x,cy:y,rx,ry})) ring.setAttribute(attr,v);
+    // A keyword can straddle a line break on a narrow screen. A single
+    // bounding box would surround the unrelated text between its ends.
+    find('svg').querySelectorAll('.continuation').forEach(n=>n.remove());
+    for(const line of lines.slice(1)){
+      const part=ring.cloneNode(false);
+      part.setAttribute('class','continuation');
+      part.style.strokeDasharray='none';
+      for(const [attr,v] of Object.entries({cx:line.left+line.width/2,cy:line.top+line.height/2,rx:line.width/2+7,ry:line.height/2+5}))part.setAttribute(attr,v);
+      ring.parentNode.append(part);
+    }
     const d = below ? 1 : -1, tip = y+d*(ry+4);
+    // Keep the red ring, but don't point through the next line of a story.
+    const stem=marker.anchor.startContainer?.parentElement?.closest('h2,.filltext')?.getBoundingClientRect();
+    arrow.style.visibility=lines.length>1 || stem &&
+      (below ? stem.bottom>tip+9 : stem.top<tip-9) ? 'hidden':'';
     if (instrument) {
       const dir = x > innerWidth-85 ? -1 : 1, edge = x+dir*(rx+4);
       arrow.setAttribute('d','M'+(edge+dir*42)+' '+(y-19)+' Q'+(edge+dir*30)+' '+y+' '+edge+' '+y+' m'+dir*10+' -8 l'+(-dir*10)+' 8 '+dir*10+' 7');
@@ -514,8 +630,9 @@
     const step = steps[index];
     const target=step.box && screen.capture.target(step,locate);
     const el = target?.el || step.anchor || step.svg || step.count?.ownerSVGElement || step.selector && root.querySelector(step.selector) || step.point && screen.picture || screen.nodes[step.target] || root;
-    marker = {anchor:target?.anchor || locate(el,step.quote),point:step.point,count:step.count,svg:step.svg};
-    marker.writeOnly=step.action==='write' && !step.quote;
+    marker = {anchor:target?.anchor || locate(el,step.quote,step.occurrence),point:step.point,count:step.count,svg:step.svg};
+    marker.writeOnly=step.action==='write' && !step.quote ||
+      !!step.quote && !target && marker.anchor===el;
     showTrial(step);
     if(step.trace?.ownerSVGElement){
       const line=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -561,6 +678,7 @@
     find('strong').textContent = source + '  ·  ' + (index+1)+' / '+steps.length;
     find('.next').textContent = index+1 < steps.length ? say('再教一步','Next step') : say('等我試吓','My turn');
     caption.textContent = step.caption;
+    askSign(step);
     const board = steps.board;
     panel.classList.toggle('columns',!!board);
     paper.hidden = !board && !step.formula;
@@ -588,8 +706,6 @@
       const p = reduced ? 1 : Math.max(0,Math.min(1,(now-start-delay)/(plan?Math.min(5200,plan.length*4):550)));
       if (plan) draw(ctx,plan,p);
       if (p < 1) frame = requestAnimationFrame(write);
-      else timer = setTimeout(advance,step.count || step.svg ? (index===steps.length-1 ? 3700 : 1550) :
-        board ? (index===steps.length-1 ? 3500 : 1450) : Math.max(5600,step.caption.length*(en?65:160)));
     }
     frame = requestAnimationFrame(write);
   }
@@ -617,17 +733,15 @@
     play();
   }
 
-  document.addEventListener('toggle',e=>{if(screen && root?.contains(e.target)) reset();},true);
-  document.addEventListener('input',e=>{
-    if(screen && (root?.contains(e.target)||e.target.matches('.answer-input'))) reset();
-  },true);
-  document.addEventListener('pointerdown',e=>{if(screen && e.target.id==='scratchpad') reset();},true);
+  document.addEventListener('toggle',reposition,true);
+  document.addEventListener('input',reposition,true);
   launch.onclick = async () => {
     if (!show.hidden) return erase();
-    if (controller) return reset();
+    if (controller||unmount) return reset();
     if (!root) return;
     screen=read(root);
     screen.attempt=root.requestMathHelp?.();
+    if(guided(screen.attempt,true))return;
     if (!screen.nodes.length) return reset();
     launch.setAttribute('aria-expanded','true');
     const current=controller=new AbortController();
@@ -636,12 +750,49 @@
       const prompt=screen.body.texts[0];
       const expression=screen.attempt?.expression;
       const protectedType=screen.attempt?.math && ['choice','multi','order','sort','match','fill'].includes(type);
-      const plan=protectedType?window.mathLesson.concept(screen.body.texts.slice(0,2).join(' '),type,en):
+      let story;
+      if(screen.attempt?.math && !root.dataset.instrument && ['calc','choice','fill'].includes(type)){
+        for(const [target,node] of screen.nodes.entries()){
+          if(!node.matches('h2,.filltext'))continue;
+          story=window.mathLesson.story?.(screen.body.texts[target],expression,screen.attempt.verify,screen.attempt.wrong!=null,en);
+          if(story){for(const step of story)step.target=target;break;}
+        }
+      }
+      const stem=screen.body.texts.filter((_,k)=>screen.nodes[k].matches('h2,.filltext')).join(' ');
+      const plan=story||(protectedType?window.mathLesson.concept(stem,type,en):
         type==='calc' && !root.dataset.instrument && (window.mathLesson.reasoning(prompt,en,screen.attempt?.wrong,expression)||
-        (expression&&!window.mathLesson.columns(prompt,en)&&window.mathLesson.operations(prompt,expression,en)));
+        (expression&&!window.mathLesson.columns(prompt,en)&&window.mathLesson.operations(prompt,expression,en))));
       if(plan){
+        if(!story && type==='calc' && /[=＝]/.test(prompt)){
+          const eqPos=prompt.search(/[=＝]/);
+          for(const step of plan){
+            if(!step.quote || !/^\d+$/.test(step.quote))continue;
+            const matches=[...prompt.matchAll(/\d+(?:\.\d+)?/g)].filter(m=>m[0]===step.quote);
+            const i=matches.findIndex(m=>m.index>eqPos);
+            if(i>=0)step.occurrence=i;
+          }
+        }
+        if(protectedType&&!story&&!en){
+          // Restrict highlights to the question stem, never to answer options.
+          const cues=/\d+\s*個\s*\d+\s*相加|非正方形的長方形|只有一條|變化趨勢|一星期|對角線|距離處處相等|圓周上各點|距離都相同|對邊長度|四個角|邊和角|左端對齊|右端|硬幣|壹毫|沒有尖頂|上下兩面|左至右|右至左|之間|城市|距離|24 小時報時|下午|分配性質|正北|正東|全長的|乘以\s*10+|除以\s*10+|體積|立方厘米|毫升|圖形名稱|性質|對稱|截面|直徑|半徑|圓周長|圓面積|由小到大|由大到小|由細到大|由大到細|順數|倒數|[個十百千萬]位數字|直角|垂直|銳角|鈍角|等長|一樣長|四條邊|對邊|角度|邊長|對稱軸|摺疊|對摺|直徑|半徑|圓心|截面|底面|平面|曲面|對角線|公倍數|公因數|倍數|因數|分針|時針|三角形|長方形|正方形|梯形|菱形|小數點|百分數|分數|分母|分子|平均分|相差|合共|一共|還剩|每/g;
+          const anchors=[];
+          for(const [target,node] of screen.nodes.entries()){
+            if(!node.matches('h2,.filltext'))continue;
+            for(const [quote] of screen.body.texts[target].matchAll(cues)){
+              if(!anchors.some(a=>a.quote===quote))anchors.push({target,quote});
+            }
+          }
+          if(anchors.length||plan.some(x=>x.quote)){
+            plan.forEach((step,i)=>{
+              const at=step.quote&&screen.nodes.findIndex((el,k)=>el.matches('h2,.filltext')&&screen.body.texts[k].includes(step.quote));
+              if(Number.isInteger(at)&&at>=0)step.target=at;
+              else if(anchors.length)Object.assign(step,i?anchors.at(-1):anchors[0]);
+            });
+          }
+        }
+        if(protectedType && type==='multi'&&!en&&!story)plan.push({target:0,quote:stem.match(/所有|哪些|哪兩個|正確/)?.[0],caption:'逐句試一試，能找到反例嗎？再檢查有沒有漏選。',action:'write'});
         steps=plan;
-        source=plan.some(s=>s.trial)?say('試數示範','Trial method'):say('分步示範','Worked steps');
+        source=story?'讀題列式':plan.some(s=>s.trial)?say('試數示範','Trial method'):say('分步示範','Worked steps');
         index=0;
         return play();
       }
@@ -675,5 +826,5 @@
   find('.again').onclick = () => {index=0;play();};
   find('.next').onclick = advance;
   find('.close').onclick = erase;
-  addEventListener('keydown',e=>{if(e.key==='Escape' && screen) show.hidden?reset():erase();});
+  addEventListener('keydown',e=>{if(e.key==='Escape' && (screen||unmount)) show.hidden?reset():erase();});
 })();

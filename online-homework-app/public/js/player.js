@@ -1,3 +1,4 @@
+import { paperMarkup, mountPaper } from './working-paper.js?v=ink1';
 // Works through one homework. The pupil page and the teacher's trial run share it.
 import { core, t, esc, lines, media, toast, promptOf } from './common.js';
 import { boardHtml, areasHtml, pinHtml, namesHtml } from './board.js';
@@ -273,6 +274,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     if (question.type === 'word') { const mark = core.markOf(question, tries); return mark === null ? `<div class="feedback wait">${t('teacherHears')}</div>` : `<div class="feedback ${mark === 1 ? 'good' : 'try'}" role="status"><b>${t(mark === 1 ? 'wordGood' : 'wordTry')}</b>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}</div>`; }
     const right = core.partsRight(question, tries[tries.length - 1]).every(Boolean);
     if (right) return `<div class="feedback good" role="status"><b>${t(tries.length === 1 ? 'rightFirst' : 'rightSecond')}</b>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}</div>`;
+    if (!checked && content.subject==='math' && question.byAi && question.hint) return '<div class="feedback try" role="status"><b>'+t('tryAgain')+'</b><p>'+t('mathRetry')+'</p></div>';
     if (!checked) return `<div class="feedback try" role="status"><b>${t('tryAgain')}</b>${question.hint ? `<p data-icon="bulb">${lines(question.hint)}</p>` : ''}</div>`;
     return `<div class="feedback bad" role="status"><b>${t('answerIs')}</b><p>${question.type === 'spot' ? t('seeAreas') : ['mark', 'fix', 'punct'].includes(question.type) ? t('seeText') : lines(core.correctText(question))}</p>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}${question.evidence ? `<p class="evidence">${t(heardPassage ? 'fromSound' : 'fromText')}：「${lines(question.evidence)}」</p>` : ''}</div>`;
   }
@@ -413,20 +415,45 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
         <section class="question" data-exercise-kind="${esc(question.type)}" data-instrument="${esc(question.tool || '')}"><div class="qhead"><span class="qno">${at + 1}</span><span class="tag ${question.type}">${t(question.chartKind?'chart.'+question.chartKind:Object.hasOwn(core.UNIT_TASKS,question.tool)?'type.calc':`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}${['dictation', 'word'].includes(question.type) ? '' : readButton('question')}</div>
           ${promptOf(question) ? `<h2>${lines(promptOf(question))}</h2>` : ''}${question.image && !['spot', 'label'].includes(question.type) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}
           <div class="qbody">${body(question)}</div>
-          ${!checked && content.subject==='math'?`<details class="workpaper" ${workingPaper.has(at)?'open':''} style="margin:14px 0;color:#12645e"><summary style="cursor:pointer;font-weight:600">${t('workpaper')}</summary><textarea rows="3" class="answer" data-paper spellcheck="false" autocomplete="off" maxlength="600" style="margin-top:8px;line-height:1.65;background:#fffcf3" aria-label="${esc(t('workpaper'))}">${esc(workingPaper.get(at)||'')}</textarea></details>`:''}${feedback(question)}
+          ${!checked && content.subject==='math'?paperMarkup(t):''}${feedback(question)}
           <div class="actions">${checked && manual(question) ? `<button type="button" class="ghost" data-redo>${t('changeAnswer')}</button>` : ''}${checked ? `<button type="button" class="primary" data-forward>${t(at === questions.length - 1 ? 'toEnd' : 'next')} →</button>` : `<button type="button" class="primary" data-check ${ready(question) ? '' : 'disabled'}>${t(manual(question) ? 'saveAnswer' : question.type === 'word' ? 'finishWord' : 'check')}</button>`}</div></section></main>` : finish()}
     </div>`;
     if (question?.type === 'dictation' && question.write && !typed && !checked) startWriting(question);
     if (question?.type === 'word' && document.getElementById('pad')) startWriting(question);
+    const pad = root.querySelector('.workpaper');
+    if (pad) {
+      if (!workingPaper.has(question.id)) workingPaper.set(question.id, { open: false, strokes: [] });
+      mountPaper(pad, workingPaper.get(question.id));
+    }
     const exercise=root.querySelector('.question[data-exercise-kind]');
     if(exercise && !checked){
-      exercise.requestMathHelp=()=>{
+      exercise.requestMathHelp=(automatic=false)=>{
         const previous=helped.has(question.id);
-        helped.add(question.id);
+        if(!automatic)helped.add(question.id);
         const last=triesOf(question).at(-1);
         const result=question.expression && core.evaluate(question.expression);
         const expression=result && core.sameNumber(core.showNumber(result,true),question.answer)?question.expression:'';
-        return {previous,math:content.subject==='math',expression,wrong:last!==undefined && !core.partsRight(question,last).every(Boolean)?last:null};
+        // Validate a proposed reading on this device. Never put a marking key
+        // in the DOM or in the image request.
+        const verify=proposed=>{
+          const worked=core.evaluate(proposed);
+          if(!worked)return false;
+          const value=core.showNumber(worked,true);
+          if(question.type==='calc')return core.sameNumber(value,question.answer);
+          if(question.type==='fill'){
+            const blanks=core.blanksOf(question);
+            return blanks.length===1&&blanks[0].accept.some(x=>core.sameNumber(x,value));
+          }
+          if(question.type==='choice'){
+            const answer=core.optionText(question,question.answer).trim().match(/^(\d+(?:\.\d+)?)\s*[一-龥]*$/);
+            return !!answer&&core.sameNumber(answer[1],value);
+          }
+          return false;
+        };
+        // Safe visible structural metadata only — never expose answer keys or correct option indices.
+        const safeMeta={type:question.type,tool:question.tool||'',mode:question.mode||'',step:question.step,tick:question.tick,start:question.start,time:question.time,sides:question.sides,unit:question.unit||'',parts:question.parts,shape:question.shape||'',from:question.from,to:question.to,min:question.min,max:question.max,chartKind:question.chartKind||'',title:question.title||'',bars:Array.isArray(question.bars)?question.bars.map(b=>({name:b.name,value:b.value})):undefined,major:question.major,minor:question.minor};
+        const qHash=window.BuiGuide?.questionHash?.(question)||'';
+        return {previous,key:question,math:content.subject==='math',expression,verify,tool:question.tool||'',exerciseKind:question.type,question:safeMeta,storedPlan:question.rescuePlan||null,questionHash:qHash,wrong:last!==undefined && !core.partsRight(question,last).every(Boolean)?last:null};
       };
     }
     paintReading();
@@ -500,7 +527,8 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     if (core.byTeacher(question)) recordings.send?.();
     open(question);
     render('.actions button');
-    root.querySelector('.feedback')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if(!checked && content.subject==='math')window.BuiRescue?.review?.();
+    else root.querySelector('.feedback')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function go(index) {
     at = Math.min(questions.length, Math.max(0, index));
@@ -607,7 +635,6 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
   }
   function input(event) {
     const { dataset } = event.target;
-    if ('paper' in dataset) { workingPaper.set(at,event.target.value); return; }
     if ('photos' in dataset) { if (event.target.files.length) addPhotos(event.target.files); return; }
     if (dataset.fix) setFix(Number(dataset.fix), event.target.value.trim() || null);
     else if (dataset.input) value[Number(dataset.input)] = event.target.value;

@@ -22,6 +22,8 @@
 #buio-rescue p {margin:6px 0 12px; line-height:1.55; font-size:17px; font-weight:600; overflow-wrap:anywhere}
 #buio-rescue canvas {width:100%; display:block; height:72px; object-fit:contain; background:repeating-linear-gradient(transparent 0 23px,#88b8ca40 23px 24px); margin-bottom:12px}
 #buio-rescue footer {justify-content:flex-end;flex-wrap:wrap}
+#buio-rescue .signs {display:flex;gap:12px;margin:4px 0 12px}
+#buio-rescue .signs button {flex:1;min-height:48px;font-size:26px;line-height:1;border:2px solid #08736e;border-radius:14px}
 #buio-rescue .trial {display:grid;gap:4px;margin-bottom:8px}
 #buio-rescue .trial div {font-size:16px;font-weight:700;padding:3px 10px;background:#edf5f3;border-radius:9px;color:#155453}
 #buio-rescue .trial .focus {background:#ffedc9;color:#833b14}

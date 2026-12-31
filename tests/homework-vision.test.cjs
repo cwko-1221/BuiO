@@ -68,7 +68,10 @@ test('read first, offer conversion only on a later request for a checked raw rea
   assert.equal(allow(true,'350','350.0'),true);
 });
 test('algebra and shopping reach the final operation without completing it',()=>{
-  assert.equal(lesson.reasoning('已知 3x + 5 = 20，求 x。').at(-1).formula,'15÷3=?');
+  assert.equal(lesson.reasoning('已知 3x + 5 = 20，求 x。').at(-1).formula,'?÷3=?');
+  assert.doesNotMatch(JSON.stringify(lesson.reasoning('4x − 7 = 17')),/24/);
+  assert.doesNotMatch(JSON.stringify(lesson.drill('1 4/5 = ?/?')),/undefined|NaN/);
+  assert.equal(lesson.drill('6x − 2x = 24.8')[0].formula,'6-2=?');
   assert.equal(lesson.reasoning('帶200元，買3盒每盒25元和30元麵粉，剩多少？',false,null,'200-(3×25+30)').at(-1).formula,'200-?=?');
 });
 test('a partial subtraction cannot end an error demonstration',()=>{

@@ -6,6 +6,26 @@ const { parse } = require('../ai-chat-app/screen-hints');
 const { finder } = require('../ai-chat-app/rules');
 const { ALL_TAGS, generateQuestion } = require('../math-app/engine/questionGenerator');
 
+test('vision sends the exercise image twice to Workers AI, with just the flagged equation on the second pass', async t => {
+  const workers = require('../shared/workers-ai');
+  const vision = require('../ai-chat-app/vision-plan');
+  const calls = [];
+  t.mock.method(workers, 'stream', async function* (model, body) {
+    calls.push(body.messages);
+    yield { text: calls.length === 1 ? '["15+2=17","14-3=9"]' : '[]' };
+  });
+  const jpeg = await require('sharp')({ create: { width: 8, height: 8, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+  const snapshot = 'data:image/jpeg;base64,' + jpeg.toString('base64');
+  await vision({ session: { studentId: 'PRIVATE_STUDENT' }, house: { words: [] },
+    body: { snapshot, subject: 'math', english: false, name: 'PRIVATE_NAME' } }, new AbortController().signal, () => false);
+  assert.equal(calls.length, 2);
+  const pictures = calls.map(messages => messages[1].content.find(part => part.type === 'image_url').image_url.url);
+  assert.match(pictures[0], /^data:image\/jpeg;base64,/);
+  assert.equal(pictures[0], pictures[1]);
+  assert.match(calls[1][0].content, /14-3=9/);
+  assert.doesNotMatch(JSON.stringify(calls), /PRIVATE_STUDENT|PRIVATE_NAME|15\+2=17/);
+});
+
 test('borrowing, carrying, brackets and fractions leave the final calculation to the pupil', () => {
   assert.equal(lesson('52 - 28').methods.column.formula, '12-8=?');
   assert.equal(lesson('17 + 25').methods.column.formula, '7+5=10+?');

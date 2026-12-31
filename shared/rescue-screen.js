@@ -54,7 +54,7 @@
       const image=await html2canvas(el,{scale,logging:false,backgroundColor:'#fff',imageTimeout:4000,
         onclone(doc,copy){
           // Keep spacing so returned coordinates still point at the original page.
-          copy.querySelectorAll('.qhead,.actions,.photos,[data-photo],audio,video,iframe,input[type=file],input[type=password],.recbtn').forEach(n=>n.style.visibility='hidden');
+          copy.querySelectorAll('.qhead,.actions,.paper-actions,.workpaper small,.photos,[data-photo],audio,video,iframe,input[type=file],input[type=password],.recbtn').forEach(n=>n.style.visibility='hidden');
           copy.querySelectorAll('details:not([open])').forEach(n=>n.style.visibility='hidden');
           copy.querySelectorAll('details:not([open]) textarea').forEach(n=>n.remove());
           copy.querySelectorAll('textarea').forEach(t=>{

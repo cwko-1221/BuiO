@@ -150,7 +150,11 @@
     // ========================================
     // Canvas Logic
     // ========================================
+    // Keep one source between strokes. Rotation can resize the sheet several
+    // times, and repeatedly scaling the last frame would blur the writing.
+    let ink = null;
     function initCanvas() {
+        const appPaper = document.documentElement.hasAttribute('data-app-ui');
         // Resize canvas to match display size
         window.resizeCanvas = function() {
             if (!canvas) return;
@@ -163,6 +167,12 @@
             // This also handles the fallback if clientWidth/Height is 0
             if (displayWidth > 0 && displayHeight > 0) {
                 if (canvas.width !== displayWidth || canvas.height !== displayHeight) {
+                    if (appPaper && ctx && !ink && canvas.width && canvas.height) {
+                        ink = document.createElement('canvas');
+                        ink.width = canvas.width;
+                        ink.height = canvas.height;
+                        ink.getContext('2d').drawImage(canvas, 0, 0);
+                    }
                     canvas.width = displayWidth;
                     canvas.height = displayHeight;
                     
@@ -172,6 +182,10 @@
                         ctx.lineCap = 'round';
                         ctx.lineWidth = 3;
                         ctx.strokeStyle = '#33291f';
+                        if (ink) {
+                            const scale = Math.min(displayWidth / ink.width, displayHeight / ink.height);
+                            ctx.drawImage(ink, (displayWidth - ink.width * scale) / 2, 0, ink.width * scale, ink.height * scale);
+                        }
                     }
                     resizeGuide(displayWidth, displayHeight);
                 }
@@ -191,7 +205,12 @@
             }
         };
         
-        window.addEventListener('resize', window.resizeCanvas);
+        if (appPaper) {
+            // The App changes the available area after the window resize event.
+            new ResizeObserver(() => {
+                if (canvas.clientWidth && canvas.clientHeight) window.resizeCanvas();
+            }).observe(canvas);
+        } else window.addEventListener('resize', window.resizeCanvas);
         window.addEventListener('resize', () => redrawGuide());
         window.resizeCanvas();
 
@@ -204,6 +223,7 @@
 
         function draw(e) {
             if (!isDrawing) return;
+            ink = null;
             const pos = getPos(e);
             ctx.beginPath();
             ctx.moveTo(lastX, lastY);
@@ -540,6 +560,7 @@
 
     function clearCanvas() {
         if (ctx && canvas) {
+            ink = null;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
     }
@@ -749,6 +770,12 @@
         questionCategory.textContent = q.tagName;
         appendFormattedMathText(questionText, q.questionText);
         questionText.dataset.exercise = q.questionText;
+        questionText.requestMathHelp = () => ({key:q, math:true, verify:exp=>{
+            const core=window.BuiHomeworkCore, key=answerKey.get(q.index), result=core.evaluate(exp);
+            if(!key || !result)return false;
+            const expected=window.BuiMathGrading.gradeAnswer(key,0,1,0,0).correctAnswerValue;
+            return Math.abs(Number(result.n)/Number(result.d)-expected)<1e-8;
+        }});
 
         // Update tag icon
         const tagEl = document.getElementById('question-tag');

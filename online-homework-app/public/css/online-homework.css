@@ -210,3 +210,12 @@ textarea.writing { line-height:1.9; font-size:1.15rem; } .wordcount { margin:6px
 .ai-usage-free:last-child { margin-bottom:0; padding-bottom:0; border-bottom:0; }
 .ai-usage-free .ai-usage-free-row { display:flex; justify-content:space-between; gap:8px; }
 .ai-usage-free .ai-usage-free-row b { white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+.workpaper { margin-block:14px; color:#12645e; }
+.workpaper summary { cursor:pointer; font-weight:700; padding:10px 0; }
+.workpaper .paper-actions { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:8px; }
+.workpaper .paper-actions button { border:1px solid #72a39b; border-radius:12px; background:#fff; color:#145853; min-width:46px; min-height:44px; padding:6px 12px; font:inherit; }
+.workpaper .paper-actions button[aria-pressed=true] { background:#12645e;color:white; }
+.workpaper .paper-actions button:disabled { opacity:.48; }
+.workpaper canvas { display:block; width:100%; height:auto; aspect-ratio:3/2; outline:1px solid #aac5bc; border-radius:10px; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:crosshair; background-color:#fffdf6; background-image:linear-gradient(#c5d8e490 1px, transparent 1px),linear-gradient(90deg,#c5d8e490 1px,transparent 1px);background-size:5% 7.5%; }
+.workpaper small { display:block; margin-top:8px; font-size:14px; line-height:1.5; }

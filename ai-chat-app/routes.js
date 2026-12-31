@@ -125,7 +125,6 @@ async function reply(body, job, veil, quiet, banned, candidates) {
   for (const [i, model] of candidates.entries()) {
     // It said a moment ago, perhaps in this same answer, that it has had enough.
     if (i < candidates.length - 1 && ai.resting(model) && !google.isModel(model)) continue;
-
     job.model = models.idOf(model);
     models.announceFallback(job, model);
     const shower = veil.shower();
@@ -151,7 +150,6 @@ async function reply(body, job, veil, quiet, banned, candidates) {
       if (google.isModel(model)) {
         // Never replay a partial response or bypass a refusal in manual chat.
         if (codes || calls || !['AI_BUSY', 'AI_TIMEOUT'].includes(error.code)) throw error;
-
       }
       if (text && !quiet) {
         if (job.model !== 'glm') throw error;
@@ -578,6 +576,26 @@ pupil.use((req, res, next) => {
 pupil.get('/', run(async req => ({ role: req.session.role, account: me(req), ready: workersAi.configured(), keep: repo.KEEP, most: PUPIL_TEXT, daily: req.house.daily, left: req.house.daily ? Math.max(0, req.house.daily - await repo.answersToday(me(req))) : null, chats: await repo.list(me(req)) })));
 pupil.get('/:id', open);
 pupil.post('/stop', stop);
+// An answer the pupil complains of, for the teachers. `answer`: which of the conversation's answers, from 0.
+pupil.post('/:id/report', run(async req => {
+  const owner = me(req), { answer: at, reason } = req.body || {};
+  if (!['wrong', 'upset', 'other'].includes(reason) || !Number.isInteger(at)) fail('請選擇回報的原因。', 400, 'NO_REASON');
+  // The conversation is saved whole, so nothing else may be writing to it.
+  if (working.has(owner)) fail('AI 仍在回答，請等它答完再回報。', 409, 'WORKING');
+  const job = newJob('');
+  working.set(owner, job);
+  try {
+    const chat = await repo.get(req.params.id, owner) || fail('找不到這個對話。', 404, 'NO_CHAT');
+    const message = chat.messages.filter(item => item.role === 'assistant')[at] || fail('找不到這個回答。', 404, 'NO_ANSWER');
+    // Pressed twice: the teachers were told already.
+    if (message.report === reason) return {};
+    // The teachers first: if that fails, the pupil can send it again.
+    await raise(chat.id, 'reported');
+    message.report = reason;
+    await repo.save(chat.id, owner, chat.messages);
+    return {};
+  } finally { if (working.get(owner) === job) working.delete(owner); }
+}));
 pupil.post('/screen-hints', run(async (req, res) => {
   const owner = me(req), house = req.house;
   if (!workersAi.configured() || working.has(owner)) return { steps: [] };
@@ -587,7 +605,13 @@ pupil.post('/screen-hints', run(async (req, res) => {
   res.once('close', cancel);
   try {
     if (house.daily && await repo.answersToday(owner) >= house.daily) return { steps: [] };
-    const steps = await require('./screen-hints')(req, job.stop.signal);
+    const result = await require('./screen-hints')(req, job.stop.signal);
+    if (req.body?.mode === 'understand') {
+      const understanding = result?.understanding || null;
+      if (understanding && !job.stop.signal.aborted) await repo.countAnswer(owner);
+      return { understanding };
+    }
+    const steps = Array.isArray(result) ? result : [];
     if (steps.length && !job.stop.signal.aborted) await repo.countAnswer(owner);
     return { steps };
   } finally {
