@@ -1,7 +1,7 @@
 import {svg,rect,text,line,renderChoices,button,repeat} from './common.js';
 export function instrument(session){
   const {plan:p,step:s,state:w}=session, r=p.relation;
-  let art='', controls='';
+  let art='', controls='', h=110;
   if(r.tool==='ruler'){
     const sv=session.filled('startVal'), ev=session.filled('endVal');
     art=text(170,18,'對照題圖間尺，記下兩端刻度')+
@@ -49,31 +49,37 @@ export function instrument(session){
     };
     if(diffDen){
       const k=r.parts/r.den;
-      art=text(170,15,'擴分對照：'+r.num+'/'+r.den+' ＝ ？/'+(parts??'？'));
+      art=text(170,20,'擴分對照：'+r.num+'/'+r.den+' ＝ ？/'+(parts??'？'));
       if(r.shape==='circle'){
-        art+=pie(82,56,30,r.den,r.num)+text(82,98,'目標 '+r.num+'/'+r.den)+
-          '<path d="M132 56H204m-8-6l8 6-8 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
-          text(168,45,'× '+(sc??'？'))+
-          pie(254,56,30,parts?r.parts:r.den,0,sc?k:0)+text(254,98,sc?'切成 '+r.parts+' 份（每大份 '+k+' 小格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
+        h=eqDone?164:148;
+        art+=pie(82,74,28,r.den,r.num)+text(82,126,'目標 '+r.num+'/'+r.den)+
+          '<path d="M132 74H204m-8-6l8 6-8 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
+          text(168,61,'× '+(sc??'？'))+
+          pie(254,74,28,parts?r.parts:r.den,0,sc?k:0)+text(254,126,sc?'切成 '+r.parts+' 份（每大份 '+k+' 小格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
+        if(eqDone)art+=text(170,154,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
       }else{
+        h=eqDone?150:132;
         const dx1=116/r.den, dx2=116/(parts?r.parts:r.den);
-        art+=repeat(r.den,i=>rect(16+i*dx1,34,dx1,34,i<r.num?'#57b8ad':'#fff'))+text(74,86,'目標 '+r.num+'/'+r.den)+
-          '<path d="M142 51H194m-7-6l7 6-7 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+text(168,41,'× '+(sc??'？'))+
-          repeat(parts?r.parts:r.den,i=>rect(204+i*dx2,34,dx2,34,'#fff'))+text(262,86,parts?'共 '+r.parts+' 格':'先數題圖格數');
+        art+=repeat(r.den,i=>rect(16+i*dx1,48,dx1,34,i<r.num?'#57b8ad':'#fff'))+text(74,108,'目標 '+r.num+'/'+r.den)+
+          '<path d="M142 65H194m-7-6l7 6-7 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+text(168,53,'× '+(sc??'？'))+
+          repeat(parts?r.parts:r.den,i=>rect(204+i*dx2,48,dx2,34,'#fff'))+text(262,108,parts?'共 '+r.parts+' 格':'先數題圖格數');
+        if(eqDone)art+=text(170,138,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
       }
-      if(eqDone)art+=text(170,108,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
     }else{
       const n=Math.min(Number(parts)||0,12);
-      art=text(170,16,'對照題圖分數圖形：目標 '+r.targetFrac);
+      art=text(170,20,'對照題圖分數圖形：目標 '+r.targetFrac);
       if(n>0&&r.shape==='circle'){
-        art+=pie(170,58,32,n,0)+text(170,104,'整個圓分成 '+parts+' 份，每份是 1/'+parts);
+        h=150;
+        art+=pie(170,76,30,n,0)+text(170,130,'整個圓分成 '+parts+' 份，每份是 1/'+parts);
       }else if(n>0){
+        h=134;
         const dx=296/n;
-        art+=repeat(n,i=>rect(22+i*dx,30,dx,36,i===0?'#bce6df':'#fff'))+
-          text(170,92,'整個圖分成 '+parts+' 份，每份是 1/'+parts);
+        art+=repeat(n,i=>rect(22+i*dx,48,dx,36,i===0?'#bce6df':'#fff'))+
+          text(170,114,'整個圖分成 '+parts+' 份，每份是 1/'+parts);
       }else{
-        art+=rect(42,32,256,38,'#eef7ec')+text(170,56,'題圖總等份數 ＝ ？')+
-          text(170,94,'先數清題圖一共平均分成多少份');
+        h=126;
+        art+=rect(42,46,256,38,'#eef7ec')+text(170,70,'題圖總等份數 ＝ ？')+
+          text(170,110,'先數清題圖一共平均分成多少份');
       }
     }
   }else if(r.tool==='line'){
@@ -102,5 +108,5 @@ export function instrument(session){
     }
   }
   if(s.task==='choose'&&s.choices)controls=renderChoices(s.choices,p.text+':'+session.index);
-  return svg('題圖聯動引導板',art,110)+controls;
+  return svg('題圖聯動引導板',art,h)+controls;
 }
