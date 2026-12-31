@@ -87,13 +87,20 @@ export class Session{
       }
       return this.wrong(s.mistakes[exp]||s.mistakes.wrong);
     }
-    if(s.task==='organize'){
-      const slots=this.orgSlots;
-      if(!slots||(!slots.whole&&!slots.left&&!slots.right))return this.wrong('先選一張小卡，放到長條的整條或部分。');
-      return this.complete([slots.whole||'',slots.left||'',slots.right||''].join('|'));
-    }
-    if(this.plan.kind==='organizer'&&s.task==='choose'&&(input==='ok'||input==='part')){
-      const msg=input==='ok'?'求全部時，想想把各部分相加，或相同份數用乘法。':'求部分或相差時，想想從整體減去已知部分，或用除法平均分。';
+    if(this.plan.kind==='organizer'&&s.task==='choose'){
+      const opMsgs={
+        add:'用加法把兩部分合起來，記得核對單位是否相同。',
+        sub:'用減法由大數減去小數，留意誰是原本較多的量。',
+        mul:'先分清「每組有多少」和「共有幾組」，再用乘法。',
+        div:'把總數平均分用除法，分完記得檢查有沒有餘數。'
+      };
+      const planMsgs={
+        one:'一步即可列式，寫好後再把答案代回題目檢查。',
+        two:'先在草稿紙寫出第一步的結果，再代入第二步計算。',
+        unit:'先統一成相同單位（如公斤→克、米→厘米），再計算！'
+      };
+      const msg=s.key==='op'?opMsgs[input]:planMsgs[input];
+      if(!msg)return this.wrong('請選擇一個最貼近題意的選項。');
       this.complete(input);
       this.state.message=msg;
       return true;

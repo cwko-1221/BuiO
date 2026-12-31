@@ -155,7 +155,7 @@ export function mount(session,heading,close){
       controls=controls.replace(/<rect /g,m=>part++===index?'<rect data-act="drop" ':m);
       if(s.board==='line')controls=controls.replace('<svg ','<svg data-act="drop" ');
     }
-    if(s.stage==='read')controls=cards(p).filter(([id])=>w.selected.includes(id)||id==='goal'&&s.task==='collect').map(([id,v])=>'<span class="rg-chip">'+esc(id==='goal'?'求 '+v:v)+'</span>').join('');
+    if(s.stage==='read'&&['tap','collect'].includes(s.task))controls=cards(p).filter(([id])=>w.selected.includes(id)||id==='goal'&&s.task==='collect').map(([id,v])=>'<span class="rg-chip">'+esc(id==='goal'?'求 '+v:v)+'</span>').join('');
     if(['count','paint','strike'].includes(s.task)){
       controls+=button('−','count','-1')+'<strong>'+ (w.count??s.start??0)+'</strong>'+button('＋','count','1')+button('畫好了','test');
     }
@@ -237,7 +237,7 @@ export function mount(session,heading,close){
   wrap.ondragover=e=>e.preventDefault();
   wrap.ondrop=e=>{e.preventDefault();const b=e.target.closest('[data-act="drop"]');if(b){session.state.card=e.dataTransfer.getData('text/plain');b.dispatchEvent(new MouseEvent('click',{bubbles:true}))}};
   draw();
-  heading.scrollIntoView({block:innerWidth<760?'start':'nearest'});
+  heading.scrollIntoView({block:'start'});
   return ()=>{
     syncTool(null);
     heading.removeEventListener('click',click);

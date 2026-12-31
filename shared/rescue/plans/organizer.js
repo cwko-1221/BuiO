@@ -1,11 +1,19 @@
 import {task,check} from './common.js';
-export default function organizer({relation:r}){
-  const steps=[];
-  if(r.chips?.length){
-    steps.push({...task('organizer','organize','先選一張數字卡，試放到長條的整條或部分。','done','把題目中的數量分成「全部」和「各部分」。','例如總數放整條，已知部分放左段，要求的標「？」。','整理清楚各數量位置，容易看出加減乘除。'),stage:'model'});
-  }
-  steps.push({...task('organizer','choose','看看你整理的關係，題目要求整體還是部分？','ok','合起來求全部多用加或乘；從整體找部分或比較多用減或除。','先把各數的單位對齊，再決定運算。','確定關係後即可自己列式計算。'),
-    choices:[['ok','求全部（合併／重複）'],['part','求其中一部分或相差']]});
-  steps.push(check('organizer','按你整理的長條在計算紙列式計算，再檢查單位。'));
-  return steps;
+export default function organizer(){
+  return [
+    {...task('organizer','choose','先想題意：這題要用哪一種想法？','add','讀一讀「題目要問」，想想數量會變多、變少還是平均分。','例如「合共、一共」多用加；「還剩、相差」多用減；「每份一樣多」多用乘或除。','先看清數量變化方向，再決定用加、減、乘或除。'),
+      stage:'model',key:'op',choices:[
+        ['add','合起來變多（用 ＋）'],
+        ['sub','拿走、剩下、相差（用 −）'],
+        ['mul','每組一樣多，求總數（用 ×）'],
+        ['div','平均分、每份有多少（用 ÷）']
+      ]},
+    {...task('organizer','choose','列式前先檢查：題目要分幾步算？','one','數一數題目裏有幾個關鍵動作，並檢查每個數的單位。','例如「先買再找續」要分兩步；「公斤和克」要先統一單位。','分清一步還是兩步，才不會漏掉資料或用錯單位。'),
+      stage:'model',key:'plan',choices:[
+        ['one','一步算完（直接用兩個數）'],
+        ['two','分兩步（先算中間結果）'],
+        ['unit','單位不同（要先換算單位）']
+      ]},
+    check('organizer','按上方圖示在草稿紙列式計算，再驗算。')
+  ];
 }

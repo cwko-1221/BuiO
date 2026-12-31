@@ -1,17 +1,19 @@
-body.rg-open{--rg-width:clamp(355px,39vw,480px);padding-right:var(--rg-width);box-sizing:border-box}
+body.rg-open{padding-right:0;padding-bottom:50dvh;scroll-padding-bottom:50dvh;box-sizing:border-box}
+.rg-open #app,.rg-open #quiz-state{padding-bottom:50dvh}
 .rg-open #buio-rescue .launch{display:none}
 .rg-panel,.rg-panel *,.rg-stem button{box-sizing:border-box}
-.rg-panel{position:fixed;z-index:9992;right:0;top:0;bottom:0;width:var(--rg-width);padding:16px;background:#fffdf6;color:#19394a;border:1px solid #dccfb6;overflow:auto;overscroll-behavior:contain;font:16px/1.45 system-ui,sans-serif;box-shadow:0 3px 20px #19394a22;text-align:left}
+.rg-panel{position:fixed;z-index:9992;left:0;right:0;bottom:0;top:auto;width:100%;max-height:47dvh;padding:10px 18px max(12px,env(safe-area-inset-bottom));background:#fffdf6;color:#19394a;border-top:2px solid #d7c7a7;border-radius:20px 20px 0 0;overflow:auto;overscroll-behavior:contain;font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 26px #19394a24;text-align:left}
+.rg-panel>*{max-width:740px;margin-left:auto;margin-right:auto}
 .rg-panel header,.rg-panel footer,.rg-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
 .rg-panel header{justify-content:space-between;color:#076665}
-.rg-panel p{font-weight:700;font-size:18px;margin:8px 0 10px}
+.rg-panel p{font-weight:700;font-size:18px;margin-top:4px;margin-bottom:8px}
 .rg-panel button,.rg-stem button,.rg-panel input{display:inline-block;min-width:44px;min-height:44px;padding:5px 10px;border-radius:12px;background:white;border:1px solid #7fa7ac;font:600 16px/1.35 system-ui,sans-serif;color:#115563;cursor:pointer}
 .rg-panel button:hover,.rg-panel button:focus-visible,.rg-stem button:focus-visible{background:#e5f6ff;outline:2px solid #176fbb}
 .rg-panel button[aria-pressed=true],.rg-panel .rg-main{background:#086d70;color:white}
-.rg-panel footer{justify-content:flex-end;margin-top:8px}
+.rg-panel footer{justify-content:flex-end;margin-top:6px}
 .rg-panel footer button,.rg-panel header button{font-size:14px;padding:5px 9px;border:none;background:#f0efdf}
-.rg-panel [role=status]:not(:empty){padding:7px 9px;margin-top:8px;border-radius:8px;background:#ffedca;color:#73370d}
-.rg-panel svg{display:block;width:100%;max-height:220px}
+.rg-panel [role=status]:not(:empty){padding:7px 9px;margin-top:6px;border-radius:8px;background:#ffedca;color:#73370d}
+.rg-panel svg{display:block;width:100%;max-width:460px;max-height:170px;margin:0 auto}
 .rg-panel svg text{fill:#153c4b;font:600 15px system-ui,sans-serif}
 .rg-panel output{display:block;width:100%;font-size:21px;color:#173e65;min-height:32px;text-align:center}
 .rg-stem button{font:inherit;background:#eff6fa;padding:3px;color:inherit;margin:2px;vertical-align:middle}
@@ -21,15 +23,13 @@ body.rg-open{--rg-width:clamp(355px,39vw,480px);padding-right:var(--rg-width);bo
 .rg-chip{border-radius:10px;padding:5px 9px}
 .rg-stem .rg-focus{outline:2px solid #c14424;outline-offset:1px}
 .rg-panel .rg-drop{border:2px dashed #0b7371;background:#f1fcfa}
-.rg-panel.compact svg{max-height:130px}
+.rg-panel.compact svg{max-height:125px}
 @media(max-width:759px){
-body.rg-open{padding-right:0;padding-bottom:52dvh;scroll-padding-bottom:51dvh}
-.rg-open #app{padding-bottom:50dvh}
-.rg-panel{top:auto;width:100%;max-height:50dvh;border-radius:18px 18px 0 0;padding:6px 12px max(8px,env(safe-area-inset-bottom))}
-.rg-panel.compact{top:auto;bottom:0;height:auto}
-.rg-panel svg{max-height:118px}
+body.rg-open{padding-bottom:52dvh;scroll-padding-bottom:51dvh}
+.rg-panel{max-height:50dvh;border-radius:18px 18px 0 0;padding:6px 12px max(8px,env(safe-area-inset-bottom))}
+.rg-panel svg{max-width:100%;max-height:118px}
 .rg-panel.compact svg{max-height:76px}
-.rg-panel p{margin:2px 0 6px;font-size:16px}
+.rg-panel p{margin-top:2px;margin-bottom:6px;font-size:16px}
 .rg-panel footer{margin-top:4px}
 .rg-controls{gap:4px}
 .rg-stem button{font-size:17px}
@@ -38,18 +38,14 @@ body.rg-open{padding-right:0;padding-bottom:52dvh;scroll-padding-bottom:51dvh}
 
 .rg-controls input{width:90px}.rg-hint svg rect:first-of-type{stroke:#c54d15;stroke-width:3}.rg-controls button[data-act=card]{touch-action:manipulation}.rg-open .rg-stem{line-height:1.75}
 
-.rg-controls [data-act]{cursor:pointer}.rg-panel svg [data-act]:hover rect{stroke:#a74a18;stroke-width:3}.rg-open .rg-stem{scroll-margin-top:80px}.rg-open .rg-stem .rg-fact,.rg-open .rg-stem .rg-goal{border-radius:10px;box-shadow:0 0 0 1px currentColor}.rg-panel [role=status]:empty{display:none}.rg-panel svg text{pointer-events:none}
-body.rg-open.has-rescue :is(#navbar,.topbar,.playbar){padding-right:12px!important}
+.rg-controls [data-act]{cursor:pointer}.rg-panel svg [data-act]:hover rect{stroke:#a74a18;stroke-width:3}.rg-open .rg-stem,.rg-open .question h2{scroll-margin-top:14px}.rg-open .rg-stem .rg-fact,.rg-open .rg-stem .rg-goal{border-radius:10px;box-shadow:0 0 0 1px currentColor}.rg-panel [role=status]:empty{display:none}.rg-panel svg text{pointer-events:none}
 .rg-open #question-text.rg-stem,.rg-open #question-text.rg-stem button{font:600 19px/1.6 system-ui,sans-serif;letter-spacing:normal;white-space:normal}
 .rg-open #question-text.rg-stem{margin:12px auto;text-align:left}
 .rg-open .rg-stem span{display:inline-block;max-width:100%}
 .rg-open #question-card{padding:16px}
-.rg-open .quiz-interaction{grid-template-columns:minmax(0,1fr);gap:12px}
-.rg-open .answer-entry{width:100%;max-width:360px;margin:auto}
 .rg-open .quiz-prompt{min-width:0}
 .rg-open .quiz-prompt .answer-input-wrapper{margin:8px auto}
-@media(max-width:1050px){.rg-open #navbar .navbar-user,.rg-open .playbar strong{display:none!important}.rg-open #navbar .bui-title{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
-@media(max-width:759px){.rg-open #quiz-state{padding-bottom:50dvh}.rg-open #question-text.rg-stem{scroll-margin-top:10px}.rg-panel:has([role=status]:not(:empty)) svg{max-height:90px}}
+@media(max-width:759px){.rg-open #question-text.rg-stem{scroll-margin-top:10px}.rg-panel:has([role=status]:not(:empty)) svg{max-height:90px}}
 .rg-panel svg.rg-digits text{font-size:18px}.rg-panel svg.rg-digits text:last-child{font-size:16px}
 .rg-panel svg.rg-digits text.rg-carry{font-size:12px!important;fill:#c14424;font-weight:800;stroke:#fffdf6;stroke-width:4px;paint-order:stroke}
 .rg-panel p:focus{outline:none}

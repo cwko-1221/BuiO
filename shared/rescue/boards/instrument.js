@@ -29,16 +29,52 @@ export function instrument(session){
       rect(46,34,248,44,'#d7f3ed')+text(170,62,session.index>0?'由紅點起點沿邊順序數一圈':'觀察題圖紅點起點與各條邊')+
       text(170,100,session.index>0?'回到紅點起點立即停，不重數第一條邊':'想一想怎樣數才不會重數或漏數');
   }else if(r.tool==='fraction'){
-    const parts=session.filled('parts'), sc=session.filled('scale');
-    const n=Math.min(Number(parts)||0,12);
-    art=text(170,18,'對照題圖分數圖形：目標 '+r.targetFrac);
-    if(n>0){
-      const dx=296/n;
-      art+=repeat(n,i=>rect(22+i*dx,30,dx,36,i===0?'#bce6df':'#fff'));
-      art+=text(170,92,sc!=null?'分母乘 '+sc+'，分子也要乘 '+sc+' 得出塗色份數':'整個圖分成 '+parts+' 份，每份是 1/'+parts);
+    const parts=session.filled('parts'), sc=session.filled('scale'), eqDone=session.filled('eqOp');
+    const diffDen=r.den&&r.parts&&r.den!==r.parts&&r.parts%r.den===0;
+    const pie=(cx,cy,rad,total,filled,groupEvery=0)=>{
+      const pt=a=>[(cx+Math.sin(a)*rad).toFixed(1),(cy-Math.cos(a)*rad).toFixed(1)];
+      let out='';
+      for(let i=0;i<total;i++){
+        const a1=2*Math.PI*i/total, a2=2*Math.PI*(i+1)/total;
+        const [x1,y1]=pt(a1), [x2,y2]=pt(a2);
+        out+='<path d="M'+cx+' '+cy+'L'+x1+' '+y1+'A'+rad+' '+rad+' 0 '+(total<2?1:0)+' 1 '+x2+' '+y2+'Z" fill="'+(i<filled?'#57b8ad':'#fff')+'" stroke="#185b63" stroke-width="'+(groupEvery?1.2:1.8)+'"/>';
+      }
+      if(groupEvery>1){
+        for(let i=0;i<total;i+=groupEvery){
+          const [x1,y1]=pt(2*Math.PI*i/total);
+          out+='<line x1="'+cx+'" y1="'+cy+'" x2="'+x1+'" y2="'+y1+'" stroke="#b2461b" stroke-width="2.6"/>';
+        }
+      }
+      return out;
+    };
+    if(diffDen){
+      const k=r.parts/r.den;
+      art=text(170,15,'擴分對照：'+r.num+'/'+r.den+' ＝ ？/'+(parts??'？'));
+      if(r.shape==='circle'){
+        art+=pie(82,56,30,r.den,r.num)+text(82,98,'目標 '+r.num+'/'+r.den)+
+          '<path d="M132 56H204m-8-6l8 6-8 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
+          text(168,45,'× '+(sc??'？'))+
+          pie(254,56,30,parts?r.parts:r.den,0,sc?k:0)+text(254,98,sc?'切成 '+r.parts+' 份（每大份 '+k+' 小格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
+      }else{
+        const dx1=116/r.den, dx2=116/(parts?r.parts:r.den);
+        art+=repeat(r.den,i=>rect(16+i*dx1,34,dx1,34,i<r.num?'#57b8ad':'#fff'))+text(74,86,'目標 '+r.num+'/'+r.den)+
+          '<path d="M142 51H194m-7-6l7 6-7 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+text(168,41,'× '+(sc??'？'))+
+          repeat(parts?r.parts:r.den,i=>rect(204+i*dx2,34,dx2,34,'#fff'))+text(262,86,parts?'共 '+r.parts+' 格':'先數題圖格數');
+      }
+      if(eqDone)art+=text(170,108,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
     }else{
-      art+=rect(42,32,256,38,'#eef7ec')+text(170,56,'題圖總等份數 ＝ ？')+
-        text(170,94,'先數清題圖一共平均分成多少份');
+      const n=Math.min(Number(parts)||0,12);
+      art=text(170,16,'對照題圖分數圖形：目標 '+r.targetFrac);
+      if(n>0&&r.shape==='circle'){
+        art+=pie(170,58,32,n,0)+text(170,104,'整個圓分成 '+parts+' 份，每份是 1/'+parts);
+      }else if(n>0){
+        const dx=296/n;
+        art+=repeat(n,i=>rect(22+i*dx,30,dx,36,i===0?'#bce6df':'#fff'))+
+          text(170,92,'整個圖分成 '+parts+' 份，每份是 1/'+parts);
+      }else{
+        art+=rect(42,32,256,38,'#eef7ec')+text(170,56,'題圖總等份數 ＝ ？')+
+          text(170,94,'先數清題圖一共平均分成多少份');
+      }
     }
   }else if(r.tool==='line'){
     const parts=session.filled('parts'), span=session.filled('span');

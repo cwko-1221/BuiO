@@ -70,8 +70,10 @@ export function validateUnderstanding(candidate,text,verify,core){
 
 export function buildOrganizerPlan(text,waiting=false){
   const raw=String(text||'').trim();
-  const chips=[...raw.matchAll(/\d+(?:\/\d+|\.\d+)?\s*(?:平方厘米|平方米|厘米|毫米|公斤|公升|公里|小時|分鐘|%|％|個|名|粒|枝|支|本|件|元|盒|包|人|顆|張|隻|朵|米|瓶|杯|塊|條|片|套|輛|箱|克|升)?/g)]
-    .map(m=>m[0].trim()).filter(Boolean).slice(0,5);
-  chips.push('？ 題目要求');
-  return {version:1,kind:'organizer',text:raw,givens:[],unknown:{},relation:{chips:[...new Set(chips)],waiting}};
+  const nums=[...raw.matchAll(/\d+(?:\/\d+|\.\d+)?\s*(?:平方厘米|平方米|厘米|毫米|公斤|公升|公里|小時|分鐘|%|％|個|名|粒|枝|支|本|件|元|盒|包|人|顆|張|隻|朵|米|瓶|杯|塊|條|片|套|輛|箱|克|升)?/g)]
+    .map(m=>m[0].trim()).filter(Boolean).slice(0,4);
+  const clauses=raw.split(/[，。？！；,!?;\n]+/).map(s=>s.trim()).filter(Boolean);
+  const askClause=clauses.findLast(c=>/多少|幾|求|計算|哪|甚麼|什麼/.test(c))||clauses.at(-1)||'看清題目要問甚麼';
+  const askLine=askClause.length>22?askClause.slice(0,21)+'…':askClause;
+  return {version:1,kind:'organizer',text:raw,givens:[],unknown:{},relation:{nums:[...new Set(nums)],askLine,waiting}};
 }

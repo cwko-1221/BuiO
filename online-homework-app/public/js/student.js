@@ -1,5 +1,5 @@
 import { core, t, esc, api, setAccount, toast, showDate, areaName } from './common.js';
-import { createPlayer } from './player.js?v=guide4';
+import { createPlayer } from './player.js?v=guide5';
 import { reviewHtml } from './review.js';
 import * as recordings from './recordings.js';
 

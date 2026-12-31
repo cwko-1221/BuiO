@@ -557,34 +557,16 @@
     const rx = point ? 34 : Math.min(innerWidth/2-9,r.width/2+9);
     const ry = point ? 28 : Math.min(80,r.height/2+6);
     const w = panel.offsetWidth,h = panel.offsetHeight;
-    let left = Math.max(8,Math.min(innerWidth-w-8,x-w/2));
-    const navBottom = subject === 'homework' ? Math.max(68,(document.querySelector('.dots')?.getBoundingClientRect().bottom || 0)+10) : 68;
-    const roomUnder=subject==='homework' && root.getBoundingClientRect().bottom+12+h < innerHeight;
-    const bottom=lines.length>1?lines.at(-1).bottom+6:y+ry;
-    const below = roomUnder || bottom+32+h < innerHeight || (y-ry-32-h < navBottom && y < innerHeight/2);
-    let top = Math.max(64,Math.min(innerHeight-h-8,below ? bottom+32 : y-ry-32-h));
-    const right = x+rx+w+55 < innerWidth;
+    // Dock hint panel consistently in the lower half of the screen (never on the right side).
+    const left = Math.max(0, Math.round((innerWidth - w) / 2));
+    const top = Math.max(Math.round(innerHeight * 0.52), innerHeight - h);
+    panel.style.left = left+'px';
+    panel.style.top = '';
+    panel.style.bottom = '0';
+    const below = true, side = false;
     const graphic=root.dataset.instrument && root.querySelector('.mathtool')?.getBoundingClientRect();
     const instrument=graphic && y>=graphic.top && y<=graphic.bottom && graphic;
-    const beside = instrument && instrument.right + w + 25 < innerWidth;
-    const side = beside || lines.length<2 && !instrument && !roomUnder && (right || x-rx-w-55 > 0);
-    if (beside) {
-      left = instrument.right+14;
-      top = Math.max(66,Math.min(innerHeight-h-8,y-h/2));
-    } else if (instrument) {
-      if (instrument.bottom+h+20 < innerHeight) top = instrument.bottom+12;
-      else if (instrument.top>h+80) top = instrument.top-h-12;
-    } else if (side) {
-      left = right ? x+rx+42 : x-rx-w-42;
-      top = Math.max(66, Math.min(innerHeight-h-8,y-h/2));
-    } else if (below && roomUnder) {
-      const end = root.getBoundingClientRect().bottom;
-      top = Math.max(top,end+12);
-    }
-    if(graphic && !beside && top<graphic.bottom && top+h>graphic.top && graphic.bottom+h+20<innerHeight &&
-       (y<graphic.top || marker.writeOnly)) top=graphic.bottom+12;
-    panel.style.left = left+'px';
-    panel.style.top = top+'px';
+    const roomUnder = false;
     const visible = !marker.writeOnly && !marker.count && !marker.svg && y+ry>0 && y-ry<innerHeight;
     find('svg').style.visibility = visible ? 'visible':'hidden';
     for (const [attr,v] of Object.entries({cx:x,cy:y,rx,ry})) ring.setAttribute(attr,v);

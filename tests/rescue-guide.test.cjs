@@ -164,15 +164,24 @@ test('stored plan validation, hash invalidation, and safe organizer fallback',()
  // Hallucinated quote rejected
  const badQuote={...good,givens:[{...good.givens[0],quote:'99 個'},good.givens[1]]};
  assert.equal(prepareStored({text,verify:verify(18),understanding:badQuote},core),null);
- // Safe organizer fallback works interactively without vague boilerplate
- const org=prepareOrganizer({text:'一個奇妙的未見過問題，有 7 個和 9 個。'},core,false);
+ // Redesigned word-problem organizer: clear operation + step-plan guide, zero cryptic "？ 題目要求" or slot-dropping
+ const org=prepareOrganizer({text:'一個奇妙的未見過問題，有 7 個和 9 個，合共有多少個？'},core,false);
  assert.equal(org.plan.kind,'organizer');
- assert.equal(org.attempt(),false);
- org.orgSlots={whole:'7 個'};
- assert.equal(org.attempt(),true);
- assert.equal(org.attempt('ok'),true);
+ assert.doesNotMatch(JSON.stringify(org.plan),/題目要求|放到長條|部分 1/);
+ assert.equal(org.attempt('bad'),false);
+ org.retry();
+ assert.equal(org.attempt('add'),true);
+ assert.equal(org.attempt('one'),true);
  assert.ok(org.finished);
- assert.match(org.state.message,/相加|乘法/);
+ assert.match(org.state.message,/列式/);
+ // Equivalent-fraction circle tool (parts !== denominator): 3/4 on 8-slice circle & 2/3 on 9-slice circle
+ const fCirc=prepare({text:'把圓形的 3/4 塗上顏色。',tool:'fraction',question:{type:'tool',tool:'fraction',shape:'circle',parts:8,numerator:3,denominator:4}},core);
+ assert.equal(fCirc?.plan.kind,'instrument');
+ assert.equal(fCirc.plan.relation.shape,'circle');
+ assert.deepEqual(fCirc.plan.steps.slice(0,-1).map(s=>s.accept),['8','2','mul']);
+ assert.doesNotMatch(JSON.stringify(fCirc.plan.steps),/塗 6 份|等於 6/);
+ for(const a of ['8','2','mul'])assert.equal(fCirc.attempt(a),true);
+ assert.ok(fCirc.finished);
  // Regression checks for reviewer findings: no wrong-answer crash on instrument/concept, decimal-dividend, zero-in-quotient diagnosis
  assert.doesNotThrow(()=>prepare({text:'圖中的鉛筆長多少厘米？',tool:'ruler',question:{tool:'ruler',step:1,start:3,unit:'cm'},wrong:'15'},core));
  assert.doesNotThrow(()=>prepare({text:'正方形和長方形都有幾個直角？',exerciseKind:'choice',wrong:'2'},core));
@@ -303,7 +312,10 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
    assert.doesNotMatch(st.ask,/做選擇題|做多選題|做填充題|排除不對/);
   }
  }
- // 4. Desktop panel must not jump to bottom when compact
+ // 4. All AI hint panels must dock in the lower half of the viewport (never right sidebar)
  const css=fs.readFileSync(require('path').join(__dirname,'../shared/rescue/guide.css'),'utf8');
- assert.doesNotMatch(css,/\.rg-open\s+\.rg-panel\.compact\{top:auto;bottom:0/);
+ assert.match(css,/\.rg-panel\{[^}]*bottom:0;top:auto;width:100%/);
+ assert.doesNotMatch(css,/padding-right:var\(--rg-width\)/);
+ const classicCss=fs.readFileSync(require('path').join(__dirname,'../shared/rescue.css'),'utf8');
+ assert.match(classicCss,/#buio-rescue section \{[^}]*bottom:0; top:auto/);
 });

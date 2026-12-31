@@ -86,15 +86,20 @@ export default function instrument({relation:r}){
   }
 
   if(r.tool==='fraction'){
-    steps.push({...task('instrument','fill','數一數題圖圓形或長條一共平均分幾份？',String(r.parts),'逐格數出整個圖形的總等份數。','例如圓形分成 8 塊，總份數是 8。','總等份數就是圖形的分母。'),key:'parts'});
+    steps.push({...task('instrument','fill','數一數題圖一共平均分成幾份？',String(r.parts),'逐格數出整個圖形的總等份數。','例如圓形分成 8 塊，總份數是 8。','總等份數就是圖形的分母。'),key:'parts'});
     if(r.den&&r.parts&&r.den!==r.parts&&r.parts%r.den===0){
       const k=r.parts/r.den;
-      steps.push({...task('instrument','fill','分母由 '+r.den+' 變成 '+r.parts+'，乘了幾倍？',String(k),'用圖形總份數 '+r.parts+' 除以原分母 '+r.den+'。','例如 1/2 換成 ?/6，分母乘了 3。','分子也要乘相同倍數。'),key:'scale'});
+      steps.push({...task('instrument','fill','分母由 '+r.den+' 變成 '+r.parts+'，乘了幾倍？',String(k),'用圖形總份數 '+r.parts+' 除以原分母 '+r.den+'。','例如 1/2 換成 ?/6，分母乘了 3。','每一大份都再平分成 '+k+' 小份。'),key:'scale'});
+      steps.push({...task('instrument','choose','要保持分數不變，分子 '+r.num+' 要怎樣算？','mul','分數擴分時，分子和分母必須同乘相同的數。','例如 2/3 分母乘 3 變 9，分子 2 也要乘 3。','分子和分母同時乘 '+k+'，數值才相等。',{
+        add:'擴分要用乘法，不能分子分母同加同一個數！',
+        same:'每大份已切細成 '+k+' 小份，只塗 '+r.num+' 小份會太小！'
+      }),key:'eqOp',choices:[['mul','也乘以 '+k],['add','加上 '+(r.parts-r.den)],['same','不變，只塗 '+r.num+' 份']]});
+      steps.push(check('instrument','算出新分子後，在題圖點選相應份數塗色。'));
     }else{
       steps.push({...task('instrument','choose','分數 '+r.targetFrac+' 中，分子代表甚麼？','shade','分母是總份數，分子是要塗色的份數。','例如 3/8，在 8 份中塗 3 份。','按分子的份數在題圖點選塗色。',{total:'分母才是總份數，分子是要塗色的份數！',unshaded:'分子是要塗色的份數，不是留白的份數！'}),
         choices:[['shade','要塗上顏色的份數'],['total','整個圖形的總份數'],['unshaded','剩下不塗色的份數']]});
+      steps.push(check('instrument','直接在題圖上點選相應份數塗色並核對。'));
     }
-    steps.push(check('instrument','直接在題圖上點選相應份數塗色並核對。'));
     return steps;
   }
 

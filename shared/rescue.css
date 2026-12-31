@@ -11,10 +11,10 @@
 #buio-rescue .show, #buio-rescue svg {position:absolute; inset:0; width:100%; height:100%}
 #buio-rescue svg {fill:none;stroke:#e85727;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px white)}
 #buio-rescue section {
-  position:absolute; margin:0; box-sizing:border-box; pointer-events:auto;
-  width:min(calc(100% - 16px),420px); padding:10px 16px 15px; max-height:calc(100dvh - 64px);overflow:auto;
-  background:#fffdf5; border:1px solid #dacdae; border-radius:18px;
-  box-shadow:0 8px 26px #543b2336; color:#382c23; text-align:left;
+  position:fixed; left:0; right:0; bottom:0; top:auto; margin:0 auto; box-sizing:border-box; pointer-events:auto;
+  width:min(100%, 740px); padding:10px 18px max(14px,env(safe-area-inset-bottom)); max-height:46dvh; overflow:auto;
+  background:#fffdf5; border-top:2px solid #d7c7a7; border-left:1px solid #dacdae; border-right:1px solid #dacdae;
+  border-radius:20px 20px 0 0; box-shadow:0 -6px 26px #543b2336; color:#382c23; text-align:left;
 }
 #buio-rescue header,#buio-rescue footer {display:flex;gap:10px;align-items:center;justify-content:space-between; padding:0; background:none; margin:0;min-height:auto}
 #buio-rescue strong {color:#096e70;font-size:15px}
