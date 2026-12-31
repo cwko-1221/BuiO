@@ -5,6 +5,7 @@ import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
 import {bar} from './boards/bar.js';
 import {esc,fmtHtml,button,cards} from './boards/common.js';
+import {animateStep} from './animate.js';
 import groups from './plans/groups.js';
 import fractions from './plans/fractions.js';
 import columns from './plans/columns.js';
@@ -145,7 +146,9 @@ export function mount(session,heading,close){
       }
     }
   }
-  function draw(){
+  let lastStep=-1, stopAnim=null;
+  function draw(forceAnim=false){
+    stopAnim?.();stopAnim=null;
     const s=session.step,w=session.state;
     if(isStory)heading.innerHTML=stem(p,s,w);
     syncTool(s);
@@ -180,17 +183,22 @@ export function mount(session,heading,close){
     wrap.innerHTML='<header><strong>'+labels[s.stage]+'　'+(session.index+1)+' / '+p.steps.length+'</strong>'+button('關閉','close')+'</header>'+
       '<p tabindex="-1">'+fmtHtml(w.needSubtotal?'第一步算出多少？':w.rephrase?s.help[1]:s.ask)+'</p><div class="rg-controls">'+controls+'</div>'+
       '<div role="status">'+fmtHtml(w.message)+'</div><footer>'+
+      (controls.includes('<svg')?button('重播','replay'):'')+
       (session.index?button('上一步','back'):'')+button('重做這步','redo')+(!session.finished&&!w.assisted?button('再幫我一點','help'):'')+'</footer>';
     wrap.scrollTop=0;
+    const shouldAnim=forceAnim||session.index!==lastStep;
+    lastStep=session.index;
+    if(shouldAnim)stopAnim=animateStep(wrap);
   }
   function click(e){
     const b=e.target.closest('[data-act]');
     if(!b)return;
     e.stopPropagation();e.preventDefault();
     const {act,val}=b.dataset,w=session.state;
-    if(w.assisted&&wrap.querySelector('[data-act=assist]')&&!['assist','redo','close','back'].includes(act))return;
+    if(w.assisted&&wrap.querySelector('[data-act=assist]')&&!['assist','redo','close','back','replay'].includes(act))return;
     switch(act){
       case 'close':return close();
+      case 'replay':draw(true);return;
       case 'back':session.back();break;
       case 'redo':session.retry();break;
       case 'help':session.help();break;
@@ -241,6 +249,7 @@ export function mount(session,heading,close){
   wrap.ondrop=e=>{e.preventDefault();const b=e.target.closest('[data-act="drop"]');if(b){session.state.card=e.dataTransfer.getData('text/plain');b.dispatchEvent(new MouseEvent('click',{bubbles:true}))}};
   draw();
   return ()=>{
+    stopAnim?.();stopAnim=null;
     syncTool(null);
     heading.removeEventListener('click',click);
     if(isStory){heading.replaceChildren(...saved);heading.classList.remove('rg-stem')}

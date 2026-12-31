@@ -353,4 +353,12 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
  assert.equal(prepare({text:'一條繩長度約 12 米，剪去 3 米，還剩多少米？',verify:verify('9'),exerciseKind:'calc'},core)?.plan.kind,'part-whole');
  assert.equal(prepare({text:'一塊長方形木板長 1.5 米，闊 0.8 米，面積是多少平方米？',verify:verify('1.2'),exerciseKind:'calc'},core)?.plan.kind,'area');
  assert.equal(prepare({text:'50 和 60 之間有多少個偶數？',exerciseKind:'choice'},core)?.plan.relation.visual,'prime');
+ // 6. Live handwriting pencil animation, replay button, exercise-paper lines, and reduced-motion guard
+ const animSrc=fs.readFileSync(require('path').join(__dirname,'../shared/rescue/animate.js'),'utf8');
+ assert.match(animSrc,/rg-pencil/);
+ assert.match(animSrc,/rg-ink-ghost/);
+ assert.match(animSrc,/prefers-reduced-motion:\s*reduce/);
+ assert.match(guideSrc,/animateStep/);
+ assert.match(guideSrc,/button\('重播','replay'\)/);
+ assert.match(css,/repeating-linear-gradient/);
 });
