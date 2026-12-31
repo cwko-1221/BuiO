@@ -250,14 +250,17 @@ const SubjectView = {
     _renderStats(records, subjectName, subItemName = '') {
         const container = document.getElementById('subject-stats');
 
-        let allScores = [];
-        let maxScore = null;
+        // Each valid pupil mark counts once, even when papers change scale.
+        const allScores = [];
+        const maxima = new Set();
         for (const rec of records) {
             const entryMax = DataManager.getEntryMaxScore(rec, subjectName, subItemName);
-            if (entryMax) maxScore = entryMax;
             for (const student of rec.students) {
-                const num = DataManager.getNumericScore(DataManager.getEntryScore(student, subjectName, subItemName));
-                if (num !== null) allScores.push(num);
+                const score = DataManager.getEntryScore(student, subjectName, subItemName);
+                const pct = DataManager.getPercentage(score, entryMax);
+                if (pct === null) continue;
+                allScores.push(pct);
+                maxima.add(score?.grade ? null : entryMax);
             }
         }
 
@@ -266,28 +269,29 @@ const SubjectView = {
         const min = allScores.length > 0 ? Math.min(...allScores) : 0;
         const stdDev = allScores.length > 0 ? Math.sqrt(allScores.reduce((sum, v) => sum + Math.pow(v - avg, 2), 0) / allScores.length) : 0;
 
-        const avgPct = maxScore ? (avg / maxScore * 100).toFixed(1) + '%' : avg.toFixed(1);
-        const maxPct = maxScore ? (max / maxScore * 100).toFixed(1) + '%' : max.toFixed(1);
-        const minPct = maxScore ? (min / maxScore * 100).toFixed(1) + '%' : min.toFixed(1);
+        const maxScore = maxima.size === 1 ? [...maxima][0] : null;
+        const percent = value => allScores.length ? value.toFixed(1) + '%' : '---';
+        const raw = value => maxScore ? (value * maxScore / 100).toFixed(1) + ' / ' + maxScore : '';
+        const deviation = maxScore ? (stdDev * maxScore / 100).toFixed(1) : percent(stdDev);
 
         container.innerHTML = `
             <div class="stat-card green">
-                <div class="stat-value">${maxPct}</div>
+                <div class="stat-value">${percent(max)}</div>
                 <div class="stat-label">${t('r.highest')}</div>
-                <div class="stat-sub">${max.toFixed(1)} / ${maxScore || '---'}</div>
+                <div class="stat-sub">${raw(max)}</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value">${avgPct}</div>
+                <div class="stat-value">${percent(avg)}</div>
                 <div class="stat-label">${t('r.average')}</div>
-                <div class="stat-sub">${avg.toFixed(1)} / ${maxScore || '---'}</div>
+                <div class="stat-sub">${raw(avg)}</div>
             </div>
             <div class="stat-card red">
-                <div class="stat-value">${minPct}</div>
+                <div class="stat-value">${percent(min)}</div>
                 <div class="stat-label">${t('r.lowest')}</div>
-                <div class="stat-sub">${min.toFixed(1)} / ${maxScore || '---'}</div>
+                <div class="stat-sub">${raw(min)}</div>
             </div>
             <div class="stat-card amber">
-                <div class="stat-value">${stdDev.toFixed(1)}</div>
+                <div class="stat-value">${deviation}</div>
                 <div class="stat-label">${t('r.stdDev')}</div>
                 <div class="stat-sub">${t('r.recordTotal', { count: allScores.length })}</div>
             </div>
@@ -369,12 +373,11 @@ const SubjectView = {
         const datasets = brackets.map((bracket, bi) => ({
             label: bracket,
             data: records.map(rec => {
-                const entryMax = DataManager.getEntryMaxScore(rec, subjectName, subItemName) || 100;
+                const entryMax = DataManager.getEntryMaxScore(rec, subjectName, subItemName);
                 let count = 0;
                 for (const student of rec.students) {
-                    const num = DataManager.getNumericScore(DataManager.getEntryScore(student, subjectName, subItemName));
-                    if (num === null) continue;
-                    const pct = (num / entryMax) * 100;
+                    const pct = DataManager.getPercentage(DataManager.getEntryScore(student, subjectName, subItemName), entryMax);
+                    if (pct === null) continue;
                     if (pct >= bracketRanges[bi][0] && pct < bracketRanges[bi][1]) count++;
                 }
                 return count;
@@ -419,21 +422,18 @@ const SubjectView = {
 
         const labels = records.map(r => `${r.grade} ${r.termLabel}`);
         const calcRecordStats = rec => {
-            const entryMax = DataManager.getEntryMaxScore(rec, subjectName, subItemName) || 100;
+            const entryMax = DataManager.getEntryMaxScore(rec, subjectName, subItemName);
             if (!subItemName) {
-                const avg = DataManager.getNumericScore(rec.classAverage[subjectName]);
-                const max = DataManager.getNumericScore(rec.classMax[subjectName]);
-                const min = DataManager.getNumericScore(rec.classMin[subjectName]);
                 return {
-                    avg: avg !== null ? (avg / entryMax) * 100 : null,
-                    max: max !== null ? (max / entryMax) * 100 : null,
-                    min: min !== null ? (min / entryMax) * 100 : null,
+                    avg: DataManager.getPercentage(rec.classAverage[subjectName], entryMax),
+                    max: DataManager.getPercentage(rec.classMax[subjectName], entryMax),
+                    min: DataManager.getPercentage(rec.classMin[subjectName], entryMax),
                 };
             }
             const vals = [];
             for (const student of rec.students) {
-                const num = DataManager.getNumericScore(DataManager.getEntryScore(student, subjectName, subItemName));
-                if (num !== null) vals.push((num / entryMax) * 100);
+                const pct = DataManager.getPercentage(DataManager.getEntryScore(student, subjectName, subItemName), entryMax);
+                if (pct !== null) vals.push(pct);
             }
             if (!vals.length) return { avg: null, max: null, min: null };
             return {

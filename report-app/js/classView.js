@@ -84,38 +84,26 @@ const ClassView = {
         const numSubjects = rec.subjects.filter(s => !s.isGrade);
 
         // Overall class average (as weighted percentage)
-        let totalWeightedPct = 0, totalWeight = 0;
+        let totalWeightedPct = 0, totalWeight = 0, topStudent = '---', topScore = null;
         for (const student of rec.students) {
             let sSum = 0, sWeight = 0;
             for (const subj of numSubjects) {
                 const w = DataManager.getSubjectWeight(subj.name);
                 if (w === 0) continue;
                 const num = DataManager.getNumericScore(student.scores[subj.name]?.total);
-                if (num !== null && subj.maxScore) {
+                if (Number.isFinite(num) && subj.maxScore > 0) {
                     sSum += (num / subj.maxScore) * 100 * w;
                     sWeight += w;
                 }
             }
             if (sWeight > 0) {
-                totalWeightedPct += (sSum / sWeight);
+                const avg = sSum / sWeight;
+                if (topScore === null || avg > topScore) { topScore = avg; topStudent = student.name; }
+                totalWeightedPct += avg;
                 totalWeight++;
             }
         }
-        const overallPct = totalWeight > 0 ? (totalWeightedPct / totalWeight).toFixed(1) : '---';
-
-        // Best student (overall average highest)
-        let topStudent = '', topScore = 0;
-        for (const student of rec.students) {
-            let sum = 0, cWeight = 0;
-            for (const subj of numSubjects) {
-                const w = DataManager.getSubjectWeight(subj.name);
-                if (w === 0) continue;
-                const num = DataManager.getNumericScore(student.scores[subj.name]?.total);
-                if (num !== null && subj.maxScore) { sum += (num / subj.maxScore * 100) * w; cWeight += w; }
-            }
-            const avg = cWeight > 0 ? sum / cWeight : 0;
-            if (avg > topScore) { topScore = avg; topStudent = student.name; }
-        }
+        const overallPct = totalWeight > 0 ? (totalWeightedPct / totalWeight).toFixed(1) + '%' : '---';
 
         container.innerHTML = `
             <div class="stat-card">
@@ -124,13 +112,13 @@ const ClassView = {
                 <div class="stat-sub">${rec.grade} ${rec.className}</div>
             </div>
             <div class="stat-card green">
-                <div class="stat-value">${overallPct}%</div>
+                <div class="stat-value">${overallPct}</div>
                 <div class="stat-label">${t('r.classAvgPct')}</div>
             </div>
             <div class="stat-card amber">
                 <div class="stat-value">${topStudent}</div>
                 <div class="stat-label">${t('r.topStudent')}</div>
-                <div class="stat-sub">${t('r.avgPct', { pct: topScore.toFixed(1) })}</div>
+                <div class="stat-sub">${topScore === null ? '' : t('r.avgPct', { pct: topScore.toFixed(1) })}</div>
             </div>
             <div class="stat-card violet">
                 <div class="stat-value">${numSubjects.length}</div>
@@ -145,18 +133,9 @@ const ClassView = {
 
         const numSubjects = rec.subjects.filter(s => !s.isGrade);
         const labels = numSubjects.map(s => subjectLabel(s.name));
-        const avgData = numSubjects.map(s => {
-            const avg = DataManager.getNumericScore(rec.classAverage[s.name]);
-            return avg !== null && s.maxScore ? (avg / s.maxScore * 100) : 0;
-        });
-        const maxData = numSubjects.map(s => {
-            const max = DataManager.getNumericScore(rec.classMax[s.name]);
-            return max !== null && s.maxScore ? (max / s.maxScore * 100) : 0;
-        });
-        const minData = numSubjects.map(s => {
-            const min = DataManager.getNumericScore(rec.classMin[s.name]);
-            return min !== null && s.maxScore ? (min / s.maxScore * 100) : 0;
-        });
+        const avgData = numSubjects.map(s => DataManager.getPercentage(rec.classAverage[s.name], s.maxScore));
+        const maxData = numSubjects.map(s => DataManager.getPercentage(rec.classMax[s.name], s.maxScore));
+        const minData = numSubjects.map(s => DataManager.getPercentage(rec.classMin[s.name], s.maxScore));
 
         this.charts.avg = new Chart(ctx, {
             type: 'bar',
@@ -378,7 +357,7 @@ const ClassView = {
                 const subItemScores = {};
                 for (const subj of numSubjects) {
                     const num = DataManager.getNumericScore(student.scores[subj.name]?.total);
-                    if (num !== null && subj.maxScore) {
+                    if (Number.isFinite(num) && subj.maxScore > 0) {
                         const pct = (num / subj.maxScore) * 100;
                         subjScores[subj.name] = pct;
 
@@ -405,12 +384,12 @@ const ClassView = {
                 return {
                     classNo: student.classNo,
                     name: student.name,
-                    overall: totalWeight > 0 ? sum / totalWeight : 0,
+                    overall: totalWeight > 0 ? sum / totalWeight : null,
                     subjScores,
                     subItemScores
                 };
             })
-            .sort((a, b) => b.overall - a.overall);
+            .sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1));
 
         let html = `<thead><tr><th>${t('r.colRank')}</th><th>${t('r.colClassNo')}</th><th>${t('r.colName')}</th>`;
         for (const col of columns) {
@@ -419,7 +398,7 @@ const ClassView = {
         html += `<th>${t('r.colOverall')}</th></tr></thead><tbody>`;
 
         rankings.forEach((r, i) => {
-            html += `<tr><td>${i + 1}</td><td>${r.classNo}</td><td>${r.name}</td>`;
+            html += `<tr><td>${r.overall === null ? '---' : i + 1}</td><td>${r.classNo}</td><td>${r.name}</td>`;
             for (const col of columns) {
                 if (!col.isSub) {
                     const v = r.subjScores[col.subj.name];
@@ -433,7 +412,7 @@ const ClassView = {
                     html += `<td class="num subitem-cell ${cls}">${entry ? entry.display : '---'}</td>`;
                 }
             }
-            html += `<td class="num highlight">${r.overall.toFixed(1)}%</td></tr>`;
+            html += `<td class="num highlight">${r.overall === null ? '---' : r.overall.toFixed(1) + '%'}</td></tr>`;
         });
 
         html += '</tbody>';

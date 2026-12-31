@@ -40,6 +40,12 @@ const CompareView = {
         subjSel.innerHTML = html;
     },
 
+    // Words set here must not be put back by the page's own translation pass.
+    _say(el, words) {
+        el.removeAttribute('data-i18n');
+        el.textContent = words;
+    },
+
     _onModeChange() {
         const mode = document.getElementById('compare-mode').value;
         const studentsFilter = document.getElementById('compare-students-filters');
@@ -47,10 +53,10 @@ const CompareView = {
 
         if (mode === 'students') {
             studentsFilter.style.display = '';
-            subjectFilter.querySelector('label').textContent = t('r.compareSubject');
+            this._say(subjectFilter.querySelector('label'), t('r.compareSubject'));
         } else {
             studentsFilter.style.display = 'none';
-            subjectFilter.querySelector('label').textContent = t('r.pickStudent');
+            this._say(subjectFilter.querySelector('label'), t('r.pickStudent'));
             // Replace subject select with student select for subject-vs-subject mode
             const subjSel = document.getElementById('compare-subject-select');
             const current = subjSel.value;
@@ -93,8 +99,7 @@ const CompareView = {
         const { subject: subjectName, subItem } = DataManager.parseSubjectKey(rawKey);
         const dispLabel = subItem ? DataManager.formatSubItemLabel(subjectName, subItem) : subjectLabel(subjectName);
 
-        document.getElementById('compare-chart-title').textContent =
-            t('r.studentCompare', { subject: dispLabel });
+        this._say(document.getElementById('compare-chart-title'), t('r.studentCompare', { subject: dispLabel }));
 
         // Collect all time points
         const allRecords = DataManager.records
@@ -113,9 +118,8 @@ const CompareView = {
             const data = uniqueLabels.map(label => {
                 const rec = studentRecords.find(r => `${r.grade} ${r.termLabel}` === label);
                 if (!rec) return null;
-                const max = DataManager.getEntryMaxScore(rec, subjectName, subItem) || (subItem ? 100 : null);
-                const num = DataManager.getNumericScore(DataManager.getEntryScore(rec.student, subjectName, subItem));
-                return num !== null && max ? (num / max * 100) : null;
+                const max = DataManager.getEntryMaxScore(rec, subjectName, subItem);
+                return DataManager.getPercentage(DataManager.getEntryScore(rec.student, subjectName, subItem), max);
             });
 
             return {
@@ -155,8 +159,7 @@ const CompareView = {
         const studentName = document.getElementById('compare-subject-select').value;
         if (!studentName) return;
 
-        document.getElementById('compare-chart-title').textContent =
-            t('r.subjectCompare', { student: studentName });
+        this._say(document.getElementById('compare-chart-title'), t('r.subjectCompare', { student: studentName }));
 
         const records = DataManager.getStudentRecords(studentName);
         if (!records.length) return;
@@ -173,7 +176,7 @@ const CompareView = {
                 return num !== null && subj?.maxScore ? (num / subj.maxScore * 100) : null;
             });
             return {
-                label: sn,
+                label: subjectLabel(sn),
                 data,
                 borderColor: color,
                 backgroundColor: color + '20',

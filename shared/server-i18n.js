@@ -460,7 +460,12 @@ function resolveLang(req) {
 function middleware(req, res, next) {
   if (resolveLang(req) !== 'en-US') return next();
   const original = res.json.bind(res);
-  res.json = body => original(translateBody(body));
+  // Assessment data: a subject's name is also the key its marks are stored
+  // under, and the report page has its own English names. Only messages change.
+  const report = /^\/api\/report(\/|$)/.test(req.path || '');
+  res.json = body => original(report && body && typeof body === 'object' && !Array.isArray(body)
+    ? { ...body, ...(typeof body.message === 'string' && { message: translate(body.message) }) }
+    : translateBody(body));
   next();
 }
 

@@ -297,9 +297,10 @@ const DataManager = {
     },
 
     /** Get a specific record */
-    getRecord(grade, schoolYear, termLabel) {
+    getRecord(grade, schoolYear, termLabel, className) {
         return this.records.find(
             r => r.grade === grade && r.schoolYear === schoolYear && r.termLabel === termLabel
+                && (className === undefined || r.className === className)
         );
     },
 
@@ -810,7 +811,10 @@ const DataManager = {
     /** Get the percentage score for cross-subject comparison */
     getPercentage(score, maxScore) {
         const num = this.getNumericScore(score);
-        if (num === null || !maxScore) return null;
+        if (!Number.isFinite(num)) return null;
+        // Letter grades are already mapped to a percentage by _parseScore.
+        if (score?.grade) return num;
+        if (!Number.isFinite(maxScore) || maxScore <= 0) return null;
         return (num / maxScore) * 100;
     },
 

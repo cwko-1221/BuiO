@@ -175,9 +175,11 @@
                         if (subj.maxScore) group.maxScores.add(subj.maxScore);
 
                         for (const student of rec.students) {
-                            const raw = this.getNumericScore(student.scores?.[subj.name]?.total);
+                            const rawVal = student.scores?.[subj.name]?.total;
+                            const raw = this.getNumericScore(rawVal);
                             if (raw === null) continue;
-                            const effectiveMax = subj.maxScore || 100;
+                            const effectiveMax = rawVal?.grade ? 100 : subj.maxScore;
+                            if (!Number.isFinite(effectiveMax) || effectiveMax <= 0) continue;
                             group.pctScores.push((raw / effectiveMax) * 100);
                             group.rawScores.push(raw);
                         }
@@ -202,7 +204,8 @@
                                 }
                                 const raw = this.getNumericScore(rawVal);
                                 if (raw === null) continue;
-                                const effectiveMax = item.maxScore || 100;
+                                const effectiveMax = rawVal?.grade ? 100 : item.maxScore;
+                                if (!Number.isFinite(effectiveMax) || effectiveMax <= 0) continue;
                                 subGroup.pctScores.push((raw / effectiveMax) * 100);
                                 subGroup.rawScores.push(raw);
                             }

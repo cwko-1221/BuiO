@@ -83,24 +83,18 @@ const StudentView = {
             for (const subj of rec.subjects) {
                 const score = rec.student.scores[subj.name];
                 if (!score) continue;
-                const num = DataManager.getNumericScore(score.total);
-                if (num === null) continue;
-                if (!subjectScores[subj.name]) subjectScores[subj.name] = { scores: [], max: subj.maxScore };
-                subjectScores[subj.name].scores.push(num);
+                const pct = DataManager.getPercentage(score.total, subj.maxScore);
+                if (pct === null) continue;
+                (subjectScores[subj.name] ??= []).push(pct);
             }
         }
 
         // Calculate averages per subject (as percentage of max for fair comparison)
-        let bestSubject = '', worstSubject = '', bestPct = 0, worstPct = 100;
-        let totalSum = 0, totalCount = 0;
-
-        for (const [name, data] of Object.entries(subjectScores)) {
-            const avg = data.scores.reduce((a, b) => a + b, 0) / data.scores.length;
-            const pct = data.max ? (avg / data.max * 100) : avg;
-            if (pct > bestPct) { bestPct = pct; bestSubject = name; }
-            if (pct < worstPct) { worstPct = pct; worstSubject = name; }
-            totalSum += avg;
-            totalCount++;
+        let bestSubject = '', worstSubject = '', bestPct = null, worstPct = null;
+        for (const [name, scores] of Object.entries(subjectScores)) {
+            const pct = scores.reduce((a, b) => a + b, 0) / scores.length;
+            if (bestPct === null || pct > bestPct) { bestPct = pct; bestSubject = name; }
+            if (worstPct === null || pct < worstPct) { worstPct = pct; worstSubject = name; }
         }
 
         // Trend: compare first and last valid record
@@ -114,10 +108,10 @@ const StudentView = {
             for (const subj of commonSubjects) {
                 const w = DataManager.getSubjectWeight(subj.name);
                 if (w === 0) continue;
-                const s1 = DataManager.getNumericScore(first.student.scores[subj.name]?.total);
-                const s2 = DataManager.getNumericScore(last.student.scores[subj.name]?.total);
-                if (s1 !== null && s2 !== null && subj.maxScore) {
-                    changeSum += (((s2 - s1) / subj.maxScore) * 100) * w;
+                const s1 = DataManager.getPercentage(first.student.scores[subj.name]?.total, subj.maxScore);
+                const s2 = DataManager.getPercentage(last.student.scores[subj.name]?.total, DataManager.getEntryMaxScore(last, subj.name));
+                if (s1 !== null && s2 !== null) {
+                    changeSum += (s2 - s1) * w;
                     weightCount += w;
                 }
             }
@@ -130,14 +124,14 @@ const StudentView = {
 
         container.innerHTML = `
             <div class="stat-card green">
-                <div class="stat-value">${bestSubject}</div>
+                <div class="stat-value">${bestSubject ? subjectLabel(bestSubject) : '---'}</div>
                 <div class="stat-label">${t('r.bestSubject')}</div>
-                <div class="stat-sub">${t('r.avgPct', { pct: bestPct.toFixed(1) })}</div>
+                <div class="stat-sub">${bestPct === null ? '---' : t('r.avgPct', { pct: bestPct.toFixed(1) })}</div>
             </div>
             <div class="stat-card red">
-                <div class="stat-value">${worstSubject}</div>
+                <div class="stat-value">${worstSubject ? subjectLabel(worstSubject) : '---'}</div>
                 <div class="stat-label">${t('r.worstSubject')}</div>
-                <div class="stat-sub">${t('r.avgPct', { pct: worstPct.toFixed(1) })}</div>
+                <div class="stat-sub">${worstPct === null ? '---' : t('r.avgPct', { pct: worstPct.toFixed(1) })}</div>
             </div>
             <div class="stat-card">
                 <div class="stat-value">${records.length}</div>
@@ -179,7 +173,7 @@ const StudentView = {
                 return num !== null && subj.maxScore ? (num / subj.maxScore * 100) : null;
             });
             return {
-                label: sn,
+                label: subjectLabel(sn),
                 data,
                 borderColor: color,
                 backgroundColor: color + '20',
@@ -233,7 +227,7 @@ const StudentView = {
         // Class average for comparison
         const classAvgData = numericSubjects.map(s => {
             const avg = DataManager.getNumericScore(rec.classAverage[s.name]);
-            return avg !== null && s.maxScore ? (avg / s.maxScore * 100) : 0;
+            return DataManager.getPercentage(avg, s.maxScore);
         });
 
         this.charts.radar = new Chart(ctx, {
@@ -318,25 +312,20 @@ const StudentView = {
         const labels = records.map(r => `${r.grade} ${r.termLabel}`);
         const studentData = records.map(r => {
             const raw = DataManager.getEntryScore(r.student, sn, subItem);
-            const num = DataManager.getNumericScore(raw);
-            const max = DataManager.getEntryMaxScore(r, sn, subItem) || (subItem ? 100 : null);
-            return num !== null && max ? (num / max * 100) : null;
+            return DataManager.getPercentage(raw, DataManager.getEntryMaxScore(r, sn, subItem));
         });
         const classAvgData = records.map(r => {
-            const max = DataManager.getEntryMaxScore(r, sn, subItem) || (subItem ? 100 : null);
-            if (!max) return null;
+            const max = DataManager.getEntryMaxScore(r, sn, subItem);
             if (!subItem) {
-                const avg = DataManager.getNumericScore(r.classAverage[sn]);
-                return avg !== null ? (avg / max * 100) : null;
+                return DataManager.getPercentage(r.classAverage[sn], max);
             }
-            const fullRec = DataManager.getRecord(r.grade, r.schoolYear, r.termLabel);
+            const fullRec = DataManager.getRecord(r.grade, r.schoolYear, r.termLabel, r.className);
             if (!fullRec) return null;
             const vals = fullRec.students
-                .map(st => DataManager.getNumericScore(DataManager.getEntryScore(st, sn, subItem)))
+                .map(st => DataManager.getPercentage(DataManager.getEntryScore(st, sn, subItem), max))
                 .filter(v => v !== null);
             if (!vals.length) return null;
-            const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-            return (avg / max) * 100;
+            return vals.reduce((a, b) => a + b, 0) / vals.length;
         });
 
         this.charts.vsClass = new Chart(ctx, {
