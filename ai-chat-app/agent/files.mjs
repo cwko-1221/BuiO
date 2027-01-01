@@ -1,5 +1,6 @@
 // Writes the finished files, and the same pages as HTML for the preview.
 import { W, H, COLOR, SERIES, FONT } from './layout.mjs';
+export { readMarkdown, prepareDocument, writeDocument, documentHtml, textOfDocument, figureSvg } from './doc.mjs';
 
 // Each library is read only when a file of its kind is first made.
 const load = async name => { const found = await name; return found.default?.default || found.default || found; };
@@ -86,60 +87,7 @@ export function slidesHtml(pages) {
   }).join('')}</div>`).join('');
 }
 
-// ---------------------------------------------------------------- Word
-/** Markdown as models write it -> plain blocks. A line of underscores is a line to write on; --- starts a new page. */
-export function readMarkdown(source) {
-  const blocks = [], rows = String(source || '').replace(/\r/g, '').split('\n'), cells = row => row.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i], text = row.trim();
-    let found;
-    if (!text) continue;
-    if (/^_{6,}$/.test(text)) blocks.push({ kind: 'write' });
-    else if (/^(-{3,}|\*{3,})$/.test(text)) blocks.push({ kind: 'page' });
-    else if ((found = /^(#{1,4})\s+(.*)$/.exec(text))) blocks.push({ kind: 'heading', level: Math.min(3, found[1].length), text: found[2] });
-    else if (text.startsWith('|') && /^\|?[\s:|-]+\|?$/.test(rows[i + 1]?.trim() || '-x')) { const table = { kind: 'table', columns: cells(text), rows: [] }; for (i += 2; rows[i]?.trim().startsWith('|'); i++) table.rows.push(cells(rows[i])); i--; blocks.push(table); }
-    else if ((found = /^(\s*)[-*•]\s+(.*)$/.exec(row))) blocks.push({ kind: 'bullet', level: found[1].length > 1 ? 1 : 0, text: found[2] });
-    else if ((found = /^(\s*)((?:\d+|[a-zA-Z])[.)、]|[（(][\da-z一二三四五六七八九十]+[)）])\s*(.*)$/.exec(row))) blocks.push({ kind: 'item', mark: found[2], level: found[1].length > 1 ? 1 : 0, text: found[3] });
-    else blocks.push({ kind: 'text', text });
-  }
-  return blocks;
-}
-const bold = text => String(text).split(/\*\*(.+?)\*\*/g).map((part, i) => ({ text: part.replace(/(?<!\*)\*([^*\s][^*]*)\*(?!\*)/g, '$1').replace(/`([^`]+)`/g, '$1'), bold: i % 2 === 1 })).filter(part => part.text);
-// 1⁄5 is drawn upright, as pupils write it.
-const FRACTION = /([\p{L}\p{N}_＿□?？]+|\([^()]+\))⁄([\p{L}\p{N}_＿□?？]+|\([^()]+\))/u;
-/** Word shrinks a fraction within a line; young pupils need it as large as the words. */
-const large = (docx, text) => { const run = new docx.MathRun(text); run.root.unshift(new docx.RunProperties({ size: 34 })); return run; };
-export async function writeDocument({ title, blocks }) {
-  const docx = await import('docx'), { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, HeadingLevel, AlignmentType, Footer, PageNumber, TableLayoutType, VerticalAlign } = docx;
-  const font = { ascii: FONT, hAnsi: FONT, eastAsia: FONT, cs: FONT }, runs = (text, extra = {}) => bold(text).flatMap(part => part.text.split(FRACTION).map((piece, i) => (i % 3 === 0 ? piece && new TextRun({ ...extra, text: piece, bold: extra.bold || part.bold }) : i % 3 === 1 ? new docx.Math({ children: [new docx.MathFraction({ numerator: [large(docx, piece)], denominator: [large(docx, part.text.split(FRACTION)[i + 1])] })] }) : null)).filter(Boolean));
-  const thin = { style: BorderStyle.SINGLE, size: 6, color: 'AAB8B7' }, FULL = 9638;
-  const children = [new Paragraph({ heading: HeadingLevel.TITLE, children: runs(title) })];
-  let breaking = false;
-  for (const block of blocks) {
-    if (block.kind === 'page') { breaking = true; continue; }
-    const extra = breaking ? { pageBreakBefore: true } : {};
-    if (block.kind === 'table') {
-      if (breaking) children.push(new Paragraph({ ...extra, children: [] }));
-      const count = block.columns.length, weight = block.columns.map((name, i) => Math.min(30, Math.max(4, ...[name, ...block.rows.map(row => row[i] || '')].map(text => [...text].length)))), all = weight.reduce((a, b) => a + b, 0), widths = weight.map(value => Math.round(value / all * FULL));
-      const line = (cells, head) => new TableRow({ tableHeader: head, cantSplit: true, children: Array.from({ length: count }, (_, i) => new TableCell({ width: { size: widths[i], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, margins: { top: 70, bottom: 70, left: 110, right: 110 }, ...(head ? { shading: { fill: 'DFEEEC' } } : {}), children: [new Paragraph({ spacing: { after: 0 }, children: runs(cells[i] || '', { bold: head }) })] })) });
-      children.push(new Table({ width: { size: FULL, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED, borders: { top: thin, bottom: thin, left: thin, right: thin, insideHorizontal: thin, insideVertical: thin }, rows: [line(block.columns, true), ...block.rows.map(row => line(row, false))] }), new Paragraph({ spacing: { after: 80 }, children: [] }));
-    } else if (block.kind === 'heading') children.push(new Paragraph({ ...extra, heading: [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3][block.level - 1], children: runs(block.text) }));
-    else if (block.kind === 'bullet') children.push(new Paragraph({ ...extra, bullet: { level: block.level }, spacing: { after: 60 }, children: runs(block.text) }));
-    else if (block.kind === 'item') children.push(new Paragraph({ ...extra, indent: { left: 480 + block.level * 420, hanging: 480 }, tabStops: [{ type: 'left', position: 480 + block.level * 420 }], spacing: { before: 60, after: 80 }, children: [new TextRun({ text: `${block.mark}\t` }), ...runs(block.text)] }));
-    else if (block.kind === 'write') children.push(new Paragraph({ ...extra, spacing: { before: 300, after: 60 }, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '7A8784', space: 1 } }, children: [] }));
-    else children.push(new Paragraph({ ...extra, children: runs(block.text) }));
-    breaking = false;
-  }
-  const heading = (size, color, before) => ({ run: { size, bold: true, color, font }, paragraph: { spacing: { before, after: 100 }, keepNext: true } });
-  const doc = new Document({ title, creator: 'AI 助手', styles: { default: { document: { run: { font, size: 24, color: '22303C' }, paragraph: { spacing: { after: 120, line: 320 } } }, title: { run: { size: 36, bold: true, color: COLOR.deep, font }, paragraph: { spacing: { after: 200 } } }, heading1: heading(30, COLOR.teal, 280), heading2: heading(26, COLOR.teal, 220), heading3: heading(24, COLOR.ink, 160) } },
-    sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], size: 18, color: COLOR.muted })] })] }) }, children }] });
-  return Packer.toBuffer(doc);
-}
-export function documentHtml({ title, blocks }) {
-  const words = text => text.split(FRACTION).map((piece, i, all) => (i % 3 === 0 ? esc(piece) : i % 3 === 1 ? `<span class="frac"><span>${esc(piece)}</span><span>${esc(all[i + 1])}</span></span>` : '')).join('');
-  const line = text => bold(text).map(part => part.bold ? `<b>${words(part.text)}</b>` : words(part.text)).join('');
-  return `<div class="paper"><h1>${esc(title)}</h1>${blocks.map(block => ({ heading: () => `<h${block.level + 1}>${line(block.text)}</h${block.level + 1}>`, text: () => `<p>${line(block.text)}</p>`, bullet: () => `<p class="li l${block.level}"><span>•</span><span>${line(block.text)}</span></p>`, item: () => `<p class="li l${block.level}"><span>${esc(block.mark)}</span><span>${line(block.text)}</span></p>`, write: () => '<p class="write"></p>', page: () => '<hr>', table: () => tableHtml(block.columns, block.rows, line) })[block.kind]()).join('')}</div>`;
-}
+// ---------------------------------------------------------------- Word (implemented in doc.mjs)
 const tableHtml = (columns, rows, line = esc) => `<table><tr>${columns.map(cell => `<th>${line(cell)}</th>`).join('')}</tr>${rows.map(row => `<tr>${columns.map((_, i) => `<td>${line(row[i] ?? '')}</td>`).join('')}</tr>`).join('')}</table>`;
 
 // ---------------------------------------------------------------- Excel

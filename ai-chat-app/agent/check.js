@@ -66,9 +66,30 @@ function checkSums(text) {
   let right = 0;
   const judge = (label, sum, said) => { const real = workOut(sum); if (Math.abs(real - amount(said)) < 1e-6) right++; else wrong.push(`${label}${sum.trim()} = ${said}（應為 ${Math.round(real * 1000) / 1000}）`); };
   for (const found of String(text).matchAll(new RegExp(`${SUM}\\s*[=＝]\\s*\\**${VALUE}(?![\\d.%]|\\s*(?:…|\\.\\.\\.|餘|[rR]\\b|[+\\-−×÷/]|\\d))`, 'g'))) judge('', found[1], found[2]);
-  for (const found of rest.join('\n').matchAll(new RegExp(`^\\s*(\\d+)[.)、]\\s*\\**${VALUE}\\**\\s*(?:[=＝].*)?$`, 'gm'))) answers.set(found[1], found[2]);
+  const answerText = rest.join('\n');
+  for (const found of answerText.matchAll(new RegExp(`^\\s*(\\d+)[.)、]\\s*\\**${VALUE}\\**\\s*(?:$|[=＝（(].*)`, 'gm'))) answers.set(found[1], found[2]);
+  for (const found of answerText.matchAll(new RegExp(`^\\|\\s*(\\d+)[.)、]?\\s*\\|\\s*\\**${VALUE}\\**\\s*(?:[（(][^|]*)?\\|`, 'gm'))) if (!answers.has(found[1])) answers.set(found[1], found[2]);
   for (const found of body.matchAll(new RegExp(`^\\s*(\\d+)[.)、]\\s*${SUM}\\s*[=＝]\\s*[_＿\\s（）()]*$`, 'gm'))) if (answers.has(found[1])) judge(`第 ${found[1]} 題 `, found[2], answers.get(found[1]));
   return { right, wrong };
+}
+
+/** Plain text from a Word outline (either `content` Markdown or rich `blocks`), keeping page breaks (`---`) for checkSums. */
+function docSumsText(outline) {
+  if (!outline || typeof outline !== 'object') return '';
+  if (typeof outline.content === 'string' && (!Array.isArray(outline.blocks) || !outline.blocks.length)) return outline.content;
+  const cellText = cell => (cell && typeof cell === 'object' ? String(cell.text ?? cell.value ?? '') : String(cell ?? ''));
+  const read = block => {
+    if (!block) return '';
+    if (typeof block === 'string') return block;
+    const kind = String(block.type || block.kind || '').toLowerCase();
+    if (kind === 'page' || kind === 'pagebreak' || kind === 'break') return '\n---\n';
+    if (kind === 'item') return `${block.mark || ''} ${block.text || ''}`.trim();
+    if (kind === 'grid' || kind === 'columns') return (block.items || []).map(cell => (typeof cell === 'string' ? cell : [cell?.title, cell?.prompt, cell?.text, ...(cell?.blocks || []).map(read)].filter(Boolean).join('\n'))).join('\n');
+    if (kind === 'table') return (block.rows || []).map(row => `| ${(Array.isArray(row) ? row : []).map(c => cellText(c).replace(/\n/g, ' ')).join(' | ')} |`).join('\n');
+    if (kind === 'box') return [block.prompt, block.text].filter(Boolean).join('\n');
+    return [block.title, block.text, ...(Array.isArray(block.items) ? block.items.map(item => (typeof item === 'string' ? item : item?.text || '')) : [])].filter(Boolean).join('\n');
+  };
+  return (outline.blocks || []).map(read).filter(Boolean).join('\n');
 }
 
 /** The sums of a web presentation, each beside its answer. Wrong choices are meant to be wrong. */
@@ -77,4 +98,4 @@ function sumsIn(outline) {
   return outline.slides.flatMap(slide => [...[slide.title, slide.explain, slide.points, slide.sentences].flat().filter(Boolean).map(line => String(line).replace(/[[\]]/g, '')), ...(slide.layout === 'quiz' ? [beside(slide.title, slide.answer)] : []), ...(slide.pairs || []).map(pair => beside(pair?.left, pair?.right)), ...(slide.cards || []).map(card => beside(card?.front, card?.back))]).join('\n');
 }
 
-module.exports = { same, asksSomething, plainMath, createSources, wordsOf, mapText, checkSums, sumsIn };
+module.exports = { same, asksSomething, plainMath, createSources, wordsOf, mapText, checkSums, docSumsText, sumsIn };

@@ -624,3 +624,137 @@ test('a new presentation is read through once by the AI itself, which mends what
   // A small change is not read through.
   await say({ chat: done.id, text: '把第 1 頁標題改為因數大冒險' }, [[['change_web_slides', { replace: [{ number: 1, title: '因數大冒險' }] }]], '改好了。'], T, true); assert.equal(asked.length, 2);
 });
+
+test('rich Word documents support boxes, grids, merged tables, figures, landscape, and codemode assembly', async () => {
+  // 1. Rich structured blocks including 2-col worksheet grid with blank/grid boxes, choices, merged table, divider, and embedded figure PNG.
+  const richDoc = {
+    filename: '小三減法退位工作紙',
+    title: '小學三年級 數學科工作紙：減法退位',
+    subtitle: '課題：三位數退位減法',
+    header: '杯澳公立學校　小三數學科',
+    footer: '小三數學工作紙',
+    blocks: [
+      { type: 'info', items: ['姓名：__________', '班別：______', '日期：__________', '成績：____ / 100'] },
+      { type: 'callout', title: '作答說明', text: '在橫線上寫出答案，並在下方的空白框列出直式計算步驟。', tone: 'info' },
+      { type: 'figure', figure: { kind: 'fraction', parts: 4, shaded: 3, shape: 'bar' }, caption: '圖一：四分之三' },
+      {
+        type: 'grid', columns: 2, items: [
+          { text: '1. 452 − 128 = ________', box: { label: '直式計算', lines: 5 } },
+          { text: '2. 637 − 284 = ________', box: { label: '直式計算', style: 'grid', rows: 4, cols: 5, cells: [['', '', '6', '3', '7']] } },
+          { text: '3. 541 − 275 = ________', box: { label: '直式計算', lines: 5, border: 'dashed' } },
+          { text: '4. 724 − 359 = ________', box: { style: 'lined', lines: 3 } },
+        ],
+      },
+      { type: 'choices', columns: 2, checkbox: true, items: ['A. 已檢查退位', 'B. 已核對數位對齊'] },
+      { type: 'divider', style: 'dashed', label: '✂ 沿虛線剪下' },
+      { type: 'page' },
+      { type: 'heading', level: 2, text: '答案（老師用）' },
+      {
+        type: 'table', columns: ['題號', '算式與答案', '重點'],
+        rows: [
+          ['1', '452 − 128 = 324', { text: '個位退位', rowSpan: 2, align: 'center', fill: 'EEF4F2' }],
+          ['2', '637 − 284 = 353'],
+          ['3', '541 − 275 = 266', '連續退位'],
+          ['4', '724 − 359 = 365', '連續退位'],
+          [{ text: '共 4 題', colSpan: 3, align: 'right', bold: true }],
+        ],
+      },
+    ],
+  };
+  const done = await say('為小三數學科做一張工作紙，課題是減法退位，帶空白框做直式計算，共4題，附答案，Word 檔', [[['make_document', richDoc]], '已做好小三減法退位工作紙。', '完成']);
+  assert.match(asked[0].messages.at(-1).content, /技能 documents 的做法/);
+  assert.deepEqual([done.end.done, done.end.check, done.files.length, done.text], [true, undefined, 1, '已做好小三減法退位工作紙。'], JSON.stringify(results(asked[1])));
+  assert.match(results(asked[1]).at(-1), /平台已核算 4 條算式，全部正確/);
+  const { id } = done.files[0];
+  const seen = await preview(id);
+  assert.match(seen.html, /class="doc-info"/);
+  assert.match(seen.html, /class="doc-callout tone-info"/);
+  assert.match(seen.html, /class="doc-grid"/);
+  assert.match(seen.html, /class="doc-box border-solid"/);
+  assert.match(seen.html, /class="doc-sqgrid"/);
+  assert.match(seen.html, /class="doc-fig"[\s\S]*<svg/);
+  assert.match(seen.html, /colspan="3"/);
+  assert.match(seen.html, /rowspan="2"/);
+  const zip = await JSZip.loadAsync(Buffer.from(await (await raw(T, `/api/ai-chat/files/${id}`)).arrayBuffer()));
+  const xml = await zip.file('word/document.xml').async('string');
+  assert.match(xml, /<w:trHeight[^>]*w:val="2100"/, 'blank box has real row height');
+  assert.match(xml, /<w:gridSpan w:val="3"/, 'table supports colSpan');
+  assert.match(xml, /<w:vMerge/, 'table supports rowSpan');
+  assert.ok(Object.keys(zip.files).some(name => /^word\/media\/image\d+\.png$/i.test(name)), 'figure SVG is rasterised and embedded as PNG in docx');
+  assert.ok(zip.file('word/header1.xml'), 'header is written to docx');
+
+  // 2. Landscape wide table + programmatic codemode assembly of Word blocks.
+  const script = `const rows = Array.from({length: 3}, (_, i) => [String(i+1), '項目'+(i+1), '1', '2', '3', '4', '5', '6', '7', '8']); return await tools.make_document({ filename: '橫向時間表', title: '橫向時間表', orientation: 'landscape', blocks: [{ type: 'table', columns: ['號','項目','一','二','三','四','五','六','七','八'], rows }] });`;
+  const wide = await say('做一份 10 欄橫向時間表 Word 檔', [[['codemode', { code: script }]], '已做好橫向時間表。', '完成']);
+  assert.deepEqual([wide.files.length, wide.end.check], [1, undefined]);
+  const wZip = await JSZip.loadAsync(Buffer.from(await (await raw(T, `/api/ai-chat/files/${wide.files[0].id}`)).arrayBuffer()));
+  assert.match(await wZip.file('word/document.xml').async('string'), /w:orient="landscape"/);
+});
+
+test('Word auto-repair fixes <br> fake boxes, validation catches missing boxes/answers/dupes, and AI self-review mends topic faults', async () => {
+  // 1. Reproduce the exact screenshot failure: Markdown 1-col table with <br><br><br><br><br> + standalone write line under "=".
+  const brokenMd = '姓名：____ 班別：____\n\n1. 452 - 128 = \n\n__________\n\n| 直式計算框 |\n| --- |\n| <br><br><br><br><br> |\n\n---\n\n## 答案（老師用）\n\n1. 324（個位退位）';
+  const mended = await say('做一張減法工作紙帶空白框，附答案，Word 檔', [[['make_document', { filename: '減法', title: '減法工作紙', content: brokenMd }]], '已做好。', '完成']);
+  assert.equal(mended.end.check, undefined, JSON.stringify(results(asked[1])));
+  assert.match(results(asked[1]).at(-1), /平台已把單欄空白表格改為真正的空白作答框/);
+  assert.match(results(asked[1]).at(-1), /平台已核算 1 條算式，全部正確/);
+  const html = (await preview(mended.files[0].id)).html;
+  assert.doesNotMatch(html, /&lt;br&gt;|<br><br>/, 'no literal <br> printed');
+  assert.match(html, /class="doc-box border-solid"/, 'converted into real box');
+  assert.match(html, /452 - 128 = __________/, 'inline blank merged onto equation');
+  const mZip = await JSZip.loadAsync(Buffer.from(await (await raw(T, `/api/ai-chat/files/${mended.files[0].id}`)).arrayBuffer()));
+  const mXml = await mZip.file('word/document.xml').async('string');
+  assert.doesNotMatch(mXml, /&lt;br&gt;|DFEEEC/, 'no literal <br> or teal table header on box');
+  assert.match(mXml, /<w:trHeight/);
+
+  // 2. Hard validation blocks missing box, missing answer key, wrong count, duplicates, and wrong math inside blocks.
+  const badBlocks = {
+    filename: '減法練習', title: '小三減法退位',
+    blocks: [
+      { type: 'item', mark: '1.', text: '452 - 128 = ________' },
+      { type: 'item', mark: '2.', text: '452 - 128 = ________' },
+      { type: 'text', text: '<table><tr><td>raw</td></tr></table>' },
+    ],
+  };
+  const goodWithTopicSlip = {
+    filename: '減法練習', title: '小三減法退位',
+    blocks: [
+      { type: 'info', items: ['姓名：________', '班別：____'] },
+      {
+        type: 'grid', columns: 2, items: [
+          { text: '1. 452 − 128 = ________', box: { label: '直式計算', lines: 5 } },
+          { text: '2. 654 − 123 = ________', box: { label: '直式計算', lines: 5 } },
+          { text: '3. 541 − 275 = ________', box: { label: '直式計算', lines: 5 } },
+        ],
+      },
+      { type: 'page' },
+      { type: 'heading', level: 2, text: '答案（老師用）' },
+      { type: 'item', mark: '1.', text: '324' },
+      { type: 'item', mark: '2.', text: '531' },
+      { type: 'item', mark: '3.', text: '266' },
+    ],
+  };
+  const reviewedFix = {
+    ...goodWithTopicSlip,
+    blocks: goodWithTopicSlip.blocks.map(b => (b.type === 'grid' ? { ...b, items: b.items.map((it, idx) => (idx === 1 ? { text: '2. 634 − 289 = ________', box: { label: '直式計算', lines: 5 } } : it)) } : b.mark === '2.' ? { type: 'item', mark: '2.', text: '345' } : b)),
+  };
+  const checked = await say('為小三做一張減法退位工作紙，帶空白框，共3題，附答案，Word 檔', [
+    [['make_document', badBlocks]],
+    [['make_document', goodWithTopicSlip]],
+    '已為你做好 3 題小三減法退位工作紙。',
+    body => [['make_document', { file: made(body), ...reviewedFix }]],
+    '完成',
+  ]);
+  const firstToolOut = results(asked[1]).at(-1);
+  assert.match(firstToolOut, /HTML 標籤/);
+  assert.match(firstToolOut, /空白框/);
+  assert.match(firstToolOut, /缺少答案/);
+  assert.match(firstToolOut, /要求 3 題，但題目部分目前有 2 題/);
+  assert.match(firstToolOut, /題目重複/);
+  // Self-review ran silently after the teacher-facing reply and replaced non-borrowing 654-123 with 634-289!
+  assert.match(asked[3].messages.at(-1).content, /逐項檢查以下的現有內容/);
+  assert.deepEqual([checked.text, checked.end.check, checked.files[0].version], ['已為你做好 3 題小三減法退位工作紙。', undefined, 3]);
+  const finalHtml = (await preview(checked.files[0].id)).html;
+  assert.match(finalHtml, /634 − 289/);
+  assert.doesNotMatch(finalHtml, /654 − 123/);
+});

@@ -1,11 +1,11 @@
 import { t, esc, $, call, events, thinking, problemText, toast } from './core.js?v=20261226-1';
 import { renderAnswer, pagesIn, openGame, closeGame } from './games.js?v=20261226-2';
-import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20261227-16';
+import { workHtml, filesHtml, openFile, openedFile, closeFile, setNotes, onFile } from './files.js?v=20270102-1';
 import { shrink, cover, view } from './pictures.js?v=20261227-9';
 import { PAPERS, isPaper, readPaper, papersHtml, waitingHtml } from './papers.js?v=20261227-6';
 import { cite, sourcesHtml, sourcesCopy } from './sources.js?v=20261227-7';
 import { askHtml, setAsking } from './asking.js?v=20261227-16';
-import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork, modelCare, thinkingOn } from './models.js?v=20261227-16';
+import { setModels, withPictures, chosenModel, modelName, chosenArt, forWork, modelCare, thinkingOn } from './models.js?v=20270102-1';
 
 const talk = $('talk'), box = $('text'), go = $('go'), side = $('chats');
 // Questions about the school's own records, then things to write.
@@ -80,7 +80,7 @@ function answerHtml(message, i, last) {
   const half = message.cut && pagesIn(message.text).some(page => !page.done);
   const cut = message.cut ? `<p class="cut">${esc(t(`cut.${message.cut}`))}</p>` : '';
   return `<article class="answer" aria-label="${esc(t('ai'))}">${workHtml(message)}<div class="words" data-i="${i}">${cite(renderAnswer(message.text), message.sources)}</div>${filesHtml(message, false, newest())}${sourcesHtml(message)}${cut}
-    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) + (['glm', 'nemotron', 'gemma31'].includes(message.model) && message.thinking !== undefined ? ' · ' + t(message.thinking ? 'model.thinkOn' : 'model.thinkOff') : '') }))}</small>` : ''}</div></article>`;
+    <div class="tools">${message.cut && last ? action(half ? 'shorter' : 'more', 'pencil', half ? 'game.retry' : 'more') : ''}${action('copy', 'copy', 'copy', `data-i="${i}"`)}${last ? action('again', 'redo', 'again') : ''}${modelName(message.model) ? `<small class="by">${esc(t('model.by', { name: modelName(message.model) + (['glm', 'nemotron', 'gemma31', 'gemini'].includes(message.model) && message.thinking !== undefined ? ' · ' + t(message.thinking ? 'model.thinkOn' : 'model.thinkOff') : '') }))}</small>` : ''}</div></article>`;
 }
 const cards = rows => `<div class="starts">${rows.map(([name, icon]) => `<button type="button" data-start="${name}"><i data-icon="${icon}"></i><span><b>${esc(t(`${name}.name`))}</b><small>${esc(t(`${name}.about`))}</small></span></button>`).join('')}</div>`;
 function draw() {

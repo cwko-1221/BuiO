@@ -77,10 +77,20 @@ async function make({ what, input }) {
   if (what === 'web') return makeWeb(input);
   if (what === 'looks') return makeLooks(input);
   if (what === 'slides') { const { pages, problems, advice } = layoutDeck(input); if (!pages.length) throw new Error('slides 不可留空'); return { count: pages.length, problems, advice, html: files.slidesHtml(pages), bytes: await files.writeSlides({ deck: input, pages }) }; }
-  if (what === 'sheet') return { count: input.sheets.length, problems: [], html: files.spreadsheetHtml(input), bytes: await files.writeSpreadsheet(input) };
-  const blocks = files.readMarkdown(input.content);
-  if (!blocks.length) throw new Error('content 不可留空');
-  return { count: 1 + blocks.filter(block => block.kind === 'page').length, problems: blocks.some(block => block.kind === 'table' && block.columns.length > 8) ? ['表格超過 8 欄，A4 直向放不下'] : [], html: files.documentHtml({ title: input.title, blocks }), bytes: await files.writeDocument({ title: input.title, blocks }) };
+  if (what === 'sheet') {
+    const sheets = Array.isArray(input.sheets) ? input.sheets : [];
+    const problems = [];
+    for (const sheet of sheets) {
+      if (!Array.isArray(sheet.columns) || !sheet.columns.length) problems.push(`工作表「${sheet.name || ''}」缺少欄名`);
+      if (!Array.isArray(sheet.rows) || !sheet.rows.length) problems.push(`工作表「${sheet.name || ''}」沒有資料行`);
+      if (sheet.rows?.some(row => row.length !== sheet.columns?.length)) problems.push(`工作表「${sheet.name || ''}」有些行的格數和欄數不同`);
+      if (/<(?:br|div|span|table|p)\b/i.test(JSON.stringify([sheet.columns, sheet.rows]))) problems.push(`工作表「${sheet.name || ''}」含有 HTML 標籤，請改用純文字`);
+    }
+    return { count: sheets.length, problems, html: files.spreadsheetHtml(input), bytes: await files.writeSpreadsheet(input) };
+  }
+  const { doc, outline, notes, problems, advice, count } = files.prepareDocument(input, { asked: input._asked || '' });
+  if (!doc.blocks.length) throw new Error('content 或 blocks 不可留空');
+  return { count, problems, advice, notes, outline, html: files.documentHtml(doc), bytes: await files.writeDocument(doc, input._images || {}) };
 }
 const DO = {
   start, make,

@@ -27,7 +27,7 @@ export function forWork(value) { working = value; draw(); if (!panel.hidden) car
 function draw() {
   const item = find(choice);
   if (!item) return;
-  thinking.hidden = working || !(item.first || ['glm', 'nemotron', 'gemma31'].includes(item.id));
+  thinking.hidden = !(item.first || ['glm', 'nemotron', 'gemma31', 'gemini'].includes(item.id));
   const level = t(`model.${levelOf(item)}`);
   button.dataset.level = levelOf(item);
   button.innerHTML = `<b>${esc(item.id === 'gemini' ? 'Gemini' : item.id === 'gemma31' ? 'Gemma 31B' : nameOf(item))}</b><small>${esc(level)}</small>`;

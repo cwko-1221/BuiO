@@ -99,6 +99,13 @@ test('工作 is done by Google, through every step', async () => {
   assert.deepEqual([done.files.length, done.end.model, cloudy.length, google.every(item => item.model === GEMMA)], [1, 'gemma31', 0, true], done.raw + log.slice(-1500));
   assert.equal(calls(google.at(-1))[0].thoughtSignature, 'sig-1', 'the signature comes back by way of Pi');
   assert.equal(results(google.at(-1))[0].name, 'make_spreadsheet');
+  assert.deepEqual(google[0].generationConfig.thinkingConfig, { thinkingLevel: 'minimal' });
+
+  // Thinking can be turned on in 工作 mode too.
+  const deep = await say({ model: 'gemma31', text: '用 Excel 列出 1 至 2', work: true, thinking: true }, [[['make_spreadsheet', { filename: '數2', sheets: [{ name: 'a', columns: ['數'], rows: [[1], [2]] }] }]], '已做好。']);
+  assert.deepEqual([deep.files.length, deep.end.thinking, google[0].generationConfig.thinkingConfig], [1, true, { thinkingLevel: 'high' }]);
+  const deepGem = await say({ model: 'gemini', text: '用 Excel 列出 1', work: true, thinking: true }, [[['make_spreadsheet', { filename: '數3', sheets: [{ name: 'a', columns: ['數'], rows: [[1]] }] }]], '已做好。']);
+  assert.deepEqual([deepGem.files.length, deepGem.end.thinking, google[0].generationConfig.thinkingConfig], [1, true, { thinkingLevel: 'high' }]);
 });
 
 test('homework passage uses explicitly selected Google model', async () => {

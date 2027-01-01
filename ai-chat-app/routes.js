@@ -481,7 +481,7 @@ const send = async (req, res, next) => {
     if (working.has(owner) || saving.has(owner)) fail('上一個回答還未完成，請稍等或先按停止。', 409, 'WORKING');
     // Held before the first wait, so two quick taps cannot both begin.
     job = newJob(id || '', choice, house ? {} : { work: Boolean(req.body?.work), plain: Boolean(req.body?.plain), art: String(req.body?.art || '') });
-    job.thinking = !house && !job.work && req.body?.thinking === true;
+    job.thinking = !house && req.body?.thinking === true;
     const mode = job.work ? { work: true } : {};
     working.set(owner, job);
     const spent = Boolean(house?.daily) && await repo.answersToday(owner) >= house.daily;
@@ -545,7 +545,7 @@ const send = async (req, res, next) => {
     // The AI noticed what the words did not show.
     if (house && job.marked && !concern) { chat.messages.at(-1).help = true; await repo.save(chat.id, owner, chat.messages); await raise(chat.id, 'ai'); job.tell({ help: true }); }
     if (house && job.text.trim()) await repo.countAnswer(owner);
-    const answeredBy = { model: job.model, ...(['glm', 'nemotron', 'gemma31'].includes(job.model) ? { thinking: job.thinking } : {}) };
+    const answeredBy = { model: job.model, ...(['glm', 'nemotron', 'gemma31', 'gemini'].includes(job.model) ? { thinking: job.thinking } : {}) };
     if (something) await repo.save(chat.id, owner, [...chat.messages, { role: 'assistant', text: job.text.trim(), ...(job.ask ? { ask: job.ask } : {}), ...(job.model ? answeredBy : {}), ...(job.cut ? { cut: job.cut } : {}), ...(job.steps.length ? { steps: job.steps } : {}), ...(job.plan.length ? { plan: job.plan } : {}), ...(job.files.length ? { files: job.files } : {}), ...(sources.length ? { sources } : {}), ...(job.check ? { check: true } : {}), ...(job.veil?.used().length ? { people: job.veil.used() } : {}) }]);
     // Files made only for the answer that was replaced go with it.
     if (something && replaced.length) { const kept = new Set([...chat.messages.flatMap(message => message.files || []), ...job.files].map(file => file.id)); await repo.dropFiles(chat.id, replaced.filter(file => !kept.has(file))); }

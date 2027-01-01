@@ -256,7 +256,7 @@ function request(name, body) {
     })]);
     else add('user', partsOf(content));
   }
-  const level = gemma ? (body.thinking ? 'high' : 'minimal') : /^gemini-(helium|4-)/.test(name) ? 'medium' : '';
+  const level = gemma ? (body.thinking ? 'high' : 'minimal') : /^gemini-(helium|4-)/.test(name) ? (body.thinking ? 'high' : 'medium') : '';
   return {
     ...(system.length ? { systemInstruction: { parts: system } } : {}), contents,
     ...(body.tools?.length ? {
@@ -264,7 +264,7 @@ function request(name, body) {
       toolConfig: { functionCallingConfig: { mode: { required: 'ANY', none: 'NONE' }[body.tool_choice] || 'AUTO' } },
     } : {}),
     // Thinking counts as output. Gemini is meant to be left at its own temperature.
-    generationConfig: { maxOutputTokens: (body.max_completion_tokens || 4000) + 4096, ...(gemma && body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}) },
+    generationConfig: { maxOutputTokens: (body.max_completion_tokens || 4000) + (body.thinking ? 12288 : 4096), ...(gemma && body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}) },
   };
 }
 

@@ -112,6 +112,11 @@ test('工作 is done by GLM, through every step', async () => {
   const done = await say({ text: '用 Excel 列出 1 至 3', work: true }, [sheet([[1], [2], [3]]), '已做好。']);
   assert.deepEqual([done.files.length, done.end.model, cloudy.length, free.every(item => item.model === GLM)], [1, 'glm', 0, true], done.raw + log.slice(-1500));
   assert.equal(free.at(-1).messages.find(item => item.tool_calls).reasoning, '想1', 'its thoughts come back by way of Pi');
+  assert.deepEqual(free[0].reasoning, { effort: 'low' });
+
+  // Thinking can be turned on in 工作 mode too.
+  const deep = await say({ text: '用 Excel 列出 1 至 2', work: true, thinking: true }, [sheet([[1], [2]]), '已做好。']);
+  assert.deepEqual([deep.files.length, deep.end.thinking, free[0].reasoning], [1, true, { effort: 'high' }]);
 });
 
 test('passage and two rounds of homework use GLM for writing, Qwen for review and Gemma for blind solving', async () => {

@@ -16,7 +16,8 @@ const repo = require('../repository');
 const { needsRecords, unsupported } = require('../grounding');
 const { TOOL: UPLOAD } = require('../papers');
 const web = require('../web');
-const { plainMath, createSources, wordsOf, mapText, checkSums, sumsIn } = require('./check');
+const { plainMath, createSources, wordsOf, mapText, checkSums, docSumsText, sumsIn } = require('./check');
+const sharp = require('sharp');
 const deckEdit = require('../deck-edit');
 const drawing = require('../drawing');
 const asking = require('../asking');
@@ -38,6 +39,13 @@ const REVIEW = `交出前，請你當第一次看這份簡報的學生，再當�
 4. 有沒有空話、重複的頁、與課題無關、太深或太淺的內容？標題說得出重點嗎？
 5. 次序由淺入深嗎？每個互動練習的是剛教過的內容嗎？老師的要求全部做到了嗎？
 有問題，現在就用工具一次過改好所有要改的頁，只改有問題的地方，不用重做整份。改好或沒有問題，都只回覆「完成」；你剛才給老師的回答已經保留，不要向老師提這次檢查。`;
+const DOC_REVIEW = `交出前，請你當第一次使用這份文件的學生或讀者，再當嚴格的科主任，逐項檢查以下的現有內容，找出所有問題：
+1. 老師的要求全部做到了嗎？（年級、課題、題數、空白框／直式框／格數、版面欄數、答案頁、通告回條等）
+2. 若是工作紙、練習或測驗，不看答案，自己把每一題由頭做一次（數學題如有疑問先用 codemode 驗算），再逐題核對答案。每題是否真正符合課題條件（例如「退位減法」每題都要確實需要退位、不出現負數或超綱）？有沒有重複題目？
+3. 學生看這份文件知道怎樣作答嗎？空白框（box）高度或書寫線夠不夠寫？有沒有殘留 HTML（如 <br>）、LaTeX 或怪異排版？
+4. 版面是否整齊好印？多題計算工作紙用 2 欄 grid 排在 1 頁 A4、答案用 page 另起一頁會否更好？
+有問題，現在就用 make_document（填上原本的 file 編號）一次過改好。改好或沒有問題，都只回覆「完成」；你剛才給老師的回答已經保留，不要向老師提這次檢查。`;
+const WORD_DOC = /\bdocx?\b|\bword\b(?!\s+(?:problems?|lists?|cards?|games?|search|banks?|walls?|sums?))/i;
 const TRIES = 3;            // times the same fault may come back before it is left for the teacher
 const AT_ONCE = 3;          // pieces of work for the whole school, for the server's memory
 const FORMAT = /ppt|powerpoint|簡報|投影片|課件|\bpresentations?\b|\bslides?\b|slide ?show|\bdocx?\b|\bword\b(?!\s+(?:problems?|lists?|cards?|games?|search|banks?|walls?|sums?))|excel|\bxlsx?\b|試算表|spreadsheet/i;
@@ -161,6 +169,17 @@ const one = (item, properties) => ({ type: 'array', items: { type: 'object', req
 const STEPS = { type: 'array', items: { type: ['object', 'string'], properties: { text, done: { type: 'boolean' } } } };
 const FILE = { type: 'string', description: '修改以前的檔案時填它的編號' };
 const NAME = { type: 'string', description: '檔名，用老師的語言，例如「P3 數學分析」。修改時沿用原名' };
+const DOC_BLOCK = { type: 'object', description: 'Word 文件區塊（按 type 填對應欄位）：info 資料欄（items）；callout 提示／說明框（title、text 或 items、tone：info/tip/warn/plain）；heading 標題（level 1-3、text、align）；text 段落（text、align、bold、italic、muted、size）；item 編號項（mark、text）；bullet 列點（text）；list 清單（ordered、items）；box 空白／書寫／方格作答框（prompt、label、lines 預設 5、style：blank/lined/grid/writing、rows、cols、cells、border：solid/dashed/double、text）；write 書寫橫線（lines、label）；choices 橫排選項或核取方塊（items、columns 1/2/4、checkbox）；grid 多欄排版（columns 2-4、bordered、widths、rowHeight、items：每項可寫 { text, box, choices, figure, blocks }）；table 表格（columns、rows，每格可為文字或 { text, colSpan, rowSpan, align, bold, fill }；header:false 可無表頭；border：solid/horizontal/none；widths、align、rowHeight）；divider 分隔／剪裁線（style：solid/dashed、label）；figure 數學圖（figure：{ kind: array/groups/count/fraction/line/clock, ... }、caption、width）；page 另起一頁', properties: {
+  type: { type: 'string', enum: ['info', 'callout', 'heading', 'text', 'item', 'bullet', 'list', 'box', 'write', 'choices', 'grid', 'table', 'divider', 'figure', 'page'] },
+  level: { type: 'integer' }, text, title: text, mark: text, align: { type: 'string', enum: ['left', 'center', 'right'] },
+  bold: { type: 'boolean' }, italic: { type: 'boolean' }, muted: { type: 'boolean' }, size: { type: 'string', enum: ['small', 'normal', 'large'] },
+  tone: { type: 'string', enum: ['info', 'tip', 'warn', 'plain'] },
+  prompt: text, label: text, lines: { type: 'integer' }, style: text, border: text,
+  rows: { type: ['array', 'integer'], description: 'table 資料行陣列，或 box (style:grid) 的行數整數', items: {} }, cols: { type: 'integer' }, cells: { type: 'array', items: texts },
+  ordered: { type: 'boolean' }, checkbox: { type: 'boolean' }, bordered: { type: 'boolean' }, header: { type: 'boolean' },
+  columns: { type: ['array', 'integer'], description: 'table 欄名陣列，或 grid / choices 的欄數整數（2 至 4）' }, widths: { type: 'array', items: num }, rowHeight: { type: 'integer' },
+  items: { type: 'array', items: {} }, figure: WEB_SLIDE.properties.figure, caption: text, width: { type: 'integer' },
+} };
 const TOOLS = [
   { name: 'plan', description: '寫下或更新工作步驟，老師會看到。每次交出完整清單。', parameters: { type: 'object', required: ['steps'], properties: { steps: STEPS } } },
   { name: 'open_skill', description: '讀取一項技能的做法。', parameters: { type: 'object', required: ['name'], properties: { name: { type: 'string', enum: skills.map(skill => skill.name) } } } },
@@ -169,7 +188,7 @@ const TOOLS = [
   { name: 'change_slides', description: '修改已做好的簡報，只需交出有改動的投影片。number 由 1 開始，按修改前的次序計算。不清楚是第幾張時，先用 read_file 看清楚。', parameters: { type: 'object', properties: { file: text, replace: changed('number', '要換掉的是第幾張'), insert: changed('after', '加在第幾張之後'), remove: { type: 'array', items: { type: 'integer' } } } } },
   { name: 'make_web_slides', description: '製作互動網頁簡報（HTML）：在瀏覽器播放，有動畫和課堂互動。平台負責外觀，你只給內容。做之前先用 open_skill 讀 web-slides。回傳 problems 時用 change_web_slides 改正。', parameters: { type: 'object', required: ['filename', 'title', 'style', 'slides'], properties: { filename: NAME, title: text, style: STYLE, logo: LOGO, slides: { type: 'array', items: WEB_SLIDE } } } },
   { name: 'change_web_slides', description: '修改已做好的互動網頁簡報，只需交出有改動的投影片；只換外觀就只給 style。number 由 1 開始，按修改前的次序計算。', parameters: { type: 'object', properties: { file: text, style: STYLE, logo: LOGO, replace: webChange('number', '要換掉的是第幾張'), insert: webChange('after', '加在第幾張之後'), remove: { type: 'array', items: { type: 'integer' } } } } },
-  { name: 'make_document', description: '製作 Word 文件。content 用 Markdown：# 標題、列點、1. 編號、表格、**粗體**；單獨一行 __________ 是書寫橫線；--- 另起一頁。要修改時交出完整內容和原本的 file。', parameters: { type: 'object', required: ['filename', 'title', 'content'], properties: { file: FILE, filename: NAME, title: text, content: text } } },
+  { name: 'make_document', description: '製作 Word 文件（.docx）。優先用 blocks 陣列組合任何版面（空白計算框 box、多欄 grid、合併儲存格 table、選項 choices、提示框 callout、剪裁線 divider、數學圖 figure、橫向頁面 orientation）；簡單純文字文件亦可用 content（Markdown）。不可在內容寫 HTML 標籤（如 <br>）。要修改時交出完整內容和原本的 file。', parameters: { type: 'object', required: ['filename', 'title'], properties: { file: FILE, filename: NAME, title: text, subtitle: text, orientation: { type: 'string', enum: ['portrait', 'landscape'], description: '頁面方向：portrait 直向（預設）；landscape 橫向（寬表格、時間表、證書）' }, header: { type: 'string', description: '頁首文字（可選）' }, footer: { type: 'string', description: '頁尾文字（可選，頁碼會自動加上）' }, blocks: { type: 'array', items: DOC_BLOCK, description: '結構化文件區塊（工作紙、試卷、教案、通告、報告首選；亦可在 codemode 用程式組裝）' }, content: { type: 'string', description: 'Markdown 內容（不提供 blocks 時使用）：# 標題、列點、1. 編號、表格、**粗體**、[框 5行]、[方格 5x6]、__________ 書寫線、--- 另起一頁' } } } },
   { name: 'make_spreadsheet', description: '製作 Excel。格內文字以 = 開頭即為公式，第 1 行是欄名，資料由第 2 行開始。要修改時交出完整內容和原本的 file。', parameters: { type: 'object', required: ['filename', 'sheets'], properties: { file: FILE, filename: NAME, sheets: one(['name', 'columns', 'rows'], { name: text, columns: texts, rows }) } } },
   { name: 'remember', description: '記住這位老師的長期偏好，下次對話仍然有效。', parameters: { type: 'object', required: ['note'], properties: { note: text } } },
 ];
@@ -190,13 +209,35 @@ const heard = (role, text) => (role === 'tool' && /^Validation failed[\s\S]*Rece
 const tidy = value => String(value).replace(/\n*<(model|cwd)>[\s\S]*?<\/\1>/g, '').replace(/\n?When a script does not work as described: [^\n]*?codemode\.md\./g, '');
 const readable = value => { try { return JSON.stringify(JSON.parse(value || '{}')); } catch { return '{}'; } };
 /** Pi's request in the form Cloudflare takes. */
-function wire(body) {
+function wire(body, thinking = false) {
   const words = content => (Array.isArray(content) && content.every(part => part.type === 'text') ? content.map(part => part.text).join('\n') : content ?? '');
   return {
     messages: body.messages.map(({ role, content, tool_calls: calls, tool_call_id: id }) => ({ role: role === 'developer' ? 'system' : role, content: role === 'system' || role === 'developer' ? tidy(words(content)) : heard(role, words(content)), ...(calls ? { tool_calls: calls } : {}), ...(id ? { tool_call_id: id } : {}) })),
     max_completion_tokens: Math.min(body.max_completion_tokens || 12000, 12000), temperature: 0.6, chat_template_kwargs: { enable_thinking: false },
+    ...(thinking ? { thinking: true } : {}),
     ...(body.tools?.length ? { tools: body.tools.map(({ type, function: { name, description, parameters } }) => ({ type, function: { name, description: tidy(description), parameters } })), tool_choice: 'auto' } : {}),
   };
+}
+
+let docModule = null;
+/** Rasterises any platform-drawn math `figure` blocks inside a Word outline into PNG buffers for `.docx` embedding. */
+async function rasteriseFigures(outline) {
+  if (!Array.isArray(outline?.blocks) || !outline.blocks.length) return null;
+  const has = list => Array.isArray(list) && list.some(block => block && typeof block === 'object' && (block.type === 'figure' || block.kind === 'figure' || block.figure || (Array.isArray(block.items) && block.items.some(cell => cell?.figure || has(cell?.blocks)))));
+  if (!has(outline.blocks)) return null;
+  docModule ||= await import('./doc.mjs');
+  const { figures } = docModule.prepareDocument(outline);
+  const entries = Object.entries(figures || {});
+  if (!entries.length) return null;
+  const out = {};
+  await Promise.all(entries.map(async ([key, made]) => {
+    try {
+      const svg = docModule.figureSvg(made, { raster: true });
+      const png = await sharp(Buffer.from(svg)).png().toBuffer();
+      out[key] = { png: png.toString('base64'), w: made.w, h: made.h };
+    } catch { /* fallback text in doc.mjs */ }
+  }));
+  return Object.keys(out).length ? out : null;
 }
 
 let atWork = 0;
@@ -259,7 +300,11 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
   }
   /** No LaTeX or Markdown signs where they would be seen. */
   function neat(kind, outline) {
-    if (kind === 'document') { const text = mapText({ ...outline, content: pagesOf(outline) }, value => plainMath(value)); return /⁄/.test(text.content) ? { ...text, content: text.content.replace(/(?<![\d/.⁄])(\d{1,3})\/(\d{1,3})(?![\d/.⁄])/g, '$1⁄$2') } : text; }
+    if (kind === 'document') {
+      if (Array.isArray(outline.blocks) && outline.blocks.length) return mapText(outline, value => plainMath(value));
+      const text = mapText({ ...outline, content: pagesOf(outline) }, value => plainMath(value));
+      return /⁄/.test(text.content) ? { ...text, content: text.content.replace(/(?<![\d/.⁄])(\d{1,3})\/(\d{1,3})(?![\d/.⁄])/g, '$1⁄$2') } : text;
+    }
     const words = value => (/^=/.test(value) ? value : plainMath(value).replace(/<\|"?\|?>?/g, '').replace(/^"([^"]*)"$/, '$1').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1'));
     const text = mapText(outline, kind === 'sheet' ? value => words(value).replaceAll('⁄', '/') : words);
     return isDeck(kind) ? { ...text, slides: text.slides.map(({ number, ...slide }) => slide) } : text;
@@ -330,8 +375,12 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     const real = mapText(outline, show), title = nameOf(show(name), kind);
     // Doing the same file again in one piece of work replaces it.
     const old = made.get(id) || [...touched].map(key => made.get(key)).find(file => file.kind === kind && sameName(file.name) === sameName(title));
-    const file = await (kind === 'web' ? deckEdit.build(real, { old: old && deckEdit.named(real) ? await repo.file(old.id, owner) : null, find: pictureNo, fresh }) : host.make(kind, real)).catch(error => (error.expected ? Promise.reject(error) : no(hide(error.message))));
-    const { right, wrong } = checkSums(kind === 'document' ? outline.content : kind === 'web' ? sumsIn(outline) : wordsOf(outline));
+    const docImages = kind === 'document' ? await rasteriseFigures(real) : null;
+    const makePayload = kind === 'document' ? { ...real, _asked: show(goal), ...(docImages ? { _images: docImages } : {}) } : real;
+    const file = await (kind === 'web' ? deckEdit.build(real, { old: old && deckEdit.named(real) ? await repo.file(old.id, owner) : null, find: pictureNo, fresh }) : host.make(kind, makePayload)).catch(error => (error.expected ? Promise.reject(error) : no(hide(error.message))));
+    if (file.notes?.length) note = [note, ...file.notes.map(hide)].filter(Boolean).join('；');
+    const sumSource = kind === 'document' ? docSumsText(file.outline ? mapText(file.outline, hide) : outline) : kind === 'web' ? sumsIn(outline) : wordsOf(outline);
+    const { right, wrong } = checkSums(sumSource);
     const people = peopleIn(kind, outline);
     const found = [...problems, ...(people ? [people] : []), ...file.problems.filter(problem => !wished(problem) && !(last && SMALL.test(problem))).map(hide), ...unproven(kind === 'sheet' ? { sheets: outline.sheets.map(sheet => ({ ...sheet, rows: sheet.rows.map(row => row.filter(cell => !/^=/.test(String(cell)))) })) } : plain), ...(wrong.length ? [`平台核算後答案有錯：${wrong.slice(0, 10).join('；')}`] : [])];
     // Advice on style is given once and never holds the work up.
@@ -343,7 +392,7 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     if (job.stop.signal.aborted) no('已停止');
     await repo.saveFile(chat.id, { ...row, html: file.html, bytes: Buffer.from(file.bytes) });
     made.set(row.id, row); touched.add(row.id);
-    if (!old && isDeck(kind)) state.wrote = true;
+    if (!old && (isDeck(kind) || kind === 'document')) state.wrote = true;
     job.files = [...touched].map(key => view(made.get(key)));
     job.tell({ files: job.files });
     return say({ file: short(row.id), saved: hide(title) === title ? title : '已儲存', pages: file.count, ...(note ? { note } : {}), ...(removed?.length ? { removed } : {}), ...(removed || mended?.moved ? { slides: outline.slides.map((slide, i) => `${i + 1}. ${slide.title || ''}${CODE.test(wordsOf(slide)) ? '（有學生姓名）' : ''}`) } : {}), ...(right ? { checked: `平台已核算 ${right} 條算式，${wrong.length ? `另有 ${wrong.length} 條錯誤` : '全部正確'}` } : {}), problems: found,
@@ -437,7 +486,12 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
       step('web'); return keep('web', { name: deck.filename || deck.title, outline: { title: deck.title, style: wish.style || deck.style, ...(deck.logo ? { logo: deck.logo } : {}), slides: deck.slides } }); },
     change_slides: change => changeDeck('slides', change),
     change_web_slides: change => changeDeck('web', change),
-    async make_document({ file, filename, title, content }) { const old = file ? await find(file, 'document') : null; step(old ? 'change' : 'document'); return keep('document', { id: old?.id, name: filename, outline: { title, content } }); },
+    async make_document({ file, filename, title, subtitle, orientation, header, footer, blocks, content }) {
+      const old = file ? await find(file, 'document') : null;
+      step(old ? 'change' : 'document');
+      const outline = { title, ...(subtitle ? { subtitle } : {}), ...(orientation ? { orientation } : {}), ...(header ? { header } : {}), ...(footer ? { footer } : {}), ...(Array.isArray(blocks) && blocks.length ? { blocks } : { content: String(content || '') }) };
+      return keep('document', { id: old?.id, name: filename, outline });
+    },
     async make_spreadsheet({ file, filename, sheets }) {
       if (!sheets.length) no('sheets 不可留空');
       const old = file ? await find(file, 'sheet') : null; step(old ? 'change' : 'sheet');
@@ -472,7 +526,7 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
   const line = randomUUID();
   state.most = budget(candidates[0]);
   async function* model(asked, signal) {
-    const body = wire(asked), both = AbortSignal.any([signal, job.stop.signal]);
+    const body = wire(asked, Boolean(job.thinking)), both = AbortSignal.any([signal, job.stop.signal]);
     const given = models.remaining(job, candidates).filter(name => !((state.met || state.looked) && ai.logs(name)));
     if (!given.length) throw (state.problem ||= Object.assign(new Error('沒有可用的模型。'), { code: 'AI_BUSY', expected: true, status: 503 }));
     for (const [i, name] of given.entries()) {
@@ -542,14 +596,25 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
   }
 
   const faultless = () => touched.size > 0 && [...touched].every(id => !made.get(id).problems.length);
-  /** Asks once that a new presentation be read through, while there is still enough left to put it right. */
+  /** Asks once that a new presentation or Word document be read through, while there is still enough left to put it right. */
   function review() {
-    const deck = [...touched].map(id => made.get(id)).findLast(file => isDeck(file.kind)), said = state.last?.text || '';
-    if (!state.wrote || state.reviewed || !deck || deck.count < 4 || state.neurons > state.most * 0.75 || state.turns > TURNS * 0.75) return '';
-    state.reviewed = true;
-    if (said.length > state.kept.length) state.kept = said;
-    const { slides } = mapText(deck.source, hide);
-    return `${REVIEW}\n檔案 ${short(deck.id)}：\n${slides.map((slide, i) => { const { picture, ...rest } = slide; return JSON.stringify({ number: i + 1, ...rest, ...(picture ? { picture: '（有圖）' } : {}) }); }).join('\n')}`;
+    if (!state.wrote || state.reviewed || state.neurons > state.most * 0.75 || state.turns > TURNS * 0.75) return '';
+    const said = state.last?.text || '';
+    const deck = [...touched].map(id => made.get(id)).findLast(file => isDeck(file.kind));
+    if (deck && deck.count >= 4) {
+      state.reviewed = true;
+      if (said.length > state.kept.length) state.kept = said;
+      const { slides } = mapText(deck.source, hide);
+      return `${REVIEW}\n檔案 ${short(deck.id)}：\n${slides.map((slide, i) => { const { picture, ...rest } = slide; return JSON.stringify({ number: i + 1, ...rest, ...(picture ? { picture: '（有圖）' } : {}) }); }).join('\n')}`;
+    }
+    const doc = [...touched].map(id => made.get(id)).findLast(file => file.kind === 'document' && ((file.source?.blocks?.length || 0) >= 3 || file.count >= 2));
+    if (doc) {
+      state.reviewed = true;
+      if (said.length > state.kept.length) state.kept = said;
+      const seen = JSON.stringify(mapText(doc.source, hide));
+      return `${DOC_REVIEW}\n檔案 ${short(doc.id)}：\n${seen.length > 14000 ? `${seen.slice(0, 14000)}…（其餘已略）` : seen}`;
+    }
+    return '';
   }
 
   const han = /\p{Script=Han}/u.test(asked);
@@ -569,7 +634,9 @@ async function run(job, { chat, owner, veil, classes, notes, turns, pictures, qu
     if (faulty.length) next += `\n\n（系統提示：平台檢查發現以下檔案仍有問題，這次一併改正，不要只告訴老師：${faulty.map(file => `${short(file.id)}：${file.problems.map(hide).join('；')}`).join('。')}。）`;
     if (going && !made.size && asksFile(goal)) next += '\n\n（系統提示：上一次還未做好檔案。現在直接製作，不用重新計劃。）';
     // Read out at once, it saves the turns it takes to ask for it.
+    const docAsked = WORD_DOC.test(goal) && (asksFile(goal) || editing) && !played;
     if (played && wish.format !== 'ppt') next += `\n\n（系統提示：以下是技能 web-slides 的做法，不用再 open_skill，也不用寫 plan。）\n${skills.find(skill => skill.name === 'web-slides').body}`;
+    else if (docAsked) next += `\n\n（系統提示：以下是技能 documents 的做法，不用再 open_skill。）\n${skills.find(skill => skill.name === 'documents').body}`;
     while (next && !job.stop.signal.aborted && !state.limit) {
       await session.prompt(next, images);
       images = [];
