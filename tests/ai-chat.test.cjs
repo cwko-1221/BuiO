@@ -182,6 +182,14 @@ for (const mode of ['json', 'postgres']) test(`${mode}: each teacher has their o
   assert.ok(seen.handledBy === '陳老師' && seen.handledAt);
   await repo.raise(cry.id, 'sad');
   assert.deepEqual([(await repo.ofPupil(cry.id)).alert.reason, (await repo.ofPupil(cry.id)).alert.handledAt, await repo.waiting()], ['sad', null, 1], 'it can be raised again');
+  // A pupil's report of an answer hides no call for help, and waits like one when there is none.
+  await wait(5); await repo.raise(cry.id, 'reported');
+  const { alert: still } = await repo.ofPupil(cry.id);
+  assert.deepEqual([still.reason, await repo.handle(cry.id, still.raisedAt, '陳老師')], ['sad', true]);
+  await repo.raise(cry.id, 'reported');
+  assert.deepEqual([(await repo.ofPupil(cry.id)).alert.reason, (await repo.ofPupils())[0].id, await repo.waiting()], ['reported', cry.id, 1]);
+  await repo.raise(cry.id, 'sad');
+  assert.equal((await repo.ofPupil(cry.id)).alert.reason, 'sad', 'a call for help takes its place');
   if (db) assert.equal((await db.query("SELECT relrowsecurity AS on FROM pg_class WHERE relname='aichatalerts'")).rows[0].on, true);
 
   // Pictures go with their conversation, and only its owner sees them.
@@ -663,6 +671,20 @@ test('pupils ask only when their class is open, under the school’s rules, and 
   assert.deepEqual([read.messages[0].help, read.alert.reason, (await call(T2, `/api/ai-chat/pupils/${cry.chat}/handled`, 'POST', { seen: 'x' })).code], [true, 'harm', 'NEWER']);
   assert.equal((await call(T2, `/api/ai-chat/pupils/${cry.chat}/handled`, 'POST', { seen: read.alert.raisedAt })).status, 200);
   assert.deepEqual([await sessions(T1), (await call(T1, `/api/ai-chat/pupils/${cry.chat}`)).chat.alert.handledBy], [{ waiting: 2 }, JSON.parse(fs.readFileSync(file, 'utf8')).users.find(user => user.studentid === 'T2').name]);
+
+  // An answer the pupil reports waits for a teacher too, marked, in their own conversation only.
+  const report = (cookie, chat, body) => call(cookie, `/api/ai-chat/${chat}/report`, 'POST', body);
+  assert.deepEqual(await Promise.all([[ming, first.chat, { answer: 0, reason: 'wrong' }], [T2, first.chat, { answer: 0, reason: 'wrong' }], [five, first.chat, { answer: 0, reason: 'wrong' }]].map(async args => (await report(...args)).status)), [404, 404, 403]);
+  for (const [body, code] of [[{ answer: 9, reason: 'wrong' }, 'NO_ANSWER'], [{ answer: -1, reason: 'wrong' }, 'NO_ANSWER'], [{ answer: '0', reason: 'wrong' }, 'NO_REASON'], [{ answer: 0, reason: '<b>' }, 'NO_REASON'], [undefined, 'NO_REASON']]) assert.equal((await report(wing, first.chat, body)).code, code);
+  assert.equal((await call(T2, `/api/ai-chat/pupils/${first.chat}`)).chat.alert, null);
+  assert.equal((await report(wing, first.chat, { answer: 0, reason: 'wrong' })).success, true);
+  const told = (await call(T2, `/api/ai-chat/pupils/${first.chat}`)).chat;
+  assert.deepEqual([told.alert.reason, told.messages.map(message => message.report || ''), (await call(T2, '/api/ai-chat/pupils')).chats.slice(0, 3).some(row => row.id === first.chat), (await sessions(T1)).waiting], ['reported', ['', 'wrong', '', ''], true, 3]);
+  assert.equal((await call(T2, `/api/ai-chat/pupils/${first.chat}/handled`, 'POST', { seen: told.alert.raisedAt })).status, 200);
+  await report(wing, first.chat, { answer: 0, reason: 'wrong' });
+  assert.equal((await sessions(T1)).waiting, 2, 'the same report again does not call the teachers back');
+  await report(wing, first.chat, { answer: 1, reason: 'upset' });
+  assert.deepEqual([(await call(T2, `/api/ai-chat/pupils/${first.chat}`)).chat.messages.map(message => message.report || ''), (await sessions(T1)).waiting], [['', 'wrong', '', 'upset'], 3]);
 
   // Closing the class shuts it at once.
   const { rules: last } = await call(T1, api);

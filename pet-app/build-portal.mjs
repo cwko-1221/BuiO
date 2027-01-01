@@ -4,7 +4,7 @@ import path from 'node:path';
 import { build } from 'vite';
 
 const root = path.resolve(import.meta.dirname, '..');
-const outDir = path.join(root, 'tmp', 'portal-dist');
+const outDir = process.env.BUIO_PORTAL_DIST || path.join(root, 'tmp', 'portal-dist');
 const jsEntry = 'src/portal-entry.js';
 const result = await build({
   root, base: '/portal-assets/', publicDir: false, configFile: false,

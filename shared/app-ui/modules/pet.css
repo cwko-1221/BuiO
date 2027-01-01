@@ -1,0 +1,1040 @@
+/* Pet Paradise on a phone. Games keep their own warm look (cream paper, brown ink,
+   green for the main press); bars, sheets and lists follow the rest of the app.
+   Marked parts (.pet-dock, .pet-care ...) are put in place by pet.js. */
+html[data-app-ui] { --pet-ink: #54412f; --pet-soft: #6f5d47; --pet-cream: #fdf8e8; --pet-card: #fffdf6; --pet-line: #e9dcc0; --pet-green: #2a7d5f; --pet-sun: #f7cd57;
+  --pet-left: env(safe-area-inset-left, 0px); --pet-right: env(safe-area-inset-right, 0px); --pet-dock: 74px; }
+
+/* A ring belongs to the keyboard, not to what a finger has just opened. */
+html[data-app-phone] :is(h1, h2, h3, section, main, dialog, .life-x, .life-choice, .life-canvas, canvas, .round-button, .quiet-x):focus-visible { outline: 0 !important; }
+html[data-app-phone] :is(.life-choice:focus-visible, .life-choice:hover) { background: #fffbe9 !important; }
+html[data-app-phone] :is(.pet-shell, .life-root) button { touch-action: manipulation; }
+
+/* ================================================================ the room */
+html[data-app-phone] .life-clock { top: calc(var(--app-top) + 10px); left: calc(var(--pet-left) + 14px); }
+html[data-app-phone] .life-clock b { font-size: 24px; }
+html[data-app-phone] .life-clock small { display: block; font-size: 13px; }
+html[data-app-phone] .life-root:not(.life-town) .life-purse { top: calc(var(--app-top) + 10px); right: calc(var(--pet-right) + 10px); gap: 5px; }
+html[data-app-phone] .life-purse .life-money { min-height: 30px; padding: 3px 9px 3px 4px; font-size: 14px; }
+html[data-app-phone] .life-notes-box { top: calc(var(--app-top) + 66px); width: calc(100% - 32px); }
+html[data-app-phone] .life-note { font-size: 15px; }
+
+/* One dock for everything there is to do, so that the room itself stays in view. */
+html[data-app-phone] .pet-dock { position: absolute; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; padding: 7px calc(6px + var(--pet-right)) calc(7px + var(--app-bottom)) calc(6px + var(--pet-left));
+  border-radius: 24px 24px 0 0; background: var(--pet-cream); box-shadow: 0 -3px 0 #5a453014, 0 -8px 22px #5a453026; pointer-events: auto; }
+html[data-app-phone] .pet-dock .life-round { width: 100%; min-height: 60px; align-content: end; gap: 2px; color: var(--pet-ink); }
+html[data-app-phone] .pet-dock .life-round span { position: relative; width: 44px; height: 38px; border-radius: 14px; background: none; box-shadow: none; color: var(--pet-ink); font-size: 28px; }
+html[data-app-phone] .pet-dock .life-round small { padding: 0; background: none; color: var(--pet-ink); font-size: 13px; line-height: 1.35; }
+html[data-app-phone] .pet-dock .life-round[aria-expanded="true"] span { background: #dcefe3; color: var(--pet-green); }
+html[data-app-phone] .pet-dock .life-round.go span { width: 62px; height: 62px; margin-top: -30px; border: 5px solid var(--pet-cream); border-radius: 50%; background: var(--pet-sun); font-size: 32px; box-shadow: 0 3px 0 #5a453026; }
+html[data-app-phone] .pet-dock .life-round.phone[data-news] span::after { top: 1px; right: 3px; width: 11px; height: 11px; transform: none; border-width: 2px; border-color: var(--pet-cream); }
+html[data-app-phone] .life-side[data-app-empty], html[data-app-phone] .life-bagrow[data-app-empty] { display: none; }
+
+/* What to do with the pet: a small tray over the dock, with the pet still in view. */
+html[data-app-phone] .pet-care { position: absolute; z-index: 1; left: calc(10px + var(--pet-left)); right: calc(10px + var(--pet-right)); bottom: calc(var(--pet-dock) + var(--app-bottom) + 26px); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 10px 6px;
+  border-radius: 24px; background: var(--pet-cream); box-shadow: 0 3px 0 #5a453022, 0 10px 26px #5a45303d; pointer-events: auto; animation: pet-care-in .18s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-phone] .pet-care[hidden] { display: none; }
+@keyframes pet-care-in { from { opacity: 0; transform: translateY(12px); } }
+html[data-app-phone] .pet-care .life-round { width: 100%; }
+html[data-app-phone] .pet-care .life-round span { width: 52px; height: 52px; background: #fff; box-shadow: inset 0 0 0 2px var(--pet-line); }
+html[data-app-phone] .pet-care .life-round small { background: none; color: var(--pet-ink); font-size: 14px; }
+
+html[data-app-phone] .life-root:not(.life-town) .life-hud > .life-turn { left: calc(10px + var(--pet-left)); right: calc(10px + var(--pet-right)); bottom: calc(var(--pet-dock) + var(--app-bottom) + 24px); transform: none; justify-content: space-between; pointer-events: none; }
+html[data-app-phone] .life-turn button { width: 48px; height: 48px; box-shadow: 0 2px 0 #5a453026; }
+html[data-app-phone] .life-root:not(.life-town) .life-do { left: 68px; right: 68px; bottom: calc(var(--pet-dock) + var(--app-bottom) + 24px); justify-items: center; pointer-events: none; }
+html[data-app-phone] .life-root:not(.life-town) .life-act { grid-auto-flow: column; min-width: 0; max-width: 100%; min-height: 50px; padding: 4px 20px 4px 12px !important; gap: 7px; border-radius: 99px; background: var(--pet-green) !important; color: #fff !important; box-shadow: 0 3px 0 #1c5a43; }
+html[data-app-phone] .life-root:not(.life-town) .life-act[hidden] { display: none !important; }
+html[data-app-phone] .life-root:not(.life-town) .life-act span { height: 30px; font-size: 26px; color: #fff; }
+html[data-app-phone] .life-root:not(.life-town) .life-act b { overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
+html[data-app-phone] .life-hud:has(.pet-care:not([hidden])) > :is(.life-turn, .life-do) { visibility: hidden; }
+html[data-app-phone] .life-root:not(.life-town) .life-chips { bottom: calc(var(--pet-dock) + var(--app-bottom) + 86px); }
+
+/* a visit, and a resident's house: one way home, and nothing else in the way */
+html[data-app-phone] .life-side:not([data-app-empty]) { top: calc(var(--app-top) + 10px); bottom: auto; right: calc(10px + var(--pet-right)); flex-flow: row; gap: 8px; }
+html[data-app-phone] .life-side:not([data-app-empty]) .life-round { display: flex; align-items: center; width: auto; min-height: 44px; padding: 0 16px 0 10px; gap: 6px; border-radius: 99px; background: #fffdf2f2; box-shadow: 0 2px 0 #5a453026; }
+html[data-app-phone] .life-side:not([data-app-empty]) .life-round.go { background: var(--pet-sun); }
+html[data-app-phone] .life-side:not([data-app-empty]) .life-round span { width: 26px; height: 26px; background: none; box-shadow: none; font-size: 24px; }
+html[data-app-phone] .life-side:not([data-app-empty]) .life-round small { padding: 0; background: none; color: var(--pet-ink); font-size: 15px; }
+html[data-app-phone] .life-hud:not(:has(.pet-dock)) { --pet-dock: 0px; }
+html[data-app-phone] .life-react { left: calc(10px + var(--pet-left)); right: calc(10px + var(--pet-right)); bottom: calc(10px + var(--app-bottom)); grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 6px; border-radius: 24px; background: var(--pet-cream); box-shadow: 0 3px 0 #5a453022; }
+html[data-app-phone] .life-react button { width: 100%; height: 52px; border-radius: 16px; background: none !important; }
+html[data-app-phone] .life-react small { font-size: 13px; }
+html[data-app-phone] .life-hud:has(.life-react) { --pet-dock: 66px; }
+
+/* arranging the furniture */
+html[data-app-phone] .life-top { top: calc(var(--app-top) + 8px); left: calc(10px + var(--pet-left)); right: calc(10px + var(--pet-right)); }
+html[data-app-phone] .life-top .life-pill { min-height: 44px; font-size: 15px; }
+html[data-app-phone] .life-tools { right: calc(10px + var(--pet-right)); bottom: calc(206px + var(--app-bottom)); }
+html[data-app-phone] .life-tools button { width: 62px; height: 62px; }
+html[data-app-phone] .life-tools small { font-size: 13px; }
+html[data-app-phone] .life-editor .life-turn { left: calc(10px + var(--pet-left)); bottom: calc(206px + var(--app-bottom)); }
+html[data-app-phone] .life-tray { padding: 10px calc(12px + var(--pet-right)) calc(8px + var(--app-bottom)) calc(12px + var(--pet-left)); box-shadow: 0 -8px 22px #5a453026; }
+html[data-app-phone] .life-tray .life-tabs { margin: 0 -12px; padding: 0 12px; }
+html[data-app-phone] .life-tray .life-tabs button { padding: 5px 15px !important; font-size: 15px; }
+html[data-app-phone] .life-stock { margin: 0 -12px; padding: 0 12px; }
+html[data-app-phone] .life-stock small, html[data-app-phone] .life-stock b { font-size: 13px; }
+
+/* ================================================== the game's own sheets */
+html[data-app-phone] .life-panel { place-items: end center; padding: 0; background: #2c211466; }
+html[data-app-phone] .life-panel.leaving .life-sheet { transform: translateY(40%); transition: transform .16s ease-in; }
+html[data-app-phone] .life-sheet.life-sheet { position: relative; width: 100%; max-width: 620px; max-height: calc(100% - var(--app-top) - 14px); border: 0; border-radius: 26px 26px 0 0; box-shadow: 0 -8px 30px #3c332833; animation: app-sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-phone] .life-sheet header { position: relative; flex: none; min-height: 60px; padding: 12px 10px 4px 20px; touch-action: none; }
+html[data-app-phone] .life-sheet header::before { content: ""; position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: #4f3b2b3d; }
+html[data-app-phone] .life-sheet.night header::before { background: #ffffff59; }
+html[data-app-phone] .life-sheet h2 { font-size: 19px; }
+html[data-app-phone] .life-x { width: 44px; height: 44px; font-size: 24px !important; }
+html[data-app-phone] .life-body { flex: 1 1 auto; padding: 14px 14px calc(16px + var(--app-bottom)); }
+html[data-app-phone] .life-sheet:has(footer) .life-body { padding-bottom: 14px; }
+html[data-app-phone] .life-sheet footer { flex: none; padding: 10px 14px calc(10px + var(--app-bottom)); }
+html[data-app-phone] .life-sheet :is(.life-say small, .life-hush, small, .life-list ul, .life-stamps i, .life-slots b, .life-entry dl) { font-size: 13px; }
+html[data-app-phone] .life-months { max-width: none; } html[data-app-phone] .life-months i { font-size: 13px; line-height: 24px; color: #7c6b4e; } html[data-app-phone] .life-months i.on { color: #2f5a23; }
+html[data-app-phone] .life-sheet .life-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding: 4px; border-radius: 16px; background: #eee2c4; }
+html[data-app-phone] .life-sheet .life-tabs button { min-height: 44px; padding: 4px 6px !important; border-radius: 13px; background: none !important; font-size: 15px; }
+html[data-app-phone] .life-sheet .life-tabs button[aria-selected="true"] { background: #fffdf6 !important; color: var(--pet-ink) !important; box-shadow: 0 1px 3px #5a453040; }
+html[data-app-phone] .life-list article { padding: 10px 12px; gap: 12px; border-radius: 18px; }
+html[data-app-phone] .life-list .life-pill { padding: 6px 14px !important; }
+html[data-app-phone] .life-list h3 { font-size: 16px; }
+html[data-app-phone] .life-notes > div { grid-template-columns: minmax(0, 1.25fr) 1fr auto; font-size: 15px; }
+html[data-app-phone] .life-paper { border-width: 8px; padding: 12px 18px 18px; }
+html[data-app-phone] .life-paper textarea { font-size: 18px; }
+html[data-app-phone] .life-pin small { font-size: 13px; }
+/* the phone in the pupil's pocket */
+html[data-app-phone] .life-sheet.phone .life-body { padding-top: 4px; }
+html[data-app-phone] .life-apps { gap: 14px 4px; }
+html[data-app-phone] .life-apps button span { width: 58px; height: 58px; border-radius: 19px; font-size: 32px; }
+html[data-app-phone] .life-sheet.phone .life-apps small { font-size: 13px; line-height: 1.3; }
+html[data-app-phone] .life-sheet.phone h3 { color: #55684f; font-size: 15px; }
+html[data-app-phone] .life-leave { width: 100%; min-height: 50px; margin-top: 4px; }
+
+/* talk */
+html[data-app-phone] .life-talk { padding: 0 calc(10px + var(--pet-right)) calc(14px + var(--app-bottom)) calc(10px + var(--pet-left)); }
+html[data-app-phone] .life-bubble { min-height: 118px; padding: 30px 24px 26px; border-radius: 34px; font-size: 18px; }
+html[data-app-phone] .life-name { left: 24px; font-size: 17px; }
+html[data-app-phone] .life-choice { font-size: 17px !important; }
+html[data-app-phone] .life-root[data-editing] .life-talk { background: #2c211459; }
+
+/* the last picture before the scene opens */
+html[data-app-phone] .life-curtain p { max-width: 80vw; font-size: 17px; }
+
+/* ================================================================ the pages */
+html[data-app-phone] .pet-shell { background: var(--pet-cream); color: var(--pet-ink); --ink: var(--pet-ink); --ink-soft: #6f5d47; --ink-quiet: #6f5d47; --surface: var(--pet-cream); --accent: var(--pet-green); --link: #8a5a1d; }
+html[data-app-phone] .pet-topbar.pet-topbar { display: flex; flex-flow: row nowrap; min-height: calc(52px + var(--app-top)); padding: calc(4px + var(--app-top)) calc(8px + var(--pet-right)) 4px calc(4px + var(--pet-left)); gap: 6px; border-bottom: 1px solid var(--pet-line); background: var(--pet-cream); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-app-phone] .pet-topbar :is(.brand, .pet-status, [data-action="audio"]) { display: none; }
+html[data-app-phone] .pet-topbar .pet-back { order: -1; display: inline-flex; flex: 0 0 44px; justify-content: center; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; }
+html[data-app-phone] .pet-topbar .pet-back > * { display: none; }
+html[data-app-phone] .pet-topbar .pet-back::before { content: ""; width: 26px; height: 26px; background: currentColor; -webkit-mask: var(--app-arrow) center / contain no-repeat; mask: var(--app-arrow) center / contain no-repeat; }
+html[data-app-phone] .pet-app-title { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--pet-ink); font-size: 18px; font-weight: 800; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+html:not([data-app-phone]) :is(.pet-app-title, .pet-dock, .pet-care, .pet-prizes, .pet-note-button) { display: none !important; }
+html[data-app-phone] .pet-topbar .wallet > span { display: flex; min-width: 0; min-height: 34px; padding: 0 12px 0 8px; gap: 5px; border: 0; border-radius: 99px; background: #f6e7bd; box-shadow: none; }
+html[data-app-phone] .pet-topbar .wallet small { display: none; }
+html[data-app-phone] .pet-topbar .wallet b { font-size: 15px; color: #6d480b; }
+html[data-app-phone] .pet-topbar .wallet .icon { font-size: 17px; }
+html[data-app-phone] .pet-topbar .round-button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; box-shadow: none; font-size: 21px; color: var(--pet-ink); }
+html[data-app-phone] .pet-topbar [data-action="pet-menu"] .icon { width: 26px; height: 26px; }
+html[data-app-phone] .side-panel { border: 0; background: var(--pet-cream); }
+html[data-app-phone] .side-panel::after { display: none; }
+html[data-app-phone] .panel-scroll.panel-scroll { padding: 14px calc(16px + var(--pet-right)) calc(24px + var(--app-bottom)) calc(16px + var(--pet-left)); animation: none; }
+html[data-app-phone][data-app-tabs] .panel-scroll.panel-scroll { padding-bottom: 20px; }
+html[data-app-phone] .panel-scroll > :is(h1, .eyebrow) { display: none; }
+html[data-app-phone] .panel-scroll > h2 { margin: 20px 0 10px; font-size: 17px; font-weight: 800; }
+html[data-app-phone] .panel-scroll > .muted { margin: 0 0 12px; font-size: 14px; line-height: 1.5; max-width: none; color: var(--pet-soft); }
+html[data-app-phone] :is(.empty-state, .loading-card) { margin: 0; padding: 40px 20px; border: 0; border-radius: 20px; background: var(--pet-card); color: var(--pet-soft); font-size: 15px; text-align: center; box-shadow: none; }
+
+/* the list of pages: a sheet like every other */
+html[data-app-phone] .pet-nav[data-open] { inset: auto 0 0; transform: none; width: 100%; max-width: 620px; max-height: calc(100dvh - var(--app-top) - 14px); margin: 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 4px; padding: 30px 14px calc(16px + var(--app-bottom));
+  border: 0; border-radius: 26px 26px 0 0; background: linear-gradient(#d8efe4, #f8efcf); box-shadow: 0 0 0 100vmax #2c211466; animation: app-sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-phone] .pet-nav[data-open]::before { content: ""; position: absolute; left: 50%; top: 9px; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: #4f3b2b3d; }
+html[data-app-phone] .pet-nav button { padding: 6px 2px; }
+html[data-app-phone] .pet-nav button .icon { width: 58px; height: 58px; border-radius: 19px; font-size: 32px; }
+html[data-app-phone] .pet-nav button.active { background: #ffffffa6; }
+html[data-app-phone] .pet-nav-label { font-size: 13px; }
+html[data-app-phone] .pet-leave { justify-self: stretch; justify-content: center; min-height: 50px; box-shadow: 0 3px 0 #5a45302b; }
+
+/* cards of pets and goods */
+html[data-app-phone] :is(.collection-grid, .shop-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+html[data-app-phone] :is(.pet-card, .shop-card) { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px; border: 0; border-radius: 20px; background: var(--pet-card); box-shadow: 0 1px 0 #5a453014, 0 2px 10px #5a453012; text-align: left; transform: none; }
+html[data-app-phone] :is(.pet-card .pet-art, .shop-card > img, .shop-card .item-glyph) { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 5 / 4; margin: 0 0 4px; padding: 6px; border: 0; border-radius: 14px; background: #f4ead2; box-shadow: none; object-fit: contain; }
+html[data-app-phone] .pet-card .pet-art { overflow: hidden; }
+html[data-app-phone] .pet-card .pet-art img { width: 100%; height: 100%; object-fit: contain; }
+html[data-app-phone] .shop-card .item-glyph[data-food] { font-size: 58px; line-height: 1; }
+html[data-app-phone] .shop-card .item-glyph[data-food] .icon { display: none; }
+html[data-app-phone] :is(.pet-card, .shop-card) h3 { margin: 0; padding: 0 2px; overflow: hidden; font-size: 16px; font-weight: 800; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; color: var(--pet-ink); }
+html[data-app-phone] :is(.pet-card, .shop-card) p { min-height: 20px; margin: 0; padding: 0 2px; font-size: 13px; line-height: 1.5; color: var(--pet-soft); }
+html[data-app-phone] .pet-badges { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; margin: 0; padding: 0; }
+html[data-app-phone] :is(.rarity, .pet-trait-fly) { padding: 2px 9px; border-radius: 99px; font-size: 13px; line-height: 1.5; letter-spacing: 0; }
+html[data-app-phone] :is(.pet-card, .shop-card, .visit-card) button { width: 100%; min-height: 44px; margin-top: auto; padding: 0 6px; border: 0; border-radius: 14px; background: var(--pet-green); box-shadow: none; color: #fff; font-size: 15px; font-weight: 800; white-space: nowrap; }
+html[data-app-phone] .pet-card button { background: #dcefe3; color: #1c5a43; }
+html[data-app-phone] .shop-card button:disabled { background: #efe6d0; color: #6f5d47; opacity: 1; }
+html[data-app-phone] .pet-card button:disabled { background: var(--pet-sun); color: #553c05; opacity: 1; }
+html[data-app-phone] .shop-feature { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 12px; margin: 0; padding: 16px; border: 0; border-radius: 22px; background: linear-gradient(120deg, #fbe3b4, #f9d2a8); box-shadow: none; }
+html[data-app-phone] .shop-feature .rarity { display: none; }
+html[data-app-phone] .shop-feature h3 { margin: 0; font-size: 18px; }
+html[data-app-phone] .shop-feature p { margin: 2px 0 12px; font-size: 14px; line-height: 1.45; color: #6a4d23; }
+html[data-app-phone] .pet-shell .shop-egg { width: 74px; height: 94px; animation: none; }
+html[data-app-phone] .pet-shell .primary { min-height: 48px; border: 0; border-radius: 16px; background: var(--pet-green); box-shadow: none; color: #fff; font-size: 16px; font-weight: 800; }
+html[data-app-phone] .pet-shell .primary:disabled { background: #e4dac2; color: #6f5d47; }
+html[data-app-phone][data-app-tabs] #sidePanel .filter-row[role="tablist"] { display: none; }
+
+/* pets of classmates */
+html[data-app-phone] .visit-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; }
+html[data-app-phone] .visit-card { display: flex; align-items: center; gap: 12px; padding: 12px; border: 0; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453012; text-align: left; }
+html[data-app-phone] .visit-card > div:nth-child(2) { flex: 1; min-width: 0; }
+html[data-app-phone] .visit-card h3 { font-size: 16px; }
+html[data-app-phone] .visit-card p { font-size: 14px; color: var(--pet-soft); }
+html[data-app-phone] .visit-card .avatar-letter { flex: none; width: 48px; height: 48px; margin: 0; font-size: 20px; }
+html[data-app-phone] .visit-card button { width: auto; margin: 0; padding: 0 18px; }
+
+/* settings */
+html[data-app-phone] .settings-panel { display: grid; align-content: start; gap: 12px; }
+html[data-app-phone] .settings-panel > :is(.setting-row, .field, .toggle) { display: grid; gap: 10px; margin: 0; padding: 16px; border: 0; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453012; }
+html[data-app-phone] .settings-panel :is(.setting-row b, .field > span, .toggle span) { font-size: 16px; font-weight: 700; color: var(--pet-ink); }
+html[data-app-phone] .settings-panel small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.45; color: var(--pet-soft); }
+html[data-app-phone] .settings-panel .segmented-toggle { display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 4px; border: 0; border-radius: 16px; background: #eee2c4; box-shadow: none; }
+html[data-app-phone] .settings-panel .segmented-toggle .seg { min-height: 44px; padding: 0 6px; border: 0; border-radius: 13px; background: none; box-shadow: none; font-size: 15px; color: var(--pet-ink); }
+html[data-app-phone] .settings-panel .segmented-toggle .seg.on { background: #fffdf6; box-shadow: 0 1px 3px #5a453040; }
+html[data-app-phone] .settings-panel input[type="range"] { height: 44px; margin: -6px 0; }
+html[data-app-phone] .settings-panel .toggle { grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 60px; }
+html[data-app-phone] .settings-panel .toggle input { order: 2; -webkit-appearance: none; appearance: none; position: relative; width: 52px; height: 32px; margin: 0; border: 0; border-radius: 99px; background: #d9ccb0; transition: background .18s; }
+html[data-app-phone] .settings-panel .toggle input::before { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; transition: transform .18s; }
+html[data-app-phone] .settings-panel .toggle input:checked { background: var(--pet-green); }
+html[data-app-phone] .settings-panel .toggle input:checked::before { transform: translateX(20px); }
+html[data-app-phone] .settings-panel .privacy-note { max-width: none; margin: 0; padding: 4px 6px; border: 0; background: none; font-size: 14px; line-height: 1.5; color: var(--pet-soft); }
+
+/* windows of the page: sheets as well */
+html[data-app-phone] .modal-backdrop { place-items: end center; padding: 0; background: #2c211466; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-app-phone] .modal-card.modal-card.modal-card { position: relative; width: 100%; max-width: 620px; max-height: calc(100dvh - var(--app-top) - 14px); padding: 26px 20px calc(18px + var(--app-bottom)); border: 0; border-radius: 26px 26px 0 0; background: var(--pet-cream); box-shadow: 0 -8px 30px #3c332833; overflow-y: auto; overscroll-behavior: contain; animation: app-sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-phone] .modal-card::before { content: ""; position: absolute; z-index: 3; left: 50%; top: 8px; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: #4f3b2b33; }
+html[data-app-phone] .modal-card.framed.framed.framed { display: flex; padding: 0; overflow: hidden; }
+html[data-app-phone] .modal-card.framed .picker { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+html[data-app-phone] .modal-card.framed .picker-head.picker-head { position: static; flex: none; min-height: 60px; margin: 0; padding: 14px 10px 4px 20px; border: 0; background: none; touch-action: none; }
+html[data-app-phone] .modal-card.framed .picker-head h2 { font-size: 19px; font-weight: 800; color: var(--pet-ink); }
+html[data-app-phone] .modal-card.framed .picker-head .round-button.round-button { position: static; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #efe4c8; box-shadow: none; color: var(--pet-ink); font-size: 18px; }
+html[data-app-phone] .modal-card.framed .picker-body.picker-body { flex: 1 1 auto; min-height: 0; max-height: none; padding: 8px 16px calc(18px + var(--app-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+html[data-app-phone] .pet-shell .modal-card :is(p, small, .muted) { font-size: 14px; line-height: 1.5; }
+html[data-app-phone] .food-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html[data-app-phone] .food-chip { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: 72px; padding: 10px; border: 0; border-radius: 18px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453014; text-align: left; }
+html[data-app-phone] .food-chip > span { grid-row: 1 / 3; font-size: 34px; }
+html[data-app-phone] .food-chip b { align-self: end; font-size: 15px; line-height: 1.3; }
+html[data-app-phone] .food-chip small { align-self: start; color: var(--pet-soft); }
+html[data-app-phone] .toast-stack { left: 16px; right: 16px; bottom: calc(18px + var(--app-tabs-height) + var(--app-bottom)); justify-items: center; }
+html[data-app-phone] .pet-shell[data-screen^="life"] .toast-stack { bottom: calc(100px + var(--app-bottom)); }
+html[data-app-phone] .toast { max-width: 100%; padding: 12px 18px; border-radius: 20px; background: #4a3a2b; box-shadow: 0 6px 20px #33291f40; font-size: 15px; line-height: 1.4; }
+html[data-app-phone] .toast.error { background: #92311f; }
+
+[data-app-icon="pet-egg"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.500c3.500 0 6.500 5.500 6.500 10a6.500 6.500 0 0 1-13 0c0-4.500 3-10 6.500-10ZM6 12l3 2 3-2.500 3 2.500 3-2'/%3E%3C/svg%3E"); }
+[data-app-icon="pet-food"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8c-3-2.500-7-.6-7 3.700C5 16 8 20 10 20c.9 0 1.200-.5 2-.5s1.100.5 2 .5c2 0 5-4 5-8.300C19 7.400 15 5.500 12 8ZM12 8c0-2 .8-3.600 2.600-4.500'/%3E%3C/svg%3E"); }
+[data-app-icon="pet-shirt"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4 4 7l1.700 4L8 10v10h8V10l2.300 1L20 7l-5-3a3 3 0 0 1-6 0Z'/%3E%3C/svg%3E"); }
+[data-app-icon="pet-sofa"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11V8a2.500 2.500 0 0 1 2.500-2.500h9A2.500 2.500 0 0 1 19 8v3M3.500 12.500a2 2 0 0 1 4 0V14h9v-1.500a2 2 0 0 1 4 0V17a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 17Z'/%3E%3C/svg%3E"); }
+[data-app-icon="pet-gift"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11h14v8.500H5ZM4 7.500h16V11H4ZM12 7.500v12M12 7.500C10 7.500 7.500 6.500 8 4.500s3.500-.5 4 3Zm0 0c2 0 4.500-1 4-3s-3.500-.5-4 3Z'/%3E%3C/svg%3E"); }
+
+/* real presents for coins */
+html[data-app-phone] .real-shop.real-shop { padding: 0; margin: 0; background: none; }
+html[data-app-phone] .real-shop-head { display: none; }
+html[data-app-phone] .real-tabs.real-tabs { position: static; display: grid; grid-template-columns: 1fr 1fr 44px; gap: 0; margin: 0 0 14px; padding: 4px; border: 0; border-radius: 16px; background: #eee2c4; box-shadow: none; overflow: visible; }
+html[data-app-phone] .real-tabs.real-tabs button { min-width: 0; min-height: 44px; padding: 0 6px; border: 0; border-radius: 13px; background: none; box-shadow: none; color: var(--pet-ink); font-size: 15px; font-weight: 700; }
+html[data-app-phone] .real-tabs.real-tabs button.active { background: #fffdf6; box-shadow: 0 1px 3px #5a453040; }
+html[data-app-phone] .real-tabs.real-tabs button:last-child { position: relative; font-size: 0; }
+html[data-app-phone] .real-tabs.real-tabs button:last-child::before { content: ""; position: absolute; inset: 11px; background: currentColor; --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2.300-5.200M19.500 3.500V8H15'/%3E%3C/svg%3E"); -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat; }
+html[data-app-phone] body { background: #fdf8e8; }
+html[data-app-ui="pet"][data-app-phone][data-app-tabs] body { padding-bottom: calc(var(--app-tabs-height) + var(--app-bottom)) !important; }
+
+/* ============================================================ pet brawl: the lobby */
+html[data-app-phone] .brawl-lobby.brawl-lobby { background: var(--pet-cream); color: var(--pet-ink); overscroll-behavior: contain; }
+html[data-app-phone] .brawl-lobby .brawl-lobby-content { display: flex; flex-direction: column; gap: 14px; max-width: 620px; padding: 10px calc(16px + var(--pet-right)) calc(26px + var(--app-bottom)) calc(16px + var(--pet-left)); }
+html[data-app-phone] .brawl-lobby-content > * { margin: 0 !important; }
+html[data-app-phone] .brawl-lobby :is(.brawl-eyebrow, .brawl-heading, .brawl-adventure-intro) { display: none; }
+html[data-app-phone] .brawl-lobby :is(.brawl-mode-tabs, .brawl-act-tabs) { display: flex; flex: none; flex-wrap: nowrap; gap: 8px; margin: 0 calc(-16px - var(--pet-right)) 0 calc(-16px - var(--pet-left)) !important; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+html[data-app-phone] .brawl-lobby .brawl-mode-tabs { order: -3; }
+html[data-app-phone] .brawl-lobby :is(.brawl-mode-tabs, .brawl-act-tabs) button { flex: none; min-width: 0; min-height: 44px; padding: 0 16px; border: 0; border-radius: 99px; background: #f1e6cb; box-shadow: none; color: var(--pet-ink); font-size: 15px; font-weight: 700; }
+html[data-app-phone] .brawl-lobby :is(.brawl-mode-tabs, .brawl-act-tabs) button.selected { background: var(--pet-green); color: #fff; }
+html[data-app-phone] .brawl-lobby .brawl-act-tabs button { gap: 8px; padding: 0 14px 0 6px; }
+html[data-app-phone] .brawl-lobby .brawl-act-tabs button > b { width: 32px; height: 32px; background: #fffdf6; color: var(--pet-green); font-size: 15px; }
+html[data-app-phone] .brawl-lobby .brawl-act-tabs button > span { font-size: 15px; }
+html[data-app-phone] .brawl-lobby .brawl-act-tabs button small { display: none; }
+html[data-app-phone] .pet-brawl-day { order: -2; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 4px 0 14px; border: 0; border-radius: 16px; background: #fbeec7; color: #5f4312; font-size: 15px; }
+html[data-app-phone] .pet-brawl-day b { font-size: 17px; } html[data-app-phone] .pet-brawl-day span { flex: 1; min-width: 0; line-height: 1.35; }
+html[data-app-phone] .pet-brawl-day button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: inherit; }
+html[data-app-phone] .pet-brawl-day svg { width: 24px; height: 24px; }
+html[data-app-phone] .brawl-lobby .brawl-resume { order: -1; display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px; border: 0; border-radius: 20px; background: #dcefe3; color: #1c4f3b; font-size: 15px; font-weight: 700; }
+html[data-app-phone] .brawl-lobby .brawl-resume > span { grid-column: 1 / -1; }
+html[data-app-phone] .brawl-lobby :is(.brawl-resume button, .pvp-panel button, .rank-summary button, .rank-board button, .brawl-note button) { min-height: 46px; margin: 0; padding: 0 16px; border: 0; border-radius: 14px; background: var(--pet-green); box-shadow: none; color: #fff; font-size: 15px; font-weight: 800; }
+html[data-app-phone] .brawl-lobby :is(.brawl-resume .secondary, .pvp-panel .secondary, [data-brawl="rank-refresh"], [data-brawl="rank-expand"]) { background: #fffdf6; color: #1c5a43; }
+html[data-app-phone] .brawl-lobby .brawl-roster-head { display: flex; flex-flow: row nowrap; gap: 10px; }
+html[data-app-phone] .brawl-lobby .brawl-roster-head > b { flex: 1; font-size: 17px; font-weight: 800; }
+html[data-app-phone] .brawl-lobby .brawl-roster-filters { gap: 0; padding: 3px; border-radius: 14px; background: #eee2c4; }
+html[data-app-phone] .brawl-lobby .brawl-roster-filters button { position: relative; min-width: 48px; min-height: 38px; padding: 0 10px; border: 0; border-radius: 11px; background: none; color: var(--pet-ink); font-size: 14px; }
+html[data-app-phone] .brawl-lobby .brawl-roster-filters button::after { content: ""; position: absolute; inset: -6px 0; }
+html[data-app-phone] .brawl-lobby .brawl-roster-filters button.selected { background: #fffdf6; box-shadow: 0 1px 3px #5a453040; color: var(--pet-ink); }
+html[data-app-phone] .brawl-lobby .brawl-fighters { display: flex; flex: none; gap: 10px; max-height: none; margin: -4px calc(-16px - var(--pet-right)) -4px calc(-16px - var(--pet-left)) !important; padding: 4px 16px; overflow: auto hidden; scrollbar-width: none; scrollbar-gutter: auto; overscroll-behavior-x: contain; }
+html[data-app-phone] .brawl-lobby .brawl-fighter { flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; padding: 8px 6px 10px; border: 3px solid transparent; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453014; transform: none; }
+html[data-app-phone] .brawl-lobby .brawl-fighter.selected { border-color: var(--pet-green); background: #eaf6ee; }
+html[data-app-phone] .brawl-lobby .brawl-fighter img { width: 84px; height: 84px; object-fit: contain; }
+html[data-app-phone] .brawl-lobby .brawl-fighter h2 { width: 100%; margin: 4px 0 0; overflow: hidden; font-size: 14px; font-weight: 800; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-phone] .brawl-lobby .brawl-fighter :is(p, small, .brawl-skill-names, .brawl-rarity, .brawl-owned) { display: none; }
+html[data-app-phone] .brawl-lobby .brawl-fighter.locked img { opacity: .45; }
+html[data-app-phone] .brawl-lobby .brawl-fighter.locked .brawl-owned { position: static; display: block; order: 9; margin: 2px 0 0; padding: 0; background: none; color: var(--pet-soft); font-size: 0; }
+html[data-app-phone] .brawl-lobby .brawl-roster-empty { padding: 20px; font-size: 15px; }
+html[data-app-phone] .pet-chosen { display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453012; }
+html[data-app-phone] .pet-chosen-head { display: flex; align-items: baseline; gap: 8px; } html[data-app-phone] .pet-chosen-head b { font-size: 17px; font-weight: 800; }
+html[data-app-phone] .pet-chosen-head span { flex: 1; font-size: 14px; color: var(--pet-soft); } html[data-app-phone] .pet-chosen-head i { padding: 2px 10px; border-radius: 99px; background: #f9dcd6; color: #8a2f20; font-size: 14px; font-style: normal; font-weight: 700; }
+html[data-app-phone] .pet-chosen .brawl-kit-note { margin: 0; padding: 0; background: none; color: var(--pet-soft); font-size: 14px; line-height: 1.55; }
+html[data-app-phone] .pet-chosen .brawl-kit-note b { color: #7a5117; }
+html[data-app-phone] .pet-chosen .brawl-skill-names { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+html[data-app-phone] .pet-chosen .brawl-skill-names span { padding: 4px 11px; border-radius: 99px; background: #f1e6cb; color: var(--pet-ink); font-size: 14px; }
+html[data-app-phone] .brawl-lobby .brawl-stage-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 6px !important; }
+html[data-app-phone] .brawl-lobby .brawl-stage-head h2 { margin: 0; font-size: 17px; font-weight: 800; }
+html[data-app-phone] .brawl-lobby :is(.brawl-stage-head label, .pvp-panel label) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 700; color: var(--pet-ink); }
+html[data-app-phone] .brawl-lobby :is(.brawl-stage-head, .pvp-panel) label .app-segments { margin: 0; }
+html[data-app-phone] .brawl-lobby .brawl-stage-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card { display: block; overflow: hidden; border: 0; border-radius: 22px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453014; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card > img { display: block; width: 100%; height: 116px; min-height: 0; object-fit: cover; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 14px 14px; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card .brawl-eyebrow { display: block; margin: 0; color: #96631a !important; font-size: 14px !important; letter-spacing: .02em; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card h3 { margin: 0; font-size: 17px; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card div > p:not(.brawl-eyebrow) { margin: 0; font-size: 14px; line-height: 1.5; color: var(--pet-soft); }
+html[data-app-phone] .brawl-lobby .brawl-chapter-sections { display: none; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card button { width: 100%; min-height: 48px; margin: 8px 0 0; border: 0; border-radius: 15px; background: var(--pet-green); box-shadow: none; color: #fff; font-size: 16px; font-weight: 800; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card button:disabled { background: #efe6d0; color: #6f5d47; opacity: 1; }
+html[data-app-phone] .brawl-lobby .brawl-stage-card .brawl-story-review { margin: 0; background: #dcefe3; color: #1c5a43; }
+html[data-app-phone] .brawl-lobby .brawl-note { padding: 0 4px; font-size: 14px; line-height: 1.55; color: var(--pet-soft); text-align: left; }
+html[data-app-phone] .brawl-lobby .brawl-note:has(button) { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: #fbeec7; color: #5f4312; font-size: 15px; }
+html[data-app-phone] .brawl-lobby :is(.brawl-notice:empty, .brawl-note:empty) { display: none; }
+html[data-app-phone] .brawl-lobby .pvp-panel { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-phone] .brawl-lobby .pvp-panel h2 { margin: 6px 0 4px; font-size: 17px; }
+html[data-app-phone] .brawl-lobby :is(.pvp-panel p, .pvp-panel-note, .ranked-rule) { font-size: 14px; line-height: 1.55; color: var(--pet-soft); }
+html[data-app-phone] .brawl-lobby .pvp-panel-head label { width: 100%; }
+html[data-app-phone] .brawl-lobby .pvp-online-list { display: grid; gap: 10px; }
+html[data-app-phone] .brawl-lobby .pvp-online-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; margin: 0; padding: 14px; border: 0; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453012; }
+html[data-app-phone] .brawl-lobby .pvp-online-row > button { grid-column: 1 / -1; width: 100%; }
+html[data-app-phone] .brawl-lobby .pvp-online-row > button:disabled { background: #efe6d0; color: #6f5d47; opacity: 1; }
+html[data-app-phone] .brawl-lobby .pvp-peer-info b { font-size: 16px; } html[data-app-phone] .brawl-lobby .pvp-peer-info small { font-size: 14px; }
+html[data-app-phone] .brawl-lobby .pvp-empty { padding: 26px 18px; border-radius: 20px; background: var(--pet-card); font-size: 15px; text-align: center; }
+html[data-app-phone] :is(.rank-summary, .rank-board).rank-summary, html[data-app-phone] .rank-board.rank-board { margin: 0; padding: 16px; border: 0; border-radius: 22px; }
+html[data-app-phone] .rank-board.rank-board { background: none; padding: 0; }
+html[data-app-phone] .rank-summary-head { flex-direction: row; align-items: center; }
+html[data-app-phone] :is(.rank-summary, .rank-board) h2 { flex: 1; margin: 0; font-size: 17px; }
+html[data-app-phone] .rank-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } html[data-app-phone] .rank-stats b { font-size: 20px; }
+html[data-app-phone] :is(.rank-stats small, .rank-progress-head, .rank-progress-head span, .rank-benefit small, .rank-board p, .rank-board-note, .rank-board-actions small, .rank-roadmap *) { font-size: 13px !important; line-height: 1.5; }
+html[data-app-phone] .rank-benefit b { font-size: 15px; }
+html[data-app-phone] .rank-summary-actions { flex-direction: row; } html[data-app-phone] .rank-summary-actions button:first-child { flex: 1; }
+html[data-app-phone] .rank-table-scroll.rank-table-scroll { overflow: visible; border: 0; }
+html[data-app-phone] .rank-table.rank-table { display: block; min-width: 0; width: 100%; } html[data-app-phone] .rank-table thead { display: none; }
+html[data-app-phone] .rank-table tbody { display: grid; gap: 8px; }
+html[data-app-phone] table.rank-table.rank-table > tbody > tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 62px; padding: 8px 14px 8px 8px; border-radius: 18px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453010; }
+html[data-app-phone] table.rank-table.rank-table > tbody > tr.rank-self { background: #dcefe3; }
+html[data-app-phone] table.rank-table.rank-table > tbody > tr > :is(td, th) { display: block; width: auto; padding: 0; border: 0; background: none; text-align: left; font-size: 15px; } html[data-app-phone] table.rank-table.rank-table > tbody > tr > td:first-child { grid-column: auto; text-align: center; font-size: 18px; }
+html[data-app-phone] .rank-table th small { display: block; font-size: 13px; } html[data-app-phone] .rank-table th .rank-you { display: inline; }
+html[data-app-phone] .rank-table .rank-badge { padding: 4px 10px; font-size: 13px; }
+html[data-app-phone] .rank-table td:nth-child(4) { font-weight: 800; } html[data-app-phone] .rank-table td:nth-child(4)::after { content: " 分"; font-size: 13px; font-weight: 400; } html[lang^="en"][data-app-phone] .rank-table td:nth-child(4)::after { content: " pts"; }
+html[data-app-phone] table.rank-table.rank-table > tbody > tr > td:nth-child(n + 5) { display: none; }
+html[data-app-phone] .rank-roadmap { gap: 8px; }
+html[data-app-phone] table.rank-table.rank-table > tbody > tr > :is(td, th)::before { display: none !important; }
+html[data-app-phone] .rank-table.rank-table .rank-you { display: inline-block; margin-left: 4px; padding: 1px 8px; font-size: 13px; }
+html[data-app-phone] .rank-badge.rank-badge { min-height: 0; padding: 4px 10px; font-size: 14px; }
+html[data-app-phone] .ranked-rule.ranked-rule { display: grid; gap: 8px; justify-items: start; margin: 0; padding: 14px; border-radius: 18px; background: #f1e6cb; color: #54412f; }
+html[data-app-phone] .pet-chosen .brawl-skill-names { justify-content: flex-start; }
+html[data-app-phone] .brawl-lobby .pvp-panel { display: grid; gap: 12px; } html[data-app-phone] .brawl-lobby .pvp-panel > * { margin: 0; }
+
+/* ============================================================ pet brawl: the fight (the phone lies on its side) */
+html[data-app-phone][data-app-play="landscape"] .pet-topbar.pet-topbar { display: none; }
+html[data-app-phone] .brawl-battle .brawl-hud { inset: max(8px, var(--app-top)) max(14px, var(--pet-right)) auto max(14px, var(--pet-left)); gap: 10px; }
+html[data-app-phone] .brawl-battle .brawl-player-hud > b { font-size: 14px; }
+html[data-app-phone] .brawl-battle .brawl-meter { height: 15px; } html[data-app-phone] .brawl-battle .brawl-meter.guard { height: 6px; } html[data-app-phone] .brawl-battle .brawl-meter span { font-size: 12px; line-height: 15px; }
+html[data-app-phone] .brawl-battle .brawl-objective > b { font-size: 14px; } html[data-app-phone] .brawl-battle .brawl-objective :is(small, .brawl-boss-name) { font-size: 13px; }
+html[data-app-phone] .brawl-battle .brawl-pause { width: 50px; height: 50px; border-radius: 50%; font-size: 18px; }
+html[data-app-phone] .brawl-battle .brawl-controls { left: max(18px, var(--pet-left)); right: max(18px, var(--pet-right)); bottom: max(12px, var(--app-bottom)); }
+html[data-app-phone] .brawl-battle .brawl-stick.brawl-stick { width: 112px; height: 112px; } html[data-app-phone] .brawl-battle .brawl-stick-knob { width: 52px; height: 52px; }
+html[data-app-ui] .brawl-battle :is(.brawl-buttons button small, .brawl-skill-key, .brawl-keyboard-note) { display: none; }
+html[data-app-phone] .brawl-battle .brawl-buttons button { font-size: 15px; font-weight: 800; }
+html[data-app-phone] .brawl-battle .brawl-basic-buttons button { width: 66px; height: 66px; border-radius: 50%; } html[data-app-phone] .brawl-battle .brawl-basic-buttons button.brawl-attack { width: 80px; height: 80px; font-size: 17px; }
+html[data-app-phone] .brawl-battle .brawl-basic-buttons { align-items: flex-end; }
+html[data-app-phone] .brawl-battle .brawl-buttons .brawl-skill { width: 118px; height: 66px; }
+html[data-app-phone] .brawl-battle :is(.brawl-skill-element, .brawl-skill-cost) { top: 5px; font-size: 12px; line-height: 14px; } html[data-app-phone] .brawl-battle .brawl-skill-name { top: 21px; font-size: 14px; }
+html[data-app-phone] .brawl-battle .brawl-skill .brawl-skill-status { right: 8px; bottom: 7px; font-size: 12px; text-align: center; }
+html[data-app-phone] .brawl-battle .brawl-hint { top: calc(max(8px, var(--app-top)) + 94px); max-width: 46%; font-size: 13px; line-height: 1.4; }
+html[data-app-phone] .brawl-battle .brawl-unlimited { top: calc(max(8px, var(--app-top)) + 86px); left: max(14px, var(--pet-left)); min-height: 44px; padding: 0 14px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+html[data-app-phone] :is(.brawl-battle .brawl-loading, .brawl-loading) { background: var(--pet-cream); color: var(--pet-ink); font-size: 16px; }
+html[data-app-phone] .brawl-modal { padding: max(10px, var(--app-top)) max(14px, var(--pet-right)) max(10px, var(--app-bottom)) max(14px, var(--pet-left)); backdrop-filter: none; -webkit-backdrop-filter: none; background: #0c1a2bb8; }
+html[data-app-phone] .brawl-modal section { box-sizing: border-box; width: min(480px, 100%); max-height: 100%; padding: 18px 20px; overflow-y: auto; border-radius: 26px; background: var(--pet-cream); color: var(--pet-ink); }
+html[data-app-phone] .brawl-modal .brawl-eyebrow { display: none; } html[data-app-phone] .brawl-modal h2 { margin: 0 0 6px; font-size: 21px; }
+html[data-app-phone] .brawl-modal p { margin: 0 0 6px; font-size: 15px; line-height: 1.5; color: var(--pet-soft); }
+html[data-app-phone] .brawl-modal button { min-height: 48px; margin-top: 10px; border: 0; border-radius: 15px; box-shadow: none; font-size: 16px; font-weight: 800; } html[data-app-phone] .brawl-modal .secondary { background: #efe4c8; color: var(--pet-ink); }
+html[data-app-phone] .brawl-audio-settings { margin: 8px 0; gap: 4px; } html[data-app-phone] .brawl-audio-settings label { font-size: 15px; } html[data-app-phone] .brawl-audio-settings input { height: 40px; }
+html[data-app-phone] .brawl-story-overlay { padding: max(8px, var(--app-top)) max(12px, var(--pet-right)) max(8px, var(--app-bottom)) max(12px, var(--pet-left)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-app-phone] .brawl-story-panel :is(.brawl-story-heading > p, .brawl-story-heading small, .brawl-story-section-rail span, .brawl-story-counter, .brawl-story-help, .brawl-story-objective, .brawl-story-exit) { font-size: 13px; }
+html[data-app-phone] .brawl-story-help { display: none; }
+@media (orientation: landscape) { html[data-app-phone] .brawl-modal section:has(.secondary) { width: min(560px, 100%); } }
+html[data-app-phone] :is(.pvp-notifications) { top: calc(10px + var(--app-top)); left: max(12px, var(--pet-left)); right: max(12px, var(--pet-right)); width: auto; max-width: 460px; margin-inline: auto; }
+html[data-app-phone] .pvp-invite-card { padding: 18px; border: 0; border-radius: 24px; } html[data-app-phone] .pvp-invite-card h2 { font-size: 18px; margin: 0 0 6px; } html[data-app-phone] .pvp-eyebrow { display: none; }
+html[data-app-phone] .pvp-invite-card :is(p, label, small) { font-size: 14px !important; } html[data-app-phone] .pvp-invite-card button { min-height: 46px; font-size: 15px; }
+
+/* ============================================================ the coin pusher */
+html[data-app-phone] .pet-shell[data-screen="coin-pusher"] .pet-topbar.pet-topbar { display: none; }
+html[data-app-phone] .pet-main[data-mode="coin-pusher"] #coin-pusher-room-backdrop { inset: 0; box-shadow: none; }
+html[data-app-phone] .pet-main[data-mode="coin-pusher"] #coin-pusher-root { inset: calc(74px + var(--app-top)) 0 calc(118px + var(--app-bottom)); width: auto; height: auto; }
+html[data-app-phone] .coin-pusher-hud.coin-pusher-hud { top: 0; left: 0; right: 0; display: grid; grid-template: "back brand wallet sound" 48px "status status status status" auto / 44px minmax(0, 1fr) auto 44px; gap: 0 6px; max-width: none; margin: 0; padding: calc(4px + var(--app-top)) calc(6px + var(--pet-right)) 8px calc(4px + var(--pet-left)); border: 0; border-radius: 0 0 22px 22px; background: #2a2142e6; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-app-phone] .coin-pusher-hud :is(.coin-pusher-brand, .coin-pusher-brand-status) { display: contents; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-back { grid-area: back; width: 44px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-back > * { display: none; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-back::before { content: ""; display: block; width: 26px; height: 26px; margin: auto; background: #fff; -webkit-mask: var(--app-arrow) center / contain no-repeat; mask: var(--app-arrow) center / contain no-repeat; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-brand-heading { grid-area: brand; align-self: center; } html[data-app-phone] .coin-pusher-hud .coin-pusher-brand-heading small { display: none; } html[data-app-phone] .coin-pusher-hud .coin-pusher-brand-heading strong { font-size: 18px; font-weight: 800; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-brand-status > span { grid-area: status; display: block; min-width: 0; padding: 0 12px; overflow: hidden; color: #ffe9b0; font-size: 14px; line-height: 20px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-wallet { grid-area: wallet; align-self: center; display: flex; width: auto; min-height: 34px; padding: 0 12px 0 8px; border: 0; border-radius: 99px; background: #ffffff26; } html[data-app-phone] .coin-pusher-hud .coin-pusher-wallet small { display: none; } html[data-app-phone] .coin-pusher-hud .coin-pusher-wallet b { font-size: 15px; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-sound { grid-area: sound; align-self: center; width: 44px; height: 44px; border: 0; background: none; box-shadow: none; color: #fff; }
+html[data-app-phone] .coin-pusher-hud :is(.coin-pusher-drop, .coin-pusher-reset, .coin-pusher-collection) { position: fixed; z-index: 3; bottom: calc(18px + var(--app-bottom)); display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; box-shadow: none; opacity: 1; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-drop { left: 50%; width: 168px; min-width: 0; height: 74px; margin-left: -84px; flex-direction: row; gap: 10px; border-radius: 99px; background: linear-gradient(#ffd95c, #f5b323); box-shadow: 0 6px 0 #a86a0c; color: #4c2c00; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-drop .icon { font-size: 32px; } html[data-app-phone] .coin-pusher-hud .coin-pusher-drop small { display: flex; align-items: baseline; gap: 6px; font-size: 21px; font-weight: 800; } html[data-app-phone] .coin-pusher-hud .coin-pusher-drop small b { font-size: 16px; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-drop:active { transform: translateY(4px); box-shadow: 0 2px 0 #a86a0c; } html[data-app-phone] .coin-pusher-hud .coin-pusher-drop:disabled { background: #cdbd97; box-shadow: 0 6px 0 #8d8067; }
+html[data-app-phone] .coin-pusher-hud :is(.coin-pusher-reset, .coin-pusher-collection) { width: 84px; min-width: 0; height: 74px; border-radius: 22px; background: #2a2142e6; color: #fff; }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-collection { left: calc(12px + var(--pet-left)); } html[data-app-phone] .coin-pusher-hud .coin-pusher-reset { right: calc(12px + var(--pet-right)); }
+html[data-app-phone] .coin-pusher-hud .coin-pusher-reset > span { font-size: 26px; line-height: 30px; } html[data-app-phone] .coin-pusher-hud :is(.coin-pusher-reset, .coin-pusher-collection) small { display: block; font-size: 13px; line-height: 1.3; }
+html[data-app-phone] .coin-pusher-loading.coin-pusher-loading :is(small, b) { font-size: 15px; }
+@media (max-width: 370px) { html[data-app-phone] .coin-pusher-hud .coin-pusher-drop { width: 130px; margin-left: -65px; } html[data-app-phone] .coin-pusher-hud :is(.coin-pusher-reset, .coin-pusher-collection) { width: 76px; } }
+@media (max-height: 480px) {
+  html[data-app-phone] .pet-main[data-mode="coin-pusher"] #coin-pusher-root { inset: calc(48px + var(--app-top)) 0 0; }
+  html[data-app-phone] .coin-pusher-hud.coin-pusher-hud { grid-template: "back brand status wallet sound" 44px / 44px auto minmax(0, 1fr) auto 44px; padding-block: calc(2px + var(--app-top)) 2px; border-radius: 0; }
+  html[data-app-phone] .coin-pusher-hud .coin-pusher-reset { right: auto; left: calc(12px + var(--pet-left)); bottom: calc(100px + var(--app-bottom)); }
+  html[data-app-phone] .coin-pusher-hud .coin-pusher-drop { left: auto; right: calc(16px + var(--pet-right)); margin: 0; width: 130px; height: 100px; border-radius: 40px; flex-direction: column; gap: 2px; }
+}
+/* the bag of prizes */
+html[data-app-phone] .arcade-prize-bag.arcade-prize-bag { padding: 0; color: var(--pet-ink); } html[data-app-phone] .arcade-prize-bag > p:first-child { margin: 0 0 12px; }
+html[data-app-phone] .arcade-prize-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+html[data-app-phone] .arcade-prize-card { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 12px; border: 0; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453012; text-align: left; }
+html[data-app-phone] .arcade-prize-card > :is(span, img) { grid-row: 1 / 3; width: 52px; height: 52px; font-size: 38px; line-height: 52px; text-align: center; } html[data-app-phone] .arcade-prize-card b { align-self: end; font-size: 16px; } html[data-app-phone] .arcade-prize-card small { grid-column: 2; align-self: start; font-size: 14px; color: var(--pet-soft); }
+html[data-app-phone] .arcade-prize-card button { grid-column: 3; grid-row: 1 / 3; margin: 0; padding: 0 16px; }
+html[data-app-phone] .arcade-prize-note { font-size: 14px; color: var(--pet-soft); }
+
+/* ============================================================ the 3D town (upright or on its side) */
+html[data-app-phone] .moonbay-3d { background: linear-gradient(#a6dcf2, #dff3ec 62%, #f8efcf); font-size: 15px; }
+html[data-app-phone] .moonbay-3d .moonbay-world canvas { transition: opacity .45s ease; }
+html[data-app-phone] .moonbay-3d:not([data-ready]) .moonbay-world canvas { opacity: 0; }
+html[data-app-phone] .moonbay-3d:not([data-ready]) :is(.moonbay-area, [data-coast="turn"], [data-coast="map"], [data-coast="menu"]) { visibility: hidden; }
+html[data-app-phone] .moonbay-3d .moonbay-status { padding: 18px 20px; border: 0; border-radius: 24px; background: var(--pet-cream); color: var(--pet-ink); box-shadow: 0 6px 24px #3c332826; font-size: 15px; }
+html[data-app-phone] .moonbay-3d :is(.coast3d-status-head, .coast3d-status-pct) { font-size: 15px; }
+html[data-app-phone] .moonbay-3d .coast3d-progress { height: 12px; border: 0; box-shadow: none; }
+html[data-app-phone] .moonbay-3d .coast3d-retry { min-height: 48px; padding: 0 22px; border: 0; border-radius: 15px; background: var(--pet-green); color: #fff; font-size: 16px; }
+html[data-app-phone] .moonbay-3d .coast3d-classmate-count { font-size: 13px; }
+html[data-app-phone] .moonbay-3d :is(.coast3d-classmate-label, .coast3d-classmate-pin b, .coast3d-classmate-pin i, .coast3d-map-north b) { font-size: 13px; }
+html[data-app-phone] .moonbay-3d .coast3d-compass-dial :is(.c-e, .c-s, .c-w) { display: none; } html[data-app-phone] .moonbay-3d .coast3d-compass-dial .c-n { font-size: 13px; } html[data-app-phone] .moonbay-3d .coast3d-compass-readout { display: none; }
+html[data-app-phone] .moonbay-3d .moonbay-hint { font-size: 14px !important; line-height: 1.4; }
+html[data-app-phone] .moonbay-3d .coast3d-controls button:not([data-deed], [data-ride="true"]) { min-width: 66px; min-height: 66px; font-size: 13px; }
+html[data-app-phone] .moonbay-3d .coast3d-controls { right: max(14px, var(--pet-right)); bottom: max(22px, var(--app-bottom)); gap: 8px; }
+html[data-app-phone] .moonbay-3d .coast3d-map-area.coast3d-map-area { font-size: 13px; } html[data-app-phone] .moonbay-3d button.coast3d-map-area.coast3d-map-area::after { content: ""; position: absolute; inset: -4px 0; }
+html[data-app-phone] .moonbay-3d .coast3d-map-qpin { min-height: 36px; font-size: 13px; } html[data-app-phone] .moonbay-3d .coast3d-map-qlabel { max-width: 92px; }
+html[data-app-phone] .moonbay-3d .coast3d-destinations { left: 0; right: 0; bottom: max(14px, var(--app-bottom)); translate: none; width: auto; max-width: none; flex-wrap: nowrap; justify-content: flex-start; gap: 8px; padding: 4px max(14px, var(--pet-right)) 4px max(14px, var(--pet-left)); overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+html[data-app-phone] .moonbay-3d .coast3d-destinations button { flex: none; min-height: 48px; padding: 0 16px; border: 0; border-radius: 99px; background: #fffdf2; box-shadow: 0 3px 0 #5a453030; color: var(--pet-ink); font-size: 15px; font-weight: 700; }
+html[data-app-phone] .moonbay-3d .coast3d-destinations .coast3d-trip { order: -1; color: #fff; }
+/* words of the people of the town */
+html[data-app-phone] .moonbay-3d .coast3d-dialogue { bottom: max(14px, var(--app-bottom)); padding: 12px 18px 18px; border: 0; border-radius: 26px; background: #fffdf2; box-shadow: 0 6px 26px #1b2a2e4d; color: var(--pet-ink); }
+html[data-app-phone] .moonbay-3d .coast3d-dialogue-name { color: var(--pet-ink); font-size: 17px; } html[data-app-phone] .moonbay-3d .coast3d-dialogue-role { font-size: 13px; }
+html[data-app-phone] .moonbay-3d .coast3d-dialogue-text { font-size: 17px; line-height: 1.6; color: var(--pet-ink); }
+html[data-app-phone] .moonbay-3d .coast3d-dialogue-close.coast3d-dialogue-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: -2px -6px 0 0; border: 0; background: #efe4c8; color: var(--pet-ink); font-size: 16px; }
+/* quests: a sheet from the bottom */
+html[data-app-phone] .moonbay-3d .coast3d-quest-backdrop { z-index: 8; align-items: flex-end; padding: calc(14px + var(--app-top)) 0 0; background: #2c211466; }
+html[data-app-phone] .moonbay-3d .coast3d-quest-card { box-sizing: border-box; width: 100%; max-width: 620px; max-height: 100%; padding: 16px 18px 0; border: 0; border-radius: 26px 26px 0 0; background: var(--pet-cream); box-shadow: 0 -8px 30px #3c332833; color: var(--pet-ink); font-size: 15px; overscroll-behavior: contain; animation: app-sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-phone] .moonbay-3d .coast3d-quest-foot { margin: 0 -18px; padding: 10px 18px calc(16px + var(--app-bottom)); background: linear-gradient(transparent, var(--pet-cream) 10px); }
+html[data-app-phone] .moonbay-3d .coast3d-quest-actions { width: 100%; margin: 0; } html[data-app-phone] .moonbay-3d .coast3d-qbtn { flex: 1 1 auto; min-height: 50px; border: 0; border-radius: 16px; font-size: 16px; box-shadow: none; }
+html[data-app-phone] .moonbay-3d .coast3d-qbtn.primary { background: var(--pet-green); color: #fff; } html[data-app-phone] .moonbay-3d :is(.coast3d-qbtn.secondary, .coast3d-qbtn.ghost) { background: #efe4c8; color: var(--pet-ink); }
+html[data-app-phone] .moonbay-3d .coast3d-qbtn.danger-link { flex: none; min-height: 44px; background: none; color: #8f3a25; font-size: 15px; }
+html[data-app-phone] .moonbay-3d .coast3d-quest-lead { font-size: 16px; color: var(--pet-ink); }
+html[data-app-phone] .moonbay-3d .coast3d-chip { min-height: 44px; padding: 0 15px; font-size: 14px; }
+html[data-app-phone] .moonbay-3d :is(.coast3d-recipe-price, .coast3d-recipe-mini span, .coast3d-basket-info small, .coast3d-postcard-stamp, .coast3d-daily-tag, .coast3d-deed-effect b, .coast3d-deed-effect i, .coast3d-quest-pill-body small) { font-size: 13px; }
+html[data-app-phone] .moonbay-3d .coast3d-quest-pill-body b { font-size: 14px; }
+html[data-app-phone] .moonbay-3d .coast3d-quest-pill { min-height: 44px; border: 0; border-radius: 18px; background: #fffdf2f2; box-shadow: 0 3px 0 #5a453030; }
+html[data-app-phone] .moonbay-3d .coast3d-deed-tools button { min-height: 44px; font-size: 14px; }
+html[data-app-phone] .moonbay-3d :is(.coast3d-race-table li, .coast3d-race-sheet li small) { font-size: 13px; }
+html[data-app-phone] .moonbay-3d .coast3d-race-sheet button { min-height: 46px; }
+@media (max-height: 480px) {
+  html[data-app-phone] .moonbay-3d .coast3d-quest-pill-deed .coast3d-quest-pill-body :is(b, small) { font-size: 13px; }
+  html[data-app-phone] .moonbay-3d .coast3d-controls button:not([data-deed], [data-ride="true"]) { min-width: 62px; min-height: 62px; }
+  html[data-app-phone] .moonbay-3d .coast3d-snow-dress button { width: 44px; height: 44px; }
+}
+
+/* the album of paw stamps */
+html[data-app-phone] .coin-pusher-collection-panel { gap: 14px; }
+html[data-app-phone] .coin-pusher-collection-heading > span { display: none; } html[data-app-phone] .coin-pusher-collection-heading small { display: none; }
+html[data-app-phone] .coin-pusher-collection-heading h2 { font-size: 19px; color: var(--pet-ink); } html[data-app-phone] .coin-pusher-collection-heading > div { flex: 1; }
+html[data-app-phone] .coin-pusher-collection-heading .arcade-prize-bag-link { min-height: 44px; font-size: 24px; border-radius: 50%; background: #efe4c8; }
+html[data-app-phone] .coin-pusher-collection-copy { font-size: 14px; line-height: 1.5; }
+html[data-app-phone] .coin-pusher-collection-progress { padding: 14px; border: 0; border-radius: 18px; background: var(--pet-card); } html[data-app-phone] .coin-pusher-collection-progress :is(b, strong) { font-size: 16px !important; } html[data-app-phone] .coin-pusher-collection-progress > small { font-size: 14px; }
+html[data-app-phone] .coin-pusher-collection-highlights { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html[data-app-phone] :is(.coin-pusher-personal-best, .coin-pusher-finish-current) { min-height: 56px; padding: 8px 14px; border: 0; border-radius: 18px; background: var(--pet-card); box-shadow: none; }
+html[data-app-phone] :is(.coin-pusher-personal-best, .coin-pusher-finish-current) small { font-size: 13px; letter-spacing: 0; line-height: 1.4; } html[data-app-phone] :is(.coin-pusher-personal-best, .coin-pusher-finish-current) b { font-size: 15px; line-height: 1.4; }
+html[data-app-phone] .coin-pusher-finish-picker > small { font-size: 15px; letter-spacing: 0; color: var(--pet-ink); }
+html[data-app-phone] .coin-pusher-finish-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+html[data-app-phone] .coin-pusher-finish-option { min-height: 58px; border-radius: 14px; } html[data-app-phone] .coin-pusher-finish-option > small { font-size: 13px; line-height: 1.3; } html[data-app-phone] .coin-pusher-finish-option-swatch { width: 52px; height: 18px; }
+html[data-app-phone] .coin-pusher-stamp-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html[data-app-phone] .coin-pusher-stamp.coin-pusher-stamp { grid-column: auto; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 0 12px; align-items: center; justify-items: start; min-height: 0; padding: 10px 14px 10px 10px; border: 0; border-radius: 18px; text-align: left; }
+html[data-app-phone] .coin-pusher-stamp .coin-pusher-stamp-medallion { grid-column: 1; grid-row: 1 / 3; width: 50px; height: 50px; } html[data-app-phone] .coin-pusher-stamp .coin-pusher-stamp-paw { width: 25px; height: 25px; } html[data-app-phone] .coin-pusher-stamp-rank { font-size: 11px; }
+html[data-app-phone] .coin-pusher-stamp > b { grid-column: 2; grid-row: 1; align-self: end; font-size: 15px; } html[data-app-phone] .coin-pusher-stamp > small { grid-column: 2; grid-row: 2; align-self: start; font-size: 13px; } html[data-app-phone] .coin-pusher-stamp > em { grid-column: 3; grid-row: 1 / 3; margin: 0; font-size: 13px; color: #6d4c22; }
+html[data-app-phone] .modal-card.coin-pusher-collection-modal .coin-pusher-collection-close { position: sticky; bottom: -14px; min-height: 50px; border: 0; background: var(--pet-green); box-shadow: 0 40px 0 34px var(--pet-cream), 0 0 0 10px var(--pet-cream); color: #fff; }
+html[data-app-phone] .pet-main[data-mode="coin-pusher"] #coin-pusher-root { inset: calc(118px + var(--app-top)) 0 calc(96px + var(--app-bottom)); }
+@media (max-height: 480px) { html[data-app-phone] .pet-main[data-mode="coin-pusher"] #coin-pusher-root { inset: calc(48px + var(--app-top)) 0 0; } }
+html[data-app-phone] .brawl-battle .brawl-skill .brawl-skill-cost { padding: 0; background: none; }
+/* the app's own frame limits windows to the safe area; these sheets reach the edges and keep clear of them themselves */
+html[data-app-phone] #modalRoot { padding: 0; }
+html[data-app-phone] #modalRoot .modal-card.modal-card { max-width: 620px !important; max-height: calc(100dvh - var(--app-top) - 14px) !important; }
+/* the sea of the map is drawn white; give it the colour of water */
+html[data-app-phone] .moonbay-3d[data-overview="true"] .moonbay-world::after { content: ""; position: absolute; inset: 0; background: #cdeefb; mix-blend-mode: multiply; pointer-events: none; }
+
+/* ============================================================ the teacher's side */
+html[data-app-phone] .teacher-shell.teacher-shell { display: block; box-sizing: border-box; height: 100dvh; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; background: var(--app-bg); color: var(--app-ink); }
+html[data-app-phone] .teacher-header.teacher-header { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; gap: 4px; min-height: calc(52px + var(--app-top)); padding: calc(4px + var(--app-top)) calc(8px + var(--pet-right)) 4px calc(4px + var(--pet-left)); border: 0; border-bottom: 1px solid var(--app-line); background: var(--app-bg); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-app-phone] .teacher-header .brand { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; background: none; color: var(--app-ink); }
+html[data-app-phone] .teacher-header .brand > * { display: none; }
+html[data-app-phone] .teacher-header .brand::before { content: ""; width: 26px; height: 26px; background: var(--app-ink); -webkit-mask: var(--app-arrow) center / contain no-repeat; mask: var(--app-arrow) center / contain no-repeat; }
+html[data-app-phone] .teacher-header .teacher-summary { display: none; }
+html[data-app-phone] .teacher-header .pet-app-title { color: var(--app-ink); }
+html[data-app-phone] .pet-note-button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--app-muted); }
+html[data-app-phone] .pet-note-button[hidden] { display: none; } html[data-app-phone] .pet-note-button svg { width: 25px; height: 25px; }
+html[data-app-phone] .teacher-shell > main[hidden] { display: none; }
+html[data-app-phone] .teacher-shell > main:not([hidden]) { display: block; box-sizing: border-box; height: auto; max-width: 620px; margin: 0 auto; padding: 14px calc(16px + var(--pet-right)) calc(100px + var(--app-tabs-height) + var(--app-bottom)) calc(16px + var(--pet-left)); overflow: visible; background: none; font-size: 15px; }
+html[data-app-phone] .teacher-shell :is(.eyebrow, .quiet-settings-heading, .pet-access-heading, main h1) { display: none; }
+html[data-app-phone] .teacher-shell :is(.grant-head, .quiet-intro) { display: none; }
+html[data-app-phone] .teacher-shell :is(.grant-panel, .quiet-settings, .quiet-layout, .roster-panel, .pet-access-layout, .pet-access-panel form, #quietForm) { display: block; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-app-phone] .teacher-shell :is(.grant-panel > *, .quiet-settings > form > *, .pet-access-layout > *) { margin: 0 0 14px; }
+html[data-app-phone] .teacher-shell :is(.segmented) { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; padding: 4px; border: 0; border-radius: 16px; background: var(--app-teal-soft); box-shadow: none; }
+html[data-app-phone] .teacher-shell .segmented button { min-height: 44px; padding: 0 4px; border: 0; border-radius: 13px; background: none; box-shadow: none; color: var(--app-ink); font-size: 15px; font-weight: 700; }
+html[data-app-phone] .teacher-shell .segmented button.active { background: var(--app-paper); box-shadow: 0 1px 3px #0003; color: var(--app-teal); }
+html[data-app-phone] .teacher-shell .field { display: grid; gap: 6px; margin: 0 0 14px; } html[data-app-phone] .teacher-shell .field[hidden], html[data-app-phone] .teacher-shell .group-field[hidden] { display: none; }
+html[data-app-phone] .teacher-shell .field > span { font-size: 15px; font-weight: 700; color: var(--app-ink); }
+html[data-app-phone] .teacher-shell :is(.field input:not([type="file"], [type="checkbox"]), .field select, .field textarea) { min-height: 50px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-paper); box-shadow: none; color: var(--app-ink); font-size: 17px; }
+html[data-app-phone] .teacher-shell .field textarea { padding: 12px 14px; }
+html[data-app-phone] .teacher-shell #grantAmount { min-height: 62px; font-size: 30px; font-weight: 800; }
+html[data-app-phone] .teacher-shell .amount-help { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; } html[data-app-phone] .teacher-shell .amount-help span { flex: 1; font-size: 14px; line-height: 1.4; color: var(--app-muted); }
+html[data-app-phone] .teacher-shell .text-button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 13px; background: var(--app-teal-soft); box-shadow: none; color: var(--app-teal); font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+html[data-app-phone] .teacher-shell .preset-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } html[data-app-phone] .teacher-shell :is(.preset-row, .quiet-presets) button { min-width: 0; min-height: 46px; padding: 0 2px; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-paper); box-shadow: none; color: var(--app-ink); font-size: 15px; font-weight: 700; white-space: nowrap; }
+html[data-app-phone] .teacher-shell :is(.preset-row, .quiet-presets) button.active { border-color: transparent; background: var(--app-teal); color: #fff; }
+html[data-app-phone] .teacher-shell .grant-message:empty { display: none; } html[data-app-phone] .teacher-shell .grant-message { padding: 12px 14px; border-radius: 14px; background: var(--app-teal-soft); color: var(--app-ink); font-size: 15px; line-height: 1.5; } html[data-app-phone] .teacher-shell .grant-message.error { background: #fbe3dc; color: #86291a; }
+/* the row with the main button, over the tabs */
+html[data-app-phone] .teacher-shell .pet-fix.pet-fix { position: fixed; z-index: 60; left: 0; right: 0; bottom: calc(var(--app-tabs-height) + var(--app-bottom)); display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px calc(16px + var(--pet-right)) 10px calc(16px + var(--pet-left)); border-top: 1px solid var(--app-line); background: var(--app-paper); }
+html[data-app-phone][data-app-keyboard] .teacher-shell .pet-fix.pet-fix { position: static; margin: 0 0 14px; padding: 0; border: 0; background: none; }
+html[data-app-phone] .teacher-shell .pet-fix button { flex: 1 1 0; width: auto; min-width: 0; min-height: 50px; margin: 0; padding: 0 12px; border: 0; border-radius: 15px; background: var(--app-teal); box-shadow: none; color: #fff; font-size: 16px; font-weight: 800; line-height: 1.25; }
+html[data-app-phone] .teacher-shell .pet-fix button.secondary { background: var(--app-teal-soft); color: var(--app-teal); } html[data-app-phone] .teacher-shell .pet-fix button:disabled { background: #e9e4d8; color: #6b6355; opacity: 1; }
+html[data-app-phone] .teacher-shell .pet-fix button svg { display: none; }
+html[data-app-phone] .teacher-shell .pet-fix #previewGrant { flex: 0 0 auto; padding: 0 20px; }
+html[data-app-phone] .teacher-shell .pet-fix .grant-summary { flex: 1; display: block; min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--app-ink); }
+html[data-app-phone] .teacher-shell .grant-summary p { margin: 0; } html[data-app-phone] .teacher-shell .grant-summary b { display: block; font-size: 14px; line-height: 1.35; } html[data-app-phone] .teacher-shell .grant-summary #grantSummaryHint { display: none; }
+html[data-app-phone] .teacher-shell .grant-summary.blocked #grantSummaryHint { display: block; font-size: 13px; line-height: 1.35; color: var(--app-muted); } html[data-app-phone] .teacher-shell .grant-summary strong { font-size: 17px; color: var(--app-teal); } html[data-app-phone] .teacher-shell .grant-summary.blocked strong { display: none; } html[data-app-phone] .teacher-shell .grant-summary.deduction strong { color: #a53a22; }
+/* pupils' purses */
+html[data-app-phone] #teacherCoinMain:not(:has([data-scope="students"].active)) .roster-panel { display: none; }
+html[data-app-phone] .roster-head.roster-head { display: grid; gap: 10px; margin: 6px 0 10px; } html[data-app-phone] .roster-head h2 { margin: 0; font-size: 17px; font-weight: 800; }
+html[data-app-phone] .roster-tools.roster-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: none; } html[data-app-phone] .roster-tools > * { width: 100%; min-width: 0; }
+html[data-app-phone] .roster-tools :is(select, .app-select) { order: -1; }
+html[data-app-phone] .student-roster.student-roster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; max-height: none; overflow: hidden; border-radius: 18px; background: var(--app-paper); }
+html[data-app-phone] .student-wallet { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; margin: 0; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--app-line); border-radius: 0; background: none; box-shadow: none; transform: none; }
+html[data-app-phone] .student-wallet:last-child { border: 0; } html[data-app-phone] .student-wallet:has(input:checked) { background: var(--app-teal-soft); }
+html[data-app-phone] .student-wallet input { width: 26px; height: 26px; margin: 0; accent-color: var(--app-teal); } html[data-app-phone] .student-wallet .avatar-letter { display: none; }
+html[data-app-phone] .student-wallet b { font-size: 16px; } html[data-app-phone] .student-wallet small { font-size: 13px; line-height: 1.4; color: var(--app-muted); } html[data-app-phone] .student-wallet strong { font-size: 15px; }
+/* are you sure */
+html[data-app-phone] .grant-confirm.grant-confirm { gap: 12px; } html[data-app-phone] .grant-confirm .big-coin { display: none; } html[data-app-phone] .grant-confirm h2 { margin: 0; font-size: 20px; }
+html[data-app-phone] .grant-confirm small { font-size: 14px !important; } html[data-app-phone] .grant-confirm .recipients { font-size: 15px !important; }
+html[data-app-phone] .pet-final { margin: 0; padding: 10px 14px; border-radius: 14px; background: #fdf0cf; color: #6a4708; font-size: 15px !important; font-weight: 700; } html:not([data-app-phone]) .pet-final { display: none; }
+html[data-app-phone] .grant-confirm button { width: 100%; min-height: 50px; border: 0; border-radius: 15px; font-size: 16px; } html[data-app-phone] .grant-confirm.deduction .primary { background: #a53a22; }
+/* quiet room, coin pusher, closing hours: one card for each step */
+html[data-app-phone] .teacher-shell :is(fieldset, .pet-access-panel, #coinPusherSettingsForm) { display: block; margin: 0 0 14px; padding: 16px; border: 0; border-radius: 20px; background: var(--app-paper); box-shadow: 0 1px 3px #3c332814; }
+html[data-app-phone] .teacher-shell fieldset legend { float: left; width: 100%; margin: 0 0 12px; padding: 0; font-size: 17px; font-weight: 800; color: var(--app-ink); } html[data-app-phone] .teacher-shell fieldset legend + * { clear: both; } html[data-app-phone] .teacher-shell fieldset legend > span { display: none; }
+html[data-app-phone] .teacher-shell :is(.quiet-hint, .quiet-range span, .quiet-range output, .quiet-adjustment-title *, .quiet-meter-title *, .pet-access-year, .pet-access-timezone, .pet-access-unlock-help, .pet-access-section-head small, .caution) { font-size: 14px !important; line-height: 1.5; }
+html[data-app-phone] .teacher-shell .quiet-limit-line span { font-size: 12px; }
+html[data-app-phone] .teacher-shell .quiet-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } html[data-app-phone] .teacher-shell .quiet-adjustment-presets { grid-template-columns: repeat(3, 1fr); }
+html[data-app-phone] .teacher-shell .quiet-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; } html[data-app-phone] .teacher-shell .quiet-pair .field { margin: 0; }
+html[data-app-phone] .teacher-shell .quiet-adjustment { margin: 14px 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; }
+html[data-app-phone] .teacher-shell .quiet-setup-meter { padding: 14px; border: 0; border-radius: 16px; background: var(--app-teal-soft); }
+html[data-app-phone] .teacher-shell .coin-pusher-settings-panel :is(.caution, .coin-pusher-settings-example) { margin: 0 0 14px; padding: 12px 14px; border: 0; border-radius: 14px; font-size: 15px !important; }
+html[data-app-phone] .teacher-shell .pet-access-panel h2 { margin: 0; font-size: 17px; font-weight: 800; }
+html[data-app-phone] .teacher-shell .pet-access-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; } html[data-app-phone] .teacher-shell .pet-access-section-head > div { display: flex; gap: 8px; }
+html[data-app-phone] .teacher-shell .pet-access-section-head button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 13px; background: var(--app-teal-soft); box-shadow: none; color: var(--app-teal); font-size: 15px; font-weight: 700; }
+html[data-app-phone] .teacher-shell .pet-access-classes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 8px 0; }
+html[data-app-phone] .teacher-shell .pet-access-class { display: flex; align-items: center; gap: 14px; min-height: 60px; margin: 0; padding: 8px 4px; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; box-shadow: none; }
+html[data-app-phone] .teacher-shell .pet-access-class > span { flex: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; } html[data-app-phone] .teacher-shell .pet-access-class b { font-size: 17px; } html[data-app-phone] .teacher-shell .pet-access-class small { margin: 0; font-size: 14px; }
+html[data-app-phone] .teacher-shell .pet-access-class-count { grid-column: 1; } html[data-app-phone] .teacher-shell .pet-access-class-status { grid-column: 2; grid-row: 1 / 3; }
+html[data-app-phone] .teacher-shell .pet-access-class input { width: 26px; height: 26px; margin: 0; accent-color: var(--app-teal); }
+html[data-app-phone] .teacher-shell .pet-access-selection { margin: 6px 0 0; font-size: 15px; font-weight: 700; }
+html[data-app-phone] .teacher-shell .pet-access-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 12px 0 16px; padding: 4px; border-radius: 16px; background: var(--app-teal-soft); }
+html[data-app-phone] .teacher-shell .pet-access-modes label { display: grid; place-items: center; min-height: 44px; margin: 0; padding: 0 2px; border: 0; border-radius: 13px; background: none; box-shadow: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+html[data-app-phone] .teacher-shell .pet-access-modes label:has(input:checked) { background: var(--app-paper); box-shadow: 0 1px 3px #0003; color: var(--app-teal); } html[data-app-phone] .teacher-shell .pet-access-modes input { position: absolute; opacity: 0; pointer-events: none; }
+html[data-app-phone] .teacher-shell .pet-access-preview { margin: 0 0 12px; padding: 12px 14px; border: 0; border-radius: 14px; background: #fdf0cf; color: #5f4312; font-size: 15px; }
+html[data-app-phone] .teacher-shell .pet-access-message { margin: 0 0 10px; font-size: 14px; color: var(--app-muted); } html[data-app-phone] .teacher-shell .pet-access-retry { min-height: 44px; margin: 0 0 14px; border: 0; border-radius: 13px; background: var(--app-teal-soft); box-shadow: none; color: var(--app-teal); font-size: 15px; }
+/* real presents, the teacher's side */
+html[data-app-phone] .teacher-shell .real-tabs.real-tabs { background: var(--app-teal-soft); } html[data-app-phone] .teacher-shell .real-tabs.real-tabs button { color: var(--app-ink); } html[data-app-phone] .teacher-shell .real-tabs.real-tabs button.active { background: var(--app-paper); color: var(--app-teal); }
+html[data-app-phone] .real-content > .primary { width: 100%; min-height: 50px; margin: 0 0 14px; border: 0; border-radius: 15px; box-shadow: none; font-size: 16px; } html[data-app-phone] .teacher-shell .real-content .primary { background: var(--app-teal); color: #fff; }
+html[data-app-phone] :is(.real-message, .real-pending):empty { display: none; }
+html[data-app-phone] .real-product-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+html[data-app-phone] .real-product-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0; overflow: hidden; border: 0; border-radius: 20px; background: var(--pet-card); box-shadow: 0 2px 10px #5a453012; } html[data-app-phone] .real-product-card > :first-child { width: 112px; height: 100%; min-height: 140px; object-fit: cover; }
+html[data-app-phone] .real-card-body { padding: 12px 14px; font-size: 14px; } html[data-app-phone] .real-card-body h2 { margin: 2px 0; font-size: 17px; } html[data-app-phone] .real-card-body p { margin: 0 0 4px; font-size: 14px; line-height: 1.45; } html[data-app-phone] .real-card-body button { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 13px; font-size: 15px; } html[data-app-phone] .real-state { font-size: 13px; }
+html[data-app-phone] .real-product-form { display: grid; gap: 0; margin: 0 0 14px; padding: 16px; border: 0; border-radius: 20px; background: var(--app-paper); } html[data-app-phone] .real-product-form h2 { margin: 0 0 10px; font-size: 18px; } html[data-app-phone] .real-product-form :is(p, small) { font-size: 14px; }
+html[data-app-phone] .teacher-shell #quietRecipients { max-height: none; margin: 0; padding: 0; border: 0; background: none; }
+[data-app-icon="pet-arcade"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4.500' y='14.500' width='15' height='5' rx='1.500'/%3E%3Cpath d='M12 14.500V9'/%3E%3Ccircle cx='12' cy='6.200' r='2.700'/%3E%3C/svg%3E"); }
+html[data-app-phone] .roster-head.roster-head { grid-template-columns: minmax(0, 1fr); }
+html[data-app-phone] .teacher-shell .field select { padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f574b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.500 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px; -webkit-appearance: none; appearance: none; }
+html[data-app-phone] .teacher-shell .modal-card.grant-confirm #commitGrant { background: var(--app-teal); color: #fff; box-shadow: none; } html[data-app-phone] .teacher-shell .modal-card.grant-confirm.deduction #commitGrant { background: #a53a22; } html[data-app-phone] .teacher-shell .modal-card.grant-confirm #commitGrant:disabled { background: #e9e4d8; color: #6b6355; }
+html[data-app-phone] .teacher-shell .grant-confirm .total { border-radius: 18px; background: var(--app-teal-soft); color: var(--app-ink); } html[data-app-phone] .teacher-shell .grant-confirm .total * { color: inherit; } html[data-app-phone] .teacher-shell .grant-confirm .equation { border: 0; background: var(--app-paper); }
+html[data-app-phone] :is(.real-lookup, .real-product-form) button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: var(--app-teal-soft); box-shadow: none; color: var(--app-teal); font-size: 16px; font-weight: 700; } html[data-app-phone] :is(.real-lookup, .real-product-form) button.primary { box-shadow: none; color: #fff; }
+html[data-app-phone] .real-product-form input[type="file"] { width: 100%; font-size: 15px; } html[data-app-phone] .real-product-form ::file-selector-button { min-height: 44px; margin-right: 10px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--app-teal-soft); color: var(--app-teal); font: inherit; font-weight: 700; }
+html[data-app-phone] .real-product-form input[type="checkbox"] { width: 26px; height: 26px; margin: 0; accent-color: var(--app-teal); }
+/* the quiet room while it runs: shown to a class, so big and calm */
+html[data-app-phone] .teacher-shell .quiet-room-stage { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-phone] .teacher-shell .quiet-room-stage[hidden] { display: none; } html[data-app-phone] .teacher-shell .quiet-room-stage > * { margin: 0; }
+html[data-app-phone] .quiet-stage-top { justify-content: space-between; } html[data-app-phone] .quiet-room-badge small, html[data-app-phone] :is(.quiet-focus-kicker, .quiet-clock-caption) { display: none; }
+html[data-app-phone] .quiet-room-badge b { font-size: 17px; } html[data-app-phone] .quiet-status { padding: 5px 12px; font-size: 14px; }
+html[data-app-phone] .quiet-focus-hero { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; padding: 18px 16px; border-radius: 24px; background: var(--app-paper); }
+html[data-app-phone] .quiet-focus-copy { order: 2; width: 100%; padding: 0; text-align: center; } html[data-app-phone] .quiet-encouragement { margin: 0 0 14px; font-size: 19px; line-height: 1.45; white-space: normal; }
+html[data-app-phone] .quiet-clock { width: 196px; height: 196px; } html[data-app-phone] .quiet-clock-face small { font-size: 14px; } html[data-app-phone] #quietTime { font-size: 48px; line-height: 1.2; }
+html[data-app-phone] .quiet-primary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } html[data-app-phone] .teacher-shell .quiet-primary-actions button { width: 100%; min-height: 50px; margin: 0; border: 0; border-radius: 15px; box-shadow: none; font-size: 16px; font-weight: 800; }
+html[data-app-phone] .teacher-shell .quiet-primary-actions .primary { background: var(--app-teal); color: #fff; } html[data-app-phone] .teacher-shell .quiet-primary-actions .secondary { background: var(--app-teal-soft); color: var(--app-teal); }
+html[data-app-phone] :is(.quiet-scene-label, .quiet-companion-name) { font-size: 13px; }
+html[data-app-phone] .quiet-dashboard { display: grid; gap: 12px; } html[data-app-phone] .quiet-score > * { border: 0; border-radius: 18px; background: var(--app-paper); box-shadow: none; } html[data-app-phone] .quiet-score > * > span, html[data-app-phone] .quiet-score small { font-size: 13px !important; line-height: 1.3; }
+html[data-app-phone] .quiet-room-stage .quiet-meter { border: 0; border-radius: 18px; background: var(--app-paper); box-shadow: none; }
+html[data-app-phone] #quietSessionInfo { padding: 16px; border-radius: 18px; background: var(--app-paper); } html[data-app-phone] .quiet-session-summary { display: block; margin: 0; padding: 0; border: 0; }
+html[data-app-phone] .quiet-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; } html[data-app-phone] .quiet-rules > span { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 12px; font-size: 14px; } html[data-app-phone] .quiet-rules b { font-size: 14px; }
+html[data-app-phone] .quiet-controls { display: block; margin-top: 12px; } html[data-app-phone] .teacher-shell .quiet-controls button { width: 100%; background: #fbe3dc; color: #86291a; }
+html[data-app-phone] .teacher-shell .quiet-message:not(:empty) { padding: 12px 14px; border-radius: 14px; background: #fdf0cf; color: #5f4312; font-size: 15px; line-height: 1.5; } html[data-app-phone] .quiet-message:empty { display: none; }
+html[data-app-phone] .teacher-shell :is(#quietCancelConfirm, #quietRestartConfirm) :is(p, b, span) { font-size: 15px; line-height: 1.5; } html[data-app-phone] .teacher-shell :is(#quietCancelConfirm, #quietRestartConfirm) button { min-height: 48px; font-size: 15px; }
+/* lessons of a day */
+html[data-app-phone] .pet-access-period-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; font-size: 15px; font-weight: 700; } html[data-app-phone] .pet-access-period-head > div { display: flex; gap: 6px; }
+html[data-app-phone] .teacher-shell .pet-access-period-head button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--app-teal-soft); box-shadow: none; color: var(--app-teal); font-size: 15px; font-weight: 700; }
+html[data-app-phone] .pet-access-periods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } html[data-app-phone] .teacher-shell .pet-access-period { min-height: 56px; margin: 0; padding: 8px 10px; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-paper); } html[data-app-phone] .teacher-shell .pet-access-period:has(input:checked) { border-color: var(--app-teal); background: var(--app-teal-soft); }
+html[data-app-phone] .pet-access-period b { font-size: 15px; } html[data-app-phone] .pet-access-period small { font-size: 13px; } html[data-app-phone] .pet-access-period input { width: 22px; height: 22px; accent-color: var(--app-teal); } html[data-app-phone] .pet-access-lesson-help { margin: 10px 0 14px; font-size: 14px; line-height: 1.5; color: var(--app-muted); }
+/* the paradise is closed */
+html[data-app-phone] .pet-access-lock-card { width: min(420px, calc(100% - 32px)); padding: 28px 20px; border: 0; border-radius: 26px; }
+html[data-app-phone] .pet-access-lock-card .eyebrow { display: none; } html[data-app-phone] .pet-access-lock-card h1 { font-size: 23px; } html[data-app-phone] .pet-access-lock-card :is(p, span, small) { font-size: 15px; line-height: 1.5; }
+html[data-app-phone] .pet-access-lock-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } html[data-app-phone] .pet-access-lock-actions > * { box-sizing: border-box; display: grid; place-items: center; width: 100%; min-height: 50px; border: 0; border-radius: 15px; box-shadow: none; font-size: 16px; font-weight: 800; }
+html[data-app-phone] .teacher-shell .field select.app-select, html[data-app-phone] .teacher-shell .field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f574b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.500 6 6 6-6'/%3E%3C/svg%3E") !important; background-size: 18px !important; }
+html[data-app-phone] :is(.teacher-shell, .pet-shell) :is(h1, h2, h3, [tabindex="-1"]):focus { outline: none; }
+html[data-app-phone] #quietCountdownHeading:focus { outline: none; }
+html[data-app-phone] .teacher-shell :is(#quietCancelConfirm, #quietRestartConfirm):not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; border: 0; border-radius: 16px; } html[data-app-phone] .teacher-shell :is(#quietCancelConfirm, #quietRestartConfirm) > :is(p, b, span) { grid-column: 1 / -1; margin: 0; }
+
+/* ============================================================ a phone on its side, and very narrow ones */
+@media (min-width: 560px) {
+  html[data-app-phone] :is(.collection-grid, .shop-grid) { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+  html[data-app-phone] .shop-feature { grid-template-columns: 92px minmax(0, 1fr); }
+  html[data-app-phone] :is(.visit-grid, .real-product-grid, .settings-panel) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-app-phone] .settings-panel .privacy-note { grid-column: 1 / -1; }
+  html[data-app-phone] .brawl-lobby .brawl-lobby-content { max-width: none; }
+  html[data-app-phone] .brawl-lobby :is(.brawl-stage-grid, .pvp-online-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-app-phone] .brawl-lobby .brawl-stage-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } html[data-app-phone] .brawl-lobby .brawl-stage-head h2 { grid-column: 1 / -1; }
+}
+@media (max-height: 480px) {
+  html[data-app-phone] .life-tools { right: calc(14px + var(--pet-right)); bottom: calc(168px + var(--app-bottom)); grid-auto-flow: column; }
+  html[data-app-phone] .pet-topbar.pet-topbar { min-height: calc(46px + var(--app-top)); padding-block: calc(1px + var(--app-top)) 1px; }
+}
+@media (max-width: 370px) {
+  html[data-app-phone] .life-purse { gap: 4px; } html[data-app-phone] .life-money { padding: 0 8px 0 5px; } html[data-app-phone] .life-money b { font-size: 14px; }
+  html[data-app-phone] .life-top .life-pill { padding-inline: 12px; gap: 5px; font-size: 14px; white-space: nowrap; } html[data-app-phone] .life-top .life-live { padding-inline: 10px; font-size: 13px; white-space: nowrap; }
+  html[data-app-phone] .brawl-lobby .brawl-roster-head > b { font-size: 15px; white-space: nowrap; } html[data-app-phone] .brawl-lobby .brawl-roster-filters button { min-width: 44px; padding: 0 7px; }
+  html[data-app-phone] .arcade-prize-card button { padding: 0 11px; }
+}
+
+/* ============================================================ way out, the first egg, the room's own question */
+html:not([data-app-phone]) .pet-exit { display: none !important; }
+html[data-app-phone] .pet-exit { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--pet-ink); }
+html[data-app-phone] .pet-exit::before { content: ""; width: 26px; height: 26px; background: currentColor; -webkit-mask: var(--app-arrow) center / contain no-repeat; mask: var(--app-arrow) center / contain no-repeat; }
+html[data-app-phone] .life-hud .pet-exit { position: absolute; top: calc(var(--app-top) + 6px); left: calc(var(--pet-left) + 10px); background: #fffdf2; box-shadow: 0 3px 0 #5a45302b; pointer-events: auto; }
+html[data-app-phone] .pet-topbar .pet-exit { display: none; flex: 0 0 44px; order: -1; }
+html[data-app-phone] .pet-shell[data-tab-open="home"]:not([data-screen]) .pet-topbar .pet-exit { display: grid; }
+html[data-app-phone] .pet-shell[data-tab-open="home"]:not([data-screen]) .pet-topbar .pet-back { display: none; }
+html[data-app-phone] .pet-dock ~ .life-clock, html[data-app-phone] .life-hud:has(.pet-exit) .life-clock { top: calc(var(--app-top) + 58px); }
+html[data-app-phone] .life-hud:has(.pet-exit) .life-notes-box { top: calc(var(--app-top) + 112px); }
+@media (max-height: 480px) {
+  html[data-app-phone] .life-hud:has(.pet-exit) .life-clock { top: calc(var(--app-top) + 8px); left: calc(var(--pet-left) + 66px); }
+  html[data-app-phone] .life-hud:has(.pet-exit) .life-notes-box { top: calc(var(--app-top) + 60px); }
+}
+html[data-app-phone] .room-stage:has(.hatch-bar) { position: relative; display: block; height: calc(100dvh - 52px - var(--app-top)); }
+html[data-app-phone] .room-stage:has(.hatch-bar) .play-surface { position: absolute; inset: 0; height: auto; min-height: 0; }
+html[data-app-phone] .room-stage:has(.hatch-bar) .stage-poster { padding-bottom: calc(190px + var(--app-bottom)); }
+html[data-app-phone] .room-bar:has(.hatch-bar) { position: absolute; z-index: 5; inset: auto 0 0; margin: 0; padding: 0; border: 0; background: none; }
+html[data-app-phone] .hatch-bar { display: grid; gap: 14px; width: 100%; max-width: 560px; box-sizing: border-box; margin: 0 auto; padding: 22px calc(20px + var(--pet-right)) calc(18px + var(--app-bottom)) calc(20px + var(--pet-left)); border: 0; border-radius: 28px 28px 0 0; background: var(--pet-cream); box-shadow: 0 -8px 26px #5a453026; text-align: center; }
+html[data-app-phone] .hatch-bar h1 { font-size: 21px; } html[data-app-phone] .hatch-bar .muted { font-size: 16px; }
+html[data-app-phone] .hatch-bar .odds { display: none; } /* an old count of pets, wrong today; the collection shows the real one */
+html[data-app-phone] .hatch-bar .jumbo { width: 100%; min-height: 54px; font-size: 18px; }
+@media (max-height: 640px) { html[data-app-phone] .poster-egg { zoom: .66; } }
+@media (max-height: 480px) {
+  html[data-app-phone] .hatch-bar { width: 50%; margin: 0 0 0 auto; border-radius: 28px 0 0 0; } html[data-app-phone] .room-stage:has(.hatch-bar) .stage-poster { padding: 0 50% 0 0; }
+}
+html[data-app-phone] .life-root[data-editing] .life-talk { padding: 0; }
+html[data-app-phone] .life-root[data-editing] .life-talk .life-bubble { order: 1; box-sizing: border-box; width: min(560px, 100%); min-height: 0; padding: 26px 24px 16px; border-radius: 28px 28px 0 0; box-shadow: none; text-align: center; font-weight: 700; }
+html[data-app-phone] .life-root[data-editing] .life-talk .life-choices { order: 2; box-sizing: border-box; width: min(560px, 100%); display: grid; grid-template: none; grid-auto-flow: row; justify-items: stretch; justify-content: stretch; gap: 10px; margin: 0; padding: 0 18px calc(18px + var(--app-bottom)); background: #fffbe9; }
+html[data-app-phone] .life-root[data-editing] .life-talk .life-choice { min-height: 52px; background: #f1e7cd !important; box-shadow: none; } html[data-app-phone] .life-root[data-editing] .life-talk .life-choice:first-child { background: var(--pet-green, #2c7d5e) !important; color: #fff !important; }
+html[data-app-phone] .teacher-shell .field select { background-repeat: no-repeat !important; background-position: right 14px center !important; }
+html[data-app-phone] body:has(.teacher-shell) { height: 100dvh; overflow: hidden; }
+@media (max-height: 480px) { html[data-app-phone] .teacher-shell .pet-fix { padding-block: 6px; } html[data-app-phone] .teacher-shell .pet-fix button { min-height: 44px; } }
+html[data-app-phone] .teacher-shell { position: relative; } /* keeps its hidden tick boxes inside the part that scrolls */
+html[data-app-phone] .teacher-shell .pet-fix button { line-height: 1.25; padding-block: 8px; }
+/* English words are longer: they wrap or shrink, they are never cut in the middle */
+html[lang^="en"][data-app-phone] .shop-card :is(b, h3, strong) { white-space: normal; }
+html[lang^="en"][data-app-phone] .brawl-lobby .brawl-roster-head { flex-wrap: wrap; } html[lang^="en"][data-app-phone] .brawl-lobby .brawl-roster-head > b { flex-basis: 100%; } html[lang^="en"][data-app-phone] .brawl-lobby .brawl-roster-filters { flex: 1; } html[lang^="en"][data-app-phone] .brawl-lobby .brawl-roster-filters button { flex: 1; }
+html[data-app-phone] :is(.quiet-companions, .quiet-companion-art, .quiet-pets) { min-width: 0; } html[data-app-phone] .quiet-companion-name { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 370px) {
+  html[data-app-phone] .pet-app-title { font-size: 17px; } html[data-app-phone] .pet-topbar .wallet { font-size: 14px; }
+  html[data-app-phone] .shop-card button { padding-inline: 4px; font-size: 14px; }
+  html[lang^="en"][data-app-phone] .arcade-prize-card { grid-template-columns: 52px minmax(0, 1fr); } html[lang^="en"][data-app-phone] .arcade-prize-card button { grid-column: 1 / -1; grid-row: auto; margin-top: 10px; }
+  html[lang^="en"][data-app-phone] .teacher-shell :is([data-scope], [data-section], .pet-access-modes :is(label, span)) { padding-inline: 3px; font-size: 13.5px; line-height: 1.2; white-space: normal; text-align: center; }
+}
+html[data-app-phone] .teacher-shell .quiet-room-stage:not([hidden]), html[data-app-phone] .quiet-dashboard { grid-template-columns: minmax(0, 1fr); }
+html[data-app-phone] .quiet-primary-actions:not([hidden]) { display: flex; } html[data-app-phone] .teacher-shell .quiet-primary-actions button { flex: 1 1 0; }
+@media (max-width: 370px) {
+  html[data-app-phone] .pet-topbar .pet-app-title { font-size: 16px; } html[data-app-phone] .pet-topbar .wallet > span { padding-inline: 5px 8px; gap: 3px; }
+  html[lang^="en"][data-app-phone] .coin-pusher-hud .coin-pusher-brand-status > span { padding: 0 4px; font-size: 13px; letter-spacing: -.2px; }
+}
+
+/* ============================================================ failures, results, and what cannot be undone */
+html[data-app-phone] .pet-failed { display: grid; justify-items: center; gap: 8px; margin: 8px 0; padding: 30px 22px; border-radius: 22px; background: #fbe9e3; color: #6b2417; text-align: center; }
+html[data-app-phone] .pet-failed b { font-size: 18px; } html[data-app-phone] .pet-failed p { margin: 0; font-size: 15px; line-height: 1.5; color: #6b2417; }
+html[data-app-phone] .pet-failed button { min-width: 160px; min-height: 48px; margin-top: 8px; border: 0; border-radius: 15px; background: #fffdf8; color: #86291a; font-size: 16px; font-weight: 800; box-shadow: none; }
+html[data-app-phone] .teacher-shell .pet-fix.pet-fix { flex-wrap: wrap; row-gap: 8px; }
+html[data-app-phone] .teacher-shell .pet-fix > :is(.grant-message, .pet-access-message) { flex: 1 0 100%; margin: 0; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--app-teal-soft); color: var(--app-ink); font-size: 14px; line-height: 1.45; text-align: left; }
+html[data-app-phone] .teacher-shell .pet-fix > :is(.grant-message, .pet-access-message):is(:empty, [data-app-hide]) { display: none; }
+html[data-app-phone] .teacher-shell .pet-fix > :is(.grant-message, .pet-access-message).error { background: #fbe3dc; color: #86291a; }
+html[data-app-phone] .grant-confirm .pet-final.is-error { background: #fbe3dc; color: #86291a; }
+html[data-app-phone] .grant-confirm.deduction .pet-final { background: #fbe3dc; color: #86291a; }
+html[data-app-phone] .teacher-shell #quietConfirmCancel { background: #a53a22; color: #fff; border: 0; }
+html[data-app-phone] .real-shop .real-delete { background: #a53a22 !important; border: 0; color: #fff !important; }
+html[data-app-phone] .real-product-card .real-delete { background: #fbe3dc !important; color: #86291a !important; }
+html[data-app-phone] .brawl-lobby-content:has(> h1 + p + [data-brawl="load"]) { display: grid; justify-items: center; gap: 10px; margin: 8px 16px; padding: 30px 22px; border-radius: 22px; background: #fbe9e3; color: #6b2417; text-align: center; }
+html[data-app-phone] .brawl-lobby-content:has(> h1 + p + [data-brawl="load"]) > h1 { margin: 0; font-size: 18px; } html[data-app-phone] .brawl-lobby-content:has(> h1 + p + [data-brawl="load"]) > p { margin: 0; font-size: 15px; }
+html[data-app-phone] .brawl-lobby-content:has(> h1 + p + [data-brawl="load"]) > button { width: auto; min-width: 160px; margin-top: 8px; }
+html[data-app-phone] body:has(:is(.pet-failed, .brawl-lobby-content > h1 + p + [data-brawl="load"])) > :is(.buio-loading-floating, [data-buio-network-notice]) { display: none; } /* one message, not two */
+html[data-app-phone] .coin-pusher-settings-example:empty { display: none; }
+html[data-app-phone] .real-dialog { padding: 24px 20px calc(18px + var(--app-bottom)); text-align: center; } html[data-app-phone] .real-dialog h2 { margin: 0 0 8px; font-size: 20px; } html[data-app-phone] .real-dialog h3 { margin: 0 0 6px; font-size: 17px; } html[data-app-phone] .real-dialog p { margin: 0 0 8px; font-size: 15px; line-height: 1.55; }
+html[data-app-phone] .real-dialog .real-actions { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 14px; } html[data-app-phone] .real-dialog .real-actions button { width: 100%; min-height: 50px; margin: 0; border: 0; border-radius: 15px; background: #f1e7cd; box-shadow: none; color: var(--app-ink, #3a2f25); font-size: 16px; font-weight: 800; outline-offset: 2px; }
+html[data-app-phone] .real-dialog .real-actions [data-confirm] { order: -1; } html[data-app-phone] .real-dialog .real-actions .primary { background: #2c7d5e; color: #fff; } html[data-app-phone] .teacher-shell .real-dialog .real-actions .primary { background: var(--app-teal); }
+html[data-app-phone] .real-dialog [role="status"]:empty { display: none; } html[data-app-phone] .real-dialog [role="status"] { padding: 10px 14px; border-radius: 14px; background: #fbe3dc; color: #86291a; }
+html[data-app-phone] .teacher-shell .real-product-card [data-product] { background: var(--app-teal-soft); color: var(--app-teal); }
+html[data-app-phone] .real-message:not(:empty):not(.error) { margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; background: var(--app-teal-soft); color: var(--app-ink); font-size: 15px; }
+html[data-app-phone] .moonbay-3d:has(.coast3d-quest-hud:not([hidden]) > :nth-child(2)) .moonbay-hint { top: auto !important; bottom: calc(190px + var(--app-bottom)) !important; }
+@media (min-height: 481px) {
+  html[data-app-phone] .moonbay-3d:has(.coast3d-quest-hud:not([hidden]) > :nth-child(2)) .moonbay-status[data-mode="notice"] { top: calc(var(--app-top) + 178px) !important; }
+  html[data-app-phone] .moonbay-3d:has(.coast3d-quest-hud:not([hidden]) > :nth-child(3)) .moonbay-status[data-mode="notice"] { top: calc(var(--app-top) + 234px) !important; }
+}
+
+/* ============================================================ the app without the coin game (phone and tablet) */
+html[data-app-without~="coin-pusher"] :is([data-tab="coinPusher"], .life-apps [data-id="coinPusher"], [data-action="arcade-prize-bag"], .pet-prizes, [data-teacher-tool="arcade"], #teacherArcadeMain) { display: none !important; }
+html[data-app-phone] .pet-shell .real-product-card [data-product]:not(:disabled) { border: 0; background: var(--pet-green); color: #fff; }
+
+/* ============================================================ after the first round of the critics */
+/* The game moves the focus by itself when a window opens; that is no press of a key. */
+html[data-app-phone] :is(.brawl-modal, .brawl-story-overlay, .pvp-invite-card, .pet-access-lock-card, .life-tray, .life-top, .modal-card) button:is(:focus, :focus-visible) { outline: 0 !important; }
+
+/* the fight: one arc round the attack button, in the corner */
+html[data-app-phone] .brawl-battle { --arc: 122px; --hit: 80px; --small: 56px; --skill: 70px; }
+@media (max-width: 740px) { html[data-app-phone] .brawl-battle { --arc: 106px; --hit: 72px; --small: 52px; --skill: 62px; } html[data-app-phone] .brawl-battle .brawl-buttons .brawl-skill .brawl-skill-name { inset: 9px 4px 25px; font-size: 12px; } html[data-app-phone] .brawl-battle .brawl-buttons .brawl-skill :is(.brawl-skill-cost, .brawl-skill-status) { bottom: 9px; font-size: 11px; } }
+html[data-app-phone] .brawl-battle .brawl-buttons { position: relative; display: block; width: calc(var(--arc) + var(--hit) / 2 + var(--small) / 2); height: calc(var(--arc) + var(--hit) / 2 + var(--skill) / 2); pointer-events: none; }
+html[data-app-phone] .brawl-battle :is(.brawl-skill-buttons, .brawl-basic-buttons) { display: contents; }
+html[data-app-phone] .brawl-battle .brawl-buttons button.brawl-pad.brawl-pad, html[data-app-phone] .brawl-battle .brawl-buttons .brawl-basic-buttons button, html[data-app-phone] .brawl-battle .brawl-buttons .brawl-skill-buttons .brawl-skill { position: absolute; right: calc(var(--hit) / 2 - var(--size) / 2 + var(--x) * var(--arc)); bottom: calc(var(--hit) / 2 - var(--size) / 2 + var(--y) * var(--arc)); width: var(--size); height: var(--size); min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; pointer-events: auto; }
+html[data-app-phone] .brawl-battle .brawl-buttons .brawl-basic-buttons button { --size: var(--small); --x: 1; --y: 0; font-size: 14px; }
+html[data-app-phone] .brawl-battle .brawl-buttons .brawl-basic-buttons button:nth-child(2) { --x: .9; --y: .5; }
+html[data-app-phone] .brawl-battle .brawl-buttons .brawl-basic-buttons button.brawl-attack { --size: var(--hit); --x: 0; --y: 0; font-size: 17px; }
+html[data-app-phone] .brawl-battle .brawl-buttons .brawl-skill-buttons .brawl-skill { --size: var(--skill); --x: .56; --y: .9; }
+html[data-app-phone] .brawl-battle .brawl-buttons .brawl-skill-buttons .brawl-skill:nth-child(2) { --x: -.06; --y: 1.06; }
+html[data-app-phone] .brawl-battle .brawl-skill .brawl-skill-element { display: none; }
+html[data-app-phone] .brawl-battle .brawl-skill .brawl-skill-name { position: absolute; inset: 12px 6px 28px; display: flex; align-items: center; justify-content: center; height: auto; font-size: 13px; font-weight: 800; line-height: 1.15; text-align: center; white-space: normal; }
+html[data-app-phone] .brawl-battle .brawl-skill .brawl-skill-cost { position: absolute; inset: auto 0 12px; text-align: center; font-size: 12px; line-height: 14px; }
+html[data-app-phone] .brawl-battle .brawl-skill .brawl-skill-status { inset: auto 2px 12px; font-size: 12px; line-height: 14px; text-align: center; white-space: nowrap; }
+html[data-app-phone] .brawl-battle .brawl-skill[data-state="ready"] .brawl-skill-status { display: none; }
+html[data-app-phone] .brawl-battle .brawl-skill:not([data-state="ready"]) .brawl-skill-cost { display: none; }
+html[data-app-phone] .brawl-battle .brawl-skill[data-state="cooldown"] .brawl-skill-progress { inset: 0; height: auto; background: none; } html[data-app-phone] .brawl-battle .brawl-skill[data-state="cooldown"] .brawl-skill-progress > span { position: absolute; inset: auto 0 0; width: 100%; height: calc(var(--cooldown) * 100%); background: #7fc3ff33; } html[data-app-phone] .brawl-battle .brawl-skill:not([data-state="cooldown"]) .brawl-skill-progress { display: none; }
+html[data-app-ui] .brawl-battle .brawl-pause[data-brawl="pause"] { font-size: 0; } html[data-app-ui] .brawl-battle .brawl-pause[data-brawl="pause"]::before { content: ""; display: block; box-sizing: content-box; width: 5px; height: 17px; margin: auto; border: solid currentColor; border-width: 0 5px; }
+
+/* the windows of a fight */
+html[data-app-ui] .brawl-result-pet { display: block; width: 84px; height: 84px; margin: -4px auto 2px; object-fit: contain; filter: drop-shadow(0 5px 6px #5a45303a); } html[data-app-ui] .brawl-result-pet:not([data-outcome="won"]) { filter: saturate(.6); }
+html[data-app-phone] .brawl-modal .brawl-result-stars { margin: 0 0 2px; color: #e2a21f; font-size: 30px; line-height: 1.1; letter-spacing: 4px; }
+html[data-app-phone] .brawl-modal .brawl-result-rewards { display: flex; justify-content: center; gap: 10px; margin: 8px 0; padding: 0; background: none; } html[data-app-phone] .brawl-modal .brawl-result-rewards b { padding: 6px 16px; border-radius: 99px; background: #fbe7ae; color: #6a4708; font-size: 16px; }
+html[data-app-phone] .brawl-modal section:has(.brawl-result-pet) { background: radial-gradient(circle at 50% 0, #fff3c4, var(--pet-cream) 62%); }
+@media (orientation: landscape) and (max-height: 480px) {
+  html[data-app-phone] .brawl-modal section:has(.brawl-result-pet) { display: grid; grid-template-columns: 136px minmax(0, 1fr); column-gap: 20px; align-items: center; width: min(560px, 100%); text-align: left; }
+  html[data-app-phone] .brawl-modal section:has(.brawl-result-pet) > * { grid-column: 2; }
+  html[data-app-phone] .brawl-modal section:has(.brawl-result-pet) .brawl-result-pet { grid-column: 1; grid-row: 1 / span 8; width: 136px; height: 136px; margin: 0; }
+  html[data-app-phone] .brawl-modal section:has(.brawl-result-pet) .brawl-result-rewards { justify-content: flex-start; }
+  html[data-app-phone] .brawl-modal section:has(.brawl-result-pet) button { width: 100%; }
+}
+
+/* the story: the words get the room */
+@media (orientation: landscape) and (max-height: 480px) {
+  html[data-app-phone] .brawl-story-panel { display: flex; flex-direction: column; width: min(760px, 100%); height: 100%; max-height: 100%; overflow: hidden; border-radius: 22px; }
+  html[data-app-phone] .brawl-story-heading { display: flex; flex: none; align-items: center; gap: 12px; min-height: 40px; padding: 6px 18px; } html[data-app-phone] .brawl-story-heading::before { border-radius: 0; }
+  html[data-app-phone] .brawl-story-heading > :is(p, small) { display: none; } html[data-app-phone] .brawl-story-heading h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-app-phone] .brawl-story-section-rail { display: flex; flex: none; margin: 0; } html[data-app-phone] .brawl-story-section-rail span { padding: 3px 12px; border-radius: 99px; white-space: nowrap; } html[data-app-phone] .brawl-story-section-rail span:not(.current) { display: none; } html[data-app-phone] .brawl-story-section-rail span b::after { content: " / 4"; }
+  html[data-app-phone] .brawl-story-objective { flex: none; padding: 5px 18px; overflow: hidden; line-height: 1.45; }
+  html[data-app-phone] .brawl-story-review-tabs { flex: none; flex-wrap: nowrap; padding: 6px 18px 0; overflow-x: auto; scrollbar-width: none; } html[data-app-phone] .brawl-story-review-tabs button { flex: none; min-height: 44px; }
+  html[data-app-phone] .brawl-story-conversation { flex: 1 1 0; min-height: 0; grid-template-columns: 96px minmax(0, 1fr); align-items: safe center; gap: 18px; padding: 8px 18px; overflow-y: auto; overscroll-behavior: contain; } html[data-app-phone] .brawl-story-portrait { width: 96px; height: 96px; }
+  html[data-app-phone] .brawl-story-speaker { margin: 0 0 2px; font-size: 15px; } html[data-app-phone] .brawl-story-line { margin: 0; font-size: 17px; line-height: 1.55; } html[data-app-phone] .brawl-story-counter { margin: 4px 0 0; }
+  html[data-app-phone] .brawl-story-footer { position: static; flex: none; flex-wrap: nowrap; justify-content: flex-end; gap: 10px; padding: 8px 18px 10px; }
+  html[data-app-phone] .brawl-story-footer button { min-width: 0; min-height: 46px; padding: 0 18px; border-radius: 14px; font-size: 15px; } html[data-app-phone] .brawl-story-footer .primary { order: 3; min-width: 168px; font-size: 16px; font-weight: 800; } html[data-app-phone] .brawl-story-footer .brawl-story-exit { order: 1; margin: 0 auto 0 0; } html[data-app-phone] .brawl-story-footer [data-brawl="story-back"] { order: 2; }
+}
+
+/* an invitation, and what the game has to say in the lobby */
+html[data-app-phone] .pvp-notifications.pvp-notifications { max-height: calc(100dvh - 20px - var(--app-top) - var(--app-bottom)); overflow: visible; }
+html[data-app-phone] .pvp-invite-card.pvp-invite-card { box-sizing: border-box; width: 100%; max-height: calc(100dvh - 20px - var(--app-top) - var(--app-bottom)); overflow-y: auto; overscroll-behavior: contain; background: var(--pet-cream); color: var(--pet-ink); }
+html[data-app-phone] .pvp-invite-card .pvp-invite-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; } html[data-app-phone] .pvp-invite-card button { width: 100%; margin: 0; padding: 0 10px; border: 0; border-radius: 15px; box-shadow: none; font-weight: 800; background: #efe4c8; color: var(--pet-ink); } html[data-app-phone] .pvp-invite-card button.primary { background: var(--pet-green); color: #fff; } html[data-app-phone] .pvp-invite-card button:disabled { background: #efe6d0; color: #6f5d47; }
+html[data-app-phone] .pvp-notice { padding: 14px 18px; border: 0; border-radius: 18px; background: #3f3329; color: #fffaf0; font-size: 15px; line-height: 1.5; }
+html[data-app-phone] .brawl-lobby .brawl-notice:not(:empty) { position: fixed; z-index: 60; left: calc(16px + var(--pet-left)); right: calc(16px + var(--pet-right)); bottom: calc(16px + var(--app-bottom)); max-width: 460px; margin: 0 auto !important; padding: 14px 18px; border-radius: 18px; background: #3f3329; color: #fffaf0; font-size: 15px; line-height: 1.5; text-align: center; }
+html[data-app-phone] .brawl-resume > span small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.5; color: var(--pet-soft); }
+@media (max-height: 480px) {
+  html[data-app-phone] .pvp-notifications.pvp-notifications { max-width: 600px; }
+  html[data-app-phone] .pvp-invite-card.pvp-invite-card { padding: 14px 18px; } html[data-app-phone] .pvp-invite-card.pvp-invite-card p { margin: 0 0 4px; line-height: 1.45; }
+  html[data-app-phone] .pvp-invite-card label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 8px 0 !important; } html[data-app-phone] .pvp-invite-card label select { min-height: 46px; margin: 0; }
+  html[data-app-phone] .pvp-invite-card.pvp-invite-card .pvp-invite-actions { margin: 0; }
+}
+
+/* coins from the teacher: the list gives way, the button does not */
+html[data-app-phone] .modal-card.grant-notice-modal:has(.grant-notice) { display: flex; max-height: calc(100dvh - 12px - var(--app-top)); overflow: hidden; }
+html[data-app-phone] .grant-notice { display: flex; flex-direction: column; align-items: center; min-height: 0; } html[data-app-phone] .grant-notice > * { flex: none; } html[data-app-phone] .grant-notice .grant-receipt-list { flex: 0 1 auto; width: 100%; min-height: 60px; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 480px) { html[data-app-phone] .grant-notice :is(.grant-notice-coin, .eyebrow) { display: none; } html[data-app-phone] .grant-notice h2 { margin: 6px 0 0; font-size: 19px; } html[data-app-phone] .grant-notice { gap: 8px; } }
+
+/* the map of the town: one clear way out, and on its side small signs that stay by their places */
+html[data-app-phone] .moonbay-3d[data-overview="true"] [data-coast="map"] { background: #fffdf2; color: var(--pet-ink); } html[data-app-phone] .moonbay-3d[data-overview="true"] [data-coast="map"] svg { display: none; }
+html[data-app-phone] .moonbay-3d[data-overview="true"] [data-coast="map"]::before { content: ""; width: 22px; height: 22px; margin: auto; background: linear-gradient(currentColor, currentColor) center / 100% 3px no-repeat, linear-gradient(currentColor, currentColor) center / 3px 100% no-repeat; rotate: 45deg; }
+@media (orientation: landscape) and (max-height: 480px) {
+  html[data-app-phone] .moonbay-3d[data-overview="true"] .moonbay-actions { display: contents; }
+  html[data-app-phone] .moonbay-3d[data-overview="true"] .moonbay-actions > button:not([data-coast="map"]) { display: none; }
+  html[data-app-phone] .moonbay-3d[data-overview="true"] .moonbay-actions > [data-coast="map"] { position: absolute; z-index: 9; top: max(12px, var(--app-top)); right: max(14px, var(--pet-right)); width: 48px; height: 48px; pointer-events: auto; }
+  html[data-app-phone] .moonbay-3d[data-overview="true"] .moonbay-area { display: none; }
+  html[data-app-phone] .moonbay-3d[data-overview="true"] .coast3d-map-north { top: auto; bottom: calc(70px + var(--app-bottom)); }
+  html[data-app-phone] .moonbay-3d :is(button, span).coast3d-map-area.coast3d-map-area { min-height: 0; height: 26px; padding: 0 4px 0 7px; font-size: 12px; line-height: 26px; } html[data-app-phone] .moonbay-3d span.coast3d-map-area.coast3d-map-area { padding-right: 8px; }
+  html[data-app-phone] .moonbay-3d .coast3d-map-area i { width: 7px; height: 7px; margin-inline-end: 4px; } html[data-app-phone] .moonbay-3d .coast3d-map-area b { min-width: 19px; height: 19px; margin-inline-start: 5px; padding: 0 4px; font-size: 12px; line-height: 19px; }
+  html[data-app-phone] .moonbay-3d button.coast3d-map-area.coast3d-map-area::after { inset: -8px -2px; }
+  html[data-app-phone] .moonbay-3d .coast3d-destinations { bottom: max(6px, var(--app-bottom)); } html[data-app-phone] .moonbay-3d .coast3d-destinations button { min-height: 44px; padding: 0 13px; font-size: 14px; }
+}
+
+/* the teacher's new product */
+html[data-app-phone] .real-editor:has(form) { position: fixed; z-index: 90; inset: 0; background: var(--app-bg, var(--pet-cream)); }
+html[data-app-phone] .teacher-shell .real-product-form.real-product-form { box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; height: 100%; margin: 0; padding: 0 calc(16px + var(--pet-right)) calc(96px + var(--app-bottom)) calc(16px + var(--pet-left)); overflow-y: auto; overscroll-behavior: contain; border-radius: 0; background: none; } html[data-app-phone] .real-product-form.real-product-form > * { flex: none; margin: 0; }
+html[data-app-phone] .pet-editor-head { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; gap: 6px; margin: 0 -16px !important; padding: calc(4px + var(--app-top)) 16px 4px 6px; border-bottom: 1px solid var(--app-line); background: var(--app-bg, var(--pet-cream)); }
+html[data-app-phone] .pet-editor-head h2.pet-editor-head h2, html[data-app-phone] .real-product-form .pet-editor-head h2 { margin: 0; font-size: 18px; } html[data-app-phone] .real-product-form .pet-editor-head button { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; background: none; color: var(--app-ink); } html[data-app-phone] .pet-editor-head button::before { content: ""; width: 22px; height: 22px; background: linear-gradient(currentColor, currentColor) center / 100% 2.500px no-repeat, linear-gradient(currentColor, currentColor) center / 2.500px 100% no-repeat; rotate: 45deg; }
+html[data-app-phone] .pet-photo.pet-photo { position: relative; display: grid; place-items: center; align-self: center; width: 168px; height: 168px; overflow: hidden; border: 2px dashed #b9cfc9; border-radius: 26px; background: var(--app-teal-soft); color: var(--app-teal); } html[data-app-phone] .pet-photo.has-photo { border: 0; }
+html[data-app-phone] .pet-photo .pet-photo-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } html[data-app-phone] .real-product-form .pet-photo input[type="file"] { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; }
+html[data-app-phone] .pet-photo .real-image-preview { position: absolute; inset: 0; margin: 0; } html[data-app-phone] .pet-photo .real-image-preview > * { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; object-fit: cover; } html[data-app-phone] .real-product-card > img:first-child { padding: 0; }
+html[data-app-phone] .pet-photo-tip { position: relative; display: grid; justify-items: center; gap: 6px; font-size: 15px; } html[data-app-phone] .pet-photo-tip svg { width: 40px; height: 40px; } html[data-app-phone] .has-photo .pet-photo-tip { align-self: end; display: flex; align-items: center; width: 100%; box-sizing: border-box; justify-content: center; min-height: 38px; background: #10302de0; color: #fff; } html[data-app-phone] .has-photo .pet-photo-tip svg { width: 20px; height: 20px; }
+html[data-app-phone] .teacher-shell .has-photo .pet-photo-tip :is(b, svg) { color: #fff; }
+html[data-app-phone] .teacher-shell .real-product-form textarea { padding: 12px 14px; }
+@media (orientation: landscape) and (max-height: 480px) {
+  html[data-app-phone] .teacher-shell .real-product-form.real-product-form { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-content: start; column-gap: 24px; padding-bottom: calc(80px + var(--app-bottom)); }
+  html[data-app-phone] .real-product-form.real-product-form > * { grid-column: 2; } html[data-app-phone] .real-product-form > .pet-editor-head { grid-column: 1 / -1; } html[data-app-phone] .real-product-form > .pet-photo { grid-column: 1; grid-row: 2 / span 5; align-self: start; } html[data-app-phone] .real-product-form.real-product-form .real-actions { padding-block: 8px calc(8px + var(--app-bottom)); } html[data-app-phone] .real-product-form .real-actions .primary { min-height: 46px; }
+}
+html[data-app-phone] .real-product-form .real-editor-message { text-align: center; color: #8f2f1f; } html[data-app-phone] .real-product-form .real-editor-message.is-good { color: var(--app-teal); } html[data-app-phone] .real-product-form .real-editor-message:empty { display: none; }
+html[data-app-phone] .real-product-form textarea { resize: none; } html[data-app-phone] .real-product-form .real-form-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 12px; } html[data-app-phone]:has(.real-editor form) .app-tabs { display: none; }
+@media (max-width: 370px) { html[data-app-phone] .real-product-form .real-form-grid { grid-template-columns: minmax(0, 1fr); } } html[lang^="en"][data-app-phone] .real-product-form .real-form-grid { grid-template-columns: minmax(0, 1fr); }
+html[data-app-phone] .real-product-form .real-checkbox { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 14px; min-height: 58px; padding: 0 16px; border-radius: 16px; background: var(--app-paper); font-size: 16px; font-weight: 700; }
+html[data-app-phone] .real-product-form .real-checkbox input[type="checkbox"] { position: relative; flex: none; width: 52px; height: 32px; margin: 0; border: 0; border-radius: 99px; background: #cfc7b8; -webkit-appearance: none; appearance: none; transition: background .18s; } html[data-app-phone] .real-product-form .real-checkbox input::before, html[data-app-phone] .real-product-form .real-checkbox input::after { content: none; } html[data-app-phone] .real-product-form .real-checkbox input[type="checkbox"]::before { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: translate .18s; transform: none; } html[data-app-phone] .real-product-form .real-checkbox input:checked { background: var(--app-teal); } html[data-app-phone] .real-product-form .real-checkbox input[type="checkbox"]:checked::before { translate: 20px 0; }
+html[data-app-phone] .real-product-form.real-product-form .real-actions { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; margin: 0; padding: 10px calc(16px + var(--pet-right)) calc(12px + var(--app-bottom)) calc(16px + var(--pet-left)); border-top: 1px solid var(--app-line); background: var(--app-paper); } html[data-app-phone] .real-product-form .real-actions [data-cancel-edit] { display: none; } html[data-app-phone] .real-product-form .real-actions .primary { width: 100%; min-height: 52px; font-size: 17px; font-weight: 800; }
+html[data-app-phone][data-app-keyboard] .real-product-form.real-product-form .real-actions { position: static; padding: 0; border: 0; background: none; }
+
+
+/* small things */
+html[data-app-phone] .teacher-shell :is(.real-tabs.real-tabs, .pet-access-modes) { background: #efe5d3; }
+html[data-app-phone] .pet-access-lock-card { box-sizing: border-box; padding: 26px 22px; }
+@media (max-height: 480px) { html[data-app-phone] .pet-access-lock-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: center; width: min(700px, 100%); padding: 18px 24px; } html[data-app-phone] .pet-access-lock-card > * { grid-column: 1; } html[data-app-phone] .pet-access-lock-card .eyebrow { display: none; } html[data-app-phone] .pet-access-lock-art { width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 20px; } html[data-app-phone] .pet-access-lock-card :is(.pet-access-lock-time, .pet-access-lock-actions) { grid-column: 2; margin: 0; } html[data-app-phone] .pet-access-lock-time { grid-row: 1 / 3; } html[data-app-phone] .pet-access-lock-actions { grid-row: 3 / 5; } }
+@media (max-width: 350px) { html[data-app-phone] .teacher-shell .pet-fix button { font-size: 14px; padding-inline: 8px; } }
+@media (max-width: 350px) { html[data-app-phone] .food-row { grid-template-columns: minmax(0, 1fr); } }
+html[data-app-phone] .teacher-shell .real-product-form .field textarea { padding: 12px 14px !important; line-height: 1.5; }
+html[lang^="en"][data-app-phone] .life-stock button { width: 98px; } html[lang^="en"][data-app-phone] .life-stock small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-align: center; }
+html[data-app-phone] .teacher-shell .segmented:not(.app-segments) { background: #efe5d3; }
+
+/* a duel that is still held upright */
+html[data-app-ui] .brawl-battle .pvp-wait.pvp-turn { top: calc(var(--app-top) + 116px); min-width: 0; padding: 9px 18px; border-radius: 99px; background: #ffe9ad; color: #54412f; font-size: 15px; font-weight: 800; white-space: nowrap; } html[data-app-ui] .pvp-wait.pvp-turn small { display: none; }
+
+/* a win: rays behind the pet, paper falling, the pet hops. Moving parts are transforms only. */
+html[data-app-ui] .brawl-modal section:has(.brawl-result-pet[data-outcome="won"]) { position: relative; isolation: isolate; overflow-x: hidden; background: radial-gradient(circle at 50% 0, #ffe79a, #fff6d8 46%, #fdf8e8 78%); animation: pet-win-card .42s cubic-bezier(.2, 1.5, .4, 1) both; }
+html[data-app-ui] .brawl-modal section:has([data-outcome="won"]) h2 { color: #8a5200; font-size: 27px; font-weight: 900; line-height: 1.25; }
+html[data-app-ui] .brawl-modal section:has([data-outcome="won"])::before { content: ""; position: absolute; z-index: -1; top: -150px; left: 50%; width: 420px; height: 420px; margin-left: -210px; border-radius: 50%; background: repeating-conic-gradient(#ffd45c66 0 14deg, transparent 14deg 30deg); -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%); mask: radial-gradient(circle, #000 20%, transparent 68%); animation: pet-win-rays 26s linear infinite; }
+html[data-app-ui] .brawl-modal section:has([data-outcome="won"])::after { content: ""; position: absolute; z-index: -1; inset: -260px 0 auto; height: 260px; background: radial-gradient(circle 5px, #ff8f70 96%, transparent) 0 0 / 97px 83px, radial-gradient(circle 4px, #57b894 96%, transparent) 31px 22px / 113px 91px, radial-gradient(circle 5px, #f5bb2e 96%, transparent) 62px 47px / 89px 107px, linear-gradient(#7db4ee, #7db4ee) 14px 60px / 131px 97px; background-repeat: repeat, repeat, repeat, no-repeat; background-size: 97px 83px, 113px 91px, 89px 107px, 7px 11px; pointer-events: none; animation: pet-win-paper 2.6s .15s ease-in 2 both; }
+html[data-app-ui] .brawl-result-pet[data-outcome="won"] { animation: pet-win-hop .62s .3s ease-out 3 both; transform-origin: 50% 100%; }
+@keyframes pet-win-card { from { transform: scale(.82); opacity: 0; } }
+@keyframes pet-win-rays { to { transform: rotate(1turn); } }
+@keyframes pet-win-paper { from { transform: translateY(0); } to { transform: translateY(640px); } }
+@keyframes pet-win-hop { 0%, 100% { transform: scale(1.07, .93); } 45% { transform: translateY(-18px) scale(.97, 1.04); } 85% { transform: none; } }
+@media (orientation: landscape) and (max-height: 480px) { html[data-app-phone] .brawl-modal section:has([data-outcome="won"]) { background: radial-gradient(circle at 88px 50%, #ffe79a, #fff6d8 40%, #fdf8e8 70%); } html[data-app-phone] .brawl-modal section:has([data-outcome="won"])::before { top: 50%; left: 88px; margin-top: -210px; } }
+@media (prefers-reduced-motion: reduce) { html[data-app-ui] .brawl-modal section:has([data-outcome="won"]), html[data-app-ui] .brawl-modal section:has([data-outcome="won"])::before, html[data-app-ui] .brawl-result-pet[data-outcome="won"] { animation: none; } html[data-app-ui] .brawl-modal section:has([data-outcome="won"])::after { display: none; } }
+
+/* an iPad: the end of a fight in a window of its size, and the shadow of an invitation not cut off */
+html[data-app-pad][data-app-phone] .pvp-notifications { overflow: visible; }
+html[data-app-pad][data-app-phone] .brawl-modal section:has(.brawl-result-pet) { box-sizing: border-box; width: min(520px, 92vw); padding: 34px 36px 30px; border-radius: 30px; }
+html[data-app-pad][data-app-phone] .brawl-modal section:has(.brawl-result-pet) .brawl-eyebrow { display: none; }
+html[data-app-pad][data-app-phone] .brawl-modal .brawl-result-pet { width: 168px; height: 168px; margin-bottom: 8px; }
+html[data-app-pad][data-app-phone] .brawl-modal section:has(.brawl-result-pet) h2 { font-size: 32px; } html[data-app-pad][data-app-phone] .brawl-modal section:has(.brawl-result-pet) p { font-size: 16px; line-height: 1.6; }
+html[data-app-pad][data-app-phone] .brawl-modal section:has(.brawl-result-pet) .primary { min-height: 54px; border: 0; border-radius: 16px; background: var(--app-teal); box-shadow: none; color: #fff; font-size: 18px; font-weight: 800; }
+
+/* ================================================================ an iPad (html[data-app-pad]): only what differs from the phone */
+html:not([data-app-pad]) :is(.pet-list, .pet-chosen-face, .pet-to-shop) { display: none !important; }
+html[data-app-pad] { --pet-green: var(--app-teal); --pet-gap: var(--app-gap); }
+html[data-app-pad] body, html[data-app-pad] #app { width: auto; min-width: 0; }
+html[data-app-pad] [data-pet-off][data-pet-off][data-pet-off] { display: none !important; }
+
+/* the bar */
+html[data-app-pad][data-app-phone] .pet-topbar.pet-topbar, html[data-app-pad][data-app-phone] .teacher-header.teacher-header { box-sizing: border-box; min-height: calc(var(--app-bar) + var(--app-top)); padding: calc(8px + var(--app-top)) calc(var(--pet-gap) - 8px) 8px 12px; gap: 8px; }
+html[data-app-pad][data-app-tabs]:not([data-app-pushed]) :is(.pet-topbar.pet-topbar, .teacher-header.teacher-header) { margin-bottom: 56px; }
+html[data-app-pad][data-app-phone] .pet-app-title.pet-app-title { font-size: 24px; }
+html[data-app-pad][data-app-side]:not([data-app-pushed]) .teacher-header .brand { display: none; }
+html[data-app-pad][data-app-side]:not([data-app-pushed]) .teacher-header.teacher-header { padding-left: var(--pet-gap); }
+html[data-app-pad][data-app-phone] .pet-topbar .wallet > span { min-height: 40px; padding: 0 16px 0 11px; } html[data-app-pad][data-app-phone] .pet-topbar .wallet b { font-size: 17px; }
+
+/* the other places of the paradise, at the button they come from */
+html[data-app-pad][data-app-phone] .pet-nav[data-open] { inset: calc(var(--app-bar) + var(--app-top) + 2px) calc(var(--pet-gap) - 8px) auto auto; width: 400px; margin: 0; padding: 18px 14px 14px; border-radius: 24px; box-shadow: 0 0 0 100vmax #2c21142e, 0 14px 44px #33291f40; animation: pet-pop .18s ease-out; transform-origin: 92% 0; }
+html[data-app-pad] .pet-nav[data-open]::before { display: none; }
+@keyframes pet-pop { from { opacity: 0; transform: scale(.94); } }
+
+/* the page: a list and what is chosen in it */
+html[data-app-pad][data-app-phone] .panel-scroll.panel-scroll { box-sizing: border-box; padding: 20px var(--pet-gap) calc(24px + var(--app-bottom)); }
+html[data-app-two] .panel-scroll.panel-scroll[data-app-split] > .pet-list, html[data-app-two] .teacher-shell .real-content[data-app-split] > .pet-list, html[data-app-two] .real-content[data-app-split] > .pet-list { top: 0; max-height: calc(100dvh - var(--app-top) - var(--app-bar) - var(--app-strip, 0px) - 40px - var(--app-bottom)); }
+html[data-app-pad] .panel-scroll[data-app-split] > :is(h1, h2, .muted, .filter-row) { display: none !important; }
+html[data-app-pad] .pet-list > .app-rows { margin-top: 0; }
+html[data-app-pad] .pet-list-head { margin: 0 6px 10px; color: var(--pet-soft); font-size: 15px; font-weight: 600; }
+html[data-app-pad] .app-rows .app-rows-row:has(.pet-thumb) { min-height: 68px; padding: 6px 12px 6px 7px; }
+.pet-thumb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 13px; overflow: hidden; background: #f4ead2; font-style: normal; }
+.pet-thumb > * { box-sizing: border-box; width: 100% !important; height: 100% !important; margin: 0 !important; padding: 3px; border: 0 !important; background: none !important; box-shadow: none !important; object-fit: contain; animation: none !important; }
+.pet-thumb > .real-product-image { padding: 0; object-fit: cover; }
+.pet-thumb .item-glyph, .pet-thumb .real-product-placeholder { display: grid; place-items: center; font-size: 32px; line-height: 1; } .pet-thumb .item-glyph[data-food] .icon { display: none; } .pet-thumb svg { max-width: 100%; max-height: 100%; }
+.pet-thumb .shop-egg::after { display: none; }
+html[data-app-two] .app-rows .app-rows-row[aria-current] .pet-thumb { background: #fffdf6; }
+html[data-app-pad] [data-app-split] > :is(.shop-grid, .collection-grid, .real-product-grid) { display: block; }
+
+/* the chosen one: large, with its button under it */
+html[data-app-pad][data-app-phone] [data-app-split] :is(.pet-card, .shop-card, .shop-feature, .real-product-card) { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; padding: 22px 24px 28px; border-radius: 28px; background: var(--pet-card); box-shadow: 0 1px 0 #5a453014, 0 4px 22px #5a453014; text-align: center; animation: pet-seen .2s ease-out; }
+@keyframes pet-seen { from { opacity: 0; } }
+html[data-app-pad][data-app-phone] [data-app-split] :is(.pet-card .pet-art, .shop-card > img, .shop-card > .item-glyph, .shop-feature > .shop-egg, .real-product-card > :is(img, .real-product-placeholder)) { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: clamp(240px, 46dvh, 460px); max-height: none; aspect-ratio: auto; margin: 0 0 8px; padding: 18px; border-radius: 22px; background: radial-gradient(ellipse 58% 20% at 50% 88%, #d9c39a99, transparent), #f7ecd3; object-fit: contain; animation: none; box-shadow: none; }
+html[data-app-pad] [data-app-split] .pet-card.locked .pet-art img { opacity: .55; }
+html[data-app-pad][data-app-phone] [data-app-split] .shop-card > .item-glyph[data-food] { font-size: 150px; }
+html[data-app-pad][data-app-phone] [data-app-split] :is(.pet-card h3, .shop-card h3, .shop-feature h3, .real-product-card h2) { overflow: visible; margin: 0; font-size: 28px; line-height: 1.25; text-align: center; white-space: normal; }
+html[data-app-pad][data-app-phone] [data-app-split] :is(.pet-card, .shop-card, .shop-feature, .real-product-card) p { max-width: 440px; min-height: 0; margin: 0; color: var(--pet-soft); font-size: 16px; line-height: 1.55; }
+html[data-app-pad][data-app-phone] [data-app-split] .pet-badges { justify-content: center; } html[data-app-pad][data-app-phone] [data-app-split] :is(.rarity, .pet-trait-fly) { padding: 3px 13px; font-size: 14px; }
+html[data-app-pad][data-app-phone] [data-app-split] :is(.pet-card, .shop-card, .shop-feature) button { width: min(320px, 100%); min-height: 54px; margin: 12px 0 0; padding: 0 20px; border-radius: 16px; background: var(--app-teal); color: #fff; font-size: 18px; }
+html[data-app-pad][data-app-phone] [data-app-split] .shop-card button:disabled { background: #efe6d0; color: #6f5d47; } html[data-app-pad][data-app-phone] [data-app-split] .pet-card.pet-card button:disabled { opacity: 1; background: var(--app-teal-soft) !important; color: #075e61 !important; }
+html[data-app-pad] [data-app-split] .shop-feature > div:last-child { display: grid; justify-items: center; gap: 8px; }
+html[data-app-pad] .shop-egg:has(svg)::after, html[data-app-pad] .shop-egg:has(svg)::before { display: none; } html[data-app-pad] [data-app-split] .shop-feature > .shop-egg svg { height: 100%; min-height: 0; max-width: 100%; }
+
+html[data-app-pad][data-app-phone] [data-app-split] .real-product-card.real-product-card > :is(img, .real-product-placeholder) { height: clamp(160px, 30dvh, 340px); font-size: 96px; }
+html[data-app-pad] [data-app-split] > .real-product-grid { margin-top: 0; padding-top: 0; }
+
+/* the first egg: a painted room, the egg on its rug, the words beside it */
+html[data-app-pad] .room-stage:has(.hatch-bar) { height: calc(100dvh - var(--app-bar) - var(--app-top)); }
+html[data-app-pad] .room-stage:has(.hatch-bar) .stage-poster { padding: 0; place-items: end center; background: #e9cda0 url(/pet/assets/art/rooms/sunny-oak-b108619881.webp) 50% 100% / cover no-repeat; }
+html[data-app-pad] .stage-poster .poster-egg:has(svg) { width: min(330px, 40dvh); height: auto; margin-bottom: calc(210px + var(--app-bottom)); background: none; box-shadow: none; animation: pet-egg-rock 3.6s ease-in-out infinite; transform-origin: 50% 94%; }
+html[data-app-pad] .poster-egg:has(svg)::before { display: none; } html[data-app-pad] .poster-egg svg { display: block; width: 100%; }
+@keyframes pet-egg-rock { 0%, 62%, 100% { transform: none; } 68%, 80% { transform: rotate(-5deg); } 74%, 86% { transform: rotate(5deg); } 92% { transform: rotate(-2deg); } }
+html[data-app-pad][data-app-phone] .hatch-bar { box-sizing: border-box; width: min(560px, 100% - 2 * var(--pet-gap)); margin: 0 auto calc(24px + var(--app-bottom)); padding: 22px 28px 24px; border-radius: 28px; box-shadow: 0 10px 40px #4a331e40; }
+@media (orientation: landscape) { html[data-app-pad] .stage-poster .poster-egg:has(svg) { width: min(340px, 48dvh); margin: 0 44% 9dvh 0; } html[data-app-pad] .room-bar:has(.hatch-bar) { inset: 0 0 0 auto; display: grid; align-items: center; width: 46%; } html[data-app-pad][data-app-phone] .hatch-bar { width: calc(100% - var(--pet-gap)); margin: 0; padding: 30px 28px; } }
+
+/* friends, settings */
+html[data-app-pad][data-app-phone] .visit-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; } html[data-app-pad] .visit-card .avatar-letter { width: 56px; height: 56px; }
+html[data-app-pad][data-app-phone] .visit-grid:has(> .empty-state) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-height: calc(100dvh - var(--app-bar) - var(--app-top) - 60px); } html[data-app-pad][data-app-phone] :is(.visit-grid, .real-product-grid) > .empty-state { background: none; font-size: 18px; }
+html[data-app-pad] .visit-grid > .empty-state::before { content: ""; display: block; width: 300px; height: 188px; margin: 0 auto 18px; border-radius: 28px; background: url(/shared/art/pet.webp) center / cover; }
+html[data-app-pad][data-app-phone] .settings-panel.panel-scroll { grid-template-columns: minmax(0, 600px); justify-content: center; gap: 14px; padding-top: 28px; } html[data-app-pad] .settings-panel > * { grid-column: 1 !important; }
+
+/* windows of the page: in the middle; what is given to the pet: at the side, so that the pet stays in sight */
+html[data-app-pad][data-app-phone] .modal-backdrop { place-items: center; }
+html[data-app-pad][data-app-phone] #modalRoot .modal-card.modal-card.modal-card { width: min(520px, 100vw - 48px); max-height: min(84dvh, 780px) !important; padding: 26px 26px 24px; border-radius: 28px; animation: pet-pop .2s ease-out; }
+html[data-app-pad] .modal-card.modal-card::before, html[data-app-pad] .life-sheet.life-sheet header::before { display: none; }
+html[data-app-pad][data-app-phone] :is(.life-panel, .modal-backdrop:has(.picker-head)) { place-items: center end; padding: calc(16px + var(--app-top)) calc(18px + var(--pet-right)) calc(16px + var(--app-bottom)); background: linear-gradient(270deg, #2c211459, transparent 62%); }
+html[data-app-pad][data-app-phone] .life-sheet.life-sheet, html[data-app-pad][data-app-phone] #modalRoot .modal-card.modal-card.modal-card:has(.picker-head) { box-sizing: border-box; width: min(430px, 100vw - 48px); max-height: 100% !important; border-radius: 28px; box-shadow: 0 14px 50px #2c211455; animation: pet-side .24s cubic-bezier(.2, .8, .3, 1); }
+@keyframes pet-side { from { transform: translateX(60px); opacity: 0; } }
+html[data-app-pad][data-app-phone] .life-panel.leaving .life-sheet { transform: translateX(60px); }
+
+/* the room: its buttons in one round-cornered strip, not across the whole screen */
+html[data-app-pad][data-app-phone] .pet-dock { inset: auto auto calc(16px + var(--app-bottom)) 50%; box-sizing: border-box; width: 560px; margin-left: -280px; padding: 8px 14px; border-radius: 30px; box-shadow: 0 8px 30px #4a331e4d; }
+html[data-app-pad][data-app-phone] .pet-dock .life-round small { font-size: 14px; }
+html[data-app-pad] .life-hud:has(.pet-dock) { --pet-dock: 100px; }
+html[data-app-pad][data-app-phone] .pet-care { inset: auto calc(18px + var(--pet-right)) calc(124px + var(--app-bottom)) auto; box-sizing: border-box; width: 330px; padding: 18px; grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 10px; border-radius: 28px; animation: none; }
+html[data-app-pad][data-app-phone] .pet-care[hidden] { display: none; } html:not([data-app-pad]) .pet-care-head { display: none; }
+.pet-care-head { grid-column: 1 / -1; display: grid; justify-items: center; gap: 7px; padding-bottom: 8px; color: var(--pet-ink); text-align: center; } .pet-care-head img { box-sizing: border-box; width: 100%; height: clamp(170px, 32dvh, 300px); margin-bottom: 4px; padding: 10px; border-radius: 20px; background: radial-gradient(ellipse 58% 18% at 50% 90%, #d9c39a99, transparent), #f7ecd3; object-fit: contain; }
+.pet-care-head b { font-size: 22px; } .pet-care-head small { color: var(--pet-soft); font-size: 14px; } .pet-care-head .progress { width: 80%; height: 10px; border-radius: 5px; background: #eadfc6; overflow: hidden; } .pet-care-head .progress i { display: block; height: 100%; border-radius: 5px; background: var(--app-teal); }
+html[data-app-pad][data-app-phone] .pet-care .life-round { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; border-radius: 18px; background: #fffdf6; box-shadow: inset 0 0 0 1.5px var(--pet-line); } html[data-app-pad][data-app-phone] .pet-care .life-round span { width: 44px; height: 44px; background: var(--app-teal-soft); color: var(--app-teal); box-shadow: none; } html[data-app-pad][data-app-phone] .pet-care .life-round small { font-size: 15px; }
+html[data-app-pad] .life-slots.bag { grid-template-columns: repeat(6, 1fr); } html[data-app-pad][data-app-phone] .life-top .life-pill.life-pill:last-child { background: var(--app-teal); }
+
+/* the lobby of the fights: who fights, large, beside where it goes */
+html[data-app-pad][data-app-phone] .brawl-lobby .brawl-lobby-content { max-width: none; padding: 14px var(--pet-gap) calc(28px + var(--app-bottom)); }
+html[data-app-pad][data-app-phone] .brawl-lobby :is(.brawl-mode-tabs, .brawl-act-tabs) { margin: 0 !important; padding-inline: 0; flex-wrap: wrap; }
+html[data-app-pad][data-app-phone] :is(.pet-brawl-side, .pet-brawl-rest) { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+html[data-app-pad] .pet-brawl-two { display: grid; gap: 14px; }
+html[data-app-two] .pet-brawl-two { display: grid; grid-template-columns: clamp(270px, 38%, 400px) minmax(0, 1fr); align-items: start; gap: 14px 24px; }
+html[data-app-pad] .pet-brawl-side > .pet-chosen { order: -1; display: grid; justify-items: center; padding: 14px 18px 18px; text-align: center; } html[data-app-pad] .pet-chosen .pet-chosen-face { width: 100%; height: clamp(150px, 25dvh, 270px); object-fit: contain; } html[data-app-pad] .pet-chosen .pet-chosen-head { justify-content: center; }
+html[data-app-pad][data-app-phone] .brawl-lobby .brawl-fighters { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); max-height: 340px; margin: 0 !important; padding: 2px; overflow: hidden auto; } html[data-app-pad][data-app-phone] .brawl-lobby .brawl-fighter { min-width: 0; }
+html[data-app-pad][data-app-phone] .brawl-lobby .brawl-fighter.selected { border-color: transparent; background: var(--app-teal-soft); } html[data-app-pad] .brawl-fighter.selected h2 { color: #075e61; }
+html[data-app-pad][data-app-phone] .pet-brawl-rest .brawl-stage-head { grid-template-columns: minmax(0, 1fr); } html[data-app-pad][data-app-phone] .pet-brawl-rest .brawl-stage-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; } html[data-app-pad][data-app-phone] .brawl-lobby .brawl-stage-card > img { height: 140px; }
+
+/* ---- the teacher ---- */
+html[data-app-pad][data-app-phone] .teacher-shell > main:not([hidden]) { max-width: 1040px; padding: 20px var(--pet-gap) calc(100px + var(--app-bottom)); }
+html[data-app-two] #teacherCoinMain:not([hidden]) { display: grid; grid-template-columns: clamp(290px, 40%, 380px) minmax(0, 1fr); align-items: start; gap: 0 28px; } html[data-app-two] #teacherCoinMain .grant-panel { position: sticky; top: calc(var(--app-bar) + var(--app-top) + var(--app-strip, 0px) + 20px); }
+html[data-app-two] #teacherQuietMain #quietForm { columns: 2; column-gap: 20px; } html[data-app-two] #quietForm > fieldset { break-inside: avoid; }
+html[data-app-two] #teacherAccessMain .pet-access-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 0 20px; }
+html[data-app-pad][data-app-phone] .teacher-shell .pet-fix.pet-fix { left: var(--app-side); bottom: 0; justify-content: flex-end; padding: 10px var(--pet-gap) calc(10px + var(--app-bottom)); }
+html[data-app-pad][data-app-phone] .teacher-shell .pet-fix button { flex: 0 0 auto; width: auto; min-width: 200px; padding: 0 24px; } html[data-app-pad] .teacher-shell .pet-fix > :is(.grant-message, .pet-access-message) { flex: 1 1 auto; margin: 0; }
+html[data-app-pad][data-app-play] .teacher-shell > main:not([hidden]) { max-width: 760px; } html[data-app-pad][data-app-play] .app-tabs.app-tabs { display: none; } html[data-app-pad][data-app-play] .teacher-shell .teacher-header.teacher-header { margin-bottom: 0; }
+
+/* the reward shop */
+html[data-app-pad][data-app-phone] .real-tabs.real-tabs { max-width: 480px; margin-inline: 0 auto; }
+html[data-app-pad] .real-content[data-app-split] > [data-new] { display: none !important; }
+html[data-app-two] .real-content[data-app-split] > .real-editor:not(:has(form)) { display: none !important; } html[data-app-pad] .real-content[data-app-split]:has(.real-editor form) > .real-product-grid { display: none !important; } html[data-app-pad] .real-content[data-app-split] > .real-editor:has(form) { display: block !important; }
+html[data-app-pad][data-app-phone] .real-editor:has(form) { left: var(--app-side); }
+html[data-app-pad][data-app-phone] .real-product-form.real-product-form .real-actions { left: var(--app-side); }
+html[data-app-two] .real-editor.real-editor:has(form) { position: static; }
+html[data-app-two] .teacher-shell .real-product-form.real-product-form { display: flex; height: auto; padding: 0 24px 24px; border-radius: 28px; background: var(--pet-card); box-shadow: 0 4px 22px #5a453014; } html[data-app-two] .pet-editor-head.pet-editor-head { position: static; margin: 0 -14px !important; padding: 10px 0; background: none; } html[data-app-two] .real-product-form.real-product-form .real-actions { position: static; padding: 6px 0 0; border: 0; background: none; justify-content: flex-end; }
+html[data-app-pad][data-app-phone] :is(.real-voucher-list, .real-vouchers) { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+@media (prefers-reduced-motion: reduce) { html[data-app-pad] :is(.poster-egg, .life-sheet, .modal-card, .pet-card, .shop-card, .shop-feature) { animation: none !important; } }
+html[data-app-pad][data-app-phone] .brawl-lobby .brawl-fighter h2 { overflow: visible; white-space: normal; }
+html[data-app-pad] #teacherCoinMain .grant-panel .segmented button { padding-inline: 6px; line-height: 1.2; }
+html[data-app-pad][data-app-phone] .teacher-shell .pet-fix #quietStart { width: auto; }
+html:root[data-app-pad][data-app-ui="pet"][data-app-phone][data-app-tabs] body { padding-bottom: 0 !important; }
+html[data-app-two][data-app-phone]:has(.real-editor form) .app-tabs { display: flex; }
+html[data-app-pad][data-app-phone] .teacher-shell [data-app-split] .real-card-body { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; gap: 8px 12px; } html[data-app-pad] .teacher-shell [data-app-split] .real-card-body > * { grid-column: 1 / -1; }
+html[data-app-pad] .teacher-shell [data-app-split] .real-card-body > button { grid-column: auto; width: 100%; }
+html[data-app-pad][data-app-phone] #modalRoot .modal-backdrop { left: var(--app-side, 0px); }
+html[data-app-pad][data-app-phone] dialog.real-dialog.real-dialog { box-sizing: border-box; padding: 26px 24px 22px !important; border-radius: 28px; background: var(--pet-cream); } html[data-app-pad][data-app-phone] .real-dialog button.primary:not(.danger) { background: var(--app-teal); }
+html[data-app-pad][data-app-phone] dialog.real-dialog.real-dialog { width: min(440px, 100vw - 48px) !important; }
+html[data-app-pad][data-app-phone] .real-voucher.real-voucher { grid-template-columns: 84px minmax(0, 1fr); gap: 16px; padding: 18px; } html[data-app-pad][data-app-phone] .real-voucher > :is(img, .real-product-placeholder) { width: 84px; height: 84px; min-height: 0; }
+html[data-app-pad][data-app-phone] [data-app-split] .real-product-card [data-product] { min-height: 52px; border: 0; border-radius: 16px; font-size: 17px; font-weight: 800; } html[data-app-pad][data-app-phone] .pet-shell [data-app-split] .real-product-card [data-product] { width: min(320px, 100%); }
+html[data-app-pad][data-app-phone] .brawl-resume { display: flex; align-items: center; gap: 12px; } html[data-app-pad][data-app-phone] .brawl-resume > :first-child { flex: 1; } html[data-app-pad][data-app-phone] .brawl-resume button { width: auto; min-width: 160px; }
+html[data-app-pad][data-app-phone] .pvp-online-list { display: grid; grid-template-columns: minmax(0, 1fr); } html[data-app-pad][data-app-phone] .pvp-empty { box-sizing: border-box; width: 100%; max-width: none; padding: 40px 20px; text-align: center; }
+html[data-app-pad] .visit-grid:has(> .visit-card):not(:has(> :nth-child(7)))::after { content: ""; grid-column: 1 / -1; justify-self: center; width: min(420px, 100%); aspect-ratio: 8 / 5; margin-top: 7dvh; border-radius: 32px; background: url(/shared/art/pet.webp) center / cover; }
+html[data-app-pad][data-app-phone] .pet-brawl-side .brawl-roster-head { flex-wrap: wrap; gap: 8px; } html[data-app-pad] .pet-brawl-side .brawl-roster-head > :first-child { white-space: nowrap; }
+html[data-app-pad][data-app-phone] .real-voucher .real-product-placeholder { display: grid; place-items: center; padding: 0; font-size: 46px; line-height: 1; }
+html[data-app-pad][data-app-phone] .real-lookup { align-items: end; } html[data-app-pad][data-app-phone] .real-lookup button { margin-bottom: 0; }
+html[data-app-pad][data-app-phone] .life-hud .life-react.life-react { left: 50%; right: auto; width: min(560px, 100% - 40px); transform: translateX(-50%); }
+html[data-app-two][data-app-phone] #teacherCoinMain .grant-panel .segmented { display: flex; } html[data-app-two][data-app-phone] #teacherCoinMain .grant-panel .segmented button { flex: 1 1 auto; min-width: 0; padding-inline: 5px; font-size: 14px; white-space: nowrap; }
+html[lang^="en"][data-app-two] #teacherCoinMain:not([hidden]) { column-gap: 18px; grid-template-columns: clamp(300px, 45%, 380px) minmax(0, 1fr); }
+html[data-app-pad][data-app-phone] .teacher-shell [data-app-split] .real-card-body > button.real-delete { min-height: 52px; border-radius: 16px; font-size: 17px; font-weight: 800; }
+@media (max-width: 860px) { html[data-app-pad][data-app-phone] .teacher-shell [data-app-split] .real-card-body > button { padding-inline: 4px; font-size: 15px; } }
+
+/* the egg, on phones as on an iPad */
+html[data-app-phone] :is(.shop-egg, .poster-egg):has(svg) { background: none; box-shadow: none; } html[data-app-phone] :is(.shop-egg, .poster-egg):has(svg)::after, html[data-app-phone] :is(.shop-egg, .poster-egg):has(svg)::before { display: none; }
+html[data-app-phone] :is(.shop-egg, .poster-egg) > svg { display: block; width: 100%; height: 100%; }
+html[data-app-phone] .room-stage:has(.is-hatched) :is(.poster-egg, .poster-sparks, .hatch-bar) { visibility: hidden; animation: none; }
+/* what the care card may take of a low screen */
+html[data-app-pad][data-app-phone] .pet-care { max-height: calc(100dvh - 124px - var(--app-bottom) - var(--app-top) - 58px); overflow: hidden auto; } html[data-app-pad] .pet-care-head img { height: clamp(96px, calc(100dvh - 575px - var(--app-top) - var(--app-bottom)), 300px); }
+html[data-app-pad][data-app-phone] .brawl-lobby .brawl-roster-filters button { min-height: 44px; }
+/* a pet just hatched, on a phone on its side: beside its button, all in sight */
+@media (max-height: 480px) { html[data-app-phone] .reveal-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-content: center; align-items: center; column-gap: 24px; } html[data-app-phone] .reveal-card > * { grid-column: 2; margin: 4px 0; } html[data-app-phone] .reveal-card > img { grid-column: 1; grid-row: 1 / span 4; width: 100%; height: min(190px, 52dvh); object-fit: contain; } }
+
+/* the wardrobe on an iPad: the pet large among its places, what can be worn beside it (or under it in an upright window) */
+@media (min-width: 901px) { html[data-app-pad][data-app-phone] .modal-backdrop.modal-backdrop:has(.gear-board) { place-items: center; background: #2c211473; }
+  html[data-app-pad][data-app-phone] #modalRoot .modal-card.modal-card.modal-card:has(.gear-board) { width: min(860px, 100vw - 80px); animation-name: pet-pop; }
+  html[data-app-pad][data-app-phone] .gear-board { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; } html[data-app-pad][data-app-phone] .gear-tray { max-height: min(56dvh, 480px); overflow-y: auto; } }
+@media (max-width: 900px) { html[data-app-pad][data-app-phone] .gear-board { grid-template-columns: minmax(0, 1fr); } html[data-app-pad][data-app-phone] #modalRoot .modal-card.modal-card.modal-card:has(.gear-board) { width: min(500px, 100vw - 48px); } }
+html[data-app-pad][data-app-phone] .picker-body:has(.gear-board) { max-height: none; min-width: 0; } html[data-app-pad][data-app-phone] .picker:has(.gear-board) { min-width: 0; }
+html[data-app-pad][data-app-phone] .gear-figure { min-width: 0; overflow: visible; } html[data-app-pad][data-app-phone] .gear-figure > img { width: 100%; max-width: 230px; margin: 0; transform: scale(1.45); pointer-events: none; }
+html[data-app-pad][data-app-phone] .gear-column { gap: 16px; } html[data-app-pad] .gear-slot.filled, html[data-app-pad] .gear-tile.worn { border-color: var(--app-teal); background: var(--app-teal-soft); }
+html[data-app-pad][data-app-phone] .gear-tray { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+html[data-app-pad][data-app-phone] .life-top .life-pill.main { background: var(--app-teal); box-shadow: 0 3px 0 #06494c; }
+html[data-app-pad][data-app-phone] .life-tray { left: 50%; right: auto; width: min(1000px, 100% - 32px); transform: translateX(-50%); bottom: calc(14px + var(--app-bottom)); padding: 14px 16px; border-radius: 28px; box-shadow: 0 8px 30px #4a331e4d; }
+@media (min-width: 901px) { html[data-app-pad][data-app-phone] #modalRoot .modal-card.modal-card.modal-card:has(.gear-board) { width: min(880px, 100vw - 80px) !important; max-width: none !important; } html[data-app-pad][data-app-phone] .gear-board { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) !important; } html[data-app-pad][data-app-phone] .gear-figure > img { max-width: 260px; } }
+html[data-app-pad][data-app-phone] .gear-clear { top: auto; bottom: -12px; right: -12px; }
+html[data-app-pad][data-app-phone] .life-top .life-pill.main { background: var(--app-teal) !important; } html[data-app-pad][data-app-phone] .life-editor .life-turn { bottom: calc(222px + var(--app-bottom)); }
+
+/* the time over a window with snow or a bright wall: on a soft dark ground */
+html[data-app-phone] .life-root:not(.life-town) .life-clock:not(:empty) { box-sizing: border-box; padding: 6px 13px 7px; border-radius: 16px; background: #2c2114a6; text-shadow: none; }
+html[data-app-phone] .life-root:not(.life-town) .life-clock:not(:empty) b { font-size: 22px; }
+/* a short note stands under what was chosen, not over the end of the list */
+html[data-app-pad][data-app-phone] .toast-stack { left: calc(16px + var(--app-side, 0px)); }
+html[data-app-two][data-app-phone]:has([data-app-split]) .toast-stack { left: calc(var(--app-side, 0px) + var(--pet-gap) + clamp(250px, (100vw - var(--app-side, 0px) - 2 * var(--pet-gap)) * .34, 340px) + 24px); right: var(--pet-gap); }
+/* a phone on its side: a low strip of buttons, and the room ends where the strip begins, so the pet by the door is in sight */
+@media (max-height: 480px) {
+  html[data-app-phone]:not([data-app-pad]) .life-root:has(.pet-dock) { --pet-dock: 54px; }
+  html[data-app-phone]:not([data-app-pad]) .life-root:has(.pet-dock) .life-view { bottom: calc(var(--pet-dock) + var(--app-bottom)); }
+  html[data-app-phone]:not([data-app-pad]) .pet-dock { align-items: center; padding-top: 3px; padding-bottom: calc(3px + var(--app-bottom)); border-radius: 20px 20px 0 0; }
+  html[data-app-phone]:not([data-app-pad]) .pet-dock .life-round { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; }
+  html[data-app-phone]:not([data-app-pad]) .pet-dock .life-round span { width: 36px; height: 36px; font-size: 26px; }
+  html[data-app-phone]:not([data-app-pad]) .pet-dock .life-round small { font-size: 14px; white-space: nowrap; }
+  html[data-app-phone]:not([data-app-pad]) .pet-dock .life-round.go span { width: 42px; height: 42px; margin: 0; border: 0; font-size: 26px; box-shadow: none; }
+  html[data-app-phone]:not([data-app-pad]) .life-root:not(.life-town) .life-hud:has(.pet-dock) > :is(.life-turn, .life-do) { bottom: calc(var(--pet-dock) + var(--app-bottom) + 12px); }
+  html[data-app-phone]:not([data-app-pad]) .pet-care { bottom: calc(var(--pet-dock) + var(--app-bottom) + 10px); right: auto; box-sizing: border-box; width: min(320px, 50% - var(--pet-left) - 34px); }
+  html[data-app-phone]:not([data-app-pad]) .life-root:not(.life-town) .life-hud:has(.pet-dock) > .life-do { left: 55%; right: calc(68px + var(--pet-right)); justify-items: end; }
+}
+html[data-app-phone] .life-root:not(.life-town) .life-act { align-items: center; align-content: center; }

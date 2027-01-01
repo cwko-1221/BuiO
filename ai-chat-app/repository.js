@@ -251,18 +251,18 @@ async function addNote(ownerId, text) {
 /** By its words, so that two open pages cannot remove the wrong one. */
 async function removeNote(ownerId, text) { const list = await notes(ownerId), left = list.filter(note => note !== text); if (left.length !== list.length) await setNotes(ownerId, left); return left; }
 
-/** Marks a pupil's conversation for the teachers. A graver reason is not covered by a lighter one. */
+/** Marks a pupil's conversation for the teachers. A graver reason is not covered by a lighter one, and 'reported' (an answer the pupil complains of) covers none. */
 async function raise(id, reason) {
   if (postgres()) {
     await query(`INSERT INTO AiChatAlerts (ChatID, Reason, RaisedAt) VALUES ($1,$2,$3) ON CONFLICT (ChatID) DO UPDATE SET
-      Reason = CASE WHEN AiChatAlerts.HandledAt IS NULL AND (AiChatAlerts.Reason = 'harm' OR (AiChatAlerts.Reason = 'hurt' AND EXCLUDED.Reason <> 'harm')) THEN AiChatAlerts.Reason ELSE EXCLUDED.Reason END,
+      Reason = CASE WHEN AiChatAlerts.HandledAt IS NULL AND (AiChatAlerts.Reason = 'harm' OR (AiChatAlerts.Reason = 'hurt' AND EXCLUDED.Reason <> 'harm') OR EXCLUDED.Reason = 'reported') THEN AiChatAlerts.Reason ELSE EXCLUDED.Reason END,
       RaisedAt = EXCLUDED.RaisedAt, HandledAt = NULL, HandledBy = ''`, [id, reason, new Date().toISOString()]);
     return;
   }
   const row = local().find(item => item.id === id);
   if (!row) return;
   const old = row.alert && !row.alert.handledAt ? row.alert.reason : '';
-  row.alert = { reason: old === 'harm' || (old === 'hurt' && reason !== 'harm') ? old : reason, raisedAt: new Date().toISOString(), handledAt: null, handledBy: '' };
+  row.alert = { reason: old === 'harm' || (old === 'hurt' && reason !== 'harm') || (old && reason === 'reported') ? old : reason, raisedAt: new Date().toISOString(), handledAt: null, handledBy: '' };
   store.save();
 }
 async function waiting() {

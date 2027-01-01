@@ -11,6 +11,7 @@ const { pipeline } = require('stream/promises');
 const { requireAuth, requireTeacher } = require('../math-app/middleware/auth');
 const users = require('../math-app/repositories/users.repo');
 const repo = require('./repository');
+const reports = require('./reports');
 const video = require('./video');
 const storage = require('./storage');
 const router = express.Router();
@@ -59,6 +60,9 @@ router.post('/videos',async(req,res)=>{
 router.put('/videos/:id/like',async(req,res)=>res.json({success:true,...await repo.like(req.params.id,req.session,req.body?.liked)}));
 router.post('/videos/:id/review',requireTeacher,async(req,res)=>res.json({success:true,item:await repo.review(req.params.id,req.session,req.body || {})}));
 router.post('/videos/:id/comments',requireTeacher,async(req,res)=>res.json({success:true,item:await repo.addComment(req.params.id,req.session,req.body || {})}));
+router.post('/videos/:id/reports',async(req,res)=>{ await reports.add(req.params.id,req.session,req.body || {}); res.status(201).json({success:true}); });
+router.get('/reports',requireTeacher,async(req,res)=>res.json({success:true,...await reports.open(req.session)}));
+router.post('/videos/:id/reports/resolve',requireTeacher,async(req,res)=>{ await reports.resolve(req.params.id,req.session,req.body?.action,req.body?.commentId); res.json({success:true}); });
 
 async function media(req,res,poster) {
   const row = await repo.accessible(req.params.id,req.session);
@@ -86,6 +90,6 @@ router.use((error,_req,res,_next)=>{
   if (status >= 500) console.error('[science-inquiry]',error.code || error.message);
   res.status(status).json({success:false,message:error instanceof multer.MulterError
     ? (error.code === 'LIMIT_FILE_SIZE' ? '影片不可超過 250 MB。' : '上傳資料不完整或超出限制，請重新選擇影片。')
-    : status >= 500 ? '影片服務暫時未能完成操作，請稍後再試。' : error.message});
+    : status >= 500 && !error.expose ? '影片服務暫時未能完成操作，請稍後再試。' : error.message});
 });
 module.exports = router;

@@ -183,6 +183,7 @@ app.use((req, res, next) => {
 // Compress text assets on the way out; already-compressed WebP/audio are skipped by the middleware.
 // Rapier's large physics WASM is served from its build-time Brotli sidecar below, with gzip as fallback.
 app.use(compression());
+app.use(require('./shared/app-client.cjs').layout); // the app's phone layout; the website is untouched
 // Ahead of the diagnostics router, so a page whose own connection is stuck can
 // still deliver its report through the paired hostname.
 app.use(cors({
@@ -234,6 +235,7 @@ app.use('/api', (req, res, next) => {
 app.use(require('./shared/server-i18n').middleware);
 
 const { requireAuth, requireTeacher, requireAdminUnlocked } = require('./math-app/middleware/auth');
+require('./legal/retention.cjs').mount(app);
 
 // ----------------------------------------------------------------
 // API routes (math app)
@@ -248,9 +250,9 @@ app.put('/api/platform/modules/:id', requireTeacher, requireAdminUnlocked, async
     if (!moduleAccess.IDS.includes(req.params.id) || typeof req.body?.hidden !== 'boolean') {
       return res.status(400).json({ success: false, message: '模組設定不正確。' });
     }
-    const hiddenModules = await moduleAccess.setHidden(req.params.id, req.body.hidden);
+    await moduleAccess.setHidden(req.params.id, req.body.hidden);
     console.log('[modules]', JSON.stringify({ event: req.body.hidden ? 'closed' : 'opened', module: req.params.id }));
-    res.json({ success: true, hiddenModules });
+    res.json({ success: true, hiddenModules: moduleAccess.hiddenFor(req) });
   } catch (error) { next(error); }
 });
 
@@ -281,6 +283,9 @@ app.use('/api/chinese', require('./chinese-app/routes/media'));
 // English module
 app.use('/api/english/teacher', require('./english-app/routes/teacher'));
 app.use('/api/english/student', require('./english-app/routes/student'));
+
+// Practice the App keeps for the time without a network
+app.use('/api/offline-practice', require('./offline-app/routes'));
 
 // Phonics Express (built-in curriculum, Google Cloud British/American English TTS)
 app.use('/api/phonics', require('./phonics-app/routes/phonics'));
@@ -348,7 +353,7 @@ app.get('/api/classroom/sessions', requireAuth, async (req, res, next) => {
     const [whiteboards, buzzers] = results.map(result => result.status === 'fulfilled' ? result.value : null);
     // Whether a pupil's class may use the AI chat, or how many pupils' chats wait for a teacher.
     const aiChat = moduleAccess.isHidden('ai-chat') ? null : await require('./ai-chat-app/routes').home(req.session).catch(() => null);
-    res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, aiChat, hiddenModules: moduleAccess.hidden(), partial: results.some(result => result.status === 'rejected') });
+    res.set('Cache-Control', 'no-store').json({ success: true, whiteboards, buzzers, aiChat, hiddenModules: moduleAccess.hiddenFor(req), partial: results.some(result => result.status === 'rejected') });
   } catch (error) { next(error); }
 });
 const climb = require('./game-app/server/socket')(io, app); // namespace /game
@@ -468,7 +473,7 @@ const CACHE_APP    = { maxAge: 0, setHeaders: res => res.setHeader('Cache-Contro
 app.use('/shared/art', assetStatic(path.join(__dirname, 'shared', 'art'), CACHE_MEDIA));
 app.use('/shared', assetStatic(path.join(__dirname, 'shared'), CACHE_APP));
 app.use(['/src', /^\/boot-recovery\/[0-9]{13}\/src(?=\/)/], assetStatic(path.join(__dirname, 'src'), CACHE_APP));
-const portalDist = path.join(__dirname, 'tmp', 'portal-dist');
+const portalDist = process.env.BUIO_PORTAL_DIST || path.join(__dirname, 'tmp', 'portal-dist'); // tests build their own
 app.use(['/portal-assets/assets', /^\/boot-recovery\/[0-9]{13}\/portal-assets\/assets(?=\/)/],
   assetStatic(path.join(portalDist, 'assets'), { maxAge: '1y', immutable: true }));
 app.use('/vendor', assetStatic(path.join(__dirname, 'node_modules', 'exceljs', 'dist'), CACHE_VENDOR));
@@ -703,6 +708,7 @@ function sendPetDocument(req, res) {
   res.set('Content-Security-Policy', res.get('Content-Security-Policy').replace("script-src 'self'", "script-src 'self' " + source));
   res.set('Cache-Control', 'no-store').type('html').send(html);
 }
+const brandedPets = require('./pet-app/lib/branded-pets.cjs');
 const petAssets = path.join(petDist, 'assets');
 const petAssetOptions = {
   maxAge: config.isProd ? '1y' : 0,
@@ -714,6 +720,7 @@ app.use('/pet/assets', (req, res, next) => {
   const isHashedBuildFile = /-[A-Za-z0-9_-]{8,}\.(?:js|css|webp|wasm|glb)$/i.test(req.path);
   if (!isHashedBuildFile && !/^\/seabed-[0-9a-f]{16}\.bin$/.test(req.path)) return res.status(404).end();
   const fileName = path.basename(req.path);
+  if (brandedPets.originalPetsOnly() && brandedPets.isBrandedArt(fileName)) return res.status(404).end();
   const compact = req.query.quality === 'compact-v1' && /^\/[^/]+\.glb$/i.test(req.path)
     && fs.existsSync(path.join(petAssets, 'compact-v1', fileName));
   const serve = () => (compact ? compactPetAssets(req, res, next) : next());
@@ -865,6 +872,8 @@ app.get(['/science-inquiry', '/science-inquiry/'], requireSession, (_req, res) =
   res.set('Cache-Control', 'private, no-store').sendFile('index.html', { root: path.join(__dirname, 'science-inquiry-app', 'public') });
 });
 
+// Public pages about privacy and support; the App Store asks for both addresses.
+for (const name of ['privacy', 'support']) app.get('/' + name, require('./legal/pages.cjs').page(name));
 app.get('/login.html',     (req, res) => res.sendFile(path.join('math-app', 'public', 'login.html'), { root: __dirname }));
 app.get('/quiz.html',      (req, res) => res.sendFile(path.join('math-app', 'public', 'quiz.html'), { root: __dirname }));
 app.get('/dashboard.html', (req, res) => res.sendFile(path.join('math-app', 'public', 'dashboard.html'), { root: __dirname }));
@@ -948,7 +957,7 @@ const builtPortal = path.join(portalDist, 'index.html');
 const portalDocument = fs.readFileSync(config.isProd || fs.existsSync(builtPortal) ? builtPortal : path.join(__dirname, 'index.html'), 'utf8');
 app.get('/', async (req, res) => {
   await moduleAccess.ready();
-  const hiddenModules = moduleAccess.hidden();
+  const hiddenModules = moduleAccess.hiddenFor(req);
   const base = hiddenModules.length ? portalDocument.replace('<html ', `<html data-hidden-modules="${hiddenModules.join(' ')}" `) : portalDocument;
   const html = req.session?.studentId || config.mockAuth ? base
     : base.replace('<html ', '<html data-session-state="anonymous" ');

@@ -1,0 +1,41 @@
+/* ---- the shared picker of classes and groups, on a phone: see audience.js ---- */
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience { --classroom-audience-accent: var(--app-teal); --classroom-audience-border: var(--app-line); display: block; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--app-ink); }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience > :is(.classroom-audience__title, .classroom-audience__hint, .classroom-audience__summary, .classroom-audience__count), html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience :is(.classroom-audience__or, .classroom-audience__range > legend, .classroom-audience__field > legend, .classroom-audience__field > .classroom-audience__hint, .classroom-audience__subject-column > .classroom-audience__hint, .au-more:empty) { display: none; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-head h3 { margin: 4px 2px 8px; color: var(--app-ink); font-size: 17px; font-weight: 800; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-count { margin: 10px 2px 4px; color: #075e61; font-size: 15px; font-weight: 700; line-height: 1.5; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-count[data-au-look] { color: #8a4b00; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__ranges { display: block; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__range-wrapper { margin: 0; padding: 0; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__range-wrapper + .classroom-audience__range-wrapper { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--app-line); }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience :is(.classroom-audience__range, .classroom-audience__field) { min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__range { position: relative; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__grid { display: block; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-more { min-height: 44px; margin: 0; padding: 10px 80px 0 2px; box-sizing: border-box; color: var(--app-ink); font-size: 15px; font-weight: 700; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__choice { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 60px; min-height: 44px; margin: 0; padding: 4px 18px; border: 1px solid var(--app-line); border-radius: 22px; background: #fff; color: var(--app-ink); font-size: 16px; font-weight: 650; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__choice input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__choice:has(:checked) { border-color: var(--app-teal); background: var(--app-teal); color: #fff; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__range-wrapper:not([data-au-groups="1"]) .classroom-audience__subject-column { display: none; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__subject-column { margin: 0; padding: 0; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__subject-label { display: block; margin: 6px 2px 6px; color: var(--app-muted); font-size: 14px; font-weight: 650; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__choices .classroom-audience__hint { display: block; margin: 2px; color: var(--app-muted); font-size: 14px; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__warning { margin: 8px 2px 0; color: #8a4b00; font-size: 14px; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience :is(.au-link, .classroom-audience__button) { display: block; width: auto; min-height: 44px; margin: 2px 0 0; padding: 0 2px; border: 0; background: none; box-shadow: none; color: #075e61; font: inherit; font-size: 15px; font-weight: 700; text-align: left; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__button[hidden], html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience[data-au-mode="all"] [data-audience-action="add"], html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience [data-audience-action="clear-groups"], html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .classroom-audience__range-wrapper:first-child [data-audience-action="remove"] { display: none; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience [data-audience-action="remove"] { position: absolute; top: 0; right: 0; margin: 0; color: #a83a24; }
+/* The window it stands in when a page asks with one (shared/classroom-audience-dialog.mjs). */
+html[data-app-phone] dialog.classroom-audience-dialog.classroom-audience-dialog.classroom-audience-dialog { padding: 0 16px; }
+html[data-app-phone] dialog.classroom-audience-dialog.classroom-audience-dialog h2 { position: sticky; z-index: 2; top: 0; margin: 0 -16px 6px; padding: 20px 18px 12px; background: var(--app-paper); font-size: 20px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+html[data-app-phone] .classroom-audience-dialog .classroom-audience-dialog-choices label { min-height: 48px; font-size: 16px; }
+html:not([data-app-phone]) :is(.au-head, .au-link, .au-more) { display: none !important; }
+html[data-app-phone] .classroom-audience-dialog-choices input { accent-color: var(--app-teal); }
+/* a further set nobody has filled yet, and what may not be pressed */
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-draft { position: relative; margin: 10px 0 0; padding: 12px 0 0; border-top: 1px solid var(--app-line); }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-draft:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-draft + .classroom-audience__range-wrapper { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--app-line); }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience .au-draft .au-drop { position: absolute; top: 12px; right: 0; margin: 0; color: #a83a24; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience:is([data-au-first], [data-au-spare]) [data-audience-action="add"], html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience[data-au-single] [data-audience-action="remove"] { display: none; }
+html[data-app-phone][data-app-ui] .classroom-audience.classroom-audience.classroom-audience[inert] { opacity: .6; }
+html[data-app-phone] .au-why { flex: 1 0 100%; margin: 8px 2px; color: #8a4b00; font-size: 15px; font-weight: 700; text-align: center; }
+html:not([data-app-phone]) :is(.au-draft, .au-why) { display: none !important; }
+html[data-app-phone] .classroom-audience .au-draft:first-child .au-drop.au-drop.au-drop { display: none; }

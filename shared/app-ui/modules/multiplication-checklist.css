@@ -1,0 +1,181 @@
+/* ---- 乘數表 ---- */
+[data-app-phone] :is(.hero, .page-tabs, .teacher-pill, .eyebrow, .filter-heading, .filter-note, .filter-index, .wheel-label-hint, .narrow-sector-key, .action-step) { display: none !important; }
+[data-app-phone] .app-shell { min-height: 0; }
+[data-app-phone] .main { width: auto; padding: 12px 16px 16px; }
+[data-app-phone] .panel { box-shadow: none; }
+
+/* Which pupils */
+[data-app-phone] .filter-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0 0 12px; padding: 0; border: 0; border-radius: 0; background: none; }
+[data-app-phone] .filter-fields { gap: 8px; }
+[data-app-phone] .filter-fields:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 66px; }
+[data-app-phone] .filter-fields .field { gap: 4px; }
+[data-app-phone] .filter-field { gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+[data-app-phone] .filter-fields .field label { color: var(--app-muted); font-size: 13px; font-weight: 600; }
+[data-app-phone] .filter-fields select { padding: 0 26px 0 12px; background-position: right 6px center; min-height: 48px; border-color: var(--app-line); box-shadow: none; font-weight: 650; }
+[data-app-phone] .filter-count { justify-self: start; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--app-muted); font-size: 14px; font-weight: 600; }
+[data-app-phone] .filter-count i { display: none; }
+
+/* The draw: how many, the wheels, then the next step above the tabs. */
+[data-app-phone] .workspace { display: block; }
+[data-app-phone] .draw-panel { display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 0; background: none; }
+[data-app-phone] .draw-heading > div { display: none; }
+[data-app-phone] .draw-heading { position: static; margin: 0; }
+[data-app-phone] .sound-toggle { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--app-ink); }
+[data-app-phone] .sound-toggle::before { display: none !important; }
+[data-app-phone] .sound-toggle .app-icon::before { display: none; }
+[data-app-phone] .spin-toolbar { display: contents; }
+[data-app-phone] .wheel-pairs { order: 2; gap: 12px; }
+[data-app-phone] .draw-hint { order: 3; min-height: 0; margin: 12px 4px 0; font-size: 14px; text-align: center; }
+[data-app-phone] .draw-actions { order: 4; }
+[data-app-phone] .draw-actions:not(:has(:enabled)) { display: none; }
+[data-app-phone] .draw-actions:not(:has(.primary-button:enabled)) { position: static; margin: 0; padding: 4px 0 0; }
+[data-app-phone] .draw-actions > .ghost-button { flex: 0 1 auto; padding: 0 20px; border: 0; border-radius: 15px; background: #efe5d3; font-weight: 700; }
+[data-app-phone] .draw-actions:not(:has(.primary-button:enabled)) > .ghost-button { flex: 1; background: none; color: var(--app-muted); }
+[data-app-phone] .draw-actions > .primary-button { border-radius: 15px; background: var(--app-teal); box-shadow: none; font-size: 17px; font-weight: 750; }
+[data-app-phone] .draw-actions > :disabled { display: none; }
+
+[data-app-phone] .wheel-pair { padding: 14px; border-color: var(--app-line); border-radius: 20px; }
+[data-app-phone] .pair-heading { margin-bottom: 10px; }
+[data-app-phone] .pair-heading > span { font-size: 14px; font-weight: 600; text-align: right; }
+[data-app-phone] .wheel-pairs:not(.multiple-pairs) .pair-heading > strong { display: none; }
+[data-app-phone] .wheel-pairs:not(.multiple-pairs) .pair-heading { display: none; }
+[data-app-phone] .wheel-pair-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+/* With one pupil at a time, the wheel in use is the large one. */
+[data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-pair-grid { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: center; }
+[data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-pair-grid:has(.table-wheel :is(.is-spinning, .has-result)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); }
+[data-app-phone] .wheel-card-label { margin-bottom: 4px; font-size: 14px; letter-spacing: 0; }
+[data-app-phone] :is(.roulette-wrap, .table-wheel .roulette-wrap) { width: 100%; max-width: 230px; padding: 8px 0 0; }
+[data-app-phone] .roulette-disc { border-width: 3px; box-shadow: 0 4px 12px #6b4c2629; }
+[data-app-phone] .wheel-pair-grid :is(.roulette-value:not(.has-result), .student-wheel .roulette-value) { font-size: 0; }
+[data-app-phone] .wheel-pair-grid .roulette-value { border-width: 2px; font-size: 13px; }
+[data-app-phone] .wheel-outcome { min-height: 52px; padding: 8px 0 4px; }
+[data-app-phone] .wheel-outcome strong { font-size: 14px; }
+[data-app-phone] .wheel-outcome.has-result strong { font-size: 19px; line-height: 1.3; }
+[data-app-phone] .wheel-zoom { min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--app-teal); font-size: 14px; font-weight: 700; }
+[data-app-phone] .pair-result-actions { margin-top: 8px; scroll-margin-bottom: calc(var(--app-tabs-height) + var(--app-bottom) + 24px); }
+[data-app-phone] .pair-result-actions:not(:has(:enabled, .recorded-badge)) { display: none; }
+[data-app-phone] .result-button { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 52px; border-radius: 15px; font-size: 17px; }
+[data-app-phone] .result-button small { font-size: 15px; }
+[data-app-phone] .result-button.failure { order: -1; background: #fbe4df; color: #9d3422; }
+[data-app-phone] .recorded-badge { font-size: 15px; }
+
+/* One wheel, large, with everybody on it */
+[data-app-phone] .wheel-dialog { padding: 0 16px calc(16px + var(--app-bottom)); background: var(--app-paper); }
+[data-app-phone] .wheel-dialog-heading { position: sticky; z-index: 6; top: 0; margin: 0 -16px 8px; padding: 10px 8px 6px 20px; background: var(--app-paper); }
+[data-app-phone] .wheel-dialog-heading h2 { margin: 0; font-size: 18px; letter-spacing: 0; }
+[data-app-phone] .dialog-close { width: 44px; height: 44px; border: 0; background: none; }
+[data-app-phone] .wheel-dialog-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+[data-app-phone] .dialog-wheel { padding: 0; background: none; }
+[data-app-phone] .dialog-wheel .roulette-wrap { max-width: min(340px, 52dvh); }
+[data-app-phone] .dialog-roster h3 { font-size: 16px; letter-spacing: 0; }
+[data-app-phone] .wheel-roster-list { max-height: none; overflow: visible; border-radius: 16px; }
+[data-app-phone] .wheel-roster-list li { min-height: 52px; box-sizing: border-box; }
+[data-app-phone] .wheel-roster-list strong { font-size: 15px; }
+
+/* Records */
+[data-app-phone] .records-page { gap: 12px; }
+[data-app-phone] .records-panel, [data-app-phone] .recent-panel { padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+[data-app-phone] .records-page[data-view="totals"] .recent-panel, [data-app-phone] .records-page[data-view="recent"] .records-panel { display: none; }
+[data-app-phone] .records-heading { padding: 0 4px 10px; }
+[data-app-phone] :is(.records-heading h2, .recent-panel h2, .records-heading .scope-chips) { display: none; }
+[data-app-phone] .records-heading p { font-size: 14px; }
+[data-app-phone] .records-page .table-scroll { overflow: visible; }
+[data-app-phone] .records-page table { display: block; min-width: 0; }
+[data-app-phone] .records-page thead { display: none; }
+[data-app-phone] .records-page tbody { display: grid; gap: 10px; }
+[data-app-phone] .records-page tr { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); align-items: center; gap: 10px 4px; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+[data-app-phone] .records-page td { display: block; padding: 0; border: 0; }
+[data-app-phone] .records-page td:first-child { grid-area: 1 / 1 / 2 / 5; padding: 0; white-space: normal; }
+[data-app-phone] .records-page td:nth-child(2) { grid-area: 1 / 5 / 2 / 8; justify-self: end; }
+[data-app-phone] .records-page td.total-cell { grid-area: 1 / 8; font-size: 22px; font-weight: 800; line-height: 1.1; }
+[data-app-phone] .records-page td.empty-row { grid-area: 1 / 1 / 2 / 9; padding: 28px 0; font-weight: 400; }
+[data-app-phone] .records-page td:is(.count-cell, .total-cell)::before { content: attr(data-name); display: block; margin-bottom: 2px; color: var(--app-muted); font-size: 13px; font-weight: 500; line-height: 1.3; }
+[data-app-phone] .count-cell { padding: 5px 0 !important; border-radius: 9px; background: var(--app-teal-soft); font-size: 17px; line-height: 1.2; }
+[data-app-phone] .count-cell.zero { background: #f4ecdd; }
+[data-app-phone] .count-cell.negative { background: #fbe4df; }
+[data-app-phone] .student-cell strong { font-size: 16px; }
+[data-app-phone] .student-cell small { margin-top: 1px; font-size: 13px; }
+[data-app-phone] .recent-list { gap: 0; margin: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+[data-app-phone] .recent-item { min-height: 62px; box-sizing: border-box; padding: 10px 16px; border: 0; border-radius: 0; background: none; }
+[data-app-phone] .recent-item + .recent-item { border-top: 1px solid #f0e7d8; }
+[data-app-phone] .recent-item strong { font-size: 16px; }
+[data-app-phone] :is(.recent-item small, .recent-item .status) { font-size: 13px; }
+[data-app-phone] .error-panel { padding: 14px 16px; margin-bottom: 12px; font-size: 15px; }
+
+@media (orientation: landscape) and (max-height: 480px) {
+  [data-app-phone] .wheel-pair-grid { width: auto; max-width: 520px; }
+}
+@media (max-width: 350px) {
+  [data-app-phone] .filter-fields select { padding: 0 22px 0 9px; font-size: 14px; background-position: right 3px center; }
+}
+
+/* A letter with a tail (g, p, y) is not cut in the bar. */
+html[data-app-phone] [data-app-title][data-app-title][data-app-title], html[data-app-phone] .bui-title.bui-title.bui-title { line-height: 1.6; }
+
+/* ---- on an iPad: two large wheels with the next step under them; the totals are one table ---- */
+html[data-app-pad][data-app-phone] .main.main { box-sizing: border-box; width: 100%; max-width: 1000px; margin: 0 auto; padding: 16px var(--app-gap) 24px; }
+html[data-app-pad][data-app-phone] .filter-panel { grid-template-columns: minmax(0, 1fr); }
+html[data-app-pad][data-app-phone] .filter-fields.filter-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; max-width: 640px; }
+html[data-app-pad][data-app-phone] .filter-fields.filter-fields:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px; }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-pair { padding: 20px 24px; }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-pair-grid.wheel-pair-grid:nth-child(n) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) :is(.roulette-wrap, .table-wheel .roulette-wrap) { max-width: clamp(230px, calc(100dvh - 580px), 330px); }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-card-label { font-size: 16px; }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-outcome strong { font-size: 16px; }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-outcome.has-result strong { font-size: 26px; }
+html[data-app-pad][data-app-phone] .wheel-pairs.multiple-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+html[data-app-pad][data-app-phone] .pair-result-actions { max-width: 520px; margin-inline: auto; }
+html[data-app-pad][data-app-phone] .draw-hint { order: -1; margin: 0 4px 12px; font-size: 15px; text-align: left; }
+html[data-app-pad][data-app-phone] .draw-actions.draw-actions[data-app-dock] { justify-content: center; }
+html[data-app-pad][data-app-phone] .draw-actions.draw-actions[data-app-dock] > button { flex: 0 1 auto; min-width: 220px; }
+html[data-app-pad][data-app-phone] .draw-actions.draw-actions[data-app-dock] > .ghost-button { min-width: 120px; }
+html[data-app-pad][data-app-phone] .draw-actions.draw-actions[data-app-dock]:not(:has(.primary-button:enabled)) > .ghost-button { box-shadow: none; }
+/* One wheel, large: the wheel beside its names. */
+html[data-app-pad][data-app-phone] .wheel-dialog.wheel-dialog[open] { width: min(860px, calc(100vw - 48px)); max-width: none; }
+@media (min-width: 740px) {
+  html[data-app-pad][data-app-phone] .wheel-dialog .wheel-dialog-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 28px; }
+  html[data-app-pad][data-app-phone] .dialog-wheel { position: sticky; top: 68px; }
+  html[data-app-pad][data-app-phone] .dialog-wheel .roulette-wrap { max-width: min(400px, 56dvh); }
+}
+/* The totals */
+html[data-app-pad][data-app-phone] .records-page > .app-segments { max-width: 420px; }
+html[data-app-pad][data-app-phone] .records-panel .table-scroll { overflow: hidden; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-pad][data-app-phone] .records-page table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
+html[data-app-pad][data-app-phone] .records-page thead { display: table-header-group; }
+html[data-app-pad][data-app-phone] .records-page tbody { display: table-row-group; }
+html[data-app-pad][data-app-phone] .records-page tr { display: table-row; padding: 0; border: 0; border-radius: 0; background: none; }
+html[data-app-pad][data-app-phone] .records-page tbody tr { border-top: 1px solid #f0e7d8; }
+html[data-app-pad][data-app-phone] .records-page :is(th, td.td, td):nth-child(n):not([colspan]) { display: table-cell; box-sizing: border-box; height: 52px; padding: 4px 3px !important; text-align: center; vertical-align: middle; }
+html[data-app-pad][data-app-phone] .records-page th:nth-child(n) { height: 46px; background: #f7efe0; color: #5a4d3f; font-size: 14px; font-weight: 700; letter-spacing: 0; white-space: normal; }
+html[data-app-pad][data-app-phone] .records-page :is(th, td):first-child:nth-child(n):not([colspan]) { width: 26%; padding-left: 16px !important; text-align: left; }
+html[data-app-pad][data-app-phone] .records-page :is(th, td):nth-child(2) { width: 15%; }
+html[data-app-pad][data-app-phone]:lang(en) .records-page th:nth-child(n) { font-size: 13px; text-transform: none; }
+html[data-app-pad][data-app-phone]:lang(en) .records-page :is(th, td):first-child:nth-child(n):not([colspan]) { width: 23%; }
+html[data-app-pad][data-app-phone] .records-page td.count-cell { border-radius: 0; background: none; font-size: 17px; }
+html[data-app-pad][data-app-phone] .records-page td.count-cell:not(.zero, .negative) { background: #e8f4f1; }
+html[data-app-pad][data-app-phone] .records-page td.count-cell.zero { color: #7a6c5a; font-weight: 500; }
+html[data-app-pad][data-app-phone] .records-page td.count-cell.negative { background: #fbe9e4; }
+html[data-app-pad][data-app-phone] .records-page td.total-cell { font-size: 19px; }
+html[data-app-pad][data-app-phone] .records-page td:is(.count-cell, .total-cell)::before { display: none; }
+html[data-app-pad][data-app-phone] .records-page td.empty-row { display: table-cell; padding: 40px 0; text-align: center; }
+html[data-app-pad][data-app-phone] .recent-list { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #f0e7d8; }
+html[data-app-pad][data-app-phone] .recent-list .recent-item.recent-item { border: 0; background: var(--app-paper); }
+html[data-app-pad][data-app-phone] .recent-list > .recent-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* "Larger" stands at the corner of its wheel, so that both wheels, the result and the next step are seen together. */
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-card { position: relative; }
+html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-zoom { position: absolute; top: -10px; right: -6px; min-height: 44px; margin: 0; }
+/* Narrow window: the name of the wheel at the left leaves room for "Larger"; the group keeps clear of the figures. */
+@media (max-width: 800px) {
+  html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-card-label { text-align: left; }
+}
+@media (max-width: 720px) {
+  html[data-app-pad][data-app-phone] .records-page :is(th, td):first-child:nth-child(n):not([colspan]) { width: 24%; padding-left: 12px !important; }
+  html[data-app-pad][data-app-phone] .records-page :is(th, td):nth-child(2) { width: 19%; }
+}
+/* Upright: the pupils' wheel takes the room there is, so that the names on it can be read. */
+@media (orientation: portrait) and (min-width: 700px) and (min-height: 1000px) {
+  html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-pair-grid.wheel-pair-grid:nth-child(n) { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+  html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) :is(.roulette-wrap, .table-wheel .roulette-wrap) { max-width: min(100%, calc(100dvh - 640px)); }
+  html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-card-label { text-align: center; }
+  html[data-app-pad][data-app-phone] .wheel-pairs:not(.multiple-pairs) .wheel-zoom { position: static; }
+}

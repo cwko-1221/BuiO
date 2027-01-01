@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-HK"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>離校資料覆核 · 杯澳學習平台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9f5ec;color:#263c3e;font:17px/1.6 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:24px 16px}a{color:#096b68}h1{font-size:1.6rem;margin-bottom:4px}
+article,header{background:white;padding:16px;border:1px solid #ded8ca;border-radius:14px;margin:12px 0}
+article,nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}article div{flex:1 1 270px}
+button,input,select{background:white;border:1px solid #adc4c4;color:#155556;font:inherit;padding:8px;border-radius:9px;min-height:44px;max-width:100%}
+button{cursor:pointer}button.save{background:#126765;color:white}button:disabled{opacity:.6}
+strong{display:block}#summary{font-weight:700}#notice{color:#944210}article[data-status=due]{border-left:6px solid #c15a27}
+</style></head><body><main>
+<a href="/">← 返回平台</a>
+<h1>離校日期及到期預覽</h1>
+<header>只供核對，這裡不會刪除學生資料。請先在學生管理將已離校學生的班別設為「已畢業」，再按校方紀錄填寫實際離校日期。班別變更或復學會撤銷日期。<br>
+按香港日期計算，離校滿一年列入「到期待覆核」。2 月 29 日離校以下一年的 2 月 28 日為周年日。</header>
+<p id="summary" aria-live="polite"></p>
+<nav><select id="filter" aria-label="篩選狀態"><option value="">全部已離校學生</option><option value="due">到期待覆核</option><option value="unknown">日期待確認</option><option value="waiting">未到期</option></select>
+<input id="find" type="search" placeholder="搜尋姓名或學生編號" aria-label="搜尋姓名或學生編號"></nav>
+<p id="notice" role="status">正在讀取名單…</p><section id="rows"></section>
+</main><script src="/admin/retention/ui.js"></script></body></html>

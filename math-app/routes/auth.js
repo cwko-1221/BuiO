@@ -68,6 +68,10 @@ router.post('/login', async (req, res, next) => {
       return res.status(400).json({ success: false, message: '請輸入學號和密碼' });
     }
     const id = normalizeStudentId(studentId);
+    // App Review signs in at a demonstration school with invented pupils. Nothing typed here is kept or passed on.
+    if (config.review?.url && config.review.accounts.includes(id)) {
+      return res.json({ success: false, code: 'REVIEW_SITE', url: config.review.url + '/', message: '這是示範帳戶，正在前往示範學校，可能需要一分鐘。請在那裏再登入一次。' });
+    }
     const user = await users.findById(id);
     if (controller.signal.aborted || res.destroyed) return;
     if (!user) {

@@ -12,7 +12,9 @@ const when = value => new Date(value).toLocaleString(document.documentElement.la
 
 const item = row => `<li class="${row.id === chat?.id ? 'now' : ''}${waits(row) ? ' waits' : ''}"><a href="#${row.id}" ${row.id === chat?.id ? 'aria-current="page"' : ''}><b>${esc(who(row))}</b><small>${esc(row.title)}</small></a></li>`;
 function drawList() {
-  const first = chats.filter(waits), rest = chats.filter(row => !waits(row)).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+  // A reported answer waits behind a pupil who may be in trouble.
+  const later = row => Number(row.alert.reason === 'reported');
+  const first = chats.filter(waits).sort((a, b) => later(a) - later(b)), rest = chats.filter(row => !waits(row)).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   $('list').innerHTML = (first.length ? `<h2 class="alarm" data-icon="bell">${esc(t('s.waiting', { n: first.length }))}</h2><ul>${first.map(item).join('')}</ul>` : '')
     + byDay(rest).map(([name, rows]) => `<h2>${esc(t(name))}</h2><ul>${rows.map(item).join('')}</ul>`).join('') || `<p class="none">${esc(t('s.none'))}</p>`;
 }
@@ -22,7 +24,7 @@ function draw() {
   const { alert } = chat;
   about.className = `about${waits(chat) ? ' waits' : ''}`;
   about.innerHTML = `<div><h2>${esc(who(chat))}</h2>${alert ? `<p>${esc(waits(chat) ? t(`s.why.${alert.reason}`) : t('s.handledBy', { name: alert.handledBy, when: when(alert.handledAt) }))}</p>` : ''}</div>${waits(chat) ? `<button type="button" class="save" data-done data-icon="check">${esc(t('s.done'))}</button>` : ''}`;
-  talk.innerHTML = `<div class="messages">${chat.messages.map(message => message.role === 'user' ? `<div class="${message.help ? 'flagged' : ''}">${questionHtml(message)}${message.help ? `<p>${esc(t('s.flagged'))}</p>` : ''}</div>` : answerHtml(message)).join('')}</div>`;
+  talk.innerHTML = `<div class="messages">${chat.messages.map(message => message.role === 'user' ? `<div class="${message.help ? 'flagged' : ''}">${questionHtml(message)}${message.help ? `<p>${esc(t('s.flagged'))}</p>` : ''}</div>` : message.report ? `<div class="reported">${answerHtml(message, `<p class="told">${esc(t(`s.told.${message.report}`))}</p>`)}</div>` : answerHtml(message)).join('')}</div>`;
 }
 async function load() {
   const mine = ++turn, data = await api(picked.value ? `?class=${picked.value}` : '');
@@ -42,7 +44,7 @@ async function open() {
     chat = data.chat;
     draw(); drawList();
     // What needs a teacher is shown first; otherwise the newest.
-    const flagged = [...talk.querySelectorAll('.flagged')].pop();
+    const flagged = [...talk.querySelectorAll(chat.alert?.reason === 'reported' ? '.reported' : '.flagged')].pop();
     if (waits(chat) && flagged) flagged.scrollIntoView({ block: 'center' }); else talk.scrollTop = talk.scrollHeight;
   } catch (error) { toast(error.message, true); }
 }

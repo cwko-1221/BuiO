@@ -1,13 +1,13 @@
 {
-  "nameZh": "",
-  "nameEn": "",
-  "email": "",
-  "phone": "",
-  "addressZh": "",
-  "addressEn": "",
-  "privacyContactZh": "",
-  "privacyContactEn": "",
-  "retentionZh": "",
-  "retentionEn": "",
-  "effectiveDate": ""
+  "nameZh": "杯澳公立學校",
+  "nameEn": "Bui O Public School",
+  "email": "info@buiosch.edu.hk",
+  "phone": "+852 2984 1189",
+  "addressZh": "大嶼山貝澳羅屋村2號",
+  "addressEn": "2 Lo Uk Village, Pui O, Lantau Island, N.T., Hong Kong",
+  "privacyContactZh": "資訊科技主任",
+  "privacyContactEn": "Information Technology Coordinator",
+  "retentionZh": "保存至學生離校後一年。",
+  "retentionEn": "Retained until one year after the student leaves the school.",
+  "effectiveDate": "publication"
 }

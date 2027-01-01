@@ -269,6 +269,7 @@ export function renderAdminPage(redraw) {
       <div>
         <h2>${t('admin_title')}</h2>
         <p>${t('admin_desc')}</p>
+        <a href="/admin/retention">離校日期及到期預覽 · Retention</a>
       </div>
     </section>
 

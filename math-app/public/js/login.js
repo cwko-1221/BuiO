@@ -3,7 +3,7 @@
  * 處理學生登入表單提交
  */
 
-import { loginApi, requestAuth, resetLoginRecovery } from '/src/login-recovery.js';
+import { followToReviewSite, loginApi, requestAuth, resetLoginRecovery } from '/src/login-recovery.js';
 (function() {
     'use strict';
 
@@ -69,6 +69,7 @@ import { loginApi, requestAuth, resetLoginRecovery } from '/src/login-recovery.j
                     }
                 }, 500);
             } else {
+                if (followToReviewSite(data)) passwordInput.value = '';
                 showError(data.message || BuiI18n.t('m.loginFailed'));
                 loginBtn.disabled = false;
                 studentIdInput.readOnly = passwordInput.readOnly = false;

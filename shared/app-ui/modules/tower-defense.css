@@ -1,0 +1,391 @@
+/* ---- 晶核守衛戰 ---- light pages before and after the battle; in the battle a clear map between two columns. */
+html[data-app-ui="tower-defense"][data-app-phone] { --in-left: var(--buio-safe-left, 0px); --in-right: var(--buio-safe-right, 0px); }
+html[data-app-ui="tower-defense"][data-app-phone]:not([data-app-screen="gameScreen"]), html[data-app-ui="tower-defense"][data-app-phone]:not([data-app-screen="gameScreen"]) body { background: var(--app-bg); }
+html[data-app-ui="tower-defense"][data-app-phone]:not([data-app-screen="gameScreen"]) { --ink: var(--app-ink); --muted: var(--app-muted); --line: var(--app-line); --cyan: var(--app-teal); --gold: #9a6500; --shadow: none; }
+html[data-app-ui="tower-defense"][data-app-phone] body { color: var(--ink); font-size: 16px; }
+html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="gameScreen"] { --app-bar-color: #06131e; }
+.app-fort { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .app-fort { display: block; aspect-ratio: 16 / 9; margin-bottom: 14px; border-radius: 22px; background: #cfe6ff url("/shared/art/tower-defense.webp?v=20261226") center / cover no-repeat; }
+html[data-app-ui="tower-defense"][data-app-phone] .eyebrow { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] :is(.menu-topbar, .teacher-topbar).menu-topbar, html[data-app-ui="tower-defense"][data-app-phone] .teacher-topbar.teacher-topbar.teacher-topbar { background: var(--app-paper); }
+html[data-app-ui="tower-defense"][data-app-phone] :is(.menu-topbar, .teacher-topbar) .brand-link { flex: 1; color: var(--app-ink); font-size: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] :is(.menu-topbar, .teacher-topbar) .brand-link b { font-size: 18px; font-weight: 750; }
+html[data-app-ui="tower-defense"][data-app-phone] .menu-topbar .topbar-actions { margin: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] #menuAudioBtn { width: 44px; height: 44px; border: 0; background: none; color: var(--app-ink); font-size: 24px; }
+html[data-app-ui="tower-defense"][data-app-phone] .launch-button { display: flex; flex-direction: column; justify-content: center; min-height: 54px; margin: 0; padding: 6px 16px; border-radius: 16px; background: var(--app-teal); color: #fff; box-shadow: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .launch-button span { font-size: 17px; font-weight: 750; }
+html[data-app-ui="tower-defense"][data-app-phone] .launch-button small { margin-top: 1px; font-size: 14px; font-weight: 500; opacity: .92; }
+html[data-app-ui="tower-defense"][data-app-phone] .launch-button:disabled { opacity: 1; background: #a9b9b6; color: #fff; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-error:empty { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-error { margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: #fde9e4; color: #9c2f1d; font-size: 15px; font-weight: 600; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-empty { padding: 20px; border: 0; border-radius: 18px; background: #f3ead9; color: var(--app-muted); font-size: 16px; }
+
+/* join, choose a battlefield */
+html[data-app-ui="tower-defense"][data-app-phone] .screen:not(#gameScreen) { visibility: visible; padding: var(--app-top) 0 0; background: var(--app-bg); overflow-y: auto; }
+html[data-app-ui="tower-defense"][data-app-phone] .menu-screen::before { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .menu-topbar.menu-topbar.menu-topbar { position: sticky; z-index: 70; top: 0; box-shadow: 0 -30px 0 var(--app-paper), 0 calc(-1 * var(--app-top)) 0 var(--app-paper); backdrop-filter: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .screen:not(#gameScreen).active { display: flex; flex-direction: column; }
+html[data-app-ui="tower-defense"][data-app-phone] .screen:not(#gameScreen) > * { flex: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-shell { width: auto; margin: 0; padding: 14px 16px calc(20px + var(--app-bottom)); border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-shell h1 { margin: 4px 4px 0; font-size: 20px; line-height: 1.35; letter-spacing: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-shell > p { margin: 4px 4px 0; color: var(--app-muted); font-size: 15px; line-height: 1.5; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-room-list { gap: 12px; margin-top: 16px; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-room { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 12px; min-height: 84px; padding: 10px 14px 10px 10px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); color: var(--app-ink); }
+html[data-app-ui="tower-defense"][data-app-phone] .room-sigil { width: 62px; height: 62px; border-radius: 14px; background: url("/shared/art/tower-defense.webp?v=20261226") center / auto 120% no-repeat; font-size: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-room b { font-size: 17px; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-room small { overflow: hidden; color: var(--app-muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-room em { grid-column: 3; grid-row: 1; width: auto; padding: 7px 12px; background: var(--app-teal-soft); color: #075e61; font-size: 14px; font-weight: 700; }
+html[data-app-ui="tower-defense"][data-app-phone] .menu-layout { display: block; width: 100%; max-width: none; margin: 0; box-sizing: border-box; padding: 14px 16px 18px; }
+html[data-app-ui="tower-defense"][data-app-phone] .campaign-intro { padding: 4px 16px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="tower-defense"][data-app-phone] :is(.campaign-intro h1, .campaign-intro > p, .feature-row, .campaign-record, .guardian-rule, .console-heading > span, .console-heading small) { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-meta { display: block; margin: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-meta span { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; padding: 0; border: 0; border-radius: 0; background: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-meta span + span { border-top: 1px solid var(--app-line); }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-meta small { flex: none; color: var(--app-muted); font-size: 15px; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-meta b { margin: 0; color: var(--app-ink); font-size: 16px; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-meta span:nth-child(3) { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .mission-console { margin: 20px 0 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .mission-console::before { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .console-heading { margin: 0 4px 10px; }
+html[data-app-ui="tower-defense"][data-app-phone] .console-heading b { color: var(--app-ink); font-size: 18px; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-selector { grid-template-columns: 1fr; gap: 12px; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card { min-height: 132px; padding: 14px 16px; border: 0; border-radius: 20px; background: #0b2131; color: #fff; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card::before { opacity: 1; background: linear-gradient(180deg, transparent 20%, rgba(3, 11, 18, .86)), var(--map-image) center / cover; filter: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card .map-number { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card b { margin-top: 62px; font-size: 20px; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card small { color: #e4eef0; font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card .route-badge { right: 12px; top: 12px; padding: 5px 11px; border: 0; color: #fff; }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card.selected { box-shadow: 0 0 0 3px var(--app-bg), 0 0 0 6px var(--app-teal); }
+html[data-app-ui="tower-defense"][data-app-phone] .field-guide-preview { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0 16px 16px; padding: 4px 16px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="tower-defense"][data-app-phone] .field-guide-preview article { gap: 14px; padding: 13px 0; border: 0; border-radius: 0; background: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .field-guide-preview article + article { border-top: 1px solid var(--app-line); }
+html[data-app-ui="tower-defense"][data-app-phone] .field-guide-preview article > span { width: 24px; text-align: center; }
+html[data-app-ui="tower-defense"][data-app-phone] .field-guide-preview b { font-size: 16px; }
+html[data-app-ui="tower-defense"][data-app-phone] .field-guide-preview p { color: var(--app-muted); font-size: 15px; }
+html[data-app-ui="tower-defense"][data-app-phone] .app-dock.app-dock.app-dock { margin: auto 0 0; padding: 10px 16px calc(12px + var(--app-bottom)); }
+html[data-app-ui="tower-defense"][data-app-phone] .app-dock.app-dock .launch-button { min-height: 56px; }
+html[data-app-ui="tower-defense"][data-app-phone] .launch-button.classroom-wait:disabled { background: var(--app-teal-soft); color: #075e61; }
+
+/* the teacher */
+html[data-app-ui="tower-defense"][data-app-phone][data-app-role="teacher"], html[data-app-ui="tower-defense"][data-app-phone][data-app-role="teacher"] body { height: auto; min-height: 100dvh; overflow: visible; }
+/* the title stays, whatever the App makes of the page's height; what passes above it is covered */
+html[data-app-ui="tower-defense"][data-app-phone][data-app-role="teacher"] body.teacher-body { padding-top: var(--app-top) !important; padding-bottom: var(--app-bottom) !important; }
+html[data-app-ui="tower-defense"][data-app-phone][data-app-role="teacher"] .teacher-topbar.teacher-topbar.teacher-topbar.teacher-topbar { position: sticky; z-index: 70; top: var(--app-top); box-shadow: 0 calc(-1 * var(--app-top)) 0 var(--app-paper); }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-app { display: flex; flex-direction: column; width: auto; min-height: calc(100dvh - var(--app-top) - var(--app-bottom)); padding: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-screen { padding: 14px 16px 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-screen.active { flex: 1; display: flex; flex-direction: column; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-app .app-dock.app-dock.app-dock { margin: auto -16px calc(-1 * var(--app-bottom)); }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-hero { display: block; padding: 0 4px 16px; }
+html[data-app-ui="tower-defense"][data-app-phone] .guardian-lock { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-hero h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: 0; line-height: 1.35; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-hero p { margin: 0; color: var(--app-muted); font-size: 15px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-grid { display: flex; flex-direction: column; gap: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-card { padding: 16px; border: 1px solid var(--app-line); border-radius: 20px; background: var(--app-paper); box-shadow: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-card-head > span { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] :is(.teacher-card-head, .roster-heading) p { color: var(--app-muted); font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-set { min-height: 64px; border-radius: 15px; background: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-set.selected { border-color: var(--app-teal); background: var(--app-teal-soft); }
+html[data-app-ui="tower-defense"][data-app-phone] :is(.teacher-set small, .teacher-set i, .teacher-note) { color: var(--app-muted); font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .set-glyph { background: var(--app-teal-soft); }
+html[data-app-ui="tower-defense"][data-app-phone] .rule-summary div { border: 0; background: #f3ead9; }
+html[data-app-ui="tower-defense"][data-app-phone] .rule-summary small { color: var(--app-muted); font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .rule-summary b { color: var(--app-ink); font-size: 16px; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-command-head { display: block; padding: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-command-head h1 { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-command-head p { margin: 0 4px 16px; color: var(--app-muted); font-size: 15px; line-height: 1.5; text-align: center; }
+html[data-app-ui="tower-defense"][data-app-phone] #teacherLobby .room-command-head { display: flex; flex-direction: column-reverse; gap: 12px; align-items: stretch; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-code { min-width: 0; padding: 18px 16px 20px; border: 0; border-radius: 22px; background: var(--app-teal); color: #fff; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-code small { color: #fff; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+html[data-app-ui="tower-defense"][data-app-phone] .room-code b { margin: 2px 0 0; color: #fff; font-size: clamp(46px, 15.5vw, 64px); font-weight: 900; line-height: 1.1; letter-spacing: .05em; }
+html[data-app-ui="tower-defense"][data-app-phone] .roster-card { padding: 0; border: 0; background: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .roster-heading { margin: 4px 4px 12px; gap: 12px; }
+html[data-app-ui="tower-defense"][data-app-phone] .roster-heading h2 { font-size: 18px; }
+html[data-app-ui="tower-defense"][data-app-phone] .roster-heading > span { flex: none; background: var(--app-teal-soft); color: #075e61; font-size: 14px; font-weight: 700; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-roster { gap: 10px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-player { min-height: 64px; padding: 10px 14px 10px 10px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); box-sizing: border-box; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-avatar { background: var(--app-teal-soft); color: #075e61; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-main b { font-size: 17px; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-main small { color: var(--app-muted); font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-status { background: #f3ead9; color: var(--app-muted); font-size: 14px; font-weight: 700; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-status:is(.ready, .playing, .won) { background: #d9f3e6; color: #0b6b47; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-status.lost { background: #fde9e4; color: #9c2f1d; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-metrics { grid-column: 1 / -1; padding-left: 4px; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-metrics span { display: flex; align-items: baseline; justify-content: center; gap: 6px; background: #f3ead9; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-metrics small { color: var(--app-muted); font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .player-metrics b { margin: 0; font-size: 17px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-actions { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] #endClassroomBtn { display: none; flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--app-coral); font-size: 16px; font-weight: 750; }
+html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="teacherLive"] #endClassroomBtn { display: block; }
+html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="teacherLive"] .teacher-topbar .ghost-button { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="teacherLive"] .teacher-topbar .brand-link { padding-left: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-result-card { width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .result-crystal { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-result-card h1 { margin: 4px 0 0; font-size: 22px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-result-card > p { margin: 4px 0 0; color: var(--app-muted); font-size: 15px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list { gap: 0; margin: 16px 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list article { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; min-height: 64px; padding: 8px 14px; border-radius: 0; background: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list article + article { border-top: 1px solid var(--app-line); }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list article > span { grid-row: 1 / 3; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #efe5d3; color: var(--app-ink); }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list article:first-child > span { background: #ffd76a; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list div { grid-row: 1 / 3; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list b { font-size: 17px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list small { color: var(--app-muted); font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list strong { align-self: end; font-size: 17px; text-align: right; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-results-list em { align-self: start; color: var(--app-muted); font-size: 14px; text-align: right; }
+
+/* a phone that has not turned yet */
+html[data-app-ui="tower-defense"][data-app-phone] .rotate-notice { display: none; }
+@media (orientation: portrait) { html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="gameScreen"] .rotate-notice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: linear-gradient(#113b4a, #06131e); } }
+html[data-app-ui="tower-defense"][data-app-phone] .rotate-glyph { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .rotate-notice strong { margin-top: 18px; font-size: 21px; }
+html[data-app-ui="tower-defense"][data-app-phone] .rotate-notice span { margin: 0; color: #b6cbd5; font-size: 16px; }
+.app-turn-phone { display: block; width: 74px; height: 132px; border: 6px solid #fff; border-radius: 18px; box-sizing: border-box; background: linear-gradient(#ffffff42, #ffffff14); animation: app-turn 2.4s cubic-bezier(.6, 0, .3, 1) infinite; }
+.app-turn-leave { min-height: 50px; margin-top: 20px; padding: 0 30px; border: 0; border-radius: 25px; background: #ffffff2e; color: #fff; font: inherit; font-size: 17px; font-weight: 750; }
+html:not([data-app-phone]) .app-battle-more { display: none; }
+@keyframes app-turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { .app-turn-phone { animation: none; transform: rotate(-90deg); } }
+
+/* the battle: figures, focus, skills and questions on the left, pause on the right, towers under the map */
+@media (orientation: landscape) {
+  html[data-app-ui="tower-defense"][data-app-phone] { --dock: 74px; --left: 158px; --right: 48px; }
+  html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="gameScreen"], html[data-app-ui="tower-defense"][data-app-phone][data-app-screen="gameScreen"] :is(body, #app) { overflow: clip; }
+  html[data-app-ui="tower-defense"][data-app-phone] :is(.tower-panel, .question-panel):not(.open) { visibility: hidden; }
+  html[data-app-ui="tower-defense"][data-app-phone] .game-canvas { inset: 6px calc(var(--in-right) + var(--right) + 14px) calc(var(--dock) + var(--app-bottom) + 6px) calc(var(--in-left) + var(--left) + 14px); border-radius: 12px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .mission-chip { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-top { display: contents; }
+  html[data-app-ui="tower-defense"][data-app-phone] .resource-pills { position: absolute; z-index: 100; top: 8px; left: calc(var(--in-left) + 8px); display: grid; grid-template-columns: 1fr 1fr; width: var(--left); height: 84px; padding: 0; overflow: hidden; border-radius: 14px; backdrop-filter: none; box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-pill, html[data-app-ui="tower-defense"][data-app-phone] .hud-pill.score { display: grid; min-width: 0; padding: 0 0 0 9px; border: 0; grid-template-columns: 17px 1fr; grid-template-rows: 1fr; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-pill:nth-child(odd) { border-right: 1px solid #95e1eb2e; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-pill:nth-child(-n + 2) { border-bottom: 1px solid #95e1eb2e; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-pill > span { grid-row: 1; font-size: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-pill b { font-size: 17px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .hud-pill small { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .focus-meter { top: 98px; left: calc(var(--in-left) + 8px); width: var(--left); padding: 6px 10px 8px; box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .focus-label { font-size: 13px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .ability-dock { top: 144px; right: auto; left: calc(var(--in-left) + 8px); flex-direction: row; gap: 5px; width: var(--left); }
+  html[data-app-ui="tower-defense"][data-app-phone] .ability-dock button { width: 49px; height: 50px; border-radius: 13px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .ability-dock button > b { color: #c5d6de; font-size: 13px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab { left: calc(var(--in-left) + 8px); bottom: calc(var(--dock) + var(--app-bottom) + 6px); width: var(--left); height: 56px; padding: 6px 8px; box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab > span:nth-child(2) { display: block; min-width: 0; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-orb { flex: none; width: 34px; height: 34px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab b { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab small { font-size: 13px; color: #a8bfcb; white-space: nowrap; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab > i:empty { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .battle-controls { position: absolute; z-index: 100; top: 8px; right: calc(var(--in-right) + 8px); flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .battle-controls button { width: 48px; height: 48px; border: 1px solid #95e1eb2e; border-radius: 14px; background: rgba(6, 20, 34, .91); color: #edf9ff; font-size: 17px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .battle-controls :is(#helpBtn, #audioBtn, #exitBtn) { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-dock { height: calc(var(--dock) + var(--app-bottom)); gap: 8px; padding: 6px calc(var(--in-right) + 8px) calc(6px + var(--app-bottom)) calc(var(--in-left) + 8px); box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-cards { gap: 6px; max-width: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-card { height: 62px; padding: 4px 4px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-card kbd, html[data-app-ui="tower-defense"][data-app-phone] .tower-card small span { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-card b { font-size: 13px; line-height: 1.2; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-card small { justify-content: center; margin: 0; font-size: 13px; line-height: 1.2; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-portrait { width: 34px; height: 30px; margin: -3px auto -2px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button { flex: none; width: 112px; height: 62px; padding: 4px 8px; border-radius: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: center; gap: 1px 3px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button b { flex: 1 0 100%; margin: 0; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button > span { font-size: 13px; opacity: .8; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button b { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button small { font-size: 13px; opacity: .8; }
+  html[data-app-ui="tower-defense"][data-app-phone] .toast-stack { bottom: calc(var(--dock) + var(--app-bottom) + 14px); }
+  html[data-app-ui="tower-defense"][data-app-phone] .toast { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-banner { top: 70px; font-size: 16px; white-space: nowrap; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-panel { right: calc(var(--in-right) + 8px); top: 8px; bottom: calc(var(--dock) + var(--app-bottom) + 8px); width: 270px; max-height: none; padding: 12px; overflow-y: auto; box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-panel-icon { width: 44px; height: 44px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-panel .panel-close, html[data-app-ui="tower-defense"][data-app-phone] .question-panel .panel-close { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -6px -6px 0; color: #edf9ff; font-size: 26px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-panel-head b { font-size: 16px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-panel-head small { font-size: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-description { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-stats { margin-top: 10px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-stats div { padding: 6px 8px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-stats span { color: #a0b7c3; font-size: 13px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-stats b { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .target-field { margin: 8px 0; color: #a0b7c3; font-size: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .target-field select { min-height: 44px; padding: 0 10px; font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-actions button { min-height: 46px; font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .tower-record { color: #a0b7c3; font-size: 13px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-panel { top: 8px; right: calc(var(--in-right) + 8px); bottom: calc(8px + var(--app-bottom)); left: calc(var(--in-left) + 8px); display: flex; flex-direction: column; width: auto; padding: 12px 18px; box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-header { flex: none; gap: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-header > div:first-child { flex: 1; display: flex; align-items: baseline; gap: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-header span { font-size: 15px; letter-spacing: 0; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-header b { margin: 0; font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-panel h2 { margin: 6px 0; font-size: 22px; text-align: center; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-choices { flex: 1; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 124px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .choice-button { padding: 6px 14px; border-radius: 15px; font-size: 18px; color: #edf9ff; }
+  html[data-app-ui="tower-defense"][data-app-phone] .choice-button span { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-feedback { flex: none; min-height: 24px; margin-top: 8px; font-size: 16px; text-align: center; }
+  html[data-app-ui="tower-defense"][data-app-phone] #quizReference { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-panel:has(.question-image:not([hidden])) { display: grid; grid-template-columns: 40% 1fr; grid-template-rows: auto auto 1fr auto; column-gap: 16px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-panel:has(.question-image:not([hidden])) .question-header { grid-column: 1 / -1; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-panel .question-image { grid-row: 2 / 5; align-self: center; width: 100%; max-height: 240px; margin: 0; }
+  html[data-app-ui="tower-defense"][data-app-phone] .question-panel:has(.question-image:not([hidden])) .question-choices { grid-template-columns: 1fr; }
+  html[data-app-ui="tower-defense"][data-app-phone] .modal-backdrop { padding: 10px calc(var(--in-right) + 12px) calc(10px + var(--app-bottom)) calc(var(--in-left) + 12px); backdrop-filter: none; }
+  html[data-app-ui="tower-defense"][data-app-phone] :is(.help-card, .end-card) { width: 100%; max-width: 640px; max-height: 100%; padding: 16px 20px; overflow-y: auto; box-sizing: border-box; }
+  html[data-app-ui="tower-defense"][data-app-phone] .modal-close { width: 44px; height: 44px; font-size: 24px; }
+  html[data-app-ui="tower-defense"][data-app-phone] :is(.help-card, .end-card) h2 { margin: 0 0 12px; font-size: 22px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .help-grid b { font-size: 16px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .help-grid p { margin: 4px 0 0; color: #b4c9d3; font-size: 14px; line-height: 1.6; }
+  html[data-app-ui="tower-defense"][data-app-phone] .end-seal { width: 52px; height: 52px; margin-bottom: 8px; font-size: 28px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .end-card > p { margin: 0; color: #b4c9d3; font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .result-stats { margin: 12px 0; }
+  html[data-app-ui="tower-defense"][data-app-phone] .result-stats div { padding: 8px 6px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .result-stats span { color: #a0b7c3; font-size: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .end-actions > * { min-height: 50px; font-size: 16px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .battle-gate { z-index: 250; background: rgba(3, 14, 23, .93); backdrop-filter: none; }
+  html[data-app-ui="tower-defense"][data-app-phone]:has(.battle-gate:not([hidden])) .battle-controls { z-index: 260; }
+  html[data-app-ui="tower-defense"][data-app-phone]:has(.battle-gate:not([hidden])) .battle-controls > :not(.app-battle-more) { visibility: hidden; }
+}
+@media (orientation: landscape) and (max-width: 700px) { html[data-app-ui="tower-defense"][data-app-phone] { --left: 140px; } html[data-app-ui="tower-defense"][data-app-phone] .ability-dock button { width: 42px; } html[data-app-ui="tower-defense"][data-app-phone] .wave-button { width: 92px; } html[data-app-ui="tower-defense"][data-app-phone] .tower-card b { overflow: hidden; text-overflow: ellipsis; } }
+@media (orientation: landscape) and (max-height: 350px) { html[data-app-ui="tower-defense"][data-app-phone] { --dock: 68px; } html[data-app-ui="tower-defense"][data-app-phone] .ability-dock { top: 138px; } html[data-app-ui="tower-defense"][data-app-phone] .ability-dock button { height: 46px; } html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab { height: 48px; } }
+html[data-app-ui="tower-defense"][data-app-phone] .map-card small { white-space: normal; }
+html[data-app-ui="tower-defense"][data-app-phone] .classroom-room b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (orientation: landscape) {
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .wave-button { width: 124px; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .wave-button b { font-size: 14px; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .wave-button small { display: none; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .quiz-fab small { font-size: 0; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .quiz-fab b { font-size: 14px; white-space: normal; }
+}
+@media (orientation: landscape) and (max-width: 700px) { html[data-app-ui="tower-defense"][data-app-phone] .wave-button small, html[data-app-ui="tower-defense"][data-app-phone] .question-header span { display: none; } html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .wave-button { width: 92px; } html[data-app-ui="tower-defense"][data-app-phone] .wave-button b { font-size: 14px; } html[data-app-ui="tower-defense"][data-app-phone] .help-grid { grid-template-columns: 1fr; } }
+@media (max-width: 350px) { html[data-app-ui="tower-defense"][data-app-phone] .classroom-room { grid-template-columns: 48px minmax(0, 1fr) auto; } html[data-app-ui="tower-defense"][data-app-phone] .room-sigil { width: 48px; height: 48px; } html[data-app-ui="tower-defense"][data-app-phone] .classroom-room em { padding: 6px 9px; } }
+
+/* a tablet held upright may join and choose; only the battle asks to be turned, and it can be left */
+html[data-app-ui="tower-defense"]:not([data-app-phone], [data-app-screen="gameScreen"]) .rotate-notice { display: none !important; }
+html[data-app-ui="tower-defense"]:not([data-app-phone]) .rotate-glyph { display: none; }
+html[data-app-ui="tower-defense"]:not([data-app-phone]) .rotate-notice .app-turn-phone { margin: 0 auto 24px; }
+/* waiting for the class: the keep, large words, one line of what comes next */
+html[data-app-ui="tower-defense"][data-app-phone] .battle-gate { background: linear-gradient(#0d3140, #06131e); }
+html[data-app-ui="tower-defense"][data-app-phone] .battle-gate > div { display: grid; justify-items: center; gap: 16px; max-width: 560px; padding: 0 24px; text-align: center; }
+html[data-app-ui="tower-defense"][data-app-phone] .battle-gate .brand-crystal { width: 230px; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 22px; background: #cfe6ff url("/shared/art/tower-defense.webp?v=20261226") center / cover no-repeat; box-shadow: 0 0 0 1px #95e1eb40, 0 12px 40px #0008; font-size: 0; clip-path: none; transform: none; animation: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .battle-gate .brand-crystal::before, html[data-app-ui="tower-defense"][data-app-phone] .battle-gate .brand-crystal::after { display: none; }
+html[data-app-ui="tower-defense"][data-app-phone] .battle-gate h2 { margin: 0; color: #eefaff; font-size: 21px; line-height: 1.45; }
+html[data-app-ui="tower-defense"][data-app-phone] .battle-gate .launch-button { min-height: 52px; padding: 0 28px; border-radius: 16px; font-size: 17px; }
+html[data-app-ui="tower-defense"][data-app-phone] #startClassroomBtn:disabled { opacity: 1; }
+html[data-app-ui="tower-defense"][data-app-phone] #startClassroomBtn:disabled :is(b, span, small) { color: #54462f; opacity: 1; }
+html[data-app-ui="tower-defense"][data-app-phone] #startClassroomBtn small { font-size: 14px; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-player.offline { opacity: 1; }
+html[data-app-ui="tower-defense"][data-app-phone] .teacher-player.offline > :is(.player-avatar, .player-main, .player-metrics) { opacity: .62; }
+html[data-app-ui="tower-defense"][data-app-phone] .tower-actions button { padding-inline: 6px; white-space: nowrap; }
+html[data-app-ui="tower-defense"][data-app-phone] .tower-actions { grid-template-columns: 1fr auto; }
+@media (orientation: landscape) and (max-width: 700px) {
+  html[data-app-ui="tower-defense"][data-app-phone] { --left: 154px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .ability-dock button { width: 47px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-fab { gap: 5px; padding: 6px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .quiz-orb { width: 26px; height: 26px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button.wave-button.wave-button { width: 92px; padding: 4px 2px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .wave-button.wave-button b { font-size: 13px; line-height: 1.25; }
+}
+@media (max-width: 350px) {
+  html[data-app-ui="tower-defense"][data-app-phone] .player-metrics { gap: 5px; padding-left: 0; }
+  html[data-app-ui="tower-defense"][data-app-phone] .player-metrics span { flex-direction: column; align-items: center; gap: 0; min-width: 0; padding: 5px 2px; }
+  html[data-app-ui="tower-defense"][data-app-phone] .player-metrics small { font-size: 13px; }
+}
+html[data-app-ui="tower-defense"]:not([data-app-phone], [data-app-screen="gameScreen"]) .screen.active { visibility: visible; }
+html[data-app-ui="tower-defense"]:not([data-app-phone]) .rotate-notice { place-content: center; justify-items: center; gap: 12px; }
+html[data-app-ui="tower-defense"]:not([data-app-phone]) .rotate-notice :is(strong, span) { font-size: 20px; margin: 0; }
+@media (orientation: landscape) and (max-height: 350px) { html[data-app-ui="tower-defense"][data-app-phone] .tower-actions { position: sticky; z-index: 2; bottom: -12px; margin-inline: -12px; padding: 8px 12px; background: #0b2233; } html[data-app-ui="tower-defense"][data-app-phone] .tower-record { display: none; } }
+@media (orientation: landscape) and (max-width: 760px) {
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .tower-card b { overflow: visible; font-size: 13px; line-height: .95; white-space: normal; text-overflow: clip; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .tower-portrait { width: 20px; height: 18px; margin: -3px auto -2px; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .tower-card { padding: 3px 3px 2px; }
+  html[data-app-ui="tower-defense"][data-app-phone]:lang(en) .tower-card small { line-height: 1.1; }
+}
+@media (orientation: landscape) { html[data-app-ui="tower-defense"][data-app-phone] .toast-stack { right: calc(var(--in-right) + 66px); left: calc(var(--in-left) + var(--left) + 18px); width: auto; max-width: none; transform: none; justify-items: center; } }
+
+/* ---- on an iPad: only what differs from the phone (docs/app-release-standard.md, "On an iPad") ---- */
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .menu-topbar.menu-topbar.menu-topbar.menu-topbar { clip-path: none; box-shadow: 0 calc(-1 * var(--app-top)) 0 var(--app-paper); }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-topbar.teacher-topbar.teacher-topbar { clip-path: none; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] body { width: auto; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] [data-app-bar][data-app-bar] { box-sizing: border-box; height: auto; min-height: var(--app-bar); padding: 8px calc(var(--app-gap) - 6px) 8px var(--app-gap); box-shadow: none; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] [data-app-bar][data-app-bar] .brand-link b { font-size: 24px; font-weight: 800; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-side] [data-app-bar][data-app-bar] > .ghost-button { display: none; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .app-fort { aspect-ratio: 8 / 5; }
+/* joining: the picture beside the rooms */
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .classroom-shell { box-sizing: border-box; width: 100%; max-width: 1176px; margin: 0 auto; padding: 20px var(--app-gap); }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .classroom-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; align-items: start; gap: 0 28px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .classroom-shell > * { grid-column: 2; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .classroom-shell > .app-fort { grid-column: 1; grid-row: 1 / span 5; margin: 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .classroom-shell h1 { font-size: 24px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .classroom-shell > p { font-size: 17px; }
+/* choosing a battlefield */
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .menu-layout { max-width: 1176px; margin: 0 auto; padding: 20px var(--app-gap); }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .campaign-intro .classroom-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .classroom-meta span + span { border-top: 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .map-selector { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .map-card { min-height: clamp(210px, 32dvh, 330px); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .map-card b { margin-top: 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .field-guide-preview { box-sizing: border-box; width: calc(100% - 2 * var(--app-gap)); max-width: 1120px; margin: 0 auto 16px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .field-guide-preview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] .field-guide-preview article + article { border-top: 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .app-dock.app-dock.app-dock { padding: 14px var(--app-gap) calc(14px + var(--app-bottom)); }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .app-dock.app-dock.app-dock { display: flex; justify-content: flex-end; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .app-dock.app-dock .launch-button.launch-button { flex: 0 0 auto; width: auto; min-width: 280px; padding-inline: 28px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-result-card .app-fort.is-small { width: min(360px, 100%); margin-inline: auto; }
+/* the teacher */
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-screen { box-sizing: border-box; width: 100%; max-width: 1176px; margin: 0 auto; padding: 20px var(--app-gap) 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-app .app-dock.app-dock.app-dock { margin: auto 0 calc(-1 * var(--app-bottom)); padding-inline: 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] :is(#teacherSetup, #teacherLobby).active { display: grid !important; align-content: stretch; align-items: start; gap: 0 28px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] #teacherSetup.active { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] #teacherSetup > * { grid-column: 2; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] #teacherSetup > .app-fort { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] #teacherLobby.active { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: 1fr auto; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone][data-app-two] :is(#teacherSetup, #teacherLobby) > .app-dock { grid-column: 1 / -1; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .room-code { padding: 32px 16px 36px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .room-code b { font-size: clamp(46px, 6.6vw, 88px); }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .room-command-head p { font-size: 17px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .roster-heading h2 { font-size: 22px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .roster-heading p { font-size: 16px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-roster { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-roster > .room-empty { grid-column: 1 / -1; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-roster.live { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-player.teacher-player.teacher-player { grid-template-columns: 40px minmax(0, 1fr) auto; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-player.teacher-player .player-metrics { grid-column: 1 / -1; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .player-main b { font-size: 19px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-result-card { width: 100%; max-width: 780px; margin: 0 auto; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-results-list article { min-height: 72px; padding-inline: 20px; }
+html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .teacher-results-list :is(b, strong) { font-size: 20px; }
+/* the battle: the same places, larger for larger hands */
+@media (orientation: landscape) {
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] { --dock: 104px; --left: 206px; --right: 58px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .resource-pills { height: 104px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .hud-pill, html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .hud-pill.score { grid-template-columns: 22px 1fr; padding-left: 12px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .hud-pill b { font-size: 21px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .hud-pill > span { font-size: 17px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .focus-meter { top: 122px; padding: 9px 12px 11px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .focus-label { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .ability-dock { top: 180px; gap: 7px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .ability-dock button { width: 64px; height: 66px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .ability-dock button > b { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .quiz-fab { height: 76px; padding: 8px 12px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .quiz-orb { width: 44px; height: 44px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .quiz-fab b { font-size: 18px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .quiz-fab small { font-size: 14px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .battle-controls button { width: 56px; height: 56px; font-size: 20px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-cards { gap: 10px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-card { height: 90px; padding: 8px 6px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-card b { font-size: 16px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-card small { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-portrait { width: 46px; height: 40px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .wave-button.wave-button { width: 156px; height: 90px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .wave-button b { order: -1; font-size: 19px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .question-panel.question-panel.open { box-shadow: 0 0 0 200vmax #020a12b8; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-dock-label { display: none; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .wave-button :is(span, small) { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-panel { bottom: auto; max-height: calc(100dvh - var(--dock) - var(--app-bottom) - 24px); width: 330px; padding: 18px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-panel-head b { font-size: 19px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-stats b { font-size: 18px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-stats span { font-size: 15px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .tower-actions button { min-height: 52px; font-size: 17px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .question-panel { inset: 50% auto auto 50%; width: min(820px, 100vw - 80px); max-height: calc(100dvh - 80px); padding: 26px 30px; border-radius: 24px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone]:has(.question-panel.open) .question-panel { transform: translate(-50%, -50%); }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .question-panel h2 { margin: 18px 0 22px; font-size: 32px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .question-choices { min-height: 210px; gap: 14px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .choice-button { font-size: 23px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .question-feedback { font-size: 19px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .modal-backdrop { padding: 40px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] :is(.help-card, .end-card) { max-width: 760px; padding: 28px 32px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .help-grid b { font-size: 19px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .help-grid p { font-size: 16px; }
+  html[data-app-ui="tower-defense"][data-app-pad][data-app-phone] .toast { font-size: 18px; }
+}

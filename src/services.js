@@ -2,7 +2,7 @@ import { state, updateState } from './store.js';
 import { t } from './i18n.js';
 import { isModuleHidden, setHiddenModules } from './config.js';
 import { requestAuth, resetLoginRecovery } from './login-recovery.js';
-export { loginApi, resetLoginRecovery } from './login-recovery.js';
+export { followToReviewSite, loginApi, resetLoginRecovery } from './login-recovery.js';
 
 let activeSessionsCache = [];
 let sessionRequest = null;

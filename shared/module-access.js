@@ -17,6 +17,7 @@
 const config = require('../config');
 const store = require('../db/jsonStore');
 const { getPool } = require('../math-app/db/database');
+const { isApp, APP_EXCLUDED_MODULES } = require('./app-client.cjs');
 
 const SETTING_KEY = 'moduleAccess';
 const REFRESH_MS = 10000;
@@ -98,6 +99,9 @@ function refresh() {
 
 const hidden = () => IDS.filter(id => choices[id] ?? config.hiddenModules.includes(id));
 const isHidden = id => choices[id] ?? config.hiddenModules.includes(id);
+/** The same for one visitor: the app never offers some modules, whatever the Admin page says. */
+const hiddenFor = req => isApp(req) ? [...new Set([...hidden(), ...APP_EXCLUDED_MODULES])] : hidden();
+const isHiddenFor = (req, id) => isHidden(id) || (isApp(req) && APP_EXCLUDED_MODULES.includes(id));
 
 /** Wait for the saved choices once after a start, but never hold up a visitor for a slow database. */
 async function ready() {
@@ -134,7 +138,7 @@ function middleware(req, res, next) {
   const id = moduleFor(req.method, req.path);
   if (!id) return next();
   ready().then(() => {
-    if (!isHidden(id)) return next();
+    if (!isHiddenFor(req, id)) return next();
     res.set('Cache-Control', 'no-store');
     if (req.path.toLowerCase().startsWith('/api/')) {
       return res.status(410).json({ success: false, code: 'MODULE_HIDDEN', message: '此功能暫時停用。' });
@@ -143,4 +147,4 @@ function middleware(req, res, next) {
   }).catch(next);
 }
 
-module.exports = { IDS, hidden, isHidden, middleware, moduleFor, ready, setHidden };
+module.exports = { IDS, hidden, hiddenFor, isHidden, isHiddenFor, middleware, moduleFor, ready, setHidden };

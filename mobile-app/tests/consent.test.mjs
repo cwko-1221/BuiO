@@ -33,7 +33,7 @@ test('every text about "AI Help" says so, in both languages', async t => {
   const cloudflare = page => page.split('\n').find(line => line.includes('<dt>Cloudflare</dt>'));
   const chinese = [consent], english = [consent];
   if (existsSync(urlOf('legal/privacy.zh.html'))) {
-    const notes = await read('docs/app-store-submission.md');
+    const notes = await read('docs/app-review-ai.md');
     chinese.push(cloudflare(await read('legal/privacy.zh.html')));
     english.push(cloudflare(await read('legal/privacy.en.html')), notes.split('\n').find(line => line.includes('"AI Help" button')));
   } else t.diagnostic('privacy policy and submission notes checked in the full repository');

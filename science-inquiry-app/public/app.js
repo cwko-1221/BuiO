@@ -52,7 +52,7 @@
   const heart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>';
 function renderTeacherComments(comments){
   if(!comments?.length)return '';
-  return `<section class="teacher-comments" aria-label="${tr('老師回應','Teacher replies')}"><h4>${tr('老師回應','Teacher replies')}</h4>${comments.map(comment=>`<div class="teacher-comment"><div class="comment-author"><strong>${esc(comment.teacherName)}</strong><time>${date(comment.createdAt)}</time></div><p>${esc(comment.message)}</p></div>`).join('')}</section>`;
+  return `<section class="teacher-comments" aria-label="${tr('老師回應','Teacher replies')}"><h4>${tr('老師回應','Teacher replies')}</h4>${comments.map(comment=>`<div class="teacher-comment" data-reply="${esc(comment.id)}"><div class="comment-author"><strong>${esc(comment.teacherName)}</strong><time>${date(comment.createdAt)}</time></div><p>${esc(comment.message)}</p></div>`).join('')}</section>`;
 }
 function renderCommentEditor(id){
   return `<div class="public-comment-editor"><label for="comment-${id}">${tr('公開回應（選填，會顯示在發現廣場）','Public reply (optional, shown in Discover)')}</label><textarea id="comment-${id}" data-comment maxlength="2000" rows="3" placeholder="${tr('回答同學的疑問，或給一點探究建議…','Answer the question or suggest something to investigate…')}"></textarea><button type="button" class="secondary" data-add-comment>${tr('發佈回應','Post reply')}</button></div>`;

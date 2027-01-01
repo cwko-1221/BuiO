@@ -1,0 +1,253 @@
+/* ---- AI 聊天助手 ---- */
+@keyframes ac-rise { from { transform: translateY(40px); opacity: 0; } }
+
+/* ---- the frame: bar, conversation, question box ---- */
+html[data-app-phone][data-app-phone] .page.page { height: calc(var(--tall, 100dvh) - var(--app-top) - var(--app-bottom)); }
+html[data-app-phone][data-app-phone] body { font-size: 17px; line-height: 1.7; }
+html[data-app-phone][data-app-phone] .bui-bar.bui-bar.bui-bar.bui-bar { flex-wrap: nowrap; padding-right: 6px; gap: 0; }
+html[data-app-phone][data-app-phone] .bui-bar > :is(#pupilsLink, #usage, #freeUsage, #googleUsage, #openChats) { display: none !important; }
+html[data-app-phone][data-app-phone] .bui-bar > .left[data-n] { margin-right: 2px; padding: 4px 11px; font-size: 0; }
+html[data-app-phone][data-app-phone] .bui-bar > .left[data-n]::before { content: attr(data-n); font-size: 14px; }
+html[data-app-phone][data-app-phone] .ac-round { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--app-ink); font-size: 22px; }
+html[data-app-phone][data-app-phone] .ac-round > * { width: 24px; height: 24px; margin: 0; }
+html[data-app-phone][data-app-phone] .ac-round:active { background: var(--app-teal-soft); }
+html[data-app-phone][data-app-phone] .ac-more[data-dot]::after { content: ""; position: absolute; top: 7px; right: 5px; width: 11px; height: 11px; border: 2px solid var(--app-paper); border-radius: 50%; background: #c9492f; }
+html[data-app-phone][data-app-phone] .talk.talk { overscroll-behavior: contain; scrollbar-width: none; }
+html[data-app-phone][data-app-phone] .talk::-webkit-scrollbar, html[data-app-phone][data-app-phone] .list::-webkit-scrollbar, html[data-app-phone][data-app-phone] .words pre::-webkit-scrollbar { display: none; }
+html[data-app-phone][data-app-phone] .messages.messages { padding: 16px 16px 20px; }
+html[data-app-phone][data-app-phone] .question.question { max-width: 84%; margin-bottom: 18px; padding: 10px 16px; border-radius: 20px 20px 6px 20px; background: var(--app-teal); color: #fff; font-size: 17px; line-height: 1.6; }
+html[data-app-phone][data-app-phone] .answer.answer { margin-bottom: 22px; }
+html[data-app-phone][data-app-phone] .words :is(h2, h3, h4) { margin: 1.1em 0 .4em; font-size: 18px; font-weight: 800; }
+html[data-app-phone][data-app-phone] .words :is(p, li) { font-size: 17px; line-height: 1.75; }
+html[data-app-phone][data-app-phone] .words pre { max-width: 100%; padding: 14px; border-radius: 14px; font-size: 15px; line-height: 1.6; scrollbar-width: none; }
+html[data-app-phone][data-app-phone] .table.table { scrollbar-width: none; font-size: 16px; }
+html[data-app-phone][data-app-phone] .table:has([data-app-table="cards"]) { overflow: visible; border: 0; border-radius: 0; background: none; }
+html[data-app-phone][data-app-phone] .steps.steps { font-size: 14px; }
+html[data-app-phone][data-app-phone] .steps b { border-radius: 10px; font-size: 14px; }
+html[data-app-phone][data-app-phone] .tools.tools { gap: 0; margin: 4px 0 0 -10px; }
+html[data-app-phone][data-app-phone] .tools .quiet { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 0; }
+html[data-app-phone][data-app-phone] .tools .quiet::before { width: 21px; height: 21px; margin: 0; font-size: 20px; }
+html[data-app-phone][data-app-phone] .tools .quiet:active { background: var(--app-teal-soft); }
+html[data-app-phone][data-app-phone] .tools .by { font-size: 13px; }
+html[data-app-phone][data-app-phone] .problem.problem { border-radius: 18px; }
+html[data-app-phone][data-app-phone] .problem .quiet, html[data-app-phone][data-app-phone] .offer .quiet { min-height: 46px; border-radius: 14px; font-size: 16px; }
+html[data-app-phone][data-app-phone] .talk > .problem { width: auto; margin: 16px; padding: 18px; }
+html[data-app-phone][data-app-phone] .talk > .problem .quiet { width: 100%; }
+html[data-app-phone][data-app-phone] .messages > .problem { padding: 14px 16px; }
+html[data-app-phone][data-app-phone] .toast { bottom: calc(150px + var(--app-bottom)); width: max-content; border-radius: 14px; font-size: 15px; }
+
+/* ---- the question box ---- */
+html[data-app-phone][data-app-phone] .ask.ask { padding: 6px 12px 8px; background: var(--app-bg); }
+html[data-app-phone][data-app-phone] .ask .box.box { border: 1px solid var(--app-line); border-radius: 26px; box-shadow: 0 2px 12px #33291f14; }
+html[data-app-phone][data-app-phone] .ask .box:focus-within { border-color: var(--app-teal); box-shadow: none; }
+html[data-app-phone][data-app-phone] .ask textarea { font-size: 17px; line-height: 1.55; }
+html[data-app-phone][data-app-phone] .ask .note { display: none; }
+html[data-app-phone][data-app-phone][data-ac-talk] .ask .note.working { display: none; }
+html[data-app-phone][data-app-phone] .ask .note.working:not([hidden]) { display: block; margin: 6px 6px 0; font-size: 13px; line-height: 1.45; }
+html[data-app-phone][data-app-phone] .ask .attach { width: 44px; margin: 0; }
+html[data-app-phone][data-app-phone] .ask .modes { padding: 3px; background: #efe5d3; }
+html[data-app-phone][data-app-phone] .ask .modes span { min-height: 38px; padding: 0 12px; font-size: 15px; font-weight: 650; }
+html[data-app-phone][data-app-phone] .ask .modes label::after { content: ""; position: absolute; inset: -3px 0; }
+html[data-app-phone][data-app-phone] .ask .modes input { z-index: 1; }
+html[data-app-phone][data-app-phone] .ask .think { display: none; }
+html[data-app-phone][data-app-phone] .ask .model { flex: 1 1 60px; justify-content: flex-start; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; background: none; font-size: 15px; }
+html[data-app-phone][data-app-phone] .ask .model b { overflow: hidden; text-overflow: ellipsis; }
+html[data-app-phone][data-app-phone] .ask .tray { border-radius: 20px; }
+html[data-app-phone][data-app-phone] .ask .tray .drop { width: 44px; height: 44px; top: 0; right: 0; background: radial-gradient(circle, #33291fd1 16px, transparent 17px); }
+html[data-app-phone][data-app-phone] .pupil .ask .note { display: block; margin: 6px 8px 0; font-size: 13px; line-height: 1.45; }
+html[data-app-phone][data-app-phone][data-app-keyboard] .ask .note { display: none; }
+
+/* ---- the first screen ---- */
+html[data-app-phone][data-app-phone] .start.start { padding: 20px 16px 16px; }
+html[data-app-phone][data-app-phone] .start h2 { font-size: 25px; font-weight: 800; }
+html[data-app-phone][data-app-phone] .start > p { margin: 4px 0 16px; font-size: 16px; line-height: 1.55; }
+html[data-app-phone][data-app-phone] .start h3 { display: none; }
+html[data-app-phone][data-app-phone] .ac-groups { margin: 0 0 12px; }
+html[data-app-phone][data-app-phone] [data-ac-off] { display: none !important; }
+html[data-app-phone][data-app-phone] .starts.starts { display: block; overflow: hidden; border: 1px solid var(--app-line); border-radius: 20px; background: var(--app-paper); }
+html[data-app-phone][data-app-phone] .starts button { width: 100%; min-height: 68px; gap: 14px; padding: 10px 14px; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; }
+html[data-app-phone][data-app-phone] .starts button:first-child { border-top: 0; }
+html[data-app-phone][data-app-phone] .starts button:active { background: var(--app-teal-soft); }
+html[data-app-phone][data-app-phone] .starts i { width: 42px; height: 42px; border-radius: 13px; }
+html[data-app-phone][data-app-phone] .starts b { font-size: 17px; }
+html[data-app-phone][data-app-phone] .starts small { font-size: 14px; }
+
+/* ---- past conversations: a page of its own ---- */
+html[data-app-phone][data-app-phone][data-ac="teacher"] .chats.chats, html[data-app-phone][data-app-phone][data-ac="pupil"] .chats.chats { position: fixed; z-index: 70; inset: 0; width: 100%; padding: var(--app-top) 0 var(--app-bottom); border: 0; background: var(--app-bg); transform: translateX(100%); }
+html[data-app-phone][data-app-phone][data-ac="teacher"] .chats.open, html[data-app-phone][data-app-phone][data-ac="pupil"] .chats.open { transform: none; box-shadow: none; }
+html[data-app-phone][data-app-phone] .veil { display: none; }
+html[data-app-phone][data-app-phone] .chats > .new { display: none; }
+html[data-app-phone][data-app-phone] .ac-head { display: flex; flex: none; align-items: center; min-height: 52px; padding: 4px 12px 4px 4px; background: var(--app-paper); box-shadow: 0 calc(-1 * var(--app-top)) 0 var(--app-paper); border-bottom: 1px solid var(--app-line); }
+html[data-app-phone][data-app-phone] .ac-head strong { flex: 1; font-size: 18px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .ac-fresh { min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--app-teal); color: #fff; font-size: 16px; font-weight: 750; }
+html[data-app-phone][data-app-phone] .chats .list { margin: 0; padding: 6px 14px 16px; overscroll-behavior: contain; scrollbar-width: none; }
+html[data-app-phone][data-app-phone] .chats .list h2 { margin: 16px 4px 8px; font-size: 14px; }
+html[data-app-phone][data-app-phone] .chats .list ul { overflow: hidden; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-phone][data-app-phone] .chats .list li { min-height: 58px; border-top: 1px solid var(--app-line); border-radius: 0; }
+html[data-app-phone][data-app-phone] .chats .list li:first-child { border-top: 0; }
+html[data-app-phone][data-app-phone] .chats .list a { display: block; padding: 10px 4px 10px 16px; border-radius: 0; font-size: 16px; line-height: 1.45; }
+html[data-app-phone][data-app-phone] .chats .list li button { width: 48px; height: 48px; opacity: 1; font-size: 17px; }
+html[data-app-phone][data-app-phone] .chats .list .none { padding: 48px 20px; font-size: 16px; text-align: center; }
+html[data-app-phone][data-app-phone] .chats .keep { margin: 0; padding: 10px 20px; font-size: 13px; text-align: center; }
+html[data-app-phone][data-app-phone] .chats > .notes { display: none; }
+
+/* ---- windows that rise from below ---- */
+html[data-app-phone][data-app-phone] :is(.usage-panel, .models):not([hidden]) { position: fixed; z-index: 9000; inset: auto 0 0; width: 100%; max-width: none; max-height: 82dvh !important; margin: 0; padding: 0 16px calc(20px + var(--app-bottom)); overflow: hidden auto; border: 0; border-radius: 24px 24px 0 0; background: var(--app-paper); box-shadow: 0 0 0 100vmax #231c146b; scrollbar-width: none; animation: ac-rise .22s ease-out; }
+html[data-app-phone][data-app-phone] .ac-done { position: sticky; z-index: 3; top: 0; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px 8px; padding: 20px 8px 8px 20px; background: var(--app-paper); }
+html[data-app-phone][data-app-phone] .ac-done::before { content: ""; position: absolute; top: 8px; left: calc(50% - 20px); width: 40px; height: 5px; border-radius: 3px; background: #d9c9ae; }
+html[data-app-phone][data-app-phone] .ac-done strong { font-size: 19px; }
+html[data-app-phone][data-app-phone] .ac-done button { min-width: 60px; min-height: 44px; border: 0; background: none; color: #075e61; font-size: 16px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .models legend { padding: 8px 0 4px; font-size: 15px; }
+html[data-app-phone][data-app-phone] .models .pick { margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; }
+html[data-app-phone][data-app-phone] .models .pick:has(:checked) { border-color: var(--app-teal); background: var(--app-teal-soft); }
+html[data-app-phone][data-app-phone] .models .pick input { width: 22px; height: 22px; }
+html[data-app-phone][data-app-phone] .models .pick b { font-size: 17px; }
+html[data-app-phone][data-app-phone] .models .pick small { font-size: 14px; line-height: 1.5; }
+html[data-app-phone][data-app-phone] .ac-think { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; text-align: left; }
+html[data-app-phone][data-app-phone] .ac-think :is(b, small) { display: block; line-height: 1.4; }
+html[data-app-phone][data-app-phone] .ac-think b { font-size: 17px; }
+html[data-app-phone][data-app-phone] .ac-think small { color: var(--app-muted); font-size: 14px; }
+html[data-app-phone][data-app-phone] .ac-think i { position: relative; flex: none; width: 52px; height: 32px; border-radius: 16px; background: #cfc6b6; transition: background .15s; }
+html[data-app-phone][data-app-phone] .ac-think i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: left .15s; }
+html[data-app-phone][data-app-phone] .ac-think[aria-checked="true"] i { background: var(--app-teal); }
+html[data-app-phone][data-app-phone] .ac-think[aria-checked="true"] i::after { left: 23px; }
+html[data-app-phone][data-app-phone] .usage-panel :is(p, .small) { font-size: 15px; }
+html[data-app-phone][data-app-phone] .usage-panel .usage-account { min-height: 56px; border-radius: 14px; }
+html[data-app-phone][data-app-phone] .usage-panel .usage-account :is(small, .usage-tag) { font-size: 13px; }
+html[data-app-phone][data-app-phone] .remembered.remembered { padding: 22px 16px calc(16px + var(--app-bottom)); }
+html[data-app-phone][data-app-phone] .remembered h2 { font-size: 19px; }
+html[data-app-phone][data-app-phone] .remembered p { font-size: 16px; }
+html[data-app-phone][data-app-phone] .remembered > .quiet, html[data-app-phone][data-app-phone] .remembered > .row button { min-height: 50px; border-radius: 15px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .remembered > .quiet { width: 100%; }
+html[data-app-phone][data-app-phone] .asking .q-format .chips { display: grid; grid-template-columns: 1fr 1fr; }
+html[data-app-phone][data-app-phone] .asking .q-format .chip span { height: 100%; align-content: start; }
+html[data-app-phone][data-app-phone] .ac-know { margin: 0 0 12px; font-size: 16px; line-height: 1.65; }
+
+/* ---- a game or a lesson on the whole screen ---- */
+html[data-app-phone][data-app-phone] .stage.stage { position: fixed; z-index: 75; inset: 0; padding: var(--app-top) 0 var(--app-bottom); background: var(--app-paper); }
+html[data-app-phone][data-app-phone] .stage header { gap: 4px; min-height: 52px; padding: 4px 10px 4px 4px; }
+html[data-app-phone][data-app-phone] .stage header :is([data-stage="close"], .shut) { order: -1; }
+html[data-app-phone][data-app-phone] .stage header .quiet { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 20px; }
+html[data-app-phone][data-app-phone] .stage header .quiet::before { margin: 0; }
+html[data-app-phone][data-app-phone] .stage header .wider { display: none; }
+html[data-app-phone][data-app-phone] .stage h2 { font-size: 18px; }
+html[data-app-phone][data-app-phone] .stage .give { min-height: 44px; padding: 0 14px; border-radius: 14px; font-size: 15px; }
+html[data-app-phone][data-app-phone] .stage .deck { padding: 8px 12px; }
+html[data-app-phone][data-app-phone] .stage .deck p { flex: 1 0 100%; font-size: 14px; line-height: 1.45; }
+html[data-app-phone][data-app-phone] .stage .deck button { flex: 1 1 auto; min-height: 44px; padding: 0 12px; border-radius: 13px; font-size: 15px; white-space: nowrap; }
+html[data-app-phone][data-app-phone] .stage .given { font-size: 14px; line-height: 1.5; }
+html[data-app-phone][data-app-phone] .game.game { border-radius: 20px; }
+html[data-app-phone][data-app-phone] .game .play { min-height: 50px; border-radius: 15px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .game small { font-size: 14px; }
+html[data-app-phone][data-app-phone] .file .acts .quiet, html[data-app-phone][data-app-phone] .file .acts > * { min-height: 46px; border-radius: 14px; }
+
+/* ---- questions before a presentation is made ---- */
+html[data-app-phone][data-app-phone] .asking.asking { gap: 20px; padding: 16px; border-radius: 20px; }
+html[data-app-phone][data-app-phone] .asking legend, html[data-app-phone][data-app-phone] .asking .more b { font-size: 17px; }
+html[data-app-phone][data-app-phone] .asking .chip span { min-height: 46px; font-size: 16px; }
+html[data-app-phone][data-app-phone] .asking :is(textarea, .other input) { font-size: 16px; }
+html[data-app-phone][data-app-phone] .asking .begin button { min-height: 50px; border-radius: 15px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .asking .q-style .chips { scrollbar-width: none; }
+
+/* ---- what pupils wrote ---- */
+html[data-app-phone][data-app-phone] .reader .bui-bar #openChats { display: none !important; }
+html[data-app-phone][data-app-phone] .reader .chats.chats { position: absolute; inset: 0; width: 100%; padding: 12px 0 0; border: 0; background: var(--app-bg); box-shadow: none; transition: none; }
+html[data-app-phone][data-app-phone] .reader .chats > .app-segments { flex: none; margin: 0 14px; }
+html[data-app-phone][data-app-phone] .reader .chats .list a { position: relative; padding: 10px 36px 10px 16px; }
+html[data-app-phone][data-app-phone] .reader .chats .list a::after { content: ""; position: absolute; top: calc(50% - 5px); right: 16px; width: 9px; height: 9px; border: solid #a59583; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+html[data-app-phone][data-app-phone] .reader .chats .list b { font-size: 17px; }
+html[data-app-phone][data-app-phone] .reader .chats .list small { font-size: 15px; }
+html[data-app-phone][data-app-phone] .reader .chats .list li { margin: 0; }
+html[data-app-phone][data-app-phone] .reader .chats .list li.waits { background: #fdeee9; }
+html[data-app-phone][data-app-phone] .reader .chats .list li:is(.now, .waits.now) { box-shadow: none; }
+html[data-app-phone][data-app-phone] .reader .about:not(.waits) { display: none; }
+html[data-app-phone][data-app-phone] .reader .about.waits { margin: 12px 14px 0; padding: 14px 16px; border: 1px solid #efc4b7; border-radius: 18px; }
+html[data-app-phone][data-app-phone] .reader .about h2 { display: none; }
+html[data-app-phone][data-app-phone] .reader .about p { font-size: 16px; line-height: 1.55; }
+html[data-app-phone][data-app-phone] .reader .about .save { width: 100%; min-height: 50px; border-radius: 15px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .flagged .question { box-shadow: none; background: #a83a24; }
+html[data-app-phone][data-app-phone] .flagged p { font-size: 14px; }
+
+/* ---- rules ---- */
+html[data-app-phone][data-app-phone] .rules .bui-bar .saved { display: none; }
+html[data-app-phone][data-app-phone] .rules .bui-bar .save { display: none; }
+html[data-app-phone][data-app-phone] .ac-save { flex: none; position: static; margin: 0; padding: 10px 14px 12px; border-top: 1px solid var(--app-line); background: var(--app-paper); }
+html[data-app-phone][data-app-phone] .ac-save .app-button { flex: 1; min-height: 52px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .columns[data-ac-part="trial"] + .ac-save { display: none; }
+html[data-app-phone][data-app-phone] .ac-state:empty { display: none; }
+html[data-app-phone][data-app-phone] .ac-parts { flex: none; width: auto; margin: 10px 14px 0; }
+html[data-app-phone][data-app-phone] .rules .page.page { min-height: 0; }
+html[data-app-phone][data-app-phone] .rules .columns { display: block; overflow: hidden auto; scrollbar-width: none; }
+html[data-app-phone][data-app-phone] .rules .columns[data-ac-part="rules"] > .trial, html[data-app-phone][data-app-phone] .rules .columns[data-ac-part="trial"] > .sheet { display: none; }
+html[data-app-phone][data-app-phone] .rules .columns[data-ac-part="trial"] { display: flex; overflow: hidden; }
+html[data-app-phone][data-app-phone] .rules .sheet { width: 100%; max-width: none; height: auto; padding: 12px 14px 28px; overflow: visible; border: 0; background: none; }
+html[data-app-phone][data-app-phone] .rules .sheet .lead { margin: 0 2px 12px; font-size: 15px; line-height: 1.6; }
+html[data-app-phone][data-app-phone] .ac-state { margin: 0 2px 4px; color: var(--app-muted); font-size: 14px; }
+html[data-app-phone][data-app-phone] .rules .sheet .field { margin: 0 0 12px; padding: 16px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-phone][data-app-phone] .rules .sheet .field > :is(b, legend) { font-size: 17px; font-weight: 750; }
+html[data-app-phone][data-app-phone] .rules .sheet fieldset.field > legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; }
+html[data-app-phone][data-app-phone] .rules .sheet fieldset.field > legend + * { clear: both; }
+html[data-app-phone][data-app-phone] .rules .sheet .field small { font-size: 14px; line-height: 1.5; }
+html[data-app-phone][data-app-phone] .rules .sheet :is(textarea, .short input) { width: 100%; border: 1px solid #d9c9ae; border-radius: 14px; font-size: 16px; }
+html[data-app-phone][data-app-phone] .rules .classes { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; }
+html[data-app-phone][data-app-phone] .rules .classes label { position: relative; justify-content: center; min-height: 50px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .rules .classes input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+html[data-app-phone][data-app-phone] .rules .classes label:has(:checked) { border-color: var(--app-teal); background: var(--app-teal); color: #fff; }
+html[data-app-phone][data-app-phone] .rules .preset p { font-size: 15px; line-height: 1.6; }
+html[data-app-phone][data-app-phone] .rules .preset .quiet { width: 100%; min-height: 48px; margin-bottom: 12px; border-radius: 14px; }
+html[data-app-phone][data-app-phone] .rules .trial.trial { display: flex; flex: 1; flex-direction: column; width: 100%; min-width: 0; min-height: 0; height: auto; border: 0; background: none; }
+html[data-app-phone][data-app-phone] .rules .trialHead { flex: none; padding: 12px 16px 4px; border: 0; }
+html[data-app-phone][data-app-phone] .rules .trialHead h2 { display: none; }
+html[data-app-phone][data-app-phone] .rules .trialHead p { font-size: 14px; line-height: 1.5; }
+
+html[data-app-phone][data-app-keyboard] .page.page.page { height: calc(var(--tall, 100dvh) - var(--app-top)); }
+@media (prefers-reduced-motion: reduce) { html[data-app-phone] :is(.usage-panel, .models) { animation: none !important; } }
+@media (max-width: 350px) { html[data-app-phone][data-app-phone] .ask .modes.modes span { padding: 0 9px; } }
+html[data-app-phone][data-ac-sheet][data-ac-sheet] [data-buio-status-shield] { background: transparent !important; }
+html:not([data-app-phone]) :is(.ac-list, .ac-more, .ac-head, .ac-done, .ac-think, .ac-groups, .ac-save, .ac-parts, .ac-state) { display: none !important; }
+/* Reporting an answer: on phones and tablets alike. */
+html[data-app-ui] .answer .ac-about { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 0 0 -10px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: #6d6051; font-size: 22px; }
+html[data-app-ui] .answer .ac-about > * { width: 24px; height: 24px; margin: 0; }
+html[data-app-ui] .answer .ac-about:active { background: #dff0ec; }
+html[data-app-ui] .app-sheet .ac-lead { margin: 0 8px 12px; color: var(--app-ink, #33291f); font-size: 17px; line-height: 1.55; }
+html[data-app-ui] .app-sheet .ac-bad:not(:empty) { margin: 8px 8px 4px; padding: 12px 14px; border-radius: 12px; background: #fdeee9; color: #8f2f1c; font-size: 16px; line-height: 1.5; }
+html[data-app-ui] .app-sheet .ac-bad:empty { display: none; }
+html[data-app-ui] .app-sheet .ac-lead + .app-button { width: calc(100% - 16px); margin: 0 8px; }
+html[data-app-phone]:has(.talk > .empty) .buio-loading-status { display: none !important; }
+html:not([data-app-phone]) [data-ac-off] { display: grid !important; }
+html[data-app-ui] .app-sheet .ac-tick { display: grid; place-items: center; width: 76px; height: 76px; margin: 4px auto 14px; border-radius: 50%; background: #e3f3ea; color: #1c6343; }
+html[data-app-ui] .app-sheet .ac-tick > * { width: 38px; height: 38px; }
+html[data-app-ui] .app-sheet .ac-centre { margin-bottom: 18px; text-align: center; font-weight: 650; }
+html[data-app-ui] .app-sheet .ac-centre ~ .app-button { box-sizing: border-box; display: grid; place-items: center; width: calc(100% - 16px); margin: 0 8px 8px; text-decoration: none; }
+/* ---- a tablet ---- */
+html[data-app-ui]:not([data-app-phone]) .page.page:has(> .bui-bar) { height: calc(var(--tall, 100dvh) - var(--app-top)); }
+html[data-app-ui]:not([data-app-phone]) .pupilsLink[data-ac-words] { gap: 8px; }
+html[data-app-ui]:not([data-app-phone]) .pupilsLink[data-ac-words] span { display: none; }
+html[data-app-ui]:not([data-app-phone]) .pupilsLink[data-ac-words]::after { content: attr(data-ac-words); font-size: 15px; white-space: nowrap; }
+html[data-app-ui]:not([data-app-phone]) .bui-bar { flex-wrap: nowrap; }
+html[data-app-ui]:not([data-app-phone]) .bui-bar .usage { display: none; }
+html[data-app-ui]:not([data-app-phone]) .bui-bar .pupilsLink:not([data-ac-words]) { display: none; }
+html[data-app-ui]:not([data-app-phone]) .bui-bar .ac-more.ac-more { display: grid !important; place-items: center; flex: none; order: 9; width: 48px; height: 48px; min-height: 48px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--app-ink); }
+html[data-app-ui]:not([data-app-phone]) .bui-bar .ac-more > * { width: 26px; height: 26px; }
+html[data-app-ui]:not([data-app-phone]) .bui-bar .bui-title { flex: 0 1 auto; min-width: min-content; margin-inline-end: auto; white-space: nowrap; }
+html[data-app-ui]:not([data-app-phone]) .bui-bar .pupilsLink { margin-inline-start: 0; }
+
+/* iPad: keep the composer aligned with the conversation. */
+html[data-app-pad][data-app-phone] .page.page { width:100%; min-width:0; }
+html[data-app-pad][data-app-phone] .page :is(.ask.ask,.start.start,.messages.messages) { width:100%; box-sizing:border-box; max-width:760px; margin-inline:auto; padding:20px 24px; }
+html[data-app-pad][data-app-phone] .starts.starts:not([data-ac-off]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); }
+html[data-app-pad][data-app-phone] .starts.starts button { min-height:64px; border:1px solid var(--app-line); }
+html[data-app-pad][data-app-phone] :is(.models.models,.usage-panel.usage-panel) { inset:50% auto auto calc(50% + var(--app-side)/2); transform:translate(-50%,-50%); width:min(520px,100vw - var(--app-side) - 48px); max-height:78dvh; border-radius:22px; }
+html[data-app-pad][data-app-phone][data-ac] .columns .chats.chats { left:var(--app-side); width:calc(100% - var(--app-side)); }
+html[data-app-pad][data-app-phone] .reader .columns .chats.chats { left:0; width:100%; }
+html[data-app-pad][data-app-phone] .rules .columns > * { max-width:680px; margin-inline:auto; }
+@media (max-width:860px) {
+  html[data-app-pad][data-app-phone] .reader .bui-bar #openChats { display:inline-flex !important; align-items:center; min-height:44px; margin-left:auto; padding-inline:12px; color:var(--app-teal); }
+}
+@media (min-width:861px) {
+  html[data-app-two][data-app-phone][data-ac] .page .columns:has(> .chats) { display:grid; grid-template-columns:clamp(256px,24vw,320px) minmax(0,1fr); }
+  html[data-app-two][data-app-phone][data-ac] .page .columns .chats.chats { display:flex; position:static; width:auto; transform:none; visibility:visible; padding:12px 0; min-height:0; border-right:1px solid var(--app-line); box-shadow:none; }
+  html[data-app-two][data-app-phone][data-ac] .page :is(.ac-list,.ac-close,.veil) { display:none !important; }
+  html[data-app-two][data-app-phone] .chats .ac-head { display:flex; justify-content:space-between; padding-inline:12px; }
+  html[data-app-two][data-app-phone] .page .columns > main { min-width:0; }
+}

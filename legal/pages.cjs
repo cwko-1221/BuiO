@@ -16,6 +16,8 @@ const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
 function render(name, english, school = JSON.parse(read('school.json'))) {
   const fill = (_, key) => {
     if (!(key in BLANKS)) throw new Error('Unknown field in ' + name + ': ' + key);
+    if (key === 'effectiveDate' && school[key] === 'publication')
+      return english ? 'The date this policy is published.' : '本政策公布當日。';
     if (key === 'email' && school[key]) return `<a href="mailto:${encodeURI(escape(school[key]))}">${escape(school[key])}</a>`;
     return school[key] ? escape(school[key]) : `<mark class="blank">【${english ? 'To fill in' : '待填'}：${BLANKS[key]}】</mark>`;
   };

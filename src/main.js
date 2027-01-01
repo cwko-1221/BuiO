@@ -18,7 +18,7 @@ function loadExcelJs() {
 import { MATH_QUIZ_URL, MATH_DASHBOARD_URL, WHITEBOARD_BASE, iconSvg } from './config.js';
 import { state, updateState } from './store.js';
 import { t, I18N, currentLanguage } from './i18n.js';
-import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, loginApi, resetLoginRecovery, fetchHomeworkInfo, requestHomeworkTermSettings, saveModuleAccess } from './services.js';
+import { checkSession, clearSession, fetchActiveSessions, getActiveSessions, endTeacherSession, fetchStudentsList, fetchSubjectTeacherSettings, followToReviewSite, loginApi, resetLoginRecovery, fetchHomeworkInfo, requestHomeworkTermSettings, saveModuleAccess } from './services.js';
 import { renderShell } from './views/Shell.js';
 import { renderLogin, renderIcon } from './views/Login.js';
 
@@ -393,6 +393,7 @@ function bindEvents() {
       return;
     }
 
+    if (followToReviewSite(data)) passwordInput.value = '';
     message.textContent = failure;
     feedback.hidden = false;
     idInput.readOnly = false;

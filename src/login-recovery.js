@@ -44,6 +44,12 @@ async function confirm(attempt) {
   const data = await requestAuth('/api/auth/me', 3000, { headers: { 'X-BuiO-Login-Attempt': attempt.token } });
   return data?.loginConfirmed && data.student?.id === attempt.id ? data : null;
 }
+/** An App Review account signs in at the demonstration school: show the message, then open it there. */
+export function followToReviewSite(data) {
+  if (data?.code !== 'REVIEW_SITE' || !/^https:\/\//.test(data.url || '')) return false;
+  setTimeout(() => { window.location.href = data.url; }, 1800);
+  return true;
+}
 export async function loginApi(studentId, password) {
   const id = studentId.trim().toUpperCase();
   if (pending?.id === id) {

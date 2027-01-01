@@ -15,6 +15,7 @@ const { catalog } = require('../lib/catalog');
 const academicYears = require('../../math-app/repositories/academic-years.repo');
 const users = require('../../math-app/repositories/users.repo');
 const { requireAuth, requireTeacher } = require('../../math-app/middleware/auth');
+const { leftOutOfApp } = require('../../shared/app-client.cjs');
 
 const router = express.Router();
 const mutationKey = (req) => String(req.get('Idempotency-Key') || req.body?.idempotencyKey || '').trim().slice(0, 120);
@@ -63,6 +64,9 @@ router.use(async (req, res, next) => {
     next(error);
   }
 });
+// The coin game may be left out of the phone app (shared/app-client.cjs). The website keeps it.
+router.use(['/coin-pusher', '/teacher/coin-pusher'], (req, res, next) => leftOutOfApp(req, 'coin-pusher')
+  ? res.status(403).json({ success: false, code: 'NOT_IN_APP', message: '這個遊戲不在 App 內提供，請用網站。' }) : next());
 router.use('/brawl', require('./brawl'));
 router.use('/real-shop', require('./real-shop'));
 

@@ -33,18 +33,20 @@ async function fixture(t,mode) {
     const work=transaction.then(()=>db.transaction(tx=>fn({query:(text,values)=>query(tx,text,values)})));
     transaction=work.catch(()=>{});return work;
   } };
-  let pets;
+  let pets,repository;
   function load(file) {
     const filename=path.join(root,file),native=createRequire(filename),module={exports:{}};
     vm.runInNewContext(fs.readFileSync(filename,'utf8'),{module,exports:module.exports,__dirname:path.dirname(filename),
       require:id=>id.endsWith('/config')?{db:{mode}}:id.endsWith('/db/jsonStore')?{load:()=>data,save:()=>{
         if(failSave){failSave=false;throw Error('Injected JSON persistence failure');}
-      }}:id.endsWith('/db/database')?database:id==='../pet-app/repositories/pet.repo'?pets:native(id),
+      }}:id.endsWith('/db/database')?database:id==='../pet-app/repositories/pet.repo'?pets:id==='./repository'?repository
+        :id==='../math-app/repositories/users.repo'?{findByIdSummary:async studentId=>({name:`學生${studentId}`})}:native(id),
       console,Date,structuredClone,process,Buffer},{filename});
     return module.exports;
   }
   pets=load('pet-app/repositories/pet.repo.js');
-  return { repo:load('science-inquiry-app/repository.js'),pets,data,db,failNextSave:()=>{failSave=true;} };
+  repository=load('science-inquiry-app/repository.js');
+  return { repo:repository,reports:load('science-inquiry-app/reports.js'),pets,data,db,failNextSave:()=>{failSave=true;} };
 }
 const input = (overrides={}) => {const id=randomUUID();return {id,authorName:'科學同學',title:'杯外的水珠',description:'水是從哪裡來的？',kind:'question',
   storageKey:`${id}/video.mp4`,posterKey:`${id}/poster.jpg`,duration:2,originalBytes:1000,videoBytes:500,width:640,height:360,...overrides};};
@@ -82,6 +84,69 @@ for (const mode of ['json','postgres']) {
     assert.equal((await repo.list(other)).items.length,0);
     assert.equal((await repo.list(student,{scope:'mine'})).items.find(row=>row.id===video.id).comments.length,3);
     if(db)assert.equal((await db.query("SELECT has_table_privilege('anon','scienceinquirycomments','SELECT') AS allowed")).rows[0].allowed,false);
+  });
+  test(`${mode}: a pupil tells the teachers about a video or a reply; teachers keep it or hide it`,async t=>{
+    const {repo,reports,db}=await fixture(t,mode);
+    const status=code=>error=>error.status===code;
+    const video=await repo.create(student,input());
+    await assert.rejects(reports.add(video.id,other,{reason:'unkind'}),status(404),'a video that is not public cannot be reported');
+    const comment=randomUUID();
+    await repo.review(video.id,{...teacher,studentName:'科學老師'},{status:'published',revision:0,publicComment:'很好的觀察。',commentId:comment});
+    if(db){
+      await assert.rejects(reports.add(video.id,other,{reason:'unkind'}),error=>error.status===503&&error.expose===true&&/直接告訴老師/.test(error.message),'polite until the table exists');
+      assert.equal((await reports.open(teacher)).ready,false);
+      await assert.rejects(reports.resolve(video.id,teacher,'hide'),status(503));
+      assert.equal((await repo.accessible(video.id,other)).status,'published','nothing is half done without the table');
+      const sql=fs.readFileSync(path.join(root,'db/migrations/20261229_science_inquiry_reports.sql'),'utf8');
+      await db.exec(sql);await db.exec(sql);
+      assert.equal((await db.query("SELECT has_table_privilege('anon','scienceinquiryreports','SELECT') AS allowed")).rows[0].allowed,false);
+    }
+    await assert.rejects(reports.add(video.id,teacher,{reason:'unkind'}),status(403));
+    await assert.rejects(reports.add(video.id,other,{reason:'boring'}),status(400));
+    await assert.rejects(reports.add(video.id,other,{reason:'unkind',commentId:randomUUID()}),status(404));
+    await assert.rejects(reports.open(other),status(403));
+    await assert.rejects(reports.resolve(video.id,other,'hide'),status(403));
+    await assert.rejects(reports.resolve(video.id,teacher,'delete'),status(400));
+    assert.equal((await repo.list(teacher,{scope:'review',status:'reported'})).items.length,0);
+    await Promise.all(Array.from({length:5},()=>reports.add(video.id,other,{reason:'unkind'})));
+    await reports.add(video.id,other,{reason:'other',commentId:comment});
+    const waiting=await reports.open(teacher);
+    assert.equal(waiting.ready,true);assert.equal(waiting.reports.length,2,'pressing again does not add another');
+    assert.equal(waiting.reports.find(row=>row.commentId===comment).reason,'other');assert.equal(waiting.reports[0].reporterName,'學生S002');
+    assert.equal((await repo.list(teacher,{scope:'review',status:'reported'})).items.length,1);
+    await assert.rejects(repo.list(other,{scope:'review',status:'reported'}),status(403));
+    // The video and a reply under it are settled one by one.
+    await reports.resolve(video.id,teacher,'keep');
+    assert.equal((await reports.open(teacher)).reports.length,1,'the reply still waits');
+    await assert.rejects(reports.resolve(video.id,teacher,'hide',randomUUID()),status(404));
+    assert.equal((await repo.list(other)).items[0].comments.some(row=>row.id===comment),true);
+    // One teacher keeps the reply; another, on a page opened earlier, hides it: it is hidden.
+    await reports.resolve(video.id,teacher,'keep',comment);
+    await reports.resolve(video.id,teacher,'hide',comment);
+    await assert.rejects(reports.resolve(video.id,teacher,'keep',comment),status(409));
+    for(const [who,scope] of [[other,'published'],[student,'mine'],[teacher,'review']]){
+      const shown=(await repo.list(who,{scope,status:'published'})).items[0];
+      assert.equal(shown.status,'published','the video stays');assert.equal(shown.comments.some(row=>row.id===comment),false,'the reply is gone');
+      assert.doesNotMatch(JSON.stringify(shown),/反映/,'nobody is told of a report');
+    }
+    assert.equal((await reports.open(teacher)).reports.length,0);assert.equal((await repo.list(other)).items.length,1);
+    await reports.add(video.id,other,{reason:'person'});
+    await reports.resolve(video.id,teacher,'keep');
+    await reports.resolve(video.id,teacher,'hide');
+    await assert.rejects(reports.resolve(video.id,teacher,'keep'),status(409));
+    assert.equal((await reports.open(teacher)).reports.length,0);assert.equal((await repo.list(other)).items.length,0);
+    await assert.rejects(repo.accessible(video.id,other),status(404));
+    const own=(await repo.list(student,{scope:'mine'})).items[0];
+    assert.equal(own.status,'rejected');assert.ok(own.reviewNote);assert.equal(own.revision,2);
+    assert.equal(JSON.stringify(own).includes('S002'),false,'the author is never told who said it');
+    await repo.review(video.id,teacher,{status:'published',revision:2});
+    await reports.add(video.id,other,{reason:'unsafe'});
+    await repo.review(video.id,teacher,{status:'rejected',revision:3,note:'請重新拍攝。'});
+    await new Promise(done=>setTimeout(done,5));
+    await repo.review(video.id,teacher,{status:'published',revision:4});
+    assert.equal((await reports.open(teacher)).reports.length,0,'published again after a look: dealt with');
+    await reports.add(video.id,other,{reason:'unsafe'});
+    assert.equal((await reports.open(teacher)).reports.length,1,'and it can be said again');
   });
   test(`${mode}: first approval pays the uploader 1000 pet coins once, including concurrent reviews and republishing`,async t=>{
     const {repo,pets,data,db}=await fixture(t,mode);
@@ -284,7 +349,7 @@ test('production media proxy checks moderation for every Range/HEAD request with
   const storage={local:()=>false,upstream:async(_key,range)=>{upstreamCalls++;assert.equal(range,'bytes=0-3');return new Response('test',{
     status:206,headers:{'Content-Range':'bytes 0-3/100','Content-Length':'4','Accept-Ranges':'bytes'}});}};
   vm.runInNewContext(fs.readFileSync(filename,'utf8'),{module,exports:module.exports,__dirname:path.dirname(filename),console,process,Buffer,AbortController,
-    require:id=>id==='./repository'?repo:id==='./storage'?storage:id==='../math-app/repositories/users.repo'?{}:native(id)},{filename});
+    require:id=>id==='./repository'?repo:id==='./storage'?storage:id==='./reports'?{}:id==='../math-app/repositories/users.repo'?{}:native(id)},{filename});
   const app=express();app.use((req,_res,next)=>{req.session={studentId:'S002',role:'student'};next();});app.use('/api/science-inquiry',module.exports);
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   t.after(()=>new Promise(resolve=>server.close(resolve)));

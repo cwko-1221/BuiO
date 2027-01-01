@@ -18,6 +18,7 @@ async function ensureSchema() {
     data.scienceInquiryVideos ||= [];
     data.scienceInquiryLikes ||= [];
     data.scienceInquiryComments ||= [];
+    data.scienceInquiryReports ||= [];
     return;
   }
   if (!schema) schema = getPool().query(['20261026_science_inquiry.sql','20261027_science_inquiry_rewards.sql','20261027_science_inquiry_comments.sql']
@@ -62,6 +63,16 @@ async function accessible(id, user) {
   return row;
 }
 
+// Replies a teacher has hidden after a pupil told about them (reports.js). The table is applied by hand and may be missing.
+let reportsTable=false;
+async function hiddenReplies(ids,runner){
+  if(config.db.mode!=='postgres')return new Set(store.load().scienceInquiryReports.filter(row=>row.commentId&&row.status==='hidden').map(row=>row.commentId));
+  if(!reportsTable)reportsTable=(await runner.query("SELECT to_regclass('scienceinquiryreports') IS NOT NULL AS there")).rows[0].there;
+  if(!reportsTable)return new Set();
+  const {rows}=await runner.query("SELECT CommentID AS id FROM ScienceInquiryReports WHERE VideoID=ANY($1::uuid[]) AND CommentID IS NOT NULL AND Status='hidden'",[ids]);
+  return new Set(rows.map(row=>row.id));
+}
+
 async function withComments(rows,runner) {
   if(!rows.length)return rows;
   let comments;
@@ -70,8 +81,9 @@ async function withComments(rows,runner) {
       FROM ScienceInquiryComments WHERE VideoID=ANY($1::uuid[]) ORDER BY CreatedAt ASC,ID ASC`,[rows.map(row=>row.id)]);
     comments=result.rows;
   }else comments=store.load().scienceInquiryComments;
+  const hidden=await hiddenReplies(rows.map(row=>row.id),runner||(config.db.mode==='postgres'?getPool():null));
   const grouped=new Map(rows.map(row=>[row.id,[]]));
-  for(const comment of comments){const list=grouped.get(comment.videoId);if(list)list.push({id:comment.id,teacherName:comment.teacherName,message:comment.message,createdAt:comment.createdAt});}
+  for(const comment of comments){const list=grouped.get(comment.videoId);if(list&&!hidden.has(comment.id))list.push({id:comment.id,teacherName:comment.teacherName,message:comment.message,createdAt:comment.createdAt});}
   return rows.map(row=>({...row,comments:grouped.get(row.id)}));
 }
 
@@ -131,13 +143,15 @@ async function list(user, options = {}) {
   if (!['published', 'mine', 'review'].includes(scope)) fail('無效的影片分類。');
   if (scope === 'review' && user.role !== 'teacher') fail('只有老師可以審核影片。', 403);
   const status = options.status || 'pending';
-  if (scope === 'review' && !['pending', 'published', 'rejected'].includes(status)) fail('無效的審核狀態。');
+  if (scope === 'review' && !['pending', 'published', 'rejected', 'reported'].includes(status)) fail('無效的審核狀態。');
+  // Published videos a pupil has told the teachers about (reports.js).
+  const reported = scope === 'review' && status === 'reported';
   const page = Number(options.page || 1);
   if (!Number.isInteger(page) || page < 1 || page > 10000) fail('無效的頁數。');
   const offset = (page - 1) * 12;
   if (config.db.mode === 'postgres') {
-    const where = scope === 'mine' ? 'AuthorID=$2' : 'Status=$2';
-    const filter = scope === 'mine' ? user.studentId : scope === 'review' ? status : 'published';
+    const where = scope === 'mine' ? 'AuthorID=$2' : 'Status=$2' + (reported ? " AND EXISTS(SELECT 1 FROM ScienceInquiryReports r WHERE r.VideoID=v.ID AND r.Status='open' AND r.CreatedAt>=v.PublishedAt)" : '');
+    const filter = scope === 'mine' ? user.studentId : scope === 'review' && !reported ? status : 'published';
     const { rows } = await getPool().query(`SELECT ${fields},
       (SELECT COUNT(*)::int FROM ScienceInquiryLikes l WHERE l.VideoID=v.ID) AS "likeCount",
       EXISTS(SELECT 1 FROM ScienceInquiryLikes l WHERE l.VideoID=v.ID AND l.StudentID=$1) AS liked
@@ -148,7 +162,8 @@ async function list(user, options = {}) {
   }
   const data = store.load();
   const rows = data.scienceInquiryVideos.filter(row => scope === 'mine' ? row.authorId === user.studentId
-    : row.status === (scope === 'review' ? status : 'published'))
+    : row.status === (scope === 'review' && !reported ? status : 'published')
+      && (!reported || data.scienceInquiryReports.some(report => report.videoId === row.id && report.status === 'open' && report.createdAt >= row.publishedAt)))
     .sort((a,b) => String(scope === 'published' ? b.publishedAt : b.createdAt).localeCompare(String(scope === 'published' ? a.publishedAt : a.createdAt)) || b.id.localeCompare(a.id));
   return { items: (await withComments(rows.slice(offset,offset+12))).map(row => {
     const likes = data.scienceInquiryLikes.filter(like => like.videoId === row.id);
@@ -239,6 +254,14 @@ async function review(id, user, body) {
   });
 }
 
+/** Whether a reply belongs to this video. */
+async function hasComment(id,commentId){
+  validateID(id);
+  if(!uuid(commentId))return false;
+  if(config.db.mode==='postgres')return (await getPool().query('SELECT 1 FROM ScienceInquiryComments WHERE ID=$1 AND VideoID=$2',[commentId,id])).rows.length>0;
+  return store.load().scienceInquiryComments.some(row=>row.id===commentId&&row.videoId===id);
+}
+
 async function addComment(id,user,body){
   if(user.role!=='teacher')fail('只有老師可以新增回應。',403);
   if(!uuid(body.commentId))fail('回應編號無效，請重新載入。');
@@ -273,4 +296,4 @@ async function like(id, user, liked) {
   });
 }
 
-module.exports = { APPROVAL_REWARD, ensureSchema, metadata, create, list, accessible, review, addComment, like, fail };
+module.exports = { APPROVAL_REWARD, ensureSchema, metadata, create, list, accessible, review, addComment, hasComment, like, locked, fail };
