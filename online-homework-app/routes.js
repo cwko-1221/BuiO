@@ -323,14 +323,14 @@ router.get('/:id', run(async req => {
   if (homework.ownerId !== me(req).id && homework.status === 'draft') repo.fail('找不到這份功課。', 404);
   return { homework: { ...homework, speech: speech.cleanSettings(homework.speech) }, audienceText: homework.status === 'draft' ? '' : repo.describeRules(homework.audience), clips: await speech.current(homework), readings: speech.checked(homework), mine: homework.ownerId === me(req).id };
 }));
-router.put('/:id', run(async req => { const homework = await repo.saveContent(req.params.id, me(req).id, req.body?.content, req.body?.revision); scheduleHomeworkPrep(homework); return { homework, clips: await speech.current(homework), readings: speech.checked(homework) }; }));
+router.put('/:id', run(async req => { const homework = await repo.saveContent(req.params.id, me(req).id, req.body?.content, req.body?.revision); scheduleHomeworkPrep(homework, req.body?.prepareMathHints === true); return { homework, clips: await speech.current(homework), readings: speech.checked(homework) }; }));
 router.delete('/:id', run(async req => { await repo.remove(req.params.id, me(req).id); return {}; }));
 router.post('/:id/copy', run(async req => {
   const source = await repo.get(req.params.id);
   if (source.ownerId !== me(req).id && source.status === 'draft') repo.fail('找不到這份功課。', 404);
   return { homework: await repo.duplicate(req.params.id, me(req)) };
 }));
-router.post('/:id/publish', run(async req => { const homework = await repo.publish(req.params.id, me(req).id, req.body || {}); scheduleHomeworkPrep(homework); return { homework }; }));
+router.post('/:id/publish', run(async req => { const homework = await repo.publish(req.params.id, me(req).id, req.body || {}); scheduleHomeworkPrep(homework, req.body?.prepareMathHints === true); return { homework }; }));
 router.post('/:id/close', run(async req => ({ homework: await repo.close(req.params.id, me(req).id) })));
 router.post('/:id/withdraw', run(async req => ({ homework: await repo.withdraw(req.params.id, me(req).id) })));
 router.post('/:id/accept', run(async req => { await repo.acceptAnswer(req.params.id, me(req).id, req.body || {}); return repo.results(req.params.id); }));

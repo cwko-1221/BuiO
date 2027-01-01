@@ -1,7 +1,18 @@
-import {task,check} from './common.js';
+import {task,check,build} from './common.js';
 export default function balance({relation:r}){
   const sym=r.sym||'x';
   const steps=[];
+  if(r.story){
+    if(r.pair){
+      const [a,b]=r.pair;
+      steps.push({...task('balance','fill',r.story==='spend'?'這次買東西共花多少元？':'借出後原來的書還有多少本？',String(r.offset),r.story==='spend'?'看看每件價錢和件數。':'從原有數量扣除借出的數量。',r.story==='spend'?'例如每件 7 元，買 2 件花 14 元。':'例如 80 本借走 12 本，還有 68 本。','這個數量是下一步要用的已知數。'),key:'storyPart'});
+    }
+    const f=String(r.factor),o=String(r.offset),group=r.story==='perimeter';
+    const base=r.factor===1?['x']:[f+'×x','x×'+f];
+    const forms=group?['(x+'+o+')×2','('+o+'+x)×2','2×(x+'+o+')','2×('+o+'+x)']:base.flatMap(b=>!r.offset?[b]:r.op==='+'?[b+'+'+o,o+'+'+b]:[b+'-'+o]);
+    const tokens=group?['x',o,'2','(',')','×','+']:['x',...(r.factor!==1?[f,'×']:[]),...(r.offset?[o,'+','-']:[])];
+    steps.push({...build('balance',tokens,forms,'用題目中的數量關係，表示右邊的數。','例如每份 x 元，兩份另加 6 元，可寫 2×x+6。'),symbolic:true,ask:'用 x 砌出等號左邊的式子。'});
+  }
   if(r.mode==='sub-unknown'){
     steps.push({...task('balance','choose',r.minuend+' 減去 '+sym+' 等於 '+r.right+'，怎樣求 '+sym+'？','sub','被減數分成「減數」和「差」兩部分。','例如 10 − □ = 4，那麼 □ = 10 − 4。','減數 ＝ 被減數 − 差。',{add:'把兩個數相加會比原本的 '+r.minuend+' 更大，減數不能大於被減數！'}),
       choices:[['sub',r.minuend+' − '+r.right],['add',r.minuend+' ＋ '+r.right]]});

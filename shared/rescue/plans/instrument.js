@@ -9,7 +9,7 @@ export default function instrument({relation:r}){
         build('instrument',s=>[s.filled('endVal'),s.filled('startVal'),'-','+'],s=>{
           const e=s.filled('endVal'), st=s.filled('startVal');
           return [e+'-'+st];
-        },'長度是終點和起點之間隔了幾格。','例如起點 3、終點 15，列式 15−3。',{wrong:'要用終點刻度減去起點刻度！'})
+        },'長度是終點和起點之間隔了幾格。','例如起點 4、終點 13，列式 13−4。',{wrong:'要用終點刻度減去起點刻度！'})
       );
     }else if(r.endVal!=null){
       steps.push({...task('instrument','fill','看題圖間尺，物件左端對齊哪個刻度？','0','確認物件左端是不是對齊 0。','左端對齊 0 時，右端刻度就是長度。','先檢查起點是否對齊 0。'),key:'startVal',toolCue:'first'});
@@ -35,9 +35,9 @@ export default function instrument({relation:r}){
         {...task('instrument','fill','每 1 小格代表多少'+r.rawUnit+'？',String(r.step),'用 '+r.majorVal+' 除以剛才數出的 '+r.spaces+' 小格。','例如 0 到 100 分 4 格，每格 25。','每小格 ＝ 大格數值 ÷ 小格數。'),key:'div',toolCue:'first'}
       );
       if(r.baseVal!=null&&r.extraSpaces!=null){
-        steps.push({...task('instrument','fill','看題圖標記，指示位置前的大刻度是多少？',String(r.baseVal),'看題圖上用黃圈圈出的起點大刻度。','由最近的大刻度開始數最不易錯。','先讀出最近的大刻度，再數餘下小格。'),key:'baseVal',toolCue:'pointer'});
+        steps.push({...task('instrument','fill','看題圖標記，指示位置前的大刻度是多少？',String(r.baseVal),'看題圖上用黃圈圈出的起點大刻度。','例如指針在 70 與 80 之間，由 70 開始數。','先讀出最近的大刻度，再數餘下小格。'),key:'baseVal',toolCue:'pointer'});
         if(r.extraSpaces>0&&r.baseVal>0){
-          steps.push({...task('instrument','fill','由 '+r.baseVal+' 開始，還要再數幾小格？',String(r.extraSpaces),'數題圖上由 '+r.baseVal+' 到指示位置的格數。','每個編號代表 1 小格。','數出多出的小格數，再乘每小格數值。'),key:'extra',toolCue:'pointer'});
+          steps.push({...task('instrument','fill','由 '+r.baseVal+' 開始，還要再數幾小格？',String(r.extraSpaces),'數題圖上由 '+r.baseVal+' 到指示位置的格數。','例如越過兩條小格線，就多走 2 格。','數出多出的小格數，再乘每小格數值。'),key:'extra',toolCue:'pointer'});
         }
       }
     }else{
@@ -56,7 +56,7 @@ export default function instrument({relation:r}){
     if(r.mode==='read'&&r.hour!=null&&r.minute!=null){
       const big=Math.floor(r.minute/5), rem=r.minute%5;
       steps.push(
-        {...task('instrument','fill','看題圖閃動的短針，剛過了哪個數字？',String(r.hour),'短針在兩數之間，讀剛走過的較小數字。','例如短針在 3 和 4 之間，就是 3 時多。','短針決定幾時。'),key:'hour',toolCue:'hour'},
+        {...task('instrument','fill','看題圖閃動的短針，指着或剛過哪個數字？',String(r.hour),'順時針看短針正指着或剛走過的數字。','例如短針在 3 和 4 之間，就是 3 時多。','短針決定幾時。'),key:'hour',toolCue:'hour'},
         {...task('instrument','fill','看題圖長針，由 12 起走過幾個大格？',String(big),'由 12 順時針數到長針剛走過的數字。','例如長針指着 5，就是走了 5 大格。','每大格是 5 分鐘。'),key:'bigMin',toolCue:'minute'}
       );
       if(big>0){
@@ -85,11 +85,12 @@ export default function instrument({relation:r}){
     return steps;
   }
 
+  if(r.tool==='fraction'&&r.missing)return [{...task('instrument','fill','整個圖形平均分成幾份？',String(r.parts),'逐格數。','例如對摺分為兩份。','總份數是分母。'),key:'parts'},check('instrument','先向老師確認要塗的分數。')];
   if(r.tool==='fraction'){
     steps.push({...task('instrument','fill','數一數題圖一共平均分成幾份？',String(r.parts),'逐格數出整個圖形的總等份數。','例如圓形分成 8 塊，總份數是 8。','總等份數就是圖形的分母。'),key:'parts'});
     if(r.den&&r.parts&&r.den!==r.parts&&r.parts%r.den===0){
       const k=r.parts/r.den;
-      steps.push({...task('instrument','fill','分母由 '+r.den+' 變成 '+r.parts+'，乘了幾倍？',String(k),'用圖形總份數 '+r.parts+' 除以原分母 '+r.den+'。','例如 1/2 換成 ?/6，分母乘了 3。','每一大份都再平分成 '+k+' 小份。'),key:'scale'});
+      steps.push({...task('instrument','fill','分母由 '+r.den+' 變成 '+r.parts+'，乘了幾倍？',String(k),'用圖形總份數 '+r.parts+' 除以原分母 '+r.den+'。','例如 2/5 換成 ?/20，分母乘了 4。','每一大份都再平分成 '+k+' 小份。'),key:'scale'});
       steps.push({...task('instrument','choose','要保持分數不變，分子 '+r.num+' 要怎樣算？','mul','分數擴分時，分子和分母必須同乘相同的數。','例如 2/3 分母乘 3 變 9，分子 2 也要乘 3。','分子和分母同時乘 '+k+'，數值才相等。',{
         add:'擴分要用乘法，不能分子分母同加同一個數！',
         same:'每大份已切細成 '+k+' 小份，只塗 '+r.num+' 小份會太小！'
@@ -131,20 +132,33 @@ export default function instrument({relation:r}){
     steps.push({...task('instrument','choose','整個圓形圖合起來代表百分之幾？','100','各部分百分比加起來等於 100%。','全圓是 100%。','先確認全圓為 100%。',{360:'整個圓是 360°，但百分比總和是 100%！',50:'半圓才是 50%，整個圓是 100%！'}),
       choices:[['100','100%'],['360','360%'],['50','50%']]});
   }else if(r.chartStep){
-    steps.push({...task('instrument','fill',r.chartKind==='icons'?'看題圖底部圖例，1 個符號代表多少？':'看題圖縱軸，由 0 往上 1 小格代表多少？',String(r.chartStep),'先看題圖的縱軸相鄰兩線或圖例。','例如相鄰刻度是 0 和 10，每格代表 10。','確認每小格代表多少，讀數才準確。'),key:'chartStep',toolCue:'axis'});
+    steps.push({...task('instrument','fill',r.chartKind==='icons'?'看題圖底部圖例，1 個符號代表多少？':'看題圖縱軸，由 0 往上 1 小格代表多少？',String(r.chartStep),r.chartKind==='icons'?'找圖底符號旁的數字。':'兩個已標數字相差多少？中間分了幾格？',r.chartKind==='icons'?'若一個符號代表 2 人，三個就代表 6 人。':'例如 0 至 60 分 3 小格，每格代表 20。','確認每小格代表多少，讀數才準確。'),key:'chartStep',toolCue:'axis'});
+  }
+  const readExample=({icons:'例如每個符號代表 2 本，4 個就是 8 本。',pie:'例如全圓是 100%，已知合共 62%，其餘佔 38%。',trend:'例如圓點在 20 和 30 正中間，讀作 25。'})[r.chartKind]||'例如棒頂對齊 60 和 80 的中間，讀作 70。';
+  const readTip=b=>({
+    icons:'找到該行，逐個點算符號，再對照圖例。',
+    trend:'找到該項的圓點，水平向左讀縱軸。',
+    pie:b===r.bars.at(-1)?'用全圓的百分比減去已知百分比的總和。':'按扇形顏色找到圖例，讀出旁邊的百分比。'
+  }[r.chartKind]||'從該棒頂端向左對齊縱軸讀數。');
+  if(r.chartKind==='pie'&&r.namedBars?.includes(r.bars.at(-1))){
+    steps.push({...task('instrument','fill','圖例中已知的百分比合共是多少？',String(r.bars.slice(0,-1).reduce((a,b)=>a+b.value,0)),'只加上已標數字的項目。','例如已知 20% 和 45%，合共 65%。','用全圓減去已知部分，就找到問號。'),key:'knownPct'});
+  }
+  if(r.chartOp==='read'&&r.namedBars?.length===1){
+    const b=r.namedBars[0];
+    steps.push({...task('instrument','choose','怎樣找到題目指定的數量？','read',readTip(b),'先確定類別，再看圖例或刻度。','讀數前先找準項目。',{guess:'只看位置無法知道代表的數量。'}),choices:[['read',readTip(b)],['guess','用這項排第幾作讀數']],toolCue:'bar:'+b.name});
   }
   if(r.chartOp==='mean'&&r.bars?.length){
     const totalSum=r.bars.reduce((a,b)=>a+b.value,0);
     steps.push(
-      {...task('instrument','fill','數一數題圖一共有多少個項目？',String(r.bars.length),'點算橫軸上有多少個類別或組別。','例如有 4 班，項目數就是 4。','求平均數時要除以項目個數。'),key:'barCount'},
-      {...task('instrument','fill','讀出各條棒的數值，加起來總和是多少？',String(totalSum),'逐條向左對齊縱軸讀數，再全部相加。','例如 8+12+10+14 = 44。','先把全部數值相加求總和。'),key:'barSum',toolCue:'axis'},
-      build('instrument',s=>[s.filled('barSum'),s.filled('barCount'),'÷','×','+'],s=>[s.filled('barSum')+'÷'+s.filled('barCount')],'平均數等於總和除以項目數。','總和 44 分 4 班，寫 44÷4。',{wrong:'平均數要用總和除以項目個數！'})
+      {...task('instrument','fill','數一數題圖一共有多少個項目？',String(r.bars.length),'點算有多少個不同的類別或組別。','例如有 4 班，項目數就是 4。','求平均數時要除以項目個數。'),key:'barCount'},
+      {...task('instrument','fill','圖中各項讀數的總和是多少？',String(totalSum),readTip(r.bars[0])+'再把數值相加。','例如 3+5+7 = 15。','先把全部數值相加求總和。'),key:'barSum',toolCue:'axis'},
+      build('instrument',s=>[s.filled('barSum'),s.filled('barCount'),'÷','×','+'],s=>[s.filled('barSum')+'÷'+s.filled('barCount')],'平均數等於總和除以項目數。','總和 15 分 3 班，寫 15÷3。',{wrong:'平均數要用總和除以項目個數！'})
     );
   }else if(r.namedBars?.length===2&&(r.chartOp==='sum'||r.chartOp==='diff')){
     const [b0,b1]=r.namedBars;
     steps.push(
-      {...task('instrument','fill','看題圖標記，「'+b0.name+'」的讀數是多少？',String(b0.value),'沿「'+b0.name+'」棒頂向左對齊縱軸讀數。','讀出該項目的數值。','先準確讀出第一項。'),key:'bar0',toolCue:'bar:'+b0.name},
-      {...task('instrument','fill','看題圖標記，「'+b1.name+'」的讀數是多少？',String(b1.value),'沿「'+b1.name+'」棒頂向左對齊縱軸讀數。','讀出第二個項目的數值。','再準確讀出第二項。'),key:'bar1',toolCue:'bar:'+b1.name},
+      {...task('instrument','fill','看題圖標記，「'+b0.name+'」的讀數是多少？',String(b0.value),readTip(b0),readExample,'先準確讀出第一項。'),key:'bar0',toolCue:'bar:'+b0.name},
+      {...task('instrument','fill','看題圖標記，「'+b1.name+'」的讀數是多少？',String(b1.value),readTip(b1),readExample,'再準確讀出第二項。'),key:'bar1',toolCue:'bar:'+b1.name},
       build('instrument',s=>[s.filled('bar0'),s.filled('bar1'),'+','-'],s=>{
         const x=s.filled('bar0'), y=s.filled('bar1');
         if(r.chartOp==='sum')return [x+'+'+y,y+'+'+x];

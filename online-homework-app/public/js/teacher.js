@@ -3,7 +3,7 @@ import { speak, hush, prepareSound } from './voice.js';
 import { areasHtml, boardHtml, boxStyle, pinHtml } from './board.js';
 import { markedText, punctuated } from './text.js';
 import { toolReview, toolData } from './tools.js';
-import { createPlayer } from './player.js?v=guide20';
+import { createPlayer } from './player.js?v=guide21';
 import { reviewHtml, boardOf, workHtml, levelButtons } from './review.js';
 import { openMarking } from './marking.js';
 import { openWorksheet } from './worksheet.js?v=20261227-5';
@@ -110,6 +110,7 @@ function changed() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 1200);
 }
+const optedInToHints=()=>content?.subject==='math'&&document.getElementById('prepareMathHints')?.checked===true;
 function save() {
   clearTimeout(saveTimer);
   saving = saving.then(async () => {
@@ -118,7 +119,7 @@ function save() {
     saveState = 'saving';
     showSaved();
     try {
-      const data = await api(`/${id}`, { method: 'PUT', body: { content, revision: homework.revision } });
+      const data = await api(`/${id}`, { method: 'PUT', body: { content, revision: homework.revision, prepareMathHints: optedInToHints() } });
       homework.revision = data.homework.revision;
       ({ clips, readings } = data);
       drawSpeech();
@@ -451,6 +452,7 @@ function refreshAsk() {
   if (refill) refill.disabled = Boolean(aiWork) || total > room || waits;
 }
 function modelText(trace, finished = false) {
+  if(trace.local)return window.BuiI18n.pick('本機補題 · 已驗算及核對互動提示','Local supplement · arithmetic and interactive hint verified');
   return ['passage', 'write', 'review', 'blind'].flatMap(name => {
     const chain = trace.attempts?.[name];
     if (!chain?.length) return [];
@@ -566,7 +568,7 @@ async function edit(id) {
     <div class="editor"><section class="panel setup">${draft ? `${field(t('name'), `<input data-c="title" value="${esc(content.title)}" maxlength="120" placeholder="${esc(nameExample())}">`)}${field(t('subject'), `<select data-c="subject">${options(SUBJECTS, content.subject, value => t(`subject.${value}`))}</select>`)}${field(t('grade'), `<select data-c="grade">${options(GRADES, content.grade, value => value)}</select>`)}<label class="field" id="groupField" hidden><span>${t('group')}</span><select data-c="group"></select></label>${field(t('category'), `<select data-c="category">${areaOptions()}</select>`)}`
       : `<div><h2>${esc(content.title)}</h2><p>${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}${content.group ? ` · ${esc(content.group)}` : audienceText ? ` · ${esc(formatAudience(audienceText))}` : ''}</p><p class="notice">${t(mine ? 'lockedNote' : 'othersNote')}</p><div class="row">${mine ? button('withdraw', t('withdraw')) : ''}${button('copyThis', t('copyToEdit'))}</div></div>`}</section>
       <aside class="panel" id="ai"></aside>
-      <div class="maincol">${draft ? '<section class="panel" id="words"></section>' : ''}<section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
+      <div class="maincol">${draft?'<label id="prepConsent" class="notice tick" '+(content.subject==='math'?'':'hidden')+'><input type="checkbox" id="prepareMathHints"> '+esc(window.BuiI18n.pick('我同意在本次編輯儲存及發佈時，將本機無法辨認的數學題文遮蓋姓名後交給 Cloudflare AI 預備提示。請勿輸入個人資料。取消勾選可停止後續傳送。','I agree to send unrecognised maths questions with names masked to Cloudflare AI for hint preparation on save and publish in this editing session. Omit personal details. Uncheck to stop future requests.'))+'</label>':''}${draft ? '<section class="panel" id="words"></section>' : ''}<section class="panel" id="passage"></section><h2 class="qtitle">${t('questions')} <em id="count">${content.questions.length}</em></h2><div id="questions"></div>
       ${draft ? '<section class="panel adders" id="adders"></section>' : ''}<section class="panel" id="speech"></section></div></div><input type="file" id="file" accept="image/*" hidden>`;
   if (mended) changed();
   if (draft) { drawGroupField(); drawAll(); } else { drawPassage(); drawQuestions(); drawAi(); drawSpeech(); }
@@ -577,7 +579,7 @@ async function edit(id) {
   app.onkeydown = boardKey;
   app.onchange = event => { const { c } = event.target.dataset;
     if (['subject', 'grade', 'group', 'category'].includes(c)) {
-      if (c === 'subject') { const ids = availableCategories(); setArea(ids.includes(content.category) ? content.category : ids[0]); app.querySelector('[data-c="category"]').innerHTML = areaOptions(); drawGroupField(true); }
+      if (c === 'subject') { const consent=document.getElementById('prepConsent'); if(consent){consent.hidden=content.subject!=='math';consent.querySelector('input').checked=false;} const ids = availableCategories(); setArea(ids.includes(content.category) ? content.category : ids[0]); app.querySelector('[data-c="category"]').innerHTML = areaOptions(); drawGroupField(true); }
       if (c === 'grade'){
         drawGroupField(true);
         if(content.subject==='math'){
@@ -615,6 +617,7 @@ function editorInput(event) {
   }
   if (data.aiCheck) { ai[data.aiCheck] = target.checked; refreshAsk(); return; }
   if (data.count) { ai.customCounts=true; ai.counts[data.count] = Math.min(10, Math.max(0, Number.parseInt(target.value, 10) || 0)); refreshAsk(); return; }
+  if (target.id === 'prepareMathHints') { if(editable()) changed(); return; }
   if (target.id === 'wordlist') return;
   if (!editable()) return;
   if (data.c === 'category') return; // Set when the choice is made.
@@ -737,7 +740,7 @@ function add(questions, byAi = false) {
   }
   const room = core.MAX_QUESTIONS - content.questions.length;
   if (questions.length > room) toast(t('tooMany', { n: core.MAX_QUESTIONS }), true);
-  const added = questions.slice(0, room).map(question => ({ ...question, id: question.id || newId(), ...(byAi ? { byAi: true } : {}) }));
+  const added = questions.slice(0, room).map(question => ({ ...question, id: question.id || newId(), ...(byAi && !question.localSupplement ? { byAi: true } : {}) }));
   content.questions.push(...added);
   drawQuestions(); changed();
   if (added[0]) app.querySelector(`[data-id="${added[0].id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1126,7 +1129,7 @@ async function editorClick(event) {
       const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), task:{...askTask(),instrument:question.type!=='tool'?'':Object.hasOwn(core.CONVERSIONS,question.tool+':'+question.unit)?question.tool+':'+question.unit:question.tool}, topic:question.chartKind?t('chart.'+question.chartKind):question.tool ? t('tool.'+question.tool) : topicNow() || content.title }, now => { target.textContent = `${now.percent}% ${modelText(now)}`; });
       if (made.rounds?.length) toast(made.rounds.map(round => modelText(round, true)).join(' · '));
       const now = content.questions.indexOf(question);
-      if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], ...(question.type === 'write' ? { hand: core.handOf(question) } : {}), byAi: true }); redraw(); }
+      if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], ...(question.type === 'write' ? { hand: core.handOf(question) } : {}), byAi: !made.questions[0].localSupplement }); redraw(); }
     }),
     // The numbers of questions, and the points to test.
     less: () => count(-1), more: () => count(1),
@@ -1221,7 +1224,7 @@ async function publishDialog() {
   node.addEventListener('close', () => editor.destroy());
   go.onclick = () => working(go, t('saving'), async () => {
     // Only the explicit recording button may start speech generation.
-    await api(`/${homework.id}/publish`, { method: 'POST', body: { audience: editor.getRules(), dueDate: node.querySelector('#due').value, coins: Number(node.querySelector('#coins').value) } });
+    await api(`/${homework.id}/publish`, { method: 'POST', body: { prepareMathHints: optedInToHints(), audience: editor.getRules(), dueDate: node.querySelector('#due').value, coins: Number(node.querySelector('#coins').value) } });
     node.close();
     window.BuiSound?.play('saved');
     toast(t('published'));

@@ -1,19 +1,11 @@
 import {task,check} from './common.js';
-export default function organizer(){
+export default function organizer({relation:r}){
+  const first=r.nums[0]||'題中的數量';
   return [
-    {...task('organizer','choose','先想題意：這題要用哪一種想法？','add','讀一讀「題目要問」，想想數量會變多、變少還是平均分。','例如「合共、一共」多用加；「還剩、相差」多用減；「每份一樣多」多用乘或除。','先看清數量變化方向，再決定用加、減、乘或除。'),
-      stage:'model',key:'op',choices:[
-        ['add','合起來變多（用 ＋）'],
-        ['sub','拿走、剩下、相差（用 −）'],
-        ['mul','每組一樣多，求總數（用 ×）'],
-        ['div','平均分、每份有多少（用 ÷）']
-      ]},
-    {...task('organizer','choose','列式前先檢查：題目要分幾步算？','one','數一數題目裏有幾個關鍵動作，並檢查每個數的單位。','例如「先買再找續」要分兩步；「公斤和克」要先統一單位。','分清一步還是兩步，才不會漏掉資料或用錯單位。'),
-      stage:'model',key:'plan',choices:[
-        ['one','一步算完（直接用兩個數）'],
-        ['two','分兩步（先算中間結果）'],
-        ['unit','單位不同（要先換算單位）']
-      ]},
-    check('organizer','按上方圖示在草稿紙列式計算，再驗算。')
+    {...task('organizer','choose','哪一張卡指出要找的量？','goal','先看看哪一句在提問。','例如「還有多少本？」問的是書的餘量。','找出問題中的未知量。',{given:'這是已給的資料，再找一找問題。'}),
+      key:'goal',choices:[['goal',r.askLine],['given',first]]},
+    {...task('organizer','choose','準備列式前，先怎樣整理資料？','known','每個數都要和代表的事物放在一起。','例如 3 箱和每箱 8 本，一個是箱數，另一個是每箱本數。','先讀清每個數的意思，才決定運算。',{guess:'數字出現的次序不一定是計算次序。'}),
+      key:'known',choices:[['known','逐一找出每個數代表甚麼'],['guess','按出現順序把所有數加起來']]},
+    check('organizer','關係尚未確認。試在計算紙畫圖列式。')
   ];
 }

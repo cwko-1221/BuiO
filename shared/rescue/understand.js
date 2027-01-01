@@ -12,6 +12,18 @@ export function understand(input,core){
   const make=(kind,relation,givens=[],unknown={})=>({version:1,kind,text,relation,givens,unknown});
   const toolPlan=understandTool(input,core);
   if(toolPlan)return toolPlan;
+  // An aggregate over the divisors is different from classifying options.
+  const target=text.match(/(\d+)\s*(?:的)?(?:所有|全部|各個|各|正|的|\s)*因數(?:的)?(?:總和|和是多少|相加|之和)/);
+  if(target&&!/公因數|質因數|真因數|不包括|除了/.test(text)){
+    const n=Number(target[1]);
+    if(!Number.isInteger(n)||n<1||n>400)return null;
+    const pairs=[];
+    for(let d=1;d*d<=n;d++)if(n%d===0)pairs.push([d,n/d]);
+    const factors=[...new Set(pairs.flat())].sort((a,b)=>a-b);
+    const expression=factors.join('+');
+    if(!valid(expression))return null;
+    return make('factor-sum',{n,pairs,factors,expression});
+  }
   const arith=understandArith({text,expression,verify},core);
   if(arith)return arith;
   const fractionPlan=(a,b,op,givens=[],unknown={})=>{
@@ -48,7 +60,7 @@ export function understand(input,core){
     // Support implicit fraction unit like "一張紙的 1/5", "吃了 2/5", "男生佔 3/8"
     const unit=afterUnit||(m[0].includes('/')?'份':'');
     const before=prefix.match(/(?:平均分給|每[^，。；\d]{0,8}|(?:送|分|交)?給[^，。\d]{0,4}|(?:又|再)?買(?:了|回)?|吃了|拿走了?|剪去|用去了?|用了?|倒入了?|付了|帶了?|放入|賣出|借出了?|增加了?|減少了?|多了|少了|長(?:是|為)?|闊(?:是|為)?|寬(?:是|為)?|邊長(?:是|為)?|底(?:是|為)?|高(?:是|為)?|行了?|首|前|後|接着|收到)[ ]*$/)?.[0]||'';
-    const from=m.index-before.length;
+    const from=m.index-(/^(?:甲|乙|丙|丁|小[一-龥])(?:跑了|用了|走了)\s*$/.test(prefix)?prefix.length:before.length);
     const end=m.index+m[0].length;
     const rawQuote=textNorm.slice(from,end+(textNorm.slice(end).match(units)?.[0].length||0));
     const origStart=text.indexOf(rawQuote,Math.max(0,from-2));
@@ -124,6 +136,16 @@ export function understand(input,core){
       const off=rest.length===2?rest.find(g=>/多|少/.test(g.label))||rest[1]:null;
       const base=rest.find(g=>g!==off);
       if(base&&(!off||off.unit===base.unit)){
+        if(off&&/一起|共用|合共|一共|兩人|二人|合起來/.test(text)&&/用掉|用去|用了|賣掉|送出|送給|吃掉|拿走|消耗|減去/.test(off.label)&&/還剩|餘下|剩下|餘|還有/.test(ask.quote)){
+          for(const g of givens){
+            const start=text.lastIndexOf(g.label,g.start);
+            if(g.label&&start>=0&&start+g.label.length<=g.start&&!/[，。；]/.test(text.slice(start,g.start))){
+              g.quote=text.slice(start,g.start+g.quote.length);g.start=start;
+            }
+          }
+          const expression=base.value+'+'+base.value+'×'+mult.value+'-'+off.value;
+          return +base.value*(1+Number(mult.value))>=+off.value?story('multiples',{base:base.id,mult:mult.id,offset:off.id,sign:'-',askTotal:true,joint:true,expression}):null;
+        }
         const sign=off?(/少/.test(off.label)?'-':'+'):'';
         const askTotal=/一共|合共|共有|總共/.test(ask.quote);
         const prod=base.value+'×'+mult.value;
@@ -285,8 +307,14 @@ export function understand(input,core){
   }
   if(!values.every(x=>/^\d+(?:\.\d+)?$/.test(x)))return understandExtra(input,core);
   const allInt=values.every(x=>/^\d+$/.test(x));
-  if(allInt&&values.length===2&&sameUnits&&/相差|多多少|少多少|多幾|少幾/.test(ask.quote)){
+  if(values.length===2&&sameUnits&&/相差|多多少|少多少|多幾|少幾|長多少|短多少/.test(ask.quote)){
     if(+a===+b)return null;
+    for(const g of givens){
+      const start=text.lastIndexOf(g.label,g.start);
+      if(g.label&&start>=0&&g.start-start<=16&&!/[，。；\d]/.test(text.slice(start,g.start))){
+        g.quote=text.slice(start,g.start+g.quote.length);g.start=start;
+      }
+    }
     const long=+a>=+b?'a':'b';
     return story('compare',{long,expression:long==='a'?a+'-'+b:b+'-'+a});
   }
@@ -352,7 +380,7 @@ export function understand(input,core){
     const bought=givens.filter(g=>/買|花/.test(g.label)||g!==givens[0]&&!/給/.test(g.label));
     if(bought.length===2){
       const exp=bought[0].value+'+'+bought[1].value;
-      if(valid(exp))return make('part-whole',{mode:'bar',signs:['+'],expression:exp},bought,unknown);
+      if(valid(exp))return make('part-whole',{mode:'bar',signs:['+'],expression:exp},bought.map((g,i)=>({...g,id:id(i)})),unknown);
     }
   }
   const increase=/增加|收到|拿來|放入|買|加入|得到|又有|找到|拿回|放上|多了|種了/;

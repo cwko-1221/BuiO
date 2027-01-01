@@ -45,15 +45,15 @@ function chartSvg(question, values, right, live) {
     const row=210/bars.length;
     const marks=bars.map(({name,value},i)=>{
       const y=46+row*(i+.5),color=colors[i];
-      if(kind==='icons')return `<text x="88" y="${y+5}" text-anchor="end" font-size="15">${esc(name)}</text>`+
-        Array.from({length:Math.min(20,value)},(_,j)=>`<circle cx="${103+16*j}" cy="${y}" r="6" fill="${color}"/>`).join('');
+      if(kind==='icons')return `<text data-category="${i}" x="88" y="${y+5}" text-anchor="end" font-size="15">${esc(name)}</text>`+
+        Array.from({length:Math.min(20,value)},(_,j)=>`<circle data-icon="${i}" cx="${103+16*j}" cy="${y}" r="6" fill="${color}"/>`).join('');
       const start=angle;
       angle+=value*Math.PI/50;
       return `<path data-sector="${i}" d="M134 153 L${pt(start)} A106 106 0 ${value>50?1:0} 1 ${pt(angle)} Z" fill="${color}" stroke="white" stroke-width="2"/>
       <rect x="262" y="${y-9}" width="18" height="18" rx="4" fill="${color}"/>
       <text data-category="${i}" x="288" y="${y+6}" font-size="16">${esc(name)}</text><text x="430" y="${y+6}" font-size="17" text-anchor="end">${i===bars.length-1?'?':value}%</text>`;
     }).join('');
-    return `<svg class="mathtool" data-chart="${kind}" viewBox="0 0 440 280" role="img" aria-label="${esc(question.title)}"><text x="220" y="24" text-anchor="middle" font-weight="700" font-size="${Math.min(18,Math.floor(410/Math.max(1,question.title.length)))}">${esc(question.title)}</text>${marks}${kind==='icons'?'<text x="220" y="267" text-anchor="middle" font-size="16">● = 1</text>':''}</svg>`;
+    return `<svg class="mathtool" data-chart="${kind}" viewBox="0 0 440 280" role="img" aria-label="${esc(question.title)}"><text x="220" y="24" text-anchor="middle" font-weight="700" font-size="${Math.min(18,Math.floor(410/Math.max(1,question.title.length)))}">${esc(question.title)}</text>${marks}${kind==='icons'?'<text data-axis="legend" x="220" y="267" text-anchor="middle" font-size="16">● = 1</text>':''}</svg>`;
   }
   const top = core.chartTop(question), n = question.bars.length, wide = 380 / n, lines = Math.round(top / question.step), y = value => PLOT.top + PLOT.height * (1 - value / top);
   const every = Math.ceil(lines / 10);

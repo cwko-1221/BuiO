@@ -205,10 +205,39 @@ function regradeRows(homework, submissions) {
   for (const row of submissions) if (row.status === 'submitted') row.result = core.markHomework(homework.content.questions, row.answers, row.teacherMarks);
 }
 
+// A server-only cache update. Do not accept client-supplied plans or change the editor revision.
+async function cacheRescuePlans({id,ownerId,revision},plans){
+  if(!plans.size)return false;
+  const update=row=>{
+    if(!row||row.ownerId!==ownerId||row.revision!==revision||!['draft','published'].includes(row.status))return false;
+    for(const q of row.content.questions)if(plans.has(q.id))q.rescuePlan=plans.get(q.id);
+    return true;
+  };
+  if(!postgres()){
+    const row=local().onlineHomeworks.find(h=>h.id===id);
+    if(!update(row))return false;
+    store.save();
+    return true;
+  }
+  return withTransaction(async client=>{
+    const row=await find(id,{client,lock:'FOR UPDATE'});
+    if(!update(row))return false;
+    await query(client,'UPDATE OnlineHomeworks SET Content=$2::jsonb WHERE ID=$1 AND Revision=$3',[id,JSON.stringify(row.content),revision]);
+    return true;
+  });
+}
 const saveContent = (id, teacherId, content, revision) => change(id, teacherId, homework => {
   if (homework.status !== 'draft') fail('功課已派發，不能再改題目。請先收回，或複製一份再改。', 409, 'PUBLISHED');
   if (Number(revision) !== homework.revision) fail('這份功課已在另一個分頁或裝置更新，請重新載入。', 409, 'STALE');
-  return { ...homework, content: cleanContent(content) };
+  const clean=cleanContent(content);
+  if(clean.subject==='math'&&homework.content.subject==='math'){
+    const {questionHash}=require('../shared/rescue/understand-ai.js');
+    for(const q of clean.questions){
+      const old=homework.content.questions.find(prev=>prev.id===q.id);
+      if(old?.rescuePlan?.hash===questionHash(q))q.rescuePlan=old.rescuePlan;
+    }
+  }
+  return { ...homework, content:clean };
 });
 function groupFromAudience(content, audience) {
   const field = SUBJECT_GROUP[content.subject];
@@ -610,5 +639,5 @@ async function getMedia(id) {
   return row ? { mime: row.mime, bytes: Buffer.from(row.bytes, 'base64'), ownerId: row.ownerId, spoken: Boolean(row.questionId) } : null;
 }
 
-module.exports = { SUBJECTS, SUBJECT_GROUP, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, describeRules, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
+module.exports = { cacheRescuePlans, SUBJECTS, SUBJECT_GROUP, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, describeRules, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
   acceptAnswer, listForTeacher, listForStudent, openForStudent, saveProgress, submit, reward, results, setTeacherMarks, putMedia, getMedia, hasRecording, sayingOf, countSayings, putRecording, setSpeech, listClips, putClip, keepClips, hongKongToday };

@@ -43,7 +43,13 @@ export function showDate(value) {
 
 // Some kinds explain themselves when the teacher writes no question.
 const ASKS = { dictation: 'dictationPrompt', word: 'wordPrompt', fix: 'fixPrompt', punct: 'punctPrompt' };
-export const promptOf = question => question.prompt || (ASKS[question.type] ? t(ASKS[question.type]) : '');
+export function promptOf(question) {
+  const prompt = question.prompt || (ASKS[question.type] ? t(ASKS[question.type]) : '');
+  if (question.tool !== 'fraction' || /\d+\s*\/\s*\d+/.test(prompt) || !core.partsToColour(question)) return prompt;
+  // The proportion is part of the question. Never display the number of sectors to select.
+  const target = core.parseNumber(question.answer);
+  return prompt + pick(' 要塗的分數為 ', ' Fraction to colour: ') + target.n + '/' + target.d;
+}
 export const NOTES = '*'; // Where a teacher's comments sit beside the marks.
 export const photosHtml = ids => ids.length ? `<div class="photos">${ids.map((id, i) => `<a href="${media(id)}" target="_blank" rel="noopener"><img src="${media(id)}" alt="${esc(t('photoN', { n: i + 1 }))}" loading="lazy"></a>`).join('')}</div>` : '';
 export const soundHtml = id => id ? `<audio class="sound" controls preload="none" src="${media(id)}" aria-label="${esc(t('spokenAnswer'))}"></audio>` : '';

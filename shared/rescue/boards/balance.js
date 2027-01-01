@@ -3,6 +3,8 @@ export function balance(session){
   const {plan:p,step:s,state:w,work}=session;
   const r=p.relation, sym=r.sym||'x';
   const left=w.left||'',right=w.right||'',move=left===right?0:(left==='+'||right==='-'?12:-12);
+  if(s.key==='storyPart')return svg('已知量',rect(20,30,135,50)+rect(185,30,135,50,'#ffe6ae')+text(87,62,r.pair[0]+(r.story==='spend'?' 件':' 本'))+text(252,62,(r.story==='spend'?'每件 ':'借出 ')+r.pair[1]+(r.story==='spend'?' 元':' 本')));
+  if(s.symbolic)return svg('建立方程',rect(12,14,316,35)+text(170,36,({perimeter:'兩條長和兩條闊',spend:'原有金額扣除花費',stock:'餘下和新進的書',share:'分出的數量和餘下的數量',multiple:'比較一份和幾份'})[r.story])+text(170,85,'？ ＝ '+r.right));
   const operation=k=>k?(k==='+'?' ＋ ':' − ')+r.offset:'';
   let lhs='', rhs='';
   if(r.mode==='sub-unknown'){
@@ -35,7 +37,7 @@ export function balance(session){
   }else{
     const base=(r.factor===1?'':r.factor)+sym;
     const adjusted=s.task!=='balance'&&r.offset;
-    const filled=session.filled('afterOffset')??work[p.steps.findIndex(t=>t.task==='fill')]?.result;
+    const filled=session.filled('afterOffset')??work[p.steps.findIndex(t=>t.task==='fill'&&t.key!=='storyPart')]?.result;
     lhs=adjusted?base:base+operation(r.op)+operation(left);
     rhs=adjusted?(filled||r.right+operation(r.undo)):r.right+operation(right);
   }

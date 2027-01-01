@@ -1,3 +1,4 @@
+import {experiment} from './experiment.js';
 import {svg,rect,text,line,renderChoices,button,repeat} from './common.js';
 function labBtn(label,val,active){
   return button(label,'lab',val,active?'class="on" aria-pressed="true"':'aria-pressed="false"');
@@ -7,7 +8,19 @@ export function concept(session){
   const done0=session.index>0, done1=session.index>1;
   let art='', labBar='', h=124;
 
-  if(r.visual==='quad'){
+  const special=experiment(p,lab);
+  if(special){({art,labBar}=special)}else if(r.visual==='centre'){
+    const x=lab.point==='b'?194:170;
+    art='<circle cx="170" cy="60" r="48" fill="#eef7ec" stroke="#185b63" stroke-width="2"/>';
+    if(lab.point)for(const [tx,ty] of [[122,60],[218,60],[170,12],[170,108]])art+=line(x,60,tx,ty);
+    for(const [cx,label] of [[170,'甲'],[194,'乙']])art+='<circle cx="'+cx+'" cy="60" r="4" fill="#bc4520"/>'+text(cx,48,label);
+    labBar='<div class="rg-lab">'+labBtn('從甲連線','point:a',lab.point==='a')+labBtn('從乙連線','point:b',lab.point==='b')+'</div>';
+  }else if(r.visual==='triangleSides'){
+    const [a,b,c]=r.sides,k=100/c,x=(b*b+c*c-a*a)/(2*c),y=Math.sqrt(Math.max(0,b*b-x*x));
+    if(lab.side)art=r.sides.map((n,i)=>rect(40,12+i*39,n*230/c,14,'#bce6df')+text(300,25+i*39,n)).join('');
+    else art='<polygon points="120,104 220,104 '+(120+x*k)+','+(104-y*k)+'" fill="#bce6df" stroke="#185b63" stroke-width="2"/>'+text(170,120,c)+text(105+x*k/2,100-y*k/2,b)+text(235-(c-x)*k/2,100-y*k/2,a);
+    labBar='<div class="rg-lab">'+labBtn('拆開三邊對齊左端','side:align',lab.side)+'</div>';
+  }else if(r.visual==='quad'){
     const mode=lab.quad||'';
     if(r.perp){
       art=line(170,18,170,104)+line(80,61,260,61)+
@@ -15,7 +28,7 @@ export function concept(session){
       if(mode==='angle'){
         art+=rect(170,47,14,14,'#ffd8a8')+rect(156,47,14,14,'#ffd8a8')+
           rect(170,61,14,14,'#ffd8a8')+rect(156,61,14,14,'#ffd8a8')+
-          text(192,43,'1')+text(148,43,'2')+text(148,84,'3')+text(192,84,'4');
+          text(170,120,'從一個角開始，順着同一方向數');
       }
       labBar='<div class="rg-lab">'+labBtn('放紙角量交點四周','quad:angle',mode==='angle')+'</div>';
     }else{
@@ -110,40 +123,27 @@ export function concept(session){
       (faces?'<ellipse cx="104" cy="84" rx="36" ry="11" fill="#ffdc97" stroke="#b2461b" stroke-width="2"/>':'')+
       '<polygon points="244,24 208,84 280,84" fill="#d8f4d8" stroke="#185b63" stroke-width="2"/>'+
       '<ellipse cx="244" cy="84" rx="36" ry="9" fill="'+(faces?'#ffdc97':'#d8f4d8')+'" stroke="#185b63" stroke-width="2"/>'+
-      text(104,106,sliced?'橫切面與底面同形！':faces?'2 個圓平面':'圓柱體')+
-      text(244,106,faces?'1 個平面 + 1 尖頂':'圓錐體');
+      text(104,106,sliced?'橫切面與底面同形！':faces?'觀察平面':'圓柱體')+
+      text(244,106,faces?'觀察尖頂':'圓錐體');
     labBar='<div class="rg-lab">'+
       labBtn('平行底面切開看截面','solid:slice',sliced)+
       labBtn('標示平底面','solid:faces',faces)+'</div>';
-  }else if(r.visual==='place'){
-    const places=['萬','千','百','十','個'];
-    const showOrder=lab.place==='order'||done0;
-    art=text(170,18,r.num?'題目數字：'+r.num+'（自己從最右邊對齊）':'數位表（由最右邊開始數）')+
-      repeat(5,i=>rect(35+i*54,28,54,26,i===4&&showOrder?'#ffdc97':'#eef7ec')+text(62+i*54,46,showOrder?places[i]:'？')+
-        rect(35+i*54,54,54,32,'#fff')+text(62+i*54,76,'？'));
-    if(showOrder){
-      art+='<path d="M292 98H56m9-6l-9 6 9 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
-        text(170,116,'由最右邊個位 ← 往左逐位對應');
-    }else{
-      art+=text(170,112,'按下方按鈕看數位排列方向');
-    }
-    labBar='<div class="rg-lab">'+labBtn('顯示由右往左方向','place:order',lab.place==='order')+'</div>';
   }else if(r.visual==='factor'){
     const d=Number(r.div)||5;
     const mode=lab.fac||'';
     art=text(170,16,'點陣分組實驗：每行放 '+d+' 粒，看看能否剛好排滿');
     if(mode){
-      const sampleN=mode==='ok'?d*3:(d*2+(d>2?2:1));
+      const sampleN=mode==='ok'?d*6:(d*6+1);
       const rows=Math.floor(sampleN/d), rem=sampleN%d;
-      const dx=Math.min(26,180/d), x0=74;
+      const dx=Math.min(26,160/d), x0=42;
       art+=rect(24,24,292,72,rem===0?'#eef7ec':'#fff3e6');
       for(let row=0;row<rows;row++){
-        for(let col=0;col<d;col++){
-          art+='<circle cx="'+(x0+col*dx)+'" cy="'+(38+row*18)+'" r="6" fill="#086d70"/>';
+        for(let col=0;col<Math.min(d,200);col++){
+          art+='<circle cx="'+(x0+col*dx)+'" cy="'+(30+row*10)+'" r="'+Math.min(4,dx*.4)+'" fill="#086d70"/>';
         }
       }
       for(let k=0;k<rem;k++){
-        art+='<circle cx="'+(x0+k*dx)+'" cy="'+(38+rows*18)+'" r="6" fill="#c14424"/>';
+        art+='<circle cx="'+(x0+k*dx)+'" cy="'+(30+rows*10)+'" r="6" fill="#c14424"/>';
       }
       art+=text(248,54,sampleN+' 粒')+text(248,74,rem===0?'剛好 '+rows+' 行':'多出 '+rem+' 粒')+
         text(170,114,done0?(rem===0?sampleN+' 能被 '+d+' 整除，是 '+d+' 的倍數':sampleN+' 除以 '+d+' 有餘數，不是倍數'):(rem===0?'剛好排完，沒有剩餘':'有 '+rem+' 粒多出來，不能剛好分完'));
@@ -152,8 +152,8 @@ export function concept(session){
         text(170,112,'想想怎樣檢驗一個數是不是 '+d+' 的倍數');
     }
     labBar='<div class="rg-lab">'+
-      labBtn('試分 '+(d*3)+' 粒','fac:ok',mode==='ok')+
-      labBtn('試分 '+(d*2+(d>2?2:1))+' 粒','fac:rem',mode==='rem')+'</div>';
+      labBtn('試分 '+(d*6)+' 粒','fac:ok',mode==='ok')+
+      labBtn('試分 '+(d*6+1)+' 粒','fac:rem',mode==='rem')+'</div>';
   }else if(r.visual==='compass'){
     const rot=(lab.comp||0)*90;
     const dirs=['北','東','南','西'];
@@ -283,7 +283,7 @@ export function concept(session){
     }else{
       art=text(170,16,'看鐘面兩步曲')+
         rect(24,30,140,54,'#bce6df')+text(94,52,'短針（時針）')+text(94,74,'看剛走過的數字')+
-        rect(176,30,140,54,'#ffdc97')+text(246,52,'長針（分針）')+text(246,74,'大格數 × 5 分鐘')+
+        rect(176,30,140,54,'#ffdc97')+text(246,52,'長針（分針）')+text(246,74,done0?'大格數 × 5 分鐘':'一大格有幾分鐘？')+
         text(170,108,'先讀小時，再讀分鐘');
     }
   }else if(r.visual==='frac-complement'){
@@ -356,7 +356,7 @@ export function concept(session){
     const n1=same?15:3, s1=same?10:2, n2=same?15:5, s2=same?9:3;
     art+=repeat(n1,i=>rect(34+i*(252/n1),30,252/n1,22,i<s1?'#57b8ad':'#fff'))+text(308,46,same?'10/15':'2/3')+
       repeat(n2,i=>rect(34+i*(252/n2),62,252/n2,22,i<s2?'#ffdc97':'#fff'))+text(308,78,same?'9/15':'3/5')+
-      text(170,108,same?'通分後每格一樣大，直接比格數！':'按下方按鈕把兩條切成相同格數比較');
+      text(170,117,same?'通分後每格一樣大，直接比格數！':'按下方按鈕把兩條切成相同格數比較');
     labBar='<div class="rg-lab">'+labBtn(same?'看原本分法':'切成同分母（15 格）對照','fc:same',same)+'</div>';
   }else if(r.sub==='order'){
     const demo=lab.ord==='demo';
@@ -368,9 +368,9 @@ export function concept(session){
     labBar='<div class="rg-lab">'+labBtn(demo?'收起示範':'對齊看例子：0.48 與 0.5','ord:demo',demo)+'</div>';
   }else if(r.sub==='charts'){
     art=text(170,16,'觀察三種常見統計圖的外觀')+
-      rect(16,26,96,72,'#eef7ec')+rect(30,64,14,24,'#147974')+rect(54,48,14,40,'#147974')+rect(78,56,14,32,'#147974')+text(64,112,done0?'棒形圖：比數量':'棒形圖')+
-      rect(122,26,96,72,'#fff0bd')+'<polyline points="134,82 158,64 182,70 206,40" fill="none" stroke="#c14424" stroke-width="3"/>'+text(170,112,done0?'折線圖：看趨勢':'折線圖')+
-      rect(228,26,96,72,'#eef7ec')+'<circle cx="276" cy="62" r="24" fill="#bce6df" stroke="#185b63" stroke-width="2"/><path d="M276 62V38A24 24 0 0 1 298 72Z" fill="#e08a2e"/>'+text(276,112,done0?'圓形圖：看比例':'圓形圖');
+      rect(16,26,96,72,'#eef7ec')+rect(30,64,14,24,'#147974')+rect(54,48,14,40,'#147974')+rect(78,56,14,32,'#147974')+text(64,112,'棒形圖')+
+      rect(122,26,96,72,'#fff0bd')+'<polyline points="134,82 158,64 182,70 206,40" fill="none" stroke="#c14424" stroke-width="3"/>'+text(170,112,'折線圖')+
+      rect(228,26,96,72,'#eef7ec')+'<circle cx="276" cy="62" r="24" fill="#bce6df" stroke="#185b63" stroke-width="2"/><path d="M276 62V38A24 24 0 0 1 298 72Z" fill="#e08a2e"/>'+text(276,112,'圓形圖');
   }else{
     art=text(170,22,r.banner||'分析題目條件')+
       rect(24,38,292,42,'#eef7ec')+text(170,64,done0?(r.diagramNote||'對照題目條件逐項核對'):'先想清楚這類題的判斷方法')+

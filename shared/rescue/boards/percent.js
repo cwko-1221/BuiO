@@ -15,7 +15,7 @@ export function percent(session){
     const k=s.task==='count'?(w.count??1):grid;
     const dx=isInc?308/(Math.max(k,grid)+maxAdd):308/k;
     const baseW=dx*k;
-    art+=text(16+baseW/2,20,'原本 '+whole.value+' '+whole.unit+' ＝ 100%');
+    art+=text(Math.max(104,16+baseW/2),20,'原本 '+whole.value+' '+whole.unit+' ＝ 100%');
     const mark=s.task==='paint'||s.task==='strike'?(w.count??0):s.task==='count'?0:r.partGrids;
     if(isInc){
       // Uniform cell width across 100% bar and extension beyond 100%!
@@ -44,7 +44,7 @@ export function percent(session){
   }else{
     const baseW=r.mode==='inc'?240:308;
     const partW=Math.max(22,Math.min(76,baseW*(+pct.value)/100));
-    art+=text(16+baseW/2,20,'原本 '+whole.value+' '+whole.unit+' ＝ 100%')+
+    art+=text(Math.max(104,16+baseW/2),20,'原本 '+whole.value+' '+whole.unit+' ＝ 100%')+
       rect(16,34,baseW,42,'#bce6df')+
       rect(r.mode==='inc'?16+baseW:r.mode==='dec'?16+baseW-partW:16,34,partW,42,r.mode==='dec'?'#f8c6b4':'#ffdc97')+
       text(170,96,pct.value+'% ＝ 每 100 份佔 '+pct.value+' 份');

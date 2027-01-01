@@ -9,7 +9,7 @@ export function instrument(session){
       text(72,60,'起點：'+(sv??'？'))+
       '<path d="M126 55H214" stroke="#086d70" stroke-width="3" stroke-dasharray="5 3"/>'+
       text(266,60,'終點：'+(ev??'？'))+
-      text(170,98,sv!=null&&ev!=null?'長度 ＝ 終點 − 起點（單位：'+r.unit+'）':'先從題圖讀出左端與右端的刻度');
+      text(170,98,sv!=null&&ev!=null?'比較兩端刻度，先求相距多少厘米':'先從題圖讀出左端與右端的刻度');
   }else if(['scale','jug','thermometer','angle'].includes(r.tool)){
     const sp=session.filled('spaces'), dv=session.filled('div'), bv=session.filled('baseVal'), ex=session.filled('extra');
     const title={scale:'讀磅',jug:'讀量杯',thermometer:'讀溫度計',angle:'量角器'}[r.tool];
@@ -28,7 +28,7 @@ export function instrument(session){
     art=text(170,18,'對照題圖多邊形，點算全部的邊')+
       rect(46,34,248,44,'#d7f3ed')+text(170,62,session.index>0?'由紅點起點沿邊順序數一圈':'觀察題圖紅點起點與各條邊')+
       text(170,100,session.index>0?'回到紅點起點立即停，不重數第一條邊':'想一想怎樣數才不會重數或漏數');
-  }else if(r.tool==='fraction'){
+  }else if(r.tool==='fraction'&&r.missing){art=text(170,60,'確認題目要塗的分數');}else if(r.tool==='fraction'){
     const parts=session.filled('parts'), sc=session.filled('scale'), eqDone=session.filled('eqOp');
     const diffDen=r.den&&r.parts&&r.den!==r.parts&&r.parts%r.den===0;
     const pie=(cx,cy,rad,total,filled,groupEvery=0)=>{
@@ -55,18 +55,18 @@ export function instrument(session){
         art+=pie(82,74,28,r.den,r.num)+text(82,126,'目標 '+r.num+'/'+r.den)+
           '<path d="M132 74H204m-8-6l8 6-8 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
           text(168,61,'× '+(sc??'？'))+
-          pie(254,74,28,parts?r.parts:r.den,0,sc?k:0)+text(250,126,sc?'共 '+r.parts+' 份（每大份 '+k+' 格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
+          pie(254,74,28,r.parts,0,sc?k:0)+text(250,126,sc?'共 '+r.parts+' 份（每大份 '+k+' 格）':parts?'共 '+r.parts+' 份':'先數題圖共幾份');
         if(eqDone)art+=text(170,158,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
       }else{
         h=eqDone?150:132;
-        const dx1=116/r.den, dx2=116/(parts?r.parts:r.den);
+        const dx1=116/r.den, dx2=116/(r.parts);
         art+=repeat(r.den,i=>rect(16+i*dx1,48,dx1,34,i<r.num?'#57b8ad':'#fff'))+text(74,108,'目標 '+r.num+'/'+r.den)+
           '<path d="M142 65H194m-7-6l7 6-7 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+text(168,53,'× '+(sc??'？'))+
-          repeat(parts?r.parts:r.den,i=>rect(204+i*dx2,48,dx2,34,'#fff'))+text(262,108,parts?'共 '+r.parts+' 格':'先數題圖格數');
+          repeat(r.parts,i=>rect(204+i*dx2,48,dx2,34,'#fff'))+text(262,108,parts?'共 '+r.parts+' 格':'先數題圖格數');
         if(eqDone)art+=text(170,138,'分子 '+r.num+' × '+k+' ＝ 要塗的份數');
       }
     }else{
-      const n=Math.min(Number(parts)||0,12);
+      const n=Math.min(Number(parts)||0,24);
       art=text(170,20,'對照題圖分數圖形：目標 '+r.targetFrac);
       if(n>0&&r.shape==='circle'){
         h=150;
@@ -87,24 +87,25 @@ export function instrument(session){
     art=text(170,18,'對照題圖數線：'+r.minLabel+' → '+r.maxLabel)+
       rect(18,32,144,38,'#bce6df')+text(90,56,'間隔數：'+(parts??'？'))+
       rect(178,32,144,38,'#ffdc97')+text(250,56,'全長：'+(span??'？'))+
-      text(170,94,parts!=null&&span!=null?'每 1 小格 ＝ '+span+' ÷ '+parts:'先數起點到終點共有幾個間隔');
+      text(170,94,parts!=null&&span!=null?'想想怎樣把全長平均分配到各格':'先數起點到終點共有幾個間隔');
   }else if(r.tool==='chart'){
     const stepVal=session.filled('chartStep');
+    const cue={pie:'看顏色對照圖例，問號是剩下的部分',icons:'逐行點算符號，對照底部圖例',trend:'從圓點水平向左讀縱軸'}[r.chartKind];
     const v1=session.filled('bar0'), v2=session.filled('bar1'), cnt=session.filled('barCount'), tot=session.filled('barSum');
     if(r.chartOp==='mean'){
       art=text(170,18,'對照題圖統計圖：求平均數')+
         rect(18,32,144,38,'#bce6df')+text(90,56,'項目數：'+(cnt??'？'))+
         rect(178,32,144,38,'#ffdc97')+text(250,56,'總和：'+(tot??'？'))+
-        text(170,94,stepVal!=null?'每小格代表 '+stepVal+'，先求總和再除以項目數':'先看題圖縱軸每小格代表多少');
+        text(170,94,cue||(stepVal!=null?'每小格代表 '+stepVal+'，逐項核對讀數':'先看題圖縱軸每小格代表多少'));
     }else if(r.namedBars?.length===2){
       art=text(170,18,'對照題圖標記讀出兩項數值')+
         rect(18,32,144,38,'#bce6df')+text(90,56,r.namedBars[0].name+'：'+(v1??'？'))+
         rect(178,32,144,38,'#ffdc97')+text(250,56,r.namedBars[1].name+'：'+(v2??'？'))+
-        text(170,94,v1!=null&&v2!=null?'用讀出的兩數列式計算':stepVal!=null?'每小格代表 '+stepVal:'先看題圖縱軸或圖例');
+        text(170,94,v1!=null&&v2!=null?'用讀出的兩數列式計算':cue||(stepVal!=null?'每小格代表 '+stepVal:'先看題圖縱軸或圖例'));
     }else{
       art=text(170,18,'對照題圖統計圖讀數')+
-        rect(36,34,268,40,'#eef7ec')+text(170,59,stepVal!=null?'每 1 小格／單位 ＝ '+stepVal:'先確認題圖縱軸每格或圖例數值')+
-        text(170,96,'沿目標項目的頂端向左對齊縱軸讀數');
+        rect(36,34,268,40,'#eef7ec')+text(170,59,cue||(stepVal!=null?'每 1 小格／單位 ＝ '+stepVal:'先確認題圖縱軸每格或圖例數值'))+
+        text(170,96,cue?'核對題目指定的類別':'沿目標項目的頂端向左對齊縱軸讀數');
     }
   }
   if(s.task==='choose'&&s.choices)controls=renderChoices(s.choices,p.text+':'+session.index);

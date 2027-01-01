@@ -1,4 +1,4 @@
-import {svg,rect,text,line,renderChoices,ticket,cards,slot,repeat} from './common.js';
+import {button,svg,rect,text,line,renderChoices,ticket,cards,slot,repeat} from './common.js';
 export function geometry(session){
   const {plan:p,step:s,state:w}=session, r=p.relation;
   const get=id=>p.givens.find(g=>g.id===id);
@@ -19,11 +19,14 @@ export function geometry(session){
       const off=34;
       art+='<polygon points="'+(x0+off)+','+y0+' '+(x0+bw+off)+','+y0+' '+(x0+bw)+','+(y0+bh)+' '+x0+','+(y0+bh)+'" fill="#bce6df" stroke="#185b63" stroke-width="2.5"/>';
       art+='<path d="M'+(x0+off)+' '+y0+'V'+(y0+bh)+'" stroke="#c14424" stroke-width="2" stroke-dasharray="4 3"/>';
-      if(s.stage!=='model'||s.task!=='choose')art+='<polygon points="'+(x0+bw)+','+y0+' '+(x0+bw+off)+','+y0+' '+(x0+bw)+','+(y0+bh)+'" fill="#ffdc97" fill-opacity=".6" stroke="#c14424" stroke-dasharray="4 3"/>';
+      if(session.lab?.slice){
+        art=rect(x0+off,y0,bw,bh,'#bce6df');
+      }
+      if(session.lab?.slice)art+='<polygon points="'+(x0+bw)+','+y0+' '+(x0+bw+off)+','+y0+' '+(x0+bw)+','+(y0+bh)+'" fill="#ffdc97" fill-opacity=".6" stroke="#c14424" stroke-dasharray="4 3"/>';
       art+=text(x0+bw/2,y0+bh+18,'底 '+L.value+L.unit)+text(x0+off+24,y0+bh/2,'高 '+W.value+W.unit);
     }
     const controls=s.task==='choose'&&s.choices?renderChoices(s.choices,p.text+':'+session.index):'';
-    return svg(r.shape==='triangle'?'三角形底與高':'平行四邊形底與高',art,y0+bh+28)+controls;
+    return svg(r.shape==='triangle'?'三角形底與高':'平行四邊形底與高',art,y0+bh+28)+(r.shape==='parallelogram'?button(session.lab?.slice?'放回左邊':'沿高剪開，移到右邊','lab','slice:move'):'')+controls;
   }
   const a=+L.value, b=+W.value;
   const maxW=196, maxH=86;

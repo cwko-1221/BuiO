@@ -30,7 +30,7 @@ export class Session{
   }
   get finished(){return this.step.stage==='check'}
   get last(){return this.work[this.index-1]?.result}
-  get equation(){return this.work.find((w,i)=>this.plan.steps[i].task==='build'&&w?.result)?.result}
+  get equation(){return this.work.find((w,i)=>this.plan.steps[i].task==='build'&&!this.plan.steps[i].symbolic&&w?.result)?.result}
   back(){if(this.index){this.index--;this.retry()}}
   retry(){this.work.length=this.index}
   complete(value){
@@ -81,30 +81,17 @@ export class Session{
         if(!v||!this.core.sameNumber(String(input),this.core.showNumber(v,true)))return this.wrong('先算剛才砌的第一步。');
         w.subtotal=String(input);w.needSubtotal=false;w.message='用你算出的數完成第二步。';w.level=1;return true;
       }
-      if(this.acceptable.includes(exp)&&this.core.evaluate(exp))return this.complete(w.prefix?w.prefix+'；'+exp:exp);
+      if(s.allFactors){
+        const terms=exp.split('+');
+        if(terms.length===this.plan.relation.factors.length&&terms.sort((a,b)=>Number(a)-Number(b)).join('+')===this.acceptable[0])return this.complete(exp);
+      }
+      if(this.acceptable.includes(exp)&&(s.symbolic||this.core.evaluate(exp)))return this.complete(w.prefix?w.prefix+'；'+exp:exp);
       if(s.partial?.forms.includes(exp)&&!w.prefix){
         w.prefix=exp;w.tokens=[];w.needSubtotal=true;w.message='先算這一步，再砌第二步。';return true;
       }
       return this.wrong(s.mistakes[exp]||s.mistakes.wrong);
     }
-    if(this.plan.kind==='organizer'&&s.task==='choose'){
-      const opMsgs={
-        add:'用加法把兩部分合起來，記得核對單位是否相同。',
-        sub:'用減法由大數減去小數，留意誰是原本較多的量。',
-        mul:'先分清「每組有多少」和「共有幾組」，再用乘法。',
-        div:'把總數平均分用除法，分完記得檢查有沒有餘數。'
-      };
-      const planMsgs={
-        one:'一步即可列式，寫好後再把答案代回題目檢查。',
-        two:'先在草稿紙寫出第一步的結果，再代入第二步計算。',
-        unit:'先統一成相同單位（如公斤→克、米→厘米），再計算！'
-      };
-      const msg=s.key==='op'?opMsgs[input]:planMsgs[input];
-      if(!msg)return this.wrong('請選擇一個最貼近題意的選項。');
-      this.complete(input);
-      this.state.message=msg;
-      return true;
-    }
+    if(this.plan.kind==='organizer'&&input===s.accept){this.complete(input);if(this.finished)this.state.message='先試列式，對照題意再驗算。';return true}
     if(['paint','strike','count'].includes(s.task)&&input!==this.acceptable)return this.wrong((+input<+this.acceptable?'還少了。':'多了。')+s.help[1]);
     if(input===this.acceptable||(s.task==='fill'&&this.core.sameNumber(input,this.acceptable)))return this.complete(input);
     return this.wrong(s.mistakes[input]);
@@ -122,6 +109,7 @@ export class Session{
     const seedFill=(key,val)=>{const idx=steps.findIndex(s=>s.key===key);if(idx>=0&&idx<this.index)this.work[idx]={level:1,selected:[],tokens:[],message:'',result:String(val)};};
     const model=Math.max(0,steps.findIndex(s=>s.stage==='model'));
     const buildIdx=steps.findIndex(s=>s.task==='build');
+    if(kind==='instrument'&&r.conversion){this.index=steps.findIndex(t=>t.accept==='conv');if(this.index<0)this.index=0;this.state.message='先核對刻度單位和作答單位。';return}
     if(kind==='remainder'){
       const chooseIdx=steps.findIndex(s=>s.task==='choose');
       if(chooseIdx>=0&&r.askMode==='ceil'&&r.rem>0&&sameVal(r.q)){this.index=chooseIdx;seedFill('quotient',r.q);seedFill('rem',r.rem);this.state.message='你算到坐滿的數量，還有餘下的未處理！';return}
@@ -147,6 +135,11 @@ export class Session{
     if(kind==='multiples'){
       const a=+g.find(x=>x.id===r.base).value, k=+g.find(x=>x.id===r.mult).value, m=r.offset?+g.find(x=>x.id===r.offset).value:0;
       const offIdx=steps.findIndex(s=>s.task==='choose');
+      if(r.joint){
+        if(sameVal(a*(k+1))){this.index=steps.findIndex(x=>x.key==='used');seedFill('other',a*k);seedFill('together',a*(k+1));this.state.message='合計之後，還發生了甚麼？';return}
+        if(sameVal(a*k-m)||sameVal(a*k)){this.index=steps.findIndex(x=>x.key==='together');seedFill('other',a*k);this.state.message='留意兩個人各自原來的數量。';return}
+        this.index=model;this.state.message='先找一份的數量，再看倍數。';return;
+      }
       if(m&&sameVal(a*k)){this.index=offIdx;this.state.message='你算好了幾倍，還有多出或缺少的一段！';return}
       if(m&&(sameVal((a+m)*k)||sameVal((a-m)*k))){this.index=offIdx;this.state.message='尾數只在最後加減一次，不是每份都變！';return}
       if(m&&sameVal(r.sign==='+'?a*k-m:a*k+m)){this.index=offIdx;this.state.message='留意題目是「多」還是「少」！';return}
@@ -218,7 +211,7 @@ export class Session{
         }
       }
     }
-    if(kind==='balance'){
+    if(kind==='balance'&&!r.story){
       if(r.offset&&r.op){
         const wrongOp=r.op==='+'?'+':'-';
         const wrongExp=r.mode==='grouped'?'('+r.right+')÷('+r.outer+')'+wrongOp+'('+r.offset+')':

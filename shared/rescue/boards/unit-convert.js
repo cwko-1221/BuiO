@@ -11,8 +11,8 @@ export function unitConvert(session){
     '<path d="M156 56H186m-7-6l7 6-7 6" fill="none" stroke="#b2461b" stroke-width="2.5"/>'+
     rect(192,34,130,44,'#ffdc97')+text(257,61,rightLabel);
   if(r.minor){
-    art+=text(170,98,'再加上原本的 '+r.minor+' '+r.smallZh);
-  }else if(rateKnown){
+    art+=text(170,98,'另一部分是 '+r.minor+' '+r.smallZh);
+  }else if(session.finished){
     art+=text(170,98,toLarge?'小單位 → 大單位：除以 '+r.factor:'大單位 → 小單位：乘以 '+r.factor);
   }
   const controls=s.task==='choose'&&s.choices?renderChoices(s.choices,p.text+':'+session.index):'';

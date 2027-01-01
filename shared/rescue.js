@@ -467,12 +467,19 @@
       text=(text+' '+plainText(copy)).trim();
     }
     const payload={...attempt,text,tool:attempt.tool||root.dataset.instrument||'',exerciseKind:attempt.exerciseKind||root.dataset.exerciseKind||''};
+    const q=payload.question;
+    if(q&&window.mathLesson?.needsConversion&&q.tick!=null){
+      const reading=(q.tick-(q.tool==='ruler'?(q.start||0):0))*q.step;
+      payload.conversionReady=allowAi&&window.mathLesson.needsConversion(attempt,root.querySelector('.calc input')?.value,reading,window.BuiHomeworkCore.sameNumber);
+    }
     let lesson=lessons.get(key);
+    if(lesson?.pending&&!lesson.session.plan.relation.waiting)lesson.pending=false;
+    if(lesson&&!!lesson.conversionReady!==!!payload.conversionReady)lesson=null;
     if(!lesson||lesson.wrong!==attempt.wrong||lesson.session.plan.text!==text.trim()){
       const session=window.BuiGuide.prepare(payload,window.BuiHomeworkCore)||
         window.BuiGuide.prepareStored?.(payload,window.BuiHomeworkCore);
       if(session){
-        lessons.set(key,lesson={session,wrong:attempt.wrong});
+        lessons.set(key,lesson={session,wrong:attempt.wrong,conversionReady:payload.conversionReady});
       }else if(allowAi&&window.BuiGuide.prepareOrganizer&&!root.querySelector('.qimage, .board img')&&
         (subject==='math'||['calc','fill','choice'].includes(payload.exerciseKind))&&
         (text.match(/\d+(?:\/\d+|\.\d+)?/g)||[]).length>=2){
@@ -492,17 +499,17 @@
           if(aiCtrl.signal.aborted||controller!==aiCtrl)return;
           controller=null;
           const aiSess=data?.understanding&&window.BuiGuide.prepareStored({...payload,understanding:data.understanding},window.BuiHomeworkCore);
-          if(aiSess){
+          if(aiSess&&org.index===0&&!org.state.selected.length&&org.state.level===1){
             lessons.set(key,{session:aiSess,wrong:attempt.wrong});
             unmount?.();
             unmount=window.BuiGuide.mount(aiSess,heading,reset);
           }else{
-            org.plan.relation.waiting=false;
+            org.plan.relation.waiting=false;org.refresh?.();
           }
         }).catch(()=>{
           clearTimeout(timer);
           if(controller===aiCtrl)controller=null;
-          org.plan.relation.waiting=false;
+          org.plan.relation.waiting=false;org.refresh?.();
         });
         return true;
       }else return false;

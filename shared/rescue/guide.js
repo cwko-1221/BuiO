@@ -1,3 +1,5 @@
+import factorPlan from './plans/factor-sum.js';
+import {factorSum} from './boards/factor-sum.js';
 import {understand} from './understand.js';
 import {validateUnderstanding,buildOrganizerPlan,questionHash} from './understand-ai.js';
 import {Session} from './session.js';
@@ -5,7 +7,7 @@ import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
 import {bar} from './boards/bar.js';
 import {esc,fmtHtml,button,cards} from './boards/common.js';
-import {animateStep,snapshotSvg} from './animate.js?v=guide20';
+import {animateStep,snapshotSvg} from './animate.js?v=guide21';
 import groups from './plans/groups.js';
 import fractions from './plans/fractions.js';
 import columns from './plans/columns.js';
@@ -42,11 +44,11 @@ import {opsTree as opsTreeBoard} from './boards/ops-tree.js';
 import {convert as convertBoard} from './boards/convert.js';
 import {unitConvert as unitConvertBoard} from './boards/unit-convert.js';
 import {chickenRabbit as chickenRabbitBoard} from './boards/chicken-rabbit.js';
-import {instrument as instrumentBoard} from './boards/instrument.js?v=guide20';
+import {instrument as instrumentBoard} from './boards/instrument.js?v=guide21';
 import {concept as conceptBoard} from './boards/concept.js';
 import {organizer as organizerBoard} from './boards/organizer.js';
-const planners={'part-whole':partWhole,groups,fractions,columns,balance,compare,remainder:remainderPlan,perimeter:perimeterPlan,area:areaPlan,multiples:multiplesPlan,percent:percentPlan,rate:ratePlan,multiply:multiplyPlan,'long-div':longDivPlan,'ops-tree':opsTreePlan,convert:convertPlan,'unit-convert':unitConvertPlan,'chicken-rabbit':chickenRabbitPlan,instrument:instrumentPlan,concept:conceptPlan,organizer:organizerPlan};
-const boards={line:numberLine,bar,...distribution,...portions,...digits,...scales,...comparison,remainder:remainderBoard,geometry:geometryBoard,multiples:multiplesBoard,percent:percentBoard,rate:rateBoard,multiply:multiplyBoard,longDiv:longDivBoard,opsTree:opsTreeBoard,convert:convertBoard,unitConvert:unitConvertBoard,chickenRabbit:chickenRabbitBoard,instrument:instrumentBoard,concept:conceptBoard,organizer:organizerBoard};
+const planners={'factor-sum':factorPlan,'part-whole':partWhole,groups,fractions,columns,balance,compare,remainder:remainderPlan,perimeter:perimeterPlan,area:areaPlan,multiples:multiplesPlan,percent:percentPlan,rate:ratePlan,multiply:multiplyPlan,'long-div':longDivPlan,'ops-tree':opsTreePlan,convert:convertPlan,'unit-convert':unitConvertPlan,'chicken-rabbit':chickenRabbitPlan,instrument:instrumentPlan,concept:conceptPlan,organizer:organizerPlan};
+const boards={factorSum,line:numberLine,bar,...distribution,...portions,...digits,...scales,...comparison,remainder:remainderBoard,geometry:geometryBoard,multiples:multiplesBoard,percent:percentBoard,rate:rateBoard,multiply:multiplyBoard,longDiv:longDivBoard,opsTree:opsTreeBoard,convert:convertBoard,unitConvert:unitConvertBoard,chickenRabbit:chickenRabbitBoard,instrument:instrumentBoard,concept:conceptBoard,organizer:organizerBoard};
 export function prepare(input,core){
   const p=understand(input,core);
   if(!p)return null;
@@ -56,7 +58,7 @@ export function prepare(input,core){
 export function prepareStored(input,core){
   const candidate=input.understanding||input.storedPlan?.understanding;
   if(!candidate)return null;
-  if(input.storedPlan?.hash&&input.questionHash&&input.storedPlan.hash!==input.questionHash)return null;
+  if(!input.understanding&&(!input.questionHash||input.storedPlan?.hash!==input.questionHash))return null;
   const p=validateUnderstanding(candidate,input.text,input.verify,core);
   if(!p||!planners[p.kind])return null;
   p.steps=planners[p.kind](p);
@@ -103,7 +105,8 @@ export function mount(session,heading,close){
   wrap.className='rg-panel';wrap.setAttribute('aria-label','解題引導');
   const saved=[...heading.childNodes];
   const cardRoot=heading.closest('.question, #question-card');
-  if(cardRoot)cardRoot.after(wrap);
+  if(cardRoot?.id==='question-card'||['sort','order','match'].includes(cardRoot?.dataset.exerciseKind))heading.after(wrap);
+  else if(cardRoot)cardRoot.after(wrap);
   else document.body.append(wrap);
   document.body.classList.add('rg-open');
   const isStory=p.steps[0].stage==='read';
@@ -116,6 +119,7 @@ export function mount(session,heading,close){
     if(toolEl.hasAttribute('data-major'))toolEl.setAttribute('viewBox','0 0 440 88');
     toolEl.querySelectorAll('.rg-tool-hl').forEach(el=>el.classList.remove('rg-tool-hl'));
     toolEl.querySelectorAll('.rg-tool-trace').forEach(el=>el.remove());
+    toolEl.classList.toggle('rg-reading-ruler',s?.key==='startVal'||s?.key==='endVal');
     const cue=s?.toolCue;
     if(!cue)return;
     if(cue==='first'||cue==='pointer'){
@@ -124,7 +128,7 @@ export function mount(session,heading,close){
       toolEl.querySelector('[data-guide="'+cue+'"]')?.classList.add('rg-tool-hl');
     }else if(cue==='vertex'){
       const v=toolEl.querySelector('[data-first-vertex]');
-      if(v){v.setAttribute('fill','#d75421');v.setAttribute('r','9');v.classList.add('rg-tool-hl');}
+      if(v){const dot=v.cloneNode(false);dot.removeAttribute('data-first-vertex');dot.setAttribute('fill','#d75421');dot.setAttribute('r','9');dot.classList.add('rg-tool-trace');toolEl.append(dot);}
     }else if(cue==='axis'){
       toolEl.querySelectorAll('[data-axis]').forEach(el=>el.classList.add('rg-tool-hl'));
     }else if(cue.startsWith('unit:')){
@@ -133,11 +137,18 @@ export function mount(session,heading,close){
       toolEl.querySelectorAll('[data-unit-stage]').forEach(g=>{if(Number(g.dataset.unitStage)<=stage)g.removeAttribute('display');});
     }else if(cue.startsWith('bar:')){
       const name=cue.slice(4);
-      const label=[...toolEl.querySelectorAll('text[data-category]')].find(n=>n.textContent.replace(/\s+/g,'')===name.replace(/[·\s]/g,'')||n.textContent.includes(name));
-      const bar=label?.previousElementSibling;
-      if(bar&&bar.tagName==='rect'){
+      const label=[...toolEl.querySelectorAll('text[data-category]')].find(n=>n.textContent.replace(/\s+/g,'')===name.replace(/[·\s]/g,''));
+      if(!label)return;
+      label.classList.add('rg-tool-hl');
+      const idx=label.dataset.category;
+      if(['pie','icons'].includes(toolEl.dataset.chart)){
+        toolEl.querySelectorAll('[data-sector="'+idx+'"],[data-icon="'+idx+'"]').forEach(n=>n.classList.add('rg-tool-hl'));
+        return;
+      }
+      const bar=label.previousElementSibling;
+      if(bar&&['circle','rect'].includes(bar.tagName)){
         bar.classList.add('rg-tool-hl');
-        const y=bar.y.baseVal.value, x=bar.x.baseVal.value+bar.width.baseVal.value/2;
+        const [x,y]=bar.tagName==='circle'?[bar.cx.baseVal.value,bar.cy.baseVal.value]:[bar.x.baseVal.value+bar.width.baseVal.value/2,bar.y.baseVal.value];
         const line=document.createElementNS('http://www.w3.org/2000/svg','path');
         line.setAttribute('class','rg-tool-trace');
         line.setAttribute('d','M'+x+' '+y+' H48');
@@ -173,7 +184,7 @@ export function mount(session,heading,close){
     }
     if(['fill','digit','numerator'].includes(s.task)||w.needSubtotal){
       if(w.needSubtotal)controls+='<strong>'+fmtHtml(print(w.prefix))+' ＝ </strong>';
-      const imode=String(s.accept||'').includes('/')?'text':'numeric';
+      const imode=/[/−-]/.test(String(session.acceptable))?'text':String(session.acceptable).includes('.')?'decimal':'numeric';
       controls+='<input aria-label="這一步的數" maxlength="12" inputmode="'+imode+'">'+button('核對這步','test');
     }
     if(w.gate&&s.task==='choose')controls=controls.replaceAll('data-act="answer"','').replace(/<div class="rg-choices">[\s\S]*$|<button[\s\S]*$/,'')+button('再看一次圖','gate');
@@ -186,6 +197,8 @@ export function mount(session,heading,close){
       '<div role="status">'+fmtHtml(w.message)+'</div><footer>'+
       (controls.includes('<svg')?button('重播','replay'):'')+
       (session.index?button('上一步','back'):'')+button('重做這步','redo')+(!session.finished&&!w.assisted?button('再幫我一點','help'):'')+'</footer>';
+    const input=wrap.querySelector('input');
+    if(input){input.value=w.draft??'';input.oninput=()=>{w.draft=input.value}}
     wrap.scrollTop=0;
     const shouldAnim=forceAnim||session.index!==lastStep;
     lastStep=session.index;
@@ -205,7 +218,7 @@ export function mount(session,heading,close){
       case 'help':session.help();break;
       case 'assist':session.assist();break;
       case 'gate':if(session.step.focus){w.message='點出題目中這次變化的資料。';w.identify=true}else {w.gate=false;w.rephrase=true}break;
-      case 'token':if(w.tokens.length<29)w.tokens.push(val);break;
+      case 'token':if(w.tokens.length<(session.step.allFactors?2*p.relation.factors.length+1:29))w.tokens.push(val);break;
       case 'del':w.tokens.pop();break;
       case 'shade':w.count=Number(val);break;
       case 'count':w.count=Math.max(0,Math.min(session.step.max,(w.count??session.step.start??0)+Number(val)));break;
@@ -215,6 +228,7 @@ export function mount(session,heading,close){
       }
       case 'left':case 'right':w[act]=val;break;
       case 'test':{
+        delete w.draft;
         const s=session.step;
         if(s.task==='balance'&&(!w.left||!w.right)){w.message='天平斜了，另一邊要怎樣做？';break}
         session.attempt(s.task==='balance'?[w.left,w.right]:s.task==='divide'?w.factors||[1,1]:
@@ -248,8 +262,10 @@ export function mount(session,heading,close){
   wrap.ondragstart=e=>{const b=e.target.closest('[data-act="card"]');if(b)e.dataTransfer.setData('text/plain',b.dataset.val)};
   wrap.ondragover=e=>e.preventDefault();
   wrap.ondrop=e=>{e.preventDefault();const b=e.target.closest('[data-act="drop"]');if(b){session.state.card=e.dataTransfer.getData('text/plain');b.dispatchEvent(new MouseEvent('click',{bubbles:true}))}};
+  session.refresh=()=>draw();
   draw();
   return ()=>{
+    delete session.refresh;
     stopAnim?.();stopAnim=null;
     syncTool(null);
     heading.removeEventListener('click',click);

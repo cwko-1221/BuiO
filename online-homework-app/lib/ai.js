@@ -415,6 +415,7 @@ async function askQuestions({ subject, category, grade, level, topic, passage: t
     text && counts.sort ? 'sort 題以課文內容為主；課文的項目不夠時，可加入與課文主題有關的日常事物，不用逐項在課文出現，亦可不加 evidence。' : '',
     text && counts.listen ? 'listen 題要另寫一段與課文主題有關的新 script，只憑 script 作答，不用加 evidence。' : '',
     text && !['chinese', 'english'].includes(subject) ? `題目要配合${SUBJECT[subject]}科的學習重點，不只考閱讀。${subject === 'math' ? '盡量用課文中的數據出數學題。' : ''}` : '',
+    subject==='math' && category==='number' && topic?.includes('；') ? '多個考核重點可分配到不同題目，不必把所有重點塞進同一題。計算題必須提供有數值的 expression。比較小數的相差可用較大數減較小數。' : '',
     later.length ? `以下是較高年級才學的內容，不可考：${later.join('、')}。` : '',
     subject==='math' ? '本級工具限用 '+areas.mathTools(grade,category||'mixed').join('、')+'。以香港小學數學課程為準。不要出折扣或利息題。港幣紙幣使用10、20、50、100、500、1000元，核對日常情境。指定題材、單位、答案範圍和步數都要符合。百分數要求新總量時，不得只問增減量。要求最簡分數要在題幹列明。等腰三角形包含等邊三角形，長方形包含正方形；若對稱軸條數不同，須列明是否排除特殊情況。不要用包含關係做初小考題。' : '',
     subject==='math' && grade==='P1' ? '加減應用只限兩個數，減法不退位；貨幣只問辨認、比較和組合，不問買賣或找續。讀鐘只限整時或半時。' : '',
@@ -760,6 +761,15 @@ async function questions(request, report = silent) {
       stalled = made.length === before ? stalled + 1 : 0;
     }
     stats.kept = made.length - before;
+    // Do not retry the same final slot indefinitely. Never replace other question types.
+    if(remaining.calc&&Object.keys(remaining).length===1&&(stalled||failure||round>=2)){
+      const local=require('./math-supplement').supplement(request,remaining.calc,made);
+      if(local.length){
+        local.forEach(keep);
+        rounds.push({local:true,kept:local.length,models:{},attempts:{}});
+        if(made.length===asked)break;
+      }
+    }
     if (failure) break;
     if (stalled >= Math.max(3, writers.length) && made.length < asked) { stop = 'stalled'; break; }
   }
@@ -775,7 +785,7 @@ async function questions(request, report = silent) {
   const issues = [...new Set(recent.flatMap(round => round.reasons || [])),
     ...['ambiguous', 'unchecked', 'duplicates'].filter(key => recent.some(round => round[key]))];
   const result = { complete, questions: complete ? made : [], pending: complete ? [] : made, asked, missing: remaining, stop: complete ? undefined : stop, issues,
-    rounds: rounds.map(({ models, attempts, kept }) => ({ models, attempts, kept })) };
+    rounds: rounds.map(({ models, attempts, kept,local }) => ({ models, attempts, kept,...(local?{local:true}:{}) })) };
   if (!made.length) {
     const error = signal.aborted ? Object.assign(new Error('AI 用了太長時間，請再試。'), { status: 504, code: 'AI_TIMEOUT', expected: true })
       : failure && (!seen.size || failure.code !== 'AI_FORMAT') ? failure

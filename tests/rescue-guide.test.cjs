@@ -164,14 +164,15 @@ test('stored plan validation, hash invalidation, and safe organizer fallback',()
  // Hallucinated quote rejected
  const badQuote={...good,givens:[{...good.givens[0],quote:'99 個'},good.givens[1]]};
  assert.equal(prepareStored({text,verify:verify(18),understanding:badQuote},core),null);
- // Redesigned word-problem organizer: clear operation + step-plan guide, zero cryptic "？ 題目要求" or slot-dropping
+ // Unknown relationships must not confirm a guessed operation.
  const org=prepareOrganizer({text:'一個奇妙的未見過問題，有 7 個和 9 個，合共有多少個？'},core,false);
  assert.equal(org.plan.kind,'organizer');
  assert.doesNotMatch(JSON.stringify(org.plan),/題目要求|放到長條|部分 1/);
- assert.equal(org.attempt('bad'),false);
+ assert.equal(org.attempt('add'),false);
+ assert.doesNotMatch(JSON.stringify(org.plan),/先統一|用加法|用乘法/);
  org.retry();
- assert.equal(org.attempt('add'),true);
- assert.equal(org.attempt('one'),true);
+ assert.equal(org.attempt('goal'),true);
+ assert.equal(org.attempt('known'),true);
  assert.ok(org.finished);
  assert.match(org.state.message,/列式/);
  // Equivalent-fraction circle tool (parts !== denominator): 3/4 on 8-slice circle & 2/3 on 9-slice circle

@@ -69,3 +69,10 @@ text.rg-tool-hl{fill:#d75421!important;stroke:none!important;font-weight:800;fil
 .rg-fd{display:block;padding:.05em .18em 0;text-align:center;min-width:1.15em}
 .rg-mixed{display:inline-flex;align-items:center;gap:.08em;vertical-align:middle}
 .rg-panel svg text.rg-svg-f{font-size:12px;font-weight:700}
+
+.rg-reading-ruler [data-count-scale=pointer] text{visibility:hidden}
+#question-card .rg-panel{min-width:0;text-align:left;max-height:50dvh;overflow:auto}
+
+@media(max-width:759px){.rg-panel{max-height:50vh;max-height:50dvh;overflow:auto;overscroll-behavior:contain}}
+
+.rg-panel .rg-controls output{min-width:0;overflow-wrap:anywhere;max-width:100%;white-space:normal}

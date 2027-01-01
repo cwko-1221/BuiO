@@ -57,7 +57,7 @@ export function understandTool(input,core){
     const baseVal=baseTick!=null&&step!=null?baseTick*Number(step):null;
     const extraSpaces=tick!=null&&baseTick!=null?tick-baseTick:null;
     return {version:1,kind:'instrument',text:raw,givens:[],unknown:{},relation:{
-      tool:t,step,spaces,majorVal,majorLabel:majorVal?majorVal+rawUnit:'',startVal,endVal,baseVal,extraSpaces,rawUnit,unit,...conv
+      tool:t,step,spaces,majorVal,majorLabel:majorVal?majorVal+rawUnit:'',startVal,endVal,baseVal,extraSpaces,rawUnit,unit,...conv,conversion:!!conv.conversion&&input.conversionReady===true
     }};
   }
 
@@ -79,7 +79,8 @@ export function understandTool(input,core){
   if(t==='fraction'){
     const parts=question?.parts||input.parts||4;
     const m=raw.match(/(\d+)\s*\/\s*(\d+)/)||String(question?.answer||'').match(/(\d+)\s*\/\s*(\d+)/);
-    const num=m?+m[1]:question?.numerator||1, den=m?+m[2]:question?.denominator||parts;
+    if(!m&&!question?.numerator)return {version:1,kind:'instrument',text:raw,givens:[],unknown:{},relation:{tool:'fraction',parts,missing:true}};
+    const num=m?+m[1]:question.numerator, den=m?+m[2]:question.denominator||parts;
     return {version:1,kind:'instrument',text:raw,givens:[],unknown:{},relation:{tool:'fraction',shape:question?.shape||'bar',parts,num,den,targetFrac:num+'/'+den}};
   }
 
@@ -102,12 +103,12 @@ export function understandTool(input,core){
   if(t==='chart'){
     const chartKind=question?.mode==='draw'||input.chartMode==='draw'?'draw':(question?.chartKind||input.chartKind||'bar');
     const chartOp=/平均數/.test(raw)?'mean':/相差|多多少|少多少|差/.test(raw)?'diff':/合共|一共|共有|總共/.test(raw)?'sum':'read';
-    const chartStep=question?.step||(chartKind==='icons'?1:null);
+    const chartStep=chartKind==='icons'?1:question?.step||null;
     const bars=Array.isArray(question?.bars)?question.bars.map(b=>({name:String(b.name),value:Number(b.value)})):null;
     let namedBars=null;
     if(bars){
       const found=bars.filter(b=>raw.includes(b.name)||raw.includes(b.name.replace(/·/g,'')));
-      if(found.length===2)namedBars=found;
+      if(found.length===1||found.length===2)namedBars=found;
     }
     return {version:1,kind:'instrument',text:raw,givens:[],unknown:{},relation:{tool:'chart',chartKind,chartOp,chartStep,bars,namedBars}};
   }
@@ -121,8 +122,8 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
 
   // A. Text-based unit conversion (e.g. "1.5 公斤 等於多少克？" or "750 立方厘米的水，即多少毫升？")
   const mVol=raw.match(/(\d+(?:\.\d+)?)\s*立方厘米.*毫升/);
-  if(mVol&&(!verify||valid(mVol[1]))){
-    return makeConcept(raw,'solid',[
+  if(mVol){
+    return makeConcept(raw,'capacity',[
       {ask:'1 立方厘米等於多少毫升？',accept:'1',tip:'1 立方厘米和 1 毫升的容量完全相等。',example:'例如 50 立方厘米 = 50 毫升。',why:'容積換算：1 cm³ = 1 mL。',mistakes:{1000:'1 升才是 1000 毫升，1 立方厘米剛好等於 1 毫升！'},choices:[['1','1 毫升'],['1000','1000 毫升']]}
     ],'數值相同，直接寫出毫升數。');
   }
@@ -177,31 +178,31 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     const mPerimX=raw.match(/長[是為]?\s*(\d+)\s*(?:厘米|米).*?[寬闊][是為]?\s*[xX].*?(?:周長|周界)[是為]?\s*(\d+)/);
     if(mPerimX){
       const L=+mPerimX[1], P=+mPerimX[2], exp='('+P+'÷2)-'+L;
-      if(valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{mode:'grouped',outer:'2',op:'+',offset:String(L),right:String(P),undo:'-',afterDiv:String(P/2),expression:exp}};
+      if(valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{story:'perimeter',mode:'grouped',outer:'2',op:'+',offset:String(L),right:String(P),undo:'-',afterDiv:String(P/2),expression:exp}};
     }
     // C2. 原有 x 元，買 k 件每件 p 元，剩 r 元 -> x - k×p = r
     const mXSpend=raw.match(/[xX]\s*元.*?買了?\s*(\d+)\s*[支枝個張本盒包件].*?每[支枝個張本盒包件]\s*(\d+)\s*元.*?剩[下餘]?\s*(\d+)\s*元/);
     if(mXSpend){
       const k=+mXSpend[1], p=+mXSpend[2], rem=+mXSpend[3], spent=k*p, exp=rem+'+'+spent;
-      if(valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{factor:1,op:'-',offset:spent,right:rem,undo:'+',afterOffset:String(rem+spent),expression:exp}};
+      if(valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{story:'spend',pair:[k,p],factor:1,op:'-',offset:spent,right:rem,undo:'+',afterOffset:String(rem+spent),expression:exp}};
     }
     // C3. 總數 T，分給 x 人每人 a（或買 a 件每件 x 元），剩 r -> ax + r = T
     const mAxPlusR=raw.match(/(\d+)\s*[瓶元顆粒支枝本個].*?(?:每人分?\s*(\d+)|買了?\s*(\d+)\s*[支枝個本盒包件]).*?剩[下餘]?\s*(\d+)/);
     if(mAxPlusR){
       const T=+mAxPlusR[1], a=+(mAxPlusR[2]||mAxPlusR[3]), rem=+mAxPlusR[4], exp='('+T+'-'+rem+')÷'+a;
-      if(a>0&&valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{factor:a,op:'+',offset:rem,right:T,undo:'-',afterOffset:String(T-rem),expression:exp}};
+      if(a>0&&valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{story:'share',factor:a,op:'+',offset:rem,right:T,undo:'-',afterOffset:String(T-rem),expression:exp}};
     }
     // C4. 爸爸年齡是小明的 k 倍（可加多 m 歲），爸爸 T 歲 -> kx (+ m) = T
     const mAgeX=raw.match(/(\d+)\s*倍(?:多\s*(\d+))?.*?(?:爸爸|媽媽|哥哥|姊姊).*?(\d+)\s*歲/);
     if(mAgeX){
       const k=+mAgeX[1], m=+(mAgeX[2]||0), T=+mAgeX[3], exp=m?'('+T+'-'+m+')÷'+k:T+'÷'+k;
-      if(valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{factor:k,op:m?'+':'',offset:m,right:T,undo:m?'-':'',afterOffset:String(T-m),expression:exp}};
+      if(valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{story:'multiple',factor:k,op:m?'+':'',offset:m,right:T,undo:m?'-':'',afterOffset:String(T-m),expression:exp}};
     }
     // C5. 原有 A，借出 B，新進 x，現有 C -> x + (A - B) = C
     const mStockX=raw.match(/原有[^\d]*(\d+)[^\d]*(?:借出|拿走|用去)[^\d]*(\d+)[^\d]*新進[^\d]*現[在有][^\d]*(\d+)/);
     if(mStockX){
       const A=+mStockX[1], B=+mStockX[2], C=+mStockX[3], left=A-B, exp=C+'-'+left;
-      if(left>=0&&valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{factor:1,op:'+',offset:left,right:C,undo:'-',afterOffset:String(C-left),expression:exp}};
+      if(left>=0&&valid(exp))return {version:1,kind:'balance',text:raw,givens:[],unknown:{},relation:{story:'stock',pair:[A,B],factor:1,op:'+',offset:left,right:C,undo:'-',afterOffset:String(C-left),expression:exp}};
     }
   }
 
@@ -209,6 +210,21 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
   const kind=exerciseKind||question?.type||'';
   const nonCalc=['choice','multi','fill','order','sort','match'].includes(kind);
 
+  function method(visual,ask,yes,no,tip,extra={}){
+    return makeConcept(raw,visual,[{ask,accept:'try',choices:[['try',yes],['other',no]],tip,example:extra.example||({cut:'例如把紙片剪開，兩塊各多一條切邊。',bisect:'例如把南和西之間的角分成兩個相等的小角。',turn:'例如面向東，向右轉四分之一圈會面向南。',prism:'例如方柱橫切後，比對上下兩個面。',tri:'例如把紙角疊在三角尺的一個角上。',quad:'例如用紙角逐一檢查窗框的角。',circle:'例如從輪軸向輪邊拉幾條線，再比較長度。'})[visual]||'例如用紙角量書角，先對準頂點。',why:tip,mistakes:{other:tip}}],extra.finish||'回到原題，按剛才的發現自己作答。',extra);
+  }
+  if(/對角線.*剪開/.test(raw))return method('cut','剪開之後，怎樣辨認每一塊？','沿切口和外邊數一圈','只數原來的外邊','剪開後，切口也成為新圖形的邊。');
+  if(/正北和正東|北.*東.*正中間/.test(raw))return method('bisect','怎樣找兩個方向的正中間？','把兩方向的夾角平分','從東再轉一個直角','先找出北和東，再看夾角內的方向。');
+  if(/面向北.*向右轉/.test(raw))return method('turn','面向北，向右轉直角該怎樣轉？','順時針轉四分之一圈','逆時針轉半圈','想像自己站在箭頭起點，先找右手。');
+  if(/壹毫/.test(raw))return method('coin','硬幣上的「壹」表示甚麼？','看作一個單位','看作十個單位','比較同一枚硬幣的兩種叫法。',{example:'例如「貳毫」也叫兩角。',finish:'毫和角是同一個幣值單位。再看看硬幣上的數字。'});
+  if(/變化趨勢/.test(raw))return method('format','要看變化，應怎樣安排每日的數據？','按日子順序比較升降','把一星期的數值加起來','總和不能告訴你在哪一天升高。',{sub:'charts',example:'例如逐天比較一星期的降雨量。'});
+  if(/因數/.test(raw)&&!/公因數/.test(raw)&&/\d+\s*的因數/.test(raw)){
+    const n=Number(raw.match(/(\d+)\s*的因數/)[1]);
+    const plan=method('divisor','試一個數是不是因數，怎樣分組？','用題目的總數按候選數分組','把候選數當總數','總數固定，看看按候選數分組有沒有剩餘。',{n,example:'例如 14 粒每組 4 粒，最後剩 2 粒。',finish:/倍數/.test(raw)?'檢查因數後，還要核對另一個倍數條件。':'逐一試分，找出沒有餘數的組法。'});
+    const div=raw.match(/(\d+)\s*的倍數/);
+    if(div)plan.relation.prompts.push({ask:'再檢查倍數，要把哪個數拿來除？',accept:'candidate',choices:[['candidate','把候選數除以 '+div[1]],['total','把總數除以 '+div[1]]],tip:'第二個條件要檢查的是候選數。',example:'例如 20 是 5 的倍數，因為 20 可以被 5 整除。',why:'兩個條件須同時成立。'});
+    return plan;
+  }
   // D1. Order format (由細到大 / 由大到細)
   if(kind==='order'||/由[細小]到大|由大到[細小]|順序排列/.test(raw)){
     const asc=/由[細小]到大/.test(raw);
@@ -219,7 +235,7 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
   }
 
   // D2. Sort format (分類，例如按是否為 5 或 100 的倍數分類)
-  if(kind==='sort'||(/分類/.test(raw)&&/倍數|因數|圖形|角|質數|奇數|偶數/.test(raw))){
+  if(kind==='sort'||(/分類/.test(raw)&&/倍數|因數|質數|奇數|偶數/.test(raw))){
     const mDiv=raw.match(/(\d+)\s*的倍數/);
     const d=mDiv?mDiv[1]:'';
     return makeConcept(raw,'factor',[
@@ -230,42 +246,52 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
   // D3. Match format (圖形與性質配對 — only when actually about shapes/geometry!)
   if((kind==='match'||/配對/.test(raw))&&/圖形|方形|菱形|四邊形|梯形|三角形|邊|角/.test(raw)){
     return makeConcept(raw,'quad',[
-      {ask:'分辨正方形、長方形和菱形時，要看哪兩項？',accept:'both',tip:'同時檢查「四條邊是否等長」和「四個角是否都是直角」。',example:'正方形兩項都有；長方形有四角直角；菱形四邊等長。',why:'邊長和角度兩項條件合起來才能唯一分辨圖形。',mistakes:{sides:'正方形和菱形都四邊等長，只看邊長分不開！',angles:'正方形和長方形都有四個直角，只看角分不開！'},choices:[['both','同時看邊長和有沒有四個直角'],['sides','只看四條邊是否等長'],['angles','只看有沒有四個直角']]}
+      {ask:'分辨正方形、長方形和菱形時，要看哪兩項？',accept:'both',tip:'同時檢查「四條邊是否等長」和「四個角是否都是直角」。',example:'例如比較兩個三角形，既看邊長，也量角。',why:'邊長和角度兩項條件合起來才能唯一分辨圖形。',mistakes:{sides:'有沒有兩個圖形的邊長特徵相同？',angles:'有沒有兩個圖形的角完全一樣？'},choices:[['both','同時看邊長和有沒有四個直角'],['sides','只看四條邊是否等長'],['angles','只看有沒有四個直角']]}
     ],'逐一核對每個圖形的邊和角，完成配對。');
   }
 
   // D4. Symmetry (軸對稱與對稱軸)
   if(/對稱軸|對摺|軸對稱/.test(raw)){
-    return makeConcept(raw,'symmetry',[
-      {ask:'怎樣判斷一條直線是不是圖形的對稱軸？',accept:'fold',tip:'沿直線對摺後，左右兩邊必須完全重合。',example:'長方形的對角線對摺後不能完全重合，所以不是對稱軸。',why:'對摺完全重合才是對稱軸。',mistakes:{half:'分成面積一樣的兩半不一定重合，必須沿線對摺完全重合！'},choices:[['fold','沿線對摺後兩部分完全重合'],['half','只要把圖形平分兩半就是']]},
-      {ask:'正方形和（非正方形的）長方形各有幾條對稱軸？',accept:'42',tip:'正方形有 4 條（含兩條對角線）；非正方形長方形只有 2 條。',example:'等腰三角形（非等邊）只有 1 條對稱軸。',why:'記住常見平面圖形的對稱軸數目。',mistakes:{same:'非正方形長方形沿對角線對摺不會重合，只有 2 條！'},choices:[['42','正方形 4 條，非正方形長方形 2 條'],['same','兩者都是 4 條']]}
-    ],'想像沿線對摺，核對每個選項或空格。');
+    return method('fold','如何檢查一條線是不是對稱軸？','沿線對摺，比較兩邊能否完全重合','只看兩邊面積是否相等','面積相等時，形狀和位置也要對得上。',{n:/正五邊形/.test(raw)?5:4,wide:/長方形/.test(raw)&&!/正方形和/.test(raw),example:'例如把一個圓沿直徑對摺。'});
   }
 
   // D5. Circle (圓心、半徑、直徑、圓周、圓面積)
   if(/圓心|半徑|直徑|圓周|圓面積/.test(raw)){
+    if(/圓心.*字母/.test(raw))return method('letter','找中心的記號時，要看哪一個位置？','圓內各條直徑的交點旁','圓周任意一點旁','先找中心，再回想課本的常用記號。',{example:'例如線段兩端常標 A 和 B。'});
+    if(/圓心|距離都?相同|等距|哪一點/.test(raw)&&!/直徑|求圓周長/.test(raw)){
+      return makeConcept(raw,'centre',[
+        {ask:'比較兩個起點，怎樣檢查距離相同？',accept:'measure',tip:'輪流從甲、乙連線到圓周上不同位置。',example:'試從操場不同位置量到跑道兩端的距離。',why:'比較同一起點伸向不同方向的線段。',choices:[['measure','同一起點，量往圓周的幾條線'],['across','只量一條穿過圓形的線']],mistakes:{across:'只有一條線，怎能比較不同方向的長度？'}}
+      ],'找出各線等長的起點，再對照題目選項。');
+    }
+    if(kind==='multi')return method('circle','如何檢查圖中各線段的說法？','看兩端位置和是否經過中心','只看線段的顏色','試拉出另一條半徑，比較兩端位置。');
     if(/圓周長|圓周/.test(raw)){
       return makeConcept(raw,'circle',[
         {ask:'已知直徑，求圓周要用哪條公式？',accept:'pid',tip:'圓周 ＝ π × 直徑（或 2 × π × 半徑）。',example:'直徑 10 米，圓周 ≈ 3.14 × 10 = 31.4 米。',why:'圓周與直徑成正比，比例是 π。',mistakes:{area:'π × 半徑 × 半徑是圓面積，不是圓周！',half:'直徑乘 π 才是圓周，不用除以 2！'},choices:[['pid','π × 直徑'],['area','π × 半徑 × 半徑'],['half','π × 半徑']]}
       ],'代入題目的直徑和 π 計算圓周。');
     }
     if(/圓面積/.test(raw)){
-      return makeConcept(raw,'circle',[
+      return makeConcept(raw,'disk',[
         {ask:'已知半徑 r，求圓面積要用哪條公式？',accept:'pir2',tip:'圓面積 ＝ π × 半徑 × 半徑。',example:'半徑 2 厘米，面積 ≈ 3.14 × 2 × 2。',why:'圓面積是 π 乘半徑的平方。',mistakes:{circ:'2 × π × 半徑是圓周，面積要把半徑乘自己！'},choices:[['pir2','π × 半徑 × 半徑'],['circ','2 × π × 半徑']]}
       ],'先算半徑 × 半徑，再乘 π。');
     }
     return makeConcept(raw,'circle',[
-      {ask:'在同一個圓內，直徑和半徑有甚麼關係？',accept:'double',tip:'直徑穿過圓心，等於 2 條半徑接在一起。',example:'半徑 5 厘米，直徑是 10 厘米；直徑 12 厘米，半徑是 6 厘米。',why:'直徑 ＝ 半徑 × 2，半徑 ＝ 直徑 ÷ 2。',mistakes:{half:'直徑比半徑長，是半徑的 2 倍！'},choices:[['double','直徑是半徑的 2 倍'],['half','半徑比直徑長']]},
+      {ask:'在同一個圓內，直徑和半徑有甚麼關係？',accept:'double',tip:'直徑穿過圓心，等於 2 條半徑接在一起。',example:'半徑 7 厘米，直徑是 14 厘米。',why:'直徑 ＝ 半徑 × 2，半徑 ＝ 直徑 ÷ 2。',mistakes:{half:'直徑比半徑長，是半徑的 2 倍！'},choices:[['double','直徑是半徑的 2 倍'],['half','半徑比直徑長']]},
       {ask:'圓心（通常記作 O）到圓周上每一點的距離怎樣？',accept:'eq',tip:'圓心到圓周各點的線段都是半徑，長度全部相等。',example:'畫圓時圓規針尖放在圓心，張開的距離就是半徑。',why:'圓心到圓周處處等距。',mistakes:{diff:'圓周上所有點到圓心的距離都相等！'},choices:[['eq','全部相等（都是半徑）'],['diff','遠近不同']]}
     ],'按圓心、半徑和直徑的關係作答。');
   }
 
   // D6. Triangles (等邊、等腰、直角三角形 — conceptual/classification, not area/perimeter calculation)
   if(/三角形/.test(raw)&&/邊|角|等邊|等腰|直角/.test(raw)&&!/面積|周界|周長|多少平方米|多少平方厘米|多少元/.test(raw)){
-    return makeConcept(raw,'tri',[
-      {ask:'按邊長分類，等邊和等腰三角形怎樣區分？',accept:'sides',tip:'三條邊都等長叫等邊；有兩條邊等長叫等腰。',example:'邊長 5、5、8 厘米有兩邊相等，是等腰三角形。',why:'數清楚有幾條邊長度相等。',mistakes:{mix:'等邊要求三條邊全等，兩邊相等是等腰三角形！'},choices:[['sides','等邊：三邊等長；等腰：至少兩邊等長'],['mix','等邊只要兩邊等長']]},
-      {ask:'有一個角與紙角（直角）重合，是甚麼三角形？',accept:'right',tip:'含有一個直角（90°）的三角形是直角三角形。',example:'三角尺有一個直角，所以是直角三角形。',why:'辨認直角即可判斷直角三角形。',mistakes:{eq:'有直角稱為直角三角形，不一定三邊等長！'},choices:[['right','直角三角形'],['eq','等邊三角形']]}
-    ],'對照邊長和直角特徵，選出或填寫正確答案。');
+    const lengths=raw.match(/(\d+)\s*[、,，]\s*(\d+)\s*[、,，和及]\s*(\d+)/);
+    if(lengths){
+      const sides=lengths.slice(1).map(Number).sort((a,b)=>a-b);
+      if(sides[0]>0&&sides[0]+sides[1]>sides[2])return makeConcept(raw,'triangleSides',[
+        {ask:'把三條邊對齊，最多有幾條一樣長？',accept:String([3,2,0][new Set(sides).size-1]),tip:'逐條比較對齊後的右端。',example:'例如 4、6、7 的右端各不相同。',why:'相等的邊對齊左端後，右端也重合。',choices:[['0','沒有相等的邊'],['2','兩條'],['3','三條']],mistakes:{3:'要三條右端都重合才算。',0:'檢查有沒有重複出現的長度。',2:'再看看第三條是否也一樣長。'}}
+      ],'用相等的邊數判斷三角形的種類。',{sides});
+    }
+    const angle=/直角|紙張的角/.test(raw);
+    return angle?method('tri','要檢查一個角，紙角應放在哪裏？','頂點重疊，一邊對齊','只貼在邊的中間','先把紙角頂點貼着要量的角，再比較另一邊。',{finish:/等長/.test(raw)?'再檢查有多少條邊等長，兩種條件都要符合。':'按比對結果選出合適的名稱。'}):method('tri','按邊長分類要比較甚麼？','比較各邊是否一樣長','只看尖角朝向','把三邊的長度逐一比較。',{example:'例如量三枝紙條，將左端對齊，再看右端。'});
+
   }
 
   // D7. Quadrilaterals, perpendicular & parallel lines (conceptual/properties — never hijack numeric area/perimeter/fraction stories)
@@ -277,27 +303,21 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
       ],'觀察實驗圖中兩線距離，選出正確關係。');
     }
     if(/互相垂直/.test(raw)){
-      return makeConcept(raw,'quad',[
-        {ask:'兩條直線互相垂直相交，交點周圍有幾個直角？',accept:'4',tip:'像「十」字一樣相交，四個方向各有一個直角。',example:'十字路口四個角落都是 90° 直角。',why:'兩條垂直線的交點周圍共有 4 個直角。',mistakes:{1:'兩條直線穿過交點，四個角落都有直角，共 4 個！',2:'直線向兩邊延伸，上下左右四個角落都有直角！'},choices:[['4','4 個直角'],['2','2 個直角'],['1','1 個直角']]}
-      ],'想像「十」字形交點，確認直角個數。',{perp:true});
+      return method('quad','怎樣檢查交點周圍的角？','用紙角沿交點逐個比對','只量直線的長度','把紙角頂點放在交點上，再順時針轉動。',{perp:true});
     }
-    return makeConcept(raw,'quad',[
-      {ask:'長方形和正方形都有多少個直角？',accept:'4',tip:'四個內角全部是直角，對邊長度相等。',example:'書本封面和方格紙每一格都有 4 個直角。',why:'長方形和正方形的四個角都是直角。',mistakes:{2:'四邊形有 4 個角，長方形和正方形四個角全都是直角！'},choices:[['4','都有 4 個直角'],['2','只有 2 個直角']]},
-      {ask:'正方形與菱形、長方形的最大區別在哪裏？',accept:'both',tip:'正方形「四邊等長」且「四角都是直角」；菱形四邊等長但角不一定是直角。',example:'梯形只有一組對邊平行；平行四邊形有兩組對邊平行。',why:'同時檢驗「邊」和「角」的條件。',mistakes:{edge:'只看四邊等長可能是菱形，還要看是否四個角都是直角！'},choices:[['both','同時核對四邊是否等長及四角是否直角'],['edge','四邊等長的一定是長方形']]}
-    ],'逐條核對每項描述是否適用於題目指定的圖形。');
+    return method('quad','要核對邊和角，該怎樣檢查？','量邊長，用紙角對準頂點','只憑圖形擺放方向','轉動圖形不會改變邊長和角的大小。',{example:'例如把書本轉斜，四周的邊長會改變嗎？'});
   }
 
   // D8. 3D Solids, cross-sections, volume, prisms/pyramids (require solid/shape context for 罐頭!)
   if(/截面|立體|圓柱|圓錐|角柱|角錐|長方體|正方體|球體|體積|立方厘米|頂點.*稜|稜.*面/.test(raw)||(/罐頭/.test(raw)&&/形狀|立體|像|平面|曲面|底面|尖頂/.test(raw))){
     if(/體積/.test(raw)){
-      return makeConcept(raw,'solid',[
-        {ask:'求長方體體積，要把長、闊、高怎樣運算？',accept:'mul',tip:'體積 ＝ 長 × 闊 × 高。',example:'長 5、闊 3、高 2，體積 = 5×3×2 = 30 立方厘米。',why:'底面積（長×闊）再乘高得體積。',mistakes:{add:'相加只算邊長和，體積要用乘法：長 × 闊 × 高！'},choices:[['mul','長 × 闊 × 高'],['add','長 ＋ 闊 ＋ 高']]}
+      return makeConcept(raw,'volume',[
+        {ask:'求長方體體積，要把長、闊、高怎樣運算？',accept:'mul',tip:'體積 ＝ 長 × 闊 × 高。',example:'長 4、闊 2、高 3，體積 = 4×2×3 = 24 立方厘米。',why:'底面積（長×闊）再乘高得體積。',mistakes:{add:'相加只算邊長和，體積要用乘法：長 × 闊 × 高！'},choices:[['mul','長 × 闊 × 高'],['add','長 ＋ 闊 ＋ 高']]}
       ],'代入題目的長、闊、高計算體積。');
     }
+    if(/三角柱/.test(raw)&&/截面/.test(raw))return method('prism','橫切後應拿哪個面來比較？','與切面平行的底面','只看側面的高度','試把切面沿柱身移到底面。');
     if(/截面/.test(raw)){
-      return makeConcept(raw,'solid',[
-        {ask:'用平行底面的平面切開柱體，截面是甚麼形狀？',accept:'base',tip:'直柱體由底面一直向上延伸，平行底面切開處處一樣。',example:'橫切直圓柱得圓形；橫切三角柱得三角形。',why:'平行底面的截面與底面形狀大小相同。',mistakes:{rect:'垂直底面切開才會看到側面長方形，平行底面切開與底面相同！'},choices:[['base','與底面相同的形狀'],['rect','一定是長方形']]}
-      ],'想想這個柱體的底面是甚麼形狀，選出答案。');
+      return method('solid','切開後，該把切面與哪裏比較？','平行的底面','彎曲的側面','移動切面，看看輪廓會否改變。',{example:'例如橫切一根方柱，試把切面和底面疊起來。'});
     }
     if(/角柱|角錐|長方體|正方體|球體|頂點|稜/.test(raw)){
       return makeConcept(raw,'solid',[
@@ -305,9 +325,7 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
         {ask:'n 邊形底的角柱或角錐，怎樣由底面邊數數面數？',accept:'base',tip:'角柱有 n 個側面加 2 個底面（共 n+2 面）；角錐有 n 個側面加 1 個底面（共 n+1 面）。',example:'三角柱有 3+2=5 面；四角錐有 4+1=5 面。',why:'先確定底面形狀（邊數 n），再推算面、稜、頂點。',mistakes:{just:'別忘了把底面也算進去！角柱有上下 2 個底面，角錐有 1 個底面。'},choices:[['base','角柱＝底邊數＋2 面；角錐＝底邊數＋1 面'],['just','面數就等於底面邊數']]}
       ],'先找出立體的底面形狀，再核對面、稜或頂點數。');
     }
-    return makeConcept(raw,'solid',[
-      {ask:'分辨圓柱和圓錐時，要數它們有多少個平的底面？',accept:'count',tip:'圓柱上下有 2 個圓形平面、無尖頂；圓錐有 1 個圓形底面和 1 個尖頂。',example:'罐頭上下都有圓形平面且無尖頂，像圓柱體。',why:'按底面個數、形狀和有無尖頂判斷立體。',mistakes:{none:'圓柱有 2 個平的圓形底面，圓錐有 1 個平的圓形底面。'},choices:[['count','圓柱 2 個平底面（無尖頂）；圓錐 1 個平底面'],['none','兩者都沒有平面']]}
-    ],'對照立體的平面、曲面和尖頂特徵作答。');
+    return method('solid','如何分辨平面和曲面？','看整個面能否貼平桌面','只看那一面是否朝上','轉動立體，再試把每一個面放在桌面上。',{example:'例如球放在桌面時，只有一點碰到桌面。'});
   }
 
   // D8b. Angles classification (銳角、直角、鈍角、平角、周角)
@@ -382,12 +400,12 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
 
   // D9. Place Value & Counting (個十百千萬位數字、順數倒數)
   if(/[個十百千萬]位數字|順數|倒數/.test(raw)){
-    const num=raw.match(/\d{2,6}/)?.[0]||'';
+    const num=raw.match(/\d{1,9}/)?.[0]||'';
     if(/順數|倒數/.test(raw)){
       const fwd=/順數/.test(raw);
       return makeConcept(raw,'format',[
-        {ask:fwd?'「順數」下一個數要加 1 還是減 1？':'「倒數」下一個數要加 1 還是減 1？',accept:fwd?'add':'sub',tip:fwd?'順數是由小到大，每次加 1。':'倒數是由大到小，每次減 1。',example:fwd?'12 順數下一個是 13。':'12 倒數下一個是 11。',why:'確認數數方向再加減 1。',mistakes:{[fwd?'sub':'add']:fwd?'順數是愈數愈大，要加 1！':'倒數是愈數愈小，要減 1！'},choices:[['add','加 1（變大）'],['sub','減 1（變小）']]}
-      ],'按方向數出下一個數。',{banner:'順數與倒數',diagramNote:fwd?'順數：每次 ＋1':'倒數：每次 −1'});
+        {ask:fwd?'「順數」下一個數要加 1 還是減 1？':'「倒數」下一個數要加 1 還是減 1？',accept:fwd?'add':'sub',tip:fwd?'順數是由小到大，每次加 1。':'倒數是由大到小，每次減 1。',example:fwd?'7 順數下一個是 8。':'7 倒數下一個是 6。',why:'確認數數方向再加減 1。',mistakes:{[fwd?'sub':'add']:fwd?'順數是愈數愈大，要加 1！':'倒數是愈數愈小，要減 1！'},choices:[['add','加 1（變大）'],['sub','減 1（變小）']]}
+      ],'按方向數出下一個數。',{num,fwd,banner:'順數與倒數',diagramNote:fwd?'順數：每次 ＋1':'倒數：每次 −1'});
     }
     return makeConcept(raw,'place',[
       {ask:'看數位表時，由最右邊開始第一位是甚麼位？',accept:'ones',tip:'由右至左依次是：個位、十位、百位、千位、萬位。',example:'例如 406：個位是 6、十位是 0、百位是 4。',why:'對齊數位表即可準確讀出每一位數字。',mistakes:{left:'不能從左邊固定算起，一定要由最右邊個位開始往左數！'},choices:[['ones','最右邊是個位，再往左是十、百、千、萬位'],['left','最左邊永遠是千位']]}
@@ -498,7 +516,7 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     const mul=/乘以/.test(raw);
     return makeConcept(raw,'format',[
       {ask:mul?'乘以 10、100 時，小數點向哪邊移動？':'除以 10、100 時，小數點向哪邊移動？',accept:mul?'right':'left',tip:mul?'乘以 100 變大，小數點向右移 2 位。':'除以 100 變小，小數點向左移 2 位。',example:mul?'0.35 × 100 = 35。':'48.5 ÷ 100 = 0.485。',why:'乘 10 的次方右移，除 10 的次方左移。',mistakes:{[mul?'left':'right']:mul?'乘以 100 會變大，小數點應向右移！':'除以 100 會變小，小數點應向左移！'},choices:[['right','向右移（數值變大）'],['left','向左移（數值變小）']]}
-    ],'數一數有幾個 0，移動相應位數。',{banner:'小數點移位',diagramNote:mul?'× 100 → 右移 2 位':'÷ 100 → 左移 2 位'});
+    ],'數一數有幾個 0，移動相應位數。',{mul,banner:'小數點移位',diagramNote:mul?'× 100 → 右移 2 位':'÷ 100 → 左移 2 位'});
   }
   if(/哪種統計圖|變化趨勢/.test(raw)){
     return makeConcept(raw,'format',[
@@ -515,7 +533,7 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
       isMul
         ?{ask:'每件 '+sym+' 元買多件，怎樣用代數式表示價錢？',accept:'mul',tip:'幾個 '+sym+' 相加簡寫成「數字連着 '+sym+'」（省略乘號）。',example:'例如買 3 枝每枝 y 元再加 2 元，寫成 3y + 2。',why:'先用乘法表示相同貨品的總價，再加上另一項。',mistakes:{add:'買多件相同價錢的貨品要用乘法，不是把件數加 '+sym+'！',div:'求總價要把數量乘單價，不是除法！'},choices:[['mul','件數乘以 '+sym+'（寫成 '+cnt+sym+'）'],['add','件數加上 '+sym+'（寫成 '+cnt+' + '+sym+'）'],['div','件數除以 '+sym]]}
         :{ask:'用字母 '+sym+' 表示數，變多或變少用甚麼符號？',accept:'op',tip:'「多、年後、增加」用 ＋；「少、年前、減去」用 −。',example:'例如今年 n 歲，3 年後是 n + 3 歲；少 5 元是 n − 5 元。',why:'把文字關係直接翻譯成字母和運算符號。',mistakes:{mul:'多幾或少幾是加減關係，只有「幾倍」或「每件」才用乘法！'},choices:[['op','變多用 ＋，變少用 −'],['mul','一律把數字乘以 '+sym]]}
-    ],'按題意把未知字母 '+sym+' 與數字連結成代數式。',{banner:'用字母列代數式',diagramNote:isMul?'數量 × 單價 ＋ 額外費用':'多／增加 → ＋ ｜ 少／減少 → −'});
+    ],'按題意把未知字母 '+sym+' 與數字連結成代數式。',{cnt,sym,banner:'用字母列代數式',diagramNote:isMul?'數量 × 單價 ＋ 額外費用':'多／增加 → ＋ ｜ 少／減少 → −'});
   }
   return null;
 }

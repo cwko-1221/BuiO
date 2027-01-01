@@ -87,7 +87,12 @@ function suitable(q,category,topic='',grade='P6'){
       const sumRange=topic.match(/和在\s*(\d+)\s*(?:至|到)\s*(\d+)/);
       if(sumRange&&(+q.answer<+sumRange[1]||+q.answer>+sumRange[2]))return false;
       if(/乘加或乘減|乘加和乘減/.test(topic)&&(!/[×*]/.test(q.expression)||!/[+−-]/.test(q.expression)))return false;
-      if(/倍數|因數/.test(topic)&&!/倍數|因數|整除|倍|公因|公倍|質數|合成數/.test(text)&&!/加減|四則|乘除/.test(topic))return false;
+      // Focus chips are alternatives across the worksheet. Keep a factor-only brief strict.
+      const focus=topic.split(/[；;]/).map(x=>x.trim());
+      const factor=/倍數|因數|整除|倍|公因|公倍|質數|合成數/.test(text);
+      const decimal=focus.includes('小數')&&year>=4&&/\d+\.\d+/.test(text);
+      const comparison=focus.includes('比較大小')&&/相差|大多少|小多少|多多少|少多少|長多少|短多少|差多少/.test(text);
+      if(/倍數|因數/.test(topic)&&!factor&&!decimal&&!comparison&&!/加減|四則|乘除/.test(topic))return false;
       if(/另一張|又用了一張/.test(text)&&/這張紙的/.test(text))return false;
     }
     if(year===1 && (/找[續贖]|找回|找錢|付了|買了|[×÷><]/.test(text)||/[×÷*/]/.test(q.expression||'')||

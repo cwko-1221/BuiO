@@ -16,10 +16,10 @@ export default function unitConvert({relation:r}){
     steps.push({...build('unitConvert',s=>[s.filled('majorPart'),String(r.minor),String(r.major),String(r.factor),'+','×'],s=>{
       const m=s.filled('majorPart');
       return [m+'+'+r.minor,r.minor+'+'+m,r.major+'×'+r.factor+'+'+r.minor,r.factor+'×'+r.major+'+'+r.minor];
-    },'同單位之後，把兩部分合起來。','例如 1000 克加 250 克，寫 1000+250。',{[r.major+'+'+r.minor]:'單位不同不能直接相加！要先換算！'}),toolCue:'unit:2'});
+    },'同單位之後，把兩部分合起來。','例如 2000 克加 370 克，寫 2000+370。',{[r.major+'+'+r.minor]:'單位不同不能直接相加！要先換算！'}),toolCue:'unit:2'});
     steps.push({...check('unitConvert','算一算總共多少'+r.smallZh+'，檢查數位。'),toolCue:'unit:3'});
   }else{
-    steps.push({...task('unitConvert','choose','大單位換成小單位，要用乘還是除？','mul','1 個大單位包含很多個小單位，數字會變大。','例如 1.5 米 = 1.5 × 100 厘米。','大化小用乘法，小化大用除法。',{div:'大單位化小單位數字會變大，應該用乘法！'}),
+    steps.push({...task('unitConvert','choose','大單位換成小單位，要用乘還是除？','mul','1 個大單位包含很多個小單位，數字會變大。','例如 2.8 米 = 2.8 × 100 厘米。','大化小用乘法，小化大用除法。',{div:'大單位化小單位數字會變大，應該用乘法！'}),
       choices:[['mul','乘以 '+r.factor],['div','除以 '+r.factor]],toolCue:'unit:1'});
     steps.push({...check('unitConvert','計算 '+r.major+' × '+r.factor+'，注意小數點位置。'),toolCue:'unit:2'});
   }
