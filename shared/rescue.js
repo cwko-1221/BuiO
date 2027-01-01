@@ -129,8 +129,10 @@
     '<p role="status"></p><canvas width="1200" height="180" role="img"></canvas>' +
     '<footer><button type="button" class="again"></button><button type="button" class="next"></button></footer></section></div>';
   document.body.append(host);
-  const find = sel => host.querySelector(sel);
-  const launch = find('.launch'), show = find('.show'), panel = find('section'), paper = find('canvas');
+  let panel;
+  const find = sel => host.querySelector(sel) || panel?.querySelector(sel);
+  const launch = find('.launch'), show = find('.show'), paper = find('canvas');
+  panel = find('section');
   const ctx = paper.getContext('2d'), caption = find('p'), ring = find('ellipse'), arrow = find('path');
   const signs=document.createElement('div');
   signs.className='signs';
@@ -481,6 +483,22 @@
     unmount=window.BuiGuide.mount(lesson.session,heading,reset);
     return true;
   }
+  function dockPanel(open) {
+    panel.getAnimations?.().forEach(a => a.cancel());
+    panel.style.opacity = '';
+    if (open) {
+      const card = root?.closest?.('.question, #question-card, .spell-stage, .practice-stage') || root;
+      if (card && card.parentNode && panel.previousElementSibling !== card) {
+        card.after(panel);
+      }
+      panel.hidden = false;
+      panel.classList.add('rescue-docked');
+    } else {
+      panel.hidden = true;
+      panel.classList.remove('rescue-docked');
+      if (panel.parentNode !== show) show.append(panel);
+    }
+  }
   function reset() {
     unmount?.();unmount=null;
     stop();
@@ -488,6 +506,7 @@
     ready();
     controller = marker = screen = steps = null;
     show.hidden = true;
+    dockPanel(false);
     launch.setAttribute('aria-expanded','false');
     caption.textContent = '';
     ctx.clearRect(0,0,paper.width,paper.height);
@@ -501,7 +520,8 @@
     stop();
     controller?.abort();
     if (reduced) return reset();
-    const wipe = show.animate([{clipPath:'inset(0)'},{clipPath:'inset(0 0 0 100%)'}],{duration:700,easing:'ease-in-out'});
+    panel.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-out',fill:'both'});
+    const wipe = show.animate([{clipPath:'inset(0)'},{clipPath:'inset(0 0 0 100%)'}],{duration:350,easing:'ease-in-out'});
     wipe.onfinish = reset;
   }
   function sync() {
@@ -556,14 +576,24 @@
     const y = r.top + r.height * (point ? point[1]/100 : .5);
     const rx = point ? 34 : Math.min(innerWidth/2-9,r.width/2+9);
     const ry = point ? 28 : Math.min(80,r.height/2+6);
-    const w = panel.offsetWidth,h = panel.offsetHeight;
-    // Dock hint panel consistently in the lower half of the screen (never on the right side).
-    const left = Math.max(0, Math.round((innerWidth - w) / 2));
-    const top = Math.max(Math.round(innerHeight * 0.52), innerHeight - h);
-    panel.style.left = left+'px';
-    panel.style.top = '';
-    panel.style.bottom = '0';
-    const below = true, side = false;
+    const pr = panel.getBoundingClientRect();
+    const w = pr.width || panel.offsetWidth, h = pr.height || panel.offsetHeight;
+    const docked = panel.classList.contains('rescue-docked');
+    let left, top;
+    if (docked) {
+      panel.style.left = '';
+      panel.style.top = '';
+      panel.style.bottom = '';
+      left = pr.left;
+      top = pr.top;
+    } else {
+      left = Math.max(0, Math.round((innerWidth - w) / 2));
+      top = Math.max(Math.round(innerHeight * 0.52), innerHeight - h);
+      panel.style.left = left+'px';
+      panel.style.top = '';
+      panel.style.bottom = '0';
+    }
+    const below = top >= y, side = false;
     const graphic=root.dataset.instrument && root.querySelector('.mathtool')?.getBoundingClientRect();
     const instrument=graphic && y>=graphic.top && y<=graphic.bottom && graphic;
     const roomUnder = false;
@@ -651,13 +681,7 @@
       for (const gap of gaps) gap.setAttribute('opacity',counting?'0':'1');
       step.count.removeAttribute('display');
     }
-    const r = marker.anchor.getBoundingClientRect();
-    const diagram = root.dataset.instrument && root.querySelector('.mathtool');
-    if (diagram && !index && !step.box) {
-      const rect = diagram.getBoundingClientRect();
-      if (rect.top<80 || rect.bottom>innerHeight-240) window.scrollBy({top:rect.top-95,behavior:'instant'});
-    }
-    else if (r.top < 100 || r.bottom > innerHeight-15) window.scrollBy({top:r.top+r.height/2-innerHeight*.4,behavior:'instant'});
+    dockPanel(true);
     show.hidden = false;
     find('strong').textContent = source + '  ·  ' + (index+1)+' / '+steps.length;
     find('.next').textContent = index+1 < steps.length ? say('再教一步','Next step') : say('等我試吓','My turn');
@@ -677,7 +701,11 @@
         shape.style.strokeDasharray = n;
         shape.animate([{strokeDashoffset:n},{strokeDashoffset:0}],{duration:i?330:700,delay:i*660,fill:'both'});
       }
-      caption.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,delay:650,fill:'both'});
+      caption.style.clipPath = 'inset(0 100% 0 0)';
+      const capAnim = caption.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,delay:220,fill:'both'});
+      capAnim.onfinish = () => { caption.style.clipPath = ''; };
+    } else {
+      caption.style.clipPath = '';
     }
     const start = performance.now();
     function write(now) {

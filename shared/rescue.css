@@ -1,48 +1,52 @@
 #buio-rescue { position:fixed; inset:0; z-index:9990; pointer-events:none; font:16px/1.5 system-ui,sans-serif; color:#33291f; }
-#buio-rescue [hidden], #buio-rescue[hidden] { display:none!important }
-#buio-rescue button {
+#buio-rescue [hidden], #buio-rescue[hidden], #rescue-note[hidden] { display:none!important }
+#buio-rescue button, #rescue-note button {
   cursor:pointer; border:0; border-radius:24px; padding:7px 15px; width:auto;
   background:#def2e9; color:#095d5f; font:700 15px/1.5 system-ui,sans-serif;
   min-height:40px; pointer-events:auto; letter-spacing:normal;
 }
-#buio-rescue .launch, #buio-rescue .next {color:white; background:#096e70; box-shadow:0 3px 0 #084e50}
+#buio-rescue .launch, #rescue-note .next {color:white; background:#096e70; box-shadow:0 3px 0 #084e50}
 #buio-rescue .launch {position:absolute; top:calc(8px + env(safe-area-inset-top)); right:12px; border:1px solid #fff8db}
-#buio-rescue button:hover {filter:brightness(1.12)}
+#buio-rescue button:hover, #rescue-note button:hover {filter:brightness(1.12)}
 #buio-rescue .show, #buio-rescue svg {position:absolute; inset:0; width:100%; height:100%}
 #buio-rescue svg {fill:none;stroke:#e85727;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px white)}
-#buio-rescue section {
-  position:fixed; left:0; right:0; bottom:0; top:auto; margin:0 auto; box-sizing:border-box; pointer-events:auto;
-  width:min(100%, 740px); padding:10px 18px max(14px,env(safe-area-inset-bottom)); max-height:46dvh; overflow:auto;
-  background:#fffdf5; border-top:2px solid #d7c7a7; border-left:1px solid #dacdae; border-right:1px solid #dacdae;
-  border-radius:20px 20px 0 0; box-shadow:0 -6px 26px #543b2336; color:#382c23; text-align:left;
+#rescue-note {
+  position:relative; z-index:20; width:100%; max-width:min(100%, 740px); margin:14px auto 16px;
+  box-sizing:border-box; pointer-events:auto; padding:14px 18px;
+  background:#fffdf5; border:2px solid #d7c7a7; border-radius:18px;
+  box-shadow:0 4px 18px #19394a18; color:#382c23; text-align:left; font:16px/1.5 system-ui,sans-serif;
 }
-#buio-rescue header,#buio-rescue footer {display:flex;gap:10px;align-items:center;justify-content:space-between; padding:0; background:none; margin:0;min-height:auto}
-#buio-rescue strong {color:#096e70;font-size:15px}
-#buio-rescue .close {padding:0;width:40px;font-size:24px;background:#f6efdf;color:#62492f}
-#buio-rescue p {margin:6px 0 12px; line-height:1.55; font-size:17px; font-weight:600; overflow-wrap:anywhere}
-#buio-rescue canvas {width:100%; display:block; height:72px; object-fit:contain; background:repeating-linear-gradient(transparent 0 23px,#88b8ca40 23px 24px); margin-bottom:12px}
-#buio-rescue footer {justify-content:flex-end;flex-wrap:wrap}
-#buio-rescue .signs {display:flex;gap:12px;margin:4px 0 12px}
-#buio-rescue .signs button {flex:1;min-height:48px;font-size:26px;line-height:1;border:2px solid #08736e;border-radius:14px}
-#buio-rescue .trial {display:grid;gap:4px;margin-bottom:8px}
-#buio-rescue .trial div {font-size:16px;font-weight:700;padding:3px 10px;background:#edf5f3;border-radius:9px;color:#155453}
-#buio-rescue .trial .focus {background:#ffedc9;color:#833b14}
-#buio-rescue .trial span {display:inline-block;font-size:23px;line-height:1.3;vertical-align:middle}
+#rescue-note:not(.rescue-docked) {
+  position:fixed; left:0; right:0; bottom:0; top:auto; margin:0 auto; max-height:46dvh; overflow:auto;
+  padding:10px 18px max(14px,env(safe-area-inset-bottom)); border-radius:20px 20px 0 0; box-shadow:0 -6px 26px #543b2336;
+}
+#rescue-note header,#rescue-note footer {display:flex;gap:10px;align-items:center;justify-content:space-between; padding:0; background:none; margin:0;min-height:auto}
+#rescue-note strong {color:#096e70;font-size:15px}
+#rescue-note .close {padding:0;width:40px;font-size:24px;background:#f6efdf;color:#62492f}
+#rescue-note p {margin:6px 0 12px; line-height:1.55; font-size:17px; font-weight:600; overflow-wrap:anywhere}
+#rescue-note canvas {width:100%; display:block; height:72px; object-fit:contain; background:repeating-linear-gradient(transparent 0 23px,#88b8ca40 23px 24px); margin-bottom:12px}
+#rescue-note footer {justify-content:flex-end;flex-wrap:wrap}
+#rescue-note .signs {display:flex;gap:12px;margin:4px 0 12px}
+#rescue-note .signs button {flex:1;min-height:48px;font-size:26px;line-height:1;border:2px solid #08736e;border-radius:14px}
+#rescue-note .trial {display:grid;gap:4px;margin-bottom:8px}
+#rescue-note .trial div {font-size:16px;font-weight:700;padding:3px 10px;background:#edf5f3;border-radius:9px;color:#155453}
+#rescue-note .trial .focus {background:#ffedc9;color:#833b14}
+#rescue-note .trial span {display:inline-block;font-size:23px;line-height:1.3;vertical-align:middle}
 body.has-rescue :is(#navbar,.topbar,.playbar) {padding-right:134px!important;box-sizing:border-box}
 @media(max-width:680px){
   body.has-rescue :is(#navbar .navbar-user,.topbar .user,.playbar strong) {display:none!important}
   body.has-rescue :is(#navbar .bui-title,.topbar h1) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 }
-#buio-rescue .columns {display:grid;grid-template-columns:1fr auto;gap:5px 0;padding:8px 14px 12px}
-#buio-rescue .columns header {display:contents}
-#buio-rescue .columns strong {grid-area:1/1;font-size:13px;align-self:center}
-#buio-rescue .columns .close {grid-area:1/2;justify-self:end;min-height:32px;width:32px;line-height:1}
-#buio-rescue .columns p {grid-area:1/1/2/3;justify-self:center;align-self:center;margin:0 0 0 62px;color:#a83c1a;font-size:18px}
-#buio-rescue .columns canvas {grid-column:1/-1;height:auto;margin:0;background:repeating-linear-gradient(transparent 0 21px,#88b8ca2e 21px 22px)}
-#buio-rescue .columns footer {grid-column:1/-1}
+#rescue-note.columns {display:grid;grid-template-columns:1fr auto;gap:5px 0;padding:8px 14px 12px}
+#rescue-note.columns header {display:contents}
+#rescue-note.columns strong {grid-area:1/1;font-size:13px;align-self:center}
+#rescue-note.columns .close {grid-area:1/2;justify-self:end;min-height:32px;width:32px;line-height:1}
+#rescue-note.columns p {grid-area:1/1/2/3;justify-self:center;align-self:center;margin:0 0 0 62px;color:#a83c1a;font-size:18px}
+#rescue-note.columns canvas {grid-column:1/-1;height:auto;margin:0;background:repeating-linear-gradient(transparent 0 21px,#88b8ca2e 21px 22px)}
+#rescue-note.columns footer {grid-column:1/-1}
 @media(max-width:360px) {
-  #buio-rescue .columns p {font-size:15px}
-  #buio-rescue .columns strong {font-size:11px}
+  #rescue-note.columns p {font-size:15px}
+  #rescue-note.columns strong {font-size:11px}
 }
 
 #buio-rescue .quick-demo {position:absolute;right:12px;top:calc(56px + env(safe-area-inset-top));font-size:13px;min-height:32px;box-shadow:0 2px 6px #2342}

@@ -1,6 +1,7 @@
 const NS = 'http://www.w3.org/2000/svg';
 
-// Hand-drawn single-stroke glyphs in a 32x50 writing cell (from original BuiO rescue pen).
+// Hand-drawn stroke paths in a 32x50 cell — used to guide the yellow pencil smoothly
+// across digits and math symbols without swapping or rewriting fonts.
 const INK = {
   0:['M21 3C-1 -2 -3 47 14 48S37 5 21 3'],
   1:['M6 14L18 3L14 47'],
@@ -31,11 +32,29 @@ const INK = {
 };
 
 let clipSeq = 0;
+const inkCache = new Map();
 
 function svgEl(tag, attrs = {}) {
   const el = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
   return el;
+}
+
+function getInkMetrics(ch) {
+  if (inkCache.has(ch)) return inkCache.get(ch);
+  const ds = INK[ch] || [];
+  let total = 0;
+  const parts = ds.map(d => {
+    const p = svgEl('path', { d });
+    let len = 20;
+    try { len = Math.max(1, p.getTotalLength()); } catch {}
+    const part = { path: p, len, start: total };
+    total += len + 4;
+    return part;
+  });
+  const entry = { parts, total: Math.max(1, total) };
+  inkCache.set(ch, entry);
+  return entry;
 }
 
 function toSvgPoint(svg, el, x, y) {
@@ -51,7 +70,7 @@ function toSvgPoint(svg, el, x, y) {
 }
 
 function isVisible(el) {
-  if (el.closest('defs, clipPath, mask')) return false;
+  if (el.closest('defs, clipPath, mask, .rg-pencil')) return false;
   if (el.getAttribute('display') === 'none' || el.getAttribute('visibility') === 'hidden') return false;
   const op = el.getAttribute('opacity');
   if (op !== null && Number(op) === 0) return false;
@@ -62,10 +81,33 @@ function isVisible(el) {
   return true;
 }
 
+function nodeKey(el) {
+  const tag = el.tagName.toLowerCase();
+  const a = n => el.getAttribute(n) || '';
+  if (tag === 'text') return `t:${a('x')},${a('y')},${a('class')}:${(el.textContent || '').trim()}`;
+  if (tag === 'line') return `l:${a('x1')},${a('y1')},${a('x2')},${a('y2')}:${a('stroke')}`;
+  if (tag === 'path') return `p:${a('d')}:${a('fill')}:${a('stroke')}`;
+  if (tag === 'rect') return `r:${a('x')},${a('y')},${a('width')},${a('height')}:${a('fill')}:${a('stroke')}`;
+  if (tag === 'circle') return `c:${a('cx')},${a('cy')},${a('r')}:${a('fill')}:${a('stroke')}`;
+  if (tag === 'ellipse') return `e:${a('cx')},${a('cy')},${a('rx')},${a('ry')}:${a('fill')}`;
+  return `${tag}:${a('points')}:${a('fill')}:${a('stroke')}`;
+}
+
+export function snapshotSvg(wrap) {
+  const svg = wrap?.querySelector?.('.rg-controls svg');
+  if (!svg) return null;
+  const map = new Map();
+  const nodes = [...svg.querySelectorAll('path, line, polyline, rect, circle, ellipse, polygon, text')].filter(isVisible);
+  for (const el of nodes) {
+    const k = nodeKey(el);
+    map.set(k, (map.get(k) || 0) + 1);
+  }
+  return map.size ? map : null;
+}
+
 function createPencil(scale) {
   const g = svgEl('g', { class: 'rg-pencil', 'pointer-events': 'none', opacity: '0' });
   const inner = svgEl('g', { transform: `rotate(32) scale(${scale.toFixed(3)})` });
-  // Graphite tip at (0,0), wood cone, iconic yellow body (#efab29), ferrule, pink eraser (#d66257)
   inner.append(
     svgEl('path', { d: 'M-5 -8 L5 -8 L0 0 Z', fill: '#f3d29b' }),
     svgEl('path', { d: 'M-2.2 -3.5 L2.2 -3.5 L0 0 Z', fill: '#4b3421' }),
@@ -90,24 +132,34 @@ function normalizeInk(raw) {
   return chars.every(ch => INK[ch]) ? chars : null;
 }
 
-export function animateStep(wrap) {
+export function animateStep(wrap, prevKeys = null) {
   if (!wrap || typeof window === 'undefined') return () => {};
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return () => {};
 
   const runningAnims = [];
+  const styleCleanups = [];
+
   const pEl = wrap.querySelector('p');
   if (pEl && typeof pEl.animate === 'function') {
-    runningAnims.push(pEl.animate(
-      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.45 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 1350, easing: 'ease-out', fill: 'both' }
-    ));
+    pEl.style.clipPath = 'inset(0 100% 0 0)';
+    const a = pEl.animate(
+      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.55 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
+      { duration: 950, easing: 'ease-out', fill: 'both' }
+    );
+    a.onfinish = () => { pEl.style.clipPath = ''; };
+    runningAnims.push(a);
+    styleCleanups.push(() => { pEl.style.clipPath = ''; });
   }
   const outEl = wrap.querySelector('output');
   if (outEl && typeof outEl.animate === 'function') {
-    runningAnims.push(outEl.animate(
-      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.5 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 950, delay: 750, easing: 'ease-out', fill: 'both' }
-    ));
+    outEl.style.clipPath = 'inset(0 100% 0 0)';
+    const a = outEl.animate(
+      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.55 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
+      { duration: 720, delay: 320, easing: 'ease-out', fill: 'both' }
+    );
+    a.onfinish = () => { outEl.style.clipPath = ''; };
+    runningAnims.push(a);
+    styleCleanups.push(() => { outEl.style.clipPath = ''; });
   }
   const statusEl = wrap.querySelector('[role=status]:not(:empty)');
   if (statusEl && typeof statusEl.animate === 'function') {
@@ -117,14 +169,15 @@ export function animateStep(wrap) {
     ));
   }
 
+  const finishHtml = () => {
+    for (const a of runningAnims) try { a.finish(); } catch {}
+    for (const fn of styleCleanups) try { fn(); } catch {}
+  };
+
   const svg = wrap.querySelector('.rg-controls svg');
-  if (!svg) {
-    return () => { for (const a of runningAnims) try { a.finish(); } catch {} };
-  }
+  if (!svg) return finishHtml;
   const rectBox = svg.getBoundingClientRect?.();
-  if (!rectBox || rectBox.width < 20 || rectBox.height < 16) {
-    return () => { for (const a of runningAnims) try { a.finish(); } catch {} };
-  }
+  if (!rectBox || rectBox.width < 20 || rectBox.height < 16) return finishHtml;
 
   const vb = svg.viewBox?.baseVal;
   const vbW = vb && vb.width > 0 ? vb.width : 340;
@@ -134,8 +187,24 @@ export function animateStep(wrap) {
   const tasks = [];
   let cursor = 0;
 
+  const remainingPrev = prevKeys ? new Map(prevKeys) : null;
   const allNodes = [...svg.querySelectorAll('path, line, polyline, rect, circle, ellipse, polygon, text')].filter(isVisible);
-  const shapeCount = allNodes.filter(el => /^(rect|circle|ellipse|polygon)$/i.test(el.tagName)).length;
+  const newNodes = [];
+  for (const el of allNodes) {
+    if (remainingPrev) {
+      const k = nodeKey(el);
+      const cnt = remainingPrev.get(k) || 0;
+      if (cnt > 0) {
+        remainingPrev.set(k, cnt - 1);
+        continue; // Already drawn on previous step — keep visible, never erase & rewrite!
+      }
+    }
+    newNodes.push(el);
+  }
+
+  if (!newNodes.length) return finishHtml;
+
+  const shapeCount = newNodes.filter(el => /^(rect|circle|ellipse|polygon)$/i.test(el.tagName)).length;
   const denseShapes = shapeCount > 24;
 
   let defs = svg.querySelector('defs');
@@ -183,10 +252,10 @@ export function animateStep(wrap) {
         for (const e of entries) e.el.style.opacity = e.origOp;
       }
     });
-    cursor += weight;
+    cursor += weight + 4;
   };
 
-  for (const el of allNodes) {
+  for (const el of newNodes) {
     const tag = el.tagName.toLowerCase();
 
     if (tag === 'path' || tag === 'line' || tag === 'polyline') {
@@ -222,7 +291,7 @@ export function animateStep(wrap) {
         },
         done: restore
       });
-      cursor += weight;
+      cursor += weight + 4;
       continue;
     }
 
@@ -271,7 +340,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 8;
+        cursor += weight + 6;
       } else {
         const origOp = el.style.opacity;
         el.style.opacity = '0';
@@ -287,7 +356,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight;
+        cursor += weight + 3;
       }
       continue;
     }
@@ -298,110 +367,68 @@ export function animateStep(wrap) {
       try { bbox = el.getBBox(); } catch { continue; }
       if (!bbox || bbox.width < 0.5 || bbox.height < 0.5) continue;
 
+      // Smooth direct clip reveal — zero font swapping, zero erasing/rewriting!
+      const cid = 'rg-clip-' + (++clipSeq);
+      const cp = svgEl('clipPath', { id: cid });
       const inkChars = normalizeInk(el.textContent || '');
-      if (inkChars && el.parentNode) {
-        // Real handwritten pen strokes for digits & math operators!
-        const origOp = el.style.opacity;
-        el.style.opacity = '0';
-        let strokeColor = el.getAttribute('fill');
-        if (!strokeColor) {
-          try { strokeColor = getComputedStyle(el).fill; } catch {}
-        }
-        strokeColor = strokeColor || '#153c4b';
+      const singleChar = inkChars && inkChars.length === 1;
+      const cr = svgEl('rect', {
+        x: (bbox.x - 3).toFixed(1),
+        y: (bbox.y - 4).toFixed(1),
+        width: singleChar ? (bbox.width + 6).toFixed(1) : '0',
+        height: singleChar ? '0' : (bbox.height + 8).toFixed(1)
+      });
+      cp.append(cr);
+      ensureDefs().append(cp);
+      const origClip = el.getAttribute('clip-path');
+      el.setAttribute('clip-path', `url(#${cid})`);
+      const restore = () => {
+        if (origClip === null) el.removeAttribute('clip-path');
+        else el.setAttribute('clip-path', origClip);
+        cp.remove();
+      };
+      cleanups.push(restore);
 
-        const ghostGroup = svgEl('g', { class: 'rg-ink-ghost', 'pointer-events': 'none' });
+      if (inkChars) {
+        // Guide the yellow pencil along the true hand-drawn INK stroke curve while revealing crisp text!
         const slotW = bbox.width / inkChars.length;
         const padY = bbox.height * 0.14;
         const drawH = Math.max(4, bbox.height - padY * 2);
         const drawW = Math.max(3, slotW * 0.84);
         const charScale = Math.min(drawW / 32, drawH / 50);
-
-        const strokes = [];
-        let subTotal = 0;
-        inkChars.forEach((ch, idx) => {
-          const ox = bbox.x + idx * slotW + (slotW - 32 * charScale) / 2;
-          const oy = bbox.y + (bbox.height - 50 * charScale) / 2;
-          const cg = svgEl('g', { transform: `translate(${ox.toFixed(2)},${oy.toFixed(2)}) scale(${charScale.toFixed(4)})` });
-          for (const d of INK[ch]) {
-            const p = svgEl('path', {
-              d,
-              fill: 'none',
-              stroke: strokeColor,
-              'stroke-width': '4.4',
-              'stroke-linecap': 'round',
-              'stroke-linejoin': 'round'
-            });
-            cg.append(p);
-            strokes.push({ path: p, start: subTotal, len: 0 });
-          }
-          ghostGroup.append(cg);
-        });
-        el.parentNode.insertBefore(ghostGroup, el.nextSibling);
-
-        for (const st of strokes) {
-          try { st.len = Math.max(1, st.path.getTotalLength()); } catch { st.len = 20; }
-          st.start = subTotal;
-          subTotal += st.len + 5;
-          st.path.setAttribute('stroke-dasharray', `${st.len} ${st.len + 2}`);
-          st.path.setAttribute('stroke-dashoffset', String(st.len));
-        }
-
-        const restore = () => {
-          el.style.opacity = origOp;
-          ghostGroup.remove();
-        };
-        cleanups.push(restore);
-        const weight = Math.max(18, Math.min(56, inkChars.length * 20));
+        const charInfos = inkChars.map((ch, idx) => ({
+          metrics: getInkMetrics(ch),
+          ox: bbox.x + idx * slotW + (slotW - 32 * charScale) / 2,
+          oy: bbox.y + (bbox.height - 50 * charScale) / 2
+        }));
+        const weight = Math.max(16, Math.min(52, inkChars.length * 18));
         tasks.push({
           start: cursor,
           weight,
           apply(t) {
-            const drawn = t * subTotal;
-            let tip = null;
-            for (const st of strokes) {
-              const local = drawn - st.start;
-              if (local <= 0) {
-                st.path.setAttribute('stroke-dashoffset', String(st.len));
-              } else if (local < st.len) {
-                st.path.setAttribute('stroke-dashoffset', String(st.len - local));
+            if (singleChar) cr.setAttribute('height', ((bbox.height + 8) * Math.min(1, t * 1.08)).toFixed(1));
+            else cr.setAttribute('width', ((bbox.width + 6) * t).toFixed(1));
+
+            const scaledIdx = t * charInfos.length;
+            const ci = Math.min(charInfos.length - 1, Math.floor(scaledIdx));
+            const localFrac = Math.min(1, Math.max(0, scaledIdx - ci));
+            const info = charInfos[ci];
+            const dist = localFrac * info.metrics.total;
+            for (const part of info.metrics.parts) {
+              if (dist <= part.start + part.len || part === info.metrics.parts.at(-1)) {
+                const along = Math.max(0, Math.min(part.len, dist - part.start));
                 try {
-                  const pt = st.path.getPointAtLength(local);
-                  tip = toSvgPoint(svg, st.path, pt.x, pt.y);
+                  const pt = part.path.getPointAtLength(along);
+                  return toSvgPoint(svg, el, info.ox + pt.x * charScale, info.oy + pt.y * charScale);
                 } catch {}
-              } else {
-                st.path.setAttribute('stroke-dashoffset', '0');
               }
             }
-            if (t > 0.82) {
-              const blend = (t - 0.82) / 0.18;
-              el.style.opacity = String(blend);
-              ghostGroup.setAttribute('opacity', String(1 - blend));
-            }
-            return tip || toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.65);
+            return toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.65);
           },
           done: restore
         });
-        cursor += weight + 8;
+        cursor += weight + 6;
       } else {
-        // Smooth left-to-right handwritten clip reveal for Chinese/mixed labels
-        const cid = 'rg-clip-' + (++clipSeq);
-        const cp = svgEl('clipPath', { id: cid });
-        const cr = svgEl('rect', {
-          x: (bbox.x - 3).toFixed(1),
-          y: (bbox.y - 4).toFixed(1),
-          width: '0',
-          height: (bbox.height + 8).toFixed(1)
-        });
-        cp.append(cr);
-        ensureDefs().append(cp);
-        const origClip = el.getAttribute('clip-path');
-        el.setAttribute('clip-path', `url(#${cid})`);
-        const restore = () => {
-          if (origClip === null) el.removeAttribute('clip-path');
-          else el.setAttribute('clip-path', origClip);
-          cp.remove();
-        };
-        cleanups.push(restore);
         const weight = Math.max(14, Math.min(38, bbox.width * 0.2));
         tasks.push({
           start: cursor,
@@ -413,7 +440,7 @@ export function animateStep(wrap) {
           },
           done: restore
         });
-        cursor += weight + 7;
+        cursor += weight + 5;
       }
     }
   }
@@ -422,11 +449,14 @@ export function animateStep(wrap) {
 
   if (!tasks.length) {
     if (createdDefs) defs?.remove();
-    return () => { for (const a of runningAnims) try { a.finish(); } catch {} };
+    return finishHtml;
   }
 
   const totalWeight = cursor;
-  const duration = Math.max(5200, Math.min(10500, totalWeight * 30));
+  const incremental = !!prevKeys;
+  const duration = incremental
+    ? Math.max(1300, Math.min(5400, totalWeight * 28))
+    : Math.max(4600, Math.min(9800, totalWeight * 28));
   const pencil = createPencil(pencilScale);
   svg.classList.add('rg-animating');
   svg.append(pencil);
@@ -434,9 +464,8 @@ export function animateStep(wrap) {
   let frame = 0;
   let finished = false;
   let lastTip = null;
-  const started = new Set();
   const completed = new Set();
-  const t0 = performance.now() + 450;
+  const t0 = performance.now() + (incremental ? 200 : 380);
 
   function cleanupAll() {
     if (finished) return;
@@ -447,7 +476,7 @@ export function animateStep(wrap) {
     svg.classList.remove('rg-animating');
     for (const fn of cleanups) try { fn(); } catch {}
     if (createdDefs && defs && !defs.childNodes.length) defs.remove();
-    for (const a of runningAnims) try { a.finish(); } catch {}
+    finishHtml();
   }
 
   function tick(now) {
@@ -469,7 +498,6 @@ export function animateStep(wrap) {
           completed.add(i);
         }
       } else if (pos >= task.start) {
-        started.add(i);
         const localT = Math.max(0, Math.min(1, (pos - task.start) / task.weight));
         tip = task.apply(localT);
       }
@@ -480,7 +508,6 @@ export function animateStep(wrap) {
       pencil.setAttribute('transform', `translate(${tip.x.toFixed(1)},${tip.y.toFixed(1)})`);
       pencil.setAttribute('opacity', progress > 0.96 ? String(Math.max(0, (1 - progress) / 0.04)) : '1');
     } else if (lastTip) {
-      // Gentle pen-lift between strokes
       pencil.setAttribute('transform', `translate(${(lastTip.x + 2.5).toFixed(1)},${(lastTip.y - 3.5).toFixed(1)})`);
     }
 

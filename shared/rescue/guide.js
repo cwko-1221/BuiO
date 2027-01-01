@@ -5,7 +5,7 @@ import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
 import {bar} from './boards/bar.js';
 import {esc,fmtHtml,button,cards} from './boards/common.js';
-import {animateStep} from './animate.js?v=guide15';
+import {animateStep,snapshotSvg} from './animate.js?v=guide16';
 import groups from './plans/groups.js';
 import fractions from './plans/fractions.js';
 import columns from './plans/columns.js';
@@ -42,7 +42,7 @@ import {opsTree as opsTreeBoard} from './boards/ops-tree.js';
 import {convert as convertBoard} from './boards/convert.js';
 import {unitConvert as unitConvertBoard} from './boards/unit-convert.js';
 import {chickenRabbit as chickenRabbitBoard} from './boards/chicken-rabbit.js';
-import {instrument as instrumentBoard} from './boards/instrument.js?v=guide15';
+import {instrument as instrumentBoard} from './boards/instrument.js?v=guide16';
 import {concept as conceptBoard} from './boards/concept.js';
 import {organizer as organizerBoard} from './boards/organizer.js';
 const planners={'part-whole':partWhole,groups,fractions,columns,balance,compare,remainder:remainderPlan,perimeter:perimeterPlan,area:areaPlan,multiples:multiplesPlan,percent:percentPlan,rate:ratePlan,multiply:multiplyPlan,'long-div':longDivPlan,'ops-tree':opsTreePlan,convert:convertPlan,'unit-convert':unitConvertPlan,'chicken-rabbit':chickenRabbitPlan,instrument:instrumentPlan,concept:conceptPlan,organizer:organizerPlan};
@@ -149,6 +149,7 @@ export function mount(session,heading,close){
   let lastStep=-1, stopAnim=null;
   function draw(forceAnim=false){
     stopAnim?.();stopAnim=null;
+    const prevKeys=!forceAnim&&lastStep!==-1&&session.index!==lastStep?snapshotSvg(wrap):null;
     const s=session.step,w=session.state;
     if(isStory)heading.innerHTML=stem(p,s,w);
     syncTool(s);
@@ -188,7 +189,7 @@ export function mount(session,heading,close){
     wrap.scrollTop=0;
     const shouldAnim=forceAnim||session.index!==lastStep;
     lastStep=session.index;
-    if(shouldAnim)stopAnim=animateStep(wrap);
+    if(shouldAnim)stopAnim=animateStep(wrap,prevKeys);
   }
   function click(e){
     const b=e.target.closest('[data-act]');
