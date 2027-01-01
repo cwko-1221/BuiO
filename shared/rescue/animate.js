@@ -147,7 +147,7 @@ export function animateStep(wrap, prevKeys = null) {
   let promptDur = 0;
   if (pEl && typeof pEl.animate === 'function') {
     const chars = [...(pEl.textContent || '').trim()].length;
-    promptDur = Math.max(360, Math.min(1150, chars * SPEED.promptPerCharMs));
+    promptDur = Math.max(360, Math.min(1400, chars * SPEED.promptPerCharMs));
     pEl.getAnimations?.().forEach(a => a.cancel());
     pEl.style.clipPath = 'inset(0 100% 0 0)';
     pEl.style.opacity = '0';
@@ -161,28 +161,38 @@ export function animateStep(wrap, prevKeys = null) {
     styleCleanups.push(clearP);
   }
   const outEl = wrap.querySelector('output');
-  if (outEl && typeof outEl.animate === 'function') {
-    const chars = [...(outEl.textContent || '').trim()].length;
-    const outDur = Math.max(320, Math.min(900, chars * SPEED.promptPerCharMs));
-    outEl.getAnimations?.().forEach(a => a.cancel());
-    outEl.style.clipPath = 'inset(0 100% 0 0)';
-    outEl.style.opacity = '0';
-    const a = outEl.animate(
-      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 100% 0 0)', opacity: 1, offset: 0.02 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: outDur, delay: 180, easing: 'linear', fill: 'both' }
-    );
-    const clearOut = () => { outEl.style.clipPath = ''; outEl.style.opacity = ''; };
-    a.onfinish = clearOut;
-    runningAnims.push(a);
-    styleCleanups.push(clearOut);
-  }
   const statusEl = wrap.querySelector('[role=status]:not(:empty)');
-  if (statusEl && typeof statusEl.animate === 'function') {
-    runningAnims.push(statusEl.animate(
-      [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
-      { duration: 220, easing: 'ease-out', fill: 'both' }
-    ));
-  }
+  const queuePostSvg = (afterMs) => {
+    let nextMs = afterMs;
+    if (outEl && typeof outEl.animate === 'function') {
+      const chars = [...(outEl.textContent || '').trim()].length;
+      const outDur = Math.max(320, Math.min(1000, chars * SPEED.promptPerCharMs));
+      outEl.getAnimations?.().forEach(a => a.cancel());
+      outEl.style.clipPath = 'inset(0 100% 0 0)';
+      outEl.style.opacity = '0';
+      const a = outEl.animate(
+        [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 100% 0 0)', opacity: 1, offset: 0.02 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
+        { duration: outDur, delay: nextMs, easing: 'linear', fill: 'both' }
+      );
+      const clearOut = () => { outEl.style.clipPath = ''; outEl.style.opacity = ''; };
+      a.onfinish = clearOut;
+      runningAnims.push(a);
+      styleCleanups.push(clearOut);
+      nextMs += outDur + 100;
+    }
+    if (statusEl && typeof statusEl.animate === 'function') {
+      statusEl.getAnimations?.().forEach(a => a.cancel());
+      statusEl.style.opacity = '0';
+      const a = statusEl.animate(
+        [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 240, delay: nextMs, easing: 'ease-out', fill: 'both' }
+      );
+      const clearSt = () => { statusEl.style.opacity = ''; };
+      a.onfinish = clearSt;
+      runningAnims.push(a);
+      styleCleanups.push(clearSt);
+    }
+  };
 
   const finishHtml = () => {
     for (const a of runningAnims) try { a.finish(); } catch {}
@@ -190,9 +200,15 @@ export function animateStep(wrap, prevKeys = null) {
   };
 
   const svg = wrap.querySelector('.rg-controls svg');
-  if (!svg) return finishHtml;
+  if (!svg) {
+    queuePostSvg(promptDur + 100);
+    return finishHtml;
+  }
   const rectBox = svg.getBoundingClientRect?.();
-  if (!rectBox || rectBox.width < 20 || rectBox.height < 16) return finishHtml;
+  if (!rectBox || rectBox.width < 20 || rectBox.height < 16) {
+    queuePostSvg(promptDur + 100);
+    return finishHtml;
+  }
 
   const vb = svg.viewBox?.baseVal;
   const vbW = vb && vb.width > 0 ? vb.width : 340;
@@ -217,7 +233,10 @@ export function animateStep(wrap, prevKeys = null) {
     newNodes.push(el);
   }
 
-  if (!newNodes.length) return finishHtml;
+  if (!newNodes.length) {
+    queuePostSvg(promptDur + 100);
+    return finishHtml;
+  }
 
   const shapeCount = newNodes.filter(el => /^(rect|circle|ellipse|polygon)$/i.test(el.tagName)).length;
   const denseShapes = shapeCount > 24;
@@ -501,7 +520,10 @@ export function animateStep(wrap, prevKeys = null) {
 
   flushGridBatch();
 
-  if (!tasks.length) return finishHtml;
+  if (!tasks.length) {
+    queuePostSvg(promptDur + 100);
+    return finishHtml;
+  }
 
   const totalMs = cursorMs;
   const pencil = createPencil(pencilScale);
@@ -512,8 +534,9 @@ export function animateStep(wrap, prevKeys = null) {
   let finished = false;
   let lastTip = null;
   const completed = new Set();
-  // Start sketching right after prompt opens cleanly
-  const startDelay = prevKeys ? 160 : Math.min(420, Math.max(200, Math.round(promptDur * 0.55)));
+  // Strictly sequential: wait for the prompt sentence to finish completely before starting the SVG sketch!
+  const startDelay = promptDur + 120;
+  queuePostSvg(startDelay + totalMs + 100);
   const t0 = performance.now() + startDelay;
 
   function cleanupAll() {

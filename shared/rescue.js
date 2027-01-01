@@ -735,16 +735,21 @@
         shape.style.strokeDasharray = n;
         shape.animate([{strokeDashoffset:n},{strokeDashoffset:0}],{duration:i?330:700,delay:i*660,fill:'both'});
       }
+      const hasGuide = find('svg').style.visibility !== 'hidden';
+      const capDelay = hasGuide ? 960 : 80;
+      const capDur = Math.max(420, Math.min(1300, [...String(step.caption || '')].length * 48));
       capSpan.style.clipPath = 'inset(0 100% 0 0)';
       capSpan.style.opacity = '0';
       const capAnim = capSpan.animate(
         [{clipPath:'inset(0 100% 0 0)',opacity:0},{clipPath:'inset(0 100% 0 0)',opacity:1,offset:0.02},{clipPath:'inset(0)',opacity:1}],
-        {duration:850,delay:220,fill:'both'}
+        {duration:capDur,delay:capDelay,easing:'linear',fill:'both'}
       );
       capAnim.onfinish = () => { capSpan.style.clipPath = ''; capSpan.style.opacity = ''; };
+      step._paperDelay = capDelay + capDur + 120;
     } else {
       capSpan.style.clipPath = '';
       capSpan.style.opacity = '';
+      step._paperDelay = null;
     }
     const start = performance.now();
     function write(now) {
@@ -753,7 +758,7 @@
         const progress = Math.min(1,Math.max(0,(now-start-lead-i*interval)/210));
         gap.setAttribute('opacity',String(progress));
       });
-      const delay = counting ? lead+gaps.length*interval : step.keep || board && index ? 100 : 950;
+      const delay = counting ? lead+gaps.length*interval : step._paperDelay ?? (step.keep || board && index ? 100 : 950);
       const p = reduced ? 1 : Math.max(0,Math.min(1,(now-start-delay)/(plan?Math.min(5200,plan.length*4):550)));
       if (plan) draw(ctx,plan,p);
       if (p < 1) frame = requestAnimationFrame(write);
