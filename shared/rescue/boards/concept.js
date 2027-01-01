@@ -9,7 +9,36 @@ export function concept(session){
   let art='', labBar='', h=124;
 
   const special=experiment(p,lab);
-  if(special){({art,labBar}=special)}else if(r.visual==='centre'){
+  if(r.visual==='sides'){
+    const n=r.sides||4, done=Number(lab.edge)||0;
+    function draw(cx,skew){
+      const pts=Array.from({length:n},(_,i)=>{
+        const a=(2*i-1)*Math.PI/n;
+        return [cx+46*Math.sin(a)+skew*Math.cos(a),53-46*Math.cos(a)];
+      });
+      pts.forEach(([x,y],i)=>{
+        const [u,v]=pts[(i+1)%n];
+        art+='<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+(i<done?'#c44b18':'#175961')+'" stroke-width="'+(i<done?5:3)+'"/>';
+      });
+      art+='<circle cx="'+pts[0][0]+'" cy="'+pts[0][1]+'" r="5" fill="#d75421"/>';
+    }
+    if(r.sides)draw(170,0);else{draw(90,0);draw(250,22)}
+    art+=text(170,119,done===n?'回到起點，停下來':done?'每走一條邊，數一次':'從橙點開始，順時針走');
+    labBar='<div class="rg-lab">'+button(done===n?'重新數邊':'沿下一條邊走','lab','edge:'+((done+1)%(n+1)))+'</div>';
+  }else if(r.visual==='interval'){
+    const {lo,hi,d,count,first,last}=r;
+    art=text(170,18,'範圍 '+lo+' 至 '+hi+'　每次加 '+(session.index?d:'？'));
+    const showFirst=session.filled('first')!=null,showLast=session.filled('last')!=null;
+    const visible=count<=8?count:5, gap=visible>5?40:64;
+    for(let i=0;i<visible;i++){
+      const x=170+(i-(visible-1)/2)*gap, end=i===visible-1;
+      const w=gap-10;
+      if(i)art+=line(x-gap+w/2,59,x-w/2,59);
+      const label=count>8&&i===3?'…':i===0&&showFirst?first:end&&showLast?last:session.filled('item'+i)??'？';
+      art+=rect(x-w/2,40,w,38,i&& !end?'#eef7ec':'#ffdc97')+text(x,64,label).replace('<text ', '<text style="font-size:'+Math.min(15,Math.floor((w-3)*1.55/String(label).length))+'px" ');
+    }
+    art+=text(170,108,showLast&&s.task!=='answer'?'檢查相鄰的倍數是否相隔一樣多':showLast?(r.diff?'比較第一個和最後一個':count<=2?'把範圍內的倍數相加':'核對中間各項，再全部相加'):showFirst?'一直加到下一步會超出上限':'從不小於下限的第一個倍數開始');
+  }else if(special){({art,labBar}=special)}else if(r.visual==='centre'){
     const x=lab.point==='b'?194:170;
     art='<circle cx="170" cy="60" r="48" fill="#eef7ec" stroke="#185b63" stroke-width="2"/>';
     if(lab.point)for(const [tx,ty] of [[122,60],[218,60],[170,12],[170,108]])art+=line(x,60,tx,ty);

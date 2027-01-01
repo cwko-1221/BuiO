@@ -238,9 +238,10 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
   if(kind==='sort'||(/分類/.test(raw)&&/倍數|因數|質數|奇數|偶數/.test(raw))){
     const mDiv=raw.match(/(\d+)\s*的倍數/);
     const d=mDiv?mDiv[1]:'';
+    if(!d||Number(d)<2||Number(d)>100)return method('categories','把卡片分組之前，先看甚麼？','讀每個分類框的條件','只看卡片排在哪裏','找出每組的共同特徵，再逐張卡核對。',{example:'例如按顏色分類時，大小不同的紅色卡片也放在同一組。',finish:'讀一次組名，逐張檢查有沒有放錯。',banner:'讀組名 → 找條件 → 核對卡片',diagramNote:'每張卡都要符合所在組的條件'});
     return makeConcept(raw,'factor',[
       {ask:d?'怎樣判斷一個數是不是 '+d+' 的倍數？':'做分類題時，怎樣檢驗每個項目？',accept:'div',tip:d?'能被 '+d+' 整除（餘數為 0）才是 '+d+' 的倍數。':'把每個項目逐一對照分類條件。',example:d==='5'?'5 的倍數個位一定是 0 或 5。':d==='100'?'100 的倍數末尾有兩個 0。':'逐一檢驗條件，放入相應類別。',why:'按明確數學條件逐個檢驗。',mistakes:{even:'偶數不一定能被 '+d+' 整除，要用除法檢查餘數！',tens:'只看十位數字不能判斷是否為 '+d+' 的倍數！'},choices:d?[['div','檢查能否被 '+d+' 整除（餘數為 0）'],['even','只要是雙數（偶數）就可以'],['tens','只要十位是 '+d+' 就可以']]:[['div','逐項核對每個數是否符合條件'],['even','只看大小把一半放左邊、一半放右邊']]}
-    ],'逐個數檢驗後，放進正確的分類框。',{div:Number(d)||5});
+    ],'逐個數檢驗後，放進正確的分類框。',{div:Number(d)});
   }
 
   // D3. Match format (圖形與性質配對 — only when actually about shapes/geometry!)
@@ -425,9 +426,10 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
         {ask:'求兩數的最小公倍數（LCM），第一步怎樣做？',accept:'list',tip:'順序寫出兩數的倍數（×1, ×2, ×3…），找出第一個共同出現的數。',example:'例：4 的倍數 4,8,12…；6 的倍數 6,12…，最小公倍數是 12。',why:'公倍數必須同時被兩個數整除，且不小於較大的原數。',mistakes:{add:'把兩個數相加不一定能同時被兩數整除，要順序寫出倍數！'},choices:[['list','順序寫出兩數的倍數，找第一個共同的數'],['add','直接把兩個數相加']]}
       ],'順序寫出題目兩數的倍數，找出共同的倍數作答。',{mode:'lcm',a:nums[0]||6,b:nums[1]||8});
     }
-    return makeConcept(raw,'factor',[
+    const base=Number(raw.match(/(\d+)\s*的(?:所有)?倍數/)?.[1]);
+    return makeConcept(raw,base>=2&&base<=100?'factor':'rule',[
       {ask:'怎樣分別檢驗「因數」和「倍數」？',accept:'rule',tip:'A 能整除 B（B÷A 餘 0），則 A 是 B 的因數，B 是 A 的倍數。',example:'12÷3=4（餘 0），所以 3 是 12 的因數，12 是 3 的倍數。',why:'用除法檢查能否整除（餘數為 0）。',mistakes:{flip:'注意大小：一個數的因數不大於它，倍數不小於它！'},choices:[['rule','因數能整除該數；倍數能被該數整除'],['flip','因數一定比原數大']]}
-    ],'把每個選項逐一用除法檢驗，看餘數是否為 0。',{div:nums[0]||5});
+    ],'按題意用除法核對整除關係，再作答。',{div:base||null,banner:'分清被除數和除數',diagramNote:'整除時，餘數是零'});
   }
 
   // D11. Position, Direction (strict "之間" so numeric ranges / distances never trigger position!)

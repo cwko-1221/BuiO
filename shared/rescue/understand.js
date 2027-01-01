@@ -1,5 +1,5 @@
 import {understandArith} from './understand-arith.js';
-import {understandTool,understandExtra} from './understand-extra.js';
+import {understandTool,understandExtra} from './understand-extra.js?v=guide22';
 // Only recognised relationships with a locally verified result can become lessons.
 const number=/\d+\/\d+|\d+(?:\.\d+)?/g;
 const units=/^\s*(平方厘米|平方米|公里每小時|厘米|毫米|公斤|公升|公里|小時|分鐘|名學生|名同學|個百分點|%|％|倍|秒|個|名|粒|枝|支|本|件|元|盒|包|人|顆|張|隻|朵|米|瓶|杯|塊|條|片|套|輛|箱|棵|枚|份|克|頁|袋|罐|串|班|把|株|束|位|升|缸|層)/;
@@ -12,6 +12,40 @@ export function understand(input,core){
   const make=(kind,relation,givens=[],unknown={})=>({version:1,kind,text,relation,givens,unknown});
   const toolPlan=understandTool(input,core);
   if(toolPlan)return toolPlan;
+  const short=text.normalize('NFKC').replace(/\s/g,'');
+  const shape=short.match(/(?:正)?(十一|十二|[三四五六七八九十]|1?[0-9])邊形(?:共有|有|的邊數是)(?:_+|□|幾|多少)/);
+  const sorting=/按(?:照)?(?:圖形的?|各圖形的?)?(?:邊數|邊的數目|邊的數量)(?:進行)?分類/.test(short);
+  if(sorting||shape){
+    const sides=sorting?0:Number(shape[1])||[...'〇一二三四五六七八九十','十一','十二'].indexOf(shape[1]);
+    if(!sorting&&(sides<3||sides>12||exerciseKind==='calc'&&!valid(String(sides))))return null;
+    const tip='從橙點起，沿外框走到下一個角算一條邊。回到起點就停。';
+    const prompts=[{ask:sorting?'按邊數分類，應逐個圖形數甚麼？':'沿着圖形走一圈，怎樣才不會重複數邊？',
+      choices:[['trace',sorting?'沿外框逐條數直邊':'從標記出發，回到標記就停'],['other',sorting?'比較哪個圖形較大':'回到標記再數第一條邊']],
+      accept:'trace',tip,why:tip,example:'用手指沿書本封面的外框走一圈，每轉一次彎，便開始下一條邊。',mistakes:{other:tip}}];
+    if(sorting)prompts.push({ask:'把圖形轉一轉或拉斜，直邊沒有增減，要換組嗎？',choices:[['keep','留在同一組'],['move','斜了就換組']],accept:'keep',tip:'再沿兩個外框各走一圈，比較邊數。',why:'分類只看邊數，邊的長短和方向不影響分組。',example:'把一本書轉斜，封面仍有同樣多條邊。'});
+    return make('concept',{visual:'sides',sides,prompts,finalAsk:sorting?'逐張卡畫出圖形，數完邊再對照組名分類。':'從橙點數完一圈，回到題目填上邊數。'});
+  }
+  // Keep interval endpoints separate from the step. Only teach an aggregate verified by the marking key.
+  const range=short.match(/(?:^|在|從)(\d+)(?:至|到|~|–|-)(\d+)(?:之間|範圍內|內)?[,、:]?(\d+)的(?:所有|全部)?倍數(?:的)?(?:總和|和|之和)/)
+    ||short.match(/(?:^|在|從)(\d+)(?:至|到|~|–|-)(\d+)(?:之間|範圍內|內)?[,、:]?(\d+)的最大倍數(?:和|與|跟|及)最小倍數(?:的差|相差|之差)/);
+  if(range){
+    const [lo,hi,d]=range.slice(1).map(Number), diff=range[0].includes('最大');
+    if(lo<1||hi>99999||d<1||hi<lo)return null;
+    const first=Math.ceil(lo/d)*d,last=Math.floor(hi/d)*d;
+    const count=(last-first)/d+1;
+    if(count<1||count>1000||!valid(String(diff?last-first:count*(first+last)/2)))return null;
+    const prompts=[{ask:'由 0 起，每次加多少才會得到 '+d+' 的倍數？',task:'fill',accept:String(d),key:'stride',tip:'看「的倍數」前面的數。'+hi+' 是上限。',why:'每多一組，就多 '+d+'。',example:'找 3 的倍數，每次加 3。'}];
+    if(count>1){
+      prompts.push({ask:'範圍內第一個倍數是多少？',task:'fill',key:'first',accept:String(first),tip:'用 '+d+' 乘 1、2、3……，直到積不小於 '+lo+'。',why:'前一個倍數小於下限。',example:'從 5 至 14 找 3 的倍數，第一個是 6。'});
+      prompts.push({ask:'最後一個不超過 '+hi+' 的倍數是多少？',task:'fill',key:'last',accept:String(last),tip:'把 '+hi+' 除以 '+d+'，用整數商乘回 '+d+'。',why:'再加一次就超出上限。',example:'在 5 至 14 內，12 再加 3 就超過 14。'});
+    }
+    if(!diff&&count>=3&&count<=8){
+      for(let i=1;i<count-1;i++)prompts.push({ask:'範圍內第 '+(i+1)+' 個倍數是多少？',task:'fill',key:'item'+i,accept:String(first+i*d),tip:'從上一個數再加 '+d+'。',why:'每一步都相差 '+d+'。',example:'檢查相鄰兩數的差，看看是否漏了一步。'});
+    }
+    const tip=diff?'相差就是用最大的一個減去最小的一個。':'總和要包括範圍內每一個倍數，每個只加一次。';
+    prompts.push({ask:diff?'要找兩端相差多少，應怎樣計？':'找出倍數後，怎樣求總和？',choices:[['sum','把範圍內所有倍數相加'],['diff','最大倍數減最小倍數']],accept:diff?'diff':'sum',tip,why:tip,example:diff?'兩個高度相差多少，用較高的減較矮的。':'買幾件物品求總價，要把每件的價錢加起來。'});
+    return make('concept',{visual:'interval',lo,hi,d,diff,count,first,last,prompts,finalAsk:diff?'寫出最大倍數減最小倍數，自己計算。':'沿着每一步寫出範圍內的倍數，再逐個相加。'});
+  }
   // An aggregate over the divisors is different from classifying options.
   const target=text.match(/(\d+)\s*(?:的)?(?:所有|全部|各個|各|正|的|\s)*因數(?:的)?(?:總和|和是多少|相加|之和)/);
   if(target&&!/公因數|質因數|真因數|不包括|除了/.test(text)){
