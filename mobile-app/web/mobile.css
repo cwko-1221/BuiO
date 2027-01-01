@@ -22,6 +22,33 @@ html[data-buio-app] :is([contenteditable=""], [contenteditable="true"], [content
   -webkit-touch-callout: default !important;
 }
 html[data-buio-app] ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+/* In WKWebView the date picker can add its native insets outside the grid
+   track. Keep the native control and size its visible date inside the field. */
+html[data-buio-app] .filters .field:has(input[type="date"]) {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-buio-app] .filters .field input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box !important;
+  display: block;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  min-height: 44px;
+  font-size: 16px !important;
+}
+html[data-buio-app] .filters .field input[type="date"]::-webkit-date-and-time-value {
+  text-align: start;
+  min-width: 0;
+}
+@media (max-width: 699px) {
+  html[data-buio-app] .filters .field:has(input[type="date"]) {
+    grid-column: 1 / -1;
+    flex-basis: 100% !important;
+  }
+}
 html[data-buio-app] [data-buio-status-shield] { display: none; }
 html[data-buio-app][data-buio-layout="document"] [data-buio-status-shield] {
   display: block;
