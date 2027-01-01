@@ -97,6 +97,29 @@ try {
       return page;
     };
 
+    await check(engine + ': both date pickers stay within their grid fields and stack on phones', async () => {
+      const page = await open();
+      await page.route('**/homework', route => route.fulfill({contentType:'text/html',body:`<!doctype html>
+        <style>body{margin:28px} .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+        .field{display:grid;min-width:0} input{width:100%;padding:10px 12px;border:1px solid;box-sizing:content-box;font-size:12px}</style>
+        <div class="filters"><div class="field"><input type="date" value="2026-09-01"></div>
+        <div class="field"><input type="date" value="2026-11-01"></div></div>`}));
+      await page.goto('/homework');
+      await page.waitForSelector('html[data-buio-app]');
+      for (const width of [320,402,699,700,820,1032]) {
+        await page.setViewportSize({width,height:844});
+        const dates = await page.locator('input').evaluateAll(inputs => inputs.map(input=>{
+          const box=input.getBoundingClientRect(),field=input.parentElement.getBoundingClientRect();
+          return {width:box.width,top:box.top,inside:box.left>=field.left-1 && box.right<=field.right+1,
+            font:parseFloat(getComputedStyle(input).fontSize),value:input.value};
+        }));
+        assert.deepEqual(dates.map(d=>d.value),['2026-09-01','2026-11-01']);
+        assert.ok(dates.every(d=>d.inside && d.font>=16 && (width>=700 || d.width>=width-60)),String(width));
+        assert.equal(dates[0].top===dates[1].top,width>=700);
+      }
+      await page.context().close();
+    });
+
     await check(engine + ': native login and tabs use the current account and the shared navigation', async () => {
       const page = await open();
       await page.goto('/');

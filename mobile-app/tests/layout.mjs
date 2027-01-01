@@ -14,14 +14,13 @@ import { pages } from './pages.mjs';
 
 // The platform's first page has tabs instead of a way back; the room fills the screen and has its own arrow.
 const NO_BAR = { home: 'the start page', 'pet/student': 'a full-screen room with .pet-exit' };
-// These two read their words from PostgreSQL only and cannot open with this test's data.
-const DATABASE = ['chinese/teacher', 'english/teacher'];
+
 const root = fileURLToPath(new URL('../../', import.meta.url)), require = createRequire(path.join(root, 'package.json'));
 const { chromium } = require('playwright'), bcrypt = require('bcryptjs'), { version } = JSON.parse(await fs.readFile(new URL('../mobile.config.json', import.meta.url)));
 const args = process.argv.slice(2), option = name => args[args.indexOf(name) + 1], only = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--part');
 const [part, parts] = args.includes('--part') ? option('--part').split('/').map(Number) : [1, 1];
 if (!(part >= 1 && part <= parts)) throw Error('Use --part 1/3');
-const jobs = pages.filter(j => !only || only.split(',').some(name => j.id.startsWith(name))).filter(j => !DATABASE.includes(`${j.id}/${j.role}`)).filter((_, i) => i % parts === part - 1);
+const jobs = pages.filter(j => !only || only.split(',').some(name => j.id.startsWith(name))).filter((_, i) => i % parts === part - 1);
 const screen = args.includes('--small') ? { width: 320, height: 568 } : { width: 390, height: 844 };
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'buio-layout-')), file = path.join(temporary, 'db.json'), passwordhash = bcrypt.hashSync('layout-only', 4);
@@ -29,7 +28,7 @@ const users = [...Array.from({ length: 6 }, (_, i) => ({ studentid: 'S' + (i + 1
 await fs.writeFile(file, JSON.stringify({ users: users.map(user => ({ ...user, passwordhash, language: 'zh-HK' })), studentStats: [], questionLogs: [], _logId: 0,
   platformSettings: { aiChatRules: { pupil: { classes: ['P4'], updatedAt: '2026-12-01T00:00:00.000Z' } } } })); // so that the pupil's AI page opens
 const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); }), base = `http://127.0.0.1:${port}`;
-const server = spawn(process.execPath, ['server.js'], { cwd: root, windowsHide: true, stdio: 'ignore', env: { ...process.env, PORT: String(port), NODE_ENV: 'development', MOCK_AUTH: '0', BUIO_JSON_DB_FILE: file,
+const server = spawn(process.execPath, ['--require','./mobile-app/tests/language-fixture.cjs','server.js'], { cwd: root, windowsHide: true, stdio: ['ignore','ignore','inherit'], env: { ...process.env, PORT: String(port), NODE_ENV: 'development', MOCK_AUTH: '0', BUIO_JSON_DB_FILE: file,
   SCIENCE_INQUIRY_MEDIA_DIR: path.join(temporary, 'media'), SUPABASE_DB_URL: '', SUPABASE_URL: '', SUPABASE_SECRET_KEY: '', SUPABASE_SERVICE_ROLE_KEY: '', HIDDEN_MODULES: '', ADMIN_PASSWORD: 'layout-only', REQUEST_METRICS_SAMPLE_RATE: '0' } });
 
 /** Runs in the page: what breaks a rule, in words. */
@@ -89,6 +88,9 @@ try {
     while (next < jobs.length) {
       const job = jobs[next++], label = `${job.id}/${job.role}`, page = await contexts[job.role].newPage(), errors = [];
       page.on('pageerror', error => errors.push('script error: ' + error.message.slice(0, 140)));
+      if (['chinese','english'].includes(job.id)) page.on('response', res => {
+        if (res.status() >= 400 && new URL(res.url()).pathname.startsWith('/api/'+job.id+'/')) errors.push('language API returned '+res.status());
+      });
       let faults;
       try {
         await page.goto(job.path, { waitUntil: 'load', timeout: 25000 });
@@ -116,6 +118,5 @@ try {
   await new Promise(done => setTimeout(done, 300));
   await fs.rm(temporary, { recursive: true, force: true }).catch(() => {});
 }
-console.log('Not looked at: ' + DATABASE.join(', ') + ' (they need PostgreSQL)');
 console.log(`${jobs.length - failed.length} of ${jobs.length} pages follow the rules at ${screen.width}x${screen.height}, ${Math.round((Date.now() - started) / 1000)} s`);
 process.exit(failed.length ? 1 : 0);
