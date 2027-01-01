@@ -1,7 +1,6 @@
 const NS = 'http://www.w3.org/2000/svg';
 
-// Hand-drawn stroke paths in a 32x50 cell — used to guide the yellow pencil smoothly
-// across digits and math symbols without swapping or rewriting fonts.
+// Hand-drawn stroke paths in a 32x50 cell — guide the yellow pencil smoothly across digits/operators.
 const INK = {
   0:['M21 3C-1 -2 -3 47 14 48S37 5 21 3'],
   1:['M6 14L18 3L14 47'],
@@ -31,7 +30,19 @@ const INK = {
   ']':['M9 1H24V49H9']
 };
 
-let clipSeq = 0;
+// Constant physical drawing speeds — uniform across all boards and screen sizes.
+const SPEED = {
+  promptPerCharMs: 48,   // Prompt sentence left-to-right reveal
+  charMs: 120,           // Each SVG text character
+  singleDigitMs: 220,    // Single math digit/operator with INK pencil curve
+  spaceMs: 30,           // Whitespace inside SVG text
+  strokeMsPerUnit: 3.0,  // SVG stroke drawing (~333 SVG units/sec)
+  strokeMinMs: 140,
+  strokeMaxMs: 850,
+  fillShapeMs: 180,
+  gapMs: 50              // Consistent tiny pen-lift pause between elements
+};
+
 const inkCache = new Map();
 
 function svgEl(tag, attrs = {}) {
@@ -120,16 +131,9 @@ function createPencil(scale) {
   return g;
 }
 
-function normalizeInk(raw) {
-  const s = raw.trim()
-    .replace(/−/g, '-')
-    .replace(/？/g, '?')
-    .replace(/＝/g, '=')
-    .replace(/＋/g, '+')
-    .replace(/\s+/g, '');
-  if (!s || s.length > 9) return null;
-  const chars = [...s];
-  return chars.every(ch => INK[ch]) ? chars : null;
+function normalizeInkChar(ch) {
+  const mapped = ch === '−' ? '-' : ch === '？' ? '?' : ch === '＝' ? '=' : ch === '＋' ? '+' : ch;
+  return INK[mapped] ? mapped : null;
 }
 
 export function animateStep(wrap, prevKeys = null) {
@@ -140,13 +144,16 @@ export function animateStep(wrap, prevKeys = null) {
   const styleCleanups = [];
 
   const pEl = wrap.querySelector('p .rg-say') || wrap.querySelector('p');
+  let promptDur = 0;
   if (pEl && typeof pEl.animate === 'function') {
+    const chars = [...(pEl.textContent || '').trim()].length;
+    promptDur = Math.max(360, Math.min(1150, chars * SPEED.promptPerCharMs));
     pEl.getAnimations?.().forEach(a => a.cancel());
     pEl.style.clipPath = 'inset(0 100% 0 0)';
     pEl.style.opacity = '0';
     const a = pEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 100% 0 0)', opacity: 1, offset: 0.02 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 700, easing: 'ease-out', fill: 'both' }
+      { duration: promptDur, easing: 'linear', fill: 'both' }
     );
     const clearP = () => { pEl.style.clipPath = ''; pEl.style.opacity = ''; };
     a.onfinish = clearP;
@@ -155,12 +162,14 @@ export function animateStep(wrap, prevKeys = null) {
   }
   const outEl = wrap.querySelector('output');
   if (outEl && typeof outEl.animate === 'function') {
+    const chars = [...(outEl.textContent || '').trim()].length;
+    const outDur = Math.max(320, Math.min(900, chars * SPEED.promptPerCharMs));
     outEl.getAnimations?.().forEach(a => a.cancel());
     outEl.style.clipPath = 'inset(0 100% 0 0)';
     outEl.style.opacity = '0';
     const a = outEl.animate(
       [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 100% 0 0)', opacity: 1, offset: 0.02 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 680, delay: 260, easing: 'ease-out', fill: 'both' }
+      { duration: outDur, delay: 180, easing: 'linear', fill: 'both' }
     );
     const clearOut = () => { outEl.style.clipPath = ''; outEl.style.opacity = ''; };
     a.onfinish = clearOut;
@@ -171,7 +180,7 @@ export function animateStep(wrap, prevKeys = null) {
   if (statusEl && typeof statusEl.animate === 'function') {
     runningAnims.push(statusEl.animate(
       [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
-      { duration: 240, easing: 'ease-out', fill: 'both' }
+      { duration: 220, easing: 'ease-out', fill: 'both' }
     ));
   }
 
@@ -191,7 +200,7 @@ export function animateStep(wrap, prevKeys = null) {
 
   const cleanups = [];
   const tasks = [];
-  let cursor = 0;
+  let cursorMs = 0;
 
   const remainingPrev = prevKeys ? new Map(prevKeys) : null;
   const allNodes = [...svg.querySelectorAll('path, line, polyline, rect, circle, ellipse, polygon, text')].filter(isVisible);
@@ -202,7 +211,7 @@ export function animateStep(wrap, prevKeys = null) {
       const cnt = remainingPrev.get(k) || 0;
       if (cnt > 0) {
         remainingPrev.set(k, cnt - 1);
-        continue; // Already drawn on previous step — keep visible, never erase & rewrite!
+        continue; // Already written on previous step — keep steady on paper!
       }
     }
     newNodes.push(el);
@@ -213,23 +222,12 @@ export function animateStep(wrap, prevKeys = null) {
   const shapeCount = newNodes.filter(el => /^(rect|circle|ellipse|polygon)$/i.test(el.tagName)).length;
   const denseShapes = shapeCount > 24;
 
-  let defs = svg.querySelector('defs');
-  let createdDefs = false;
-  const ensureDefs = () => {
-    if (!defs) {
-      defs = svgEl('defs');
-      svg.prepend(defs);
-      createdDefs = true;
-    }
-    return defs;
-  };
-
   let gridBatch = [];
   const flushGridBatch = () => {
     if (!gridBatch.length) return;
     const batch = gridBatch;
     gridBatch = [];
-    const weight = Math.min(48, 12 + batch.length * 0.35);
+    const durMs = Math.min(1400, Math.max(260, batch.length * 16));
     const entries = batch.map(el => {
       const origOp = el.style.opacity;
       const origVis = el.style.visibility;
@@ -244,8 +242,8 @@ export function animateStep(wrap, prevKeys = null) {
       return { el, origOp, origVis, center };
     });
     tasks.push({
-      start: cursor,
-      weight,
+      startMs: cursorMs,
+      durMs,
       apply(t) {
         const n = entries.length;
         let tip = null;
@@ -261,7 +259,7 @@ export function animateStep(wrap, prevKeys = null) {
         for (const e of entries) { e.el.style.opacity = e.origOp; e.el.style.visibility = e.origVis; }
       }
     });
-    cursor += weight + 4;
+    cursorMs += durMs + SPEED.gapMs;
   };
 
   for (const el of newNodes) {
@@ -288,10 +286,10 @@ export function animateStep(wrap, prevKeys = null) {
         if (hasFill) el.style.fillOpacity = origFillOp;
       };
       cleanups.push(restore);
-      const weight = Math.max(12, Math.min(54, len * 0.24));
+      const durMs = Math.max(SPEED.strokeMinMs, Math.min(SPEED.strokeMaxMs, Math.round(len * SPEED.strokeMsPerUnit)));
       tasks.push({
-        start: cursor,
-        weight,
+        startMs: cursorMs,
+        durMs,
         apply(t) {
           el.style.visibility = origVis;
           const cur = Math.max(0.01, len * t);
@@ -304,7 +302,7 @@ export function animateStep(wrap, prevKeys = null) {
         },
         done: restore
       });
-      cursor += weight + 4;
+      cursorMs += durMs + SPEED.gapMs;
       continue;
     }
 
@@ -341,10 +339,10 @@ export function animateStep(wrap, prevKeys = null) {
           el.style.fillOpacity = origFillOp;
         };
         cleanups.push(restore);
-        const weight = Math.max(12, Math.min(34, len * 0.1));
+        const durMs = Math.max(SPEED.strokeMinMs, Math.min(SPEED.strokeMaxMs, Math.round(len * (SPEED.strokeMsPerUnit * 0.72))));
         tasks.push({
-          start: cursor,
-          weight,
+          startMs: cursorMs,
+          durMs,
           apply(t) {
             el.style.visibility = origVis;
             const cur = Math.max(0.01, len * t);
@@ -357,7 +355,7 @@ export function animateStep(wrap, prevKeys = null) {
           },
           done: restore
         });
-        cursor += weight + 6;
+        cursorMs += durMs + SPEED.gapMs;
       } else {
         const origOp = el.style.opacity;
         const origVis = el.style.visibility;
@@ -365,10 +363,10 @@ export function animateStep(wrap, prevKeys = null) {
         el.style.visibility = 'hidden';
         const restore = () => { el.style.opacity = origOp; el.style.visibility = origVis; };
         cleanups.push(restore);
-        const weight = Math.max(8, Math.min(18, (bbox.width + bbox.height) * 0.08));
+        const durMs = SPEED.fillShapeMs;
         tasks.push({
-          start: cursor,
-          weight,
+          startMs: cursorMs,
+          durMs,
           apply(t) {
             el.style.visibility = origVis;
             el.style.opacity = String(t);
@@ -376,112 +374,136 @@ export function animateStep(wrap, prevKeys = null) {
           },
           done: restore
         });
-        cursor += weight + 3;
+        cursorMs += durMs + SPEED.gapMs;
       }
       continue;
     }
 
     if (tag === 'text') {
       flushGridBatch();
+      const origText = el.textContent || '';
+      if (!origText.trim()) continue;
       let bbox;
       try { bbox = el.getBBox(); } catch { continue; }
       if (!bbox || bbox.width < 0.5 || bbox.height < 0.5) continue;
 
-      // Strictly hide element via visibility:hidden BEFORE its turn so zero-area clipPath never flashes text!
-      const cid = 'rg-clip-' + (++clipSeq);
-      const cp = svgEl('clipPath', { id: cid });
-      const inkChars = normalizeInk(el.textContent || '');
-      const singleChar = inkChars && inkChars.length === 1;
-      const cr = svgEl('rect', {
-        x: (bbox.x - 3).toFixed(1),
-        y: (bbox.y - 4).toFixed(1),
-        width: singleChar ? (bbox.width + 6).toFixed(1) : '0.5',
-        height: singleChar ? '0.5' : (bbox.height + 8).toFixed(1)
-      });
-      cp.append(cr);
-      ensureDefs().append(cp);
-      const origClip = el.getAttribute('clip-path');
+      // Zero-flash per-character <tspan opacity="0"> reveal — NEVER uses SVG <clipPath>!
       const origVis = el.style.visibility;
-      el.style.visibility = 'hidden';
-      el.setAttribute('clip-path', `url(#${cid})`);
-      const restore = () => {
-        el.style.visibility = origVis;
-        if (origClip === null) el.removeAttribute('clip-path');
-        else el.setAttribute('clip-path', origClip);
-        cp.remove();
-      };
-      cleanups.push(restore);
+      const origOp = el.style.opacity;
+      if (el.childElementCount === 0) {
+        const chars = [...origText];
+        const singleInk = chars.length === 1 ? normalizeInkChar(chars[0]) : null;
+        const spans = [];
+        const boxes = [];
+        let accMs = 0;
 
-      if (inkChars) {
-        // Guide the yellow pencil along the true hand-drawn INK stroke curve while revealing crisp text!
-        const slotW = bbox.width / inkChars.length;
-        const padY = bbox.height * 0.14;
-        const drawH = Math.max(4, bbox.height - padY * 2);
-        const drawW = Math.max(3, slotW * 0.84);
-        const charScale = Math.min(drawW / 32, drawH / 50);
-        const charInfos = inkChars.map((ch, idx) => ({
-          metrics: getInkMetrics(ch),
-          ox: bbox.x + idx * slotW + (slotW - 32 * charScale) / 2,
-          oy: bbox.y + (bbox.height - 50 * charScale) / 2
-        }));
-        const weight = Math.max(16, Math.min(52, inkChars.length * 18));
+        // Measure each character's exact box before replacing text with tspans
+        for (let i = 0; i < chars.length; i++) {
+          let cb = null;
+          try {
+            const ext = el.getExtentOfChar(i);
+            if (ext && Number.isFinite(ext.x) && ext.width > 0) cb = ext;
+          } catch {}
+          if (!cb) {
+            const w = bbox.width / chars.length;
+            cb = { x: bbox.x + i * w, y: bbox.y, width: w, height: bbox.height };
+          }
+          const isSpace = /\s/.test(chars[i]);
+          const cDur = isSpace ? SPEED.spaceMs : singleInk ? SPEED.singleDigitMs : SPEED.charMs;
+          boxes.push({ cb, startMs: accMs, durMs: cDur, isSpace, ink: normalizeInkChar(chars[i]) });
+          accMs += cDur;
+        }
+
+        el.textContent = '';
+        for (const ch of chars) {
+          const ts = svgEl('tspan', { opacity: '0' });
+          ts.textContent = ch;
+          el.append(ts);
+          spans.push(ts);
+        }
+        el.style.visibility = 'hidden';
+
+        const restore = () => {
+          el.style.visibility = origVis;
+          el.style.opacity = origOp;
+          el.textContent = origText;
+        };
+        cleanups.push(restore);
+
+        const durMs = Math.max(120, accMs);
         tasks.push({
-          start: cursor,
-          weight,
+          startMs: cursorMs,
+          durMs,
           apply(t) {
             el.style.visibility = origVis;
-            if (singleChar) cr.setAttribute('height', Math.max(0.5, (bbox.height + 8) * Math.min(1, t * 1.08)).toFixed(1));
-            else cr.setAttribute('width', Math.max(0.5, (bbox.width + 6) * t).toFixed(1));
-
-            const scaledIdx = t * charInfos.length;
-            const ci = Math.min(charInfos.length - 1, Math.floor(scaledIdx));
-            const localFrac = Math.min(1, Math.max(0, scaledIdx - ci));
-            const info = charInfos[ci];
-            const dist = localFrac * info.metrics.total;
-            for (const part of info.metrics.parts) {
-              if (dist <= part.start + part.len || part === info.metrics.parts.at(-1)) {
-                const along = Math.max(0, Math.min(part.len, dist - part.start));
-                try {
-                  const pt = part.path.getPointAtLength(along);
-                  return toSvgPoint(svg, el, info.ox + pt.x * charScale, info.oy + pt.y * charScale);
-                } catch {}
+            const localMs = t * durMs;
+            let activeIdx = boxes.length - 1;
+            let activeFrac = 1;
+            for (let i = 0; i < boxes.length; i++) {
+              const b = boxes[i];
+              if (localMs >= b.startMs + b.durMs) {
+                spans[i].setAttribute('opacity', '1');
+              } else if (localMs >= b.startMs) {
+                const f = Math.max(0, Math.min(1, (localMs - b.startMs) / b.durMs));
+                spans[i].setAttribute('opacity', f.toFixed(2));
+                activeIdx = i;
+                activeFrac = f;
+              } else {
+                spans[i].setAttribute('opacity', '0');
               }
             }
-            return toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.65);
+            const cur = boxes[activeIdx];
+            if (cur.ink) {
+              const metrics = getInkMetrics(cur.ink);
+              const padY = cur.cb.height * 0.14;
+              const drawH = Math.max(4, cur.cb.height - padY * 2);
+              const drawW = Math.max(3, cur.cb.width * 0.84);
+              const sc = Math.min(drawW / 32, drawH / 50);
+              const ox = cur.cb.x + (cur.cb.width - 32 * sc) / 2;
+              const oy = cur.cb.y + (cur.cb.height - 50 * sc) / 2;
+              const dist = activeFrac * metrics.total;
+              for (const part of metrics.parts) {
+                if (dist <= part.start + part.len || part === metrics.parts.at(-1)) {
+                  const along = Math.max(0, Math.min(part.len, dist - part.start));
+                  try {
+                    const pt = part.path.getPointAtLength(along);
+                    return toSvgPoint(svg, el, ox + pt.x * sc, oy + pt.y * sc);
+                  } catch {}
+                }
+              }
+            }
+            const bob = Math.sin(activeFrac * Math.PI * 2) * Math.min(2, cur.cb.height * 0.12);
+            return toSvgPoint(svg, el, cur.cb.x + cur.cb.width * activeFrac, cur.cb.y + cur.cb.height * 0.72 + bob);
           },
           done: restore
         });
-        cursor += weight + 6;
+        cursorMs += durMs + SPEED.gapMs;
       } else {
-        const weight = Math.max(14, Math.min(38, bbox.width * 0.2));
+        el.style.visibility = 'hidden';
+        el.style.opacity = '0';
+        const restore = () => { el.style.visibility = origVis; el.style.opacity = origOp; };
+        cleanups.push(restore);
+        const durMs = 200;
         tasks.push({
-          start: cursor,
-          weight,
+          startMs: cursorMs,
+          durMs,
           apply(t) {
             el.style.visibility = origVis;
-            cr.setAttribute('width', Math.max(0.5, (bbox.width + 6) * t).toFixed(1));
-            const bob = Math.sin(t * Math.PI * 5) * Math.min(2.2, bbox.height * 0.14);
-            return toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.72 + bob);
+            el.style.opacity = String(t);
+            return toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.72);
           },
           done: restore
         });
-        cursor += weight + 5;
+        cursorMs += durMs + SPEED.gapMs;
       }
     }
   }
 
   flushGridBatch();
 
-  if (!tasks.length) {
-    if (createdDefs) defs?.remove();
-    return finishHtml;
-  }
+  if (!tasks.length) return finishHtml;
 
-  const totalWeight = cursor;
-  const incremental = !!prevKeys;
-  const duration = incremental
-    ? Math.max(1300, Math.min(5400, totalWeight * 28))
-    : Math.max(4600, Math.min(9800, totalWeight * 28));
+  const totalMs = cursorMs;
   const pencil = createPencil(pencilScale);
   svg.classList.add('rg-animating');
   svg.append(pencil);
@@ -490,7 +512,9 @@ export function animateStep(wrap, prevKeys = null) {
   let finished = false;
   let lastTip = null;
   const completed = new Set();
-  const t0 = performance.now() + (incremental ? 200 : 380);
+  // Start sketching right after prompt opens cleanly
+  const startDelay = prevKeys ? 160 : Math.min(420, Math.max(200, Math.round(promptDur * 0.55)));
+  const t0 = performance.now() + startDelay;
 
   function cleanupAll() {
     if (finished) return;
@@ -500,7 +524,6 @@ export function animateStep(wrap, prevKeys = null) {
     pencil.remove();
     svg.classList.remove('rg-animating');
     for (const fn of cleanups) try { fn(); } catch {}
-    if (createdDefs && defs && !defs.childNodes.length) defs.remove();
     finishHtml();
   }
 
@@ -511,23 +534,22 @@ export function animateStep(wrap, prevKeys = null) {
       frame = requestAnimationFrame(tick);
       return;
     }
-    const progress = Math.min(1, elapsed / duration);
-    const pos = progress * totalWeight;
-    let tip = null;
 
+    let tip = null;
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
-      if (pos >= task.start + task.weight) {
+      if (elapsed >= task.startMs + task.durMs) {
         if (!completed.has(i)) {
           task.done();
           completed.add(i);
         }
-      } else if (pos >= task.start) {
-        const localT = Math.max(0, Math.min(1, (pos - task.start) / task.weight));
+      } else if (elapsed >= task.startMs) {
+        const localT = Math.max(0, Math.min(1, (elapsed - task.startMs) / task.durMs));
         tip = task.apply(localT);
       }
     }
 
+    const progress = Math.min(1, elapsed / totalMs);
     if (tip && Number.isFinite(tip.x) && Number.isFinite(tip.y)) {
       lastTip = tip;
       pencil.setAttribute('transform', `translate(${tip.x.toFixed(1)},${tip.y.toFixed(1)})`);
@@ -536,7 +558,7 @@ export function animateStep(wrap, prevKeys = null) {
       pencil.setAttribute('transform', `translate(${(lastTip.x + 2.5).toFixed(1)},${(lastTip.y - 3.5).toFixed(1)})`);
     }
 
-    if (progress >= 1) {
+    if (elapsed >= totalMs) {
       cleanupAll();
     } else {
       frame = requestAnimationFrame(tick);
