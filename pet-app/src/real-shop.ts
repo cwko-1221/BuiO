@@ -1,4 +1,6 @@
+import { pupils } from './brawl/app';
 import { api, ApiError } from './api';
+import { noReply, refused } from './attempts';
 import { idempotencyKey, type Locale } from './types';
 import type { RealProduct, RealVoucher, VoucherStatusFilter } from './real-shop-types';
 import './styles/real-shop.css';
@@ -25,7 +27,7 @@ export class RealShop {
     try { this.pending = JSON.parse(sessionStorage.getItem(this.pendingKey) || 'null'); } catch { /* private browsing */ }
   }
   private get pendingKey() { return `pet-real-purchase:${this.studentId}`; }
-  private t(zh: string, en: string) { return this.zh ? zh : en; }
+  private t(zh: string, en: string) { return this.zh ? zh : pupils(en); }
   private date(value: string) { return new Date(value).toLocaleString(this.locale, { timeZone: 'Asia/Hong_Kong' }); }
   private image(url: string, name: string) { return url ? `<img class="real-product-image" src="${esc(url)}" alt="${esc(name)}" loading="lazy">` : '<div class="real-product-placeholder" aria-hidden="true">🎁</div>'; }
   private message(value: string, error = false) { const node = this.root.querySelector<HTMLElement>('.real-message'); if (node) { node.textContent = value; node.classList.toggle('error', error); } }
@@ -92,6 +94,7 @@ export class RealShop {
     dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = async () => {
       if (this.busy) return;
       this.busy = true; dialog.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.disabled = true);
+      const again = this.pending?.key === pending.key;
       this.pending = pending;
       try { sessionStorage.setItem(this.pendingKey, JSON.stringify(pending)); } catch { /* in-memory key still protects retries */ }
       try {
@@ -101,9 +104,11 @@ export class RealShop {
         await this.load();
         this.message(this.t('購買成功！請向老師出示換領券。', 'Purchase complete! Show your voucher to a teacher.'));
       } catch (error) {
-        // HTTP refusals are definitive; network errors/5xx retain the same key across reloads.
-        if (error instanceof ApiError && error.status >= 400 && error.status < 500) this.clearPending();
-        dialog.querySelector<HTMLElement>('[role="status"]')!.textContent = (error as Error).message;
+        // Refused at the first try: nothing was taken. After a lost answer only 409 is certain, because the
+        // server looks for the earlier purchase before it says so. All else keeps the key, across reloads too.
+        const settled = refused(error) && (!again || (error as ApiError).status === 409);
+        if (settled) this.clearPending();
+        dialog.querySelector<HTMLElement>('[role="status"]')!.textContent = settled ? (error as Error).message : noReply(this.zh);
       } finally { this.busy = false; dialog.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.disabled = false); }
     };
     dialog.onclose = () => { if (!this.busy && this.root.contains(dialog)) this.render(); };

@@ -5,6 +5,7 @@ import type {BattleState} from '../../lib/brawl/simulation.mjs';
 import type {Identity} from '../types';
 import type {RankProfile,RankResult,RankedTerms} from './ranking-types';
 import {rankBadge,rankTermsText} from './rank-display';
+import {inApp, pupils} from './app';
 interface Socket {connected:boolean;connect():void;on(event:string,fn:(payload?:any)=>void):void;emit(event:string,payload:any,ack?:(result:any)=>void):void;timeout(ms:number):{emit(event:string,payload:any,ack:(error:Error|null,result:any)=>void):void};disconnect():void}
 export interface OnlinePeer {rankTerms?:RankedTerms;id:string;name:string;className:string;available:boolean;hasFighter:boolean;rank:RankProfile}
 export interface DuelInvitation {rankTerms?:RankedTerms;id:string;mode?:'friendly'|'ranked';rankTier?:number;from:{id:string;name:string;className:string;fighterId:string};to:{id:string;name:string};petId:string;stageId:string;status:string;fee:number;expiresAt:number;message?:string;matchId?:string}
@@ -48,7 +49,7 @@ export class PvPClient extends EventTarget {
     this.notifications.addEventListener('change',event=>{const e=event.target as HTMLSelectElement;if(e.matches('[data-duel-pet]'))this.selectedPet=e.value;},{signal});
     this.notifications.addEventListener('click',event=>{const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-duel-action]');if(!button)return;void this.notificationAction(button.dataset.duelAction!).catch(e=>this.notify(e.message));},{signal});
   }
-  t(zh:string,en:string){return this.identity.language==='en-US'?en:zh;}
+  t(zh:string,en:string){return this.identity.language==='en-US'?pupils(en):zh;}
   private needsSocket() {
     const liveMatch = this.session && !['finished', 'cancelled'].includes(this.session.phase);
     const invitationInProgress = this.invitation && ['pending', 'accepting'].includes(this.invitation.status);
@@ -288,7 +289,7 @@ export class PvPClient extends EventTarget {
       ${incoming?`<label>${this.t('你的出戰寵物','Your fighter')}<select data-duel-pet>${pets.map(p=>`<option value="${esc(p.petId)}" ${p.petId===this.selectedPet?'selected':''}>${esc(FIGHTERS.find(f=>f.id===p.fighterId)?.name[locale])}</option>`).join('')}</select></label><div class="pvp-invite-actions"><button data-duel-action="reject" class="secondary">${this.t('拒絕','Decline')}</button><button data-duel-action="accept" class="primary" ${!pets.length||(this.self?.balance||0)<inv.fee?'disabled':''}>${this.t(`接受 · 支付 ${inv.fee}`,`Accept · pay ${inv.fee}`)}</button></div>${(this.self?.balance||0)<inv.fee?`<p class="pvp-small">${this.t(`你的餘額不足 ${inv.fee} 金幣。`,`You need at least ${inv.fee} coins.`)}</p>`:''}`:`<button data-duel-action="cancel" class="secondary">${this.t('取消邀請','Cancel invitation')}</button>`}`;
     this.notifications.append(card);if(incoming)card.querySelector<HTMLButtonElement>('[data-duel-action="reject"]')?.focus({preventScroll:true});
   }
-  private async notificationAction(action:string){if(this.accepting)return;if(action==='accept'&&innerHeight>innerWidth)throw new Error(this.t('請先將裝置轉為橫向，再接受對戰。','Rotate to landscape before accepting.'));this.accepting=true;this.notifications.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true);try{if(action==='accept')await this.reply(true,this.selectedPet);else if(action==='reject')await this.reply(false);else if(action==='cancel')await this.cancel();}finally{this.accepting=false;this.suspendIdleSocket();if(this.invitation?.status==='pending'){this.notifications.querySelector('.pvp-invite-card')?.remove();this.renderInvitation();}}}
-  notify(message:string){if(message===this.lastNotice)return;this.lastNotice=message;const notice=document.createElement('div');notice.className='pvp-notice';notice.setAttribute('role','status');notice.textContent=message;this.notifications.append(notice);window.setTimeout(()=>{notice.remove();if(this.lastNotice===message)this.lastNotice='';},6000);}
+  private async notificationAction(action:string){if(this.accepting)return;if(action==='accept'&&innerHeight>innerWidth&&!inApp())throw new Error(this.t('請先將裝置轉為橫向，再接受對戰。','Rotate to landscape before accepting.'));this.accepting=true;this.notifications.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true);try{if(action==='accept')await this.reply(true,this.selectedPet);else if(action==='reject')await this.reply(false);else if(action==='cancel')await this.cancel();}finally{this.accepting=false;this.suspendIdleSocket();if(this.invitation?.status==='pending'){this.notifications.querySelector('.pvp-invite-card')?.remove();this.renderInvitation();}}}
+  notify(message:string){if(message===this.lastNotice)return;this.lastNotice=message;if(inApp())this.notifications.querySelectorAll('.pvp-notice').forEach(old=>old.remove());const notice=document.createElement('div');notice.className='pvp-notice';notice.setAttribute('role','status');notice.textContent=message;this.notifications.append(notice);window.setTimeout(()=>{notice.remove();if(this.lastNotice===message)this.lastNotice='';},6000);}
   destroy(){if(this.closed)return;this.closed=true;this.clearStartupRetry();this.socket?.disconnect();this.stopSocketTimers();this.abort.abort();this.notifications.remove();}
 }

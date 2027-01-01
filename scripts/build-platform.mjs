@@ -27,11 +27,11 @@ function walk(dir, visit, inputs = false) {
 function fingerprint(job) {
   const hash = createHash('sha256');
   const add = file => hash.update(JSON.stringify([file, digest(file)]));
-  const settings = Object.keys(env).filter(k => /^VITE_|^(NODE_ENV|TZ|BROWSERSLIST_ENV|npm_config_user_agent)$/.test(k)).sort().map(k => [k, env[k]]);
+  const settings = Object.keys(env).filter(k => /^VITE_|^(NODE_ENV|TZ|BROWSERSLIST_ENV|npm_config_user_agent|ORIGINAL_PETS_ONLY)$/.test(k)).sort().map(k => [k, env[k]]);
   hash.update(JSON.stringify([process.version, process.platform, process.arch, settings]));
   const inputs = ['package.json', 'package-lock.json', 'scripts/build-platform.mjs', 'scripts/precompress-assets.mjs',
     ...(job === 'portal' ? ['index.html', 'src', 'pet-app/build-portal.mjs','pet-app/package.json','pet-app/package-lock.json'] : [job])];
-  if (job === 'pet-app') inputs.push('scripts/pack-pet-brawl-runtime.mjs');
+  if (job === 'pet-app') inputs.push('scripts/pack-pet-brawl-runtime.mjs','scripts/prune-branded-pets.mjs');
   // Root-level imports outside each Vite project's own source tree.
   if (job === 'portal' || job === 'pet-app') inputs.push('shared/loading.js','shared/loading.css','shared/i18n.js');
   if (job === 'portal') inputs.push('shared/i18n/hub-shell.js','shared/reliable-request.js');

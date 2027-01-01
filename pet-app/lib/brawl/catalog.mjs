@@ -15,6 +15,7 @@ import {FIGHTERS as V12_FIGHTERS} from './legacy/v12/catalog.mjs';
 import {FIGHTERS as V13_FIGHTERS} from './legacy/v13/catalog.mjs';
 import {EXTRA_FIGHTERS} from './fighter-roster.mjs';
 import {FIGHTERS as V14_FIGHTERS} from './legacy/v14/catalog.mjs';
+import branded from '../branded-pets.json' with {type:'json'};
 export const VERSION = 'brawl-v15';
 export const SUPPORTED_VERSIONS = Object.freeze(['brawl-v1','brawl-v2','brawl-v3','brawl-v4','brawl-v5','brawl-v6','brawl-v7','brawl-v8','brawl-v9','brawl-v10','brawl-v11','brawl-v12','brawl-v13','brawl-v14',VERSION]);
 export const WORLD = Object.freeze({width:5120,zoneWidth:1280,floorTop:345,floorBottom:565});
@@ -23,8 +24,10 @@ export const MAX_TICKS = 36000;
 export const INPUT = Object.freeze({LEFT:1,RIGHT:2,UP:4,DOWN:8,ATTACK:16,JUMP:32,GUARD:64,SKILL1:128,SKILL2:256,RUN:512,RETRY:1024,END:2048});
 export const VALID_MASK = 4095;
 // All published pets, including the former hidden guests, are open in Brawl.
-// Ownership checks still apply in every mode.
-export const HIDDEN_FIGHTER_IDS = Object.freeze([]);
+// Ownership checks still apply in every mode. ORIGINAL_PETS_ONLY=1 closes those
+// owned by others (lib/branded-pets.cjs); vite.config fills it in for the browser.
+const originalsOnly = typeof __ORIGINAL_PETS_ONLY__==='boolean'?__ORIGINAL_PETS_ONLY__:globalThis.process?.env?.ORIGINAL_PETS_ONLY==='1';
+export const HIDDEN_FIGHTER_IDS = Object.freeze(originalsOnly?[...branded.ids]:[]);
 export const ALL_FIGHTERS = Object.freeze([
   {id:'starpatch-cat',name:{'zh-HK':'星斑貓','en-US':'Starpatch Cat'},role:{'zh-HK':'換位追擊','en-US':'Agile hunter'},hp:100,speed:240,damage:[8,8,14],rarity:'common',color:0xf5c36a,skills:[{name:{'zh-HK':'星影換位','en-US':'Starstep'},description:{'zh-HK':'閃到前方近敵背後抓擊，留下 4 秒星印。沒有目標時只向前閃避。','en-US':'Blink behind a nearby foe and claw it, leaving a 4-second star mark. With no target, blink forward to evade.'},damage:18,mp:25,cooldown:180,kind:'blink',range:230},{name:{'zh-HK':'獵星連爪','en-US':'Starhunt Claws'},description:{'zh-HK':'躍起追擊單一敵人，連抓三次；優先追蹤星印，末擊消耗星印增傷。','en-US':'Leap at one foe for three claw strikes. Prioritize a marked foe; the finisher consumes its mark for bonus damage.'},damage:30,mp:44,cooldown:420,kind:'flurry',range:280}]},
   {id:'cloud-ear-dog',name:{'zh-HK':'雲耳狗','en-US':'Cloud-ear Dog'},role:ELEMENTAL_ROLES['cloud-ear-dog'],hp:100,speed:210,damage:[7,7,12],rarity:'common',color:0x94cfe8,skills:ELEMENTAL_KITS['cloud-ear-dog']},

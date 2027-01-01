@@ -18,6 +18,7 @@ import type { CoinPusherScene } from './game/CoinPusherScene';
 import type { BrawlController } from './brawl/controller';
 import { PvPClient } from './brawl/pvp-client';
 import portraits from './portraits.json';
+import brandedPets from '../lib/branded-pets.json';
 import { DISPLAY_PET_STAGE, displayPetStage, petForDisplay } from './game/petDisplay';
 import { advanceCoinPusherCascade, advanceCoinPusherTimingStreak, coinPusherCalloutCenterX, coinPusherCabinetFinish, COIN_PUSHER_CABINET_FINISHES, coinPusherCascadeLabel, coinPusherDropTimingCueLabel, coinPusherImpactPan, coinPusherRewardFlightLabels, coinPusherStampProgress, coinPusherTimingGuidanceLabel, coinPusherTimingRecordLabel, coinPusherTimingStreakLabel, planCoinPusherRewardFlightDelays, COIN_PUSHER_STAMP_THRESHOLDS } from './game/CoinPusherFeedback';
 import type { CoinPusherTimingStreakState } from './game/CoinPusherFeedback';
@@ -33,6 +34,8 @@ import type {
 } from './game/CoinPusherSessionStore';
 import type { Bootstrap, Identity, InventoryStack, Locale, PetDefinition, PetInstance, RoomPlacement, TeacherGrantNotification, WearableDefinition } from './types';
 import { idempotencyKey } from './types';
+import { Attempts, noReply } from './attempts';
+import { inApp, pupils } from './brawl/app';
 import { readPreference, writePreference } from './preferences';
 import rapierWasmUrl from '@dimforge/rapier3d/rapier_wasm3d_bg.wasm?url';
 
@@ -47,14 +50,7 @@ const icon = (name: string) => `<span class="icon icon-${name}" aria-hidden="tru
 const PAGES = [['home','home','#e8816a'],['park','map','#5aa9d8'],['visit','visit','#7f8fd6'],['collection','paw','#b48bd0'],['shop','shop','#8e78d2'],['realShop','prize','#d57aa5'],['coinPusher','coin','#e0a93a'],['brawl','fight','#dc6d5c'],['settings','gear','#8a94a3']] as const;
 /** The pet's face, framed alike for every kind (scripts/platform-art/portraits.mjs). */
 const portraitOf = (kind: { id: string; art: string[] }) => { const file = (portraits as Record<string, string>)[kind.id]; return file ? `/pet/assets/art/portraits/${file}` : kind.art[DISPLAY_PET_STAGE - 1]; };
-const MYSTERY_PET_IDS = new Set([
-  'nezuko-kamado', 'dragon-ball-goku', 'crayon-shin-chan',
-  'doraemon', 'hello-kitty', 'argentina-number-10', 'portugal-number-7', 'pikachu',
-  'dragon-ball-frieza', 'one-piece-luffy', 'spy-family-anya', 'one-punch-saitama', 'naruto-uzumaki',
-  'monchhichi',
-  'dynasty-warriors-zhao-yun', 'sword-art-online-kirito',
-  'gundam-rx-78-2',
-]);
+const MYSTERY_PET_IDS = new Set(brandedPets.ids);
 const COIN_PUSHER_DROP_COST = 1;
 type CoinPusherRewardOrigin = { x: number; y: number };
 type CoinPusherLandingFeedback = CoinPusherRewardOrigin & { pusherBeat: CoinPusherDropBeat };
@@ -145,6 +141,32 @@ const REFUSALS: Record<string, string> = {
   'Room may contain at most 80 items': '房間最多只可以擺 80 件嘢。',
   'This room is not available to visit': '呢個房間而家唔開放參觀。',
   'Invalid reaction': '呢個反應唔啱。',
+};
+/** The same in written Chinese, for the phone app. */
+const WRITTEN: Record<string, string> = {
+  'Not enough coins': '金幣不足。',
+  'Not enough stardust': '星塵不足。',
+  'Item already owned': '你已經有這件物品了。',
+  'Shop item not found': '商店沒有這件貨品。',
+  'Pet already owned': '你已經有這隻寵物了。',
+  'Pet not found': '找不到這隻寵物。',
+  'This pet cannot be bought directly': '這隻寵物要從寵物蛋孵出來。',
+  'Starter egg already claimed': '新手蛋已經領取了。',
+  'Daily XP limit would be exceeded': '今日經驗已滿，明天再來。',
+  'Food not owned': '你沒有這款食物。',
+  'Food not found': '找不到這款食物。',
+  'Wearable not owned': '你沒有這件飾物。',
+  'Invalid outfit': '這套裝扮不能同時穿戴。',
+  'Outfit slots must be unique': '同一個部位只可以戴一件。',
+  'Room theme not owned': '你未擁有這個房間主題。',
+  'Furniture not owned': '你沒有這件家具。',
+  'Furniture footprints overlap': '家具重疊了，請移開一點。',
+  'Furniture is outside the room grid': '家具超出了房間範圍。',
+  'Furniture footprint is outside the room grid': '家具超出了房間範圍。',
+  'Too many copies of furniture placed': '這件家具擺得太多。',
+  'Room may contain at most 80 items': '房間最多可以擺 80 件物品。',
+  'This room is not available to visit': '這個房間現在不開放參觀。',
+  'Invalid reaction': '這個反應不能使用。',
 };
 
 export class StudentApp {
@@ -252,7 +274,7 @@ export class StudentApp {
       if(reopening&&this.state)void api.bootstrap().then(state=>{this.state=state;this.updateWallet();}).catch(()=>{});
     }
   }
-  t(key: keyof typeof UI['zh-HK']) { return UI[this.locale][key] || UI['zh-HK'][key]; }
+  t(key: keyof typeof UI['zh-HK']) { return pupils(UI[this.locale][key]||UI['zh-HK'][key]); }
   name(localized: Record<Locale,string>) { return localized[this.locale] || localized['zh-HK']; }
   petName(definition: PetDefinition, stage: number) { return definition.names[this.locale]?.[stage - 1] || definition.names['zh-HK'][stage - 1]; }
   inventory(itemId: string) { return this.state.inventory.find((item) => item.itemId === itemId)?.quantity || 0; }
@@ -503,7 +525,7 @@ export class StudentApp {
       if (action === 'back-home') return await this.openHome();
       if (action === 'equip-wearable') return await this.equipWearable(button.dataset.id!);
       if (action === 'unequip-slot') return await this.clearSlot(button.dataset.id!);
-    } catch (error) { this.toast((error as Error).message,true); }
+    } catch (error) { this.toast((error as Error).message,true,(error as {stay?:number}).stay); }
   };
   /** The phone, on the pages outside the room. In the room the phone in the pupil's pocket does this. */
   private showMenu(open: boolean) {
@@ -831,9 +853,12 @@ export class StudentApp {
     document.querySelector('#roomBar')!.innerHTML=`<div class="room-bar-identity hatch-bar"><div class="hatch-copy"><h1>${this.t('hatchTitle')}</h1><p class="muted">${this.t('hatchCopy')}</p></div><div class="odds">${this.t('probability')}</div><button class="primary jumbo" data-action="hatch">${this.t('hatch')}</button></div>`;
   }
   private async hatch(button: HTMLButtonElement) {
-    button.disabled=true;button.classList.add('loading');const result=await api.hatch(idempotencyKey());audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.openHome();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);
+    button.disabled=true;button.classList.add('loading');const result=await api.hatch(idempotencyKey());audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();
+    // In the app the egg's own page stays behind the card; the room opens when the card is put away.
+    const poster=inApp()?document.querySelector('.stage-poster'):null;if(poster)poster.classList.add('is-hatched');else this.openHome();
+    this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);
   }
-  private renderReveal(speciesId:string,rarity:string,refund:number){const definition=this.state.catalog.pets.find((pet)=>pet.id===speciesId)!;const stage=DISPLAY_PET_STAGE;this.modal(`<div class="reveal-card ${rarity}"><p class="eyebrow">${this.rarityName(rarity)}</p><img src="${definition.art[stage-1]}" alt=""><h2>${escapeHtml(this.petName(definition,stage))}</h2><p>${refund?`重複品種，退回 ${refund} 金幣`:`天賦：${escapeHtml(this.name(definition.talent))}`}</p><button class="primary" data-action="back-home">${this.t('back')}</button></div>`);}
+  private renderReveal(speciesId:string,rarity:string,refund:number){const definition=this.state.catalog.pets.find((pet)=>pet.id===speciesId)!;const stage=DISPLAY_PET_STAGE;this.modal(`<div class="reveal-card ${rarity}"><p class="eyebrow">${this.rarityName(rarity)}</p><img src="${definition.art[stage-1]}" alt=""><h2>${escapeHtml(this.petName(definition,stage))}</h2><p>${this.locale!=='zh-HK'&&inApp()?(refund?`You already have this one · ${refund} coins back`:`Talent: ${escapeHtml(this.name(definition.talent))}`):refund?`重複品種，退回 ${refund} 金幣`:`天賦：${escapeHtml(this.name(definition.talent))}`}</p><button class="primary" data-action="back-home">${this.t('back')}</button></div>`);}
   private renderGrantNotifications(grants: TeacherGrantNotification[]) {
     const zh=this.locale==='zh-HK';this.pendingGrantIds=grants.map((grant)=>grant.transactionId);
     const total=grants.reduce((sum,grant)=>sum+grant.amount,0);
@@ -885,6 +910,7 @@ export class StudentApp {
     const progress=pet.stage===4?100:Math.round(((pet.xp-previous)/(next-previous))*100);const stage=displayPetStage(pet.stage);
     const dailyXp=pet.dailyXpDate===this.state.serverDay?pet.dailyXp:0;
     const el=document.querySelector('#petStatus');
+    if(el&&inApp())(el as HTMLElement).dataset.art=definition.art[DISPLAY_PET_STAGE-1];
     if(el)el.innerHTML=`<span class="rarity ${definition.rarity}">${this.rarityName(definition.rarity)}</span><b>${escapeHtml(this.petName(definition,stage))}</b><div class="progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div><small>${pet.xp.toLocaleString()} XP · ${this.t('daily')} ${dailyXp}/${this.state.catalog.dailyXpCap}</small>`;
   }
 
@@ -936,7 +962,7 @@ export class StudentApp {
     const zh=this.locale==='zh-HK';
     if (this.state.catalog.wearablesPaused) return;
     if(!this.canDress(pet)) return this.picker(zh?'裝備':'Equipment',
-      `<div class="empty-state">${zh?'呢隻寵物嘅飾物系統暫未開放。':'The outfit system is not open for this pet yet.'}</div>`);
+      `<div class="empty-state">${zh?(inApp()?'這隻寵物暫時未能穿戴飾物。':'呢隻寵物嘅飾物系統暫未開放。'):'The outfit system is not open for this pet yet.'}</div>`);
     const definition=this.state.catalog.pets.find((item)=>item.id===pet.speciesId)!;
     const byId=(id:string)=>this.state.catalog.wearables.find((item)=>item.id===id);
     const equipped=new Map(pet.equippedWearables.map((id)=>[byId(id)?.slot||'',id]));
@@ -963,7 +989,7 @@ export class StudentApp {
         </button>`).join('')}</div>`
       : `<p class="muted">${zh?'到商店收集頭飾、面飾、頸飾、胸飾、背飾及光環。':'Collect head, face, neck, chest, back and aura accessories in the shop.'}</p>`;
 
-    const sealed=OUTFIT_SLOTS.filter((slot)=>!stocked.has(slot.key)).map((slot)=>zh?slot.zh:slot.en).join('、');
+    const sealed=OUTFIT_SLOTS.filter((slot)=>!stocked.has(slot.key)).map((slot)=>zh?slot.zh:slot.en).join(zh||!inApp()?'、':', ');
 
     this.picker(`${zh?'裝備':'Equipment'} · ${pet.equippedWearables.length}/${OUTFIT_SLOTS.filter((slot)=>stocked.has(slot.key)).length}`,
       `<div class="gear-board">
@@ -1040,7 +1066,7 @@ export class StudentApp {
     const id=tile.dataset.id; const slot=tile.dataset.slot; const wasDragging=this.dragging;
     this.endDrag();
     if(!wasDragging||!dropped) return;   // a plain tap; the click handler equips it instead
-    if(dropped.dataset.drop!==slot){this.toast(this.locale==='zh-HK'?'呢格唔啱著呢件。':'That piece does not go in this slot.',true);return;}
+    if(dropped.dataset.drop!==slot){this.toast(this.locale==='zh-HK'?(inApp()?'這件飾物不能放在這一格。':'呢格唔啱著呢件。'):'That piece does not go in this slot.',true);return;}
     void this.equipWearable(id!);
   };
 
@@ -1088,7 +1114,7 @@ export class StudentApp {
   }
   private async feed(foodId: string) {
     const pet = this.activePet()!;
-    const result = await api.feed(pet.id, foodId, idempotencyKey());
+    const result = await this.pay(`feed:${pet.id}:${foodId}`, key => api.feed(pet.id, foodId, key));
     audio.sfx('feed');
     const stillWithPet = () => this.tab === 'home' && !this.visiting && this.activePet()?.id === pet.id;
     if (stillWithPet()) { document.querySelector('#modalRoot')!.innerHTML = ''; this.life?.emote(result.evolved ? 'star' : 'eat'); }
@@ -1100,17 +1126,25 @@ export class StudentApp {
   private async activate(petId:string){await api.activatePet(petId);await this.reload();audio.sfx('happy');this.renderCollection();}
   private rarityName(rarity:string) {const [zh,en]=({common:['普通','Common'],rare:['稀有','Rare'],epic:['史詩','Epic']} as Record<string,[string,string]>)[rarity]??[rarity,rarity];return this.locale==='zh-HK'?zh:en;}
   private renderCollection() { this.setLayout('full');const owned=new Map(this.state.pets.map((pet)=>[pet.speciesId,pet]));document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><h1>${this.t('collection')}</h1><p class="muted">${this.locale==='zh-HK'?`已收集 ${owned.size} / ${this.state.catalog.pets.length} 種寵物`:`${owned.size} of ${this.state.catalog.pets.length} pets collected`}</p><div class="collection-grid">${this.state.catalog.pets.map((definition)=>{const pet=owned.get(definition.id);const stage=pet?displayPetStage(pet.stage):DISPLAY_PET_STAGE;const mystery=MYSTERY_PET_IDS.has(definition.id);const flyBadge=!mystery&&canFlyPet(definition.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="pet-card ${definition.rarity} ${pet?'':'locked'} ${mystery?'mystery-pet':''}" data-species-id="${definition.id}"><div class="pet-art"><img src="${portraitOf(definition)}" alt="" width="320" height="320" loading="lazy"></div><div class="pet-badges"><span class="rarity ${definition.rarity}">${this.rarityName(definition.rarity)}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(definition,stage))}</h3><p>${pet?this.locale==='zh-HK'?`經驗 ${pet.xp}`:`${pet.xp} XP`:this.t('locked')}</p>${pet?`<button data-action="activate" data-id="${pet.id}" ${pet.id===this.state.profile.activePetId?'disabled':''}>${pet.id===this.state.profile.activePetId?this.t('active'):this.t('choose')}</button>`:''}</article>`}).join('')}</div></div>`; }
+  /** What an egg can hold, with the numbers of the catalogue itself. The website keeps its shorter line. */
+  private eggText(){
+    const zh=this.locale==='zh-HK',odds=this.state.catalog.egg.odds;
+    if(!inApp())return zh?'隨機獲得已開放寵物之一；未擁有品種優先。':'Receive one of the released pets; unseen species are favoured.';
+    const kinds=(Object.keys(odds) as (keyof typeof odds)[]).filter(rarity=>odds[rarity]>0).map(rarity=>({name:this.rarityName(rarity),count:this.state.catalog.pets.filter(pet=>pet.rarity===rarity).length,share:Math.round(odds[rarity]*100)}));
+    const list=kinds.map(kind=>zh?`${kind.count} 隻${kind.name}寵物${kinds.length>1?`（${kind.share}%）`:''}`:`${kind.count} ${kind.name.toLowerCase()} pets${kinds.length>1?` (${kind.share}%)`:''}`).join(zh?'、':', ');
+    return zh?`從 ${list}中隨機獲得一隻；未擁有的機會較大。`:`One of ${list}, picked at random. Those you do not have yet are more likely.`;
+  }
   private renderShop(category='eggs') {
     this.setLayout('full');const categories=this.locale==='zh-HK'
       ?[['eggs','寵物蛋'],['food','食物'],['wearables','服飾'],['rooms','房間'],['furniture','家具']]
       :[['eggs','Eggs'],['food','Food'],['wearables','Outfits'],['rooms','Rooms'],['furniture','Furniture']];
     let cards='';const pet=this.activePet();
-    if(category==='eggs')cards=`<article class="shop-feature"><div class="shop-egg"></div><div><span class="rarity common">${this.t('probability')}</span><h3>${this.t('randomEgg')}</h3><p>${this.locale==='zh-HK'?'隨機獲得已開放寵物之一；未擁有品種優先。':'Receive one of the released pets; unseen species are favoured.'}</p><button class="primary" data-action="buy-random-egg">${this.t('buy')} · ${this.state.catalog.egg.randomPrice} ${this.t('coins')}</button></div></article><h2>${this.t('directPet')}</h2><div class="shop-grid">${this.state.catalog.pets.map((item)=>{const owned=this.state.pets.some((pet)=>pet.speciesId===item.id);const mystery=MYSTERY_PET_IDS.has(item.id);const flyBadge=!mystery&&canFlyPet(item.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="shop-card ${mystery?'mystery-pet':''}"><img src="${portraitOf(item)}" alt="" loading="lazy"><div class="pet-badges"><span class="rarity ${item.rarity}">${this.rarityName(item.rarity)}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(item,1))}</h3><button data-action="buy-direct-egg" data-id="${item.id}" ${owned?'disabled':''}>${owned?this.t('owned'):`${this.t('buy')} · ${item.directPrice ?? (item.rarity==='common'?1200:2200)}`}</button></article>`;}).join('')}</div>`;
+    if(category==='eggs')cards=`<article class="shop-feature"><div class="shop-egg"></div><div><span class="rarity common">${this.t('probability')}</span><h3>${this.t('randomEgg')}</h3><p>${this.eggText()}</p><button class="primary" data-action="buy-random-egg">${this.t('buy')} · ${this.state.catalog.egg.randomPrice} ${this.t('coins')}</button></div></article><h2>${this.t('directPet')}</h2><div class="shop-grid">${this.state.catalog.pets.map((item)=>{const owned=this.state.pets.some((pet)=>pet.speciesId===item.id);const mystery=MYSTERY_PET_IDS.has(item.id);const flyBadge=!mystery&&canFlyPet(item.id)?`<span class="pet-trait-fly">${this.locale==='zh-HK'?'可飛翔':'Can fly'}</span>`:'';return `<article class="shop-card ${mystery?'mystery-pet':''}"><img src="${portraitOf(item)}" alt="" loading="lazy"><div class="pet-badges"><span class="rarity ${item.rarity}">${this.rarityName(item.rarity)}</span>${flyBadge}</div><h3>${mystery?'???':escapeHtml(this.petName(item,1))}</h3><button data-action="buy-direct-egg" data-id="${item.id}" ${owned?'disabled':''}>${owned?this.t('owned'):`${this.t('buy')} · ${item.directPrice ?? (item.rarity==='common'?1200:2200)}`}</button></article>`;}).join('')}</div>`;
     const list = category==='food'?this.state.catalog.foods:category==='wearables'?this.state.catalog.wearables:category==='rooms'?this.state.catalog.rooms.filter((room)=>!room.pending||this.inventory(`room:${room.id}`)>0).map((item)=>({...item,id:`room:${item.id}`,category:'room_theme'})):category==='furniture'?this.state.catalog.furniture:[];
     if(category!=='eggs')cards=`<div class="shop-grid">${list.map((item:any)=>{const owned=this.inventory(item.id)>0;const art=item.art||'';return `<article class="shop-card ${owned?'owned':''}">${art?`<img src="${art}" alt="" loading="lazy">`:`<div class="item-glyph ${item.category}">${icon(item.category==='food'?'food':item.kind||'spark')}</div>`}<h3>${escapeHtml(this.name(item.name))}</h3><p>${item.xp?`+${item.xp} XP`:item.category==='wearable'?OUTFIT_SLOTS.find(slot=>slot.key===item.slot)?.[this.locale==='zh-HK'?'zh':'en']:item.kind||item.category}</p><button data-action="buy-item" data-id="${item.id}" ${owned&&!['food','furniture'].includes(item.category)?'disabled':''}>${owned&&!['food','furniture'].includes(item.category)?this.t('owned'):`${this.t('buy')} · ${item.price} ${this.t('coins')}`}</button></article>`}).join('')}</div>`;
     const wearablesNotice = category === 'wearables'
       ? '<p class="muted">'+(this.locale==='zh-HK'?'3D 飾物可在房間及海岸小鎮顯示。適用於':'3D outfits appear in your room and Moonbay Coast. Compatible pets: ')+
-        this.state.catalog.pets.filter(p=>this.state.catalog.wearablePetIds?.includes(p.id)).map(p=>escapeHtml(this.petName(p,1))).join('、')+'</p>' : '';
+        this.state.catalog.pets.filter(p=>this.state.catalog.wearablePetIds?.includes(p.id)).map(p=>escapeHtml(this.petName(p,1))).join(this.locale==='zh-HK'||!inApp()?'、':', ')+'</p>' : '';
     document.querySelector('#sidePanel')!.innerHTML=`<div class="panel-scroll"><h1>${this.t('shop')}</h1><div class="filter-row" role="tablist">${categories.map(([id,label])=>`<button data-action="shop-category" data-id="${id}" role="tab" aria-selected="${category===id}" class="${category===id?'active':''}">${label}</button>`).join('')}</div>${wearablesNotice}${cards}</div>`;
   }
   private renderCoinPusher() {
@@ -2049,8 +2083,19 @@ export class StudentApp {
       backButton.title=blocked?this.coinPusherExitWaitMessage():(this.locale==='zh-HK'?'返回房間':'Back to room');
     }
   }
-  private async buyEgg(body:any,button:HTMLButtonElement){button.disabled=true;let result;try{result=await api.buyEgg(body,idempotencyKey());}catch(error){button.disabled=false;throw error;}audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);}
-  private async buyItem(itemId:string,button:HTMLButtonElement){button.disabled=true;try{await api.purchase({itemId,quantity:1},idempotencyKey());}catch(error){button.disabled=false;throw error;}audio.sfx('buy');await this.reload();this.updateWallet();this.renderShop(button.closest('.panel-scroll')?.querySelector('.filter-row .active')?.getAttribute('data-id')||'eggs');this.toast(this.locale==='zh-HK'?'購買成功！':'Purchase complete!');}
+  private attempts=new Attempts();
+  private shopPart(){return document.querySelector('#sidePanel .filter-row .active')?.getAttribute('data-id')||'eggs';}
+  /** Buying and feeding. An answer that never came is not a refusal: the pupil is told so, and sees what they have now. */
+  private async pay<T>(name:string,send:(key:string)=>Promise<T>):Promise<T>{
+    try{return await this.attempts.pay(name,send);}
+    catch(error){
+      if(!this.attempts.unsure(name))throw error;
+      const seen=await this.reload().then(()=>true,()=>false);
+      throw Object.assign(new Error(noReply(this.locale==='zh-HK',seen)),{stay:8000});
+    }
+  }
+  private async buyEgg(body:any,button:HTMLButtonElement){button.disabled=true;let result;try{result=await this.pay('egg:'+(body.speciesId||'random'),key=>api.buyEgg(body,key));}catch(error){button.disabled=false;if(this.tab==='shop'&&this.attempts.unsure('egg:'+(body.speciesId||'random')))this.renderShop(this.shopPart());throw error;}audio.sfx('hatch');this.celebrate(result.rarity==='epic'?'epic':'hatch');await this.reload();this.renderReveal(result.speciesId,result.rarity,result.duplicateCoins);}
+  private async buyItem(itemId:string,button:HTMLButtonElement){button.disabled=true;try{await this.pay('item:'+itemId,key=>api.purchase({itemId,quantity:1},key));}catch(error){button.disabled=false;if(this.tab==='shop'&&this.attempts.unsure('item:'+itemId))this.renderShop(this.shopPart());throw error;}audio.sfx('buy');await this.reload();this.updateWallet();this.renderShop(button.closest('.panel-scroll')?.querySelector('.filter-row .active')?.getAttribute('data-id')||'eggs');this.toast(this.locale==='zh-HK'?'購買成功！':'Purchase complete!');}
   /**
    * Visit privacy is a standing account setting, so it persists the moment it changes rather
    * than waiting for a room save. The room endpoint takes the whole room, so the current
@@ -2249,9 +2294,9 @@ export class StudentApp {
     if(mine&&kind)writePreference('buio-pet-face:'+this.identity.id,JSON.stringify({name:this.petName(kind,displayPetStage(mine.stage)),src:portraitOf(kind)}));
 this.life?.purse();const balance=this.state.wallet.balance.toLocaleString();this.setValue('#coinBalance',balance);this.setValue('#coinBalanceHud',balance);this.syncCoinPusherControls();}
   private setValue(selector:string,value:string){const node=document.querySelector<HTMLElement>(selector);if(!node)return;if(node.textContent===value){node.textContent=value;return;}node.textContent=value;node.classList.remove('bump');void node.offsetWidth;node.classList.add('bump');window.setTimeout(()=>node.classList.remove('bump'),400);}
-  private toast(message:string,error=false){
+  private toast(message:string,error=false,stay=3000){
     if ((window as any).BuiLoading?.notify(message)) return;
-    if(error&&this.locale==='zh-HK')message=REFUSALS[message]||message;const element=document.createElement('div');element.className=`toast ${error?'error':''}`;element.setAttribute('role',error?'alert':'status');element.textContent=message;document.querySelector('#toasts')?.append(element);window.setTimeout(()=>{element.classList.add('leaving');window.setTimeout(()=>element.remove(),200);},3000);}
+    if(error&&this.locale==='zh-HK')message=(inApp()&&WRITTEN[message])||REFUSALS[message]||message;const element=document.createElement('div');element.className=`toast ${error?'error':''}`;element.setAttribute('role',error?'alert':'status');element.textContent=message;document.querySelector('#toasts')?.append(element);window.setTimeout(()=>{element.classList.add('leaving');window.setTimeout(()=>element.remove(),200);},stay);}
   private modal(content:string,variant=''){const root=document.querySelector('#modalRoot')!;root.innerHTML=`<div class="modal-backdrop"><div class="modal-card ${variant}">${content}</div></div>`;root.querySelector('[data-action="back-home"]')?.addEventListener('click',()=>{root.innerHTML='';this.openHome();});}
   private celebrate(type:string){const layer=document.querySelector('#celebrationLayer')!;layer.innerHTML=Array.from({length:type==='epic'?42:24},(_,index)=>`<i style="--x:${Math.random()*100}%;--d:${Math.random()*.9}s;--c:${index%5}"></i>`).join('');window.setTimeout(()=>layer.innerHTML='',2200);}
 }
@@ -2266,7 +2311,7 @@ export class TeacherApp {
   identity:Identity; locale:Locale; roster:any; selected=new Set<string>();scope:'students'|'class'|'group'='students';
   filterField:RosterFilterField='className';filterValue='';
   constructor(identity:Identity){this.identity=identity;this.locale=identity.language||'zh-HK';}
-  t(key:keyof typeof UI['zh-HK']){return UI[this.locale][key]||UI['zh-HK'][key];}
+  t(key:keyof typeof UI['zh-HK']){return pupils(UI[this.locale][key]||UI['zh-HK'][key]);}
   zh(){return this.locale==='zh-HK';}
   fieldLabel(field:RosterFilterField){const zh=this.zh();return ({className:zh?'班別':'Class',chineseGroup:zh?'中文組':'Chinese group',englishGroup:zh?'英文組':'English group',mathGroup:zh?'數學組':'Maths group'})[field];}
   groupLabel(grade:string,field:string,name:string){
@@ -2290,7 +2335,7 @@ export class TeacherApp {
     app.innerHTML=`<div class="teacher-shell">
       <header class="teacher-header">
         <a href="/" class="brand"><span class="brand-mark">B</span><span><b>${zh?'老師寵物樂園':'Teacher Pet Paradise'}</b><small>${escapeHtml(this.identity.name)} · ${escapeHtml(this.roster.academicYear)}</small></span></a>
-        <div class="teacher-summary"><span><b>${this.roster.students.length}</b><small>${zh?'名學生':'students'}</small></span><span><b>${this.roster.classes.length}</b><small>${zh?'個班別':'classes'}</small></span></div>
+        <div class="teacher-summary"><span><b>${this.roster.students.length}</b><small>${zh?'名學生':pupils('students')}</small></span><span><b>${this.roster.classes.length}</b><small>${zh?'個班別':'classes'}</small></span></div>
       </header>
       <nav class="teacher-tool-tabs" aria-label="${zh?'老師工具':'Teacher tools'}"><button type="button" data-teacher-tool="coins" class="active" aria-pressed="true">🪙 ${zh?'金幣調整':'Coin adjustments'}</button><button type="button" data-teacher-tool="quiet" aria-pressed="false">${zh?'安靜房間':'Quiet Room'}</button><button type="button" data-teacher-tool="arcade" aria-pressed="false">${zh?'推銀仔設定':'Coin-pusher settings'}</button><button type="button" data-teacher-tool="access" aria-pressed="false">${zh?'樂園鎖定':'Paradise access'}</button></nav>
       <main class="teacher-main" id="teacherCoinMain">
@@ -2321,7 +2366,7 @@ export class TeacherApp {
         </section>
         <section class="roster-panel" aria-labelledby="rosterHeading">
           <div class="roster-head">
-            <div><p class="eyebrow">${escapeHtml(this.roster.academicYear)}</p><h2 id="rosterHeading">${zh?'學生錢包':'Student wallets'}</h2></div>
+            <div><p class="eyebrow">${escapeHtml(this.roster.academicYear)}</p><h2 id="rosterHeading">${zh?'學生錢包':pupils('Student wallets')}</h2></div>
             <div class="roster-tools">
               <button type="button" class="text-button" id="selectAllStudents">${zh?'全選':'Select all'}</button>
               <button type="button" class="text-button" id="clearStudents">${zh?'清除':'Clear'}</button>
@@ -2367,7 +2412,8 @@ export class TeacherApp {
     }));
   }
   studentRows(){return this.filteredStudents().map((student:any)=>{
-    const groups=[student.chineseGroup&&`${this.zh()?'中':'CHI'} ${student.chineseGroup}`,student.englishGroup&&`${this.zh()?'英':'ENG'} ${student.englishGroup}`,student.mathGroup&&`${this.zh()?'數':'MATH'} ${student.mathGroup}`].filter(Boolean).join(' · ');
+    const plain=(subject:string,group:string)=>`${subject} ${/^[A-Za-z]$|^[A-Za-z]組$/.test(group)?group.replace('組',''):group}`;
+    const groups=inApp()&&!this.zh()?[student.chineseGroup&&plain('Chinese',student.chineseGroup),student.englishGroup&&plain('English',student.englishGroup),student.mathGroup&&plain('Maths',student.mathGroup)].filter(Boolean).join(' · '):[student.chineseGroup&&`${this.zh()?'中':'CHI'} ${student.chineseGroup}`,student.englishGroup&&`${this.zh()?'英':'ENG'} ${student.englishGroup}`,student.mathGroup&&`${this.zh()?'數':'MATH'} ${student.mathGroup}`].filter(Boolean).join(' · ');
     const detail=[student.className,student.classNo||'—',groups,student.studentId].filter(Boolean).map(escapeHtml).join(' · ');
     return `<label class="student-wallet"><input type="checkbox" data-student="${escapeHtml(student.studentId)}" ${this.selected.has(student.studentId)?'checked':''}><span class="avatar-letter" aria-hidden="true">${escapeHtml(student.name).slice(0,1)}</span><span><b>${escapeHtml(student.name)}</b><small>${detail}</small></span><strong>${Number(student.balance).toLocaleString()} 🪙</strong></label>`;
   }).join('');}
@@ -2387,9 +2433,9 @@ export class TeacherApp {
     const ok=validAmount&&count>0;
     summary.classList.toggle('blocked',!ok);
     summary.classList.toggle('deduction',ok&&amount<0);
-    if(!count){line.textContent=zh?'未選擇學生':'No students selected';hint.textContent=zh?(this.scope==='class'?'請選擇班別。':this.scope==='group'?'請選擇年級、科目及組別。':'請在右邊剔選學生。'):(this.scope==='class'?'Pick a class.':this.scope==='group'?'Pick a grade, subject and group.':'Tick students on the right.');total.textContent=zh?'請先選擇':'Select first';}
+    if(!count){line.textContent=zh?'未選擇學生':pupils('No students selected');hint.textContent=zh?(this.scope==='class'?'請選擇班別。':this.scope==='group'?'請選擇年級、科目及組別。':'請在右邊剔選學生。'):(this.scope==='class'?'Pick a class.':this.scope==='group'?'Pick a grade, subject and group.':pupils('Tick students on the right.'));total.textContent=zh?'請先選擇':'Select first';}
     else if(!validAmount){line.textContent=zh?'金額須為 -10,000 至 10,000 之間的非零整數':'Amount must be a non-zero integer from -10,000 to 10,000';hint.textContent='';total.textContent=zh?'金額無效':'Invalid';}
-    else{const action=amount<0?(zh?'扣除':'Deduct'):(zh?'增加':'Add');line.textContent=zh?`${count} 名學生 × 每人${action} ${Math.abs(amount).toLocaleString()} 金幣`:`${action} ${Math.abs(amount).toLocaleString()} coins each for ${count} students`;const target=this.scope==='group'?this.grantGroupLabel():'';hint.textContent=`${target?`${target} · `:''}${zh?'按「預覽調整」核對名單及餘額。':'Preview the names and balances before confirming.'}`;total.textContent=`${amount>0?'+':''}${(count*amount).toLocaleString()} 🪙`;}
+    else{const action=amount<0?(zh?'扣除':'Deduct'):(zh?'增加':'Add');line.textContent=zh?`${count} 名學生 × 每人${action} ${Math.abs(amount).toLocaleString()} 金幣`:`${action} ${Math.abs(amount).toLocaleString()} coins each for ${count} ${pupils(count===1&&inApp()?'student':'students')}`;const target=this.scope==='group'?this.grantGroupLabel():'';hint.textContent=`${target?`${target} · `:''}${zh?'按「預覽調整」核對名單及餘額。':'Preview the names and balances before confirming.'}`;total.textContent=`${amount>0?'+':''}${(count*amount).toLocaleString()} 🪙`;}
     preview.disabled=!ok;
   }
   refreshGrantGroupOptions(){
@@ -2434,26 +2480,34 @@ export class TeacherApp {
         <h2 id="grantConfirmTitle">${deduction?(zh?'確認扣除金幣':'Confirm coin deduction'):(zh?'確認增加金幣':'Confirm coin grant')}</h2>
         ${groupTarget?`<p class="grant-target">${escapeHtml(groupTarget)}</p>`:''}
         <div class="equation">
-          <span class="term"><b>${result.count}</b><small>${zh?'名學生':result.count===1?'student':'students'}</small></span>
+          <span class="term"><b>${result.count}</b><small>${zh?'名學生':pupils(result.count===1?'student':'students')}</small></span>
           <span class="op" aria-hidden="true">×</span>
           <span class="term"><b>${magnitude.toLocaleString()}</b><small>${deduction?(zh?'每人扣除':'deduct each'):(zh?'每人增加':'add each')}</small></span>
         </div>
         <div class="total"><small>${deduction?(zh?'總共扣除':'Total deducted'):(zh?'總共增加':'Total added')}</small><strong>${deduction?'-':'+'}${totalMagnitude.toLocaleString()} 🪙</strong></div>
-        <p class="recipients">${deduction?(zh?'受影響名單':'Affected students'):(zh?'收取名單':'Recipients')}：${shown}${overflow}</p>
+        <p class="recipients">${deduction?(zh?'受影響名單':pupils('Affected students')):(zh?'收取名單':'Recipients')}${zh||!inApp()?'：':': '}${shown}${overflow}</p>
         ${insufficient?`<p class="deduction-blocker"><b>${zh?'餘額不足，無法扣款：':'Insufficient balance — deduction blocked:'}</b><span>${insufficient}</span></p>`:''}
         ${heavy?`<p class="caution">${zh?`這是一次較大的${deduction?'扣款':'發放'}，合共 ${totalMagnitude.toLocaleString()} 金幣。請再核對一次。`:`This is a large ${deduction?'deduction':'grant'} of ${totalMagnitude.toLocaleString()} coins. Please double-check.`}</p>`:''}
         <button class="primary" id="commitGrant" ${result.canCommit?'':'disabled'}>${result.canCommit?(deduction?(zh?'確認扣除':'Confirm deduction'):(zh?'確認增加':'Confirm grant')):(zh?'餘額不足，不能扣款':'Insufficient balance')} · ${totalMagnitude.toLocaleString()} 🪙</button>
         <button class="text-button" id="cancelGrant">${zh?'取消':'Cancel'}</button>
       </div></div>`;
-      document.querySelector('#cancelGrant')?.addEventListener('click',()=>{document.querySelector('#modalRoot')!.innerHTML='';this.updateSummary();});
-      if(result.canCommit)document.querySelector('#commitGrant')?.addEventListener('click',()=>this.commit(body));
+      const attempt=new Attempts();
+      document.querySelector('#cancelGrant')?.addEventListener('click',()=>{document.querySelector('#modalRoot')!.innerHTML='';this.updateSummary();if(attempt.unsure('grant'))void this.afterUnsure();});
+      if(result.canCommit)document.querySelector('#commitGrant')?.addEventListener('click',()=>this.commit(body,attempt));
     }catch(error){const message=document.querySelector('#grantMessage') as HTMLElement;message.classList.add('error');message.textContent=(error as Error).message;}
     finally{this.updateSummary();}
   }
-  async commit(body:any){
-    const button=document.querySelector<HTMLButtonElement>('#commitGrant')!;button.disabled=true;
+  /** The sheet was left without an answer: show the purses as they are now, and say what to look for. */
+  private async afterUnsure(){
+    const message=document.querySelector<HTMLElement>('#grantMessage');
+    try{this.roster=await api.teacherRoster();const rows=document.querySelector('#studentRoster');if(rows)rows.innerHTML=this.studentRows();this.updateSummary();}catch{/* the note below still holds */}
+    if(message){message.classList.add('error');message.textContent=this.zh()?'剛才的調整可能已經成功。請先核對學生的金幣，再決定是否重做。':'The last change may have gone through. Check the balances before doing it again.';}
+  }
+  async commit(body:any,attempt:Attempts){
+    const button=document.querySelector<HTMLButtonElement>('#commitGrant')!,label=button.innerHTML;button.disabled=true;
+    document.querySelector('#grantUnsure')?.remove();
     try{
-      const result=await api.grantCommit(body,idempotencyKey());audio.sfx('coin');
+      const result=await attempt.pay('grant',key=>api.grantCommit(body,key));audio.sfx('coin');
       document.querySelector('#modalRoot')!.innerHTML='';
       this.roster=await api.teacherRoster();this.selected.clear();
       document.querySelector('#studentRoster')!.innerHTML=this.studentRows();
@@ -2461,6 +2515,15 @@ export class TeacherApp {
       const magnitude=Math.abs(result.amount);const total=Math.abs(result.total);const deduction=result.amount<0;
       message.textContent=this.zh()?(deduction?`已從 ${result.count} 名學生各扣除 ${magnitude.toLocaleString()} 金幣，合共 ${total.toLocaleString()} 金幣。`:`已向 ${result.count} 名學生各增加 ${magnitude.toLocaleString()} 金幣，合共 ${total.toLocaleString()} 金幣。`):(deduction?`Deducted ${magnitude.toLocaleString()} coins from ${result.count} students — ${total.toLocaleString()} in total.`:`Granted ${magnitude.toLocaleString()} coins to ${result.count} students — ${total.toLocaleString()} in total.`);
       this.updateSummary();
-    }catch(error){button.disabled=false;button.textContent=(error as Error).message;}
+    }catch(error){
+      button.disabled=false;
+      if(!attempt.unsure('grant')){button.textContent=(error as Error).message;return;}
+      // No answer is not a refusal: the coins may already have moved.
+      button.innerHTML=label;
+      const refused=(error as {status?:number}).status===409;
+      button.insertAdjacentHTML('beforebegin',`<p class="caution" id="grantUnsure" role="alert">${refused
+        ?(this.zh()?'之前那次可能已經完成。請按「取消」，核對學生的金幣。':'The earlier try may have gone through. Press Cancel and check the balances.')
+        :(this.zh()?'未收到回覆，這次可能已經成功。再按一次不會重複加減金幣；或按「取消」，核對學生的金幣。':'No reply came, so this may have gone through. Pressing again will not change the coins twice, or press Cancel and check the balances.')}</p>`);
+    }
   }
 }

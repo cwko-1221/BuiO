@@ -1,3 +1,4 @@
+import { pupils } from './brawl/app';
 import { api } from './api';
 import { idempotencyKey, type Locale } from './types';
 import { microphoneLevel, NoiseGate } from './quiet-room-meter';
@@ -64,7 +65,7 @@ export class QuietRoom {
   };
 
   constructor(private root: HTMLElement, private roster: any, private locale: Locale, private refreshWallets: () => Promise<void>) {}
-  private t(zh: string, en: string) { return this.locale === 'zh-HK' ? zh : en; }
+  private t(zh: string, en: string) { return this.locale === 'zh-HK' ? zh : pupils(en); }
   private element<T extends HTMLElement = HTMLElement>(selector: string) { return this.root.querySelector<T>(selector)!; }
 
   async init() {

@@ -1,3 +1,4 @@
+import { pupils } from '../brawl/app';
 import { api } from '../api';
 import type { Locale } from '../types';
 import type { PetAccessSettings, PetAccessUpdate } from '../access-types';
@@ -14,7 +15,7 @@ export class PetAccessTeacherSettings {
   private clockOffset = 0;
   private revision = 0;
   constructor(private root: HTMLElement, private locale: Locale) {}
-  private t(zh: string, en: string) { return this.locale === 'zh-HK' ? zh : en; }
+  private t(zh: string, en: string) { return this.locale === 'zh-HK' ? zh : pupils(en); }
   private label(name: string) { return name || this.t('未編班', 'Unassigned'); }
   async init() {
     this.root.innerHTML = `<section class="pet-access-heading"><span>${accessLockIcon}</span><div><p class="eyebrow">PET PARADISE · CLASSROOM HOURS</p><h1>${this.t('樂園鎖定', 'Paradise access')}</h1><p>${this.t('上課時讓樂園休息一下。按班級控制整個寵物樂園，已開啟的遊戲也會暫停。', 'Give the paradise a break during lessons. Control all Pet Paradise activities by class, including games already open.')}</p></div></section>

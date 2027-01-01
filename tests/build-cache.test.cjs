@@ -19,7 +19,7 @@ test('Render restores verified outputs only, isolates changes and keeps publishe
     put(app + 'package.json', '{}');
     put(app + 'package-lock.json', '{}');
   }
-  for (const name of ['index.html','src/main.js','pet-app/build-portal.mjs','scripts/pack-pet-brawl-runtime.mjs',
+  for (const name of ['index.html','src/main.js','pet-app/build-portal.mjs','scripts/pack-pet-brawl-runtime.mjs','scripts/prune-branded-pets.mjs',
     'shared/loading.js','shared/loading.css','shared/i18n.js','shared/i18n/hub-shell.js','shared/reliable-request.js',
     'shared/i18n/pet.js','shared/classroom-audience-editor.mjs','shared/classroom-audience-dialog.mjs',
     'shared/classroom-audience.css','shared/classroom-audience-dialog.css']) put(name);
@@ -56,5 +56,9 @@ test('Render restores verified outputs only, isolates changes and keeps publishe
   put('pet-app/public/same.webp', 'changed source');
   assert.deepEqual(run(), ['pet-app']);
   assert.equal(run({VITE_COAST3D_RELEASE:'test-change'}).length, 5);
+  // A build with the branded pets must never stand in for one without them.
+  assert.ok(run({ORIGINAL_PETS_ONLY:'1'}).includes('pet-app'));
+  put('scripts/prune-branded-pets.mjs', 'changed');
+  assert.deepEqual(run({ORIGINAL_PETS_ONLY:'1'}), ['pet-app']);
   assert.equal(run({RENDER:''}).length, 5);
 });

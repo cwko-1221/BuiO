@@ -78,7 +78,7 @@ function loadAnimationLayouts() {
   if (!manifest?.petLayouts || typeof manifest.petLayouts !== 'object') return {};
   return Object.fromEntries(Object.entries(manifest.petLayouts)
     .map(([speciesId, layout]) => [speciesId, parseAnimationLayout(layout)])
-    .filter(([, layout]) => layout));
+    .filter(([speciesId, layout]) => layout && !(originalPetsOnly() && BRANDED_PET_IDS.has(speciesId))));
 }
 
 /**
@@ -304,7 +304,8 @@ const RELEASED_PET_IDS = new Set([
   'dynasty-warriors-zhao-yun', 'sword-art-online-kirito',
   'gundam-rx-78-2',
 ]);
-const PETS = PET_LIBRARY.filter((pet) => RELEASED_PET_IDS.has(pet.id));
+const { BRANDED_PET_IDS, originalPetsOnly } = require('./branded-pets.cjs');
+const PETS = PET_LIBRARY.filter((pet) => RELEASED_PET_IDS.has(pet.id) && !(originalPetsOnly() && BRANDED_PET_IDS.has(pet.id)));
 
 // Species with validated 3D socket profiles.
 const WEARABLE_PET_IDS = new Set([

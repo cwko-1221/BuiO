@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { defineConfig, type Plugin } from 'vite';
 import { ASSETS } from './src/coast3d/assets';
 import { compactCoastModels } from './lib/compact-coast-models.mjs';
+import { withoutBrandedPets } from './lib/branded-pets-build.mjs';
 
 function compactSeabed(): Plugin {
   let source:Uint8Array, fileName:string;
@@ -90,7 +91,8 @@ function packModels(): Plugin {
 
 export default defineConfig({
   base: '/pet/',
-  plugins: [requireMoonbayModels(), compactSeabed(), precompressRapierWasm(), compactCoastModels(), packModels()],
+  define: { __ORIGINAL_PETS_ONLY__: JSON.stringify(process.env.ORIGINAL_PETS_ONLY === '1') },
+  plugins: [requireMoonbayModels(), compactSeabed(), precompressRapierWasm(), compactCoastModels(), packModels(), ...(process.env.ORIGINAL_PETS_ONLY === '1' ? [withoutBrandedPets()] : [])],
   // Rapier's standard ESM build imports a WASM module. Keep it out of dependency
   // prebundling so dev mode uses one shared WebAssembly instance for its glue code.
   optimizeDeps: {

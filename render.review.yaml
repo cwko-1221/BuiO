@@ -1,0 +1,29 @@
+# Separate App Review school. Do not attach the live site's environment group.
+services:
+  - type: web
+    name: buio-review
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: npm install
+    startCommand: node scripts/make-review-data.cjs && node server.js
+    healthCheckPath: /health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REVIEW_SITE
+        value: "1"
+      - key: REVIEW_ACCOUNTS
+        sync: false
+      - key: REVIEW_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BUIO_JSON_DB_FILE
+        value: /tmp/review/db.json
+      - key: SCIENCE_INQUIRY_MEDIA_DIR
+        value: /tmp/review/media
+      - key: ORIGINAL_PETS_ONLY
+        value: "1"

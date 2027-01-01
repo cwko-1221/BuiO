@@ -6,6 +6,7 @@ import type {BrawlAssets} from './types';
 import {ElementalVFX,usesDedicatedSkillFx} from './ElementalVFX';
 import {skillPose,flightPose,actorHeight} from './SkillPose';
 import {audio} from '../audio';
+import {inApp} from './app';
 import {battleViewportWidth,battleCameraScroll,smoothCameraLookAhead,panoramaPlacement} from './panorama-layout.mjs';
 import {basicAttackPose} from './basic-attack-pose.mjs';
 interface SceneData {state:BattleState;playerId?:number;assets:BrawlAssets;locale:string;paused:()=>boolean;step:(mask?:number)=>void;loaded:()=>void;failed:()=>void;changed:()=>void}
@@ -44,9 +45,12 @@ export class BattleScene extends Phaser.Scene {
     this.arrow=this.add.text(1150,400,'GO  ››',{fontFamily:'sans-serif',fontSize:'32px',fontStyle:'bold',color:'#fff1b7',stroke:'#3c4f55',strokeThickness:6}).setDepth(9998).setOrigin(.5);
     this.comboText=this.add.text(1230,150,'',{fontFamily:'sans-serif',fontSize:'30px',fontStyle:'bold',color:'#ffe49b',stroke:'#383047',strokeThickness:5,align:'right'}).setOrigin(1,0).setScrollFactor(0).setDepth(10001);
     this.banner=this.add.container(640,135).setScrollFactor(0).setDepth(10002);
-    this.showBanner(state.mode==='campaign'?chapterByStage(state.stageId)!.sections[state.zone].title[this.zh?'zh-HK':'en-US']:stageById(state.stageId)!.name[this.zh?'zh-HK':'en-US'],state.mode==='campaign'?`${state.zone+1} / 4 · ADVENTURE`:'PET BRAWL');
+    // In the app a duel opens with its own count, on the same spot.
+    if(!(inApp()&&state.mode==='pvp'))this.showBanner(state.mode==='campaign'?chapterByStage(state.stageId)!.sections[state.zone].title[this.zh?'zh-HK':'en-US']:stageById(state.stageId)!.name[this.zh?'zh-HK':'en-US'],state.mode==='campaign'?`${state.zone+1} / 4 · ${this.word('冒險','ADVENTURE')}`:this.word('大亂鬥','PET BRAWL'));
     this.comboText.setX(this.viewportWidth-50);this.banner.setX(this.viewportWidth/2);this.runtime.loaded();this.draw(16);
   }
+  /** The app shows Chinese words to those who read Chinese; the website keeps its arcade English. */
+  private word(zh:string,en:string){return this.zh&&inApp()?zh:en;}
   private resizeViewport(){
     if(this.resizing||!this.background)return;this.resizing=true;
     try{const parent=document.getElementById('game-root')?.getBoundingClientRect(),width=battleViewportWidth(parent?.width||1280,parent?.height||720),world=this.runtime.state.mode==='campaign'?5120:1280;
@@ -126,9 +130,9 @@ export class BattleScene extends Phaser.Scene {
     else if(e.type==='warning'){cue='warning';if(a?.boss)this.label(x,y-200,'!','#ffbe92',true);}
     else if(e.type==='ko'){cue='ko';this.effect('dust',x,y,earth,65,.6);}
     else if(e.type==='pickup'){cue='pickup';this.burst(x,y-25,e.kind==='health'?0x95efa0:blue);this.label(x,y-85,e.kind==='health'?'+18 HP':'+25 MP',e.kind==='health'?'#b5ffb7':'#c4f5ff');}
-    else if(e.type==='clear'){cue='clear';this.showBanner(this.zh?'本節完成':'SECTION CLEAR','GO  ››  NEXT AREA');}
-    else if(e.type==='zone'){cue=e.zone===3?'warning':'pickup';this.showBanner(chapterByStage(s.stageId)!.sections[e.zone].title[this.zh?'zh-HK':'en-US'],`${e.zone+1} / 4 · ${e.zone===3?'BOSS ENCOUNTER':'ADVENTURE'}`);}
-    else if(e.type==='victory'){cue='clear';this.showBanner(this.zh?'冒險完成！':'VICTORY','✦  PET BRAWL  ✦');for(let i=0;i<60;i++)this.effect('spark',s.actors[0].x/100,s.actors[0].y/100-120,i%2?gold:blue,4,1.2,i,Math.cos(i)*220,-120-Math.abs(Math.sin(i))*230,300);}
+    else if(e.type==='clear'){cue='clear';this.showBanner(this.zh?'本節完成':'SECTION CLEAR',this.word('向右走  ››','GO  ››  NEXT AREA'));}
+    else if(e.type==='zone'){cue=e.zone===3?'warning':'pickup';this.showBanner(chapterByStage(s.stageId)!.sections[e.zone].title[this.zh?'zh-HK':'en-US'],`${e.zone+1} / 4 · ${e.zone===3?this.word('迎戰首領','BOSS ENCOUNTER'):this.word('冒險','ADVENTURE')}`);}
+    else if(e.type==='victory'){cue='clear';this.showBanner(this.zh?'冒險完成！':'VICTORY',this.word('✦  大亂鬥  ✦','✦  PET BRAWL  ✦'));for(let i=0;i<60;i++)this.effect('spark',s.actors[0].x/100,s.actors[0].y/100-120,i%2?gold:blue,4,1.2,i,Math.cos(i)*220,-120-Math.abs(Math.sin(i))*230,300);}
     if(cue&&audible++<12)audio.brawl(cue==='sweep'?'whoosh':cue,pan,e.type==='ko'?.65:1);
   }if(manaGained>0){const p=this.player;this.label(p.x/100-p.facing*30,p.y/100-p.z/100-175,`MP +${Number((manaGained/100).toFixed(2))}`,'#92e8ff');}}
   // Online coordinates and poses come straight from the latest server state.
@@ -151,7 +155,7 @@ export class BattleScene extends Phaser.Scene {
       const catLeap=a.kind==='starpatch-cat'&&this.catKit&&a.action==='skill2'&&a.actionTick>=6&&a.actionTick<=31;
       if((catLeap||a.action==='run'||a.action==='skill1'&&(this.fighter(a)?.skills[0].kind==='dash'||!this.catKit))&&s.tick!==v.trailTick&&s.tick%4===0){v.trailTick=s.tick;if(catLeap||a.action==='skill1'&&['starpatch-cat','pudding-pig'].includes(a.kind))this.ghost(a,v);if(!catLeap)this.effect('dust',x-a.facing*20,y,earth,16,.3,0,-a.facing*30,-15);}this.actorFX(a);
     }
-    this.consume();this.drawEffects(dt);this.drawMarks();this.drawFields();this.drawProjectiles();this.elemental?.draw(s,this.visualTime,dt,this.views);this.drawPickups();this.drawAmbient();this.arrow.setPosition((s.zone+1)*1280-110,465+Math.sin(this.visualTime*5)*8).setVisible(s.cleared&&s.zone<3&&s.mode==='campaign');const hits=s.mode==='pvp'?player.comboHits||0:s.comboHits,until=s.mode==='pvp'?player.comboUntil||0:s.comboUntil;this.comboText.setText(hits>1&&s.tick<until?`${hits} HITS\n${hits>=10?'SUPER COMBO':hits>=5?'GREAT COMBO':'COMBO'}`:'');if(s.tick-this.hudTick>=6||s.tick<this.hudTick){this.hudTick=s.tick;this.runtime.changed();}
+    this.consume();this.drawEffects(dt);this.drawMarks();this.drawFields();this.drawProjectiles();this.elemental?.draw(s,this.visualTime,dt,this.views);this.drawPickups();this.drawAmbient();this.arrow.setPosition((s.zone+1)*1280-110,465+Math.sin(this.visualTime*5)*8).setVisible(s.cleared&&s.zone<3&&s.mode==='campaign');const hits=s.mode==='pvp'?player.comboHits||0:s.comboHits,until=s.mode==='pvp'?player.comboUntil||0:s.comboUntil;this.comboText.setText(hits>1&&s.tick<until?`${hits} ${this.word('連擊','HITS')}\n${hits>=10?this.word('超級連擊！','SUPER COMBO'):hits>=5?this.word('漂亮連擊！','GREAT COMBO'):this.word('連擊','COMBO')}`:'');if(s.tick-this.hudTick>=6||s.tick<this.hudTick){this.hudTick=s.tick;this.runtime.changed();}
   }
   private actorFX(a:Actor){const g=this.ground,x=a.x/100,y=a.y/100,color=this.color(a);if(a.team!==this.player.team&&a.action.startsWith('attack')&&a.actionTick<(a.windup||6)){const q=a.actionTick/(a.windup||6),alpha=.18+.12*Math.sin(this.visualTime*20);
     const k=['brawl-v9','brawl-v10','brawl-v11','brawl-v12',VERSION].includes(this.runtime.state.version)?a.enemyAttack:undefined,face=a.abilityFacing||a.facing;
