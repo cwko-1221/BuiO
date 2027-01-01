@@ -32,15 +32,15 @@ const INK = {
 
 // Constant physical drawing speeds — uniform across all boards and screen sizes.
 const SPEED = {
-  promptPerCharMs: 48,   // Prompt sentence left-to-right reveal
-  charMs: 120,           // Each SVG text character
-  singleDigitMs: 220,    // Single math digit/operator with INK pencil curve
-  spaceMs: 30,           // Whitespace inside SVG text
-  strokeMsPerUnit: 3.0,  // SVG stroke drawing (~333 SVG units/sec)
-  strokeMinMs: 140,
-  strokeMaxMs: 850,
-  fillShapeMs: 180,
-  gapMs: 50              // Consistent tiny pen-lift pause between elements
+  promptPerCharMs: 72,   // Prompt sentence left-to-right reveal
+  charMs: 165,           // Each SVG text character
+  singleDigitMs: 280,    // Single math digit/operator with INK pencil curve
+  spaceMs: 40,           // Whitespace inside SVG text
+  strokeMsPerUnit: 3.4,  // SVG stroke drawing (~295 SVG units/sec)
+  strokeMinMs: 160,
+  strokeMaxMs: 950,
+  fillShapeMs: 210,
+  gapMs: 65              // Consistent tiny pen-lift pause between elements
 };
 
 const inkCache = new Map();
@@ -147,7 +147,7 @@ export function animateStep(wrap, prevKeys = null) {
   let promptDur = 0;
   if (pEl && typeof pEl.animate === 'function') {
     const chars = [...(pEl.textContent || '').trim()].length;
-    promptDur = Math.max(360, Math.min(1400, chars * SPEED.promptPerCharMs));
+    promptDur = Math.max(460, Math.min(1900, chars * SPEED.promptPerCharMs));
     pEl.getAnimations?.().forEach(a => a.cancel());
     pEl.style.clipPath = 'inset(0 100% 0 0)';
     pEl.style.opacity = '0';
@@ -166,7 +166,7 @@ export function animateStep(wrap, prevKeys = null) {
     let nextMs = afterMs;
     if (outEl && typeof outEl.animate === 'function') {
       const chars = [...(outEl.textContent || '').trim()].length;
-      const outDur = Math.max(320, Math.min(1000, chars * SPEED.promptPerCharMs));
+      const outDur = Math.max(400, Math.min(1400, chars * SPEED.promptPerCharMs));
       outEl.getAnimations?.().forEach(a => a.cancel());
       outEl.style.clipPath = 'inset(0 100% 0 0)';
       outEl.style.opacity = '0';

@@ -737,7 +737,7 @@
       }
       const hasGuide = find('svg').style.visibility !== 'hidden';
       const capDelay = hasGuide ? 960 : 80;
-      const capDur = Math.max(420, Math.min(1300, [...String(step.caption || '')].length * 48));
+      const capDur = Math.max(520, Math.min(1900, [...String(step.caption || '')].length * 72));
       capSpan.style.clipPath = 'inset(0 100% 0 0)';
       capSpan.style.opacity = '0';
       const capAnim = capSpan.animate(
