@@ -1,12 +1,40 @@
-// Installed at document start by the native iOS host. App layout and joystick
-// hit regions reuse the original controls, requests and authoritative rules.
+// Put into every page of the platform by the app, before the page's own code.
+// It owns only what belongs to the shell: safe areas, readable fields, the phone's
+// position and status bar, the touch of the phone, and the question about AI services.
+// How a page looks on a phone is decided by the server (shared/app-ui), not here.
 (function () {
   'use strict';
-  if (window.BuiOMobile) return;
+  // Never inside a frame of a page (an AI game, a slide show). Android can only be told the address, not the frame.
+  if (window.top !== window || window.BuiOMobile) return;
+  const VERSION = '0.0.0'; // written by scripts/prepare.mjs from mobile.config.json
+  const ios = Boolean(window.webkit?.messageHandlers);
+  // iOS takes objects. Android's channel, which exists only on the platform's own addresses, takes text.
+  const post = (channel, message) => {
+    try {
+      if (ios) return window.webkit.messageHandlers[channel]?.postMessage(message);
+      return window[channel]?.postMessage?.(JSON.stringify(message));
+    } catch { return undefined; }
+  };
+  const settings = ios && Boolean(window.webkit.messageHandlers.buioNative);
   Object.defineProperty(window, 'BuiOMobile', { value: Object.freeze({
-    platform: 'ios', mode: 'online-compatibility-pilot', version: '0.2.0',
-    viewport: 'edge-to-edge'
+    platform: ios ? 'ios' : 'android', version: VERSION, viewport: 'edge-to-edge',
+    /** 'tap', 'success', 'warning' or 'error'. */
+    haptic: kind => { post('buioNative', { haptic: String(kind || 'tap') }); },
+    // Pages show their row for the app's own settings only where this exists.
+    ...(settings ? { openSettings: () => { post('buioNative', { open: 'settings' }); } } : {})
   }), writable: false });
+  // A web view has no printing of its own: the shell opens the system's print window for the page as it stands.
+  if (settings || (!ios && window.buioNative)) {
+    window.print = () => { post('buioNative', { print: String(document.title || '').trim().slice(0, 120) }); };
+  }
+  /* BUIO_PRACTICE */
+  const store = settings || (!ios && window.buioNative) ? buioStore(post) : null;
+  // The page for "no connection" comes with the app and looks after itself.
+  if (location.protocol === 'capacitor:' || /\/offline\.html$/.test(location.pathname)) {
+    if (store) Object.defineProperty(window, 'BuiOStore', { value: store });
+    return;
+  }
+  /* BUIO_PRESENTATION */
   const mobileCSS = /* BUIO_MOBILE_CSS */ '';
   let nativeInsets;
   const applyInsets = insets => {
@@ -21,10 +49,10 @@
   const setupLayout = () => {
     if (!document.documentElement || !document.head) return false;
     const root = document.documentElement;
-    root.setAttribute('data-buio-app', 'ios');
+    root.setAttribute('data-buio-app', ios ? 'ios' : 'android');
     if (nativeInsets) applyInsets(nativeInsets);
     root.setAttribute('data-buio-page', /^\/(?:index\.html)?$/.test(location.pathname) ? 'hub' : 'module');
-    const section = location.pathname.split('/')[1].replace(/\.html$/, '');
+    const section = (location.pathname.split('/')[1] || '').replace(/\.html$/, '');
     root.setAttribute('data-buio-module', ['math', 'login', 'quiz', 'dashboard', 'teacher-topics', 'tag-picker'].includes(section) ? 'math' : section);
     // Keep text zoom available; remove old scale caps on learning pages.
     // Backgrounds cover the glass; controls use the CSS system-safe insets.
@@ -121,19 +149,12 @@
         }
       }
     }).observe(document.head, { childList: true, subtree: true });
-    updatePresentation();
-    if (document.documentElement.getAttribute('data-buio-page') === 'hub') setupTeacherHub();
-    if (document.documentElement.getAttribute('data-buio-module') === 'homework') setupHomework();
+    watchPresentation();
+    void ask(document.documentElement.getAttribute('data-buio-module'));
     if (document.documentElement.getAttribute('data-buio-module') === 'pet') {
       const attach = () => {
         const shell = document.querySelector('.pet-shell');
-        if (shell) {
-          new MutationObserver(updatePresentation).observe(shell, { attributes: true, attributeFilter: ['data-screen', 'class'] });
-          setupPetNavigation(shell);
-          setupPetBrawl(shell);
-          setupFloatingSticks(shell);
-          updatePresentation();
-        }
+        if (shell) setupFloatingSticks(shell);
         return Boolean(shell || document.querySelector('.teacher-shell'));
       };
       if (!attach()) {
@@ -197,471 +218,196 @@
            node.querySelector('.brawl-modal,.brawl-story-overlay'))))) reset(true);
     }).observe(shell, { childList: true, subtree: true });
   }
-  function setupHomework() {
-    const host = document.getElementById('app'); if (!host) return;
-    let filter = 'all';
-    const setText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
-    const enhance = () => {
-      const english = document.documentElement.lang.startsWith('en');
-      const text = (zh, en) => english ? en : zh;
-      const back = host.querySelector('.shell:not(.student-shell) .side .back');
-      if (back) {
-        if (!back.hasAttribute('aria-label')) back.setAttribute('aria-label', back.textContent);
-        setText(back, text('← 返回首頁', '← Home'));
-      }
-      for (const row of host.querySelectorAll('.missing-record-row:not(.missing-record-heading)')) {
-        if (!row.hasAttribute('data-buio-compact-record')) {
-          row.setAttribute('data-buio-compact-record', '');
-          const number = row.children[1]?.querySelector('small');
-          if (number && row.children[0]) {
-            const separator = document.createElement('span'); separator.textContent = ' · '; separator.setAttribute('aria-hidden', 'true');
-            row.children[0].append(separator, number);
-          }
-          const label = row.querySelector('.caught-up-check');
-          if (label) {
-            for (const node of [...label.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
-            const caption = document.createElement('span'); caption.setAttribute('data-buio-made-up-caption', ''); label.append(caption);
-          }
-        }
-        const input = row.querySelector('.teacher-class-made-up'); const caption = row.querySelector('[data-buio-made-up-caption]');
-        if (input && caption) setText(caption, input.checked ? text('已補做', 'Made up') : text('待補交', 'Pending'));
-      }
-      const panel = host.querySelector('.teacher-classes-panel');
-      if (panel) {
-        let filters = panel.querySelector('[data-buio-homework-filters]');
-        if (!filters) {
-          filters = document.createElement('div'); filters.setAttribute('data-buio-homework-filters', '');
-          filters.setAttribute('role', 'group'); filters.setAttribute('aria-label', text('篩選補交狀態', 'Filter submission status'));
-          for (const value of ['all', 'pending', 'done']) {
-            const button = document.createElement('button'); button.type = 'button'; button.dataset.buioHomeworkFilter = value;
-            button.addEventListener('click', () => { filter = value; enhance(); }); filters.append(button);
-          }
-          panel.prepend(filters);
-        }
-        const rows = [...panel.querySelectorAll('.missing-record-row:not(.missing-record-heading)')];
-        const done = rows.filter(row => row.querySelector('.teacher-class-made-up')?.checked).length;
-        const counts = { all: rows.length, pending: rows.length - done, done };
-        const labels = { all: text('全部', 'All'), pending: text('待補交', 'Pending'), done: text('已補做', 'Made up') };
-        for (const button of filters.querySelectorAll('button')) {
-          const key = button.dataset.buioHomeworkFilter; setText(button, labels[key] + ' ' + counts[key]);
-          button.setAttribute('aria-pressed', String(key === filter));
-        }
-        for (const row of rows) {
-          const madeUp = Boolean(row.querySelector('.teacher-class-made-up')?.checked);
-          row.hidden = filter === 'pending' ? madeUp : filter === 'done' ? !madeUp : false;
-        }
-        for (const card of panel.querySelectorAll('.teacher-class-card')) {
-          const list = card.querySelector('.missing-record-list'); if (!list) continue;
-          let empty = card.querySelector('[data-buio-homework-empty]');
-          if (!empty) { empty = document.createElement('p'); empty.setAttribute('data-buio-homework-empty', ''); list.after(empty); }
-          setText(empty, text('此分類沒有紀錄', 'No records in this category'));
-          empty.hidden = [...list.querySelectorAll('.missing-record-row:not(.missing-record-heading)')].some(row => !row.hidden);
-        }
-      }
-      const analysis = host.querySelector('.panel:has(#classAnalysisFrom)');
-      const hint = analysis?.querySelector('.panel-head .hint');
-      if (hint && !hint.closest('[data-buio-analysis-note]')) {
-        const note = document.createElement('details'); note.setAttribute('data-buio-analysis-note', '');
-        const summary = document.createElement('summary'); summary.textContent = text('統計說明', 'About these statistics');
-        hint.before(note); note.append(summary, hint);
-      }
-    };
-    host.addEventListener('change', event => { if (event.target.matches('.teacher-class-made-up')) enhance(); });
-    new MutationObserver(enhance).observe(host, { childList: true, subtree: true });
-    enhance();
-  }
-  function setupTeacherHub() {
-    const root = document.documentElement;
-    const excluded = new Set(['buzzer', 'whiteboard', 'science-lab', 'chinese', 'game', 'english', 'phonics']);
-    const enhance = () => {
-      const teacher = Boolean(document.querySelector('.side-nav [data-view="students"]'));
-      root.toggleAttribute('data-buio-teacher', teacher);
-      if (!teacher) return;
-      const english = root.lang.startsWith('en');
-      const text = (zh, en) => english ? en : zh;
-      for (const action of document.querySelectorAll('[data-open-module]')) {
-        if (excluded.has(action.dataset.openModule)) action.closest('.module-card')?.remove();
-      }
-      const hero = document.querySelector('.hero-board.teacher:not([data-buio-workbench])');
-      if (hero) {
-        const count = hero.querySelector('.class-snapshot strong');
-        const snapshot = document.createElement('div'); snapshot.className = 'buio-teacher-stat';
-        if (count) snapshot.append(count);
-        const unit = document.createElement('span'); unit.textContent = text('位學生', 'students'); snapshot.append(unit);
-        const copy = document.createElement('div');
-        const heading = document.createElement('h2'); heading.textContent = text('教學工作台', 'Teaching workspace');
-        const description = document.createElement('p'); description.textContent = text('管理學生，跟進學習進度。', 'Manage students and follow their progress.');
-        copy.append(heading, description); hero.replaceChildren(copy, snapshot); hero.setAttribute('data-buio-workbench', '');
-        const grid = hero.parentElement.querySelector('.module-grid');
-        if (grid) {
-          grid.classList.add('buio-quick-tools');
-          const student = document.createElement('article'); student.className = 'module-card mint buio-student-tool';
-          const icon = document.createElement('div'); icon.className = 'module-icon';
-          const sourceNav = document.querySelector('.side-nav [data-view="students"]');
-          const sourceIcon = sourceNav?.querySelector('svg'); if (sourceIcon) icon.append(sourceIcon.cloneNode(true));
-          const title = document.createElement('h3'); title.textContent = text('學生管理', 'Students');
-          const detail = document.createElement('p'); detail.textContent = text('名單、班級與學習分組', 'Accounts, classes and learning groups');
-          const action = document.createElement('button'); action.type = 'button'; action.className = 'module-action';
-          action.textContent = text('管理學生', 'Manage students'); action.addEventListener('click', () => sourceNav?.click());
-          const content = document.createElement('div'); content.className = 'module-copy'; content.append(title, detail);
-          student.append(icon, content, action);
-          const preferred = ['homework', 'multiplication-checklist', 'pet'].map(id => grid.querySelector('[data-open-module="' + id + '"]')?.closest('.module-card')).filter(Boolean);
-          for (const card of preferred) {
-            const action = card.querySelector('.module-action'); const title = card.querySelector('h3');
-            action?.setAttribute('aria-label', title?.textContent || '');
-            const id = action?.dataset.openModule;
-            if (id === 'multiplication-checklist' && title) title.textContent = text('乘數表', 'Times tables');
-            const description = card.querySelector('.module-copy p');
-            const descriptions = { homework: text('跟進欠交紀錄與補交進度', 'Track missing work and submissions'),
-              'multiplication-checklist': text('抽籤背誦，記錄學習成果', 'Draw students and record progress'), pet: text('管理金幣、獎勵與寵物', 'Manage coins, rewards and pets') };
-            if (description && descriptions[id]) description.textContent = descriptions[id];
-          }
-          grid.replaceChildren(student, ...preferred);
-          const section = grid.previousElementSibling;
-          if (section?.matches('.section-head')) {
-            const label = document.createElement('h2'); label.textContent = text('常用工具', 'Quick access');
-            const all = document.createElement('button'); all.type = 'button'; all.className = 'buio-text-action'; all.textContent = text('全部工具 →', 'All tools →');
-            all.addEventListener('click', () => document.querySelector('.side-nav [data-view="modules"]')?.click());
-            section.replaceChildren(label, all); section.classList.add('buio-tools-heading');
-          }
-        }
-      }
-      const table = document.querySelector('.student-table:has(.management-student-row)');
-      if (table && !table.hasAttribute('data-buio-students')) {
-        table.setAttribute('data-buio-students', '');
-        const rows = [...table.querySelectorAll('.management-student-row')];
-        const controls = document.createElement('div'); controls.className = 'buio-directory-controls';
-        const search = document.createElement('input'); search.type = 'search'; search.placeholder = text('搜尋姓名或學號', 'Search name or student ID'); search.setAttribute('aria-label', search.placeholder);
-        const filter = document.createElement('select'); filter.setAttribute('aria-label', text('篩選班級', 'Filter class'));
-        const classes = [...new Set(rows.map(row => row.querySelector('[data-field="className"]')?.value).filter(Boolean))].sort();
-        for (const value of ['', ...classes]) { const option = document.createElement('option'); option.value = value; option.textContent = value || text('所有班級', 'All classes'); filter.append(option); }
-        const result = document.createElement('span'); result.className = 'buio-directory-count'; result.setAttribute('role', 'status');
-        const applyFilter = () => {
-          let visible = 0; const term = search.value.trim().toLocaleLowerCase();
-          for (const row of rows) {
-            const matches = (!term || row.firstElementChild.textContent.toLocaleLowerCase().includes(term)) && (!filter.value || row.querySelector('[data-field="className"]')?.value === filter.value);
-            row.hidden = !matches; if (matches) visible++;
-          }
-          result.textContent = text(visible + ' 位學生', visible + ' students');
-        };
-        search.addEventListener('input', applyFilter); filter.addEventListener('change', applyFilter); table.addEventListener('change', applyFilter);
-        controls.append(search, filter, result); table.before(controls);
-        for (const row of rows) {
-          const profile = row.firstElementChild; const fields = row.querySelector('.student-edit-fields'); const actions = row.lastElementChild;
-          const badge = document.createElement('span'); badge.className = 'buio-student-class';
-          const updateBadge = () => { badge.textContent = [row.querySelector('[data-field="className"]')?.value, row.querySelector('[data-field="classNo"]')?.value].filter(Boolean).join(' · '); };
-          updateBadge(); row.addEventListener('change', updateBadge); profile.append(badge);
-          const editor = document.createElement('details'); editor.className = 'buio-student-editor';
-          const summary = document.createElement('summary'); summary.textContent = text('編輯資料', 'Edit details');
-          editor.append(summary, fields, actions); row.append(editor);
-        }
-        applyFilter();
-        // Creation and import remain available without pushing the directory
-        // below several screens of seldom-used forms. Keep the real form nodes.
-        for (const form of document.querySelectorAll('#addStudentForm, .batch-import-card')) {
-          const card = form.matches('form') ? form.parentElement : form;
-          if (card.parentElement?.matches('[data-buio-student-task]')) continue;
-          const task = document.createElement('details'); task.setAttribute('data-buio-student-task', '');
-          const summary = document.createElement('summary'); summary.textContent = card.querySelector('h3')?.textContent || text('匯入名單', 'Import students');
-          card.before(task); task.append(summary, card);
-        }
-      }
-    };
-    // The hub replaces #app on navigation and after its directory GET finishes.
-    // Observe structure only; our edits are idempotent and never change data.
-    const host = document.getElementById('app');
-    if (host) new MutationObserver(enhance).observe(host, { childList: true, subtree: true });
-    enhance();
-  }
-  function setupPetNavigation(shell) {
-    const nav = shell.querySelector('.pet-nav');
-    if (!nav || nav.querySelector('[data-buio-more]')) return;
-    const secondary = [...nav.querySelectorAll('[data-tab]')].filter(button => !['home', 'coast', 'collection', 'brawl'].includes(button.dataset.tab));
-    for (const button of secondary) button.setAttribute('data-buio-secondary', '');
-    const more = document.createElement('button');
-    more.type = 'button'; more.setAttribute('data-buio-more', '');
-    more.setAttribute('aria-haspopup', 'dialog');
-    const english = nav.querySelector('[data-tab="settings"]')?.textContent.trim() === 'Settings' || document.documentElement.lang.startsWith('en');
-    more.innerHTML = '<span aria-hidden="true" class="buio-more-icon">•••</span><span>' + (english ? 'More' : '更多') + '</span>';
-    nav.append(more);
-    const sheet = document.createElement('dialog');
-    sheet.setAttribute('data-buio-sheet', '');
-    sheet.setAttribute('aria-label', english ? 'More pet activities' : '更多寵物活動');
-    shell.append(sheet);
-    const backdrop = document.createElement('div');
-    backdrop.className = 'buio-sheet-backdrop'; backdrop.hidden = true; shell.append(backdrop);
-    const close = () => {
-      if (sheet.close) sheet.close(); else sheet.removeAttribute('open');
-      backdrop.hidden = true; more.focus();
-    };
-    backdrop.addEventListener('click', close);
-    more.addEventListener('click', event => {
-      event.stopPropagation();
-      sheet.replaceChildren();
-      const heading = document.createElement('h2'); heading.textContent = english ? 'More activities' : '更多活動'; sheet.append(heading);
-      const closeButton = document.createElement('button');
-      closeButton.type = 'button'; closeButton.className = 'buio-sheet-close'; closeButton.textContent = '×';
-      closeButton.setAttribute('aria-label', english ? 'Close' : '關閉'); closeButton.addEventListener('click', close); sheet.append(closeButton);
-      const items = document.createElement('div'); items.className = 'buio-sheet-items';
-      for (const button of secondary) { const item = button.cloneNode(true); item.removeAttribute('data-buio-secondary'); items.append(item); }
-      sheet.append(items);
-      if (sheet.showModal) sheet.showModal(); else { sheet.setAttribute('open', ''); backdrop.hidden = false; }
-    });
-    sheet.addEventListener('click', event => {
-      if (event.target.closest('[data-tab]')) { if (sheet.close) sheet.close(); else sheet.removeAttribute('open'); backdrop.hidden = true; }
-      if (event.target === sheet) {
-        const box = sheet.getBoundingClientRect();
-        if (event.clientY < box.top || event.clientX < box.left || event.clientX > box.right) close();
-      }
-    });
-  }
-  function setupPetBrawl(shell) {
-    const surface = shell.querySelector('#playSurface');
-    if (!surface) return;
-    let current;
-    const watch = () => {
-      const root = surface.querySelector('#brawl-root');
-      if (current?.root === root) return;
-      current?.state.resize?.disconnect(); current?.observer.disconnect(); current = null;
-      if (!root) return;
-      const state = { scroll: 0, selected: '', stage: '', details: new Map(), resize: null };
-      root.addEventListener('click', event => {
-        const fighter = event.target.closest('[data-brawl="fighter"]');
-        if (fighter) { state.scroll = root.querySelector('.brawl-fighters')?.scrollLeft || 0; state.selected = fighter.dataset.id; }
-        if (event.target.closest('[data-brawl="filter"]')) state.scroll = 0;
-      }, true);
-      const enhance = () => {
-        state.resize?.disconnect();
-        const content = root.querySelector('.brawl-lobby-content');
-        if (!content || content.hasAttribute('data-buio-brawl-menu')) return;
-        content.setAttribute('data-buio-brawl-menu', '');
-        const english = content.querySelector('[data-brawl="mode"][data-id="campaign"]')?.textContent.trim() === 'Adventure' || document.documentElement.lang.startsWith('en');
-        content.lang = english ? 'en' : 'zh-HK';
-        const text = (zh, en) => english ? en : zh;
-        const button = (label, className) => {
-          const item = document.createElement('button'); item.type = 'button'; item.textContent = label;
-          if (className) item.className = className;
-          return item;
-        };
-        const original = [...content.children];
-        const metadata = document.createElement('div'); metadata.hidden = true;
-        const modes = content.querySelector('.brawl-mode-tabs');
-        if (!modes) return;
-        const toolbar = document.createElement('div'); toolbar.className = 'buio-brawl-toolbar';
-        const help = button(text('說明', 'Info'), 'buio-brawl-info');
-        toolbar.append(modes, help);
-        const workspace = document.createElement('div'); workspace.className = 'buio-brawl-workspace';
-        const roster = content.querySelector('.brawl-fighters');
-        const rosterHead = content.querySelector('.brawl-roster-head');
-        const preparation = document.createElement('section'); preparation.className = 'buio-brawl-preparation';
-        preparation.setAttribute('aria-label', text('戰前準備', 'Battle preparation'));
-        const dialog = document.createElement('dialog'); dialog.className = 'buio-brawl-dialog';
-        const closeDialog = () => dialog.close();
-        const openDialog = (title, nodes) => {
-          dialog.replaceChildren();
-          const heading = document.createElement('header'); const h2 = document.createElement('h2'); h2.textContent = title;
-          const close = button('×', 'buio-brawl-dialog-close'); close.setAttribute('aria-label', text('關閉', 'Close'));
-          close.addEventListener('click', closeDialog); heading.append(h2, close); dialog.append(heading);
-          for (const node of nodes.filter(Boolean)) dialog.append(node.cloneNode(true));
-          dialog.showModal();
-        };
-        dialog.addEventListener('click', event => {
-          if (event.target.closest('[data-brawl]')) closeDialog();
-          if (event.target === dialog) {
-            const box = dialog.getBoundingClientRect();
-            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeDialog();
-          }
-        });
-        help.addEventListener('click', () => openDialog(text('玩法與獎勵', 'Rules and rewards'),
-          original.filter(node => node.matches('.brawl-heading,.brawl-adventure-intro,.brawl-kit-note,.brawl-note,.brawl-resume'))));
-        const resume = original.find(node => node.matches('.brawl-resume'));
-        if (resume) {
-          const progress = button(text('進度', 'Saved run'), 'buio-brawl-info');
-          progress.addEventListener('click', () => openDialog(text('上次冒險', 'Saved adventure'), [resume]));
-          toolbar.insertBefore(progress, help);
-        }
-        if (roster && rosterHead) {
-          state.selected = roster.querySelector('.brawl-fighter.selected')?.dataset.id || state.selected;
-          const rosterPanel = document.createElement('section'); rosterPanel.className = 'buio-brawl-roster';
-          rosterPanel.setAttribute('aria-label', text('選擇出戰角色', 'Choose your fighter'));
-          const ability = button(text('能力', 'Skills'), 'buio-brawl-ability');
-          ability.addEventListener('click', () => {
-            const selected = roster.querySelector('.brawl-fighter.selected');
-            const card = state.details.get(selected?.dataset.id || state.selected);
-            if (!card) return;
-            const detail = document.createElement('article'); detail.className = 'buio-brawl-fighter-detail';
-            for (const child of card.children) detail.append(child.cloneNode(true));
-            openDialog(text('角色能力', 'Fighter skills'), [detail, original.find(node => node.matches('.brawl-kit-note'))]);
-          });
-          for (const card of roster.querySelectorAll('.brawl-fighter')) state.details.set(card.dataset.id, card.cloneNode(true));
-          const paging = document.createElement('div'); paging.className = 'buio-brawl-pages';
-          const previous = button('‹'); previous.setAttribute('aria-label', text('上一頁角色', 'Previous fighters'));
-          const next = button('›'); next.setAttribute('aria-label', text('下一頁角色', 'Next fighters'));
-          const pageNumber = document.createElement('span'); pageNumber.setAttribute('aria-live', 'polite');
-          paging.append(previous, pageNumber, next);
-          rosterHead.append(ability, paging);
-          rosterPanel.append(rosterHead, roster); workspace.append(rosterPanel);
-          const fitRoster = () => {
-            const width = roster.clientWidth, height = roster.clientHeight;
-            if (!width || !height) return;
-            const short = innerHeight < 600;
-            const columns = Math.max(2, Math.floor((width + 6) / (short ? 82 : 96)));
-            const rows = Math.max(1, Math.min(4, Math.floor((height + 6) / (short ? (english ? 76 : 68) : 106))));
-            const cardWidth = (width - 6 * (columns - 1)) / columns;
-            roster.style.gridAutoColumns = cardWidth + 'px';
-            roster.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
-            roster.style.setProperty('--buio-fighter-art', Math.max(30, Math.min(72, (height - 6 * (rows - 1)) / rows - (english ? 48 : 32))) + 'px');
-            const count = roster.querySelectorAll('.brawl-fighter').length;
-            [...roster.querySelectorAll('.brawl-fighter')].forEach((card, index) => {
-              const page = Math.floor(index / (columns * rows));
-              const within = index % (columns * rows);
-              card.style.gridColumn = String(page * columns + within % columns + 1);
-              card.style.gridRow = String(Math.floor(within / columns) + 1);
-            });
-            const pages = Math.ceil(count / (columns * rows)) || 1;
-            const atEnd = roster.scrollLeft >= roster.scrollWidth - width - 2;
-            const page = atEnd ? pages : Math.min(pages, Math.round(roster.scrollLeft / (width + 6)) + 1);
-            pageNumber.textContent = page + ' / ' + pages;
-            previous.disabled = roster.scrollLeft <= 1; next.disabled = atEnd;
-          };
-          previous.addEventListener('click', () => roster.scrollBy({ left: -roster.clientWidth - 6, behavior: 'smooth' }));
-          next.addEventListener('click', () => roster.scrollBy({ left: roster.clientWidth + 6, behavior: 'smooth' }));
-          roster.addEventListener('scroll', () => { state.scroll = roster.scrollLeft; fitRoster(); }, { passive: true });
-          state.resize = new ResizeObserver(fitRoster); state.resize.observe(roster);
-          const restoreScroll = state.scroll;
-          requestAnimationFrame(() => { fitRoster(); roster.scrollLeft = restoreScroll; fitRoster(); });
-        } else workspace.setAttribute('data-buio-single-panel', '');
-        const stageHead = content.querySelector('.brawl-stage-head');
-        const stages = content.querySelector('.brawl-stage-grid');
-        if (stageHead && stages) {
-          const acts = content.querySelector('.brawl-act-tabs');
-          if (acts) {
-            const label = document.createElement('label'); label.className = 'buio-brawl-act-select';
-            label.append(document.createTextNode(text('篇章', 'Act')));
-            const select = document.createElement('select'); select.setAttribute('aria-label', text('選擇篇章', 'Choose an act'));
-            for (const act of acts.querySelectorAll('button')) {
-              const option = document.createElement('option'); option.value = act.dataset.id;
-              option.textContent = act.textContent; option.selected = act.classList.contains('selected'); select.append(option);
-            }
-            select.addEventListener('change', () => [...acts.querySelectorAll('button')].find(act => act.dataset.id === select.value)?.click());
-            label.append(select); stageHead.append(label); metadata.append(acts);
-          }
-          // Keep the controller's selects as the source of truth, but present
-          // game choices with full option names in a touch-friendly panel.
-          for (const select of stageHead.querySelectorAll('select')) {
-            const label = select.closest('label'); if (!label) continue;
-            const caption = [...label.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent.trim()).join(' ') || select.getAttribute('aria-label') || '';
-            select.hidden = true;
-            const choice = button('', 'buio-game-choice');
-            const title = document.createElement('span'); title.className = 'buio-choice-caption'; title.textContent = caption;
-            const value = document.createElement('strong');
-            choice.append(title, value); choice.setAttribute('aria-haspopup', 'dialog');
-            const updateChoice = () => {
-              const selected = select.selectedOptions[0];
-              value.textContent = select.closest('.buio-brawl-act-select') ? (english ? 'Act ' + (select.selectedIndex + 1) : (selected?.textContent || '').replace(/^\s*\d+\s*/, '').split(/[·：:]/)[0].trim()) : selected?.textContent || '';
-              choice.setAttribute('aria-label', caption + '：' + (selected?.textContent || ''));
-            };
-            select.addEventListener('change', updateChoice); updateChoice();
-            choice.addEventListener('click', () => {
-              openDialog(caption, []);
-              const choices = document.createElement('div'); choices.className = 'buio-game-choices';
-              for (const option of select.options) {
-                const pick = button(option.textContent, 'buio-game-option'); pick.disabled = option.disabled;
-                pick.setAttribute('aria-pressed', String(option.selected));
-                pick.addEventListener('click', () => { closeDialog(); select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); });
-                choices.append(pick);
-              }
-              dialog.append(choices);
-            });
-            label.append(choice); label.classList.add('buio-game-choice-label');
-          }
-          const footer = document.createElement('footer'); footer.className = 'buio-brawl-launch';
-          const detail = button(text('詳情', 'Details'), 'buio-brawl-stage-info');
-          let selectedCard;
-          const picks = [...stages.querySelectorAll('.brawl-stage-card')];
-          const chooseStage = card => {
-            if (!card) return;
-            selectedCard = card;
-            const source = card.querySelector('[data-brawl="start"]'); if (!source) return;
-            state.stage = source.dataset.stage;
-            for (const other of picks) {
-              const selected = other === card; other.toggleAttribute('data-buio-stage-selected', selected);
-              other.querySelector('.buio-brawl-stage-pick')?.setAttribute('aria-pressed', String(selected));
-            }
-            const launch = source.cloneNode(true); launch.setAttribute('data-buio-brawl-start', '');
-            launch.className = 'buio-brawl-start';
-            footer.replaceChildren(detail, launch);
-          };
-          detail.addEventListener('click', () => {
-            if (!selectedCard) return;
-            const copy = selectedCard.cloneNode(true); copy.className = 'buio-brawl-stage-detail';
-            copy.querySelector('.buio-brawl-stage-pick')?.remove(); copy.querySelector('[data-brawl="start"]')?.remove();
-            openDialog(text('關卡詳情', 'Stage details'), [copy]);
-          });
-          for (const card of picks) {
-            const pick = button('', 'buio-brawl-stage-pick');
-            pick.setAttribute('aria-label', (card.querySelector('h3')?.textContent || '') + ' · ' + (card.querySelector('[data-brawl="start"]')?.textContent || ''));
-            pick.addEventListener('click', () => chooseStage(card)); card.append(pick);
-          }
-          chooseStage(picks.find(card => card.querySelector('[data-brawl="start"]')?.dataset.stage === state.stage) ||
-            picks.find(card => !card.querySelector('[data-brawl="start"]')?.disabled) || picks[0]);
-          preparation.append(stageHead, stages, footer);
-        }
-        for (const child of original) {
-          if (child.parentElement !== content) continue;
-          if (child.matches('.pvp-panel,.rank-summary,.rank-leaderboard,.ranked-leaderboard,.brawl-notice')) preparation.append(child);
-          else metadata.append(child);
-        }
-        // Unknown future lobby panels stay reachable in the preparation pane.
-        for (const child of [...metadata.children]) {
-          if (!child.matches('.brawl-heading,.brawl-adventure-intro,.brawl-kit-note,.brawl-note,.brawl-act-tabs,.brawl-resume')) preparation.append(child);
-        }
-        if (preparation.querySelector('.pvp-panel')) preparation.setAttribute('data-buio-online', '');
-        workspace.append(preparation);
-        content.append(toolbar, workspace, metadata, dialog);
-      };
-      const observer = new MutationObserver(enhance);
-      observer.observe(root, { childList: true }); current = { root, state, observer };
-      enhance();
-    };
-    new MutationObserver(watch).observe(surface, { childList: true }); watch();
-  }
-  let lastPresentation = '';
-  function updatePresentation() {
+  // Whole-screen pages place their own controls inside the safe areas; other pages are
+  // moved below the status bar by mobile.css.
+  let sent = '';
+  function updatePresentation(again) {
     if (!document.body) return;
-    const root = document.documentElement;
-    const module = root.getAttribute('data-buio-module');
-    const petScreen = document.querySelector('.pet-shell')?.getAttribute('data-screen') || '';
-    const fullscreen = ['pet', 'pokemon-rpg', 'science-lab', 'whiteboard'].includes(module) ||
-      Boolean(document.querySelector('#gameCanvas, #game-container, #gameContainer, #rpg-canvas-mount'));
+    const root = document.documentElement, module = root.getAttribute('data-buio-module');
+    const message = buioPresentation({
+      play: root.getAttribute('data-app-play'), dark: root.getAttribute('data-app-dark'), stay: root.getAttribute('data-app-stay'),
+      bar: getComputedStyle(root).getPropertyValue('--app-bar-color'),
+      awake: ['whiteboard', 'buzzer', 'quiz-mode'].includes(module) // held up in class, seldom touched
+    });
+    const fullscreen = message.immersive || ['pet', 'science-lab', 'whiteboard'].includes(module) || Boolean(document.querySelector('#gameCanvas'));
     root.setAttribute('data-buio-layout', fullscreen ? 'fullscreen' : 'document');
-    const palette = {
-      pet: '#f3e7d6', 'pokemon-rpg': '#0e222c', 'science-lab': '#082f3d', math: '#0b0e1a',
-      games: '#0d1023', game: '#111827', 'tower-defense': '#101b30'
-    };
-    const background = palette[module] || '#f6f8fb';
-    root.style.setProperty('--buio-chrome-background', background);
-    const battle = Boolean(document.querySelector('.pet-shell.brawl-active'));
-    const gameCanvas = Boolean(document.querySelector('#rotateNotice, #gameCanvas'));
-    const immersive = module === 'science-lab' || module === 'pokemon-rpg' || gameCanvas || battle || (module === 'pet' && petScreen === 'coin-pusher');
-    root.setAttribute('data-buio-immersive', String(immersive));
-    const petRoom = module === 'pet' && !document.querySelector('.pet-shell.brawl-open') &&
-      (Boolean(document.querySelector('.teacher-shell')) || ['', 'home', 'decorate'].includes(petScreen));
-    const portrait = petRoom;
-    const landscape = (module === 'pet' && !portrait) || module === 'science-lab' || battle || gameCanvas;
-    const message = { immersive, landscape, portrait, background, lightStatus: ['math', 'games', 'game', 'tower-defense', 'science-lab', 'pokemon-rpg'].includes(module) };
-    const serialized = JSON.stringify(message);
-    if (serialized !== lastPresentation) {
-      window.webkit?.messageHandlers?.buioLayout?.postMessage(message);
-      lastPresentation = serialized;
-    }
+    root.setAttribute('data-buio-immersive', String(message.immersive));
+    root.style.setProperty('--buio-chrome-background', message.background);
+    const text = JSON.stringify(message);
+    if (text === sent && again !== true) return;
+    sent = text;
+    post('buioLayout', message);
   }
+  const watchPresentation = () => {
+    updatePresentation(true);
+    new MutationObserver(() => updatePresentation()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-app-play', 'data-app-dark', 'data-app-stay'] });
+  };
+
+  // ------------------------------------------------- AI and speech services of other companies
+  // App Store rule 5.1.2(i): name them and ask before anything personal is sent to them.
+  // Asked once for each account and page; the answer is kept by the app, not by the website.
+  const ASK = {
+    'ai-chat': {
+      student: ['文字和你選的相片會經學校伺服器傳給 Cloudflare AI。請先遮蓋姓名和樣貌。相片只供這次提問，不會存入對話。老師可以看到文字及 AI 的回覆。', 'Your text and selected photo go through the school’s server to Cloudflare AI. Cover names and faces first. The photo is for this question only and is not saved in chat. Teachers can read the text and replies.'],
+      teacher: ['你輸入的文字、圖片和檔案，會經學校的伺服器傳送給 AI：OpenRouter 及其模型供應商（Z.ai 的 GLM、NVIDIA 的 Nemotron）、Cloudflare，或你自選的 Google。NVIDIA 會保留收到的內容，涉及學生紀錄時不會使用。上網搜尋的字詞會傳送給 Exa。學生姓名會先換成代號。', 'What you type, and the pictures and files you add, go through the school’s server to an AI: OpenRouter and the makers of its models (GLM by Z.ai, Nemotron by NVIDIA), Cloudflare, or Google if you choose it. NVIDIA keeps what it is sent and is not used once pupils’ records are involved. Words you search the web for go to Exa. Pupils’ names are first replaced by codes.']
+    },
+    'online-homework': {
+      student: ['功課的手寫、相片和文字答案，可能會傳送給 Cloudflare 公司的 AI 幫忙批改；朗讀錄音會傳送給 Microsoft Azure 語音服務評分。老師會看到結果。', 'Your handwriting, photos and written answers may go to the AI of a company called Cloudflare, which helps with marking. Recordings of you reading go to Microsoft Azure speech, which gives a score. Your teacher sees the results.'],
+      teacher: ['你用 AI 擬題時，題目要求和上載的教材會傳送給 OpenRouter 及其模型供應商（Z.ai 的 GLM、NVIDIA 的 Nemotron）、Cloudflare，或你自選的 Google。NVIDIA 會保留收到的內容，所以教材中不要有學生的個人資料。用 AI 幫忙批改時，學生的答案和相片只會傳送給 Cloudflare。朗讀文字和學生錄音會傳送給 Microsoft Azure 語音服務。', 'When you use AI to write homework, your request and the material you upload go to OpenRouter and the makers of its models (GLM by Z.ai, Nemotron by NVIDIA), to Cloudflare, or to Google if you choose it. NVIDIA keeps what it is sent, so leave pupils’ personal details out of the material. When AI helps with marking, pupils’ answers and photos go to Cloudflare only. Text to be read aloud and pupils’ recordings go to Microsoft Azure speech.']
+    },
+    chinese: {
+      student: ['你的朗讀錄音會傳送給 Microsoft Azure 語音服務評分，並存放在學校的資料庫，讓老師聽回。', 'Recordings of you reading go to Microsoft Azure speech, which gives a score. They are kept in the school’s database so that your teacher can listen.'],
+      teacher: ['學生的朗讀錄音會傳送給 Microsoft Azure 語音服務評分，並存放在學校的資料庫。', 'Pupils’ recordings go to Microsoft Azure speech, which gives a score. They are kept in the school’s database.']
+    }
+  };
+  // 「AI救救我」 (shared/rescue.js) is one button on pages that otherwise need no question: asked when it is first pressed.
+  // What it sends is checked in tests/consent.test.mjs: a picture of the exercise as it stands, with the pupil's work.
+  const RESCUE = ['「AI救救我」大部分提示由這部裝置提供，不用傳圖。未能辨認的純文字數學題，只會把已遮蓋姓名的題目文字傳給 Cloudflare AI 分析數量關係，不會傳送學生答案或圖片。聆聽、默書和交相片的題目都不會傳圖。需要 AI 看圖時，App 會把科目、語言和一張圖傳到學校平台。平台可能分兩次把圖交給 Cloudflare 的 AI，先讀算式，再按檢查結果給提示。圖中可能有題目、插圖、閱讀文章、你的答案、步驟和計算紙上的筆跡。圖中的姓名不會遮住，請不要寫姓名。', 'Most hints are made on this device without sending a picture. For an unrecognised text-only maths problem, only the veiled question text (never the pupil’s answer or a picture) is sent to Cloudflare AI to analyse the mathematical relationship. No picture is sent for listening, dictation or photo questions. When AI Help needs a picture, the app sends the subject, language and one picture to the school platform. The platform may send it twice to Cloudflare AI, to read sums and give hints based on the checks. The picture may show the question, illustrations, reading passage, your answer, working and marks on your scratch paper. Names in the picture are not hidden. Please do not write names.'];
+  ASK.rescue = { student: RESCUE, teacher: RESCUE };
+  const waiting = new Map();
+  Object.defineProperty(window, 'BuiOAnswer', { value: (id, value) => { waiting.get(id)?.(value === true); } });
+  const memory = {
+    async read(key) {
+      if (settings) return new Promise(done => {
+        const id = waiting.size + 1;
+        waiting.set(id, done);
+        post('buioNative', { consent: 'read', key, id });
+        setTimeout(() => done(false), 3000);
+      });
+      try { return localStorage.getItem('buio-consent:' + key) === '1'; } catch { return false; }
+    },
+    write(key) {
+      if (settings) { post('buioNative', { consent: 'give', key }); return; }
+      try { localStorage.setItem('buio-consent:' + key, '1'); } catch { /* asked again next time */ }
+    }
+  };
+  // Raise this when a company is added or the words change: everybody is then asked again.
+  const ASKED = 'v3:';
+  /** The signed-in account, null when nobody is signed in, or undefined when the platform did not say in time. */
+  let platformTime = NaN; // by the platform's clock, when it last answered
+  async function whoIsHere() {
+    try {
+      const answer = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      platformTime = Date.parse(answer.headers.get('date'));
+      if (answer.status === 401 || answer.status === 403) return null;
+      if (!answer.ok) return undefined;
+      const { student } = await answer.json();
+      return student?.id ? student : null;
+    } catch { return undefined; }
+  }
+  /** Resolves to true once this account has agreed, to false after a "no" (which leads home, unless `stay`). */
+  const ask = (module, { stay = false } = {}) => new Promise(answered => { void question(module, stay, answered); });
+  async function question(module, stay, answered) {
+    const words = ASK[module];
+    if (!words || !(settings || window.buioNative)) return answered(true); // only in the app itself
+    const make = (tag, name, text) => { const node = document.createElement(tag); if (name) node.className = name; if (text) node.textContent = text; return node; };
+    // Nothing on the page can be touched before the answer is known.
+    const dialog = make('dialog', 'buio-consent');
+    let settled = false;
+    const finish = (agreed = true) => { settled = true; dialog.close(); dialog.remove(); answered(agreed); };
+    dialog.setAttribute('data-buio-consent', 'checking');
+    dialog.setAttribute('aria-busy', 'true');
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    // Pressing Escape again and again closes a dialog all the same.
+    dialog.addEventListener('close', () => { if (!settled && dialog.isConnected) dialog.showModal(); });
+    for (const type of ['click', 'pointerdown', 'touchstart']) dialog.addEventListener(type, event => event.stopPropagation());
+    document.body.append(dialog);
+    dialog.showModal();
+    const account = await whoIsHere();
+    if (account === null) return finish(); // the page itself leads to the login
+    const key = account && (module === 'rescue' ? 'v5:' : module === 'ai-chat' && account.role === 'student' ? 'v4:' : ASKED) + module + ':' + account.id;
+    if (key && await memory.read(key)) return finish();
+    const english = String(account?.language || document.documentElement.lang).startsWith('en'), say = (zh, en) => english ? en : zh;
+    dialog.lang = say('zh-HK', 'en');
+    const title = make('h2', '', say('使用前請先看看', 'Before you start')); title.id = 'buio-consent-title'; dialog.setAttribute('aria-labelledby', title.id);
+    const yes = make('button', 'buio-consent-yes', say('同意並繼續', 'Agree and continue')), no = make('button', 'buio-consent-no', stay ? say('不同意', 'Do not agree') : say('不同意，返回首頁', 'Do not agree, go home'));
+    // Always in sight: on a small phone the text moves under them.
+    const foot = make('div', 'buio-consent-foot'); foot.append(yes, no);
+    const more = make('a', '', say('私隱政策', 'Privacy policy')); more.href = '/privacy';
+    // Without an account the app cannot tell whose answer this is: both texts are shown, and the answer counts for this visit only.
+    const parts = words.student === words.teacher ? [words.student[english ? 1 : 0]] : account ? [words[account.role === 'student' ? 'student' : 'teacher'][english ? 1 : 0]]
+      : [say('學生：', 'Pupils: ') + words.student[english ? 1 : 0], say('老師：', 'Teachers: ') + words.teacher[english ? 1 : 0]];
+    dialog.append(title, ...parts.map(part => make('p', '', part)),
+      make('p', '', say('請不要輸入電話、地址或身份證號碼。', 'Do not type phone numbers, addresses or identity card numbers.')),
+      make('p', 'buio-consent-small', say('如不同意，仍可使用平台的其他部分。之後可在 App 設定收回同意。', 'You can still use the rest of the platform if you do not agree. You can take this back later in the app’s settings.')), more, foot);
+    yes.type = no.type = 'button';
+    yes.addEventListener('click', () => { if (key) memory.write(key); finish(); });
+    no.addEventListener('click', () => { if (stay) finish(false); else location.assign('/'); });
+    dialog.setAttribute('data-buio-consent', '');
+    dialog.removeAttribute('aria-busy');
+    yes.focus({ preventScroll: true });
+  }
+  let rescue = false;
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('#buio-rescue .launch');
+    if (!button || rescue || button.getAttribute('aria-expanded') === 'true') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void ask('rescue', { stay: true }).then(agreed => {
+      if (!agreed) return;
+      rescue = true;
+      if (button.isConnected) button.click();
+    });
+  }, true);
+
+  if (store) buioPractice({ store, who: whoIsHere, clock: () => platformTime, hub: /^\/(?:index\.html)?$/.test(location.pathname) });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', finishLayout, { once: true });
   else finishLayout();
   // Dynamic forms need the same minimum before iOS focuses the field. Larger
   // authored text (for example the maths answer box) keeps its original size.
   document.addEventListener('pointerdown', event => fitFormField(event.target.closest?.(formSelector)), true);
   document.addEventListener('focusin', event => fitFormField(event.target), true);
+  // Only the platform root can offer native sign-in and navigation. Keep the web
+  // controls intact as a fallback, including recovery, language and review login.
+  if (settings && location.pathname === '/') {
+    let last = '', fallback = false, pending = false;
+    const state = () => {
+      const ui = window.BuiOAppUI, form = document.querySelector('#loginForm');
+      const english = document.documentElement.lang.startsWith('en');
+      if (!ui || fallback || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return { mode: 'off' };
+      if (form) return { mode: 'login', english, busy: Boolean(form.querySelector('button[type=submit]:disabled')),
+        error: form.querySelector('.login-error:not([hidden])')?.textContent.trim().slice(0, 260) || '' };
+      const data = ui.nav.data(), current = document.querySelector('.app-shell .side-nav button.active');
+      if (!data || !current || current.id === 'adminBtn') return { mode: 'off' };
+      const active = current.dataset.appView || current.dataset.view || data.active;
+      const items = data.items.map(({ id, title, icon, badge, view }) => ({ id, title, icon: icon || '', badge: Number(badge) || 0, tab: !!view }));
+      if (!items.some(item => item.tab && item.id === active)) return { mode: 'off' };
+      const home = active === 'dashboard';
+      if (!home && (!ui.isPhone() || !document.documentElement.hasAttribute('data-app-tabs') || document.documentElement.hasAttribute('data-app-keyboard'))) return { mode: 'off' };
+      return { mode: home ? 'home' : 'tabs', english, active, name: data.person?.name || '', items };
+    };
+    const refresh = () => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        const shell = state(), key = JSON.stringify(shell);
+        if (key !== last) { last = key; post('buioNative', { shell }); }
+      });
+    };
+    window.BuiOShellAction = (action, value, secret) => {
+      if (action === 'web') { fallback = true; refresh(); return; }
+      const shell = state();
+      if (action === 'login' && shell.mode === 'login' && !shell.busy) {
+        const form = document.querySelector('#loginForm');
+        form.querySelector('#userIdInput').value = value;
+        form.querySelector('#passwordInput').value = secret;
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        refresh();
+      } else if (action === 'open' && shell.items?.some(item => item.id === value)) {
+        const ui = window.BuiOAppUI;
+        void ui.leave(() => ui.nav.open(value));
+      }
+    };
+    addEventListener('buio-app-nav', refresh);
+    addEventListener('pageshow', refresh);
+    addEventListener('DOMContentLoaded', () => {
+      new MutationObserver(refresh).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ['hidden', 'disabled', 'open', 'lang', 'class', 'data-app-tabs', 'data-app-keyboard'] });
+      refresh();
+    });
+  }
+
   const editableTarget = target => {
     const element = target instanceof Element ? target : target?.parentElement;
     return Boolean(element?.closest('input,textarea') || element?.isContentEditable);
@@ -669,22 +415,12 @@
   for (const type of ['contextmenu', 'selectstart']) {
     document.addEventListener(type, event => { if (!editableTarget(event.target)) event.preventDefault(); }, true);
   }
-  addEventListener('pageshow', updatePresentation);
-  addEventListener('popstate', updatePresentation);
-  let notice;
-  const refresh = () => {
-    if (!document.body) return;
-    if (navigator.onLine !== false) { notice?.remove(); notice = undefined; return; }
-    if (notice) return;
-    notice = document.createElement('div');
-    notice.setAttribute('role', 'status');
-    notice.setAttribute('aria-live', 'polite');
-    notice.textContent = '網絡已中斷，正在等待重新連線';
-    // A transient network notice, not a fixed app toolbar over game controls.
-    notice.style.cssText = 'position:fixed;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2147483647;padding:12px 16px;border-radius:10px;background:#273f3c;color:white;font:14px -apple-system,sans-serif;text-align:center;pointer-events:none;box-shadow:0 3px 16px #0002';
-    document.body.append(notice);
-  };
-  addEventListener('online', refresh);
-  addEventListener('offline', refresh);
-  document.addEventListener('DOMContentLoaded', refresh, { once: true });
+  addEventListener('pageshow', event => updatePresentation(event.persisted));
+  addEventListener('popstate', () => updatePresentation());
+  // A light tick under the finger for tabs, choices and switches.
+  document.addEventListener('click', event => {
+    if (event.isTrusted && event.target.closest?.('.app-tab,.app-option,.app-segment,[role="tab"],[role="switch"],input[type="checkbox"],input[type="radio"]')) post('buioNative', { haptic: 'tap' });
+  }, { capture: true, passive: true });
+  // A connection lost on an open page is told by the page itself (shared/app-ui). The app speaks
+  // only when a page cannot be loaded at all: offline.html.
 })();

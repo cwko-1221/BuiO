@@ -1,6 +1,9 @@
 [
   { "id": "math", "name": "數學練習", "path": "/math", "roles": ["student", "teacher"] },
   { "id": "multiplication-checklist", "name": "乘數表", "path": "/multiplication-checklist", "roles": ["teacher"] },
+  { "id": "online-homework", "name": "網上功課", "path": "/online-homework", "roles": ["student", "teacher"] },
+  { "id": "ai-chat", "name": "AI 聊天助手", "path": "/ai-chat", "roles": ["student", "teacher"] },
+  { "id": "class-games", "name": "老師的遊戲", "path": "/class-games", "roles": ["student", "teacher"] },
   { "id": "homework", "name": "功課管理", "path": "/homework", "roles": ["student", "teacher"] },
   { "id": "report", "name": "學習報告", "path": "/report.html", "roles": ["teacher"] },
   { "id": "chinese", "name": "中文學習", "path": "/chinese", "roles": ["student", "teacher"] },
@@ -10,7 +13,6 @@
   { "id": "buzzer", "name": "搶答器", "path": "/buzzer", "roles": ["student", "teacher"] },
   { "id": "quiz-mode", "name": "即時測驗", "path": "/quiz-mode", "roles": ["student", "teacher"] },
   { "id": "games", "name": "遊戲中心", "path": "/games", "roles": ["student", "teacher"] },
-  { "id": "pokemon-rpg", "name": "寶可夢物語", "path": "/pokemon-rpg", "roles": ["student", "teacher"] },
   { "id": "game", "name": "多人闖關", "path": "/game", "roles": ["student", "teacher"] },
   { "id": "tower-defense", "name": "晶核守衛", "path": "/tower-defense", "roles": ["student", "teacher"] },
   { "id": "pet", "name": "寵物樂園及對戰", "path": "/pet", "roles": ["student", "teacher"] },

@@ -1,4 +1,4 @@
-name: BuiO iOS pilot compile
+name: BuiO iOS compile
 
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - name: Select installed Xcode 26 or newer
+      - name: Select Xcode
         run: node ci/select-xcode.mjs
       - name: Install mobile dependencies only
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -47,7 +47,7 @@ jobs:
       - name: Build unsigned IPA for physical iPhone and iPad
         id: device
         run: node scripts/ios-device.mjs
-      - name: Save unsigned IPA for personal signing on Windows
+      - name: Save unsigned IPA
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: buio-ios-device-unsigned
@@ -77,7 +77,7 @@ jobs:
             echo '### BuiO iOS native compilation'
             echo "Compilation outcome: ${BUILD_RESULT}"
             echo "Physical-device unsigned IPA outcome: ${DEVICE_RESULT}"
-            echo 'The device IPA requires personal signing before installation; it is not directly installable or a TestFlight build.'
+            echo 'The device IPA is not signed and cannot be installed. TestFlight builds come from the release workflow.'
             echo 'This workflow does not contain Apple credentials, sign apps, upload to Apple, or invite testers.'
           } >> "$GITHUB_STEP_SUMMARY"
 

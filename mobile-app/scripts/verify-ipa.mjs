@@ -6,7 +6,7 @@ import JSZip from 'jszip';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const settings = JSON.parse(await readFile(path.join(root, 'mobile.config.json'), 'utf8'));
-const file = process.argv[2] || path.join(root, `releases/buio-pilot-${settings.version}-unsigned.ipa`);
+const file = process.argv[2] || path.join(root, `releases/buio-${settings.version}-unsigned.ipa`);
 const buffer = await readFile(file);
 const zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
 const executable = zip.file('Payload/App.app/App');

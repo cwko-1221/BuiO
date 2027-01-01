@@ -14,5 +14,5 @@ const result = spawnSync(command, ['assembleDebug', '--no-daemon'], {
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status || 1);
 mkdirSync(path.join(root, 'releases'), { recursive: true });
-copyFileSync(path.join(root, 'android/app/build/outputs/apk/debug/app-debug.apk'), path.join(root, 'releases/buio-pilot-debug.apk'));
-console.log('Created releases/buio-pilot-debug.apk');
+copyFileSync(path.join(root, 'android/app/build/outputs/apk/debug/app-debug.apk'), path.join(root, 'releases/buio-debug.apk'));
+console.log('Created releases/buio-debug.apk');

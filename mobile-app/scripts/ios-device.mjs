@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdir, writeFile, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { checkApp } from './ios-check.mjs';
 
 if (process.platform !== 'darwin') throw new Error('The iPhone device build must run on a macOS/Xcode host.');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -30,10 +31,11 @@ const macho = run('xcrun', ['vtool', '-show-build', executable], { capture: true
 if (!/platform\s+IOS\b/.test(macho) || /IOSSIMULATOR/.test(macho)) throw new Error('Mach-O is not a real iOS device executable.');
 const architecture = run('xcrun', ['lipo', '-archs', executable], { capture: true });
 if (architecture !== 'arm64') throw new Error(`Unexpected device architecture: ${architecture}`);
+checkApp(app, settings);
 const payload = path.join(root, 'releases/ios-device-package/Payload');
 await mkdir(payload, { recursive: true });
 run('ditto', [app, path.join(payload, 'App.app')]);
-const filename = `buio-pilot-${settings.version}-unsigned.ipa`;
+const filename = `buio-${settings.version}-unsigned.ipa`;
 const ipa = path.join(root, 'releases', filename);
 run('ditto', ['-c', '-k', '--keepParent', payload, ipa]);
 const bytes = await readFile(ipa);
@@ -43,6 +45,6 @@ await writeFile(path.join(root, 'releases/device-build.json'), JSON.stringify({
   filename, bytes: (await stat(ipa)).size, sha256, platform, architecture,
   bundleId: plist('CFBundleIdentifier'), version: plist('CFBundleShortVersionString'),
   minimumOS: plist('MinimumOSVersion'), signed: false,
-  installation: 'Must be signed with a personal account before installation. Not a TestFlight build.'
+  installation: 'Not signed: for checking only. TestFlight builds come from the release workflow.'
 }, null, 2) + '\n');
 console.log(`Packaged unsigned device IPA: ${filename} (${bytes.length} bytes), SHA-256 ${sha256}`);

@@ -1,0 +1,7 @@
+"CFBundleDisplayName" = "BuiO Learning";
+"NSCameraUsageDescription" = "To film science inquiry videos and to take photos of handwritten homework for your teacher.";
+"NSMicrophoneUsageDescription" = "To record reading practice, to add sound to science inquiry videos, and to measure how loud the class is in a teacher’s sound level activity.";
+"NSPhotoLibraryUsageDescription" = "To choose a science inquiry video, a photo of homework or a picture for learning. Only the items you choose are read.";
+"shortcut_homework" = "Online homework";
+"shortcut_math" = "Maths practice";
+"shortcut_pet" = "Pet Paradise";

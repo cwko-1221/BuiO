@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import { configuration, validateBackend } from '../scripts/config.mjs';
 
-test('pilot stays on one explicit HTTPS backend and does not enable HTTP interception', async () => {
+test('the app stays on the HTTPS addresses of the platform and does not enable HTTP interception', async () => {
   const { capacitor } = await configuration();
-  assert.equal(capacitor.server.url, 'https://buiosch.onrender.com');
-  assert.deepEqual(capacitor.server.allowNavigation, ['buiosch.onrender.com']);
+  assert.equal(capacitor.appId, 'com.buioplatform.learning');
+  assert.equal(capacitor.server.url, 'https://app.buioplatform.com');
+  // The website changes over to app2 by itself when a connection stalls.
+  assert.deepEqual(capacitor.server.allowNavigation, ['app.buioplatform.com', 'app2.buioplatform.com', 'review.buioplatform.com']);
+  const fixture = await configuration({ backendUrl: 'http://127.0.0.1:3000', development: true });
+  assert.deepEqual(fixture.capacitor.server.allowNavigation, ['127.0.0.1:3000']);
   assert.equal(capacitor.server.cleartext, false);
   assert.equal(capacitor.android.allowMixedContent, false);
   assert.equal(capacitor.ios.webContentsDebuggingEnabled, false);
@@ -29,7 +33,8 @@ test('unsafe backend URLs are rejected and development HTTP is loopback-only', (
 test('all current hub modules remain accounted for, including teacher flows', async t => {
   const modules = JSON.parse(await readFile(new URL('../modules.json', import.meta.url)));
   const ids = new Set(modules.map(module => module.id));
-  assert.equal(ids.size, 17);
+  assert.equal(ids.size, 19);
+  assert.ok(!ids.has('pokemon-rpg'), 'Left out of the app: it uses characters owned by others');
   for (const module of modules) {
     assert.match(module.path, /^\/[a-z-]+(?:\.html)?$/);
     assert.ok(module.roles.length);
@@ -37,7 +42,7 @@ test('all current hub modules remain accounted for, including teacher flows', as
   let source;
   try { source = await readFile(new URL('../../src/config.js', import.meta.url), 'utf8'); }
   catch { t.diagnostic('Hub-source coverage check is available in the full BuiO repository.'); return; }
-  for (const [, id] of source.matchAll(/id:\s*'([^']+)'/g)) assert.ok(ids.has(id), `Missing hub module: ${id}`);
+  for (const [, id] of source.matchAll(/id:\s*'([^']+)'/g)) if (id !== 'pokemon-rpg') assert.ok(ids.has(id), `Missing hub module: ${id}`);
 });
 
 test('iOS permissions, persistent website data and native runtime are wired into the actual storyboard', async () => {
@@ -55,13 +60,15 @@ test('iOS permissions, persistent website data and native runtime are wired into
   assert.ok(swift.includes('webView.configuration.userContentController.addUserScript'));
 });
 
-test('prepared local fallback contains no account data and is explicit about online-only modules', async () => {
-  const manifest = JSON.parse(await readFile(new URL('../www/pilot-manifest.json', import.meta.url)));
-  assert.equal(manifest.mode, 'online-compatibility-pilot');
-  assert.equal(manifest.modules.length, 17);
+test('the pages inside the app hold no account data and say that the modules need a connection', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../www/app-manifest.json', import.meta.url)));
+  assert.equal(manifest.mode, 'online');
+  assert.equal(manifest.modules.length, 19);
+  assert.match(await readFile(new URL('../www/offline.html', import.meta.url), 'utf8'), /暫時未能連接[\s\S]*Wi-Fi/);
   for (const file of manifest.bundledAssets) {
     await access(new URL('../www/' + file, import.meta.url));
     const source = await readFile(new URL('../www/' + file, import.meta.url), 'utf8');
+    assert.ok(!/__BUIO|BUIO_MOBILE_CSS|BUIO_PRESENTATION/.test(source), file + ' is complete');
     assert.ok(!/SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|passwordhash/.test(source));
   }
 });

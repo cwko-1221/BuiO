@@ -1,0 +1,7 @@
+"CFBundleDisplayName" = "杯澳學習平台";
+"NSCameraUsageDescription" = "用來拍攝科學探究影片，以及拍下手寫功課交給老師。";
+"NSMicrophoneUsageDescription" = "用來錄下朗讀練習、為科學探究影片收音，以及在老師的課堂音量活動中量度聲量。";
+"NSPhotoLibraryUsageDescription" = "用來選取科學探究影片、功課相片或學習圖片。只會讀取你選取的項目。";
+"shortcut_homework" = "網上功課";
+"shortcut_math" = "數學練習";
+"shortcut_pet" = "寵物樂園";

@@ -1,0 +1,66 @@
+name: BuiO iOS release
+
+# Started by hand only. "Check" builds, signs and lets Apple validate the app; "upload" also sends it to TestFlight.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: check = nothing is sent; upload = send to TestFlight
+        type: choice
+        options: [check, upload]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buio-ios-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and sign
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 60
+    # The secrets are kept in this environment: main branch only, and a person must approve each run.
+    environment: app-store
+    defaults:
+      run:
+        working-directory: mobile-app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            mobile-app
+            src
+            legal
+            docs
+            shared
+            ai-chat-app
+            online-homework-app/lib
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Select Xcode
+        run: node ci/select-xcode.mjs
+      - name: Install mobile dependencies only
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare and test the app
+        run: |
+          npm run prepare:app
+          npx cap sync ios
+          npm test
+      - name: Build, sign, check and send
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$ACTION" = upload ]; then node scripts/ios-release.mjs --upload; else node scripts/ios-release.mjs; fi

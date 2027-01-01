@@ -1,7 +1,9 @@
 {
-  "appId": "com.buiosch.learning.pilot",
+  "appId": "com.buioplatform.learning",
   "appName": "杯澳學習平台",
-  "backendUrl": "https://buiosch.onrender.com",
-  "version": "0.2.0",
-  "buildNumber": 12
+  "backendUrl": "https://app.buioplatform.com",
+  "backupUrl": "https://app2.buioplatform.com",
+  "reviewUrl": "https://review.buioplatform.com",
+  "version": "1.0.0",
+  "buildNumber": 1
 }

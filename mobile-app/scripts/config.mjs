@@ -16,20 +16,26 @@ export async function configuration({ backendUrl, development = false } = {}) {
   const settings = JSON.parse(await readFile(new URL('../mobile.config.json', import.meta.url), 'utf8'));
   const origin = validateBackend(backendUrl || settings.backendUrl, { development });
   const url = new URL(origin);
+  // The website moves to its paired address by itself when a connection stalls
+  // (shared/socket-health.js). The app must follow it, but only for the real site.
+  const paired = !backendUrl && settings.backupUrl ? validateBackend(settings.backupUrl) : '';
+  // The demonstration school for App Review (docs/app-store-submission.md). Allowed, never moved to by itself.
+  const review = paired && settings.reviewUrl ? validateBackend(settings.reviewUrl) : '';
   return {
+    paired,
+    review,
     settings: { ...settings, backendUrl: origin },
     capacitor: {
       appId: settings.appId,
       appName: settings.appName,
       webDir: 'www',
       appendUserAgent: `BuiOApp/${settings.version}`,
-      // Compatibility pilot: keep the website's first-party cookies, CSP,
-      // media URLs, relative navigation and Socket.IO sessions intact.
-      // server.url is deliberately a pilot option, not an offline app build.
+      // The modules are the school's live service. Loading them from their own address
+      // keeps first-party cookies, CSP, media, relative links and Socket.IO intact.
       server: {
         url: origin,
         cleartext: url.protocol === 'http:',
-        allowNavigation: [url.host],
+        allowNavigation: [url.host, ...[paired, review].filter(Boolean).map(address => new URL(address).host)],
         errorPath: 'offline.html'
       },
       ios: {
