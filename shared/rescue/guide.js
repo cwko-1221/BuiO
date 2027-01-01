@@ -5,7 +5,7 @@ import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
 import {bar} from './boards/bar.js';
 import {esc,fmtHtml,button,cards} from './boards/common.js';
-import {animateStep,snapshotSvg} from './animate.js?v=guide16';
+import {animateStep,snapshotSvg} from './animate.js?v=guide17';
 import groups from './plans/groups.js';
 import fractions from './plans/fractions.js';
 import columns from './plans/columns.js';
@@ -42,7 +42,7 @@ import {opsTree as opsTreeBoard} from './boards/ops-tree.js';
 import {convert as convertBoard} from './boards/convert.js';
 import {unitConvert as unitConvertBoard} from './boards/unit-convert.js';
 import {chickenRabbit as chickenRabbitBoard} from './boards/chicken-rabbit.js';
-import {instrument as instrumentBoard} from './boards/instrument.js?v=guide16';
+import {instrument as instrumentBoard} from './boards/instrument.js?v=guide17';
 import {concept as conceptBoard} from './boards/concept.js';
 import {organizer as organizerBoard} from './boards/organizer.js';
 const planners={'part-whole':partWhole,groups,fractions,columns,balance,compare,remainder:remainderPlan,perimeter:perimeterPlan,area:areaPlan,multiples:multiplesPlan,percent:percentPlan,rate:ratePlan,multiply:multiplyPlan,'long-div':longDivPlan,'ops-tree':opsTreePlan,convert:convertPlan,'unit-convert':unitConvertPlan,'chicken-rabbit':chickenRabbitPlan,instrument:instrumentPlan,concept:conceptPlan,organizer:organizerPlan};
@@ -182,7 +182,7 @@ export function mount(session,heading,close){
     wrap.classList.toggle('compact',session.finished);
     wrap.classList.toggle('rg-hint',w.level>=2);
     wrap.innerHTML='<header><strong>'+labels[s.stage]+'　'+(session.index+1)+' / '+p.steps.length+'</strong>'+button('關閉','close')+'</header>'+
-      '<p tabindex="-1">'+fmtHtml(w.needSubtotal?'第一步算出多少？':w.rephrase?s.help[1]:s.ask)+'</p><div class="rg-controls">'+controls+'</div>'+
+      '<p tabindex="-1"><span class="rg-say">'+fmtHtml(w.needSubtotal?'第一步算出多少？':w.rephrase?s.help[1]:s.ask)+'</span></p><div class="rg-controls">'+controls+'</div>'+
       '<div role="status">'+fmtHtml(w.message)+'</div><footer>'+
       (controls.includes('<svg')?button('重播','replay'):'')+
       (session.index?button('上一步','back'):'')+button('重做這步','redo')+(!session.finished&&!w.assisted?button('再幫我一點','help'):'')+'</footer>';

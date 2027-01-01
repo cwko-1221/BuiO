@@ -6,6 +6,7 @@ body.rg-open{box-sizing:border-box}
 .rg-panel header,.rg-panel footer,.rg-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
 .rg-panel header{justify-content:space-between;color:#076665}
 .rg-panel p{font-weight:700;font-size:18px;margin-top:4px;margin-bottom:8px}
+.rg-panel .rg-say{display:inline-block;max-width:100%}
 .rg-panel button,.rg-stem button,.rg-panel input{display:inline-block;min-width:44px;min-height:44px;padding:5px 10px;border-radius:12px;background:white;border:1px solid #7fa7ac;font:600 16px/1.35 system-ui,sans-serif;color:#115563;cursor:pointer}
 .rg-panel button:hover,.rg-panel button:focus-visible,.rg-stem button:focus-visible{background:#e5f6ff;outline:2px solid #176fbb}
 .rg-panel button[aria-pressed=true],.rg-panel .rg-main{background:#086d70;color:white}

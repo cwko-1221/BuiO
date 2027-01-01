@@ -150,7 +150,7 @@
       button.onclick=()=>{
         if(steps?.[index]!==step)return;
         if(op===step.choose)return advance();
-        caption.textContent=step.retry+' 再選一次。';
+        caption.innerHTML = fmtFracHtml(step.retry+' 再選一次。');
         layout();
       };
       signs.append(button);
@@ -192,6 +192,34 @@
     english: ['.item-hint','.word-row','.tts-btn'],
     chinese: ['.char-display','.jyutping-display','.meaning-display','.tts-btn']
   };
+  const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmtFracHtml = s => escHtml(s).replace(/(?:(\d+)\s+)?(\d+|？|\?)\s*\/\s*(\d+|？|\?)/g, (_, w, n, d) => {
+    const f = `<span class="rg-frac"><span class="rg-fn">${n}</span><span class="rg-fd">${d}</span></span>`;
+    return w ? `<span class="rg-mixed"><span>${w}</span>${f}</span>` : f;
+  });
+  function plainText(el) {
+    if (!el) return '';
+    if (el.dataset?.exercise) return el.dataset.exercise;
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('.rg-mixed').forEach(m => {
+      const w = m.firstElementChild?.textContent?.trim() || '';
+      const f = m.querySelector('.rg-frac');
+      const fn = f?.querySelector('.rg-fn')?.textContent?.trim() || '';
+      const fd = f?.querySelector('.rg-fd')?.textContent?.trim() || '';
+      if (w && fn && fd) m.replaceWith(`${w} ${fn}/${fd}`);
+    });
+    copy.querySelectorAll('.rg-frac').forEach(f => {
+      const fn = f.querySelector('.rg-fn')?.textContent?.trim() || '';
+      const fd = f.querySelector('.rg-fd')?.textContent?.trim() || '';
+      if (fn && fd) f.replaceWith(`${fn}/${fd}`);
+    });
+    copy.querySelectorAll('.display-fraction').forEach(f => {
+      const fn = f.firstElementChild?.textContent?.trim() || '';
+      const fd = f.lastElementChild?.textContent?.trim() || '';
+      if (fn && fd) f.replaceWith(`${fn}/${fd}`);
+    });
+    return copy.textContent.replace(/\s+/g, ' ').trim();
+  }
   // Read only visible exercise blocks. Never serialise the page, forms, or answer data.
   function read(root) {
     const blocks = subject === 'math' ? [root] : fields[subject].flatMap(sel => [...root.querySelectorAll(sel)]);
@@ -204,16 +232,16 @@
         const copy = el.cloneNode(true);
         copy.querySelectorAll('small').forEach(node=>node.remove());
         copy.querySelectorAll('[data-gap]').forEach(node=>node.replaceWith(' ___ '));
-        return copy.textContent.slice(0,600);
+        return plainText(copy).slice(0,600);
       }
-      if (el.matches('.tray')) return [...el.querySelectorAll('button')].map(btn=>btn.textContent).join(' / ').slice(0,600);
+      if (el.matches('.tray')) return [...el.querySelectorAll('button')].map(btn=>plainText(btn)).join(' / ').slice(0,600);
       if (el.matches('.word-row')) return '_'.repeat(Math.min(60,el.children.length));
       if (el.matches('.filltext')) {
         const copy = el.cloneNode(true);
         copy.querySelectorAll('button,input').forEach(child=>child.replaceWith(' ___ '));
-        return copy.textContent.slice(0,600);
+        return plainText(copy).slice(0,600);
       }
-      return el.innerText.trim().slice(0,600);
+      return plainText(el).slice(0,600);
     });
     const picture = nodes.find(el=>el.matches('img'));
     return {nodes,picture,body:{subject,texts,english:!!en,...(subject === 'homework' ? {
@@ -432,11 +460,11 @@
     if(!heading)return false;
     const key=attempt.key||root;
     const fillEl=subject==='homework'&&root.dataset.exerciseKind==='fill'?root.querySelector('.filltext'):null;
-    let text=heading.dataset.exercise||heading.textContent||'';
+    let text=plainText(heading);
     if(fillEl&&fillEl!==heading){
       const copy=fillEl.cloneNode(true);
       copy.querySelectorAll('button,input').forEach(ch=>ch.replaceWith(' ___ '));
-      text=(text+' '+copy.textContent).trim();
+      text=(text+' '+plainText(copy)).trim();
     }
     const payload={...attempt,text,tool:attempt.tool||root.dataset.instrument||'',exerciseKind:attempt.exerciseKind||root.dataset.exerciseKind||''};
     let lesson=lessons.get(key);
@@ -539,9 +567,9 @@
 
   function locate(el,quote,occurrence=0) {
     if (!quote) return el;
-    if(el.dataset.exercise && /^\d+\s*\/\s*\d+$/.test(quote)){
-      const matches=[...el.querySelectorAll('.display-fraction')].filter(n=>
-        n.firstChild.textContent+'/'+n.lastChild.textContent===quote.replace(/\s/g,''));
+    if(/^\d+\s*\/\s*\d+$/.test(quote)){
+      const matches=[...el.querySelectorAll('.display-fraction, .rg-frac')].filter(n=>
+        (n.firstElementChild?.textContent||'').trim()+'/'+(n.lastElementChild?.textContent||'').trim()===quote.replace(/\s/g,''));
       if(matches[occurrence])return matches[occurrence];
     }
     const normal=s=>s.replace(/[−－–]/g,'-').replace(/（/g,'(').replace(/）/g,')');
@@ -683,9 +711,13 @@
     }
     dockPanel(true);
     show.hidden = false;
+    ctx.clearRect(0,0,paper.width,paper.height);
     find('strong').textContent = source + '  ·  ' + (index+1)+' / '+steps.length;
     find('.next').textContent = index+1 < steps.length ? say('再教一步','Next step') : say('等我試吓','My turn');
-    caption.textContent = step.caption;
+    caption.getAnimations?.().forEach(a=>a.cancel());
+    caption.style.clipPath = '';
+    caption.style.opacity = '';
+    caption.innerHTML = '<span class="rg-say">' + fmtFracHtml(step.caption) + '</span>';
     askSign(step);
     const board = steps.board;
     panel.classList.toggle('columns',!!board);
@@ -695,17 +727,24 @@
     paper.setAttribute('aria-label',board ? screen.body.texts[0]+' · '+step.caption : step.formula || '');
     if (board) draw(ctx,plan,0);
     layout();
+    const capSpan = caption.querySelector('.rg-say') || caption;
     if (!reduced && !step.count && !step.svg && (!board || !index)) {
       for (const [i,shape] of [ring,arrow].entries()) {
+        shape.getAnimations?.().forEach(a=>a.cancel());
         const n = shape.getTotalLength();
         shape.style.strokeDasharray = n;
         shape.animate([{strokeDashoffset:n},{strokeDashoffset:0}],{duration:i?330:700,delay:i*660,fill:'both'});
       }
-      caption.style.clipPath = 'inset(0 100% 0 0)';
-      const capAnim = caption.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,delay:220,fill:'both'});
-      capAnim.onfinish = () => { caption.style.clipPath = ''; };
+      capSpan.style.clipPath = 'inset(0 100% 0 0)';
+      capSpan.style.opacity = '0';
+      const capAnim = capSpan.animate(
+        [{clipPath:'inset(0 100% 0 0)',opacity:0},{clipPath:'inset(0 100% 0 0)',opacity:1,offset:0.02},{clipPath:'inset(0)',opacity:1}],
+        {duration:850,delay:220,fill:'both'}
+      );
+      capAnim.onfinish = () => { capSpan.style.clipPath = ''; capSpan.style.opacity = ''; };
     } else {
-      caption.style.clipPath = '';
+      capSpan.style.clipPath = '';
+      capSpan.style.opacity = '';
     }
     const start = performance.now();
     function write(now) {

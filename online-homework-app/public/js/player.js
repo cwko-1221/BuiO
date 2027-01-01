@@ -133,7 +133,7 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
           i++;
           const size = Math.min(16, Math.max(4, ...part.accept.map(item => [...item].reduce((sum, char) => sum + (char > '\u00ff' ? 2 : 1), 1))));
           const state = checked ? mark(right[i]) : lock[i] ? 'right' : '';
-          if (question.bank) return `<button type="button" class="slot inline ${state}" data-blank="${i}" ${off || (lock[i] ? 'disabled' : '')}>${esc(value[i]) || '&nbsp;'.repeat(6)}</button>`;
+          if (question.bank) return `<button type="button" class="slot inline ${state}" data-blank="${i}" ${off || (lock[i] ? 'disabled' : '')}>${value[i] ? showText(value[i]) : '&nbsp;'.repeat(6)}</button>`;
           return `<input class="blank ${state}" data-input="${i}" style="width:${size + 2}ch" value="${esc(value[i])}" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${esc(t('blankN', { n: i + 1 }))}" ${off || (lock[i] ? 'disabled' : '')}>`;
         }).join('');
         if (!question.bank) return `<p class="filltext">${text}</p>`;
@@ -150,12 +150,12 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
         const show = i => chip(items[i].text, `data-item="${i}" ${off || (lock[i] ? 'disabled' : '')}`, `${held === i ? 'held' : ''} ${checked ? mark(right[i]) : lock[i] ? 'right' : ''}`);
         const free = core.shuffled(items.length, seedOf(question)).filter(i => value[i] === null);
         return `${checked ? '' : `<p class="how">${t('howSort')}</p><div class="tray" data-drop="tray">${free.map(show).join('') || `<span class="muted">${t('allPlaced')}</span>`}</div>`}
-          <div class="bins">${question.groups.map((group, g) => `<div class="bin" data-drop="${g}" ${checked ? '' : 'role="button" tabindex="0"'}><h4>${esc(group.name)}</h4><div>${value.map((chosen, i) => chosen === g ? show(i) : '').join('')}</div></div>`).join('')}</div>`;
+          <div class="bins">${question.groups.map((group, g) => `<div class="bin" data-drop="${g}" ${checked ? '' : 'role="button" tabindex="0"'}><h4>${showText(group.name)}</h4><div>${value.map((chosen, i) => chosen === g ? show(i) : '').join('')}</div></div>`).join('')}</div>`;
       }
       case 'match': {
         const free = core.shuffled(question.pairs.length, seedOf(question)).filter(i => !value.includes(i));
         const show = (i, state = '') => chip(question.pairs[i][1], `data-item="${i}" ${off || (state === 'right' ? 'disabled' : '')}`, `${held === i ? 'held' : ''} ${state}`);
-        return `${checked ? '' : `<p class="how">${t('howMatch')}</p>`}<div class="pairs">${question.pairs.map((pair, i) => `<div class="pair"><span class="left">${esc(pair[0])}</span>
+        return `${checked ? '' : `<p class="how">${t('howMatch')}</p>`}<div class="pairs">${question.pairs.map((pair, i) => `<div class="pair"><span class="left">${showText(pair[0])}</span>
             <div class="slot" data-drop="${i}" ${checked ? '' : 'role="button" tabindex="0"'}>${value[i] === null ? '' : show(value[i], checked ? mark(right[i]) : lock[i] ? 'right' : '')}</div></div>`).join('')}</div>
           ${checked ? '' : `<div class="tray" data-drop="tray">${free.map(i => show(i)).join('') || `<span class="muted">${t('allPlaced')}</span>`}</div>`}`;
       }
@@ -280,10 +280,10 @@ export function createPlayer(root, { content, answers = {}, seed = '', preview =
     if (manual(question)) return checked ? `<div class="feedback wait">${t('teacherWillMark')}</div>` : '';
     if (question.type === 'word') { const mark = core.markOf(question, tries); return mark === null ? `<div class="feedback wait">${t('teacherHears')}</div>` : `<div class="feedback ${mark === 1 ? 'good' : 'try'}" role="status"><b>${t(mark === 1 ? 'wordGood' : 'wordTry')}</b>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}</div>`; }
     const right = core.partsRight(question, tries[tries.length - 1]).every(Boolean);
-    if (right) return `<div class="feedback good" role="status"><b>${t(tries.length === 1 ? 'rightFirst' : 'rightSecond')}</b>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}</div>`;
+    if (right) return `<div class="feedback good" role="status"><b>${t(tries.length === 1 ? 'rightFirst' : 'rightSecond')}</b>${question.explain ? `<p>${showLines(question.explain)}</p>` : ''}</div>`;
     if (!checked && content.subject==='math' && question.byAi && question.hint) return '<div class="feedback try" role="status"><b>'+t('tryAgain')+'</b><p>'+t('mathRetry')+'</p></div>';
-    if (!checked) return `<div class="feedback try" role="status"><b>${t('tryAgain')}</b>${question.hint ? `<p data-icon="bulb">${lines(question.hint)}</p>` : ''}</div>`;
-    return `<div class="feedback bad" role="status"><b>${t('answerIs')}</b><p>${question.type === 'spot' ? t('seeAreas') : ['mark', 'fix', 'punct'].includes(question.type) ? t('seeText') : lines(core.correctText(question))}</p>${question.explain ? `<p>${lines(question.explain)}</p>` : ''}${question.evidence ? `<p class="evidence">${t(heardPassage ? 'fromSound' : 'fromText')}：「${lines(question.evidence)}」</p>` : ''}</div>`;
+    if (!checked) return `<div class="feedback try" role="status"><b>${t('tryAgain')}</b>${question.hint ? `<p data-icon="bulb">${showLines(question.hint)}</p>` : ''}</div>`;
+    return `<div class="feedback bad" role="status"><b>${t('answerIs')}</b><p>${question.type === 'spot' ? t('seeAreas') : ['mark', 'fix', 'punct'].includes(question.type) ? t('seeText') : showLines(core.correctText(question))}</p>${question.explain ? `<p>${showLines(question.explain)}</p>` : ''}${question.evidence ? `<p class="evidence">${t(heardPassage ? 'fromSound' : 'fromText')}：「${showLines(question.evidence)}」</p>` : ''}</div>`;
   }
 
   // ------------------------------------------------------------ reading aloud

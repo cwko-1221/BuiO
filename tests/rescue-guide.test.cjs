@@ -365,8 +365,12 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
  const rescueSrc=fs.readFileSync(require('path').join(__dirname,'../shared/rescue.js'),'utf8');
  const rescueCss=fs.readFileSync(require('path').join(__dirname,'../shared/rescue.css'),'utf8');
  assert.match(rescueSrc,/function dockPanel/);
+ assert.match(rescueSrc,/function plainText/);
+ assert.match(rescueSrc,/fmtFracHtml/);
  assert.doesNotMatch(rescueSrc,/window\.scrollBy/);
  assert.match(rescueCss,/#rescue-note\s*\{[^}]*position:relative/);
+ assert.match(rescueCss,/#rescue-note\s+\.rg-frac/);
+ assert.match(animSrc,/visibility\s*=\s*'hidden'/);
  // 7. Fraction shading tool parses question.answer even when text omits raw fraction, and grades accurately via core.partsRight
  const eqCircleQ={type:'tool',tool:'fraction',shape:'circle',parts:8,answer:'3/4'};
  const eqCircleSess=prepare({text:'把圓形塗上指定分數。',tool:'fraction',question:eqCircleQ},core);

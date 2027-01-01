@@ -139,27 +139,33 @@ export function animateStep(wrap, prevKeys = null) {
   const runningAnims = [];
   const styleCleanups = [];
 
-  const pEl = wrap.querySelector('p');
+  const pEl = wrap.querySelector('p .rg-say') || wrap.querySelector('p');
   if (pEl && typeof pEl.animate === 'function') {
+    pEl.getAnimations?.().forEach(a => a.cancel());
     pEl.style.clipPath = 'inset(0 100% 0 0)';
+    pEl.style.opacity = '0';
     const a = pEl.animate(
-      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.55 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 950, easing: 'ease-out', fill: 'both' }
+      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 100% 0 0)', opacity: 1, offset: 0.02 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
+      { duration: 700, easing: 'ease-out', fill: 'both' }
     );
-    a.onfinish = () => { pEl.style.clipPath = ''; };
+    const clearP = () => { pEl.style.clipPath = ''; pEl.style.opacity = ''; };
+    a.onfinish = clearP;
     runningAnims.push(a);
-    styleCleanups.push(() => { pEl.style.clipPath = ''; });
+    styleCleanups.push(clearP);
   }
   const outEl = wrap.querySelector('output');
   if (outEl && typeof outEl.animate === 'function') {
+    outEl.getAnimations?.().forEach(a => a.cancel());
     outEl.style.clipPath = 'inset(0 100% 0 0)';
+    outEl.style.opacity = '0';
     const a = outEl.animate(
-      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.55 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
-      { duration: 720, delay: 320, easing: 'ease-out', fill: 'both' }
+      [{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 100% 0 0)', opacity: 1, offset: 0.02 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }],
+      { duration: 680, delay: 260, easing: 'ease-out', fill: 'both' }
     );
-    a.onfinish = () => { outEl.style.clipPath = ''; };
+    const clearOut = () => { outEl.style.clipPath = ''; outEl.style.opacity = ''; };
+    a.onfinish = clearOut;
     runningAnims.push(a);
-    styleCleanups.push(() => { outEl.style.clipPath = ''; });
+    styleCleanups.push(clearOut);
   }
   const statusEl = wrap.querySelector('[role=status]:not(:empty)');
   if (statusEl && typeof statusEl.animate === 'function') {
@@ -226,14 +232,16 @@ export function animateStep(wrap, prevKeys = null) {
     const weight = Math.min(48, 12 + batch.length * 0.35);
     const entries = batch.map(el => {
       const origOp = el.style.opacity;
+      const origVis = el.style.visibility;
       el.style.opacity = '0';
+      el.style.visibility = 'hidden';
       let center = { x: vbW / 2, y: 40 };
       try {
         const b = el.getBBox();
         center = toSvgPoint(svg, el, b.x + b.width / 2, b.y + b.height / 2);
       } catch {}
-      cleanups.push(() => { el.style.opacity = origOp; });
-      return { el, origOp, center };
+      cleanups.push(() => { el.style.opacity = origOp; el.style.visibility = origVis; });
+      return { el, origOp, origVis, center };
     });
     tasks.push({
       start: cursor,
@@ -243,13 +251,14 @@ export function animateStep(wrap, prevKeys = null) {
         let tip = null;
         for (let i = 0; i < n; i++) {
           const local = Math.max(0, Math.min(1, t * n - i + 0.6));
+          if (local > 0) entries[i].el.style.visibility = entries[i].origVis;
           entries[i].el.style.opacity = local >= 1 ? entries[i].origOp : String(local);
           if (local > 0 && local < 1) tip = entries[i].center;
         }
         return tip || entries[Math.min(n - 1, Math.floor(t * n))].center;
       },
       done() {
-        for (const e of entries) e.el.style.opacity = e.origOp;
+        for (const e of entries) { e.el.style.opacity = e.origOp; e.el.style.visibility = e.origVis; }
       }
     });
     cursor += weight + 4;
@@ -266,11 +275,14 @@ export function animateStep(wrap, prevKeys = null) {
       const origDash = el.style.strokeDasharray;
       const origOff = el.style.strokeDashoffset;
       const origFillOp = el.style.fillOpacity;
+      const origVis = el.style.visibility;
       const hasFill = (el.getAttribute('fill') || '').toLowerCase() !== 'none' && el.getAttribute('fill') !== 'transparent';
+      el.style.visibility = 'hidden';
       el.style.strokeDasharray = `${len} ${len + 2}`;
       el.style.strokeDashoffset = String(len);
       if (hasFill) el.style.fillOpacity = '0';
       const restore = () => {
+        el.style.visibility = origVis;
         el.style.strokeDasharray = origDash;
         el.style.strokeDashoffset = origOff;
         if (hasFill) el.style.fillOpacity = origFillOp;
@@ -281,6 +293,7 @@ export function animateStep(wrap, prevKeys = null) {
         start: cursor,
         weight,
         apply(t) {
+          el.style.visibility = origVis;
           const cur = Math.max(0.01, len * t);
           el.style.strokeDashoffset = String(Math.max(0, len - cur));
           if (hasFill) el.style.fillOpacity = String(Math.max(0, (t - 0.35) / 0.65));
@@ -316,10 +329,13 @@ export function animateStep(wrap, prevKeys = null) {
         const origDash = el.style.strokeDasharray;
         const origOff = el.style.strokeDashoffset;
         const origFillOp = el.style.fillOpacity;
+        const origVis = el.style.visibility;
+        el.style.visibility = 'hidden';
         el.style.strokeDasharray = `${len} ${len + 2}`;
         el.style.strokeDashoffset = String(len);
         el.style.fillOpacity = '0';
         const restore = () => {
+          el.style.visibility = origVis;
           el.style.strokeDasharray = origDash;
           el.style.strokeDashoffset = origOff;
           el.style.fillOpacity = origFillOp;
@@ -330,6 +346,7 @@ export function animateStep(wrap, prevKeys = null) {
           start: cursor,
           weight,
           apply(t) {
+            el.style.visibility = origVis;
             const cur = Math.max(0.01, len * t);
             el.style.strokeDashoffset = String(Math.max(0, len - cur));
             el.style.fillOpacity = String(Math.max(0, (t - 0.35) / 0.65));
@@ -343,14 +360,17 @@ export function animateStep(wrap, prevKeys = null) {
         cursor += weight + 6;
       } else {
         const origOp = el.style.opacity;
+        const origVis = el.style.visibility;
         el.style.opacity = '0';
-        const restore = () => { el.style.opacity = origOp; };
+        el.style.visibility = 'hidden';
+        const restore = () => { el.style.opacity = origOp; el.style.visibility = origVis; };
         cleanups.push(restore);
         const weight = Math.max(8, Math.min(18, (bbox.width + bbox.height) * 0.08));
         tasks.push({
           start: cursor,
           weight,
           apply(t) {
+            el.style.visibility = origVis;
             el.style.opacity = String(t);
             return toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.55);
           },
@@ -367,7 +387,7 @@ export function animateStep(wrap, prevKeys = null) {
       try { bbox = el.getBBox(); } catch { continue; }
       if (!bbox || bbox.width < 0.5 || bbox.height < 0.5) continue;
 
-      // Smooth direct clip reveal — zero font swapping, zero erasing/rewriting!
+      // Strictly hide element via visibility:hidden BEFORE its turn so zero-area clipPath never flashes text!
       const cid = 'rg-clip-' + (++clipSeq);
       const cp = svgEl('clipPath', { id: cid });
       const inkChars = normalizeInk(el.textContent || '');
@@ -375,14 +395,17 @@ export function animateStep(wrap, prevKeys = null) {
       const cr = svgEl('rect', {
         x: (bbox.x - 3).toFixed(1),
         y: (bbox.y - 4).toFixed(1),
-        width: singleChar ? (bbox.width + 6).toFixed(1) : '0',
-        height: singleChar ? '0' : (bbox.height + 8).toFixed(1)
+        width: singleChar ? (bbox.width + 6).toFixed(1) : '0.5',
+        height: singleChar ? '0.5' : (bbox.height + 8).toFixed(1)
       });
       cp.append(cr);
       ensureDefs().append(cp);
       const origClip = el.getAttribute('clip-path');
+      const origVis = el.style.visibility;
+      el.style.visibility = 'hidden';
       el.setAttribute('clip-path', `url(#${cid})`);
       const restore = () => {
+        el.style.visibility = origVis;
         if (origClip === null) el.removeAttribute('clip-path');
         else el.setAttribute('clip-path', origClip);
         cp.remove();
@@ -406,8 +429,9 @@ export function animateStep(wrap, prevKeys = null) {
           start: cursor,
           weight,
           apply(t) {
-            if (singleChar) cr.setAttribute('height', ((bbox.height + 8) * Math.min(1, t * 1.08)).toFixed(1));
-            else cr.setAttribute('width', ((bbox.width + 6) * t).toFixed(1));
+            el.style.visibility = origVis;
+            if (singleChar) cr.setAttribute('height', Math.max(0.5, (bbox.height + 8) * Math.min(1, t * 1.08)).toFixed(1));
+            else cr.setAttribute('width', Math.max(0.5, (bbox.width + 6) * t).toFixed(1));
 
             const scaledIdx = t * charInfos.length;
             const ci = Math.min(charInfos.length - 1, Math.floor(scaledIdx));
@@ -434,7 +458,8 @@ export function animateStep(wrap, prevKeys = null) {
           start: cursor,
           weight,
           apply(t) {
-            cr.setAttribute('width', ((bbox.width + 6) * t).toFixed(1));
+            el.style.visibility = origVis;
+            cr.setAttribute('width', Math.max(0.5, (bbox.width + 6) * t).toFixed(1));
             const bob = Math.sin(t * Math.PI * 5) * Math.min(2.2, bbox.height * 0.14);
             return toSvgPoint(svg, el, bbox.x + bbox.width * t, bbox.y + bbox.height * 0.72 + bob);
           },
