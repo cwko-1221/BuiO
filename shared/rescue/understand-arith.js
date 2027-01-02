@@ -92,6 +92,120 @@ function buildDivStages(dividendStr,divisorInt,allowExtend=false){
   return {digits,dotAfterDigit,stages};
 }
 
+function buildVerticalMulRel(a,b){
+  const top=a.length>=b.length?a:b, bot=a.length>=b.length?b:a;
+  if(bot.length<=2){
+    const rows=[];
+    for(let shift=bot.length-1;shift>=0;shift--){
+      const bDigit=Number(bot[bot.length-1-shift]);
+      if(bDigit===0)continue;
+      let carry=0;
+      const cells=[];
+      for(let c=0;c<top.length;c++){
+        const aDigit=Number(top[top.length-1-c]);
+        const raw=aDigit*bDigit+carry;
+        const isTop=c===top.length-1;
+        cells.push({aCol:c,aDigit,inCarry:carry,raw,digit:raw%10,outCarry:Math.floor(raw/10),isTop,prefix:String(raw)});
+        carry=Math.floor(raw/10);
+      }
+      const rowVal=Number(top)*bDigit*(10**shift);
+      rows.push({shift,bCol:shift,bDigit,cells,rowVal,rowStr:String(rowVal)});
+    }
+    if(rows.length>=1)return {mode:'vertical',a:top,b:bot,rows};
+  }
+  const na=+a, parts=[], digits=[...b];
+  digits.forEach((ch,i)=>{
+    const d=+ch; if(!d)return;
+    const placeVal=d*(10**(digits.length-1-i));
+    parts.push({key:'p'+i,head:'× '+placeVal,expr:a+' × '+placeVal,val:na*placeVal});
+  });
+  if(parts.length<=1)return {mode:'array',a,b};
+  return {mode:'partial',a,b,rowLabel:a,topLabel:b+' 拆成各位',parts};
+}
+
+function buildBinarySub(aRaw,opSym,bRaw,valStr,core){
+  const numRe=/^\d+(?:\.\d+)?$/;
+  if(!numRe.test(aRaw)||!numRe.test(bRaw)||!numRe.test(valStr))return null;
+  const isInt=!aRaw.includes('.')&&!bRaw.includes('.');
+  const isPow10=x=>/^(?:10|100|1000)$/.test(x);
+  const isDec10=x=>/^0\.(?:1|01|001)$/.test(x);
+
+  if(opSym==='+'||opSym==='-'){
+    const valA=core.evaluate(aRaw), valB=core.evaluate(bRaw);
+    if(opSym==='-'&&Number(valA.n)*Number(valB.d)<Number(valB.n)*Number(valA.d))return null;
+    if(isInt){
+      const na=+aRaw, nb=+bRaw;
+      if((opSym==='+'&&na<10&&nb<10)||(opSym==='-'&&na<=10&&nb<10)){
+        return {kind:'compact',relation:{a:aRaw,b:bRaw,op:opSym,val:valStr}};
+      }
+    }
+    const dpA=(aRaw.split('.')[1]||'').length, dpB=(bRaw.split('.')[1]||'').length, dp=Math.max(dpA,dpB);
+    const pad=s=>{
+      if(!dp)return s;
+      const [w,f='']=s.split('.');
+      return w+'.'+f.padEnd(dp,'0');
+    };
+    return {kind:'columns',relation:{a:pad(aRaw),b:pad(bRaw),op:opSym,dp}};
+  }
+
+  if(opSym==='×'){
+    if(isInt&&+aRaw<=10&&+bRaw<=10){
+      return {kind:'compact',relation:{a:aRaw,b:bRaw,op:'×',val:valStr}};
+    }
+    if(isPow10(bRaw)||isDec10(bRaw)){
+      const dir=isPow10(bRaw)?'right':'left';
+      const places=isPow10(bRaw)?bRaw.length-1:bRaw.split('.')[1].length;
+      return {kind:'multiply',relation:{mode:'scale10',a:aRaw,b:bRaw,op:'×',dir,places}};
+    }
+    if(isPow10(aRaw)||isDec10(aRaw)){
+      const dir=isPow10(aRaw)?'right':'left';
+      const places=isPow10(aRaw)?aRaw.length-1:aRaw.split('.')[1].length;
+      return {kind:'multiply',relation:{mode:'scale10',a:bRaw,b:aRaw,op:'×',dir,places}};
+    }
+    if(!isInt){
+      const dpA=(aRaw.split('.')[1]||'').length, dpB=(bRaw.split('.')[1]||'').length;
+      const intA=String(Number(aRaw.replace('.',''))), intB=String(Number(bRaw.replace('.','')));
+      return {kind:'multiply',relation:{mode:'decimal',a:aRaw,b:bRaw,dpA,dpB,intA,intB}};
+    }
+    return {kind:'multiply',relation:buildVerticalMulRel(aRaw,bRaw)};
+  }
+
+  if(opSym==='÷'){
+    if(isInt&&+bRaw>0&&+bRaw<=10&&+aRaw%+bRaw===0&&+aRaw/+bRaw<=10){
+      return {kind:'compact',relation:{a:aRaw,b:bRaw,op:'÷',val:valStr}};
+    }
+    if(isPow10(bRaw)||isDec10(bRaw)){
+      const dir=isPow10(bRaw)?'left':'right';
+      const places=isPow10(bRaw)?bRaw.length-1:bRaw.split('.')[1].length;
+      return {kind:'multiply',relation:{mode:'scale10',a:aRaw,b:bRaw,op:'÷',dir,places}};
+    }
+    if(!isInt){
+      const dpB=(bRaw.split('.')[1]||'').length;
+      if(dpB>0){
+        const factor=10**dpB;
+        const newA=core.showNumber(core.evaluate(aRaw+'×'+factor),false);
+        const newB=core.showNumber(core.evaluate(bRaw+'×'+factor),false);
+        const built=/^\d+$/.test(newB)&&+newB>0?buildDivStages(newA,+newB,true):{digits:newA.replace('.',''),dotAfterDigit:newA.indexOf('.'),stages:[]};
+        const stages=built.stages.length&&built.stages.at(-1).rem===0?built.stages:[];
+        return {kind:'long-div',relation:{mode:'decimal-shift',a:aRaw,b:bRaw,factor,shift:dpB,newA,newB,divB:+newB,digits:built.digits,dotAfterDigit:built.dotAfterDigit,stages}};
+      }
+      if(/^\d+$/.test(bRaw)&&+bRaw>0){
+        const built=buildDivStages(aRaw,+bRaw,true);
+        if(built.stages.length&&built.stages.at(-1).rem===0){
+          return {kind:'long-div',relation:{mode:'decimal-dividend',a:aRaw,b:bRaw,divB:+bRaw,digits:built.digits,dotAfterDigit:built.dotAfterDigit,stages:built.stages}};
+        }
+      }
+      return {kind:'compact',relation:{a:aRaw,b:bRaw,op:'÷',val:valStr}};
+    }
+    if(/^\d+$/.test(aRaw)&&/^\d+$/.test(bRaw)&&+bRaw>0&&+aRaw%+bRaw===0){
+      const built=buildDivStages(aRaw,+bRaw,false);
+      return {kind:'long-div',relation:{mode:'integer',a:+aRaw,b:+bRaw,divB:+bRaw,quotientOnly:false,digits:built.digits,dotAfterDigit:-1,stages:built.stages}};
+    }
+    return {kind:'compact',relation:{a:aRaw,b:bRaw,op:'÷',val:valStr}};
+  }
+  return null;
+}
+
 function buildOpsTree(exprText,core,valid){
   const clean=normExpr(exprText).replace(/=\s*\??$/,'').trim();
   const tokens=tokenizeArith(clean);
@@ -102,7 +216,6 @@ function buildOpsTree(exprText,core,valid){
   const fullVal=core.evaluate(evalExpr);
   if(!fullVal||!valid(evalExpr))return null;
   const isFrac=tokens.some(t=>t.includes('/'));
-  // Clone and iteratively collapse highest-priority ready leaf-op (leftmost deepest)
   const clone=n=>n.type==='num'?{...n}:{type:'op',op:n.op,left:clone(n.left),right:clone(n.right)};
   let cur=clone(ast);
   const ops=[];
@@ -111,44 +224,50 @@ function buildOpsTree(exprText,core,valid){
   const annotate=(n,d=0)=>{
     if(n.type==='num')return;
     depthMap.set(n,d);
-    const nextD=d+(n.left.type==='op'||n.right.type==='op'?1:0);
     annotate(n.left,d+1);annotate(n.right,d+1);
   };
   while(cur.type==='op'){
     depthMap.clear();
     annotate(cur,0);
-    // Find all op nodes whose both children are numbers (ready to evaluate) OR all op nodes in current AST to build distractors
     const allOps=collectOps(cur,[]);
     const ready=allOps.filter(n=>n.left.type==='num'&&n.right.type==='num');
     if(!ready.length)return null;
-    // Choose the one with highest depth (innermost bracket/higher precedence), tie-break leftmost
     ready.sort((a,b)=>(depthMap.get(b)-depthMap.get(a)));
     const target=ready[0];
     const subExpr=target.left.text+' '+target.op+' '+target.right.text;
     const subVal=core.evaluate('('+target.left.text+')'+target.op+'('+target.right.text+')');
     if(!subVal)return null;
     const valStr=isFrac?core.showNumber(subVal,true):core.showNumber(subVal,false);
-    // Build choices: target + up to 2 other visible ops in cur
     const beforeText=astToStr(cur);
+    const hasBrackets=beforeText.includes('(')||beforeText.includes('[');
+    const hasMulDiv=allOps.some(o=>o.op==='×'||o.op==='÷');
+    const hasAddSub=allOps.some(o=>o.op==='+'||o.op==='-');
+    const needPick=allOps.length>1&&(hasBrackets||(hasMulDiv&&hasAddSub));
     const choices=[[subExpr,subExpr]];
     const mistakes={};
-    for(const other of allOps){
-      if(other===target)continue;
-      const lbl=(other.left.type==='num'?other.left.text:'…')+' '+other.op+' '+(other.right.type==='num'?other.right.text:'…');
-      if(other.left.type==='num'&&other.right.type==='num'&&!choices.some(([v])=>v===lbl)){
-        choices.push([lbl,lbl]);
-        mistakes[lbl]=beforeText.includes('(')?'有括號要先算括號裏面的部分！':(target.op==='×'||target.op==='÷')&&(other.op==='+'||other.op==='-')?'先乘除，後加減！':'同級運算要由左至右計算！';
-      }else if(choices.length<2){
-        // Adjacent misleading pair from tokens
-        const fake=other.left.type==='num'?other.left.text+' '+other.op+' '+target.left.text:target.right.text+' '+other.op+' '+other.right.text;
-        if(fake&&!choices.some(([v])=>v===fake)){
-          choices.push([fake,fake]);
-          mistakes[fake]=beforeText.includes('(')?'有括號要先算括號裏面的部分！':(target.op==='×'||target.op==='÷')&&(other.op==='+'||other.op==='-')?'先乘除，後加減！':'同級運算要由左至右計算！';
+    if(needPick){
+      const dTarget=depthMap.get(target);
+      for(const other of allOps){
+        if(other===target)continue;
+        // Skip sibling ready nodes at the same bracket depth (e.g. (4+15) and (11-5) are both valid first!)
+        if(other.left.type==='num'&&other.right.type==='num'&&depthMap.get(other)===dTarget)continue;
+        const lbl=(other.left.type==='num'?other.left.text:'…')+' '+other.op+' '+(other.right.type==='num'?other.right.text:'…');
+        if(other.left.type==='num'&&other.right.type==='num'&&!choices.some(([v])=>v===lbl)){
+          choices.push([lbl,lbl]);
+          mistakes[lbl]=hasBrackets?'有括號要先算括號裏面的部分！':(target.op==='×'||target.op==='÷')&&(other.op==='+'||other.op==='-')?'先乘除，後加減！':'同級運算要由左至右計算！';
+        }else if(choices.length<2){
+          const leftLeaf=n=>n.type==='num'?n.text:leftLeaf(n.left);
+          const rightLeaf=n=>n.type==='num'?n.text:rightLeaf(n.right);
+          const fake=rightLeaf(other.left)+' '+other.op+' '+leftLeaf(other.right);
+          if(fake&&!fake.includes('undefined')&&!choices.some(([v])=>v===fake)){
+            choices.push([fake,fake]);
+            mistakes[fake]=hasBrackets?'有括號要先算括號裏面的部分！':(target.op==='×'||target.op==='÷')&&(other.op==='+'||other.op==='-')?'先乘除，後加減！':'同級運算要由左至右計算！';
+          }
         }
+        if(choices.length>=3)break;
       }
-      if(choices.length>=3)break;
     }
-    const reason=beforeText.includes('(')?'有括號要先算括號裏面的運算。':(target.op==='×'||target.op==='÷')?'先乘除，後加減。':'同級運算由左至右計算。';
+    const reason=hasBrackets?'有括號要先算括號裏面的運算。':(target.op==='×'||target.op==='÷')?'先乘除，後加減。':'同級運算由左至右計算。';
     let fracRule=null;
     if(isFrac&&(target.left.text.includes('/')||target.right.text.includes('/'))){
       if(target.op==='÷'&&target.right.text.includes('/')){
@@ -167,9 +286,9 @@ function buildOpsTree(exprText,core,valid){
         }
       }
     }
-    ops.push({id:stepId,beforeText,tree:clone(cur),subExpr,val:valStr,choices,correctChoice:subExpr,reason,mistakes,fracRule,pickKey:'pick_'+stepId,valKey:'val_'+stepId,ruleKey:'rule_'+stepId});
+    const sub=!isFrac?buildBinarySub(target.left.text,target.op,target.right.text,valStr,core):null;
+    ops.push({id:stepId,beforeText,a:target.left.text,b:target.right.text,op:target.op,subExpr,val:valStr,sub,choices,correctChoice:subExpr,reason,mistakes,fracRule,pickKey:'pick_'+stepId,valKey:'val_'+stepId,ruleKey:'rule_'+stepId});
     stepId++;
-    // Replace target with num node in cur
     const replace=n=>{
       if(n===target)return {type:'num',text:valStr};
       if(n.type==='op'){n.left=replace(n.left);n.right=replace(n.right);}
@@ -178,7 +297,6 @@ function buildOpsTree(exprText,core,valid){
     cur=replace(cur);
   }
   if(!ops.length)return null;
-  // Make sure at least 1 interactive step exists (if single op with 1 choice and no fracRule, skip ops-tree)
   const finalText=ops.at(-1).beforeText;
   if(ops.length===1&&ops[0].choices.length<=1&&!ops[0].fracRule)return null;
   return {kind:'ops-tree',relation:{ops,finalText,isFrac,expression:evalExpr}};

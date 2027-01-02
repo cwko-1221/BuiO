@@ -1,4 +1,4 @@
-import {understandArith} from './understand-arith.js';
+import {understandArith} from './understand-arith.js?v=guide23';
 import {understandTool,understandExtra} from './understand-extra.js?v=guide22';
 // Only recognised relationships with a locally verified result can become lessons.
 const number=/\d+\/\d+|\d+(?:\.\d+)?/g;

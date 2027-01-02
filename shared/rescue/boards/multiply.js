@@ -4,7 +4,7 @@ export function multiply(session){
   let art='', controls='', h=124;
 
   if(r.mode==='scale10'){
-    const dirDone=session.index>0;
+    const dirDone=session.filled('dir')!=null||session.index>0&&s.key!=='dir';
     const plDone=session.filled('places');
     const dir=dirDone?(r.dir==='right'?'→':'←'):'？';
     const places=['千','百','十','個','十分','百分'];
@@ -40,7 +40,7 @@ export function multiply(session){
     }
   }else if(r.mode==='decimal'){
     const dpDone=session.filled('dp');
-    const intDone=s.stage==='check';
+    const intDone=s.stage==='check'||s.key==='res';
     const [ia,da='']=String(r.a).split('.'), [ib,db='']=String(r.b).split('.');
     art=text(170,18,'小數乘法：先數小數位，再當整數相乘')+
       rect(22,30,136,46,'#bce6df')+text(90,52,r.a)+text(90,69,dpDone!=null?da.length+' 位小數':'數小數點後')+
@@ -110,7 +110,7 @@ export function multiply(session){
               carries+='<text class="rg-carry" x="'+cx+'" y="'+cy+'" dy=".35em" text-anchor="middle">'+cell.outCarry+'</text>';
             }
           }
-        }else if(multiRow){
+        }else if(multiRow||s.key==='top_'+rIdx||session.filled('top_'+rIdx)!=null){
           const topVal=session.filled('top_'+rIdx);
           if(s.key==='top_'+rIdx){
             const span=cell.prefix.length;

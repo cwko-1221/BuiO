@@ -1,4 +1,4 @@
-import {understand} from './understand.js';
+import {understand} from './understand.js?v=guide23';
 // Strictly validate AI-supplied or stored { kind, givens, unknown, relation } before building any lesson.
 const ALLOWED_KINDS=new Set(['part-whole','compare','groups','remainder','perimeter','area','multiples','percent','rate','fractions','balance']);
 

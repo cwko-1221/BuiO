@@ -1,75 +1,118 @@
-import {svg,rect,text,renderChoices} from './common.js';
-function countLeaves(n){return n.type==='num'?1:countLeaves(n.left)+countLeaves(n.right);}
-function maxDepth(n){return n.type==='num'?0:1+Math.max(maxDepth(n.left),maxDepth(n.right));}
-function nodeExpr(n){return n.type==='num'?n.text:n.left.text+' '+n.op+' '+n.right.text;}
+import {svg,rect,text,line,esc,renderChoices} from './common.js';
+import {columns as columnsBoard} from './columns.js?v=guide23';
+import {multiply as multiplyBoard} from './multiply.js?v=guide23';
+import {longDiv as longDivBoard} from './long-div.js?v=guide23';
+
+const fmtOp=s=>String(s||'').replace(/-/g,'−');
+
+function stepBanner(op,idx,total){
+  const label='第'+(idx+1)+'/'+total+'步：';
+  const expr=fmtOp(op.beforeText);
+  const sub=fmtOp(op.subExpr);
+  const pos=expr.indexOf(sub);
+  const fullLen=label.length+expr.length;
+  const fs=fullLen>28?11:fullLen>22?12:13;
+  let inner='';
+  if(pos>=0){
+    const pre=expr.slice(0,pos), post=expr.slice(pos+sub.length);
+    inner='<tspan fill="#185b63" font-weight="700">'+esc(label)+'</tspan>'+
+      (pre?'<tspan fill="#607680" font-weight="600">'+esc(pre)+'</tspan>':'')+
+      '<tspan fill="#b2461b" font-weight="800">'+esc(sub)+'</tspan>'+
+      (post?'<tspan fill="#607680" font-weight="600">'+esc(post)+'</tspan>':'');
+  }else{
+    inner='<tspan fill="#185b63" font-weight="700">'+esc(label)+'</tspan><tspan fill="#b2461b" font-weight="800">'+esc(sub)+'</tspan>';
+  }
+  return '<text class="rg-step-hd" x="170" y="18" text-anchor="middle" style="font-size:'+fs+'px">'+inner+'</text>'+
+    '<line x1="16" y1="26" x2="324" y2="26" stroke="#d5e1e4" stroke-width="1.2" stroke-dasharray="4 3"/>';
+}
+
+function wrapWithBanner(boardHtml,bannerSvg,bannerH=28){
+  const m=boardHtml.match(/^(<svg\b[^>]*viewBox="0 0 340 )(\d+)("[^>]*>)([\s\S]*?)(<\/svg>)([\s\S]*)$/);
+  if(!m)return boardHtml;
+  const [,open,hStr,closeOpen,inner,closeSvg,rest]=m;
+  return open+(Number(hStr)+bannerH)+closeOpen+bannerSvg+'<g transform="translate(0,'+bannerH+')">'+inner+'</g>'+closeSvg+rest;
+}
+
+function compactVertical(rel){
+  const {a,b,op}=rel;
+  if(op==='÷'){
+    const aStr=String(a), bStr=String(b);
+    const dx=28, bW=bStr.length*11+16;
+    const x0=Math.round(170-(aStr.length*dx)/2+bW/2);
+    const yQ=26, yA=58;
+    const colX=c=>x0+c*dx+12;
+    let art=rect(x0-bW-8,yA-19,bW-2,25,'#ffdc97','stroke="#b2461b" stroke-width="1.8"')+
+      '<path d="M'+(x0-10)+' '+(yA+6)+' Q'+(x0-4)+' '+(yA-10)+' '+(x0-2)+' '+(yA-22)+' H'+(x0+aStr.length*dx+10)+'" fill="none" stroke="#185b63" stroke-width="2.5"/>'+
+      text(x0-bW/2-9,yA,bStr);
+    for(let i=0;i<aStr.length;i++)art+=text(colX(i),yA,aStr[i]);
+    const qX=colX(aStr.length-1);
+    art+=rect(qX-13,yQ-19,26,25,'#fff0bd','stroke="#b2461b" stroke-width="2"')+text(qX,yQ,'？');
+    return svg('直式除法',art,84).replace('<svg ','<svg class="rg-digits" ');
+  }
+  const top=op==='×'&&b.length>a.length?b:a;
+  const bot=op==='×'&&b.length>a.length?a:b;
+  const width=Math.max(top.length,bot.length)+1;
+  const dx=36, x=i=>Math.round(170+(width-1)*dx/2-i*dx);
+  const yA=34, yB=68, yLine=80, yAns=110;
+  const glyph=op==='-'?'−':op;
+  let art='';
+  for(let i=0;i<top.length;i++)art+=text(x(i),yA,top.at(-1-i));
+  for(let i=0;i<bot.length;i++)art+=text(x(i),yB,bot.at(-1-i));
+  art+=text(x(width-1),yB,glyph)+line(x(width-1)-16,yLine,x(0)+18,yLine);
+  const boxLeft=x(width-1)+8, boxW=x(0)+16-boxLeft;
+  art+=rect(boxLeft,yAns-20,boxW,26,'#fff0bd','stroke="#b2461b" stroke-width="2"')+
+    text(boxLeft+boxW/2,yAns,'？');
+  return svg('直式計算',art,124).replace('<svg ','<svg class="rg-digits" ');
+}
 
 export function opsTree(session){
   const {plan:p,step:s}=session, r=p.relation;
-  const curStage=r.ops.find(op=>op.pickKey===s.key||op.valKey===s.key||op.ruleKey===s.key);
-  const tree=curStage?.tree||r.ops.at(-1)?.tree;
-  const isPick=s.task==='choose'&&curStage&&s.key===curStage.pickKey;
-  const isFill=s.task==='fill'&&curStage&&s.key===curStage.valKey;
-  const choiceVals=new Set((s.choices||[]).map(([v])=>v));
+  const stageIdx=s.stageIdx!=null?s.stageIdx:Math.max(0,r.ops.findIndex(op=>op.pickKey===s.key||op.valKey===s.key||op.ruleKey===s.key));
+  const curStage=r.ops[stageIdx]||r.ops.at(-1);
+  const choices=s.choices?s.choices.map(([v,l])=>[v,fmtOp(l)]):null;
+  const controls=s.task==='choose'&&choices?renderChoices(choices,p.text+':'+session.index):'';
 
-  let art='';
-  let h=148;
-  if(tree){
-    const leaves=countLeaves(tree), depth=Math.max(1,maxDepth(tree));
-    const yStep=Math.min(44,Math.floor(96/depth));
-    h=Math.max(132,38+depth*yStep+36);
-    const padX=22, spanX=340-padX*2;
-    let leafIdx=0;
-    const pos=new Map();
-    function layout(n,d){
-      if(n.type==='num'){
-        const x=leaves===1?170:padX+(leafIdx+0.5)*(spanX/leaves);
-        leafIdx++;
-        pos.set(n,{x,y:28+d*yStep});
-        return;
-      }
-      layout(n.left,d+1);layout(n.right,d+1);
-      const L=pos.get(n.left), R=pos.get(n.right);
-      pos.set(n,{x:(L.x+R.x)/2,y:28+d*yStep});
-    }
-    layout(tree,0);
-
-    // Draw edges first
-    let edges='', nodes='';
-    function render(n){
-      const P=pos.get(n);
-      const isReady=n.type==='op'&&n.left.type==='num'&&n.right.type==='num';
-      const expr=isReady?nodeExpr(n):'';
-      const isActive=curStage&&!isPick&&expr===curStage.subExpr;
-      const isClickable=isPick&&isReady&&choiceVals.has(expr);
-      if(n.type==='op'){
-        const L=pos.get(n.left), R=pos.get(n.right);
-        const edgeCol=isActive?'#b2461b':'#5e8a8d';
-        const edgeW=isActive?'3.2':'2';
-        edges+='<line x1="'+P.x+'" y1="'+P.y+'" x2="'+L.x+'" y2="'+L.y+'" stroke="'+edgeCol+'" stroke-width="'+edgeW+'"/>'+
-          '<line x1="'+P.x+'" y1="'+P.y+'" x2="'+R.x+'" y2="'+R.y+'" stroke="'+edgeCol+'" stroke-width="'+edgeW+'"/>';
-        render(n.left);render(n.right);
-        const fill=isActive?'#fff0bd':'#d7f3ed';
-        const stroke=isActive?'#b2461b':'#185b63';
-        const openG=isClickable?'<g class="rg-tree-node" data-act="answer" data-val="'+expr.replace(/"/g,'&quot;')+'">':'<g>';
-        nodes+=openG+'<circle cx="'+P.x+'" cy="'+P.y+'" r="15" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(isActive?3:2)+'"/>'+
-          text(P.x,P.y+5,n.op)+'</g>';
-        if(isActive&&isFill){
-          // Highlight the entire active sub-branch!
-          const bx=Math.min(L.x,R.x)-24, bw=Math.abs(R.x-L.x)+48;
-          edges='<rect x="'+Math.max(8,bx)+'" y="'+(P.y-19)+'" width="'+Math.min(324,bw)+'" height="'+(L.y-P.y+36)+'" rx="12" fill="#fff7db" fill-opacity=".85" stroke="#d79c38" stroke-dasharray="5 3" stroke-width="2"/>'+edges;
-        }
-      }else{
-        const isF=n.text.includes('/');
-        const w=Math.max(38,Math.min(64,(isF?3:n.text.length)*11+14));
-        const bh=isF?34:26;
-        nodes+=rect(P.x-w/2,P.y-bh/2,w,bh,'#eef7ec')+text(P.x,P.y+5,n.text);
-      }
-    }
-    render(tree);
-    art=edges+nodes+text(170,h-8,isPick?'點選先算的運算圓圈或下方按鈕':isFill?'先算虛線框內：'+curStage.subExpr+' ＝ ？':curStage?'先看這一步的規則：'+curStage.subExpr:'最後一步：'+r.finalText+' ＝ ？');
-  }else{
-    art=rect(14,26,312,34,'#eef7ec')+text(170,48,r.finalText);
+  // 1. Order-of-operations choice (brackets / ×÷ before +-): clean horizontal expression card (no tree)
+  if(s.mode==='pick'){
+    const expr=fmtOp(curStage.beforeText);
+    const hasBr=curStage.beforeText.includes('(')||curStage.beforeText.includes('[');
+    const rule=hasBr?'括號最先，再乘除，最後加減':'先乘除，後加減';
+    const art=text(170,18,'運算次序：'+rule)+
+      rect(18,30,304,46,'#eef7ec','stroke="#185b63" stroke-width="2"')+
+      text(170,58,expr)+
+      text(170,96,'點選下方要先算的部分');
+    return svg('運算次序',art,106)+controls;
   }
-  const controls=s.task==='choose'&&s.choices?renderChoices(s.choices,p.text+':'+session.index):'';
-  return svg('四則混合算式樹',art,h)+controls;
+
+  // 2. Step-by-step vertical calculation for integer / decimal multi-step arithmetic
+  if(!r.isFrac&&curStage?.sub&&s.subKind){
+    const banner=stepBanner(curStage,stageIdx,r.ops.length);
+    if(s.subKind==='compact'){
+      return wrapWithBanner(compactVertical(curStage.sub.relation),banner,28)+controls;
+    }
+    const prefix='st'+stageIdx+'_';
+    const subSession={
+      plan:{...p,kind:curStage.sub.kind,relation:curStage.sub.relation},
+      step:{...s,key:s.subKey??s.key},
+      index:session.index,
+      work:session.work,
+      filled:k=>session.filled(prefix+k)
+    };
+    let html='';
+    if(s.subKind==='columns')html=columnsBoard(subSession);
+    else if(s.subKind==='multiply')html=multiplyBoard(subSession);
+    else if(s.subKind==='long-div')html=longDivBoard(subSession);
+    if(html)return wrapWithBanner(html,banner,28);
+  }
+
+  // 3. Clean step-by-step cards for fraction multi-step expressions (no tree)
+  const isCheck=s.stage==='check';
+  const expr=fmtOp(curStage?curStage.beforeText:r.finalText);
+  const sub=fmtOp(curStage?curStage.subExpr:r.finalText);
+  const art=text(170,18,'第 '+(stageIdx+1)+' / '+r.ops.length+' 步')+
+    rect(18,28,304,44,'#eef7ec','stroke="#5e8a8d" stroke-width="1.8"')+
+    text(170,55,expr)+
+    rect(46,82,248,44,'#fff0bd','stroke="#d79c38" stroke-width="2"')+
+    text(170,109,isCheck?'最後一步：'+sub+' ＝ ？':'先算：'+sub+' ＝ ？');
+  return svg('分步計算',art,134)+controls;
 }

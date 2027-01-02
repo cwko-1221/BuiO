@@ -380,3 +380,106 @@ test('no generic test-taking boilerplate on choice questions; real P1-P6 topics 
  assert.deepEqual(core.partsRight(eqCircleQ,[0,1,2,3,4,5]),[true]);
  assert.deepEqual(core.partsRight(eqCircleQ,[0,1,2]),[false]);
 });
+
+test('vertical carry sits on the rule, subtraction crosses out and writes borrowed values above, and multi-operand uses step-by-step verticals instead of trees',async()=>{
+ const fs=require('fs');
+ const {columns:columnsBoard}=await import('../shared/rescue/boards/columns.js?v=guide23');
+ const {opsTree:opsTreeBoard}=await import('../shared/rescue/boards/ops-tree.js?v=guide23');
+
+ // 1. Vertical addition carry: small red digit on the horizontal line (no floating +1)
+ const addS=start('274 + 719',993);
+ assert.equal(addS.plan.kind,'columns');
+ assert.doesNotMatch(columnsBoard(addS),/rg-carry/);
+ assert.equal(addS.attempt('yes'),true);
+ const addStep2=columnsBoard(addS);
+ assert.match(addStep2,/class="rg-carry"[^>]*y="95"[^>]*>1</);
+ assert.doesNotMatch(addStep2,/>\+1</);
+ assert.equal(addS.attempt('3'),true);
+ assert.match(columnsBoard(addS),/class="rg-carry"[^>]*>1</);
+
+ // 2. Vertical subtraction borrow (237 - 118): crosses out 7 -> 17 and 3 -> 2 (no +10 or -1)
+ const subS=start('237 - 118',119);
+ assert.equal(subS.plan.kind,'columns');
+ assert.doesNotMatch(columnsBoard(subS),/rg-strike|rg-borrow/);
+ assert.equal(subS.attempt('yes'),true);
+ const subStep2=columnsBoard(subS);
+ assert.equal((subStep2.match(/rg-strike/g)||[]).length,2);
+ assert.deepEqual([...subStep2.matchAll(/rg-borrow[^>]*>([^<]+)</g)].map(m=>m[1]),['2','17']);
+ assert.doesNotMatch(subStep2,/>\+10<|>−1</);
+ assert.equal(subS.attempt('9'),true);
+ assert.equal(subS.acceptable,'no'); // tens: 2 >= 1, no borrow needed!
+ assert.equal(subS.attempt('no'),true);
+ assert.equal(subS.attempt('1'),true);
+ assert.equal(subS.attempt('1'),true);
+ assert.ok(subS.finished);
+
+ // 3. Consecutive borrow (237 - 158) and borrow across zero (502 - 167, 1002 - 67)
+ const conS=start('237 - 158',79);
+ assert.equal(conS.attempt('yes'),true);
+ assert.equal(conS.attempt('9'),true);
+ assert.equal(conS.acceptable,'yes'); // tens: 2 < 5, needs second borrow!
+ assert.equal(conS.attempt('yes'),true);
+ const conStep4=columnsBoard(conS);
+ assert.equal((conStep4.match(/rg-strike/g)||[]).length,4);
+ assert.deepEqual([...conStep4.matchAll(/rg-borrow[^>]*>([^<]+)</g)].map(m=>m[1]),['1','2','12','17']);
+
+ const zeroS=start('502 - 167',335);
+ assert.equal(zeroS.attempt('yes'),true);
+ const zeroStep2=columnsBoard(zeroS);
+ assert.deepEqual([...zeroStep2.matchAll(/rg-borrow[^>]*>([^<]+)</g)].map(m=>m[1]),['4','10','9','12']);
+ assert.equal(zeroS.attempt('5'),true);
+ assert.equal(zeroS.acceptable,'no'); // tens already became 9 >= 6!
+ assert.equal(zeroS.attempt('no'),true);
+ assert.equal(zeroS.attempt('3'),true);
+ assert.equal(zeroS.attempt('3'),true);
+ assert.ok(zeroS.finished);
+
+ // 4. Multi-operand +, -, ×, ÷: no tree diagram, uses step-by-step vertical boards
+ for(const [expr,ans] of [
+  ['36 + 27 + 32',95],
+  ['535 + 189 - 258',466],
+  ['7 × 8 × 8',448],
+  ['17.6 - 18.6 ÷ 6',14.5],
+  ['5 × (9 + 13)',110],
+  ['(4 + 15) × (11 - 5)',114]
+ ]){
+  const sess=start(expr,ans);
+  assert.equal(sess?.plan.kind,'ops-tree',expr);
+  let sawVertical=false;
+  while(!sess.finished){
+   const html=opsTreeBoard(sess);
+   assert.doesNotMatch(html,/rg-tree-node|算式樹/,expr);
+   if(sess.step.subKind)sawVertical=true;
+   assert.equal(sess.attempt(sess.acceptable),true,expr+' step '+sess.index);
+  }
+  const finalHtml=opsTreeBoard(sess);
+  assert.doesNotMatch(finalHtml,/rg-tree-node|算式樹/,expr);
+  assert.ok(sawVertical,expr+' should use vertical board steps');
+ }
+
+ // 5. Verify 535 + 189 - 258 has carry on line in Stage 1 AND cross-out borrow in Stage 2
+ const mixS=start('535 + 189 - 258',466);
+ assert.equal(mixS.step.subKind,'columns');
+ assert.equal(mixS.attempt('yes'),true);
+ assert.match(opsTreeBoard(mixS),/class="rg-carry"[^>]*>1</);
+ for(const v of ['4','yes','2','no','7'])assert.equal(mixS.attempt(v),true);
+ assert.equal(mixS.step.subKind,'columns');
+ assert.equal(mixS.attempt('yes'),true);
+ assert.deepEqual([...opsTreeBoard(mixS).matchAll(/rg-borrow[^>]*>([^<]+)</g)].map(m=>m[1]),['1','14']);
+
+ // 6. Verify 7 × 8 × 8 goes straight to vertical 7×8 then vertical 56×8 with carry 4 on the line
+ const mul3S=start('7 × 8 × 8',448);
+ assert.equal(mul3S.step.subKind,'compact');
+ assert.equal(mul3S.attempt('56'),true);
+ assert.equal(mul3S.step.subKind,'multiply');
+ assert.equal(mul3S.attempt('48'),true);
+ assert.ok(mul3S.finished);
+ assert.match(opsTreeBoard(mul3S),/class="rg-carry"[^>]*>4</);
+
+ // 7. Both math-app and online-homework load the updated guide23 bundle
+ for(const rel of ['../math-app/public/quiz.html','../online-homework-app/public/index.html']){
+  const html=fs.readFileSync(require('path').join(__dirname,rel),'utf8');
+  assert.match(html,/guide\.css\?v=guide23/);
+  assert.match(html,/guide\.js\?v=guide23/);
+ }
+});

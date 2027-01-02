@@ -13,7 +13,7 @@ body.rg-open{box-sizing:border-box}
 .rg-panel footer{justify-content:flex-end;margin-top:6px}
 .rg-panel footer button,.rg-panel header button{font-size:14px;padding:5px 9px;border:none;background:#f0efdf}
 .rg-panel [role=status]:not(:empty){padding:7px 9px;margin-top:6px;border-radius:8px;background:#ffedca;color:#73370d}
-.rg-panel svg{display:block;flex:0 0 100%;width:100%;max-width:100%;max-height:190px;margin:0 auto;border-radius:12px;background:repeating-linear-gradient(transparent 0 23px,rgba(136,184,202,.18) 23px 24px);stroke-linecap:round;stroke-linejoin:round}
+.rg-panel svg{display:block;flex:0 0 100%;width:100%;max-width:100%;max-height:210px;margin:0 auto;border-radius:12px;background:repeating-linear-gradient(transparent 0 23px,rgba(136,184,202,.18) 23px 24px);stroke-linecap:round;stroke-linejoin:round}
 .rg-panel svg.rg-animating{overflow:visible}
 .rg-pencil,.rg-ink-ghost{pointer-events:none}
 .rg-choices{flex:0 0 100%;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:4px}
@@ -31,7 +31,7 @@ body.rg-open{box-sizing:border-box}
 .rg-panel.compact svg{max-height:135px}
 @media(max-width:759px){
 .rg-panel{margin:10px auto 12px;border-radius:16px;padding:10px 12px}
-.rg-panel svg{max-width:100%;max-height:150px}
+.rg-panel svg{max-width:100%;max-height:172px}
 .rg-choices{gap:5px}
 .rg-choices button{padding:5px 4px;font-size:13px}
 .rg-panel.compact svg{max-height:110px}
@@ -51,8 +51,10 @@ body.rg-open{box-sizing:border-box}
 .rg-open #question-card{padding:16px}
 .rg-open .quiz-prompt{min-width:0}
 .rg-open .quiz-prompt .answer-input-wrapper{margin:8px auto}
-.rg-panel svg.rg-digits text{font-size:18px}.rg-panel svg.rg-digits text:last-child{font-size:16px}
+.rg-panel svg.rg-digits text{font-size:18px}
 .rg-panel svg.rg-digits text.rg-carry{font-size:12px!important;fill:#c14424;font-weight:800;stroke:#fffdf6;stroke-width:4px;paint-order:stroke}
+.rg-panel svg.rg-digits text.rg-borrow{font-size:13px!important;fill:#c14424;font-weight:800}
+.rg-panel svg text.rg-step-hd{font-size:13px!important;fill:#185b63;font-weight:700}
 .rg-panel p:focus{outline:none}
 
 .rg-panel svg rect[data-act=drop]{stroke:#087773;stroke-dasharray:5 3;stroke-width:2}.rg-panel svg rect[data-act=drop]:hover{stroke:#ad4919}.rg-panel .rg-controls button:focus-visible{outline-offset:-3px}
