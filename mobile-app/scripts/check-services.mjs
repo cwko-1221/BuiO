@@ -15,6 +15,15 @@ async function check(address, api = false) {
   try {
     const r = await fetch(address, { headers:{Origin:new URL(address).origin}, redirect:'manual', signal:AbortSignal.timeout(12000) });
     const type = r.headers.get('content-type') || '';
+    if (r.status === 403 && !api) {
+      // Do not log response bodies, IP addresses, cookies or request identifiers.
+      const html = await r.text();
+      const edge = r.headers.has('cf-ray');
+      const challenge = r.headers.get('cf-mitigated') === 'challenge';
+      const block = /you have been blocked|attention required|cloudflare ray id/i.test(html);
+      const code = html.match(/error(?: code)?[: ]+(1[0-9]{3})\b/i)?.[1] || 'unknown';
+      console.log('Service 403 diagnostics', {edge, challenge, block, code});
+    }
     const good = api
       ? r.status === 401 && type.includes('application/json') && (await r.json()).success === false
       : r.status === 200 && type.includes('text/html') && /<html[\s>]/i.test(await r.text());

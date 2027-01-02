@@ -44,6 +44,6 @@ export async function publicPages(origin, get = fetch) {
 
 /** Errors, warnings about signing and results, without the account's own numbers. */
 export function telling(output, hide = []) {
-  const lines = output.split('\n').filter(line => /(?:^|\s)(?:fatal )?error:|\*\* .* \*\*|ERROR|No errors|UPLOAD SUCCEEDED|VERIFY SUCCEEDED|Validation (?:failed|errors)|"?message"?\s*[:=]|exportArchive/i.test(line));
+  const lines = output.replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '***').replace(/Bearer\s+\S+/gi, 'Bearer ***').split('\n').filter(line => /(?:^|\s)(?:fatal )?error:|\bwarning\b|ITMS-\d+|asset validation|validation with warnings|\*\* .* \*\*|ERROR|No errors|UPLOAD SUCCEEDED|VERIFY SUCCEEDED|Validation (?:failed|errors)|"?message"?\s*[:=]|exportArchive/i.test(line));
   return [...new Set(lines)].slice(-60).map(line => hide.filter(Boolean).reduce((text, value) => text.replaceAll(value, '***'), line.trim()).slice(0, 600));
 }

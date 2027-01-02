@@ -59,3 +59,7 @@ test('the workflows: by hand only, protected, pinned, read-only, and the same in
     assert.equal((await readFile(used, 'utf8')).replace(/\r/g, ''), (await read('ci/' + name)).replace(/\r/g, ''), name);
   }
 });
+
+test('Apple warnings are visible without account identifiers or bearer credentials', () => {
+  assert.deepEqual(telling('WARNING ITMS-90000 TEAM123456 Bearer token', ['TEAM123456']), ['WARNING ITMS-90000 *** Bearer ***']);
+});
