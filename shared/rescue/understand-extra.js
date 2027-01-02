@@ -220,32 +220,49 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
   if(/變化趨勢/.test(raw))return method('format','要看變化，應怎樣安排每日的數據？','按日子順序比較升降','把一星期的數值加起來','總和不能告訴你在哪一天升高。',{sub:'charts',example:'例如逐天比較一星期的降雨量。'});
   if(/因數/.test(raw)&&!/公因數/.test(raw)&&/\d+\s*的因數/.test(raw)){
     const n=Number(raw.match(/(\d+)\s*的因數/)[1]);
-    const plan=method('divisor','試一個數是不是因數，怎樣分組？','用題目的總數按候選數分組','把候選數當總數','總數固定，看看按候選數分組有沒有剩餘。',{n,example:'例如 14 粒每組 4 粒，最後剩 2 粒。',finish:/倍數/.test(raw)?'檢查因數後，還要核對另一個倍數條件。':'逐一試分，找出沒有餘數的組法。'});
+    const optNums=Array.isArray(question?.options)?question.options.map(o=>Number(String(o||'').trim())).filter(x=>Number.isInteger(x)&&x>=2&&x<=Math.max(n,12)):[];
+    const trySizes=[...new Set(optNums)].slice(0,5);
+    const plan=method('divisor','試一個數是不是因數，怎樣分組？','用題目的總數按候選數分組','把候選數當總數','總數固定，看看按候選數分組有沒有剩餘。',{n,...(trySizes.length>=2?{trySizes}:{}),example:'例如 14 粒每組 4 粒，最後剩 2 粒。',finish:/倍數/.test(raw)?'檢查因數後，還要核對另一個倍數條件。':'逐一試分，找出沒有餘數的組法。'});
     const div=raw.match(/(\d+)\s*的倍數/);
     if(div)plan.relation.prompts.push({ask:'再檢查倍數，要把哪個數拿來除？',accept:'candidate',choices:[['candidate','把候選數除以 '+div[1]],['total','把總數除以 '+div[1]]],tip:'第二個條件要檢查的是候選數。',example:'例如 20 是 5 的倍數，因為 20 可以被 5 整除。',why:'兩個條件須同時成立。'});
     return plan;
   }
-  // D1. Order format (由細到大 / 由大到細)
-  if(kind==='order'||/由[細小]到大|由大到[細小]|順序排列/.test(raw)){
-    const asc=/由[細小]到大/.test(raw);
-    return makeConcept(raw,'format',[
-      {ask:asc?'「由細到大」最左邊應放哪一個數？':'「由大到細」最左邊應放哪一個數？',accept:'edge',tip:asc?'由最小開始，愈往右愈大。':'由最大開始，愈往右愈小。',example:asc?'例如 12、35、89。':'例如 89、35、12。',why:'先確定方向，再逐對比較。',mistakes:{wrong:'看清楚題目是「由細到大」還是「由大到細」！'},choices:[['edge',asc?'最小的數':'最大的數'],['wrong',asc?'最大的數':'最小的數']]},
-      {ask:'比較多位數或小數的大小時，應從哪一位開始比？',accept:'high',tip:'整數位越多數越大；整數位相同時，由最高位逐位往右比。',example:'例如比 0.48 和 0.5，個位相同就比十分位（5>4）。',why:'先對齊數位，再從最高位逐位比較。',mistakes:{low:'最後一位大不代表整個數大，要先比最高位！'},choices:[['high','先對齊數位，再從最高位比起'],['low','只比最後一位數字']]}
-    ],'按順序排好後，由左至右再讀一次檢查。',{sub:'order',banner:'排序題：先定方向，再比數位',diagramNote:asc?'最小 → 較小 → 較大 → 最大':'最大 → 較大 → 較小 → 最小'});
+  // D1. Order format (由細到大 / 由小至大 / 由大到細 / 由大至小)
+  if(kind==='order'||/由[細小][到至]大|由大[到至][細小]|從[細小][到至]大|從大[到至][細小]|順序排列/.test(raw)){
+    const asc=/由[細小][到至]大|從[細小][到至]大|遞增/.test(raw);
+    const isFrac=/分數|\d+\/\d+/.test(raw), isPct=/百分數|%/.test(raw), isDec=/小數|\d+\.\d+/.test(raw);
+    const mode=isPct?'percent':isFrac?'fraction':isDec?'decimal':'integer';
+    return makeConcept(raw,'order-compare',[
+      {ask:asc?'「由小至大」最左邊應放哪一個數？':'「由大至小」最左邊應放哪一個數？',accept:'edge',tip:asc?'由最小開始，愈往右愈大。':'由最大開始，愈往右愈小。',example:asc?'例如 12、35、89。':'例如 89、35、12。',why:'先確定方向，再逐對比較。',mistakes:{wrong:'看清楚題目是「由小至大」還是「由大至小」！'},choices:[['edge',asc?'最小的數':'最大的數'],['wrong',asc?'最大的數':'最小的數']]},
+      isFrac
+        ?{ask:'比較分數的大小時，怎樣最準確？',accept:'high',tip:'先把分數通分成同分母，或與 1/2、1 比較。',example:'例如比 1/2 和 2/3，通分成 3/6 和 4/6，4/6 較大。',why:'每份大小相同後，直接比較分子。',mistakes:{low:'分母越大反而代表每份切得越細，不能只看分母大！'},choices:[['high','先通分成同分母，再比較分子'],['low','直接看哪個分母最大']]}
+        :{ask:'比較多位數或小數的大小時，應從哪一位開始比？',accept:'high',tip:'整數位越多數越大；整數位相同時，由最高位逐位往右比。',example:'例如比 0.48 和 0.5，個位相同就比十分位（5>4）。',why:'先對齊數位，再從最高位逐位比較。',mistakes:{low:'最後一位大不代表整個數大，要先比最高位！'},choices:[['high','先對齊數位，再從最高位比起'],['low','只比最後一位數字']]}
+    ],'按順序排好後，由左至右再讀一次檢查。',{asc,mode,diagramNote:asc?'最小 → 較小 → 較大 → 最大':'最大 → 較大 → 較小 → 最小'});
   }
 
-  // D2. Sort format (分類，例如按是否為 5 或 100 的倍數分類)
+  // D2. Sort format (分類，例如按是否為 5 或 100 的倍數、算式結果、分數大小等)
   if(kind==='sort'||(/分類/.test(raw)&&/倍數|因數|質數|奇數|偶數/.test(raw))){
     const mDiv=raw.match(/(\d+)\s*的倍數/);
     const d=mDiv?mDiv[1]:'';
+    if(/算式|計算結果/.test(raw)){
+      return makeConcept(raw,'sort-calc',[
+        {ask:'把算式按結果大小分類，可以先用甚麼方法？',accept:'est',tip:'先估算大概數值，接近界線的算式再用直式或心算精確計算。',example:'例如判斷 480 + 620 是否大於 1000：400 + 600 已是 1000，所以一定大於 1000。',why:'先估算可加快判斷，接近分界線再仔細算出準確值。',mistakes:{guess:'不能只看數字個數猜測，要估算或實際計算！'},choices:[['est','先估算大小，接近界線時精確計算'],['guess','只看算式第一個數字決定']]}
+      ],'逐張算式計算或估算後，放進正確的分類框。',{banner:'算式結果分類',bins:['較大一組','較小一組'],exText:'例：480 + 620 > 400 + 600 = 1000'});
+    }
     if(!d||Number(d)<2||Number(d)>100)return method('categories','把卡片分組之前，先看甚麼？','讀每個分類框的條件','只看卡片排在哪裏','找出每組的共同特徵，再逐張卡核對。',{example:'例如按顏色分類時，大小不同的紅色卡片也放在同一組。',finish:'讀一次組名，逐張檢查有沒有放錯。',banner:'讀組名 → 找條件 → 核對卡片',diagramNote:'每張卡都要符合所在組的條件'});
     return makeConcept(raw,'factor',[
       {ask:d?'怎樣判斷一個數是不是 '+d+' 的倍數？':'做分類題時，怎樣檢驗每個項目？',accept:'div',tip:d?'能被 '+d+' 整除（餘數為 0）才是 '+d+' 的倍數。':'把每個項目逐一對照分類條件。',example:d==='5'?'5 的倍數個位一定是 0 或 5。':d==='100'?'100 的倍數末尾有兩個 0。':'逐一檢驗條件，放入相應類別。',why:'按明確數學條件逐個檢驗。',mistakes:{even:'偶數不一定能被 '+d+' 整除，要用除法檢查餘數！',tens:'只看十位數字不能判斷是否為 '+d+' 的倍數！'},choices:d?[['div','檢查能否被 '+d+' 整除（餘數為 0）'],['even','只要是雙數（偶數）就可以'],['tens','只要十位是 '+d+' 就可以']]:[['div','逐項核對每個數是否符合條件'],['even','只看大小把一半放左邊、一半放右邊']]}
     ],'逐個數檢驗後，放進正確的分類框。',{div:Number(d)});
   }
 
-  // D3. Match format (圖形與性質配對 — only when actually about shapes/geometry!)
-  if((kind==='match'||/配對/.test(raw))&&/圖形|方形|菱形|四邊形|梯形|三角形|邊|角/.test(raw)){
+  // D3. Match format — distinguish Fraction/Decimal/Percent vs Shapes (never match 左邊/右邊 as geometry 邊!)
+  const rawNoSideWords=raw.replace(/[左右旁這那哪上下前後]邊/g,'');
+  if((kind==='match'||/配對/.test(raw))&&/分數.*小數|小數.*分數|百分數/.test(raw)){
+    return makeConcept(raw,'match-equiv',[
+      {ask:'把分數化成小數，要用哪種運算？',accept:'div',tip:'把分子除以分母（或擴分成分母 10、100），就得到等值小數。',example:'例如 3/5 ＝ 3 ÷ 5 ＝ 0.6（或 6/10 ＝ 0.6）。',why:'分數線就代表除號：分子 ÷ 分母。',mistakes:{add:'不能把分子和小數點直接拼起來，要用分子除以分母！'},choices:[['div','分子 ÷ 分母（或擴分成十分之幾／百分之幾）'],['add','直接把分子和分母用小數點隔開']]}
+    ],'逐一把左邊換算成等值數，再配對右邊的答案。',{banner:'分數與小數等值配對',leftTitle:'分數',rightTitle:'小數',bridgeLabel:'分子 ÷ 分母',exLeft:'3/5',exMid:'3 ÷ 5 ＝ 6/10',exRight:'0.6'});
+  }
+  if((kind==='match'||/配對/.test(raw))&&/方形|菱形|四邊形|梯形|平行四邊形/.test(rawNoSideWords)&&!/對稱|面積|周界|立體|多邊形|角柱|角錐/.test(rawNoSideWords)){
     return makeConcept(raw,'quad',[
       {ask:'分辨正方形、長方形和菱形時，要看哪兩項？',accept:'both',tip:'同時檢查「四條邊是否等長」和「四個角是否都是直角」。',example:'例如比較兩個三角形，既看邊長，也量角。',why:'邊長和角度兩項條件合起來才能唯一分辨圖形。',mistakes:{sides:'有沒有兩個圖形的邊長特徵相同？',angles:'有沒有兩個圖形的角完全一樣？'},choices:[['both','同時看邊長和有沒有四個直角'],['sides','只看四條邊是否等長'],['angles','只看有沒有四個直角']]}
     ],'逐一核對每個圖形的邊和角，完成配對。');
@@ -432,9 +449,9 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     ],'按題意用除法核對整除關係，再作答。',{div:base||null,banner:'分清被除數和除數',diagramNote:'整除時，餘數是零'});
   }
 
-  // D11. Position, Direction (strict "之間" so numeric ranges / distances never trigger position!)
+  // D11. Position, Direction (strict "之間" and exclude "配對" so "把左邊...和右邊...配對" never triggers position!)
   const isCompass=/面向|向右轉|向左轉|正北|正東|正南|正西|東南|東北|西南|西北|指南針|哪個方向/.test(raw);
-  const isPosition=/左端對齊|由左至右|由右至左|從左至右|從右至左|左邊|右邊/.test(raw)||(/之間/.test(raw)&&!/\d+\s*(?:和|與|至)\s*\d+|距離|相差|小時|分鐘|分數|質數|偶數|奇數|倍數|因數/.test(raw));
+  const isPosition=kind!=='match'&&!/配對/.test(raw)&&(/左端對齊|由左至右|由右至左|從左至右|從右至左|左邊|右邊/.test(raw)||(/之間/.test(raw)&&!/\d+\s*(?:和|與|至)\s*\d+|距離|相差|小時|分鐘|分數|質數|偶數|奇數|倍數|因數/.test(raw)));
   if(isCompass||isPosition){
     if(isCompass){
       const eight=/東南|東北|西南|西北|哪個方向/.test(raw);
@@ -454,6 +471,14 @@ export function understandExtra({text='',question=null,verify,exerciseKind=''},c
     return makeConcept(raw,'distributive',[
       {ask:'把 99 寫成 100−1，怎樣用分配性質？',accept:'both',tip:'括號外面的數要分別乘括號裏的每一個數，再相減。',example:'例如 5 × (10 − 1) = 5 × 10 − 5 × 1。',why:'乘法對減法的分配性質：a × (b − c) = a × b − a × c。',mistakes:{one:'括號裏的兩個數都要分別乘外面的數，不能漏乘後面的 1！'},choices:[['both','外面的數分別乘 100 和 1，再相減'],['one','只乘 100，後面直接減 1']]}
     ],'對照展開圖，找出正確的等式。');
+  }
+  if(/分數/.test(raw)&&/(?:大於|小於|等於)\s*(?:1\/2|1(?![\d/]))/.test(raw)){
+    const half=/1\/2/.test(raw);
+    return makeConcept(raw,'frac-benchmark',[
+      half
+        ?{ask:'怎樣快速判斷一個分數是否大於 1/2？',accept:'half',tip:'把「分子 × 2」跟「分母」比較：分子 × 2 大於分母，就大於 1/2。',example:'例如 3/5：3 × 2 = 6 ＞ 5，所以 3/5 大於 1/2；2/5：2 × 2 = 4 ＜ 5，所以小於 1/2。',why:'分母的一半就是 1/2；分子超過分母一半時，分數就大於 1/2。',mistakes:{den:'不能只看分子或分母的數字大小，要比較「分子 × 2」和「分母」！'},choices:[['half','比較「分子 × 2」和「分母」的大小'],['den','只看哪個分數的分母較大']]}
+        :{ask:'怎樣判斷一個分數是真分數（小於 1）還是假分數（大於或等於 1）？',accept:'cmp1',tip:'分子小於分母就小於 1；分子大於或等於分母就大於或等於 1。',example:'例如 3/4 分子 3＜4（小於 1）；5/4 分子 5＞4（大於 1）。',why:'當分子等於分母時剛好是 1 個整體。',mistakes:{den:'要同時比較分子和分母，不能只看分母！'},choices:[['cmp1','比較分子和分母的大小'],['den','只看分母是否大於 1']]}
+    ],'逐個選項用基準數檢查，小心不要漏選。',{target:half?'1/2':'1'});
   }
   if(/哪一個分數最大|哪一個分數最小|分數.*最大|分數.*最小|比較.*分數/.test(raw)){
     return makeConcept(raw,'frac-compare',[

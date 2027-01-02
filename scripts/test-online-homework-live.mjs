@@ -92,20 +92,21 @@ try {
   await teacher.reload();
   await teacher.waitForSelector('.readingstate[data-icon="check"]');
   assert.equal(await teacher.inputValue('[data-voice]'), 'hiugaai');
-  // A changed question needs a new recording, which giving out makes by itself.
+  // Publishing a changed question leaves existing clips alone and makes no new recording.
   await teacher.locator('.qcard').last().locator('[data-f="prompt"]').fill('你會怎樣減少廢物呢？');
   await teacher.waitForSelector('.readingstate:has-text("9 段之中，有 1 段")');
   await teacher.click('[data-do="try"]');
   await teacher.waitForSelector('.sheet .player');
   await shot(teacher, 'teacher-trial');
   await teacher.click('.sheet [data-exit]');
+  const beforePublish = spoken().length;
   await teacher.click('[data-do="publish"]');
   await teacher.waitForSelector('#go');
   await shot(teacher, 'teacher-publish');
   await teacher.click('#go');
   await teacher.waitForSelector('.stats');
   assert.match(await teacher.locator('.stats').innerText(), /0 \/ 2/);
-  assert.ok(spoken().slice(-2).some(line => /廢物呢/.test(line)));
+  assert.equal(spoken().length, beforePublish, 'publishing must not trigger speech generation');
   const askedByTeacher = spoken().length;
 
   // ---------------------------------------------------------------- pupil, by touch

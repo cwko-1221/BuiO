@@ -461,9 +461,16 @@ export function understandArith({text,verify},core){
     }
   }
 
-  // Only pure arithmetic expressions below (no Chinese sentences except "(只寫商)")
+  // Only pure arithmetic expressions below (no Chinese sentences except standard calculation prefixes or "(只寫商)" / "(用最簡分數作答)")
   const quotientOnly=/\(只寫商\)/.test(clean);
-  const exprOnly=clean.replace(/\(只寫商\)/g,'').replace(/=\s*\??$/,'').trim();
+  const strippedLead=clean
+    .replace(/^(?:請)?(?:計算|算出|求|填上)(?:下列|以下|這道|這條|正確的|含括號|兩位數|三位數|小數|分數|加減|乘除)?(?:各)?(?:[一-龥]{0,10})?(?:算式|乘法|除法|加法|減法|混合)?(?:並填上[一-龥]{0,6})?(?:的)?(?:計算結果|結果|答案|得數|乘積|商|值)?[：:。.\s]*/,'')
+    .replace(/\(只寫商\)/g,'')
+    .replace(/\([^()]*作答\)/g,'')
+    .replace(/[。.]?\s*$/,'')
+    .replace(/=\s*(?:_+|\?|？|□)?\s*$/,'')
+    .trim();
+  const exprOnly=strippedLead;
   if(/[一-龥]/.test(exprOnly))return null;
   const compact=exprOnly.replace(/\s+/g,'');
 
@@ -482,7 +489,14 @@ export function understandArith({text,verify},core){
     return make('columns',{a:pad(aRaw),b:pad(bRaw),op,dp,expression:compact});
   }
 
-  // 4. 2-operand Fractions (+/-) -> fractions visual bar model (both heterogeneous & same-denominator!)
+  // 4. 2-operand Fractions (+/-) -> fractions visual bar model (both heterogeneous & same-denominator, plus 1 - a/b!)
+  const mWholeFrac=compact.match(/^1-(\d+\/\d+)$/);
+  if(mWholeFrac){
+    const [n,e]=mWholeFrac[1].split('/').map(Number);
+    if(e>n&&n>0&&e<=20&&valid(compact)){
+      return make('fractions',{m:e,d:e,n,e,common:e,op:'-',whole1:true,expression:compact});
+    }
+  }
   const mFrac=compact.match(/^(\d+\/\d+)([+-])(\d+\/\d+)$/);
   if(mFrac){
     const [m,d]=mFrac[1].split('/').map(Number), [n,e]=mFrac[3].split('/').map(Number), op=mFrac[2];

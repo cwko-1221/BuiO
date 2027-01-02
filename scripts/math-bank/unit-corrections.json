@@ -1,0 +1,359 @@
+{
+  "P1-1S2-TOOL-002": {
+    "prompt": "沿着圖形的外框數，有多少條直邊？"
+  },
+  "P2-2S4-TOOL-001": {
+    "reviewOnly": true,
+    "prompt": "數一數圖中旗幟的外框有多少條邊。"
+  },
+  "P2-2S4-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P2-2S4-TOOL-003": {
+    "reviewOnly": true,
+    "prompt": "圖中紙板的外框由多少條線段組成？"
+  },
+  "P2-2S4-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P2-2S4-TOOL-005": {
+    "reviewOnly": true
+  },
+  "P2-2S4-TOOL-006": {
+    "reviewOnly": true
+  },
+  "P3-3S1-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P3-3S1-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P3-3S1-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P3-3S1-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P3-3S1-TOOL-005": {
+    "reviewOnly": true
+  },
+  "P3-3S1-TOOL-006": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-005": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-006": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-007": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-008": {
+    "reviewOnly": true
+  },
+  "P3-3S1-MULTI-002": {
+    "reviewOnly": true
+  },
+  "P3-3S1-SORT-002": {
+    "reviewOnly": true
+  },
+  "P3-3S1-MATCH-002": {
+    "reviewOnly": true
+  },
+  "P3-3S1-FILL-003": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-009": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-010": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-011": {
+    "reviewOnly": true
+  },
+  "P3-3S1-CHOICE-012": {
+    "reviewOnly": true
+  },
+  "P3-3S1-MULTI-003": {
+    "reviewOnly": true
+  },
+  "P3-3S1-FILL-004": {
+    "reviewOnly": true
+  },
+  "P3-3S1-MATCH-003": {
+    "reviewOnly": true
+  },
+  "P3-3S1-SORT-003": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-005": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-006": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-007": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-008": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-009": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-010": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-011": {
+    "reviewOnly": true
+  },
+  "P4-4S1-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P4-4S1-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P4-4S1-TOOL-003": {
+    "reviewOnly": true,
+    "prompt": "圖示的底面共有多少條邊？"
+  },
+  "P4-4S1-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P4-4S1-TOOL-005": {
+    "reviewOnly": true,
+    "prompt": "圖中屋頂的平面圖有多少條邊？"
+  },
+  "P4-4M1-TOOL-013": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-014": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-015": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-016": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-017": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-018": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-019": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-020": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-021": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-026": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-027": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-028": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-029": {
+    "reviewOnly": true
+  },
+  "P4-4M1-TOOL-030": {
+    "reviewOnly": true
+  },
+  "P4-4S1-TOOL-006": {
+    "reviewOnly": true,
+    "prompt": "圖中的地磚共有多少條直邊？"
+  },
+  "P4-4S1-TOOL-007": {
+    "reviewOnly": true
+  },
+  "P4-4S1-CHOICE-003": {
+    "reviewOnly": true
+  },
+  "P4-4S1-CHOICE-004": {
+    "reviewOnly": true
+  },
+  "P4-4S1-CHOICE-005": {
+    "reviewOnly": true
+  },
+  "P4-4S1-CHOICE-006": {
+    "reviewOnly": true
+  },
+  "P4-4S1-MULTI-004": {
+    "reviewOnly": true
+  },
+  "P4-4S1-SORT-002": {
+    "reviewOnly": true
+  },
+  "P4-4S1-MATCH-002": {
+    "reviewOnly": true
+  },
+  "P4-4S1-FILL-002": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P5-5S1-TOOL-001": {
+    "reviewOnly": true,
+    "prompt": "沿圖中卡紙的邊緣數一圈，有多少條邊？"
+  },
+  "P5-5S1-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P5-5S1-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P5-5S1-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P5-5S1-TOOL-005": {
+    "reviewOnly": true,
+    "prompt": "這幅圖的外框由多少條直線段圍成？"
+  },
+  "P5-5M2-TOOL-005": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-006": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-007": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-008": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-009": {
+    "reviewOnly": true
+  },
+  "P5-5M1-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P5-5M1-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P5-5M1-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P5-5M1-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-014": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-015": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-016": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-017": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-018": {
+    "reviewOnly": true
+  },
+  "P5-5M2-TOOL-019": {
+    "reviewOnly": true
+  },
+  "P5-5S1-TOOL-006": {
+    "reviewOnly": true,
+    "prompt": "從圖中一個角出發，繞一圈共有多少條邊？"
+  },
+  "P5-5S1-TOOL-007": {
+    "reviewOnly": true
+  },
+  "P6-6S1-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P6-6S1-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P6-6S1-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P6-6S1-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P6-6M3-TOOL-001": {
+    "reviewOnly": true
+  },
+  "P6-6M3-TOOL-002": {
+    "reviewOnly": true
+  },
+  "P6-6M3-TOOL-003": {
+    "reviewOnly": true
+  },
+  "P6-6M3-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-004": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-005": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-006": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-007": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-008": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-009": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-010": {
+    "reviewOnly": true
+  },
+  "P6-6M2-TOOL-011": {
+    "reviewOnly": true
+  },
+  "P6-6S1-TOOL-005": {
+    "reviewOnly": true,
+    "prompt": "圖中這個正多邊形共有多少條直邊？"
+  },
+  "P6-6S1-TOOL-006": {
+    "reviewOnly": true
+  },
+  "P6-6S1-TOOL-007": {
+    "reviewOnly": true
+  }
+}

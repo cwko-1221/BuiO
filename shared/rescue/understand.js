@@ -1,8 +1,8 @@
-import {understandArith} from './understand-arith.js?v=guide23';
-import {understandTool,understandExtra} from './understand-extra.js?v=guide22';
+import {understandArith} from './understand-arith.js?v=guide24';
+import {understandTool,understandExtra} from './understand-extra.js?v=guide24';
 // Only recognised relationships with a locally verified result can become lessons.
 const number=/\d+\/\d+|\d+(?:\.\d+)?/g;
-const units=/^\s*(平方厘米|平方米|公里每小時|厘米|毫米|公斤|公升|公里|小時|分鐘|名學生|名同學|個百分點|%|％|倍|秒|個|名|粒|枝|支|本|件|元|盒|包|人|顆|張|隻|朵|米|瓶|杯|塊|條|片|套|輛|箱|棵|枚|份|克|頁|袋|罐|串|班|把|株|束|位|升|缸|層)/;
+const units=/^\s*(平方厘米|平方米|公里每小時|厘米|毫米|公斤|公升|公里|小時|分鐘|名學生|名同學|個百分點|%|％|倍|星期|秒|個|名|粒|枝|支|本|件|元|盒|包|人|顆|張|隻|朵|米|瓶|杯|塊|條|片|套|輛|箱|棵|枚|份|克|頁|袋|罐|串|班|把|株|束|位|升|缸|層|排|天|組|樽|部|段|次|架|籃|隻)/;
 const id=i=>String.fromCharCode(97+i);
 export function understand(input,core){
   let {text='',expression='',verify,tool='',question=null,exerciseKind=''}=input;
@@ -80,7 +80,7 @@ export function understand(input,core){
   // For fill questions that repeat the question as a blank sentence ("...多少個學生？ 一班最多可以坐 ___ 個學生。"),
   // prefer the sentence with "___" as ask only when all givens precede it.
   if(/\d/.test(ask.quote)){
-    const tail=ask.quote.match(/(?:合共|一共|共有|總共|還剩|餘下|現有|本月|今年|最少需要|最多可|有)?(?:多少|幾)[^\d]*$/)?.[0];
+    const tail=ask.quote.match(/(?:合共|一共|共有|總共|共|還剩|還空餘|餘下|現有|本月|今年|最少需要|最多可|有)?[^\d，。？！；]{0,6}(?:多少|幾)[^\d]*$/)?.[0];
     if(!tail)return understandExtra(input,core);
     ask={start:ask.start+ask.quote.length-tail.length,quote:tail};
   }
@@ -110,7 +110,7 @@ export function understand(input,core){
   const values=givens.map(g=>g.value);
   const [a,b,c]=values;
   const given=norm(expression);
-  const sameUnits=new Set(givens.map(g=>g.unit)).size===1;
+  const sameUnits=new Set(givens.map(g=>g.unit)).size===1 || (/座位|空位/.test(text)&&givens.every(g=>['個','人','張','名'].includes(g.unit)));
   // 1. Remainder (有餘數分組 — only when asking min-needed/max-full/leftover, NOT simple "坐滿一共有多少人")
   if(values.length===2&&values.every(x=>/^\d+$/.test(x))&&/最少|至少|最多可|餘下|餘數|每[^，。\d]{1,6}最多/.test(text)&&/每|一[盒箱輛車袋包組]/.test(text)){
     const cap=givens.find(g=>/每|一[盒箱輛車袋包組]/.test(g.label));
@@ -341,7 +341,7 @@ export function understand(input,core){
   }
   if(!values.every(x=>/^\d+(?:\.\d+)?$/.test(x)))return understandExtra(input,core);
   const allInt=values.every(x=>/^\d+$/.test(x));
-  if(values.length===2&&sameUnits&&/相差|多多少|少多少|多幾|少幾|長多少|短多少/.test(ask.quote)){
+  if(values.length===2&&sameUnits&&/相差|多多少|少多少|多幾|少幾|長多少|短多少/.test(ask.quote)&&!/合共|一共|共有|總共/.test(ask.quote)){
     if(+a===+b)return null;
     for(const g of givens){
       const start=text.lastIndexOf(g.label,g.start);
@@ -352,9 +352,9 @@ export function understand(input,core){
     const long=+a>=+b?'a':'b';
     return story('compare',{long,expression:long==='a'?a+'-'+b:b+'-'+a});
   }
-  const payment=givens.find(g=>(/付|交了|拿出|帶|手上有|原有/.test(g.label)||text.slice(g.start+g.quote.length,g.start+g.quote.length+4).includes('紙幣'))&&g.unit==='元');
-  const rate=givens.find(g=>/每/.test(g.label));
-  if(payment&&/找回|找續|找多少|找給|應找|剩/.test(ask.quote)){
+  const payment=givens.find(g=>(/付|交了|拿出|帶|手上有|原有|有/.test(g.label)||text.slice(g.start+g.quote.length,g.start+g.quote.length+4).includes('紙幣'))&&g.unit==='元'&&!/每/.test(g.label));
+  const rate=givens.find(g=>/每|一星期|一天|一盒|一枝|一本|一個/.test(g.label));
+  if(payment&&/找回|找續|找多少|找給|應找|剩|還餘|餘下/.test(ask.quote)){
     const others=givens.filter(g=>g!==payment);
     // Multi-item change: e.g., 付 100 元買 38 元和 12 元 -> 100 - 38 - 12
     if(others.length===2&&others.every(g=>g.unit==='元')&&!rate){
@@ -385,10 +385,10 @@ export function understand(input,core){
   }
   // Share / unit weight or unit price ("總重量是 450 克... 3 個蘋果... 1 個蘋果是多少克")
   const effectiveGivens=givens.length===3&&givens[2].value==='1'&&/相同/.test(text)?givens.slice(0,2):givens;
-  if(effectiveGivens.length===2&&(/平均分|平分/.test(text)&&/每|各/.test(ask.quote)||/總/.test(text)&&/相同/.test(text)&&/1\s*[個枝支本件盒包]/.test(text))){
-    const group=effectiveGivens.find(g=>/平均分|平分/.test(g.label))||effectiveGivens.find(g=>g.unit!==unknown.unit)||effectiveGivens[1];
+  if(effectiveGivens.length===2&&(/平均[分放裝剪倒]|平分/.test(text)&&/每|各/.test(ask.quote)||/總/.test(text)&&/相同/.test(text)&&/1\s*[個枝支本件盒包]/.test(text))){
+    const group=effectiveGivens.find(g=>/平均[分放裝剪倒]|平分/.test(g.label))||effectiveGivens.find(g=>g.unit!==unknown.unit)||effectiveGivens[1];
     const all=effectiveGivens.find(g=>g!==group);
-    if(all&&group&&+group.value>=2&&+group.value<=60&&+all.value%+group.value===0){
+    if(all&&group&&+group.value>=2&&+group.value<=60&&(all.value.includes('.')||+all.value%+group.value===0)){
       const exp=all.value+'÷'+group.value;
       if(valid(exp))return make('groups',{mode:'share',all:all.id,groups:group.id,expression:exp},effectiveGivens,unknown);
     }
@@ -402,7 +402,7 @@ export function understand(input,core){
       return story('groups',{mode:'nested',groups:base.id,each:rates[0].id,third:rates[1].id,expression:exp});
     }
   }
-  if(rate&&values.length<=3&&/共|總|合計|需要|花了|付|最多可|可坐|可裝|可載|算式|列式/.test(ask.quote)){
+  if(rate&&values.length<=3&&/共|總|合計|需要|花了|付|最多可|可坐|可裝|可載|收入|算式|列式/.test(ask.quote)){
     const count=givens.find(g=>g!==rate&&g.unit!==rate.unit);
     const extra=givens.find(g=>g!==count&&g!==rate);
     if(count&&+count.value<=60&&+count.value>=1&&(!extra||extra.unit===rate.unit)){
@@ -417,21 +417,24 @@ export function understand(input,core){
       if(valid(exp))return make('part-whole',{mode:'bar',signs:['+'],expression:exp},bought.map((g,i)=>({...g,id:id(i)})),unknown);
     }
   }
-  const increase=/增加|收到|拿來|放入|買|加入|得到|又有|找到|拿回|放上|多了|種了/;
-  const decrease=/給|送|減少|吃|用|賣|借出|拿走|取走|剪|掉|花|付|派出/;
+  const increase=/增加|收到|拿來|放入|買|加入|得到|又有|找到|拿回|放上|多了|種了|飛來|上車|歸還/;
+  const decrease=/給|送|減少|吃|用去|用了|用掉|賣|借出|拿走|取走|剪|掉|花了|花去|花掉|付|派出|落車|下車|入座|售出|飛走/;
   if(!sameUnits||!values.every(v=>/^\d+(?:\.\d+)?$/.test(v))||/每|平均|相差|比|多少倍|分成/.test(text))return understandExtra(input,core);
   if(!allInt&&values.length!==2)return understandExtra(input,core);
-  if(!/有|原來|原本|剩下|共有|合共|一共|買|花|種|剪|長|重|用|剩/.test(text))return understandExtra(input,core);
+  if(!/有|原來|原本|剩下|共有|合共|一共|買|花|種|剪|長|重|用|剩|賣|售/.test(text))return understandExtra(input,core);
   const owner=text.match(/^(.{1,5}?)(?:原來|原本|原先|原)?有/)?.[1];
+  const askSumAll=/一共|合共|共有|總共|共賣出|共付|共需|一共花|共花/.test(ask.quote);
   const signs=[];
   for(const g of givens.slice(1)){
-    const p=g.label;
+    const after=text.slice(g.start+g.quote.length,g.start+g.quote.length+6);
+    const p=g.label+' '+after;
     let sign;
-    if(/給/.test(p)&&owner&&(p.includes('給'+owner)||/給(?:他|她|我)/.test(p)))sign='+';
-    else if(/買/.test(p)&&g.unit==='元'&&!/共付|一共付|一共花|共花/.test(ask.quote))sign='-';
-    else if(decrease.test(p)&&!/共付|一共付|一共花|共花/.test(ask.quote))sign='-';
-    else if(increase.test(p)||/一共|合共|共有|共付/.test(ask.quote))sign='+';
-    else if(/還剩|餘下/.test(ask.quote)&&given.includes('-'))sign='-';
+    if(/給/.test(g.label)&&owner&&(g.label.includes('給'+owner)||/給(?:他|她|我)/.test(g.label)))sign='+';
+    else if(askSumAll&&!/剩|餘|空位|空餘/.test(ask.quote))sign='+';
+    else if(/買/.test(g.label)&&g.unit==='元'&&!askSumAll)sign='-';
+    else if(decrease.test(p)&&!askSumAll)sign='-';
+    else if(increase.test(p)||askSumAll)sign='+';
+    else if(/還剩|餘下|空位|空餘/.test(ask.quote)&&given.includes('-'))sign='-';
     else return understandExtra(input,core);
     signs.push(sign);
   }

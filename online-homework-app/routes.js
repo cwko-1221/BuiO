@@ -9,6 +9,7 @@ const repo = require('./repository');
 const core = require('./public/js/core.js');
 const areas = require('./public/js/areas.js');
 const ai = require('./lib/ai');
+const mathBank = require('./lib/math-bank');
 const { illustrate } = require('./lib/illustrate');
 const workersAi = require('../shared/workers-ai');
 const aiUsage = require('../shared/ai-usage');
@@ -41,7 +42,9 @@ router.get('/meta', run(async req => ({
   account: me(req).id, role: req.session.role, today: repo.hongKongToday(),
   ...(req.session.role === 'teacher' ? { ai: ai.configured(), speech: speech.configured(), scoring: pronounce.configured(), voices: speech.VOICES, maxCoins: repo.MAX_COINS,
     writers: ai.writerChoices().map(({ id, name, provider }) => ({ id, name, provider })),
-    mathTopics: mathTags.map(tag => ({ id: tag, name: TAG_INFO[tag].name || tag })) } : {}),
+    mathTopics: mathTags.map(tag => ({ id: tag, name: TAG_INFO[tag].name || tag })),
+    mathBank: mathBank.stats(),
+    mathUnits: mathBank.unitsCatalog() } : {}),
 })));
 
 router.get('/media/:id', async (req, res, next) => {
@@ -191,7 +194,8 @@ function aiRequest(kind, body = {}) {
   const common = { subject: repo.SUBJECTS.includes(body.subject) ? body.subject : 'chinese', grade: repo.GRADES.includes(body.grade) ? body.grade : 'P3',
     level: ['easy', 'normal', 'hard', 'ncs'].includes(body.level) ? body.level : 'normal', topic: text(body.topic, 500) };
   common.category = areas.get(common.subject, body.category) ? body.category : '';
-  const roles = kind === 'questions' ? ['model', 'reviewModel', 'blindModel'] : ['passage', 'distractors'].includes(kind) ? ['model'] : [];
+  const isMathBankRequest = kind === 'questions' && common.subject === 'math';
+  const roles = !isMathBankRequest && kind === 'questions' ? ['model', 'reviewModel', 'blindModel'] : ['passage', 'distractors'].includes(kind) ? ['model'] : [];
   for (const role of roles) {
     if (!body[role] || body[role] === 'auto') continue;
     if (!ai.writerChoices().some(item => item.id === body[role])) repo.fail('所選的 AI 模型未能使用，請選擇其他模型。', 400, 'AI_MODEL');
@@ -217,9 +221,19 @@ function aiRequest(kind, body = {}) {
     if (!total) repo.fail('請選擇題型和題數。');
     if (total > 15) repo.fail('每次最多生成 15 題。');
     const passage = text(body.passage, 6000);
+    const task = { instrument:typeof body.task?.instrument==='string' && (core.TOOLS.includes(body.task.instrument) || Object.hasOwn(core.CONVERSIONS,body.task.instrument)) ? body.task.instrument : '', genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: ['talk', 'answer'].includes(body.task?.kind) ? body.task.kind : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) };
+    const avoid = (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean);
+    if (isMathBankRequest) {
+      const focus = (Array.isArray(body.focus) ? body.focus : []).map(item => text(item, 40)).filter(Boolean).slice(0, 20);
+      const units = (Array.isArray(body.units) ? body.units : []).map(item => text(item, 10).toUpperCase()).filter(u => /^[1-6][NAMSD]\d$/.test(u)).slice(0, 20);
+      const excludeHomeworkId = /^[0-9a-f-]{36}$/.test(body.homeworkId || '') ? body.homeworkId : '';
+      return async (report, owner) => {
+        const recent = await repo.recentMathHistory(owner, { grade: common.grade, excludeHomeworkId, limit: 12 }).catch(() => ({ recentBankIds: [], recentCues: [] }));
+        return mathBank.generate({ ...common, focus, units, counts, task, avoid, ...recent }, report);
+      };
+    }
     if (!passage && !common.topic) repo.fail('請先輸入主題或課文。');
-    return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts,
-      task: { instrument:typeof body.task?.instrument==='string' && (core.TOOLS.includes(body.task.instrument) || Object.hasOwn(core.CONVERSIONS,body.task.instrument)) ? body.task.instrument : '', genre: text(body.task?.genre, 40), min: Math.min(1000, Math.max(0, Number.parseInt(body.task?.min, 10) || 0)), give: body.task?.give !== false, kind: ['talk', 'answer'].includes(body.task?.kind) ? body.task.kind : 'read', length: Math.min(300, Math.max(0, Number.parseInt(body.task?.length, 10) || 0)) }, avoid: (Array.isArray(body.avoid) ? body.avoid : []).map(item => text(item, 120)).filter(Boolean) });
+    return ai.questions.bind(null, { ...common, passage, listening: Boolean(passage && body.listening), counts, task, avoid });
   }
   const assessment = Array.isArray(body.assessment) ? body.assessment.slice(0, core.MAX_QUESTIONS).map(q => ({
     prompt: text(q?.prompt, 600), script: text(q?.script, 1500), options: Array.isArray(q?.options) ? q.options.slice(0, 6).map(o => text(o, 300)) : []
@@ -281,7 +295,8 @@ function startJob(owner, line, busy, work) {
   return { job: id };
 }
 router.post('/ai/:kind', run(async req => {
-  if (!ai.configured()) repo.fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
+  const mathBankMode = req.params.kind === 'questions' && req.body?.subject === 'math';
+  if (!mathBankMode && !ai.configured()) repo.fail('AI 未設定。請管理員加入 Cloudflare 帳戶編號和 Workers AI 金鑰。', 503, 'AI_NOT_SET');
   const owner = me(req).id;
   const work = aiRequest(req.params.kind, req.body);
   return startJob(owner, `ai:${owner}`, '上一個 AI 要求仍在處理，請稍等。', job => {

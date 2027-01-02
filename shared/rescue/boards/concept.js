@@ -1,4 +1,4 @@
-import {experiment} from './experiment.js';
+import {experiment} from './experiment.js?v=guide24';
 import {svg,rect,text,line,renderChoices,button,repeat} from './common.js';
 function labBtn(label,val,active){
   return button(label,'lab',val,active?'class="on" aria-pressed="true"':'aria-pressed="false"');
@@ -387,6 +387,66 @@ export function concept(session){
       repeat(n2,i=>rect(34+i*(252/n2),62,252/n2,22,i<s2?'#ffdc97':'#fff'))+text(308,78,same?'9/15':'3/5')+
       text(170,117,same?'通分後每格一樣大，直接比格數！':'按下方按鈕把兩條切成相同格數比較');
     labBar='<div class="rg-lab">'+labBtn(same?'看原本分法':'切成同分母（15 格）對照','fc:same',same)+'</div>';
+  }else if(r.visual==='order-compare'){
+    const asc=r.asc!==false, mode=r.mode||'decimal', demo=lab.ord==='demo';
+    const dirLine=asc?'由小至大：最小 → 較小 → 較大 → 最大':'由大至小：最大 → 較大 → 較小 → 最小';
+    if(mode==='fraction'){
+      art=text(170,16,dirLine)+
+        rect(24,28,292,26,'#eef7ec')+text(170,46,demo?'例：比 1/2 和 2/3 → 通分成 3/6 和 4/6':'先通分成同分母，或與 1/2、1 比較')+
+        rect(24,60,292,32,demo?'#fff0bd':'#fff')+text(170,81,demo?'3/6 ＜ 4/6，所以 1/2 較小、2/3 較大':(r.diagramNote||'確認方向後，逐對比較分子大小'))+
+        text(170,114,done0?'方向對齊後，由左至右檢查一次':'先定排列方向，再比較分數大小');
+      labBar='<div class="rg-lab">'+labBtn(demo?'收起例子':'看通分例子：1/2 與 2/3','ord:demo',demo)+'</div>';
+    }else if(mode==='integer'){
+      art=text(170,16,dirLine)+
+        rect(24,28,292,26,'#eef7ec')+text(170,46,'位數越多數越大；位數相同由最高位比起')+
+        rect(24,60,292,32,demo?'#fff0bd':'#fff')+text(170,81,demo?'例：308 和 380 → 百位同是 3，十位 8＞0':'對齊數位：千位 → 百位 → 十位 → 個位')+
+        text(170,114,done0?(r.diagramNote||'由左至右順序檢查'):'先想清楚排列方向，再逐位比較');
+      labBar='<div class="rg-lab">'+labBtn(demo?'收起例子':'看數位例子：308 與 380','ord:demo',demo)+'</div>';
+    }else if(mode==='percent'){
+      art=text(170,16,dirLine)+
+        rect(24,28,292,26,'#eef7ec')+text(170,46,'先全部化成相同形式（小數或百分數）再比較')+
+        rect(24,60,292,32,demo?'#fff0bd':'#fff')+text(170,81,demo?'例：0.35 ＝ 35%，1/4 ＝ 25% → 25% ＜ 35%':(r.diagramNote||'統一形式後，再按方向排列'))+
+        text(170,114,done0?'排好後，由左至右讀一次核對':'先轉換成相同形式，避免直接比數字');
+      labBar='<div class="rg-lab">'+labBtn(demo?'收起例子':'看換算例子：0.35 與 1/4','ord:demo',demo)+'</div>';
+    }else{
+      art=text(170,16,dirLine)+
+        rect(34,26,272,24,'#eef7ec')+text(84,43,'個位')+text(170,43,'十分位')+text(256,43,'百分位')+
+        rect(34,50,272,24,demo?'#fff0bd':'#fff')+text(84,67,demo?'0':'？')+text(170,67,demo?'. 4':'？')+text(256,67,demo?'8':'？')+
+        rect(34,74,272,24,demo?'#bce6df':'#fff')+text(84,91,demo?'0':'？')+text(170,91,demo?'. 5':'？')+text(256,91,demo?'0':'？')+
+        text(170,116,demo?'例：0.48 和 0.50 → 十分位 5＞4，所以 0.5 較大':done0?(r.diagramNote||'對齊小數點，從最高位逐位比'):'先確定排列方向，再對齊小數點比較');
+      labBar='<div class="rg-lab">'+labBtn(demo?'收起例子':'對齊看例子：0.48 與 0.5','ord:demo',demo)+'</div>';
+    }
+  }else if(r.visual==='match-equiv'){
+    const demo=lab.meq==='demo';
+    const leftTitle=r.leftTitle||'左邊項目', rightTitle=r.rightTitle||'右邊等值';
+    const exLeft=r.exLeft||'3/5', exMid=r.exMid||'3 ÷ 5 ＝ 6/10', exRight=r.exRight||'0.6';
+    art=text(170,16,r.banner||'把左右相等的項目配對')+
+      rect(18,32,94,46,'#bce6df')+text(65,60,demo?exLeft:leftTitle)+
+      '<path d="M116 55H222M214 48L224 55L214 62" fill="none" stroke="#c14424" stroke-width="2.5"/>'+
+      text(170,46,demo?exMid:(r.bridgeLabel||'換算／計算'))+
+      rect(228,32,94,46,'#ffdc97')+text(275,60,demo?exRight:rightTitle)+
+      text(170,104,demo?'小例子示範：先換算左邊，再在右邊找出等值答案':(r.diagramNote||'逐題把左邊算出或換算，再找右邊配對'));
+    labBar='<div class="rg-lab">'+labBtn(demo?'返回方法圖':'看小例子示範（'+exLeft+' ↔ '+exRight+'）','meq:demo',demo)+'</div>';
+  }else if(r.visual==='sort-calc'){
+    const bins=Array.isArray(r.bins)&&r.bins.length>=2?r.bins:['甲組','乙組'];
+    const demo=lab.sc==='demo';
+    const bw=Math.floor(296/Math.min(3,bins.length))-8;
+    art=text(170,16,r.banner||'先看分類條件，再逐張核對')+
+      bins.slice(0,3).map((b,i)=>rect(22+i*(bw+10),30,bw,44,i%2?'#ffdc97':'#bce6df')+text(22+i*(bw+10)+bw/2,57,String(b).slice(0,12))).join('')+
+      text(170,96,demo?(r.exText||'先估算或算出結果，再決定放進哪一格'):(r.diagramNote||'讀清楚每組條件，把每張卡逐一檢驗'));
+    if(r.exText)labBar='<div class="rg-lab">'+labBtn(demo?'收起例子':'看判斷小例子','sc:demo',demo)+'</div>';
+  }else if(r.visual==='frac-benchmark'){
+    const demo=lab.fb==='demo', target=r.target||'1/2';
+    art=text(170,16,'用基準數 '+target+' 比較分數大小')+
+      line(32,56,308,56)+
+      line(32,46,32,66)+text(32,82,'0')+
+      line(170,42,170,70)+text(170,84,'1/2')+
+      line(308,46,308,66)+text(308,82,'1')+
+      '<circle cx="170" cy="56" r="6" fill="#d75421"/>'+
+      (demo?'<circle cx="118" cy="56" r="6" fill="#086d70"/>'+text(118,38,'2/5 (<1/2)')+
+        '<circle cx="222" cy="56" r="6" fill="#16855b"/>'+text(222,38,'4/6 (>1/2)'):'')+
+      text(170,112,demo?'2×2=4＜5 → 小於 1/2；4×2=8＞6 → 大於 1/2':'把「分子 × 2」跟「分母」比較，馬上看出大於或小於 1/2！');
+    labBar='<div class="rg-lab">'+labBtn(demo?'收起示範':'看例子：2/5 和 4/6 跟 1/2 比','fb:demo',demo)+'</div>';
   }else if(r.sub==='order'){
     const demo=lab.ord==='demo';
     art=text(170,16,done1?'先對齊數位，再由最高位逐位比較':'數位對齊比較表')+
@@ -403,7 +463,7 @@ export function concept(session){
   }else{
     art=text(170,22,r.banner||'分析題目條件')+
       rect(24,38,292,42,'#eef7ec')+text(170,64,done0?(r.diagramNote||'對照題目條件逐項核對'):'先想清楚這類題的判斷方法')+
-      text(170,104,'核對題目條件後，選出正確方法');
+      text(170,104,done0?'回到原題，按剛才的方法作答':'核對題目條件後，選出正確方法');
   }
 
   const controls=s.task==='choose'&&s.choices?renderChoices(s.choices,p.text+':'+session.index):'';

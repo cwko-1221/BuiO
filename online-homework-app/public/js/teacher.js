@@ -303,8 +303,8 @@ function problemHtml(question) {
 const onPicture = question => ['spot', 'label'].includes(question.type);
 function questionCard(question, i) {
   if (!editable()) return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(question.chartKind?'chart.'+question.chartKind:Object.hasOwn(core.UNIT_TASKS,question.tool)?'type.calc':`type.${question.type}`)}</span></div><h3>${lines(promptOf(question))}</h3>${question.image && !onPicture(question) ? `<img class="qimage" src="${media(question.image)}" alt="">` : ''}${question.script ? `<p class="script"><small>${t('script')}</small>${lines(question.script)}</p>` : ''}${boardOf(question)}${core.correctText(question) && question.type !== 'punct' ? `<p class="correct"><small>${t('answer')}</small>${lines(core.correctText(question))}</p>` : ''}</article>`;
-  return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(question.chartKind?'chart.'+question.chartKind:Object.hasOwn(core.UNIT_TASKS,question.tool)?'type.calc':`type.${question.type}`)}</span>${question.byAi ? `<span class="aimark">${t('byAi')}</span>` : ''}
-      <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${meta.ai && core.AI_TYPES.includes(question.type) && (content.subject!=='math'||areaNow().types.includes(question.type)) ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${content.subject==='math'&&question.type==='short'?'':button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
+  return `<article class="qcard" data-id="${question.id}"><div class="qhead"><span class="qno">${i + 1}</span><span class="tag ${question.type}">${t(question.chartKind?'chart.'+question.chartKind:Object.hasOwn(core.UNIT_TASKS,question.tool)?'type.calc':`type.${question.type}`)}</span>${question.byAi || question.bankId ? `<span class="aimark">${t('byAi')}</span>` : ''}
+      <span class="tools">${button('up', '↑', 'icon', `aria-label="${esc(t('moveUp'))}" ${i ? '' : 'disabled'}`)}${button('down', '↓', 'icon', `aria-label="${esc(t('moveDown'))}" ${i < content.questions.length - 1 ? '' : 'disabled'}`)}${(meta.ai || content.subject === 'math') && core.AI_TYPES.includes(question.type) && (content.subject!=='math'||areaNow().types.includes(question.type)) ? button('again', t('another'), 'ghost', 'data-icon="magic"') : ''}${content.subject==='math'&&question.type==='short'?'':button('twin', t('copy'))}${button('drop', t('delete'))}</span></div>
     ${field(t(['dictation', 'word', 'fix', 'punct'].includes(question.type) ? 'promptOptional' : 'prompt'), area('prompt', question.prompt, 2, question.type==='tool' && Object.hasOwn(core.UNIT_TASKS,question.tool) ? 'readonly' : ''))}${typeFields(question)}
     ${question.image && !onPicture(question) ? `<div class="thumb"><img src="${media(question.image)}" alt="">${button('dropImage', t('dropImage'), 'link')}</div>` : ''}
     <details><summary>${t('more')}</summary>${field(t('hint'), area('hint', question.hint || '', 2), t('hintHow'))}${field(t('explain'), area('explain', question.explain || '', 2))}${content.passage.text ? field(t(content.passage.mode === 'listen' ? 'evidenceHeard' : 'evidence'), area('evidence', question.evidence || '', 2)) : ''}${question.image || onPicture(question) ? '' : `<div class="row">${button('image', t('addImage'), 'ghost', 'data-icon="image"')}${meta.ai ? button('aiImage', t('aiImage'), 'ghost', 'data-icon="magic"') : ''}</div>`}</details>
@@ -372,7 +372,9 @@ function drawAdders() {
 }
 
 // ---------------------------------------------------------------- the AI helper
-const ai = { model: 'auto', reviewModel: 'auto', blindModel: 'auto', topic: '', level: 'normal', focus: [], genre: '', length: '', words: '', writing: '', min: '', give: true, kind: 'read', long: '', counts: {}, at: '' };
+const ai = { model: 'auto', reviewModel: 'auto', blindModel: 'auto', topic: '', level: 'normal', focus: [], units: [], genre: '', length: '', words: '', writing: '', min: '', give: true, kind: 'read', long: '', counts: {}, at: '' };
+const isMathBankMode = () => content.subject === 'math';
+const mathUnitsForNow = () => (meta.mathUnits || []).filter(u => u.grade === content.grade && (content.category === 'mixed' || u.category === content.category));
 const modelRoles = ['model', 'reviewModel', 'blindModel'];
 const writerKey = role => `online-homework:writer:${meta.account}` + (role === 'model' ? '' : ":" + role);
 function writerField() {
@@ -388,7 +390,7 @@ function refreshWriter() {
   const note = document.getElementById('writerNote');
   if (!note) return;
   const choices = modelRoles.map(role => ai[role]);
-  for (const role of modelRoles) app.querySelector(`[data-ai="${role}"]`).disabled = Boolean(aiWork);
+  for (const role of modelRoles) { const el = app.querySelector(`[data-ai="${role}"]`); if (el) el.disabled = Boolean(aiWork); }
   const hints = [t(choices.every(id => id === 'auto') ? 'writerAutomatic' : 'writerManual')];
   if (meta.writers.some(item => choices.includes(item.id) && item.provider === 'Google')) hints.push(t('writerGoogle'));
   if (choices.includes('nemotron')) hints.push(t('writerPrivacy'));
@@ -408,9 +410,11 @@ const genresNow = area => content.passage.mode === 'listen' ? areas.SCRIPTS : ar
 // A new strand starts afresh; within it, what the teacher chose stays.
 function suitArea(area) {
   const at = `${homework.id}/${content.subject}/${content.category}/${content.grade}`, fresh = ai.at !== at;
-  if (fresh) Object.assign(ai, { at, customCounts:false, instrument: '', counts: { ...area.counts }, focus: [], genre: '', length: '', writing: '', own: false, result: null, passageTrace: null });
+  if (fresh) Object.assign(ai, { at, customCounts:false, instrument: '', counts: { ...area.counts }, focus: [], units: [], genre: '', length: '', writing: '', own: false, result: null, passageTrace: null });
   const names = areas.focusFor(area, content.grade).map(item => item[0]);
   ai.focus = ai.focus.filter(name => names.includes(name));
+  const unitCodes = new Set(mathUnitsForNow().map(u => u.code));
+  ai.units = (ai.units || []).filter(code => unitCodes.has(code));
   const genres = genresNow(area), lengths = sizes(content.passage.mode === 'listen' ? TIMES : LENGTHS);
   if (!genres.includes(ai.genre)) ai.genre = genres[0];
   if (!lengths.includes(ai.length)) ai.length = lengths[content.passage.mode === 'listen' ? 1 : 2];
@@ -445,13 +449,17 @@ function refreshAsk() {
     const types = Object.entries(ai.result.missing).map(([type, n]) => `${t(`type.${type}`)} × ${n}`).join(' · ');
     const trace = rounds.map((round, i) => `<div>${rounds.length > 1 ? `<strong>${t('aiRound', { n: i + 1, kept: round.kept })}</strong>` : ''}${esc(modelText(round, true))}</div>`).join('');
     box.innerHTML = `<b>${t(missing ? 'pendingCount' : 'addedCount', { n: asked - missing, asked })}</b>
-      ${missing ? `<p>${esc(reason)}</p><p>${t('stillNeed', { types })}</p>${asked > missing ? `<p>${t('pendingNote')}</p>` : ''}${button('aiMissing', t('onlyMissing', { n: missing }), 'primary', 'data-icon="magic"')}` : ''}
+      ${missing ? `<p>${esc(reason)}</p><p>${t('stillNeed', { types })}</p>${ai.result.bankShortage ? (asked > missing ? button('useBankReady', t('useBankReady',{n:asked-missing}), 'primary') : '') : (asked > missing ? `<p>${t('pendingNote')}</p>` : '') + button('aiMissing', t('onlyMissing', { n: missing }), 'primary', 'data-icon="magic"')}` : ''}
       ${trace ? `<details open><summary>${t('modelHistory')}</summary>${trace}</details>` : ''}`;
   }
-  const refill = box.querySelector('[data-do="aiMissing"]');
+  const refill = box.querySelector('[data-do="aiMissing"],[data-do="useBankReady"]');
   if (refill) refill.disabled = Boolean(aiWork) || total > room || waits;
 }
 function modelText(trace, finished = false) {
+  if (trace.bank) {
+    const units = Array.isArray(trace.units) && trace.units.length ? trace.units.join('、') : '';
+    return units ? t('mathBankTrace', { units }) : t('mathBankTraceAll');
+  }
   if(trace.local)return window.BuiI18n.pick('本機補題 · 已驗算及核對互動提示','Local supplement · arithmetic and interactive hint verified');
   return ['passage', 'write', 'review', 'blind'].flatMap(name => {
     const chain = trace.attempts?.[name];
@@ -466,15 +474,18 @@ const aboutLength = value => t(english() ? 'aboutWords' : 'aboutN', { n: value }
 function drawAi() {
   const box = document.getElementById('ai');
   if (!editable()) { box.hidden = true; return; }
-  const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}${content.group ? ` · ${esc(content.group)}` : ''}</p>${meta.ai ? '<div class="ai-usage" id="aiUsage" hidden></div>' : ''}`;
-  if (!meta.ai) { box.innerHTML = `${title}<p>${t('aiOff')}</p>`; return; }
+  const mathBankMode = isMathBankMode();
+  const title = `<h2 data-icon="magic">${t('aiTitle')}</h2><p class="aifor">${t(`subject.${content.subject}`)} · ${areaName(content, true)} · ${content.grade}${content.group ? ` · ${esc(content.group)}` : ''}</p>${!mathBankMode && meta.ai ? '<div class="ai-usage" id="aiUsage" hidden></div>' : ''}`;
+  if (!meta.ai && !mathBankMode) { box.innerHTML = `${title}<p>${t('aiOff')}</p>`; return; }
   const area = areaNow(), types = aiTypes(area), heard = content.passage.mode === 'listen', first = ['text', 'script'].includes(area.source);
   suitArea(area);
   ai.style = ai.style || content.look?.style || STYLES[0];
-  const pics = `<fieldset id="picsbox"><legend>${t(first ? 'step3' : 'picsTitle')}</legend><p class="muted" id="picsnote"></p>${aiSelect('style', 'style', STYLES, value => t(`style.${value}`))}${button('allPics', t('picsMake'), 'primary', 'data-icon="magic"')}<div data-progress="illustrate"></div><small id="picmodels" style="overflow-wrap:anywhere"></small>${button('undoPics', t('picsUndo'), 'link', 'hidden')}</fieldset>`;
-  if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>${pics}`; showAiWork(); mountAiUsage(box.querySelector('#aiUsage')); return; }
+  const pics = !mathBankMode && meta.ai ? `<fieldset id="picsbox"><legend>${t(first ? 'step3' : 'picsTitle')}</legend><p class="muted" id="picsnote"></p>${aiSelect('style', 'style', STYLES, value => t(`style.${value}`))}${button('allPics', t('picsMake'), 'primary', 'data-icon="magic"')}<div data-progress="illustrate"></div><small id="picmodels" style="overflow-wrap:anywhere"></small>${button('undoPics', t('picsUndo'), 'link', 'hidden')}</fieldset>` : '';
+  if (!types.length) { box.innerHTML = `${title}<p>${t('aiNone')}</p>${pics}`; showAiWork(); if (!mathBankMode) mountAiUsage(box.querySelector('#aiUsage')); return; }
   const focus = areas.focusFor(area, content.grade);
-  const folded = !first && area.source !== 'sound' && (area.source === 'any' || (area.extra && showsPassage(area)));
+  const units = mathBankMode ? mathUnitsForNow() : [];
+  const unitPicker = units.length ? `<div class="focus"><b>${t('mathBankUnits')}</b> <small>${t('mathBankUnitsHow')}</small><div>${units.map(u => `<button type="button" data-do="unit" data-code="${esc(u.code)}" aria-pressed="${ai.units.includes(u.code)}">${esc(u.code)} ${esc(lang === 'en-US' && u.en ? u.en : u.name)}</button>`).join('')}</div></div>` : '';
+  const folded = !mathBankMode && !first && area.source !== 'sound' && (area.source === 'any' || (area.extra && showsPassage(area)));
   const opened = [...box.querySelectorAll('details[open]')].map(node => node.id);
   const fold = (id, summary, inside) => `<details id="${id}" ${opened.includes(id) ? 'open' : ''}><summary>${summary}</summary>${inside}</details>`;
   const text = `<div class="row">${aiSelect('genre', heard ? 'scriptKind' : 'genre', genresNow(area), value => t(`genre.${value}`))}${heard ? aiSelect('length', 'length', sizes(TIMES), value => t(`time.${sizes(TIMES).indexOf(value)}`)) : aiSelect('length', 'length', sizes(LENGTHS), aboutLength)}</div>
@@ -486,19 +497,20 @@ function drawAi() {
   const instruments=areas.mathTools(content.grade,content.category);
   const picker = content.subject==='math' && content.category==='data' ? '<p class="muted">'+pair(['每題都要看圖作答。可在上方選擇圖種。','Choose a graph above. Every question uses a graph.'])+'</p>' : types.includes('tool') ? aiSelect('instrument','toolKind',['',...instrumentChoices(instruments).filter(canUseUnit)],id=>id?t('tool.'+id):t('chooseInstrument')) : '';
   const ask = `${picker}<div class="counts">${shown.map(stepper).join('')}</div>${rest.length ? fold('moretypes', t('otherTypes'), `<div class="counts">${rest.map(stepper).join('')}</div>`) : ''}<p class="muted" id="asknote"></p>${button('aiQuestions', '', 'primary', 'data-icon="magic"')}<div data-progress="questions"></div><div id="aiResult" aria-live="polite" hidden></div>`;
-  box.innerHTML = `${title}${writerField()}
+  box.innerHTML = `${title}${mathBankMode ? '' : writerField()}
     ${focus.length ? `<div class="focus"><b>${t('focus')}</b> <small>${t('focusHow')}</small><div>${focus.map(item => `<button type="button" data-do="focus" data-name="${esc(item[0])}" aria-pressed="${ai.focus.includes(item[0])}">${esc(pair(item))}</button>`).join('')}</div></div>` : ''}
+    ${unitPicker}
     ${field(t('topic'), `<input data-ai="topic" value="${esc(ai.topic)}" maxlength="400" placeholder="${esc(exampleOf())}">`)}${aiSelect('level', 'level', ['easy', 'normal', 'hard', 'ncs'], value => t(`level.${value}`))}
     ${first ? `<fieldset><legend>${t(heard ? 'step1Script' : 'step1')}</legend>${text}</fieldset>` : ''}${task}
     <fieldset><legend>${t(first ? 'step2' : 'makeTitle')}</legend>${ask}</fieldset>${pics}${folded ? fold('withtext', t('withText'), `<p class="muted">${t('withTextNote')}</p>${text}`) : ''}<p class="muted ainote">${t('aiNote')}</p>`;
-  mountAiUsage(box.querySelector('#aiUsage'));
+  if (!mathBankMode) mountAiUsage(box.querySelector('#aiUsage'));
   showAiWork();
 }
 // What the teacher picked and typed, in the language of the homework.
-const topicNow = () => [...areaNow().focus.filter(([zh]) => ai.focus.includes(zh)).map(([zh, en]) => english() ? en : zh), ai.topic.trim(), ai.counts.tool && ai.instrument ? t('tool.'+ai.instrument) : ''].filter(Boolean).join('；');
+const topicNow = () => [...areaNow().focus.filter(([zh]) => ai.focus.includes(zh)).map(([zh, en]) => english() ? en : zh), ...(ai.units || []), ai.topic.trim(), ai.counts.tool && ai.instrument ? t('tool.'+ai.instrument) : ''].filter(Boolean).join('；');
 const askTask = () => ({ instrument:ai.instrument, genre: ai.writing && t(`genre.${ai.writing}`), min: ai.min, give: ai.give, kind: ai.kind, length: ai.long });
-const askScope = () => JSON.stringify([ai.at, content.grade, ai.level, topicNow(), passageNow(), content.passage.mode, ai.counts, askTask(), content.questions.map(item => item.id)]);
-const askBody = counts => ({ topic: topicNow(), passage: passageNow(), listening: content.passage.mode === 'listen', counts, avoid: content.questions.map(core.questionCue), task: askTask() });
+const askScope = () => JSON.stringify([ai.at, content.grade, ai.level, ai.focus, ai.units, topicNow(), passageNow(), content.passage.mode, ai.counts, askTask(), content.questions.map(item => item.id)]);
+const askBody = counts => ({ homeworkId: homework.id, topic: topicNow(), focus: ai.focus, units: ai.units, passage: passageNow(), listening: content.passage.mode === 'listen', counts, avoid: content.questions.map(core.questionCue), task: askTask() });
 function stopReason({ stop = 'unavailable', issues = [] }) {
   if (stop !== 'stalled') return t(`stop.${stop}`);
   const reasons = issues.map(key => t(`issue.${key}`)).join(' ');
@@ -533,7 +545,7 @@ function generateQuestions(previous) {
       add(ready, true);
     }
     const reason = complete ? '' : stopReason(made);
-    ai.result = { scope: askScope(), asked, missing, pending: complete ? [] : ready, reason, rounds: [...rounds, ...(made.rounds || [])] };
+    ai.result = { bankShortage: made.stop === 'bankShortage', scope: askScope(), asked, missing, pending: complete ? [] : ready, reason, rounds: [...rounds, ...(made.rounds || [])] };
     toast(complete ? t('madeAll', { n: asked }) : t('madeSome', { n: ready.length, asked }) + ' ' + reason, !complete);
   });
 }
@@ -740,7 +752,7 @@ function add(questions, byAi = false) {
   }
   const room = core.MAX_QUESTIONS - content.questions.length;
   if (questions.length > room) toast(t('tooMany', { n: core.MAX_QUESTIONS }), true);
-  const added = questions.slice(0, room).map(question => ({ ...question, id: question.id || newId(), ...(byAi && !question.localSupplement ? { byAi: true } : {}) }));
+  const added = questions.slice(0, room).map(question => ({ ...question, id: question.id || newId(), ...(byAi && !question.localSupplement && !question.bankId ? { byAi: true } : {}) }));
   content.questions.push(...added);
   drawQuestions(); changed();
   if (added[0]) app.querySelector(`[data-id="${added[0].id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -792,9 +804,10 @@ async function helperWork(kind, step, run) {
 }
 async function finished(job, progress = () => {}, minutes = 5) {
   const until = Date.now() + minutes * 60000;
-  let misses = 0;
+  let misses = 0, firstPoll = true;
   while (Date.now() < until) {
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, firstPoll ? 120 : 1000));
+    firstPoll = false;
     let state;
     try { state = await api(`/ai/${job}`, { timeout: 12000 }); misses = 0; } catch (error) { if (!error.offline || ++misses > 8) throw error; continue; }
     if (state.progress) progress(state.progress);
@@ -1124,15 +1137,29 @@ async function editorClick(event) {
       drawAi();
     },
     aiQuestions: () => generateQuestions(),
+    useBankReady: () => {
+      const result = ai.result;
+      if (!result?.bankShortage || result.scope !== askScope() || !result.pending.length) return;
+      if (content.questions.length + result.pending.length > core.MAX_QUESTIONS) throw new Error(t('tooMany', { n: core.MAX_QUESTIONS }));
+      ai.result = null;
+      add(result.pending, true);
+      showAiWork();
+    },
     aiMissing: () => ai.result && generateQuestions(ai.result),
     again: () => working(target, t('asking'), async () => {
-      const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), task:{...askTask(),instrument:question.type!=='tool'?'':Object.hasOwn(core.CONVERSIONS,question.tool+':'+question.unit)?question.tool+':'+question.unit:question.tool}, topic:question.chartKind?t('chart.'+question.chartKind):question.tool ? t('tool.'+question.tool) : topicNow() || content.title }, now => { target.textContent = `${now.percent}% ${modelText(now)}`; });
+      const made = await runAi('questions', { ...askBody({ [question.type]: 1 }), units: question.unitCode ? [question.unitCode] : ai.units, task:{...askTask(),instrument:question.type!=='tool'?'':Object.hasOwn(core.CONVERSIONS,question.tool+':'+question.unit)?question.tool+':'+question.unit:question.tool}, topic:question.chartKind?t('chart.'+question.chartKind):question.tool ? t('tool.'+question.tool) : topicNow() || content.title }, now => { target.textContent = `${now.percent}% ${modelText(now)}`; });
       if (made.rounds?.length) toast(made.rounds.map(round => modelText(round, true)).join(' · '));
       const now = content.questions.indexOf(question);
-      if (now >= 0) { content.questions.splice(now, 1, { ...made.questions[0], ...(question.type === 'write' ? { hand: core.handOf(question) } : {}), byAi: !made.questions[0].localSupplement }); redraw(); }
+      if (made.stop === 'bankShortage') throw new Error(stopReason(made));
+      if (now >= 0 && made.questions?.[0]) {
+        const picked = made.questions[0];
+        content.questions.splice(now, 1, { ...picked, ...(question.type === 'write' ? { hand: core.handOf(question) } : {}), ...(!picked.localSupplement && !picked.bankId ? { byAi: true } : {}) });
+        redraw();
+      }
     }),
     // The numbers of questions, and the points to test.
     less: () => count(-1), more: () => count(1),
+    unit: () => { const { code } = target.dataset, on = !ai.units.includes(code); ai.units = on ? [...ai.units, code] : ai.units.filter(item => item !== code); target.setAttribute('aria-pressed', on); refreshAsk(); },
     focus: () => { const { name } = target.dataset, on = !ai.focus.includes(name); ai.focus = on ? [...ai.focus, name] : ai.focus.filter(item => item !== name); target.setAttribute('aria-pressed', on);
       if(content.subject==='math' && content.category!=='data' && !ai.customCounts){
         const visual={分數:'fraction',重量:'scale',容量:'jug',時間:'clock',長度和距離:'ruler',量角器:'angle',平面圖形:'polygon'};

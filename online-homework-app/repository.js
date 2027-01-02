@@ -8,6 +8,7 @@ const academicYears = require('../math-app/repositories/academic-years.repo');
 const { normalizeRules, matchesRules, describeRules } = require('../shared/classroom-audience');
 const core = require('./public/js/core.js');
 const areas = require('./public/js/areas.js');
+const mathBank = require('./lib/math-bank');
 
 const SUBJECTS = ['chinese', 'english', 'math', 'science', 'humanities', 'general-studies', 'putonghua', 'computer', 'visual-arts', 'music', 'pe'];
 const SUBJECT_GROUP = { chinese: 'chineseGroup', english: 'englishGroup', math: 'mathGroup' };
@@ -161,7 +162,16 @@ async function insert(homework) {
   else { local().onlineHomeworks.push(row); store.save(); }
   return structuredClone(row);
 }
-const create = (teacher, content) => insert({ ownerId: teacher.id, ownerName: teacher.name, content: cleanContent(content) });
+function hydrateBankPlans(content) {
+  if (content.subject !== 'math') return content;
+  for (const q of content.questions) {
+    if (!q.bankId) continue;
+    const plan = mathBank.hydrateRescuePlan(q);
+    if (plan) q.rescuePlan = plan;
+  }
+  return content;
+}
+const create = (teacher, content) => insert({ ownerId: teacher.id, ownerName: teacher.name, content: hydrateBankPlans(cleanContent(content)) });
 async function duplicate(id, teacher) {
   const source = await get(id);
   return insert({ ownerId: teacher.id, ownerName: teacher.name, coins: source.coins, speech: source.speech || {}, content: { ...source.content, title: clip(`${source.content.title}（副本）`, 120) } });
@@ -230,12 +240,15 @@ const saveContent = (id, teacherId, content, revision) => change(id, teacherId, 
   if (homework.status !== 'draft') fail('功課已派發，不能再改題目。請先收回，或複製一份再改。', 409, 'PUBLISHED');
   if (Number(revision) !== homework.revision) fail('這份功課已在另一個分頁或裝置更新，請重新載入。', 409, 'STALE');
   const clean=cleanContent(content);
-  if(clean.subject==='math'&&homework.content.subject==='math'){
-    const {questionHash}=require('../shared/rescue/understand-ai.js');
-    for(const q of clean.questions){
-      const old=homework.content.questions.find(prev=>prev.id===q.id);
-      if(old?.rescuePlan?.hash===questionHash(q))q.rescuePlan=old.rescuePlan;
+  if(clean.subject==='math'){
+    if(homework.content.subject==='math'){
+      const {questionHash}=require('../shared/rescue/understand-ai.js');
+      for(const q of clean.questions){
+        const old=homework.content.questions.find(prev=>prev.id===q.id);
+        if(old?.rescuePlan?.hash===questionHash(q))q.rescuePlan=old.rescuePlan;
+      }
     }
+    hydrateBankPlans(clean);
   }
   return { ...homework, content:clean };
 });
@@ -639,5 +652,36 @@ async function getMedia(id) {
   return row ? { mime: row.mime, bytes: Buffer.from(row.bytes, 'base64'), ownerId: row.ownerId, spoken: Boolean(row.questionId) } : null;
 }
 
-module.exports = { cacheRescuePlans, SUBJECTS, SUBJECT_GROUP, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, describeRules, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
+// Recent math question bankIds and cues from this teacher's latest homeworks for the same grade,
+// used for soft cross-homework deduplication so consecutive worksheets don't repeat static concept items.
+async function recentMathHistory(teacherId, { grade, excludeHomeworkId = '', limit = 12 } = {}) {
+  if (!teacherId || !GRADES.includes(grade)) return { recentBankIds: [], recentCues: [] };
+  await ensureSchema();
+  let rows = [];
+  if (postgres()) {
+    const res = await query(null, `SELECT ID AS id, Content->'questions' AS questions FROM OnlineHomeworks
+      WHERE OwnerID=$1 AND Content->>'subject'='math' AND Content->>'grade'=$2
+      ORDER BY UpdatedAt DESC LIMIT $3`, [teacherId, grade, Math.min(30, Math.max(1, limit))]);
+    rows = res.rows;
+  } else {
+    rows = local().onlineHomeworks
+      .filter(row => row.ownerId === teacherId && row.content?.subject === 'math' && row.content?.grade === grade)
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+      .slice(0, Math.min(30, Math.max(1, limit)))
+      .map(row => ({ id: row.id, questions: row.content?.questions || [] }));
+  }
+  const bankIds = new Set();
+  const cues = new Set();
+  for (const row of rows) {
+    if (excludeHomeworkId && row.id === excludeHomeworkId) continue;
+    for (const q of (Array.isArray(row.questions) ? row.questions : [])) {
+      if (q?.bankId) bankIds.add(q.bankId);
+      const cue = core.questionCue(q);
+      if (cue) cues.add(cue);
+    }
+  }
+  return { recentBankIds: [...bankIds], recentCues: [...cues] };
+}
+
+module.exports = { cacheRescuePlans, recentMathHistory, SUBJECTS, SUBJECT_GROUP, GRADES, MAX_COINS, fail, ensureSchema, cleanContent, describeRules, get, requireOwner, create, duplicate, saveContent, publish, close, withdraw, remove,
   acceptAnswer, listForTeacher, listForStudent, openForStudent, saveProgress, submit, reward, results, setTeacherMarks, putMedia, getMedia, hasRecording, sayingOf, countSayings, putRecording, setSpeech, listClips, putClip, keepClips, hongKongToday };

@@ -1,6 +1,7 @@
 import {understand} from './understand.js?v=guide23';
 // Strictly validate AI-supplied or stored { kind, givens, unknown, relation } before building any lesson.
 const ALLOWED_KINDS=new Set(['part-whole','compare','groups','remainder','perimeter','area','multiples','percent','rate','fractions','balance']);
+const BANK_KINDS=new Set(['factor-sum','part-whole','groups','fractions','columns','balance','compare','remainder','perimeter','area','multiples','percent','rate','multiply','long-div','ops-tree','convert','unit-convert','chicken-rabbit','instrument','concept']);
 
 export function questionHash(q){
   const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().filter(k=>k!=='rescuePlan').map(k=>[k,stable(value[k])])):value;
@@ -8,6 +9,33 @@ export function questionHash(q){
   let h=2166136261;
   for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619);}
   return 'v2_'+(h>>>0).toString(36);
+}
+
+export function questionContentHash(q){
+  const skip=new Set(['id','bankId','unitCode','rescuePlan','byAi','localSupplement']);
+  const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().filter(k=>!skip.has(k)).map(k=>[k,stable(value[k])])):value;
+  const raw=JSON.stringify(stable(q));
+  let h=2166136261;
+  for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619);}
+  return 'c1_'+(h>>>0).toString(36);
+}
+
+export function validateBankPlan(plan,text){
+  if(!plan||typeof plan!=='object'||!BANK_KINDS.has(plan.kind))return null;
+  if(!plan.relation||typeof plan.relation!=='object')return null;
+  const raw=String(plan.text||text||'').trim();
+  if(!raw)return null;
+  if(plan.kind==='concept'){
+    const prompts=plan.relation.prompts;
+    if(!Array.isArray(prompts)||!prompts.length||prompts.length>6)return null;
+    for(const st of prompts){
+      if(!st||typeof st.ask!=='string'||!st.ask.trim()||st.accept==null)return null;
+      if((!st.task||st.task==='choose')&&(!Array.isArray(st.choices)||st.choices.length<2))return null;
+    }
+  }
+  const givens=Array.isArray(plan.givens)?plan.givens:[];
+  const unknown=plan.unknown&&typeof plan.unknown==='object'?plan.unknown:{};
+  return {version:2,kind:plan.kind,text:raw,givens,unknown,relation:plan.relation,fromBank:true};
 }
 
 export function validateUnderstanding(candidate,text,verify,core){

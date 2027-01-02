@@ -633,6 +633,8 @@ function clean(input) {
   for (const [key, max] of [['hint', 500], ['explain', 800], ['evidence', 500]]) if (clip(input[key], max)) question[key] = clip(input[key], max);
   if (mediaId(input.image)) question.image = input.image;
   if (input.byAi === true) question.byAi = true;
+  if (/^[A-Z0-9-]{4,40}$/.test(input.bankId || '')) question.bankId = input.bankId;
+  if (/^[1-6][NAMSD]\d$/.test(input.unitCode || '')) question.unitCode = input.unitCode;
   if (WITH_OPTIONS.includes(type)) {
     question.options = (Array.isArray(input.options) ? input.options : []).map(item => clip(item, 300)).slice(0, 6);
     const images = question.options.map((_, i) => mediaId(input.images?.[i]));

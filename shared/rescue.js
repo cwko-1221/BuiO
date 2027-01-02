@@ -475,11 +475,12 @@
     let lesson=lessons.get(key);
     if(lesson?.pending&&!lesson.session.plan.relation.waiting)lesson.pending=false;
     if(lesson&&!!lesson.conversionReady!==!!payload.conversionReady)lesson=null;
-    if(!lesson||lesson.wrong!==attempt.wrong||lesson.session.plan.text!==text.trim()){
-      const session=window.BuiGuide.prepare(payload,window.BuiHomeworkCore)||
+    if(!lesson||lesson.wrong!==attempt.wrong||(lesson.session.plan.fromBank?lesson.questionHash!==payload.questionHash:lesson.session.plan.text!==text.trim())){
+      const bankSession=payload.storedPlan?.source==='bank'?window.BuiGuide.prepareStored?.(payload,window.BuiHomeworkCore):null;
+      const session=bankSession||window.BuiGuide.prepare(payload,window.BuiHomeworkCore)||
         window.BuiGuide.prepareStored?.(payload,window.BuiHomeworkCore);
       if(session){
-        lessons.set(key,lesson={session,wrong:attempt.wrong,conversionReady:payload.conversionReady});
+        lessons.set(key,lesson={session,wrong:attempt.wrong,conversionReady:payload.conversionReady,questionHash:payload.questionHash});
       }else if(allowAi&&window.BuiGuide.prepareOrganizer&&!root.querySelector('.qimage, .board img')&&
         (subject==='math'||['calc','fill','choice'].includes(payload.exerciseKind))&&
         (text.match(/\d+(?:\/\d+|\.\d+)?/g)||[]).length>=2){

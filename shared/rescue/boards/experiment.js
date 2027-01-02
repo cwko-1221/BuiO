@@ -49,7 +49,8 @@ export function experiment(plan,lab){
       const rows=Math.ceil(n/g),size=Math.min(16,82/rows,280/g);
       art+=repeat(n,i=>circle(170+((i%g)-(g-1)/2)*size,32+Math.floor(i/g)*size,size*.35,i>=n-n%g?'#ffdc97':'#147974'));
     }else art+=text(170,70,g?n+' ÷ '+g+' 的餘數是？':'看看最後一組能否分滿');
-    labBar='<div class="rg-lab">'+[3,5,6,7].map(x=>button('每組 '+x,'lab','div:'+x)).join('')+'</div>';
+    const sizes=Array.isArray(r.trySizes)&&r.trySizes.length?r.trySizes:[3,5,6,7];
+    labBar='<div class="rg-lab">'+sizes.map(x=>button('每組 '+x,'lab','div:'+x)).join('')+'</div>';
   }else if(v==='place'){
     const places=['億','千萬','百萬','十萬','萬','千','百','十','個'].slice(-Math.max(5,r.num.length));
     const w=320/places.length;

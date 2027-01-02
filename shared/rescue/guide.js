@@ -1,7 +1,7 @@
 import factorPlan from './plans/factor-sum.js';
 import {factorSum} from './boards/factor-sum.js';
-import {understand} from './understand.js?v=guide23';
-import {validateUnderstanding,buildOrganizerPlan,questionHash} from './understand-ai.js';
+import {understand} from './understand.js?v=guide24';
+import {validateUnderstanding,validateBankPlan,buildOrganizerPlan,questionHash,questionContentHash} from './understand-ai.js?v=guide24';
 import {Session} from './session.js';
 import partWhole from './plans/part-whole.js';
 import {numberLine} from './boards/line.js';
@@ -45,7 +45,7 @@ import {convert as convertBoard} from './boards/convert.js';
 import {unitConvert as unitConvertBoard} from './boards/unit-convert.js';
 import {chickenRabbit as chickenRabbitBoard} from './boards/chicken-rabbit.js';
 import {instrument as instrumentBoard} from './boards/instrument.js?v=guide21';
-import {concept as conceptBoard} from './boards/concept.js?v=guide22';
+import {concept as conceptBoard} from './boards/concept.js?v=guide24';
 import {organizer as organizerBoard} from './boards/organizer.js';
 const planners={'factor-sum':factorPlan,'part-whole':partWhole,groups,fractions,columns,balance,compare,remainder:remainderPlan,perimeter:perimeterPlan,area:areaPlan,multiples:multiplesPlan,percent:percentPlan,rate:ratePlan,multiply:multiplyPlan,'long-div':longDivPlan,'ops-tree':opsTreePlan,convert:convertPlan,'unit-convert':unitConvertPlan,'chicken-rabbit':chickenRabbitPlan,instrument:instrumentPlan,concept:conceptPlan,organizer:organizerPlan};
 const boards={factorSum,line:numberLine,bar,...distribution,...portions,...digits,...scales,...comparison,remainder:remainderBoard,geometry:geometryBoard,multiples:multiplesBoard,percent:percentBoard,rate:rateBoard,multiply:multiplyBoard,longDiv:longDivBoard,opsTree:opsTreeBoard,convert:convertBoard,unitConvert:unitConvertBoard,chickenRabbit:chickenRabbitBoard,instrument:instrumentBoard,concept:conceptBoard,organizer:organizerBoard};
@@ -56,6 +56,18 @@ export function prepare(input,core){
   return new Session(p,core,input.wrong);
 }
 export function prepareStored(input,core){
+  if(input.storedPlan?.source==='bank'){
+    if(!input.questionHash||input.storedPlan.hash!==input.questionHash)return null;
+    const p=validateBankPlan(input.storedPlan.plan,input.text);
+    if(!p||!planners[p.kind])return null;
+    if(p.kind==='instrument'&&input.conversionReady!==undefined){
+      p.relation={...p.relation,conversion:!!p.relation.conversionOp&&input.conversionReady===true};
+    }
+    const steps=planners[p.kind](p);
+    if(!Array.isArray(steps)||!steps.length)return null;
+    p.steps=steps;
+    return new Session(p,core,input.wrong);
+  }
   const candidate=input.understanding||input.storedPlan?.understanding;
   if(!candidate)return null;
   if(!input.understanding&&(!input.questionHash||input.storedPlan?.hash!==input.questionHash))return null;
@@ -69,7 +81,11 @@ export function prepareOrganizer(input,core,waiting=false){
   p.steps=planners.organizer(p);
   return new Session(p,core,null);
 }
-export {validateUnderstanding,questionHash};
+export function renderBoard(session){
+  const board=boards[session?.step?.board];
+  return board?board(session):'';
+}
+export {validateUnderstanding,validateBankPlan,questionHash,questionContentHash};
 const labels={read:'讀懂題目',model:'畫出關係',equation:'自己列式',check:'自己計算'};
 function stem(p,s,w){
   let out='',at=0;
@@ -274,4 +290,4 @@ export function mount(session,heading,close){
   };
 }
 
-if(typeof window!=="undefined")window.BuiGuide={prepare,prepareStored,prepareOrganizer,validateUnderstanding,questionHash,mount};
+if(typeof window!=="undefined")window.BuiGuide={prepare,prepareStored,prepareOrganizer,validateUnderstanding,validateBankPlan,questionHash,questionContentHash,renderBoard,mount};

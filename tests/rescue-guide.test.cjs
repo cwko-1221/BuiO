@@ -476,10 +476,10 @@ test('vertical carry sits on the rule, subtraction crosses out and writes borrow
  assert.ok(mul3S.finished);
  assert.match(opsTreeBoard(mul3S),/class="rg-carry"[^>]*>4</);
 
- // 7. Both math-app and online-homework load the updated guide23 bundle
+ // 7. Both math-app and online-homework load the updated guide24 bundle
  for(const rel of ['../math-app/public/quiz.html','../online-homework-app/public/index.html']){
   const html=fs.readFileSync(require('path').join(__dirname,rel),'utf8');
   assert.match(html,/guide\.css\?v=guide23/);
-  assert.match(html,/guide\.js\?v=guide23/);
+  assert.match(html,/guide\.js\?v=guide24/);
  }
 });
