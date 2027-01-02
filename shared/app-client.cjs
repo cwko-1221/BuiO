@@ -40,19 +40,20 @@ const SLIDE = '<style>@media (max-width: 640px) and (prefers-reduced-motion: no-
 // In the frame only what is beside the sidebar changes, softly.
 const SLIDE_PAD = '<style>@media ((max-width: 640px) or ((min-width: 641px) and (min-height: 481px))) and (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>';
 
-// The first moment: the drawing of the app's launch screen, on the same paper and at the
-// same place, so the launch screen seems to stay until the page is there. Kept inside the
-// page, because nothing else may have arrived yet.
+// Slow-load cover: stays plain warm paper during normal fast navigation so switching pages
+// never flashes a logo or spinner; reveals the school crest gently only if loading exceeds 450 ms.
 const MARK = 'data:image/webp;base64,' + fs.readFileSync(path.join(FOLDER, 'mark.webp')).toString('base64');
 const BOOT = `<style>.buio-boot.buio-boot, #app > .boot-splash.boot-splash { position: fixed; inset: 0; z-index: 100000; display: block; min-height: 0; padding: 0; background: #fbf4e8; color: #6d6051; font: 600 17px/1.5 system-ui, -apple-system, "PingFang HK", sans-serif; text-align: center; }
-.buio-boot::before, #app > .boot-splash::before { content: ""; position: absolute; top: 50%; left: 50%; width: 200px; height: 200px; margin: -100px 0 0 -100px; background: url(${MARK}) center / contain no-repeat; }
-.buio-boot::after, .boot-splash > .boot-splash__spinner { content: ""; box-sizing: border-box; position: absolute; top: calc(50% + 116px); left: 50%; width: 30px; height: 30px; margin: 0 0 0 -15px; border: 3px solid #dff0ec; border-top-color: #0b7276; border-radius: 50%; animation: buio-boot-turn .85s linear infinite; }
+.buio-boot::before, #app > .boot-splash::before { content: ""; position: absolute; top: 50%; left: 50%; width: 120px; height: 120px; margin: -80px 0 0 -60px; background: url(${MARK}) center / contain no-repeat; opacity: 0; animation: buio-boot-reveal .25s ease .45s forwards; }
+.buio-boot::after, .boot-splash > .boot-splash__spinner { content: ""; box-sizing: border-box; position: absolute; top: calc(50% + 60px); left: 50%; width: 28px; height: 28px; margin: 0 0 0 -14px; border: 3px solid #dff0ec; border-top-color: #0b7276; border-radius: 50%; opacity: 0; animation: buio-boot-turn .85s linear infinite, buio-boot-reveal .25s ease .45s forwards; }
 .buio-boot:has(button:not([hidden]))::after { display: none; }
-.buio-boot.buio-boot > p, .boot-splash > .boot-splash__label { position: absolute; top: calc(50% + 156px); right: 24px; left: 24px; margin: 0; font-size: 17px; }
-.buio-boot.buio-boot > button { position: absolute; top: calc(50% + 212px); left: 50%; transform: translateX(-50%); min-width: 200px; min-height: 50px; border: 0; border-radius: 15px; background: #0b7276; font-size: 17px; font-weight: 750; }
-.buio-boot:has(button:not([hidden])) > p { top: calc(50% + 116px); }
-@media (max-height: 480px) { .buio-boot::before, #app > .boot-splash::before { top: 32%; width: 140px; height: 140px; margin: -70px 0 0 -70px; } }
-@keyframes buio-boot-turn { to { transform: rotate(360deg); } }</style>`;
+.buio-boot:has(button:not([hidden]))::before, .buio-boot:has(button:not([hidden])) > p { opacity: 1; animation: none; }
+.buio-boot.buio-boot > p, .boot-splash > .boot-splash__label { position: absolute; top: calc(50% + 100px); right: 24px; left: 24px; margin: 0; font-size: 16px; opacity: 0; animation: buio-boot-reveal .25s ease .45s forwards; }
+.buio-boot.buio-boot > button { position: absolute; top: calc(50% + 148px); left: 50%; transform: translateX(-50%); min-width: 200px; min-height: 50px; border: 0; border-radius: 15px; background: #0b7276; font-size: 17px; font-weight: 750; }
+.buio-boot:has(button:not([hidden])) > p { top: calc(50% + 68px); }
+@media (max-height: 480px) { .buio-boot::before, #app > .boot-splash::before { top: 34%; width: 96px; height: 96px; margin: -48px 0 0 -48px; } }
+@keyframes buio-boot-turn { to { transform: rotate(360deg); } }
+@keyframes buio-boot-reveal { from { opacity: 0; } to { opacity: 1; } }</style>`;
 
 // Fetched by app-ui.js on the pages that open the chooser of classes; audience.js asks for its styles by the same number.
 const CHOOSER = `/shared/app-ui/modules/audience.js?v=${files.get('modules/audience.js')}${files.get('modules/audience.css')}`;

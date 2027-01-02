@@ -187,3 +187,11 @@ dialog[data-buio-consent] .buio-consent-no { background: #dff0ec; color: #075e61
    The real element keeps native pointer capture and its original input code. */
 html[data-buio-module="pet"] .brawl-stick::before { content: ''; position: absolute; inset: -64px; border-radius: 50%; touch-action: none; }
 html[data-buio-module="pet"] .brawl-stick[data-buio-floating-stick] { z-index: 3; }
+
+/* Subtle demo-school switch & role picker inside the warm web login theme (iOS app only). */
+html[data-buio-app] .buio-demo-wrap { display: flex; justify-content: center; margin-top: 8px; }
+html[data-buio-app] .buio-demo-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; border: 0; background: none; color: #0b7276; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+html[data-buio-app] .home-login-foot { flex-wrap: wrap; row-gap: 4px; }
+html[data-buio-app] .buio-demo-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 13px; background: #efe5d3; }
+html[data-buio-app] .buio-demo-picker button { min-height: 44px; border: 0; border-radius: 10px; background: none; color: #5a4d3f; font: inherit; font-size: 15px; font-weight: 650; }
+html[data-buio-app] .buio-demo-picker button[aria-checked="true"] { background: #fff; color: #075e61; font-weight: 800; box-shadow: 0 1px 4px #33291f2e; }

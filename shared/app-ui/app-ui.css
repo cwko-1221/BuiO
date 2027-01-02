@@ -20,16 +20,15 @@ html[data-app-phone]:not([data-app-ui="pet"], [data-app-ui="game"], [data-app-ui
 html[data-app-ui] [data-buio-status-shield] { background: var(--app-bar-color, var(--app-paper)) !important; }
 html[data-buio-layout="document"][data-app-ui] .bui-bar.bui-bar.bui-bar, html[data-buio-layout="document"][data-app-ui] [data-app-bar][data-app-bar][data-app-bar] { top: var(--app-top); }
 
-/* ---- from page to page ---- */
+/* ---- from page to page: subtle warm cross-fade so async SPA loads never slide in a blank/loading frame ---- */
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-group(root) { animation-duration: .26s; }
-  ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; animation: .26s cubic-bezier(.3, .7, .3, 1) both app-page-under; }
-  ::view-transition-new(root) { z-index: 1; animation-name: app-page-over; }
-  :root:active-view-transition-type(back)::view-transition-old(root) { z-index: 1; animation-name: app-page-over; animation-direction: reverse; animation-timing-function: cubic-bezier(.7, 0, .7, .3); }
-  :root:active-view-transition-type(back)::view-transition-new(root) { z-index: 0; animation-name: app-page-under; animation-direction: reverse; animation-timing-function: cubic-bezier(.7, 0, .7, .3); }
+  ::view-transition { background: var(--app-bg, #fbf4e8); }
+  ::view-transition-group(root) { animation-duration: .15s; }
+  ::view-transition-old(root) { mix-blend-mode: normal; animation: .12s ease-out both app-page-out; }
+  ::view-transition-new(root) { mix-blend-mode: normal; animation: .15s ease-out both app-page-in; }
 }
-@keyframes app-page-over { from { transform: translateX(100%); } }
-@keyframes app-page-under { to { transform: translateX(-24%); opacity: .7; } }
+@keyframes app-page-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes app-page-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---- "loading" and messages: under the bar, away from what is at the bottom ---- */
 html[data-app-phone] .buio-loading-status { top: calc(var(--app-safe-top) + 4px); right: auto; bottom: auto; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); gap: 9px; padding: 6px 14px 6px 10px; border: 1px solid var(--app-line); border-radius: 20px; background: var(--app-paper); color: var(--app-ink); box-shadow: 0 4px 14px #33291f1f; font-size: 14px; }

@@ -25,7 +25,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // custom cookie stores or changes to the game's simulation/network timing.
 @objc(BuiOViewController)
 class BuiOViewController: CAPBridgeViewController {
-    lazy var nativeShell = BuiOShellHost(owner: self)
+    lazy var demoHost = BuiODemoHost(owner: self)
     private var keyboardBottom: NSLayoutConstraint?
     // What the page asks for (web/presentation.js). A phone stays upright unless a play
     // screen says otherwise; an iPad is never turned for the pupil.
@@ -42,7 +42,7 @@ class BuiOViewController: CAPBridgeViewController {
     private var dialogs: BuiODialogs?
     private var cover: BuiOLaunchCover?
     private var triedAddresses: Set<String> = []
-    private static let paper = UIColor(red: 1, green: 253 / 255, blue: 248 / 255, alpha: 1)
+    private static let paper = UIColor(red: 251 / 255, green: 244 / 255, blue: 232 / 255, alpha: 1)
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -187,7 +187,6 @@ class BuiOViewController: CAPBridgeViewController {
 
     /// Something of the page has arrived.
     fileprivate func pageStarted() {
-        nativeShell.dismiss()
         stopWatchdog()
         webView?.allowsBackForwardNavigationGestures = true // a new page: the page before may have switched it off
         if let url = webView?.url, isPlatform(url) { triedAddresses.removeAll() }

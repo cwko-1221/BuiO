@@ -21,7 +21,11 @@
     /** 'tap', 'success', 'warning' or 'error'. */
     haptic: kind => { post('buioNative', { haptic: String(kind || 'tap') }); },
     // Pages show their row for the app's own settings only where this exists.
-    ...(settings ? { openSettings: () => { post('buioNative', { open: 'settings' }); } } : {})
+    ...(settings ? {
+      openSettings: () => { post('buioNative', { open: 'settings' }); },
+      openDemo: () => { post('buioNative', { demo: 'open' }); },
+      openSchool: () => { post('buioNative', { demo: 'school' }); }
+    } : {})
   }), writable: false });
   // A web view has no printing of its own: the shell opens the system's print window for the page as it stands.
   if (settings || (!ios && window.buioNative)) {
@@ -357,55 +361,108 @@
   // authored text (for example the maths answer box) keeps its original size.
   document.addEventListener('pointerdown', event => fitFormField(event.target.closest?.(formSelector)), true);
   document.addEventListener('focusin', event => fitFormField(event.target), true);
-  // Only the platform root can offer native sign-in and navigation. Keep the web
-  // controls intact as a fallback, including recovery, language and review login.
+  // Keep the warm web login and home design intact. Inside the iOS app only, add a subtle
+  // "Open demo school" switch (and Teacher/Student quick picker on the demo host) for App Review.
   if (settings && location.pathname === '/') {
-    let last = '', fallback = false, pending = false;
-    const state = () => {
-      const ui = window.BuiOAppUI, form = document.querySelector('#loginForm');
+    const DEMO_HOST = 'buio-review.onrender.com';
+    const onDemo = location.hostname === DEMO_HOST;
+    const syncDemoLogin = () => {
+      const form = document.querySelector('#loginForm'), panel = form?.closest('.login-panel');
+      if (!form || !panel) return;
       const english = document.documentElement.lang.startsWith('en');
-      if (!ui || fallback || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return { mode: 'off' };
-      if (form) return { mode: 'login', english, busy: Boolean(form.querySelector('button[type=submit]:disabled')),
-        error: form.querySelector('.login-error:not([hidden])')?.textContent.trim().slice(0, 260) || '' };
-      const data = ui.nav.data(), current = document.querySelector('.app-shell .side-nav button.active');
-      if (!data || !current || current.id === 'adminBtn') return { mode: 'off' };
-      const active = current.dataset.appView || current.dataset.view || data.active;
-      const items = data.items.map(({ id, title, icon, badge, view }) => ({ id, title, icon: icon || '', badge: Number(badge) || 0, tab: !!view }));
-      if (!items.some(item => item.tab && item.id === active)) return { mode: 'off' };
-      const home = active === 'dashboard';
-      if (!home && (!ui.isPhone() || !document.documentElement.hasAttribute('data-app-tabs') || document.documentElement.hasAttribute('data-app-keyboard'))) return { mode: 'off' };
-      return { mode: home ? 'home' : 'tabs', english, active, name: data.person?.name || '', items };
-    };
-    const refresh = () => {
-      if (pending) return;
-      pending = true;
-      requestAnimationFrame(() => {
-        pending = false;
-        const shell = state(), key = JSON.stringify(shell);
-        if (key !== last) { last = key; post('buioNative', { shell }); }
-      });
-    };
-    window.BuiOShellAction = (action, value, secret) => {
-      if (action === 'web') { fallback = true; refresh(); return; }
-      const shell = state();
-      if (action === 'login' && shell.mode === 'login' && !shell.busy) {
-        const form = document.querySelector('#loginForm');
-        form.querySelector('#userIdInput').value = value;
-        form.querySelector('#passwordInput').value = secret;
-        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-        refresh();
-      } else if (action === 'open' && shell.items?.some(item => item.id === value)) {
-        const ui = window.BuiOAppUI;
-        void ui.leave(() => ui.nav.open(value));
+      const say = (zh, en) => english ? en : zh;
+      // Add subtle demo-school switch link alongside Support / Privacy without altering the warm web theme.
+      const foot = panel.querySelector('.home-login-foot');
+      let switcher = panel.querySelector('[data-buio-demo-switch]');
+      if (!switcher) {
+        switcher = document.createElement('button');
+        switcher.type = 'button';
+        switcher.className = 'home-link buio-demo-link';
+        switcher.setAttribute('data-buio-demo-switch', '');
+        switcher.addEventListener('click', () => {
+          post('buioNative', { demo: onDemo ? 'school' : 'open' });
+        });
+      }
+      const label = onDemo
+        ? say('示範學校 · 回到正式站', 'Demo school · Return to school')
+        : say('進入示範學校', 'Open demo school');
+      if (switcher.textContent !== label) switcher.textContent = label;
+      if (foot) {
+        if (switcher.parentElement !== foot) {
+          const oldWrap = switcher.parentElement?.classList.contains('buio-demo-wrap') ? switcher.parentElement : null;
+          foot.append(switcher);
+          if (oldWrap && !oldWrap.childElementCount) oldWrap.remove();
+        }
+      } else if (!switcher.parentElement) {
+        const wrap = document.createElement('div');
+        wrap.className = 'buio-demo-wrap';
+        wrap.append(switcher);
+        form.after(wrap);
+      }
+      // On the demo school itself, offer one-tap Teacher / Student selection above the form fields.
+      const idInput = form.querySelector('#userIdInput');
+      if (onDemo && idInput && !form.querySelector('[data-buio-demo-picker]')) {
+        const picker = document.createElement('div');
+        picker.className = 'buio-demo-picker';
+        picker.setAttribute('data-buio-demo-picker', '');
+        picker.setAttribute('role', 'radiogroup');
+        picker.setAttribute('aria-label', say('示範帳戶', 'Demo account'));
+        const roles = [
+          ['REVIEW-TEACHER', say('教師', 'Teacher')],
+          ['REVIEW-PUPIL', say('學生', 'Student')]
+        ];
+        const select = value => {
+          idInput.value = value;
+          idInput.dispatchEvent(new Event('input', { bubbles: true }));
+          for (const btn of picker.querySelectorAll('button')) {
+            btn.setAttribute('aria-checked', String(btn.dataset.role === value));
+          }
+        };
+        for (const [roleId, label] of roles) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('role', 'radio');
+          btn.dataset.role = roleId;
+          btn.textContent = label;
+          btn.addEventListener('click', () => select(roleId));
+          picker.append(btn);
+        }
+        form.prepend(picker);
+        select(idInput.value.trim().toUpperCase() === 'REVIEW-PUPIL' ? 'REVIEW-PUPIL' : 'REVIEW-TEACHER');
+      }
+      // If a reviewer types a demo account ID on the school login screen, wake & open the demo school cleanly.
+      if (!onDemo && !form.hasAttribute('data-buio-demo-guard')) {
+        form.setAttribute('data-buio-demo-guard', '');
+        form.addEventListener('submit', event => {
+          const id = (form.querySelector('#userIdInput')?.value || '').trim().toUpperCase();
+          if (id === 'REVIEW-TEACHER' || id === 'REVIEW-PUPIL') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const pw = form.querySelector('#passwordInput');
+            if (pw) pw.value = '';
+            post('buioNative', { demo: 'open' });
+          }
+        }, true);
       }
     };
-    addEventListener('buio-app-nav', refresh);
-    addEventListener('pageshow', refresh);
-    addEventListener('DOMContentLoaded', () => {
-      new MutationObserver(refresh).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true,
-        attributeFilter: ['hidden', 'disabled', 'open', 'lang', 'class', 'data-app-tabs', 'data-app-keyboard'] });
-      refresh();
-    });
+    let demoPending = false;
+    const scheduleDemoSync = () => {
+      if (demoPending) return;
+      demoPending = true;
+      requestAnimationFrame(() => {
+        demoPending = false;
+        syncDemoLogin();
+      });
+    };
+    const startDemoSync = () => {
+      syncDemoLogin();
+      const target = document.getElementById('app') || document.body;
+      if (target) new MutationObserver(scheduleDemoSync).observe(target, { subtree: true, childList: true });
+      new MutationObserver(scheduleDemoSync).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startDemoSync, { once: true });
+    else startDemoSync();
+    addEventListener('pageshow', scheduleDemoSync);
   }
 
   const editableTarget = target => {

@@ -120,25 +120,27 @@ try {
       await page.context().close();
     });
 
-    await check(engine + ': native login and tabs use the current account and the shared navigation', async () => {
+    await check(engine + ': warm web login and home stay visible in the app with native demo-school switch', async () => {
       const page = await open();
       await page.goto('/');
-      await wait(page, () => window.posts.some(p => p.shell?.mode === 'login'));
-      await page.evaluate(() => window.BuiOShellAction('login', 'APPSTUDENT', 'incorrect'));
-      await wait(page, () => window.posts.some(p => p.shell?.error));
-      await page.evaluate(secret => window.BuiOShellAction('login', 'APPSTUDENT', secret), word);
-      await wait(page, () => window.posts.some(p => p.shell?.mode === 'home'));
-      const result = await page.evaluate(() => ({
-        shell: window.posts.filter(p => p.shell?.mode === 'home').at(-1).shell,
-        ids: window.BuiOAppUI.nav.data().items.map(i => i.id), messages: JSON.stringify(window.posts)
-      }));
-      assert.deepEqual(result.shell.items.map(i => i.id), result.ids);
-      assert.ok(!result.messages.includes(word) && !result.messages.includes('incorrect'));
-      assert.ok(!result.ids.includes('students'));
-      await page.evaluate(() => window.BuiOShellAction('open', 'modules'));
-      await wait(page, () => window.posts.some(p => p.shell?.active === 'modules'));
-      await page.evaluate(() => window.BuiOShellAction('web'));
-      await wait(page, () => window.posts.filter(p => p.shell).at(-1)?.shell.mode === 'off');
+      await page.locator('#loginForm').waitFor({ state: 'visible' });
+      const demoBtn = page.locator('[data-buio-demo-switch]');
+      await demoBtn.waitFor({ state: 'visible' });
+      await demoBtn.click();
+      await wait(page, () => window.posts.some(p => p.demo === 'open'));
+      // Typing a review account ID on the school login wakes the demo school without leaking password.
+      await page.locator('#userIdInput').fill('REVIEW-TEACHER');
+      await page.locator('#passwordInput').fill('secret-review');
+      await page.locator('#loginForm button[type="submit"]').click();
+      assert.equal(await page.locator('#passwordInput').inputValue(), '');
+      assert.equal(await page.evaluate(() => window.posts.filter(p => p.demo === 'open').length), 2);
+      assert.equal(await page.evaluate(() => JSON.stringify(window.posts).includes('secret-review')), false);
+      // Normal student login stays on the authentic warm web home screen (no native overlay hijacking).
+      await page.locator('#userIdInput').fill('APPSTUDENT');
+      await page.locator('#passwordInput').fill(word);
+      await page.locator('#loginForm button[type="submit"]').click();
+      await page.locator('.home-hello').waitFor({ state: 'visible' });
+      assert.equal(await page.evaluate(() => window.posts.some(p => 'shell' in p)), false);
       await page.close();
     });
 

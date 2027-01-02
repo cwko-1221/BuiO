@@ -78,9 +78,10 @@ test('a page\'s question is answered before anything closes it, and the review s
   assert.match(main, /platformHosts: \[String\] \{[\s\S]{0,260}"app\.buioplatform\.com", "app2\.buioplatform\.com"\]/);
   assert.match(main, /static let demoHost = "buio-review\.onrender\.com"/);
   assert.match(main, /trustedHosts: \[String\] \{\s+platformHosts \+ \[Self\.demoHost\]/);
-  assert.ok(panels.includes('send("demo", "", "")'));
+  assert.ok(panels.includes('owner.demoHost.openDemo()') && panels.includes('owner.demoHost.openSchool()'));
   assert.ok(panels.includes('owner.isPlatform(destination)'));
-  for (const id of ['REVIEW-TEACHER', 'REVIEW-PUPIL']) assert.ok(panels.includes('.tag("' + id + '")'));
+  const runtime = await read('web/runtime.js');
+  for (const id of ['REVIEW-TEACHER', 'REVIEW-PUPIL']) assert.ok(runtime.includes(id), id);
   assert.match(main, /if cover != nil \{ perform\(#selector\(pageReady\), with: nil, afterDelay: 10\)/);
 });
 

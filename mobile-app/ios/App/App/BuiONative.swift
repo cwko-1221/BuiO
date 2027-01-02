@@ -167,8 +167,11 @@ final class BuiONativeHandler: NSObject, WKScriptMessageHandler {
         if let kind = body["haptic"] as? String { BuiOHaptics.play(kind) }
         if let action = body["store"] as? String, let name = body["name"] as? String { BuiOPracticeStore.answer(action, name, body, in: message.webView) }
         if local { return }
-        if let shell = body["shell"] as? [String: Any], let url = message.webView?.url,
-           owner.isPlatform(url), url.path == "/" { owner.nativeShell.update(shell) }
+        if let demo = body["demo"] as? String, let url = message.webView?.url,
+           owner.isPlatform(url), url.path == "/" {
+            if demo == "open" { owner.demoHost.openDemo() }
+            else if demo == "school" { owner.demoHost.openSchool() }
+        }
         if let title = body["print"] as? String { owner.printPage(title) }
         if body["open"] as? String == "settings" { BuiOSettingsController.show(over: owner) }
         if let action = body["consent"] as? String, let key = body["key"] as? String, !key.isEmpty, key.count <= 160 {
@@ -447,116 +450,61 @@ final class BuiOSettingsController: UITableViewController {
     }
 }
 
-// MARK: - Root navigation. No account secrets or module permissions are persisted here.
+// MARK: - Demo school switcher for App Review (the platform keeps its own warm web theme)
 
-private struct ShellItem: Identifiable, Decodable {
-    let id, title, icon: String
-    let badge: Int
-    let tab: Bool
-    var symbol: String {
-        ["home":"house.fill", "people":"person.2.fill", "grid":"square.grid.2x2.fill",
-         "gear":"gearshape.fill", "chat":"bubble.left.fill", "book":"book.fill",
-         "pencil":"pencil", "game":"gamecontroller.fill", "star":"star.fill"][icon] ?? "square.grid.2x2"
-    }
-}
-
-private struct ShellPage: Decodable {
-    let mode: String
-    let english, busy: Bool?
-    let error, active, name: String?
-    let items: [ShellItem]?
-}
-
-final class BuiOShellHost {
+final class BuiODemoHost {
     private weak var owner: BuiOViewController?
-    private var host: UIHostingController<ShellScreen>?
-    private var mode = ""
+    private weak var sheet: UIViewController?
     init(owner: BuiOViewController) { self.owner = owner }
 
     func dismiss() {
-        host?.willMove(toParent: nil)
-        host?.view.removeFromSuperview()
-        host?.removeFromParent()
-        host = nil
-        mode = ""
-        owner?.webView?.accessibilityElementsHidden = false
+        guard let sheet = sheet else { return }
+        self.sheet = nil
+        if sheet.presentingViewController != nil { sheet.dismiss(animated: true) }
     }
 
-    func update(_ dict: [String: Any]) {
+    func openSchool() {
         guard let owner = owner, let web = owner.webView,
-              let data = try? JSONSerialization.data(withJSONObject: dict),
-              let page = try? JSONDecoder().decode(ShellPage.self, from: data),
-              ["login", "home", "tabs"].contains(page.mode) else { dismiss(); return }
-        let content = ShellScreen(page: page, canDemo: owner.isPlatform(URL(string: "https://" + BuiOViewController.demoHost + "/")!), demo: web.url?.host == BuiOViewController.demoHost) { [weak self] action, value, password in
-            self?.send(action, value, password)
-        }
-        if mode == page.mode, let host = host { host.rootView = content; return }
+              let destination = owner.bridge?.config.serverURL,
+              owner.isPlatform(destination) else { return }
         dismiss()
-        mode = page.mode
-        let controller = UIHostingController(rootView: content)
-        host = controller
-        owner.addChild(controller)
-        let overlay = controller.view!
-        overlay.translatesAutoresizingMaskIntoConstraints = false
-        owner.view.insertSubview(overlay, aboveSubview: web)
-        let top = page.mode == "tabs"
-            ? overlay.topAnchor.constraint(equalTo: owner.view.safeAreaLayoutGuide.bottomAnchor, constant: -58)
-            : overlay.topAnchor.constraint(equalTo: owner.view.topAnchor)
-        NSLayoutConstraint.activate([top, overlay.bottomAnchor.constraint(equalTo: owner.view.bottomAnchor),
-            overlay.leadingAnchor.constraint(equalTo: owner.view.leadingAnchor),
-            overlay.trailingAnchor.constraint(equalTo: owner.view.trailingAnchor)])
-        controller.didMove(toParent: owner)
-        web.accessibilityElementsHidden = page.mode != "tabs"
+        web.load(URLRequest(url: destination))
     }
 
-    private func send(_ action: String, _ value: String, _ password: String) {
-        guard let owner = owner, let web = owner.webView, let url = web.url,
-              owner.isPlatform(url), url.path == "/", let address = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = address.scheme, let hostName = address.host else { dismiss(); return }
-        let origin = scheme + "://" + hostName + (address.port.map { ":" + String($0) } ?? "")
-        // Switch schools in native code, without handing either page credentials.
-        if action == "demo" || action == "school" {
-            let destination = action == "demo" ? URL(string: "https://"+BuiOViewController.demoHost+"/") : owner.bridge?.config.serverURL
-            guard let destination = destination, owner.isPlatform(destination) else { return }
-            dismiss()
-            web.load(URLRequest(url: destination))
-            return
+    func openDemo() {
+        guard let owner = owner,
+              let destination = URL(string: "https://" + BuiOViewController.demoHost + "/"),
+              owner.isPlatform(destination),
+              owner.presentedViewController == nil else { return }
+        let view = DemoWakeSheet(
+            onReady: { [weak self, weak owner] in
+                self?.dismiss()
+                guard let owner = owner, owner.isPlatform(destination) else { return }
+                owner.webView?.load(URLRequest(url: destination))
+            },
+            onCancel: { [weak self] in self?.dismiss() }
+        )
+        let controller = UIHostingController(rootView: view)
+        controller.modalPresentationStyle = .formSheet
+        if let presentation = controller.sheetPresentationController {
+            presentation.detents = [.medium()]
+            presentation.prefersGrabberVisible = true
         }
-        if action == "web" { dismiss() }
-        web.callAsyncJavaScript("""
-            if (location.origin !== expected || location.pathname !== '/' || !window.BuiOShellAction) return false;
-            window.BuiOShellAction(action, value, secret);
-            return true;
-            """, arguments: ["expected": origin, "action": action, "value": value, "secret": password],
-            in: nil, in: .page) { [weak self] result in
-                guard case .success(let success) = result, success as? Bool == true else { self?.dismiss(); return }
-            }
+        sheet = controller
+        owner.present(controller, animated: true)
     }
 }
 
-private struct ShellScreen: View {
-    let page: ShellPage
-    let canDemo: Bool
-    let demo: Bool
-    let send: (String, String, String) -> Void
-    @State private var warming = false
+private struct DemoWakeSheet: View {
+    let onReady: () -> Void
+    let onCancel: () -> Void
     @State private var unavailable = false
-    @State private var account = ""
-    @State private var password = ""
-    private var items: [ShellItem] { page.items ?? [] }
-    private let ocean = Color(red: 0.02, green: 0.39, blue: 0.40)
-    private func say(_ zh: String, _ en: String) -> String { page.english == true ? en : zh }
-    private func login() {
-        guard !account.isEmpty, !password.isEmpty, page.busy != true else { return }
-        let id = account.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if canDemo && !demo && ["REVIEW-TEACHER", "REVIEW-PUPIL"].contains(id) {
-            account = ""
-            warming = true
-        } else {
-            send("login", account, password)
-        }
-        password = ""
-    }
+    @State private var attempt = 0
+    private let ocean = Color(red: 0.043, green: 0.447, blue: 0.463)
+    private let paper = Color(red: 251.0 / 255.0, green: 244.0 / 255.0, blue: 232.0 / 255.0)
+    private let ink = Color(red: 51.0 / 255.0, green: 41.0 / 255.0, blue: 31.0 / 255.0)
+    private let muted = Color(red: 109.0 / 255.0, green: 96.0 / 255.0, blue: 81.0 / 255.0)
+
     @MainActor private func waitForDemo() async {
         unavailable = false
         let url = URL(string: "https://" + BuiOViewController.demoHost + "/health/live")!
@@ -565,107 +513,54 @@ private struct ShellScreen: View {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let deadline = Date().addingTimeInterval(95)
-        while Date() < deadline && !Task.isCancelled && warming {
+        while Date() < deadline && !Task.isCancelled {
             if let (data, response) = try? await session.data(for: request),
                response.url == url, (response as? HTTPURLResponse)?.statusCode == 200,
-               let result = try? JSONDecoder().decode([String:String].self, from: data),
+               let result = try? JSONDecoder().decode([String: String].self, from: data),
                result["status"] == "ok" {
-                guard warming && !Task.isCancelled else { return }
-                warming = false
-                send("demo", "", "")
+                guard !Task.isCancelled else { return }
+                onReady()
                 return
             }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
-        if !Task.isCancelled && warming { warming = false; unavailable = true }
+        if !Task.isCancelled { unavailable = true }
     }
-    private var signIn: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "books.vertical.fill").font(.system(size: 44)).foregroundColor(ocean)
-            Text(say("杯澳學習平台", "BuiO Learning")).font(.largeTitle.bold())
-            if warming {
-                ProgressView(say("正在啟動示範學校，可能要等約一分鐘。", "Starting demo school. This may take a minute."))
-                    .task { await waitForDemo() }
-                Button(say("取消", "Cancel")) { warming = false }.frame(minHeight: 44)
-            } else {
-                if unavailable {
-                    Text(say("示範學校暫時未能連線，請重試。", "Demo school unavailable. Please try again.")).foregroundColor(.red)
-                }
-                if canDemo {
-                    Button(demo ? say("示範學校 · 回到正式站", "Demo school · Return to school") : say("進入示範學校", "Open demo school")) {
-                        account = ""
-                        password = ""
-                        if demo { send("school", "", "") } else { warming = true }
-                    }.frame(minHeight: 44).disabled(page.busy == true)
-                }
-                if demo {
-                    Picker(say("示範帳戶", "Demo account"), selection: $account) {
-                        Text(say("教師", "Teacher")).tag("REVIEW-TEACHER")
-                        Text(say("學生", "Student")).tag("REVIEW-PUPIL")
-                    }.pickerStyle(.segmented).onAppear { account = "REVIEW-TEACHER" }
-                } else {
-                    TextField(say("學號或教師號", "Student or teacher ID"), text: $account)
-                        .textContentType(.username).textInputAutocapitalization(.characters).disableAutocorrection(true)
-                        .padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
-                }
-                SecureField(say("密碼", "Password"), text: $password).textContentType(.password)
-                    .submitLabel(.go).onSubmit(login).padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
-                if let error = page.error, !error.isEmpty { Text(error).foregroundColor(.red) }
-                Button(action: login) {
-                    Text(page.busy == true ? say("登入中…", "Signing in…") : say("登入", "Sign in"))
-                        .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.borderedProminent).disabled(account.isEmpty || password.isEmpty || page.busy == true)
-                Button(say("語言、私隱及登入協助", "Language, privacy and sign-in help")) { send("web", "", "") }
-                    .frame(minHeight: 44)
-            }
-        }.frame(maxWidth: 430).padding(.top, 38)
-    }
-    private var dashboard: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(say("你好，", "Hello, ") + (page.name ?? "")).font(.largeTitle.bold())
-            Button { send("web", "", "") } label: {
-                Label(say("查看今日課堂和功課詳情", "Today's lessons and homework"), systemImage: "calendar")
-                    .frame(maxWidth: .infinity, minHeight: 48)
-            }.buttonStyle(.borderedProminent)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: 12)], spacing: 12) {
-                ForEach(items.filter { !$0.tab }) { item in
-                    Button { send("open", item.id, "") } label: {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Image(systemName: item.symbol).font(.title2)
-                                Spacer()
-                                if item.badge > 0 { Text(String(item.badge)).font(.headline).foregroundColor(.orange) }
-                            }
-                            Text(item.title).font(.headline).multilineTextAlignment(.leading)
-                        }.padding().frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 18))
-                    }
-                }
-            }
-        }.frame(maxWidth: 920)
-    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            if page.mode != "tabs" {
-                ScrollView {
-                    Group { if page.mode == "login" { signIn } else { dashboard } }
-                        .padding(20).frame(maxWidth: .infinity)
-                }.background(Color(uiColor: .secondarySystemBackground))
+        VStack(spacing: 18) {
+            Spacer(minLength: 12)
+            Image("LaunchMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 96, height: 96)
+            Text(buioSay("示範學校", "Demo school"))
+                .font(.title2.bold())
+                .foregroundColor(ink)
+            if unavailable {
+                Text(buioSay("示範學校暫時未能連線，請重試。", "Demo school unavailable. Please try again."))
+                    .font(.subheadline)
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+                Button(buioSay("重試", "Try again")) { attempt += 1 }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
+            } else {
+                ProgressView()
+                    .tint(ocean)
+                Text(buioSay("正在啟動示範學校，可能要等約一分鐘。", "Starting demo school. This may take a minute."))
+                    .font(.subheadline)
+                    .foregroundColor(muted)
+                    .multilineTextAlignment(.center)
+                    .task(id: attempt) { await waitForDemo() }
             }
-            if page.mode != "login" {
-                Divider()
-                HStack(spacing: 0) {
-                    ForEach(items.filter { $0.tab }) { item in
-                        Button { send("open", item.id, "") } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: item.symbol).font(.headline)
-                                Text(item.title).font(.caption).lineLimit(1).minimumScaleFactor(0.75)
-                            }.frame(maxWidth: .infinity, minHeight: 50)
-                        }.foregroundColor(page.active == item.id ? ocean : .secondary)
-                         .accessibilityAddTraits(page.active == item.id ? .isSelected : [])
-                    }
-                }.frame(height: 57).background(.background)
-            }
-        }.tint(ocean)
+            Button(buioSay("取消", "Cancel"), action: onCancel)
+                .frame(minHeight: 44)
+            Spacer(minLength: 12)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(paper.ignoresSafeArea())
+        .tint(ocean)
     }
 }
