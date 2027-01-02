@@ -449,7 +449,7 @@ async function testWhiteboard() {
   await saveWhiteboardDialog(page, []);
   assert.equal((await api(excluded, '/api/whiteboard/sessions')).sessions.some(row => row.roomCode === 'lesson'), true);
   await joinStudent(s2, 'Fixture Two');
-  assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem('whiteboard-audience:lesson'))), []);
+  assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem('whiteboard-audience-settled:lesson'))), []);
   console.log('PASS real React ClassTeacher: load/edit/save/reload/cancel/clear, portal filtering, owner identity, socket eviction, spoof-proof joins, restored access, and desktop/narrow dialog layout');
 }
 
@@ -605,7 +605,7 @@ async function testPortalLauncher() {
   await expect.poll(async () => (await teacher.request.get('/api/whiteboard/sessions/lesson/audience')).status()).toBe(200);
   assert.deepEqual((await api(teacher, '/api/whiteboard/sessions/lesson/audience')).audienceRules, restricted,
     'portal selection survives sessionStorage handoff into the real React room join');
-  assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem('whiteboard-audience:lesson'))), restricted);
+  assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem('whiteboard-audience-settled:lesson'))), restricted);
   await openWhiteboardDialog(page, restricted);
   await assertLoadedRestriction(page.getByRole('dialog'));
   await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();

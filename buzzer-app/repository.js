@@ -144,7 +144,7 @@ async function create(user, body) {
   const teacher = await users.findByIdSummary(user.studentId);
   return locked(async (rows, save) => {
     const existing = rows.find(row => row.teacherId === user.studentId && row.phase !== 'ended');
-    if (existing) return view(existing, user);
+    if (existing) return { ...view(existing, user), resumed: true };
     const session = { id: randomUUID(), teacherId: user.studentId, teacherName: teacher?.name || '老師',
       targetLabel, points, audienceRules, eligible: eligible.map(row => ({ studentId: row.studentId, name: row.name })),
       participants: [], phase: 'waiting', round: 0, opensAt: null, winnerId: null, verdict: null,

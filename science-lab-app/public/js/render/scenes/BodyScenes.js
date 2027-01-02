@@ -366,6 +366,7 @@ export function buildRespiratory(api) {
 
   // Standard anterior-view orientation: the patient's right is on the
   // learner's left.  Never leave this implicit in an anatomy lesson.
+  const sideMarkers = [];
   for (const [x, text] of [[-1.48, 'R｜病人右'], [1.48, 'L｜病人左']]) {
     const marker = makeTextPlane(text, {
       width: .9, height: .32, color: '#f8ffff', background: '#123b45',
@@ -373,6 +374,7 @@ export function buildRespiratory(api) {
     });
     marker.position.set(x, 4.02, .92);
     stage.add(marker);
+    sideMarkers.push(marker);
   }
 
   // ---------------------------------------------------- callouts and cards
@@ -503,26 +505,42 @@ export function buildRespiratory(api) {
   // drag targets remain the same.
   let compactViewport = null;
   function syncViewportLayout() {
-    const compact = window.innerWidth < 700;
-    if (compact !== compactViewport) {
-      compactViewport = compact;
+    // A phone on its side is wide but low: the bench is out of view, so the six
+    // cards wait beside the body, three on each side.
+    const low = window.innerHeight <= 480 && window.innerWidth <= 960;
+    const compact = !low && window.innerWidth < 700;
+    const layout = low ? 'low' : compact;
+    if (layout !== compactViewport) {
+      compactViewport = layout;
       rackBoard.scale.set(compact ? 3.72 / 6.7 : 1, compact ? 1 / .94 : 1, 1);
-      rack.position.y = compact ? .48 : .28;
+      rackBoard.visible = !low;
+      rack.rotation.x = low ? 0 : -.44;
+      rack.position.set(0, low ? 0 : compact ? .48 : .28, low ? .8 : 1.8);
       rackOrder.forEach((organ, index) => {
         const chip = labelChips.get(organ);
         if (!chip) return;
-        if (compact) {
+        if (low) {
+          chip.position.set(index < 3 ? -3.62 : 3.62, (index < 3 ? 4.9 : 3.5) - (index % 3) * .72, .08);
+        } else if (compact) {
           chip.position.set([-1.08, 0, 1.08][index % 3], index < 3 ? .23 : -.23, .08);
         } else {
           chip.position.set(-2.68 + index * 1.07, 0, .08);
         }
+        chip.userData.homePosition = chip.position.clone();
         chip.scale.setScalar(compact ? .9 : 1);
+      });
+      sideMarkers.forEach((marker, index) => {
+        const x = index ? 1 : -1;
+        if (low) marker.position.set(x * 1.95, index ? 3.98 : 2.88, .92); else marker.position.set(x * 1.48, 4.02, .92);
+        marker.scale.setScalar(low ? 1.35 : 1);
       });
       for (const slot of labelSlots.values()) slot.scale.setScalar(compact ? .8 : 1);
     }
     // The mission card already carries the instruction in portrait mode; hide
     // its duplicate 3D banner so it cannot collide with the app header.
-    readout.visible = labelled && !compact;
+    readout.visible = labelled && !compact && !low;
+    // On a wide screen the title and the step fill the top: the reading stands beside the body, off its face.
+    if (window.innerWidth >= window.innerHeight * .9) readout.position.set(-3.2, 1.45, readout.position.z); else readout.position.copy(readoutHome);
   }
 
   // ------------------------------------------------------------- the arrows
@@ -552,9 +570,10 @@ export function buildRespiratory(api) {
   // on Retina iPads, while the smaller world-space height keeps the anatomy
   // and the application header unobstructed.
   const readout = dynamicDisplay('把六個器官名牌放進正確的框', {
-    width: 2048, height: 384, scale: [4.2, .54], billboard: false,
+    width: 2048, height: 384, scale: [4.2, .54],
   });
   readout.position.set(0, 5.88, 1.18);
+  const readoutHome = readout.position.clone();
   stage.add(readout);
 
   // -------------------------------------------------------- the breath model
@@ -568,6 +587,9 @@ export function buildRespiratory(api) {
   let airflow = 0;
   let labelled = false;
   let selectedLungs = false;
+  // A question about breathing in (1) or out (-1) keeps the chest doing just that, so its arrows and its line can be read.
+  let asked = 0;
+  let breathing = false;
 
   function restoreLobeMaterials() {
     for (const [material, saved] of lobeMaterialState) {
@@ -690,7 +712,7 @@ export function buildRespiratory(api) {
 
     for (const slot of labelSlots.values()) {
       const layout = slot.userData.screenLayout;
-      const x = compactViewport ? Math.sign(layout.x) * 1.75 : layout.x;
+      const x = compactViewport ? Math.sign(layout.x) * (compactViewport === 'low' ? 1.95 : 1.75) : layout.x;
       slot.position.set(x, layout.y, layout.depth);
     }
 
@@ -716,16 +738,32 @@ export function buildRespiratory(api) {
   }
 
   return {
+    asked(subject) {
+      const next = subject === 'inhale-air' ? 1 : subject === 'exhale-air' ? -1 : 0;
+      if (next === asked) return;
+      asked = next;
+      breathing = false;
+      if (!asked) wanted = held;
+    },
+    // Asked only once the chest has been seen to move that way.
+    readingReady: () => !asked || breathing && held * asked > 15,
+    described: () => [lungs || ribShell],
     update(time, dt = 1 / 60) {
       // A slow deep breath takes seconds, not a single UI frame.
-      const next = THREE.MathUtils.damp(held, wanted, 2.4, dt);
+      let next;
+      if (asked) {
+        // First to the other end, then one breath that grows ever slower but does not stop.
+        breathing ||= held * asked < -70;
+        next = breathing ? THREE.MathUtils.damp(held, asked * 100, held * asked < 60 ? 1 : .02, dt)
+          : THREE.MathUtils.damp(held, asked * -100, 2.4, dt);
+      } else next = THREE.MathUtils.damp(held, wanted, 2.4, dt);
       syncViewportLayout();
       updateFixedLabels();
       for (const { leader, edge, pin } of leaders) {
         pin.host.updateWorldMatrix(true, false);
         leader.userData.aimAt(edge, leader.userData.dot.getWorldPosition(labelWorld));
       }
-      if (Math.abs(next - held) < .01) {
+      if (Math.abs(next - held) < (asked ? 0 : .01)) {
         if (airflow !== 0) {
           airflow = 0;
           refresh();
@@ -733,6 +771,7 @@ export function buildRespiratory(api) {
         return;
       }
       airflow = (next - held) / Math.max(dt, 1 / 240);
+      if (breathing) airflow = asked * Math.max(.2, airflow * asked);
       held = next;
       refresh();
     },

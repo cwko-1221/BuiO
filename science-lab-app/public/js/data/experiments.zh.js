@@ -69,7 +69,7 @@ export const experiments = [
       { verb: '加入', title: '加入碎石', instruction: '把碎石杯拖到濾斗。', cue: '拖動灰色碎石', hint: '較粗的濾材放在上方先攔截大顆粒。', action: { type: 'pour', subject: 'gravel', target: 'filter' }, observation: '碎石形成最上層，濾水器組裝完成。' },
       { verb: '過濾', title: '倒入泥水', instruction: '把泥水杯拖到濾斗上方。', cue: '慢慢把泥水倒入', hint: '留意每一層截留甚麼粒子。', action: { type: 'pour', subject: 'muddy-water', target: 'filter' }, observation: '大顆粒留在碎石和沙層，收集杯中的水較清澈。' },
       { verb: '檢測', title: '檢查濾過水', instruction: '把濁度探頭拖進收集杯。', cue: '拖動藍色探頭到水中', hint: '清澈度只是水質的其中一個指標。', action: { type: 'place', subject: 'sensor', target: 'filtered-water' }, observation: '本模型的濁度指示由高轉為低，但「微生物／溶解物未知」指示仍亮起。' },
-      { verb: '記錄', title: '記下濁度讀數', instruction: '看濁度計的面板，把讀數記進數據表。', cue: '讀出面板上的數值', hint: '面板會顯示「濁度：低 xx NTU」。', action: { type: 'record', subject: 'turbidity', label: '濾過水濁度', unit: 'NTU', options: ['約 30', '約 60', '約 90'], answer: 0 }, observation: '濁度讀數已記入數據表。' },
+      { verb: '記錄', title: '記下濁度讀數', instruction: '看濁度計的面板，把讀數記進數據表。', cue: '讀出面板上的數值', hint: '面板上「NTU」前面的數字就是讀數。', action: { type: 'record', subject: 'turbidity', label: '濾過水濁度', unit: 'NTU', options: ['約 30', '約 60', '約 90'], answer: 0 }, observation: '濁度讀數已記入數據表。' },
     ],
     analysis: {
       evidence: '濾層截住大部分懸浮粒子，濁度讀數由高降到低；但「微生物／溶解物」指示仍然亮着「未知」。',
@@ -291,7 +291,7 @@ export const experiments = [
       { verb: '調校', title: '把熱水調到 75 °C', instruction: '轉動溫度掣，把熱水調到 75 °C。', cue: '拖動紅色溫度掣或使用滑桿', hint: '水愈熱，氣球有甚麼分別？', action: { type: 'adjust', subject: 'water-temperature', min: 72, max: 78, unit: '°C', range: [30, 85], start: 60 }, observation: '水溫愈高，氣球脹得愈大。' },
       { verb: '記錄', title: '記下熱水中的變化', instruction: '氣球在熱水中怎樣了？記進數據表。', cue: '選出氣球的變化', hint: '看顯示屏的毫升數是正還是負。', action: { type: 'record', subject: 'hot-result', label: '熱水中的氣球', unit: '', options: ['脹大', '縮小', '沒有變化'], answer: 0 }, observation: '熱水的結果已記入數據表。' },
       { verb: '浸入', title: '改放進冰水', instruction: '把同一個膠樽拖進冰水盆。', cue: '拖動膠樽到冰水盆', hint: '氣球和膠樽都沒有換過，只換了水。', action: { type: 'place', subject: 'bottle', target: 'ice-bath' }, observation: '樽內空氣遇冷，氣球癟下去，甚至被吸進樽口。' },
-      { verb: '記錄', title: '記下冰水中的變化', instruction: '氣球在冰水中怎樣了？記進數據表。', cue: '選出氣球的變化', hint: '顯示屏的毫升數變成負數了。', action: { type: 'record', subject: 'cold-result', label: '冰水中的氣球', unit: '', options: ['脹大', '縮小', '沒有變化'], answer: 1 }, observation: '冰水的結果已記入數據表，可以比較了。' },
+      { verb: '記錄', title: '記下冰水中的變化', instruction: '氣球在冰水中怎樣了？記進數據表。', cue: '選出氣球的變化', hint: '現在顯示屏的毫升數是正還是負？', action: { type: 'record', subject: 'cold-result', label: '冰水中的氣球', unit: '', options: ['脹大', '縮小', '沒有變化'], answer: 1 }, observation: '冰水的結果已記入數據表，可以比較了。' },
     ],
     analysis: {
       evidence: '同一個膠樽、同一個氣球，只換了水：在 75 °C 熱水中氣球脹大（約 +90 mL），在 2 °C 冰水中氣球癟下並被吸進樽口（約 −34 mL）。膠樽是硬的，全程形狀不變。',
@@ -330,11 +330,11 @@ export const experiments = [
     steps: [
       { verb: '標示', title: '認出呼吸系統的器官', instruction: '把六個器官名牌，拖到模型上對應的框裏。', cue: '拖動名牌到指著器官的框', hint: '順著空氣的路線想：空氣先經過哪裏，再到哪裏？', action: { type: 'label', subject: 'organ-labels', pairs: { 'chip-nose': 'slot-nose', 'chip-throat': 'slot-throat', 'chip-trachea': 'slot-trachea', 'chip-bronchi': 'slot-bronchi', 'chip-lungs': 'slot-lungs', 'chip-diaphragm': 'slot-diaphragm' } }, observation: '六個器官都標示好了：空氣沿鼻、喉、氣管、支氣管進入肺部。' },
       { verb: '辨認', title: '認出左右肺', instruction: '點一下左肺或右肺，觀察整個肺部如何隨胸腔活動。', cue: '點選任何一側的肺，整個肺部會一同亮起', hint: '前方觀察時，病人的右側在畫面左邊；這個活動不需分辨肺葉。', action: { type: 'tap', subject: 'lungs' }, observation: '左右肺整體一同亮起；接下來觀察肋骨和橫膈膜怎樣帶動呼吸。' },
-      { verb: '拖動', title: '吸氣：沿時間軸向下', instruction: '把紫色呼吸時間軸控制桿慢慢向下拉到吸氣末端。', cue: '向下拖動唯一的呼吸時間軸', hint: '同時比較肋骨、橫膈膜、肺、容積、壓力與氣流。', action: { type: 'adjust', subject: 'breath', min: 50, max: 100, unit: '', range: [-100, 100], start: 0, adjustAxis: 'vertical', invert: true }, observation: '肋骨抬高向外，橫膈膜收縮下降；胸腔容積增加，肺泡壓短暫低於大氣壓，空氣流入。' },
-      { verb: '拖動', title: '呼氣：沿同一時間軸向上', instruction: '把同一控制桿慢慢向上推回呼氣末端。', cue: '向上拖動呼吸時間軸', hint: '停止拖動時，留意氣流會回到零。', action: { type: 'adjust', subject: 'breath', min: -100, max: -50, unit: '', range: [-100, 100], start: 75, adjustAxis: 'vertical', invert: true }, observation: '橫膈膜放鬆回升、肋骨回落；彈性回縮令肺泡壓短暫高於大氣壓，空氣流出，末端再次停止。' },
-      { verb: '比較', title: '比較呼氣末與吸氣末', instruction: '沿同一時間軸慢慢來回一次，並比較兩個末端。', cue: '用一個控制桿比較整套耦合運動', hint: '呼吸末端可以有容積差，但沒有氣流。', action: { type: 'adjust', subject: 'breath', min: 50, max: 100, unit: '', range: [-100, 100], start: -75, adjustAxis: 'vertical', invert: true }, observation: '胸壁只是隨胸廓改變形狀；吸氣動力來自橫膈膜和吸氣肌，兩個呼吸末端的氣流都回到零。' },
+      { verb: '拖動', title: '吸氣：沿時間軸向下', instruction: '把紫色呼吸時間軸控制桿慢慢向下拉到吸氣末端。', cue: '向下拖動唯一的呼吸時間軸', hint: '同時比較肋骨、橫膈膜、肺、容積、壓力與氣流。', action: { type: 'adjust', subject: 'breath', min: 50, max: 100, unit: '', range: [-100, 100], start: 0, adjustAxis: 'vertical', invert: true }, observation: '肋骨向上向外，橫膈膜向下。胸腔變大，肺內的氣壓稍為降低，空氣便流進來。' },
+      { verb: '拖動', title: '呼氣：沿同一時間軸向上', instruction: '把同一控制桿慢慢向上推回呼氣末端。', cue: '向上拖動呼吸時間軸', hint: '停止拖動時，留意氣流會回到零。', action: { type: 'adjust', subject: 'breath', min: -100, max: -50, unit: '', range: [-100, 100], start: 75, adjustAxis: 'vertical', invert: true }, observation: '橫膈膜放鬆向上，肋骨回落。胸腔變小，肺內的氣壓稍為升高，空氣便流出去。' },
+      { verb: '比較', title: '比較呼氣末與吸氣末', instruction: '沿同一時間軸慢慢來回一次，並比較兩個末端。', cue: '用一個控制桿比較整套耦合運動', hint: '呼吸末端可以有容積差，但沒有氣流。', action: { type: 'adjust', subject: 'breath', min: 50, max: 100, unit: '', range: [-100, 100], start: -75, adjustAxis: 'vertical', invert: true }, observation: '吸氣之後胸腔較大，呼氣之後胸腔較小。停在兩端時，空氣都沒有流動。' },
       { verb: '記錄', title: '記下吸氣時空氣的去向', instruction: '吸氣時空氣往哪裏走？記進數據表。', cue: '選出空氣的方向', hint: '看模型上的藍色箭嘴。', action: { type: 'record', subject: 'inhale-air', label: '吸氣時的空氣', unit: '', options: ['進入肺部', '離開肺部', '停在氣管'], answer: 0 }, observation: '吸氣的結果已記入數據表。' },
-      { verb: '記錄', title: '記下呼氣時空氣的去向', instruction: '呼氣時空氣往哪裏走？記進數據表。', cue: '選出空氣的方向', hint: '箭嘴的方向調轉了。', action: { type: 'record', subject: 'exhale-air', label: '呼氣時的空氣', unit: '', options: ['進入肺部', '離開肺部', '停在氣管'], answer: 1 }, observation: '呼氣的結果已記入數據表，可以比較一呼一吸了。' },
+      { verb: '記錄', title: '記下呼氣時空氣的去向', instruction: '呼氣時空氣往哪裏走？記進數據表。', cue: '選出空氣的方向', hint: '再看藍色箭嘴，方向還是一樣嗎？', action: { type: 'record', subject: 'exhale-air', label: '呼氣時的空氣', unit: '', options: ['進入肺部', '離開肺部', '停在氣管'], answer: 1 }, observation: '呼氣的結果已記入數據表，可以比較一呼一吸了。' },
     ],
     analysis: {
       evidence: '六個名牌放對後，空氣的路線是鼻→喉→氣管→支氣管→肺。沿同一呼吸時間軸觀察：深吸氣時肋骨抬高向外、橫膈膜收縮下降並變平、胸腔擴大，空氣進入；呼氣時橫膈膜放鬆回升，肺與胸壁彈性回縮，空氣離開。',

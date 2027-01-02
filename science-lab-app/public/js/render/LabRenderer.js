@@ -377,6 +377,7 @@ export class LabRenderer {
 
   setStep(step) {
     this.currentStep = step;
+    this.sceneController?.asked?.(step?.action?.type === 'record' ? step.action.subject : null);
     const variableSubject = step?.action?.type === 'adjust' ? step.action.subject : null;
     if (this.currentVariableSubject !== variableSubject) this.currentVariable = null;
     this.currentVariableSubject = variableSubject;
@@ -969,7 +970,7 @@ export class LabRenderer {
       this.animateScale(entity.object, entity.home.scale.clone(), .25);
       return;
     }
-    this.moveObject(entity.object, entity.home.position.clone(), { duration: .35 });
+    this.moveObject(entity.object, (entity.object.userData.homePosition || entity.home.position).clone(), { duration: .35 });
     this.#animate(entity.object.rotation, { x: entity.home.rotation.x, y: entity.home.rotation.y, z: entity.home.rotation.z }, .35);
     this.animateScale(entity.object, entity.home.scale.clone(), .25);
   }
@@ -1288,21 +1289,51 @@ export class LabRenderer {
     this.moveCamera(target, this.controls.target.clone(), .35);
   }
 
+  /** False while the thing a question asks about has not happened yet. */
+  readingReady() { return this.sceneController?.readingReady?.() ?? true; }
+
+  /** The parts of the screen taken up by what a step was about. */
+  describedOnScreen(action) {
+    const objects = this.sceneController?.described?.()
+      || [this.entities.get(action?.subject)?.object, this.targets.get(action?.target)?.object].filter(Boolean);
+    return this.screenLabels?.partsOf(objects) || [];
+  }
+
+  /** The space, as boxes in the world, where something happens that a pupil is told to watch. */
+  watched() {
+    // It stays free until the question about it is answered.
+    if (!this.readingReady()) this.askedStep = null;
+    else this.askedStep ??= this.currentStep;
+    if (this.askedStep && this.askedStep !== this.currentStep) return [];
+    return this.sceneController?.watched?.() || [];
+  }
+
   resetCamera(animate = true) {
     const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
     const respiratoryAtlas = this.cameraPreset === CAMERA_PRESETS['respiratory-system'];
     // Respiratory labels and the rack reflow in portrait mode. Frame the
     // thorax, not the empty margins around the full bench, so lung motion is
     // large enough to study while the callouts still fit beside the body.
+    const phoneOnItsSide = innerHeight <= 480 && innerWidth <= 960;
     const portraitScale = respiratoryAtlas
-      ? Math.min(1.15, .65 / Math.max(.38, aspect))
-      : Math.min(2.65, 1.1 / Math.max(.38, aspect));
+      ? (innerWidth < 700 ? Math.min(1.5, .65 / Math.max(.38, aspect)) : Math.min(1.6, 1.01 / aspect))
+      // The crane's bench is the widest: upright on a tablet its battery stood half outside.
+      : Math.min(2.65, (this.cameraPreset === CAMERA_PRESETS['electric-crane'] && innerWidth >= 640 ? 1.22 : 1.1) / Math.max(.38, aspect));
     const scale = this.mode === 'lab'
-      ? (aspect < .9 ? portraitScale : respiratoryAtlas ? .85 : 1)
+      ? (aspect < .9 ? portraitScale : respiratoryAtlas ? (phoneOnItsSide ? .85 : 1.26) : aspect < 1.5 ? 1.07 : 1)
       : 1;
     const target = this.cameraPreset ? new THREE.Vector3(...this.cameraPreset.target) : DEFAULT_TARGET.clone();
     const authoredPosition = this.cameraPreset ? new THREE.Vector3(...this.cameraPreset.position) : DEFAULT_CAMERA.clone();
-    const position = target.clone().add(authoredPosition.sub(target).multiplyScalar(scale));
+    // Upright or nearly square, the wooden spoon at the left end of the bench would start outside the screen.
+    const spoons = this.mode === 'lab' && aspect < 1.4 && this.cameraPreset === CAMERA_PRESETS['heat-conduction'];
+    const aside = aspect < .9 ? .95 : .6;
+    if (spoons) { target.x -= aside; authoredPosition.x -= aside; }
+    const position = target.clone().add(authoredPosition.sub(target).multiplyScalar(spoons ? scale * 1.14 : scale));
+    // On a tablet or a computer the six cards lie in front of the body: look a little lower, so they are all in view.
+    if (respiratoryAtlas && innerWidth >= 700 && !phoneOnItsSide) {
+      const lower = aspect < .9 ? .5 : .05; // sideways the title stands above the first name card, not on it
+      position.y -= lower; target.y -= lower;
+    }
     this.controls.maxDistance = scale > 1 ? 38 : 15.5;
     if (animate && !this.settings.reduceMotion) this.moveCamera(position, target, .45);
     else { this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update(); }

@@ -241,26 +241,42 @@ function renderRecords() {
     : `<div class="empty">${escapeHtml(t('h.noRecordForDay'))}<div class="actions empty-actions"><button class="button primary" id="createTeacherRecord">${escapeHtml(t('h.newRecord'))}</button></div></div>`}</section>`);
 }
 
+// Only the newest question is answered, and only while its pupil, class and year are still chosen:
+// rows shown under another pupil would have their ticks saved under that pupil.
+function askAnalysis() {
+  const request = state.analysisRequest = (state.analysisRequest || 0) + 1, asked = JSON.stringify(filterState.analysis);
+  state.analysisLoading = true;
+  return () => request === state.analysisRequest && state.view === 'analysis' && asked === JSON.stringify(filterState.analysis);
+}
+
 async function loadAnalysisStudents() {
+  const wanted = askAnalysis();
   try {
     const year = encodeURIComponent(filterState.analysis.academicYear);
-    const result = await fetch(`/api/stats/teacher/all-users?academicYear=${year}`, { credentials: 'include' }).then(response => response.json());
+    const response = await fetch(`/api/stats/teacher/all-users?academicYear=${year}`, { credentials: 'include' });
+    if (!response.ok) throw Object.assign(new Error(t('h.actionFailed')), { status: response.status });
+    const result = await response.json();
+    if (!wanted()) return;
     state.analysisStudents = (result.students || []).filter(student => student.className === filterState.analysis.className);
     if (!state.analysisStudents.some(student => student.id === filterState.analysis.studentId)) filterState.analysis.studentId = state.analysisStudents[0]?.id || '';
     state.analysisRows = [];
     state.message = ''; state.readRecovery = null;
-  } catch (error) { state.analysisStudents = []; state.message = ''; state.readRecovery = { error, retry: loadAnalysisStudents }; }
+  } catch (error) { if (!wanted()) return; state.analysisRows = []; state.analysisStudents = []; state.message = ''; state.readRecovery = { error, retry: loadAnalysisStudents }; }
+  state.analysisLoading = false;
   render();
 }
 
 async function loadAnalysis() {
   const f = filterState.analysis;
   if (!f.studentId) return;
+  const wanted = askAnalysis();
   try {
     const result = await api(`/analysis?academicYear=${encodeURIComponent(f.academicYear)}&className=${f.className}&studentId=${encodeURIComponent(f.studentId)}`);
+    if (!wanted()) return;
     state.analysisRows = result.rows;
     state.message = ''; state.readRecovery = null;
-  } catch (error) { state.analysisRows = []; state.message = ''; state.readRecovery = { error, retry: loadAnalysis }; }
+  } catch (error) { if (!wanted()) return; state.analysisRows = []; state.message = ''; state.readRecovery = { error, retry: loadAnalysis }; }
+  state.analysisLoading = false;
   render();
 }
 
@@ -648,6 +664,7 @@ function bindTeacher() {
     analysisStudent.onchange = () => { filterState.analysis.studentId = analysisStudent.value; state.analysisRows = []; render(); };
     runAnalysis.onclick = loadAnalysis;
     document.getElementById('saveAnalysisMadeUp')?.addEventListener('click', async () => {
+      if (state.analysisLoading) return;
       const f = filterState.analysis;
       const checkboxes = document.querySelectorAll('.analysis-made-up');
       const updates = [...checkboxes].map(input => ({

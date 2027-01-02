@@ -1,6 +1,6 @@
 'use strict';
 
-// Deterministic mountain generator for 唔好望落嚟 (Don't Look Down).
+// Deterministic mountain generator for 無限跳跳跳 (Endless Jump).
 // Every client that receives the same seed builds the identical map, so the
 // server never has to send platform data.
 //
@@ -257,7 +257,7 @@
       // Record a few route points for the floating tip texts.
       if (layer === 3) hints.push({ x, y: y + 200, rot: -0.06, text: '邊跑邊跳＋二段跳，飛得更遠！' });
       if (layer === 11) hints.push({ x, y: y + 200, rot: 0.05, text: '答問題儲能量 ⚡' });
-      if (layer === 44) hints.push({ x, y: y + 200, rot: -0.05, text: '就快到頂喇，唔好望落嚟！' });
+      if (layer === 44) hints.push({ x, y: y + 200, rot: -0.05, text: '就快到頂喇，繼續跳！' });
 
       // Side branches / bonus ledges beside the route.
       if (rnd() < 0.72) {

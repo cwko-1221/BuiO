@@ -62,6 +62,16 @@
       else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
       else if (v !== false && v != null) node.setAttribute(k, v);
     }
+    // A row that can be pressed is a button for the keyboard and for VoiceOver too.
+    if (typeof attrs.onclick === 'function' && (tag === 'div' || tag === 'li')) {
+      if (!attrs.role) node.setAttribute('role', 'button');
+      node.tabIndex = 0;
+      node.addEventListener('keydown', event => {
+        if (event.target !== node || (event.key !== 'Enter' && event.key !== ' ')) return;
+        event.preventDefault();
+        node.click();
+      });
+    }
     for (const c of children.flat()) {
       if (c == null || c === false) continue;
       node.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);

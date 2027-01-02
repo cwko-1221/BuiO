@@ -1,4 +1,4 @@
-.science-apparatus-label-layer { position: fixed; inset: 0; z-index: 18; overflow: hidden; pointer-events: none; user-select: none; }
+.science-apparatus-label-layer { position: fixed; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; user-select: none; }
 .science-apparatus-label-layer > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .science-apparatus-label-layer path { fill: none; stroke: rgba(18,59,69,.5); stroke-width: 1; }
 .science-apparatus-label { position: absolute; left: 0; top: 0; padding: 7px 11px; min-height: 34px; border: 1px solid #bfd2d2; border-radius: 7px; color: #123b45; background: #fffef9; box-shadow: 0 3px 12px rgba(8,47,61,.1); white-space: nowrap; font: 700 16px/1.2 'Microsoft JhengHei','PingFang TC',system-ui,sans-serif; }
@@ -299,6 +299,7 @@ main { position: relative; z-index: 5; min-height: 100vh; }
 .phenomenon-timer { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: linear-gradient(90deg,var(--mint),var(--yellow)); transform-origin: left; animation: phenomenonTimer var(--phenomenon-duration) linear forwards; }
 .lab-screen.showing-phenomenon .mission-panel,
 .lab-screen.showing-phenomenon .variable-control,
+.lab-screen.showing-phenomenon .record-panel,
 .lab-screen.showing-phenomenon .observation-strip,
 .lab-screen.showing-phenomenon .view-controls,
 .lab-screen.showing-phenomenon .interaction-label { visibility: hidden; pointer-events: none; }
@@ -559,6 +560,8 @@ dialog::backdrop { background: rgba(3,31,39,.64); backdrop-filter: blur(6px); }
 
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 
+.observation-strip.waiting b { display: none; }
+
 /* --- Inquiry cycle: observe, record, analyse ----------------------------- */
 .record-panel { position: fixed; z-index: 22; left: 50%; bottom: max(31px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 9px; justify-items: center; padding: 13px 18px; border: 1px solid rgba(255,255,255,.25); border-radius: 18px; color: white; background: rgba(6,44,55,.82); box-shadow: var(--shadow-soft); backdrop-filter: blur(13px); }
 .record-panel .section-kicker { color: #7fe6c4; }
@@ -633,3 +636,6 @@ dialog::backdrop { background: rgba(3,31,39,.64); backdrop-filter: blur(6px); }
 @media (prefers-reduced-motion: reduce) {
   .stage-body.entering, .stage-chapter-step, .stage-chapter-title, .stage-chapter-note { animation: none; }
 }
+
+/* The note kept back by the last questions stands on a line of its own. */
+#resultObservation { white-space: pre-line; }

@@ -55,7 +55,7 @@ function renderTotals(students) {
   const stars = students.reduce((sum, item) => sum + item.totalStars, 0);
   $('#teacherTotals').innerHTML = [
     ['people', students.length, t('p.studentCount')], ['train', active, t('p.startedCount')], ['star', stars, t('p.classStars')],
-  ].map(([icon, value, label]) => `<div class="summary-card"><span class="summary-icon">${icon}</span><div><strong>${value}</strong><span>${label}${label === t('p.classStars') ? t('p.masteredSuffix', { count: mastered }) : ''}</span></div></div>`).join('');
+  ].map(([icon, value, label]) => `<div class="summary-card"><span class="summary-icon"><i data-icon="${icon}"></i></span><div><strong>${value}</strong><span>${label}${label === t('p.classStars') ? t('p.masteredSuffix', { count: mastered }) : ''}</span></div></div>`).join('');
 }
 
 function renderRows(students) {
@@ -69,15 +69,20 @@ function renderRows(students) {
   </tr>`).join('') : `<tr><td class="empty-row" colspan="6">${escapeHtml(t('p.noStudents'))}</td></tr>`;
 }
 
+let summaryRequest = 0;
 async function loadSummary({ preserveClass = true } = {}) {
+  const request = ++summaryRequest;
   const year = $('#academicYear').value;
   const selectedClass = preserveClass ? $('#className').value : '';
   const query = new URLSearchParams();
   if (year) query.set('academicYear', year);
   if (selectedClass) query.set('className', selectedClass);
   $('#studentRows').innerHTML = `<tr><td colspan="6">${escapeHtml(t('p.loading'))}</td></tr>`;
+  // The totals belong to the class shown before this one.
+  $('#teacherTotals').replaceChildren();
   try {
     const data = await api(`/api/phonics/teacher/summary?${query}`);
+    if (request !== summaryRequest) return; // another class was chosen meanwhile
     state.classAccents = data.classAccents || {};
     state.defaultAccent = data.defaultAccent || 'en-gb';
     if (!$('#academicYear').options.length) {
@@ -90,6 +95,7 @@ async function loadSummary({ preserveClass = true } = {}) {
     renderRows(data.students);
     updateAccentControls();
   } catch (error) {
+    if (request !== summaryRequest) return;
     if (error.status === 401 || error.status === 403) return location.replace('/');
     $('#studentRows').innerHTML = '<tr><td colspan="6" data-summary-loading></td></tr>';
     window.BuiLoading.recover(error, () => loadSummary({ preserveClass }), $('[data-summary-loading]'));
@@ -97,7 +103,7 @@ async function loadSummary({ preserveClass = true } = {}) {
 }
 
 $('#academicYear').addEventListener('change', () => loadSummary({ preserveClass: false }));
-$('#className').addEventListener('change', () => loadSummary());
+$('#className').addEventListener('change', () => { updateAccentControls(); loadSummary(); });
 $('#refreshSummary').addEventListener('click', () => loadSummary());
 $('#saveAccent').addEventListener('click', async () => {
   const academicYear = $('#academicYear').value;
@@ -109,12 +115,12 @@ $('#saveAccent').addEventListener('click', async () => {
     const data = await api('/api/phonics/teacher/accent', {
       method: 'PUT', body: JSON.stringify({ academicYear, className, accent }),
     });
-    state.classAccents[className] = data.setting.accent;
+    if ($('#academicYear').value === academicYear) state.classAccents[className] = data.setting.accent;
     updateAccentControls();
     toast(t('p.accentSaved', { className, accent: data.accentLabel }));
   } catch (error) {
     toast(error.message);
-    $('#saveAccent').disabled = false;
+    $('#saveAccent').disabled = !$('#className').value;
   }
 });
 loadSummary({ preserveClass: false });

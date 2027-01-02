@@ -447,6 +447,39 @@ test('visibility changes apply immediately and survive teacher reconnect; cleari
   await f.join('student', 'S2');
 });
 
+test('classes chosen for a new lesson also apply to a board that was never ended', async t => {
+  const f = await fixture(t);
+  await f.join('teacher', 'T1');
+  const inside = await f.join('student', 'S1');
+  const outside = await f.join('student', 'S3');
+  const shown = nextEvent(outside, 'error');
+  const rules = [{ classNames: ['P1'], groupField: '', groupNames: [] }];
+  const teacher = await f.client('teacher', 'T1');
+  const told = nextEvent(teacher, 'room-audience');
+  teacher.emit('join-room', { roomId: 'lesson', name: 'T1', isTeacher: true, roomType: 'class', audienceRules: rules, audienceChosen: true });
+  const answer = await told;
+  assert.deepEqual(answer.audienceRules, rules); assert.equal(answer.resumed, true);
+  assert.equal(await shown, '你不屬於這個課堂。');
+  await delay(30);
+  assert.deepEqual(teacher.received.filter(item => item.event === 'student-list').at(-1).value.map(item => item.studentId), ['S1']);
+  assert.equal(inside.received.some(item => item.event === 'error'), false);
+  assert.equal((await f.api('/api/whiteboard/sessions', undefined, { role: 'student', studentId: 'S3' })).sessions.length, 0);
+  const again = await f.client('student', 'S3'), refused = nextEvent(again, 'error');
+  again.emit('join-room', { roomId: 'lesson', name: 'S3' });
+  assert.equal(await refused, '你不屬於這個課堂。');
+  await f.join('student', 'S2');
+});
+
+test('the proportions of a pupil board reach the teacher now and after a reload', async t => {
+  const f = await fixture(t);
+  const teacher = await f.join('teacher', 'T1'), student = await f.join('student', 'S1');
+  const told = nextEvent(teacher, 'board-surface');
+  student.emit('board-surface', { width: 'x', height: 4 }); student.emit('board-surface', { width: 390, height: 626 });
+  assert.deepEqual(await told, { studentId: 'student:S1', width: 390, height: 626 });
+  const again = await f.join('teacher', 'T1'); await delay(20);
+  assert.deepEqual(again.received.filter(item => item.event === 'student-list').at(-1).value[0].surface, { width: 390, height: 626 });
+});
+
 test('only the owner can edit or end a school classroom; malformed settings do not open access', async t => {
   const f = await fixture(t);
   await f.join('teacher', 'T1', [{ classNames: ['P1'] }]);

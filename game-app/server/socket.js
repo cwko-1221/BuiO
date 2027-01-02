@@ -147,8 +147,11 @@ module.exports = function (io, app, { hostRejoinMs = HOST_REJOIN_MS, allowPrevie
       if (b.finishedAt) return 1;
       return (b.bestProgress ?? b.bestHeight) - (a.bestProgress ?? a.bestHeight);
     });
-    return players.map((p, i) => ({
-      rank: i + 1,
+    // Equal climbs share a place, as the pupils see the same figure.
+    const climb = p => Math.round((p.bestProgress ?? p.bestHeight) * 1000) / 1000;
+    const place = p => p.finishedAt ? players.indexOf(p) + 1 : players.findIndex(q => !q.finishedAt && climb(q) === climb(p)) + 1;
+    return players.map(p => ({
+      rank: place(p),
       name: p.name,
       studentId: p.studentId,
       bestProgress: Math.round((p.bestProgress ?? p.bestHeight) * 1000) / 1000,

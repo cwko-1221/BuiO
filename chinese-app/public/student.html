@@ -54,6 +54,7 @@
       const score = a.attempt ? `${a.attempt.score}/5` : '—';
       return el('div', {
         class: 'assignment-card',
+        'aria-label': `${a.title}, ${a.attempt ? score : t('c.pending')}`,
         onclick: () => location.href = `/chinese/practice?assignmentId=${a.id}`,
       },
         el('div', {},

@@ -71,7 +71,9 @@ export function shapeContainsPoint(shape, startX, startY, endX, endY, x, y, padd
         && y <= bounds.bottom + padding;
 }
 
-export function renderShapeLayer(ctx, canvas, shapes, width, height) {
+// `surface` is the size of the board the shapes were drawn on. They are measured there and then
+// scaled as the pen strokes are, because the side of a square depends on the proportions of the board.
+export function renderShapeLayer(ctx, canvas, shapes, width, height, surface) {
     if (!ctx || !canvas) return;
 
     ctx.save();
@@ -79,8 +81,10 @@ export function renderShapeLayer(ctx, canvas, shapes, width, height) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.restore();
 
+    const w = surface?.width || width, h = surface?.height || height;
     shapes.forEach((item) => {
         ctx.save();
+        if (surface) ctx.scale(width / w, height / h);
         ctx.globalCompositeOperation = 'source-over';
         ctx.strokeStyle = item.color;
         ctx.lineWidth = item.size || 1.5;
@@ -89,10 +93,10 @@ export function renderShapeLayer(ctx, canvas, shapes, width, height) {
         drawShape(
             ctx,
             item.shape,
-            item.startX * width,
-            item.startY * height,
-            item.endX * width,
-            item.endY * height
+            item.startX * w,
+            item.startY * h,
+            item.endX * w,
+            item.endY * h
         );
         ctx.restore();
     });

@@ -311,3 +311,7 @@ tr.my-row td { background: #e7f4ee; }
 
 /* One row on a phone, so that a question with a picture leaves room for all four answers. */
 @media (max-width: 520px) { .topbar.bui-bar { flex-wrap: nowrap; min-height: 60px; } .topbar .bui-title { display: none; } .topbar .header-actions { flex-wrap: nowrap; margin-left: auto; } .topbar .bui-back { padding-inline: 8px 10px; white-space: nowrap; } }
+
+/* the answer is out: the tick stands on the right choice, a cross on a wrong pick, never the other way round */
+.main .player-round.is-revealed .answer-pad .choice[data-mark]::after { position: absolute; transform: none; content: attr(data-mark); display: block; width: auto; height: auto; inset: 8px 8px auto auto; padding: 3px 9px; background: #fff; color: #20354c; border: 0; border-radius: 7px; font-size: 14px; font-weight: 800; line-height: 1.35; }
+.main .player-round.is-revealed .answer-pad .choice[data-mark] { position: relative; padding-top: 38px; }

@@ -220,7 +220,7 @@ function renderLobbyRoster(){
 
 function playerCard(player,live){
   const map=player.mapId?mapNames[player.mapId]:t('td.noMapYet');
-  return `<article class="teacher-player ${player.connected?'':'offline'}"><span class="player-avatar">${escapeHtml(player.name).slice(0,1)}</span><div class="player-main"><b>${escapeHtml(player.name)}</b><small>${escapeHtml(map)}</small></div><span class="player-status ${escapeHtml(player.status)}">${escapeHtml(statusNames[player.status]||t('td.statusPending'))}</span>${live?`<div class="player-metrics"><span><small>${escapeHtml(t('td.playerWave'))}</small><b>${player.wave}/15</b></span><span><small>${escapeHtml(t('td.playerScore'))}</small><b>${Number(player.score).toLocaleString(locale)}</b></span><span><small>${escapeHtml(t('td.playerQuiz'))}</small><b>${player.quizCorrect}/${player.quizAnswered}</b></span></div>`:''}</article>`;
+  return `<article class="teacher-player ${player.connected?'':'offline'}"><span class="player-avatar">${escapeHtml(player.name).slice(0,1)}</span><div class="player-main"><b>${escapeHtml(player.name)}</b><small>${escapeHtml(map)}</small></div><span class="player-status ${live&&!player.connected?'':escapeHtml(player.status)}">${escapeHtml(live&&!player.connected?t('td.statusOffline'):statusNames[player.status]||t('td.statusPending'))}</span>${live?`<div class="player-metrics"><span><small>${escapeHtml(t('td.playerWave'))}</small><b>${player.wave}/15</b></span><span><small>${escapeHtml(t('td.playerScore'))}</small><b>${Number(player.score).toLocaleString(locale)}</b></span><span><small>${escapeHtml(t('td.playerQuiz'))}</small><b>${player.quizCorrect}/${player.quizAnswered}</b></span></div>`:''}</article>`;
 }
 
 function renderLiveRoster(){
@@ -301,7 +301,7 @@ socket.on('connect',()=>{
 function showResults(results){
   clearRoom();
   const sorted=[...results].sort((a,b)=>b.score-a.score);
-  $('teacherResultsList').innerHTML=sorted.map((player,index)=>`<article><span>${index+1}</span><div><b>${escapeHtml(player.name)}</b><small>${escapeHtml(mapNames[player.mapId]||t('td.noMapPicked'))} · ${escapeHtml(statusNames[player.status]||player.status)}</small></div><strong>${escapeHtml(t('td.scoreSuffix',{score:Number(player.score).toLocaleString(locale)}))}</strong><em>${escapeHtml(t('td.quizSuffix',{correct:player.quizCorrect,answered:player.quizAnswered}))}</em></article>`).join('')||`<div class="room-empty">${escapeHtml(t('td.noResults'))}</div>`;
+  $('teacherResultsList').innerHTML=sorted.map(player=>`<article><span>${sorted.findIndex(other=>other.score===player.score)+1}</span><div><b>${escapeHtml(player.name)}</b><small>${escapeHtml(mapNames[player.mapId]||t('td.noMapPicked'))} · ${escapeHtml(['won','lost'].includes(player.status)?statusNames[player.status]:t('td.statusEnded'))}</small></div><strong>${escapeHtml(t('td.scoreSuffix',{score:Number(player.score).toLocaleString(locale)}))}</strong><em>${escapeHtml(t('td.quizSuffix',{correct:player.quizCorrect,answered:player.quizAnswered}))}</em></article>`).join('')||`<div class="room-empty">${escapeHtml(t('td.noResults'))}</div>`;
   show('teacherResults');
 }
 

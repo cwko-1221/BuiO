@@ -1,10 +1,10 @@
 (function () {
   BuiI18n.register({
-    'x.pageTitle': { 'zh-HK': '乘數表 Check List｜杯澳公立學校', 'en-US': 'Multiplication Check List | Pui O Public School' },
+    'x.pageTitle': { 'zh-HK': '乘數表 Check List｜杯澳公立學校', 'en-US': 'Multiplication Check List | Bui O Public School' },
     'x.booting': { 'zh-HK': '正在載入乘數表 Check List…', 'en-US': 'Loading multiplication check list…' },
     'x.loading': { 'zh-HK': '正在載入資料…', 'en-US': 'Loading data…' },
     'x.logoAlt': { 'zh-HK': '校徽', 'en-US': 'School crest' },
-    'x.school': { 'zh-HK': '杯澳公立學校', 'en-US': 'Pui O Public School' },
+    'x.school': { 'zh-HK': '杯澳公立學校', 'en-US': 'Bui O Public School' },
     'x.teacherOnly': { 'zh-HK': '教師專用', 'en-US': 'Teacher only' },
     'x.back': { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
     'x.title': { 'zh-HK': '乘數表 Check List', 'en-US': 'Multiplication Check List' },

@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#fffdf8">
   <title data-i18n="gh.pageTitle">遊戲問答 | BuiO</title>
   <script defer src="/shared/i18n.js?v=20260910-1"></script>
-  <script defer src="/shared/i18n/game-hub.js?v=20261227-arcade"></script>
+  <script defer src="/shared/i18n/game-hub.js?v=20261230-2"></script>
   <link rel="stylesheet" href="/games/css/game-hub.css?v=20261227-arcade" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/games/css/question-bank-editor.css?v=20261226" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/shared/theme.css?v=20261226" media="print" onload="this.media='all'">
@@ -51,7 +51,7 @@
           <div class="game-choice-grid">
             <button class="game-choice climb" data-game="climb" disabled>
               <img class="game-art" src="/shared/art/climb.webp?v=20261226" alt="" width="800" height="500">
-              <span class="game-copy"><small>CLASS RACE</small><b data-i18n="gh.climbName">唔好望落嚟</b><em data-i18n="gh.climbTag">全班同步攀登競速</em></span><strong data-i18n="gh.choose">選擇</strong>
+              <span class="game-copy"><small>CLASS RACE</small><b data-i18n="gh.climbName">無限跳跳跳</b><em data-i18n="gh.climbTag">全班同步攀登競速</em></span><strong data-i18n="gh.choose">選擇</strong>
             </button>
             <button class="game-choice defence" data-game="tower-defense" disabled>
               <img class="game-art" src="/shared/art/tower-defense.webp?v=20261226" alt="" width="800" height="500">
@@ -92,7 +92,7 @@
 
     <section id="studentView" class="hub-view student-view">
       <div class="student-hero bui-hero" style="--hero:url('/shared/art/game-hero.webp?v=20261226');--hero-wall:#dfc3ef;--hero-text:min(46%,520px)"><h1 data-i18n-html="gh.studentTitle">選擇老師的<br><em>遊戲房間</em></h1><p data-i18n="gh.studentLead">加入後會直接進入該遊戲原有學生等待介面。</p><div class="live-chip"><i></i><span data-i18n="gh.autoRefresh">自動更新</span></div></div>
-      <div class="room-filter" role="group" aria-label="篩選遊戲" data-i18n-attr="aria-label:gh.filterGames"><button class="selected" data-filter="all" data-i18n="gh.allRooms">全部房間</button><button data-filter="climb" data-i18n="gh.climbName">唔好望落嚟</button><button data-filter="tower-defense" data-i18n="gh.towerName">晶核守衛戰</button><button data-filter="quiz" data-i18n="gh.quizName">問答模式</button></div>
+      <div class="room-filter" role="group" aria-label="篩選遊戲" data-i18n-attr="aria-label:gh.filterGames"><button class="selected" data-filter="all" data-i18n="gh.allRooms">全部房間</button><button data-filter="climb" data-i18n="gh.climbName">無限跳跳跳</button><button data-filter="tower-defense" data-i18n="gh.towerName">晶核守衛戰</button><button data-filter="quiz" data-i18n="gh.quizName">問答模式</button></div>
       <div id="roomRefreshStatus" class="room-refresh-status" hidden><span id="roomRefreshMessage" role="status"></span><button id="retryRoomsBtn" class="clear-filters-button" type="button" data-i18n="gh.retryRooms">立即重試</button></div>
       <div id="unifiedRoomList" class="unified-room-list"><div class="empty-state"><i></i><span data-i18n="gh.searchingRooms">正在搜尋老師開啟的房間…</span></div></div>
       <div id="studentHubError" class="hub-error"></div>
@@ -106,7 +106,7 @@
         <button id="closeEditorBtn" class="editor-close" type="button" aria-label="關閉題庫編輯器" data-i18n-attr="aria-label:gh.editorClose">✕</button>
       </header>
       <div class="bank-editor-body">
-        <label class="set-title-field"><span data-i18n="gh.bankName">題庫名稱</span><input id="editorSetTitle" type="text" maxlength="60" placeholder="例如：中一數學溫習" data-i18n-attr="placeholder:gh.bankNamePh"></label>
+        <label class="set-title-field"><span data-i18n="gh.bankName">題庫名稱</span><input id="editorSetTitle" type="text" maxlength="60" placeholder="例如：小四數學溫習" data-i18n-attr="placeholder:gh.bankNamePh"></label>
         <div class="set-meta-fields">
           <label class="set-title-field"><span data-i18n="gh.grade">年級</span><select id="editorSetGrade"></select></label>
           <label class="set-title-field"><span data-i18n="gh.subject">科目</span><select id="editorSetSubject"></select></label>

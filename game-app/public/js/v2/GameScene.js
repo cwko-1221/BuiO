@@ -133,9 +133,10 @@ export class GameScene extends Phaser.Scene {
     const zoom = this.cameras.main?.zoom || 1;
     const vw = w / zoom + 120, vh = h / zoom + 120;
     const cover = Math.max(vw / this.sky.texture.getSourceImage().width, vh / this.sky.texture.getSourceImage().height);
-    this.sky.setScale(cover).setPosition(w / (2 * zoom), h / (2 * zoom));
-    this.skyWash?.setPosition(w/(2*zoom),h/(2*zoom)).setDisplaySize(vw,vh);
-    this.horizonGlow?.setPosition(w/(2*zoom),h*.78/zoom).setDisplaySize(vw,vh*.44);
+    // The camera zooms around the middle of the screen, so what stays still is centred there too.
+    this.sky.setScale(cover).setPosition(w / 2, h / 2);
+    this.skyWash?.setPosition(w/2,h/2).setDisplaySize(vw,vh);
+    this.horizonGlow?.setPosition(w/2,h/2+h*.28/zoom).setDisplaySize(vw,vh*.44);
   }
 
   updateBackground() {
@@ -340,7 +341,8 @@ export class GameScene extends Phaser.Scene {
       const pole = this.add.rectangle(cp.x,cp.y-35,7,70,0x4e5870).setDepth(9);
       const tex=ATLAS_INDEX['checkpoint-flag'];
       const flag = this.add.image(flagX,flagY,tex?.key||'checkpoint-flag',tex?.frame||null).setDisplaySize(54,54).setDepth(9);
-      this.add.text(cp.x,cp.y+14,cp.name||cp.zoneName,{fontFamily:'Microsoft JhengHei',fontSize:'16px',fontStyle:'bold',color:'#ffffff',stroke:'#20263a',strokeThickness:5}).setOrigin(.5).setDepth(20);
+      // Everybody begins on the first point: its sign stands beside the pupil's own name, not under it.
+      this.add.text(cp.x-(cp.altitude===0?120:0),cp.y+14,cp.name||cp.zoneName,{fontFamily:'Microsoft JhengHei',fontSize:'16px',fontStyle:'bold',color:'#ffffff',stroke:'#20263a',strokeThickness:5}).setOrigin(.5).setDepth(20);
       pole.setAlpha(.9); flag.setAlpha(.95);
       // Match the painted flag and pole instead of using a generous invisible
       // area. Players must physically touch this visible marker to unlock it.

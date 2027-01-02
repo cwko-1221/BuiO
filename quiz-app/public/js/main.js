@@ -113,8 +113,10 @@ function avatar(name) {
 }
 
 function finalTitle() {
-  const winner = state.leaderboard?.[0];
-  return `<div class="final-title">${trophyArt('final-trophy')}<div><span class="section-eyebrow">${text('qm.completed')}</span><h1 class="section-title">${text('qm.final')}</h1>${winner ? `<p class="champion-line"><span>${text('qm.champion')}</span><strong>${escapeHtml(winner.name)}</strong></p>` : ''}</div></div>`;
+  // Equal scores share the first place; nobody wins a quiz without a point.
+  const winners = (state.leaderboard || []).filter(row => row.rank === 1 && row.score > 0);
+  const names = winners.length > 3 ? t('qm.championCount', { n: winners.length }) : winners.map(row => row.name).join(t('qm.nameJoin'));
+  return `<div class="final-title">${trophyArt('final-trophy')}<div><span class="section-eyebrow">${text('qm.completed')}</span><h1 class="section-title">${text('qm.final')}</h1>${winners.length ? `<p class="champion-line"><span>${text(winners.length > 1 ? 'qm.champions' : 'qm.champion')}</span><strong>${escapeHtml(names)}</strong></p>` : ''}</div></div>`;
 }
 
 function controls(html = '') {
@@ -141,9 +143,11 @@ function coinFeedback() {
   return key ? `<p class="coin-feedback" role="status">${text(key, { n: reward.amount })}</p>` : '';
 }
 
+let pressedAt = -1000;
 async function action(event) {
-  if (busy || !connected) return;
-  busy = true;
+  // The second press of a double tap would fall on the next step.
+  if (busy || !connected || performance.now() - pressedAt < 600) return;
+  busy = true; pressedAt = performance.now();
   $('controls').querySelectorAll('button').forEach(b => { b.disabled = true; });
   let failed = false;
   try { await emit(event); } catch (e) {
@@ -330,7 +334,7 @@ function scoreTable(rows) {
 
 function podium() {
   const rows = state.leaderboard || [];
-  return `<div class="podium">${[rows[1], rows[0], rows[2]].filter(Boolean).map(row => `<div class="podium-place ${row.rank === 1 ? 'first' : row.rank === 3 ? 'third' : ''}"><span class="podium-name">${escapeHtml(row.name)}</span><div class="podium-step"><strong>${row.rank}</strong><span>${text('qm.points', { n: row.score.toLocaleString() })}</span></div></div>`).join('')}</div>`;
+  return `<div class="podium">${[rows[1], rows[0], rows[2]].filter(Boolean).map(row => `<div class="podium-place ${row === rows[0] ? 'first' : row === rows[2] ? 'third' : ''}"><span class="podium-name">${escapeHtml(row.name)}</span><div class="podium-step"><strong>${row.rank}</strong><span>${text('qm.points', { n: row.score.toLocaleString() })}</span></div></div>`).join('')}</div>`;
 }
 
 const presenceLabel = p => text(!p.connected ? 'qm.offline' : p.away ? 'qm.away' : 'qm.connected');
@@ -428,7 +432,7 @@ function renderStudent() {
     const message = revealed ? t(result?.correct ? 'qm.right' : result?.choice == null ? 'qm.noAnswer' : 'qm.wrong') : '';
     $('main').innerHTML = `<section class="player-round ${revealed ? 'is-revealed' : ''} ${q?.image ? 'has-question-image' : ''}"><div class="player-top"><span>${text('qm.question', { n: state.questionIndex + 1, total: state.questionCount })}</span><strong class="personal-score">${text('qm.points', { n: state.me.score.toLocaleString() })}</strong>${revealed ? '' : '<strong id="questionClock" class="clock" role="timer"></strong>'}</div>${revealed ? '' : '<div class="time-track" aria-hidden="true"><div id="timeFill" class="time-fill"></div></div>'}<div class="round-feedback ${revealed ? result?.correct ? 'feedback-correct' : 'feedback-incorrect' : ''}"><div id="playerStatus" class="player-status" role="status">${revealed ? `<span class="feedback-mark" aria-hidden="true">${result?.correct ? '✓' : '!'}</span>` : ''}${escapeHtml(message)}</div>${revealed ? `<div class="personal-result"><strong>+${result?.points || 0}</strong><span>${text('qm.personalRank', { n: state.me.rank })}</span></div>` : ''}</div>${q ? `<div class="question-content"><div><h1 id="questionText">${escapeHtml(q.question)}</h1>${q.image ? `<figure class="question-media"><img id="questionImage" src="${escapeHtml(q.image)}" alt="${text('qm.image')}"></figure>` : ''}</div></div>` : ''}<div id="answerPad" class="answer-grid answer-pad">${letters.map((letter, index) => {
       const choiceText = q?.choices?.[index];
-      return `<button type="button" class="choice choice-${letter.toLowerCase()} ${state.me.choice === index ? 'is-selected' : ''} ${revealed && state.correctIndex === index ? 'is-correct' : ''}" data-answer="${index}" aria-pressed="${state.me.choice === index}" disabled>${answerSymbol(index)}<span class="choice-letter">${letter}</span>${choiceText != null ? `<span class="choice-text">${escapeHtml(choiceText)}</span>` : ''}</button>`;
+      return `<button type="button" class="choice choice-${letter.toLowerCase()} ${state.me.choice === index ? 'is-selected' : ''} ${revealed && state.correctIndex === index ? 'is-correct' : ''}" data-answer="${index}" aria-pressed="${state.me.choice === index}" ${revealed && (state.correctIndex === index || state.me.choice === index) ? `data-mark="${escapeHtml(state.correctIndex === index ? `✓ ${t('qm.rightMark', { letter })}` : `✕ ${t('qm.yourAnswer')}`)}"` : ''} disabled>${answerSymbol(index)}<span class="choice-letter">${letter}</span>${choiceText != null ? `<span class="choice-text">${escapeHtml(choiceText)}</span>` : ''}</button>`;
     }).join('')}</div></section>`;
     bindImageErrors();
     document.querySelectorAll('[data-answer]').forEach(b => b.addEventListener('click', () => answer(Number(b.dataset.answer))));

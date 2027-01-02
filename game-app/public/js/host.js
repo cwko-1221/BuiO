@@ -717,13 +717,17 @@ const { t, server: serverText, lang: uiLang } = window.BuiI18n;
     const el = $('liveList');
     if (!latestPositions.length) { el.innerHTML = `<p class="muted">${escapeHtml(t('g.waitingData'))}</p>`; return; }
     const sorted = [...latestPositions].sort((a, b) => (b.f - a.f) || ((b.progress ?? b.h) - (a.progress ?? a.h)));
-    el.innerHTML = sorted.map((p, i) => `
+    const percent = p => Math.round((p.progress ?? p.h) * 100);
+    el.innerHTML = sorted.map((p, at) => {
+      const i = p.f ? at : sorted.findIndex(q => !q.f && percent(q) === percent(p));
+      return `
       <div class="live-row${p.f ? ' finished' : ''}">
         <div class="rank">${i + 1 < 4 ? `<i class="medal-${i + 1}" data-icon="medal" aria-label="${i + 1}"></i>` : i + 1}</div>
         <div class="name">${escapeHtml(p.name)}${p.f ? ' <i data-icon="mountain"></i>' : ''}</div>
         <div class="bar"><div style="width:${Math.round((p.progress ?? p.h) * 100)}%"></div></div>
-        <div class="pct">${Math.round((p.progress ?? p.h) * 100)}%</div>
-      </div>`).join('');
+        <div class="pct">${percent(p)}%</div>
+      </div>`;
+    }).join('');
   }
 
   function renderMountain() {

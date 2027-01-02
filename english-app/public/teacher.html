@@ -49,7 +49,10 @@
       render();
     }
 
+    // Counts what the teacher opened last: a late answer never opens over another screen.
+    let opening = 0;
     function render() {
+      opening++;
       root.innerHTML = '';
       root.appendChild(renderTopbar({ title: t('e.teacherBrand'), user: me }));
       const container = el('div', { class: 'container' });
@@ -135,8 +138,10 @@
         if (!title) return toast(t('e.needTitle'), 'error');
         if (!categorySelect.value) return toast(t('e.needCategory'), 'error');
         if (!groupSelect.value) return toast(t('e.needClass'), 'error');
+        const turn = ++opening;
         try {
           const { items } = await api(`/api/english/teacher/bank/items?category=${encodeURIComponent(categorySelect.value)}`);
+          if (turn !== opening) return;
           state.browse = {
             category: categorySelect.value,
             items,
@@ -145,7 +150,7 @@
             group: groupSelect.value,
           };
           render();
-        } catch (e) { toast(e.message, 'error'); }
+        } catch (e) { if (turn === opening) toast(e.message, 'error'); }
       };
 
       card.appendChild(el('div', { class: 'row', style: { marginTop: '12px' } },
@@ -415,11 +420,13 @@
     }
 
     async function openCategoryAdmin(category) {
+      const turn = ++opening;
       try {
         const { items } = await api(`/api/english/teacher/bank/items?category=${encodeURIComponent(category)}`);
+        if (turn !== opening) return;
         state.bankAdmin = { category, items };
         render();
-      } catch (e) { toast(e.message, 'error'); }
+      } catch (e) { if (turn === opening) toast(e.message, 'error'); }
     }
 
     function emojiCodepointUrl(emoji) {
@@ -688,16 +695,18 @@
     }
 
     async function openDetail(a) {
+      const turn = ++opening;
       try {
         const [{ assignment }, { attempts }] = await Promise.all([
           api(`/api/english/teacher/assignments/${a.id}`),
           api(`/api/english/teacher/assignments/${a.id}/attempts`),
         ]);
+        if (turn !== opening) return;
         state.selected = assignment;
         state.attempts = attempts;
         state.attemptDetail = null;
         render();
-      } catch (e) { toast(e.message, 'error'); }
+      } catch (e) { if (turn === opening) toast(e.message, 'error'); }
     }
 
     function renderDetail(a) {
@@ -772,11 +781,13 @@
     }
 
     async function openAttemptDetail(attemptId) {
+      const turn = ++opening;
       try {
         const { attempt } = await api(`/api/english/teacher/attempts/${attemptId}`);
+        if (turn !== opening) return;
         state.attemptDetail = attempt;
         render();
-      } catch (e) { toast(e.message, 'error'); }
+      } catch (e) { if (turn === opening) toast(e.message, 'error'); }
     }
 
     function renderAttemptDetail(d) {

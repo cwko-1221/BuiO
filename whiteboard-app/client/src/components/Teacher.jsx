@@ -7,9 +7,11 @@ import { QRCodeSVG } from 'qrcode.react';
 import { say } from '../utils/say';
 import styles from './Teacher.module.css';
 import { renderShapeLayer } from '../utils/drawing';
+import { fitBoard, readSurface, surfaceOfStrokes } from '../utils/boardSurface';
 import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
 import ConnectionNotice from './ConnectionNotice';
 import AudienceButton from './AudienceButton';
+import ResumedNotice from './ResumedNotice';
 import { initialRoomAudience, saveRoomAudience } from '../utils/roomAudience';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin;
@@ -30,6 +32,7 @@ export default function Teacher() {
     const [zoomedStudent, setZoomedStudent] = useState(null); // socketId or null
     const [showLargeQR, setShowLargeQR] = useState(false);
     const [locked, setLocked] = useState(false);
+    const [resumedFor, setResumedFor] = useState(null); // who may join a board that was still open when a new lesson began
     const [connectionStatus, setConnectionStatus] = useState('connecting');
 
     // Teacher drawing state
@@ -100,7 +103,7 @@ export default function Teacher() {
         const stopWatchingConnection = watchRoomConnection(socket, {
             onChange: setConnectionStatus,
             join: () => socket.emit('join-room', { roomId, name: 'Teacher', isTeacher: true,
-                audienceRules: initialRoomAudience(roomId) }),
+                ...initialRoomAudience(roomId) }),
         });
         socket.on('disconnect', () => {
             if (teacherGestureRef.current?.studentId !== 'teacher') {
@@ -114,9 +117,22 @@ export default function Teacher() {
         socketRef.current.on('lock-board', () => setLocked(true));
         socketRef.current.on('unlock-board', () => setLocked(false));
 
-        socketRef.current.on('room-audience', data => saveRoomAudience(roomId, data.audienceRules));
+        socketRef.current.on('room-audience', data => {
+            saveRoomAudience(roomId, data.audienceRules);
+            setResumedFor(data.resumed ? data.audienceLabel : null);
+        });
+
+        const setSurface = (studentId, value) => {
+            const surface = readSurface(value), offscreen = surface && getOrCreateOffscreen(studentId);
+            if (!surface || (offscreen.surface?.width === surface.width && offscreen.surface?.height === surface.height)) return;
+            offscreen.surface = surface;
+            renderShapeLayer(offscreen.shapeCtx, offscreen.shapeCanvas, offscreen.shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, surface);
+            markChanged(studentId);
+        };
+        socketRef.current.on('board-surface', data => { if (data?.studentId) setSurface(data.studentId, data); });
 
         socketRef.current.on('student-list', (list) => {
+            for (const student of list) if (student.surface) setSurface(student.socketId, student.surface);
             setStudents(list);
             // Clean up offscreen canvases for students who left
             const activeIds = new Set(list.map(s => s.socketId));
@@ -139,6 +155,8 @@ export default function Teacher() {
                 offscreen.pendingDraws.push(data);
                 return;
             }
+            // A pupil's page from before boards had a size tells it with every stroke.
+            if (!offscreen.surface && data.origin !== 'teacher') setSurface(studentId, data);
             const { ctx, shapeCanvas, shapeCtx, shapes } = offscreen;
 
             if (state === 'shape' && shape) {
@@ -146,7 +164,7 @@ export default function Teacher() {
                 const existingIndex = shapes.findIndex((item) => item.id === id);
                 if (existingIndex >= 0) shapes[existingIndex] = shapeObject;
                 else shapes.push(shapeObject);
-                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
                 return;
             }
 
@@ -154,7 +172,7 @@ export default function Teacher() {
                 const shapeObject = shapes.find((item) => item.id === id);
                 if (shapeObject) {
                     Object.assign(shapeObject, { startX, startY, endX, endY });
-                    renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                    renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
                 }
                 return;
             }
@@ -196,8 +214,9 @@ export default function Teacher() {
                 offscreen.ctx.clearRect(0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 if (image) offscreen.ctx.drawImage(image, 0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 if (vector) paintStrokes(offscreen.ctx, strokes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                offscreen.surface ||= surfaceOfStrokes(strokes);
                 offscreen.shapes = Array.isArray(shapes) ? shapes.map(shape => ({ ...shape })) : [];
-                renderShapeLayer(offscreen.shapeCtx, offscreen.shapeCanvas, offscreen.shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(offscreen.shapeCtx, offscreen.shapeCanvas, offscreen.shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
                 const positions=new Map();
                 for(const stroke of strokes||[]){const n=stroke.pointData?stroke.pointData.length/2:stroke.points?.length;
                     if(n)positions.set(stroke.id||'student:legacy',stroke.pointData?{x:stroke.pointData[(n-1)*2],y:stroke.pointData[(n-1)*2+1]}:stroke.points[n-1]);}
@@ -226,7 +245,7 @@ export default function Teacher() {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 shapes.length = 0;
-                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
             }
         });
 
@@ -255,7 +274,7 @@ export default function Teacher() {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 shapes.length = 0;
-                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
             }
         });
 
@@ -279,9 +298,12 @@ export default function Teacher() {
             if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, width, height);
-            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(board.canvas, 0, 0, width, height);
-            if (board.shapeCanvas) ctx.drawImage(board.shapeCanvas, 0, 0, width, height);
+            ctx.imageSmoothingQuality = 'high'; // thin lines stay whole on small tiles
+            const area = fitBoard(board.surface, width, height), place = [area.x, area.y, area.width, area.height];
+            if (area.width < width || area.height < height) { ctx.fillStyle = '#ece3d2'; ctx.fillRect(0, 0, width, height); }
+            ctx.fillStyle = '#fff'; ctx.fillRect(...place);
+            ctx.drawImage(board.canvas, ...place);
+            if (board.shapeCanvas) ctx.drawImage(board.shapeCanvas, ...place);
             cache.set(canvas, board.revision);
         };
         const render = () => {
@@ -351,8 +373,9 @@ export default function Teacher() {
             
         if (!offscreen) return null;
         
-        const normX = cssX / rect.width;
-        const normY = cssY / rect.height;
+        const area = fitBoard(offscreen.surface, rect.width, rect.height);
+        const normX = Math.min(1, Math.max(0, (cssX - area.x) / area.width));
+        const normY = Math.min(1, Math.max(0, (cssY - area.y) / area.height));
         
         return { normX, normY, offscreen };
     };
@@ -493,6 +516,7 @@ export default function Teacher() {
                     </div>
                 </div>
             </header>
+            <ResumedNotice audience={resumedFor} roomId={roomId} serverUrl={SERVER_URL} onClose={() => setResumedFor(null)} />
 
             {/* Main Grid Area */}
             <main className={styles.gridArea}>

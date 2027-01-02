@@ -411,10 +411,14 @@ export function dynamicDisplay(initialText, {
     context.lineWidth = Math.max(5, pixelHeight * .036);
     context.stroke();
     context.fillStyle = '#dffdf5';
-    context.font = `700 ${Math.round(pixelHeight * .43)}px "Microsoft JhengHei", sans-serif`;
+    // Long words get smaller letters, not squeezed ones, and keep off the edge.
+    let size = Math.round(pixelHeight * .43);
+    do context.font = `700 ${size}px "Microsoft JhengHei", sans-serif`;
+    while (context.measureText(text).width > pixelWidth * .88 && (size -= 4) > 40);
+    display.userData.letters = size / pixelHeight;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(text, pixelWidth / 2, pixelHeight / 2 + 3, pixelWidth - 44);
+    context.fillText(text, pixelWidth / 2, pixelHeight / 2 + 3, pixelWidth * .92);
     texture.needsUpdate = true;
   };
   display.userData.setText(initialText);

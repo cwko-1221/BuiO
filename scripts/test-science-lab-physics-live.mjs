@@ -174,6 +174,65 @@ async function advanceStageTo(page, slide) {
   throw new Error(`stage never reached ${slide}`);
 }
 
+// What must be on show while a question is open, by the thing asked: the answer that is
+// accepted can be read off the bench, and what is asked about has happened.
+const readableAnswers = {
+  turbidity: (text, state) => /低 30 NTU/.test(text) && !state.filtering,
+  'coil-temperature': (text, state) => /31(\.0)? °C/.test(text) && state.attachedClipCount === 6,
+  'reflection-angle': (text) => /反射角 55°/.test(text),
+  'sharpest-surface': (text, state) => /幾乎沒有反射光/.test(text) && state.surface === 'card',
+  'fastest-spoon': (text, state) => /銅\S* \d+° 跌下/.test(text) && state.firstToFall === 'spoon-copper',
+  'melt-temperature': (text) => /銅\S* 45° 跌下/.test(text),
+  'smooth-distance': (text) => /光滑面\S* 4\.4 m/.test(text),
+  'rough-distance': (text, state) => /粗糙面\S* 2\.0 m/.test(text) && state.roughOnTrack,
+  'hot-result': (text, state) => /\+[1-9]\d* mL/.test(text) && Math.abs(state.shownVolumeMl - state.balloonVolumeMl) < 1,
+  'cold-result': (text, state) => /−[1-9]\d* mL/.test(text) && Math.abs(state.shownVolumeMl - state.balloonVolumeMl) < 1,
+  'inhale-air': (text, state) => /吸氣.*→ 肺/.test(text) && state.airflow > 0,
+  'exhale-air': (text, state) => /呼氣.*→ 外/.test(text) && state.airflow < 0,
+};
+
+/** Runs in the page: from the first frame of a question to its answer, every different thing on show. */
+function watchQuestions() {
+  const seen = window.__questions = [];
+  let open = false;
+  const look = () => {
+    requestAnimationFrame(look);
+    const panel = document.querySelector('#recordPanel');
+    const shown = Boolean(panel) && !panel.hidden && document.querySelector('#stageScreen')?.hidden !== false;
+    if (shown) {
+      const lab = window.__scienceLabTest;
+      const state = lab.getState();
+      if (!open || seen.at(-1).step !== state.currentStep) seen.push({ step: state.currentStep, frames: 0, shown: [], told: !document.querySelector('#observationStrip').hidden });
+      const question = seen.at(-1), text = lab.getReadings().join(' ｜ ');
+      question.frames += 1;
+      if (question.shown.at(-1)?.text !== text) question.shown.push({ text, state: lab.getDebugStats().science });
+    }
+    open = shown;
+  };
+  requestAnimationFrame(look);
+}
+
+async function checkReading(page, definition, stepIndex) {
+  const { action, title, instruction, cue, hint } = definition.steps[stepIndex];
+  const name = `${definition.id} step ${stepIndex + 1} (${action.subject})`;
+  const readable = readableAnswers[action.subject];
+  assert.ok(readable, `${name}: this question needs an entry in readableAnswers`);
+  await page.locator('#recordPanel:not([hidden])').waitFor({ timeout: 45000 });
+  // Long enough for a reading that still moves to give itself away.
+  await page.waitForTimeout(3000);
+  const question = await page.evaluate((step) => window.__questions.filter((item) => item.step === step).at(-1), stepIndex);
+  assert.ok(question?.shown.length, `${name}: the bench shows a reading`);
+  for (const [index, { text, state }] of question.shown.entries()) {
+    assert.ok(readable(text, state || {}), `${name}: ${index ? 'the accepted answer stays on show' : 'the accepted answer is on show when the question opens'}: "${text}" ${JSON.stringify(state)}`);
+  }
+  assert.equal(question.told, false, `${name}: no note beside the question tells the result`);
+  const answer = action.options[action.answer].match(/[\d.]+/)?.[0];
+  // The angle of incidence is given; that the reflection equals it is for the pupil to find.
+  const words = [title, instruction, cue, hint].join(' ').replace(/入射角是 55°/, '');
+  if (answer) assert.equal(new RegExp(`(^|[^\\d.])${answer.replace('.', '\\.')}(?![\\d.])`).test(words), false, `${name}: the task does not give the number away`);
+  console.log(`  reading ${name}: ${question.shown[0].text}`);
+}
+
 // A recording step is answered on its own panel: click the reading the
 // instrument is actually showing.
 async function recordGesture(page, action) {
@@ -425,6 +484,7 @@ async function performStep(page, definition, stepIndex, gestureCounts) {
   } else if (action.type === 'tap') {
     gestureEvidence = await tapGesture(page, action.subject);
   } else if (action.type === 'record') {
+    await checkReading(page, definition, stepIndex);
     gestureEvidence = await recordGesture(page, action);
   } else if (action.type === 'stir') {
     gestureEvidence = await stirGesture(page, action.subject, action.amount);
@@ -704,8 +764,17 @@ async function runSemanticChecks(page, definition, stepIndex, samples) {
       `heat: butter remains visible during the gradual warm-up: ${JSON.stringify(heat)}`);
     assert.ok(heat.temperatures['spoon-copper'] > heat.temperatures['spoon-wood'] + .25,
       `heat: the metal handle starts warming fastest: ${JSON.stringify(heat.temperatures)}`);
-  }
-  if (definition.id === 'heat-conduction' && stepIndex === stepAt(definition, 'record', 0)) {
+    // The question about the butter must not open before a pupil has seen it fall: watch every frame until it opens.
+    await page.evaluate(() => {
+      window.__butterQuestion = null;
+      const look = () => {
+        if (document.querySelector('#recordPanel').hidden) { requestAnimationFrame(look); return; }
+        window.__butterQuestion = { firstToFall: window.__scienceLabTest.getDebugStats().science.firstToFall };
+      };
+      look();
+    });
+    assert.equal(await page.evaluate(() => window.__butterQuestion), null, 'heat: no question while the butter is still on the spoons');
+    assert.equal(await page.locator('#accessibleActionButton').isDisabled(), true, 'heat: the alternate button waits as well');
     await page.waitForFunction(() => {
       const state = window.__scienceLabTest?.getDebugStats?.()?.science;
       return state?.experiment === 'heat-conduction'
@@ -721,6 +790,11 @@ async function runSemanticChecks(page, definition, stepIndex, samples) {
     ), undefined, { timeout: 10000 });
     await page.waitForTimeout(180);
     await page.screenshot({ path: path.join(evidenceDirectory, '05-heat-conduction-butter-falling.png'), fullPage: true });
+    await page.waitForFunction(() => window.__butterQuestion, undefined, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => window.__butterQuestion.firstToFall), 'spoon-copper',
+      'heat: the question opens only after the butter has fallen');
+  }
+  if (definition.id === 'heat-conduction' && stepIndex === stepAt(definition, 'record', 0)) {
     const heat = await sceneState(page, 'heat-conduction');
     assert.equal(heat.firstToFall, 'spoon-copper',
       `heat: the copper spoon drops its butter first: ${JSON.stringify(heat)}`);
@@ -934,6 +1008,8 @@ try {
       if (event.target?.closest?.('#accessibleActionButton')) window.__scienceLabAccessibleClicks += 1;
     }, true);
   });
+
+  await page.addInitScript(watchQuestions);
 
   const login = await page.request.post(`${base}/api/auth/login`, { data: { studentId: 'P001', password: '123456' } });
   assert.equal(login.status(), 200, 'physics fixture student can sign in');

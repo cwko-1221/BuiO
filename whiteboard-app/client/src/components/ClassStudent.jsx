@@ -263,6 +263,11 @@ export default function ClassStudent() {
             },
             beforeSuspend: () => snapshots.flush(),
         });
+        // The teacher's view keeps the proportions of this board.
+        const tellSurface = () => {
+            const rect = canvasRef.current?.getBoundingClientRect();
+            if (rect?.width && rect.height && isRoomReady(socket)) socket.emit('board-surface', { width: Math.round(rect.width), height: Math.round(rect.height) });
+        };
         socket.on('disconnect', () => {
             snapshots.disconnected();
             setBuzzerPending(false);
@@ -277,6 +282,7 @@ export default function ClassStudent() {
                 deltaRef.current.generation(joinedGeneration);
             }
             snapshots.connected();
+            tellSurface();
         });
         const flush = () => snapshots.flush();
         const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
@@ -311,7 +317,7 @@ export default function ClassStudent() {
         });
 
         socket.on('buzzer-error', (message) => {
-            setBuzzerNotice(String(message || '搶答操作未能完成。'));
+            setBuzzerNotice(String(message || say('搶答操作未能完成。', 'The buzz could not be completed.')));
             setBuzzerPending(false);
         });
 
@@ -440,6 +446,7 @@ export default function ClassStudent() {
 
                 canvas.width = nextWidth;
                 canvas.height = nextHeight;
+                tellSurface();
 
             const ctx = canvas.getContext('2d');
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -984,17 +991,17 @@ export default function ClassStudent() {
             {buzzerState?.roundId && (
                 <div className={styles.buzzerRow} aria-live="polite">
                     <div className={styles.buzzerStatus}>
-                        <strong>{buzzerState.active ? '限時搶答' : '搶答結果'}</strong>
+                        <strong>{buzzerState.active ? say('限時搶答', 'Timed buzz') : say('搶答結果', 'Buzz results')}</strong>
                         <span>
                             {buzzerState.active
-                                ? buzzerSubmitted ? `已提交 · 倒數 ${buzzerSecondsLeft} 秒` : `倒數 ${buzzerSecondsLeft} 秒`
+                                ? buzzerSubmitted ? say(`已提交 · 倒數 ${buzzerSecondsLeft} 秒`, `Sent · ${buzzerSecondsLeft} s left`) : say(`倒數 ${buzzerSecondsLeft} 秒`, `${buzzerSecondsLeft} s left`)
                                 : buzzerState.verdict === 'correct'
-                                    ? `答對了！獲得 ${buzzerState.coins} 金幣`
+                                    ? say(`答對了！獲得 ${buzzerState.coins} 金幣`, `Correct! You earned ${buzzerState.coins} coins`)
                                     : buzzerState.verdict === 'wrong'
-                                        ? '答案錯誤，未獲金幣'
+                                        ? say('答案錯誤，未獲金幣', 'Not correct. No coins this time.')
                                         : buzzerLocked
-                                            ? buzzerSubmitted ? '已提交，等待老師關閉結果' : '時間到，畫面已鎖定，等待老師關閉結果'
-                                            : buzzerState.dismissed ? '結果已關閉，畫面已解鎖' : '等待搶答結果'}
+                                            ? buzzerSubmitted ? say('已提交，等待老師關閉結果', 'Sent. Waiting for your teacher to close the results.') : say('時間到，畫面已鎖定，等待老師關閉結果', 'Time is up and the board is locked. Waiting for your teacher to close the results.')
+                                            : buzzerState.dismissed ? say('結果已關閉，畫面已解鎖', 'The results are closed and the board is unlocked.') : say('等待搶答結果', 'Waiting for the results')}
                         </span>
                         {buzzerNotice && <small>{buzzerNotice}</small>}
                     </div>
@@ -1005,7 +1012,7 @@ export default function ClassStudent() {
                             onClick={pressBuzzer}
                             disabled={buzzerSubmitted || buzzerSecondsLeft <= 0}
                         >
-                            {buzzerPending ? '提交中…' : buzzerSubmitted ? '已提交' : '搶答'}
+                            {buzzerPending ? say('提交中…', 'Sending…') : buzzerSubmitted ? say('已提交', 'Sent') : say('搶答', 'Buzz')}
                         </button>
                     )}
                 </div>
@@ -1142,7 +1149,7 @@ export default function ClassStudent() {
                 {buzzerLocked && (
                     <div className={styles.buzzerBoardLock} aria-live="polite">
                         <Lock size={28} aria-hidden="true" />
-                        <strong>{buzzerSubmitted ? '已提交' : '搶答時間結束'}</strong>
+                        <strong>{buzzerSubmitted ? say('已提交', 'Sent') : say('搶答時間結束', 'Time is up')}</strong>
                     </div>
                 )}
             </div>

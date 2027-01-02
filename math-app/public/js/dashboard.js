@@ -317,7 +317,23 @@
         }
     }
 
+    // Whose figures are on the page. A late or failed answer must never leave
+    // one pupil's figures under the name of another.
+    let shownStudentId = '';
+    function clearStats() {
+        for (const id of ['total-questions', 'overall-accuracy', 'total-correct', 'avg-time']) document.getElementById(id).textContent = '—';
+        for (const chart of Object.values(radarChartObjs)) { try { chart.destroy(); } catch {} }
+        radarChartObjs = {};
+        if (timeChartObj) { timeChartObj.destroy(); timeChartObj = null; }
+        for (const id of ['weakness-list', 'tag-bars', 'radar-tier-grid', 'time-chart-container']) document.getElementById(id)?.replaceChildren();
+    }
+    function statsFailed(error, retry, target) {
+        window.BuiLoading?.recover(error, retry, document.getElementById(target));
+    }
+
     async function reloadAllStats() {
+        const studentId = currentStudentId;
+        if (shownStudentId !== studentId) { clearStats(); shownStudentId = studentId; }
         document.getElementById('dashboard-content').style.opacity = '0.5';
         await Promise.all([
             loadOverview(),
@@ -325,7 +341,7 @@
             loadWeaknesses(),
             loadTimeAnalysis()
         ]);
-        document.getElementById('dashboard-content').style.opacity = '1';
+        if (currentStudentId === studentId) document.getElementById('dashboard-content').style.opacity = '1';
     }
 
     // ========================================
@@ -333,10 +349,12 @@
     // ========================================
     async function loadOverview() {
         if (!currentStudentId) return;
+        const studentId = currentStudentId;
         try {
-            const res = await fetch(`/api/stats/overview?studentId=${currentStudentId}`, { credentials: 'include' });
+            const res = await fetch(`/api/stats/overview?studentId=${studentId}`, { credentials: 'include' });
             const data = await res.json();
-            if (!data.success) return;
+            if (currentStudentId !== studentId) return;
+            if (!data.success) throw Object.assign(new Error(data.message || 'overview'), { status: res.status });
 
             const o = data.overview;
             document.getElementById('total-questions').textContent = o.totalQuestions;
@@ -362,11 +380,13 @@
                 }).catch(() => {}).finally(() => { loadTagStats._tiersFetched = true; });
             const [res] = await Promise.all([fetch(`/api/stats/tags?studentId=${studentId}`, { credentials: 'include' }), tiers]);
             const data = await res.json();
-            if (!data.success || currentStudentId !== studentId) return;
+            if (currentStudentId !== studentId) return;
+            if (!data.success) throw Object.assign(new Error(data.message || 'tags'), { status: res.status });
 
             renderTagBars(data.stats);
             drawWhenReady(() => { if (currentStudentId === studentId) renderTierRadars(data.stats); }, document.getElementById('radar-tier-grid'));
         } catch (e) {
+            if (currentStudentId === studentId) statsFailed(e, loadTagStats, 'radar-tier-grid');
             console.error('載入標籤統計失敗:', e);
         }
     }
@@ -585,10 +605,12 @@
     // ========================================
     async function loadWeaknesses() {
         if (!currentStudentId) return;
+        const studentId = currentStudentId;
         try {
-            const res = await fetch(`/api/stats/weaknesses?studentId=${currentStudentId}`, { credentials: 'include' });
+            const res = await fetch(`/api/stats/weaknesses?studentId=${studentId}`, { credentials: 'include' });
             const data = await res.json();
-            if (!data.success) return;
+            if (currentStudentId !== studentId) return;
+            if (!data.success) throw Object.assign(new Error(data.message || 'weaknesses'), { status: res.status });
 
             const container = document.getElementById('weakness-list');
             container.innerHTML = '';
@@ -617,6 +639,7 @@
                 container.appendChild(item);
             }
         } catch (e) {
+            if (currentStudentId === studentId) statsFailed(e, loadWeaknesses, 'weakness-list');
             console.error('載入弱點分析失敗:', e);
         }
     }
@@ -630,10 +653,12 @@
         try {
             const res = await fetch(`/api/stats/time-analysis?studentId=${studentId}`, { credentials: 'include' });
             const data = await res.json();
-            if (!data.success || currentStudentId !== studentId) return;
+            if (currentStudentId !== studentId) return;
+            if (!data.success) throw Object.assign(new Error(data.message || 'time'), { status: res.status });
 
             drawWhenReady(() => { if (currentStudentId === studentId) renderTimeChart(data.timeAnalysis); }, document.getElementById('time-chart-container'));
         } catch (e) {
+            if (currentStudentId === studentId) statsFailed(e, loadTimeAnalysis, 'time-chart-container');
             console.error('載入時間分析失敗:', e);
         }
     }

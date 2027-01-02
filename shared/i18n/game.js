@@ -1,23 +1,23 @@
-// Don't Look Down: the climbing race — student client, teacher host console,
+// Endless Jump: the climbing race — student client, teacher host console,
 // and the in-world signage and checkpoint names the player reads while playing.
 BuiI18n.register({
   // --- student shell ----------------------------------------------------
-  'g.pageTitle':     { 'zh-HK': '唔好望落嚟 | BuiO 遊戲', 'en-US': 'Don’t Look Down | BuiO Games' },
-  'g.gameName':      { 'zh-HK': '唔好望落嚟', 'en-US': 'Don’t Look Down' },
-  'g.tagline':       { 'zh-HK': '答問題儲能量，一路跳上山頂！千祈唔好望落嚟……', 'en-US': 'Answer questions for energy and jump your way to the summit. Whatever you do — don’t look down…' },
-  'g.searchingRooms': { 'zh-HK': '搵緊老師嘅遊戲房間…', 'en-US': 'Looking for your teacher’s game room…' },
-  'g.noRooms':       { 'zh-HK': '而家未有老師開遊戲，等一陣先…', 'en-US': 'No teacher has opened a game yet — hang on…' },
+  'g.pageTitle':     { 'zh-HK': '無限跳跳跳 | BuiO 遊戲', 'en-US': 'Endless Jump | BuiO Games' },
+  'g.gameName':      { 'zh-HK': '無限跳跳跳', 'en-US': 'Endless Jump' },
+  'g.tagline':       { 'zh-HK': '回答問題儲存能量，一路跳上山頂！千萬不要往下望……', 'en-US': 'Answer questions for energy and jump your way to the summit. Whatever you do — don’t look down…' },
+  'g.searchingRooms': { 'zh-HK': '正在尋找老師的遊戲房間…', 'en-US': 'Looking for your teacher’s game room…' },
+  'g.noRooms':       { 'zh-HK': '現在未有老師開啟遊戲，請稍等…', 'en-US': 'No teacher has opened a game yet — hang on…' },
   'g.home':          { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
-  'g.canvasAria':    { 'zh-HK': '唔好望落嚟遊戲世界', 'en-US': 'Don’t Look Down game world' },
+  'g.canvasAria':    { 'zh-HK': '無限跳跳跳遊戲世界', 'en-US': 'Endless Jump game world' },
 
   // --- lobby ------------------------------------------------------------
   'g.preparing':     { 'zh-HK': '準備中', 'en-US': 'Getting ready' },
-  'g.waitingHost':   { 'zh-HK': '等緊老師開始遊戲…', 'en-US': 'Waiting for your teacher to start…' },
+  'g.waitingHost':   { 'zh-HK': '等待老師開始遊戲…', 'en-US': 'Waiting for your teacher to start…' },
   'g.howToPlay':     { 'zh-HK': '玩法：', 'en-US': 'How to play:' },
-  'g.how1':          { 'zh-HK': '左右移動 + 跳躍會消耗 能量', 'en-US': 'Moving and jumping burns energy' },
-  'g.how2':          { 'zh-HK': '隨時撳「答題」，答啱補充能量', 'en-US': 'Tap “Answer” any time — a correct answer refills your energy' },
-  'g.how3':          { 'zh-HK': '最快爬上山頂就贏！跌落嚟要再爬過…', 'en-US': 'First to the summit wins. Fall, and you climb it again…' },
-  'g.hostRoom':      { 'zh-HK': '{teacher}嘅遊戲房間', 'en-US': '{teacher}’s game room' },
+  'g.how1':          { 'zh-HK': '左右移動和跳躍會消耗能量', 'en-US': 'Moving and jumping burns energy' },
+  'g.how2':          { 'zh-HK': '隨時按「答題」，答對便補充能量', 'en-US': 'Tap “Answer” any time — a correct answer refills your energy' },
+  'g.how3':          { 'zh-HK': '最快爬上山頂便勝出！跌下來便要重新爬…', 'en-US': 'First to the summit wins. Fall, and you climb it again…' },
+  'g.hostRoom':      { 'zh-HK': '{teacher}的遊戲房間', 'en-US': '{teacher}’s game room' },
   'g.joinFailed':    { 'zh-HK': '加入失敗', 'en-US': 'Could not join' },
   'g.roomClosed':    { 'zh-HK': '房間已關閉', 'en-US': 'The room has closed' },
   'g.playerCount':   { 'zh-HK': '{count} 人', 'en-US': '{count} players' },
@@ -105,7 +105,7 @@ BuiI18n.register({
 
   // --- teacher host console --------------------------------------------
   'g.hostPageTitle': { 'zh-HK': '遊戲主持台 | BuiO', 'en-US': 'Game Host | BuiO' },
-  'g.hostTitle':     { 'zh-HK': '唔好望落嚟 — 主持台', 'en-US': 'Don’t Look Down — Host' },
+  'g.hostTitle':     { 'zh-HK': '無限跳跳跳 — 主持台', 'en-US': 'Endless Jump — Host' },
   'g.hostStep1':     { 'zh-HK': '1. 選擇題庫', 'en-US': '1. Choose a question bank' },
   'g.loading':       { 'zh-HK': '載入中…', 'en-US': 'Loading…' },
   'g.newBank':       { 'zh-HK': '新增題庫', 'en-US': 'New question bank' },
@@ -120,7 +120,7 @@ BuiI18n.register({
   'g.infiniteEnergy': { 'zh-HK': '無限能量', 'en-US': 'Unlimited energy' },
   'g.infiniteEnergyHint': { 'zh-HK': '玩家移動及跳躍時不會消耗能量', 'en-US': 'Moving and jumping costs nothing' },
   'g.createRoom':    { 'zh-HK': '建立遊戲房間', 'en-US': 'Create game room' },
-  'g.hostNote':      { 'zh-HK': '學生喺自己嘅裝置爬山：答問題儲 能量，用能量移動同跳躍。<br>\n            最快到山頂（或者時間結束時爬得最高）嘅學生獲勝 ', 'en-US': 'Students climb on their own devices: questions earn energy, and energy pays for moving and jumping.<br>\n            First to the summit — or highest when time runs out — wins ' },
+  'g.hostNote':      { 'zh-HK': '學生在自己的裝置爬山：回答問題儲存能量，用能量移動和跳躍。<br>\n            最快到山頂（或時間結束時爬得最高）的學生獲勝 ', 'en-US': 'Students climb on their own devices: questions earn energy, and energy pays for moving and jumping.<br>\n            First to the summit — or highest when time runs out — wins ' },
 
   'g.editorNew':     { 'zh-HK': '新增題庫', 'en-US': 'New question bank' },
   'g.editorEdit':    { 'zh-HK': '編輯題庫', 'en-US': 'Edit question bank' },
@@ -174,7 +174,7 @@ BuiI18n.register({
   'g.createFailedTitle': { 'zh-HK': '未能建立房間', 'en-US': 'Room not created' },
   'g.createFailedHint': { 'zh-HK': '請返回遊戲問答重新設定。', 'en-US': 'Go back to Quiz Games and set it up again.' },
   'g.roomReady':     { 'zh-HK': '房間已建立', 'en-US': 'Room is open' },
-  'g.joinHint':      { 'zh-HK': '學生入 <b>主頁 → 遊戲</b> 就會見到你嘅房間，撳一下就加入', 'en-US': 'Students go to <b>Home → Games</b>, see your room, and tap to join' },
+  'g.joinHint':      { 'zh-HK': '學生進入 <b>主頁 → 遊戲</b> 便會見到你的房間，按一下便可加入', 'en-US': 'Students go to <b>Home → Games</b>, see your room, and tap to join' },
   'g.creatingRoom':  { 'zh-HK': '正在建立房間…', 'en-US': 'Creating the room…' },
   'g.waitingStudents': { 'zh-HK': '等待學生加入…', 'en-US': 'Waiting for students…' },
   'g.startGame':     { 'zh-HK': '開始遊戲', 'en-US': 'Start the game' },
@@ -189,7 +189,7 @@ BuiI18n.register({
   'g.finalRanking':  { 'zh-HK': '最終排名', 'en-US': 'Final standings' },
   'g.playAgain':     { 'zh-HK': '再玩一場', 'en-US': 'Play again' },
   'g.reasonTime':    { 'zh-HK': '時間到！', 'en-US': 'Time’s up!' },
-  'g.reasonHost':    { 'zh-HK': '老師結束咗遊戲', 'en-US': 'Your teacher ended the game' },
+  'g.reasonHost':    { 'zh-HK': '老師結束了遊戲', 'en-US': 'Your teacher ended the game' },
   'g.reasonAllDone': { 'zh-HK': '全部玩家都到達山頂！', 'en-US': 'Everyone reached the summit!' },
   'g.confirmEnd':    { 'zh-HK': '確定結束遊戲？', 'en-US': 'End the game?' },
   'g.excelLoadFailed': { 'zh-HK': 'Excel 元件載入失敗，請檢查網絡後再試。', 'en-US': 'The Excel component failed to load. Check your connection and try again.' }

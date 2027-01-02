@@ -1,7 +1,7 @@
 // Missing Homework: the monitor's daily return, the teacher's records, and the
 // per-student and per-class analyses.
 BuiI18n.register({
-  'h.pageTitle':     { 'zh-HK': '欠交功課｜杯澳公立學校', 'en-US': 'Missing Homework | Pui O Public School' },
+  'h.pageTitle':     { 'zh-HK': '欠交功課｜杯澳公立學校', 'en-US': 'Missing Homework | Bui O Public School' },
   'h.booting':       { 'zh-HK': '正在載入欠交功課模組…', 'en-US': 'Loading the missing-homework module…' },
   'h.navAria':       { 'zh-HK': '欠交功課功能', 'en-US': 'Missing homework sections' },
   'h.navClasses':    { 'zh-HK': '你的班別', 'en-US': 'Your classes' },

@@ -6,10 +6,10 @@
   <script src="/game/js/touch-guard.js?v=20261012-ipad-fit-1"></script>
     <link rel="stylesheet" href="/shared/loading.css?v=20261011-1">
     <script src="/shared/loading.js?v=20261011-1"></script>
-  <title data-i18n="g.pageTitle">唔好望落嚟 | BuiO 遊戲</title>
+  <title data-i18n="g.pageTitle">無限跳跳跳 | BuiO 遊戲</title>
   <script src="/shared/i18n.js?v=20260910-1"></script>
   <script src="/shared/server-i18n.js?v=20260910-1"></script>
-  <script src="/shared/i18n/game.js?v=20261226-2"></script>
+  <script src="/shared/i18n/game.js?v=20261230-2"></script>
   <script src="/shared/game-question-penalty.js?v=20261006-answer-cooldown-1"></script>
   <link rel="stylesheet" href="/game/css/game.css?v=20261226">
     <link rel="stylesheet" href="/shared/theme.css?v=20261226">
@@ -20,14 +20,14 @@
 
   <!-- ============ JOIN ============ -->
   <div id="joinScreen" class="screen active">
-    <header class="bui-bar"><a class="bui-back" href="/" data-i18n="g.home">返回平台</a><strong class="bui-title" data-i18n="g.gameName">唔好望落嚟</strong></header>
+    <header class="bui-bar"><a class="bui-back" href="/" data-i18n="g.home">返回平台</a><strong class="bui-title" data-i18n="g.gameName">無限跳跳跳</strong></header>
     <div class="panel-center">
       <div class="card">
         <div class="game-logo"><i data-icon="mountain"></i></div>
-        <h1 data-i18n="g.gameName">唔好望落嚟</h1>
-        <p class="sub" data-i18n="g.tagline">答問題儲能量，一路跳上山頂！千祈唔好望落嚟……</p>
+        <h1 data-i18n="g.gameName">無限跳跳跳</h1>
+        <p class="sub" data-i18n="g.tagline">回答問題儲存能量，一路跳上山頂！千萬不要往下望……</p>
         <div id="roomList" class="room-list">
-          <p class="muted"><span class="pulse-dot"></span><span data-i18n="g.searchingRooms">搵緊老師嘅遊戲房間…</span></p>
+          <p class="muted"><span class="pulse-dot"></span><span data-i18n="g.searchingRooms">正在尋找老師的遊戲房間…</span></p>
         </div>
         <div id="joinError" class="error-msg"></div>
       </div>
@@ -41,12 +41,12 @@
         <div class="game-logo"><i data-icon="tent"></i></div>
         <h1 id="lobbySetTitle" data-i18n="g.preparing">準備中</h1>
         <p class="sub" id="lobbyHostName"></p>
-        <p class="lobby-wait"><span class="pulse-dot"></span><span data-i18n="g.waitingHost">等緊老師開始遊戲…</span></p>
+        <p class="lobby-wait"><span class="pulse-dot"></span><span data-i18n="g.waitingHost">等待老師開始遊戲…</span></p>
         <div style="margin-top:20px; font-size:14px; color:#6d6051; text-align:left; background:#f3efe2; border-radius:12px; padding:14px;">
           <b data-i18n="g.howToPlay">玩法：</b><br>
-          <span data-i18n="g.how1" data-icon="play">左右移動 + 跳躍會消耗 能量</span><br>
-          <span data-i18n="g.how2" data-icon="pencil">隨時撳「答題」，答啱補充能量</span><br>
-          <span data-i18n="g.how3" data-icon="mountain">最快爬上山頂就贏！跌落嚟要再爬過…</span>
+          <span data-i18n="g.how1" data-icon="play">左右移動和跳躍會消耗能量</span><br>
+          <span data-i18n="g.how2" data-icon="pencil">隨時按「答題」，答對便補充能量</span><br>
+          <span data-i18n="g.how3" data-icon="mountain">最快爬上山頂便勝出！跌下來便要重新爬…</span>
         </div>
       </div>
     </div>
@@ -54,7 +54,7 @@
 
   <!-- ============ GAME ============ -->
   <div id="gameScreen" class="screen">
-    <div id="gameCanvas" tabindex="-1" aria-label="唔好望落嚟遊戲世界" data-i18n-attr="aria-label:g.canvasAria"></div>
+    <div id="gameCanvas" tabindex="-1" aria-label="無限跳跳跳遊戲世界" data-i18n-attr="aria-label:g.canvasAria"></div>
 
     <div class="hud">
       <div class="hud-cluster hud-cluster-primary">
@@ -122,6 +122,6 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/game/js/v2/main.js?v=20261226-2"></script>
+  <script type="module" src="/game/js/v2/main.js?v=20261230"></script>
 </body>
 </html>

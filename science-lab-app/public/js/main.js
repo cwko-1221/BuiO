@@ -58,6 +58,7 @@ let currentExperiment;
 let selectedPrediction = null;
 let selectedReflection = null;
 let observationTimer;
+let untold = null; // what happened, kept until the questions about it are answered
 let phenomenonTimer;
 let phenomenonCountdownTimer;
 let pendingResultScore = null;
@@ -88,6 +89,7 @@ async function boot() {
       getTargetWorldPose: (id) => renderer?.getTargetWorldPose?.(id) || null,
       getEntityHomePose: (id) => renderer?.getEntityHomePose?.(id) || null,
       getPourDebug: (id) => renderer?.getPourDebug?.(id) || null,
+      getReadings: () => renderer?.screenLabels?.readings?.() || [],
       getDebugStats: () => renderer?.getDebugStats?.() || null,
       getPhysicsPose: (id) => renderer?.getPhysicsPose?.(id) || null,
       getPhysicsDebug: (id, targetId) => renderer?.getPhysicsDebug?.(id, targetId) || null,
@@ -218,6 +220,7 @@ async function startExperiment(id, { forceNew = false } = {}) {
   cancelPhenomenon();
   closeAllDialogs();
   audio.unlock();
+  untold = null;
   currentExperiment = definition;
   const saved = !forceNew ? store.getSession(id) : null;
   const canRestore = saved && !saved.complete && saved.currentStep > 0
@@ -261,8 +264,18 @@ function bindSimulation() {
     showToast(messages[event.detail.reason] || t('sl.tryDefault'), 'try');
   });
   simulation.addEventListener('stepcomplete', (event) => {
-    showObservation(event.detail.step.observation);
-    showToast(t('sl.observeDone'), 'success');
+    // What happened answers the question that follows: it is told once the pupil has answered.
+    const { index, step } = event.detail;
+    if (step.action.type !== 'record') untold = step;
+    else untold ||= currentExperiment.steps.slice(0, index).findLast((item) => item.action.type !== 'record');
+    if (simulation.step?.action.type === 'record') {
+      clearTimeout(observationTimer);
+      dom.observation.hidden = true;
+    } else {
+      showObservation(untold || step);
+      showToast(t('sl.observeDone'), 'success');
+      if (simulation.step) untold = null;
+    }
     audio.play('step');
     flashScreen();
   });
@@ -301,13 +314,39 @@ function updateMission() {
     : step.action.type === 'record' ? t('sl.accessibleRecord') : t('sl.accessible');
   renderer.setStep(step);
   configureVariable(step);
-  configureRecord(step);
+  if (step.action.type !== 'record') configureRecord(step);
+  // The bench takes up what was just done only after this: a question asked now would go by how it stood before.
+  else queueMicrotask(() => { if (simulation?.step === step) configureRecord(step); });
 }
+
+const readingReady = () => renderer?.readingReady?.() ?? true;
+let readingTimer = 0;
 
 function configureRecord(step) {
   const action = step.action;
   const isRecord = action.type === 'record';
-  dom.recordPanel.hidden = !isRecord;
+  clearInterval(readingTimer);
+  const waiting = isRecord && !readingReady();
+  dom.recordPanel.hidden = !isRecord || waiting;
+  dom.accessible.disabled = waiting;
+  if (waiting) {
+    const asked = simulation, since = Date.now();
+    clearTimeout(observationTimer);
+    dom.toast.replaceChildren();
+    dom.observation.classList.add('waiting');
+    dom.observation.removeAttribute('style');
+    dom.observationText.textContent = t('sl.keepWatching');
+    dom.observation.hidden = false;
+    readingTimer = setInterval(() => {
+      if (simulation !== asked || simulation.step !== step) return clearInterval(readingTimer);
+      if (!readingReady() && Date.now() - since < 90000) return; // never lock a pupil out
+      clearInterval(readingTimer);
+      dom.observation.hidden = true;
+      dom.recordPanel.hidden = false;
+      dom.accessible.disabled = false;
+      renderer?.screenLabels?.panelsChanged(); // no name stays under the panel, not even for a moment
+    }, 200);
+  }
   if (!isRecord) return;
   dom.recordLabel.textContent = action.unit ? t('sl.readingWithUnit', { label: action.label || t('sl.reading'), unit: action.unit }) : (action.label || t('sl.reading'));
   dom.recordOptions.replaceChildren(...action.options.map((option, index) => {
@@ -765,7 +804,7 @@ function openResult(score) {
   const prediction = simulation.state.prediction == null ? t('sl.noPrediction') : definition.prediction.options[simulation.state.prediction];
   const correct = simulation.state.prediction === definition.prediction.answer;
   dom.resultPrediction.textContent = simulation.state.prediction == null ? prediction : `${prediction}${t(correct ? 'sl.predictionMatched' : 'sl.predictionRevised')}`;
-  dom.resultObservation.textContent = definition.result.observation;
+  dom.resultObservation.textContent = [untold?.observation, definition.result.observation].filter(Boolean).join('\n');
   dom.resultComparison.hidden = !comparison;
   if (comparison) {
     dom.comparisonLeftLabel.textContent = comparison.leftLabel;
@@ -779,11 +818,42 @@ function openResult(score) {
   dom.resultDialog.showModal();
 }
 
-function showObservation(text) {
+function showObservation(step) {
   clearTimeout(observationTimer);
-  dom.observationText.textContent = text;
+  dom.observation.classList.remove('waiting');
+  dom.observation.removeAttribute('style');
+  dom.observationText.textContent = step.observation;
   dom.observation.hidden = false;
+  requestAnimationFrame(() => standClear(dom.observation, renderer?.describedOnScreen?.(step.action) || []));
   observationTimer = setTimeout(() => { dom.observation.hidden = true; }, settings.reduceMotion ? 2400 : 4200);
+}
+
+/** Moves a note off the things it tells about, if it would cover them and another place is better. */
+function standClear(note, things) {
+  if (!things.length || note.hidden) return;
+  const shared = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const buttons = $$('.lab-heading, .mission-panel, .variable-control, .view-controls, .topbar, .sl-round', document).map((node) => node.getBoundingClientRect()).filter((rect) => rect.width && rect.height);
+  const cost = (box) => things.reduce((sum, thing) => sum + shared(box, thing), 0) + 20 * buttons.reduce((sum, rect) => sum + shared(box, rect), 0);
+  const usual = note.getBoundingClientRect();
+  let best = { box: usual, cost: cost(usual) };
+  if (!best.cost) return;
+  const style = getComputedStyle($('#labScreen')), edge = (side) => Math.max(12, parseFloat(style.getPropertyValue(`padding-${side}`)) || 0);
+  for (const width of [usual.width, 320, 240]) {
+    if (width > usual.width) continue;
+    note.style.cssText = `width:${width}px;transform:none;left:0;right:auto`;
+    const height = note.getBoundingClientRect().height;
+    const lefts = [(innerWidth - width) / 2, edge('left'), innerWidth - width - edge('right')];
+    for (let top = 12; top + height <= innerHeight - 12; top += 12) {
+      for (const left of lefts) {
+        const box = { left, right: left + width, top, bottom: top + height, width };
+        const price = cost(box);
+        if (price < best.cost - 1) best = { box, cost: price };
+      }
+    }
+  }
+  const { box } = best;
+  note.style.cssText = box === usual ? '' : `width:${box.width}px;transform:none;left:${box.left}px;right:auto;top:${box.top}px;bottom:auto`;
+  renderer?.screenLabels?.panelsChanged?.();
 }
 
 function showInteractionLabel(info) {

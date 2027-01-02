@@ -6,10 +6,12 @@ import { QRCodeSVG } from 'qrcode.react';
 import { say } from '../utils/say';
 import styles from './ClassTeacher.module.css';
 import { renderShapeLayer } from '../utils/drawing';
+import { fitBoard, readSurface, surfaceOfStrokes } from '../utils/boardSurface';
 import { pngFromWire } from '../utils/pngWire';
 import { createRoomSocket, isRoomReady, watchRoomConnection } from '../utils/roomConnection';
 import ConnectionNotice from './ConnectionNotice';
 import AudienceButton from './AudienceButton';
+import ResumedNotice from './ResumedNotice';
 import { initialRoomAudience, saveRoomAudience } from '../utils/roomAudience';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin;
@@ -33,6 +35,7 @@ export default function ClassTeacher() {
     const [uploadedImage, setUploadedImage] = useState(null); // base64 string
     const [uploading, setUploading] = useState(false);
     const [locked, setLocked] = useState(false);
+    const [resumedFor, setResumedFor] = useState(null); // who may join a board that was still open when a new lesson began
     const [connectionStatus, setConnectionStatus] = useState('connecting');
     const [showBuzzerSetup, setShowBuzzerSetup] = useState(false);
     const [buzzerDisplayCount, setBuzzerDisplayCount] = useState(3);
@@ -110,14 +113,14 @@ export default function ClassTeacher() {
         fetch('/api/pet/teacher/roster', { credentials: 'include' })
             .then(async (response) => {
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.message || '無法讀取寵物樂園學生名單。');
+                if (!response.ok) throw new Error(data.message || say('無法讀取寵物樂園學生名單。', 'The Pet Paradise pupil list could not be read.'));
                 return data;
             })
             .then((data) => {
                 if (!disposed) setPetStudents(Array.isArray(data.students) ? data.students : []);
             })
             .catch((error) => {
-                if (!disposed) setPetRosterError(error.message || '無法讀取寵物樂園學生名單。');
+                if (!disposed) setPetRosterError(error.message || say('無法讀取寵物樂園學生名單。', 'The Pet Paradise pupil list could not be read.'));
             });
         return () => { disposed = true; };
     }, []);
@@ -137,7 +140,7 @@ export default function ClassTeacher() {
         const stopWatchingConnection = watchRoomConnection(socket, {
             onChange: setConnectionStatus,
             join: () => socket.emit('join-room', { roomId, name: 'Teacher', isTeacher: true, roomType: 'class',
-                audienceRules: initialRoomAudience(roomId) }),
+                ...initialRoomAudience(roomId) }),
         });
         socket.on('disconnect', () => {
             setUploading(false);
@@ -154,9 +157,22 @@ export default function ClassTeacher() {
         socketRef.current.on('lock-board', () => setLocked(true));
         socketRef.current.on('unlock-board', () => setLocked(false));
 
-        socketRef.current.on('room-audience', data => saveRoomAudience(roomId, data.audienceRules));
+        socketRef.current.on('room-audience', data => {
+            saveRoomAudience(roomId, data.audienceRules);
+            setResumedFor(data.resumed ? data.audienceLabel : null);
+        });
+
+        const setSurface = (studentId, value) => {
+            const surface = readSurface(value), offscreen = surface && getOrCreateOffscreen(studentId);
+            if (!surface || (offscreen.surface?.width === surface.width && offscreen.surface?.height === surface.height)) return;
+            offscreen.surface = surface;
+            renderShapeLayer(offscreen.shapeCtx, offscreen.shapeCanvas, offscreen.shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, surface);
+            markChanged(studentId);
+        };
+        socketRef.current.on('board-surface', data => { if (data?.studentId) setSurface(data.studentId, data); });
 
         socketRef.current.on('student-list', (list) => {
+            for (const student of list) if (student.surface) setSurface(student.socketId, student.surface);
             setStudents(list);
             const activeIds = new Set([
                 ...list.map(s => s.socketId),
@@ -181,6 +197,8 @@ export default function ClassTeacher() {
                 offscreen.pendingDraws.push(data);
                 return;
             }
+            // A pupil's page from before boards had a size tells it with every stroke.
+            if (!offscreen.surface && data.origin !== 'teacher') setSurface(studentId, data);
             const { ctx, shapeCanvas, shapeCtx, shapes } = offscreen;
 
             if (state === 'shape' && shape) {
@@ -188,7 +206,7 @@ export default function ClassTeacher() {
                 const existingIndex = shapes.findIndex((item) => item.id === id);
                 if (existingIndex >= 0) shapes[existingIndex] = shapeObject;
                 else shapes.push(shapeObject);
-                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
                 return;
             }
 
@@ -196,7 +214,7 @@ export default function ClassTeacher() {
                 const shapeObject = shapes.find((item) => item.id === id);
                 if (shapeObject) {
                     Object.assign(shapeObject, { startX, startY, endX, endY });
-                    renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                    renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
                 }
                 return;
             }
@@ -238,8 +256,9 @@ export default function ClassTeacher() {
                 offscreen.ctx.clearRect(0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 if (image) offscreen.ctx.drawImage(image, 0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 if (vector) paintStrokes(offscreen.ctx, strokes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                offscreen.surface ||= surfaceOfStrokes(strokes);
                 offscreen.shapes = Array.isArray(shapes) ? shapes.map(shape => ({ ...shape })) : [];
-                renderShapeLayer(offscreen.shapeCtx, offscreen.shapeCanvas, offscreen.shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(offscreen.shapeCtx, offscreen.shapeCanvas, offscreen.shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
                 const positions=new Map();
                 for(const stroke of strokes||[]){const n=stroke.pointData?stroke.pointData.length/2:stroke.points?.length;
                     if(n)positions.set(stroke.id||'student:legacy',stroke.pointData?{x:stroke.pointData[(n-1)*2],y:stroke.pointData[(n-1)*2+1]}:stroke.points[n-1]);}
@@ -268,7 +287,7 @@ export default function ClassTeacher() {
                 ctx.clearRect(0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 // Only clear strokes — bg image is composited separately in render loop
                 shapes.length = 0;
-                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
             }
         });
 
@@ -285,7 +304,7 @@ export default function ClassTeacher() {
                 ctx.clearRect(0, 0, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
                 // Only clear strokes — bg image is composited separately in render loop
                 shapes.length = 0;
-                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT);
+                renderShapeLayer(shapeCtx, shapeCanvas, shapes, OFFSCREEN_WIDTH, OFFSCREEN_HEIGHT, offscreen.surface);
             }
         });
 
@@ -323,7 +342,7 @@ export default function ClassTeacher() {
             setBuzzerError('');
         });
 
-        socketRef.current.on('buzzer-error', (message) => setBuzzerError(String(message || '搶答操作未能完成。')));
+        socketRef.current.on('buzzer-error', (message) => setBuzzerError(String(message || say('搶答操作未能完成。', 'The buzz could not be completed.'))));
 
         return () => {
             stopWatchingConnection();
@@ -346,10 +365,13 @@ export default function ClassTeacher() {
             if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, width, height);
-            if (bgImageRef.current) ctx.drawImage(bgImageRef.current, 0, 0, width, height);
-            else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height); }
-            ctx.drawImage(board.canvas, 0, 0, width, height);
-            if (board.shapeCanvas) ctx.drawImage(board.shapeCanvas, 0, 0, width, height);
+            ctx.imageSmoothingQuality = 'high'; // thin lines stay whole on small tiles
+            const area = fitBoard(board.surface, width, height), place = [area.x, area.y, area.width, area.height];
+            if (area.width < width || area.height < height) { ctx.fillStyle = '#ece3d2'; ctx.fillRect(0, 0, width, height); }
+            if (bgImageRef.current) ctx.drawImage(bgImageRef.current, ...place);
+            else { ctx.fillStyle = '#fff'; ctx.fillRect(...place); }
+            ctx.drawImage(board.canvas, ...place);
+            if (board.shapeCanvas) ctx.drawImage(board.shapeCanvas, ...place);
             cache.set(canvas, board.revision);
         };
         const render = () => {
@@ -426,9 +448,9 @@ export default function ClassTeacher() {
             
         if (!offscreen) return null;
         
-        // ClassTeacher stretches the offscreen canvas to fit the zoom canvas
-        const normX = cssX / rect.width;
-        const normY = cssY / rect.height;
+        const area = fitBoard(offscreen.surface, rect.width, rect.height);
+        const normX = Math.min(1, Math.max(0, (cssX - area.x) / area.width));
+        const normY = Math.min(1, Math.max(0, (cssY - area.y) / area.height));
         
         return { normX, normY, offscreen };
     };
@@ -525,11 +547,11 @@ export default function ClassTeacher() {
         const displayCount = Number(buzzerDisplayCount);
         const durationSeconds = Number(buzzerDurationSeconds);
         if (!Number.isInteger(displayCount) || displayCount < 1 || displayCount > 12) {
-            setBuzzerError('顯示人數請設定為 1 至 12 人。');
+            setBuzzerError(say('顯示人數請設定為 1 至 12 人。', 'Set 1 to 12 pupils to show.'));
             return;
         }
         if (!Number.isInteger(durationSeconds) || durationSeconds < 10 || durationSeconds > 300) {
-            setBuzzerError('搶答時間請設定為 10 至 300 秒。');
+            setBuzzerError(say('搶答時間請設定為 10 至 300 秒。', 'Set a time from 10 to 300 seconds.'));
             return;
         }
         setBuzzerError('');
@@ -553,16 +575,16 @@ export default function ClassTeacher() {
         if (!isRoomReady(socket)) return;
         const amount = Number(rewardAmounts[response.socketId] ?? 200);
         if (!Number.isInteger(amount) || amount < 1 || amount > 10000) {
-            setRewardErrors((current) => ({ ...current, [response.socketId]: '請輸入 1 至 10,000 的整數金幣。' }));
+            setRewardErrors((current) => ({ ...current, [response.socketId]: say('請輸入 1 至 10,000 的整數金幣。', 'Enter a whole number of coins from 1 to 10,000.') }));
             return;
         }
         const previousAttempt = rewardAttemptedAmounts[response.socketId];
         if (previousAttempt !== undefined && Number(previousAttempt) !== amount) {
-            setRewardErrors((current) => ({ ...current, [response.socketId]: '上次發放結果未能確認，請以相同金額重試，避免重複發放。' }));
+            setRewardErrors((current) => ({ ...current, [response.socketId]: say('上次發放結果未能確認，請以相同金額重試，避免重複發放。', 'The last award could not be confirmed. Try again with the same amount, so that it is not given twice.') }));
             return;
         }
         if (!response.studentId || !petStudents.some(student => String(student.studentId) === String(response.studentId))) {
-            setRewardErrors((current) => ({ ...current, [response.socketId]: '未能核對學生的寵物樂園帳戶，暫不能發放金幣。' }));
+            setRewardErrors((current) => ({ ...current, [response.socketId]: say('未能核對學生的寵物樂園帳戶，暫不能發放金幣。', 'This pupil’s Pet Paradise account could not be matched, so coins cannot be given.') }));
             return;
         }
 
@@ -585,7 +607,7 @@ export default function ClassTeacher() {
                 }),
             });
             const data = await result.json().catch(() => ({}));
-            if (!result.ok) throw new Error(data.message || '金幣發放失敗，請重試。');
+            if (!result.ok) throw new Error(data.message || say('金幣發放失敗，請重試。', 'The coins could not be given. Please try again.'));
             if (socketRef.current !== socket) return;
             const grade = { verdict: 'correct', coins: amount };
             setBuzzerGrades((current) => ({ ...current, [response.socketId]: grade }));
@@ -599,7 +621,7 @@ export default function ClassTeacher() {
             if (isRoomReady(socket)) socket.emit('buzzer-judge', update);
             else pendingBuzzerGrades.current.set(idempotencyKey, update);
         } catch (error) {
-            setRewardErrors((current) => ({ ...current, [response.socketId]: error.message || '金幣發放失敗，請重試。' }));
+            setRewardErrors((current) => ({ ...current, [response.socketId]: error.message || say('金幣發放失敗，請重試。', 'The coins could not be given. Please try again.') }));
         } finally {
             setRewardBusy((current) => ({ ...current, [response.socketId]: false }));
         }
@@ -699,9 +721,9 @@ export default function ClassTeacher() {
                         className={`${styles.buzzerBtn} ${buzzerState?.active ? styles.buzzerBtnActive : ''}`}
                         onClick={() => !buzzerState?.active && setShowBuzzerSetup(true)}
                         disabled={connectionStatus !== 'connected' || !!buzzerState?.active}
-                        title={buzzerState?.active ? '搶答進行中' : '設定限時搶答'}
+                        title={buzzerState?.active ? say('搶答進行中', 'Buzz round in progress') : say('設定限時搶答', 'Set up a timed buzz round')}
                     >
-                        {buzzerState?.active ? `搶答中 ${buzzerSecondsLeft}s` : '搶答'}
+                        {buzzerState?.active ? say(`搶答中 ${buzzerSecondsLeft}s`, `Buzz ${buzzerSecondsLeft}s`) : say('搶答', 'Buzz')}
                     </button>
                     <button
                         className={styles.teachingBtn}
@@ -746,6 +768,7 @@ export default function ClassTeacher() {
                     </div>
                 </div>
             </header>
+            <ResumedNotice audience={resumedFor} roomId={roomId} serverUrl={SERVER_URL} onClose={() => setResumedFor(null)} />
 
             {/* Main Grid Area */}
             <main className={styles.gridArea}>
@@ -753,13 +776,13 @@ export default function ClassTeacher() {
                     <section className={styles.buzzerResults} aria-live="polite">
                         <div className={styles.buzzerResultsHeader}>
                             <div>
-                                <h2>搶答結果</h2>
-                                <p>顯示最先搶答的 {buzzerState?.displayCount || 0} 位學生；共收到 {buzzerState?.responseCount || 0} 次搶答</p>
+                                <h2>{say('搶答結果', 'Buzz results')}</h2>
+                                <p>{say(`顯示最先搶答的 ${buzzerState?.displayCount || 0} 位學生；共收到 ${buzzerState?.responseCount || 0} 次搶答`, `First ${buzzerState?.displayCount || 0} pupils to buzz; ${buzzerState?.responseCount || 0} buzzes in all`)}</p>
                             </div>
-                            <button className={styles.buzzerCloseBtn} onClick={dismissBuzzerResults}>關閉結果</button>
+                            <button className={styles.buzzerCloseBtn} onClick={dismissBuzzerResults}>{say('關閉結果', 'Close results')}</button>
                         </div>
                         {buzzerResults.length === 0 ? (
-                            <div className={styles.buzzerNoResponses}>時間到，沒有學生搶答。</div>
+                            <div className={styles.buzzerNoResponses}>{say('時間到，沒有學生搶答。', 'Time is up. Nobody buzzed.')}</div>
                         ) : (
                             <div className={styles.buzzerResultsGrid}>
                                 {buzzerResults.map((response) => {
@@ -787,12 +810,12 @@ export default function ClassTeacher() {
                                             <div className={styles.buzzerGradeArea}>
                                                 {grade ? (
                                                     <div className={grade.verdict === 'correct' ? styles.buzzerCorrectResult : styles.buzzerWrongResult}>
-                                                        {grade.verdict === 'correct' ? `✓ 正確 · 已發 ${grade.coins} 金幣` : '✕ 錯誤'}
+                                                        {grade.verdict === 'correct' ? say(`✓ 正確 · 已發 ${grade.coins} 金幣`, `✓ Correct · ${grade.coins} coins given`) : say('✕ 錯誤', '✕ Incorrect')}
                                                     </div>
                                                 ) : rewardStudentId === response.socketId ? (
                                                     <div className={styles.rewardEditor}>
                                                         <label>
-                                                            獎勵金幣
+                                                            {say('獎勵金幣', 'Coins to give')}
                                                             <input
                                                                 type="number"
                                                                 min="1"
@@ -802,7 +825,7 @@ export default function ClassTeacher() {
                                                                 onChange={(event) => setRewardAmounts(current => ({ ...current, [response.socketId]: event.target.value }))}
                                                             />
                                                         </label>
-                                                        {!canMatchAccount && <small>未能核對寵物樂園帳戶，無法發放金幣。</small>}
+                                                        {!canMatchAccount && <small>{say('未能核對寵物樂園帳戶，無法發放金幣。', 'The Pet Paradise account could not be matched, so coins cannot be given.')}</small>}
                                                         {rewardErrors[response.socketId] && <small className={styles.rewardError}>{rewardErrors[response.socketId]}</small>}
                                                         <div className={styles.rewardActions}>
                                                             <button
@@ -810,15 +833,15 @@ export default function ClassTeacher() {
                                                                 onClick={() => awardBuzzerCoins(response)}
                                                                 disabled={!!rewardBusy[response.socketId] || !canMatchAccount}
                                                             >
-                                                                {rewardBusy[response.socketId] ? '發放中…' : '確認發放'}
+                                                                {rewardBusy[response.socketId] ? say('發放中…', 'Giving…') : say('確認發放', 'Give coins')}
                                                             </button>
-                                                            <button className={styles.rewardCancelBtn} onClick={() => setRewardStudentId(null)}>取消</button>
+                                                            <button className={styles.rewardCancelBtn} onClick={() => setRewardStudentId(null)}>{say('取消', 'Cancel')}</button>
                                                         </div>
                                                     </div>
                                                 ) : (
                                                     <div className={styles.buzzerGradeButtons}>
-                                                        <button className={styles.correctBtn} onClick={() => { setRewardStudentId(response.socketId); setRewardErrors(current => ({ ...current, [response.socketId]: '' })); }}>✓ 正確</button>
-                                                        <button className={styles.wrongBtn} onClick={() => markBuzzerWrong(response)}>✕ 錯誤</button>
+                                                        <button className={styles.correctBtn} onClick={() => { setRewardStudentId(response.socketId); setRewardErrors(current => ({ ...current, [response.socketId]: '' })); }}>{say('✓ 正確', '✓ Correct')}</button>
+                                                        <button className={styles.wrongBtn} onClick={() => markBuzzerWrong(response)}>{say('✕ 錯誤', '✕ Incorrect')}</button>
                                                     </div>
                                                 )}
                                             </div>
@@ -897,20 +920,20 @@ export default function ClassTeacher() {
             {showBuzzerSetup && (
                 <div className={styles.buzzerSetupOverlay} onClick={() => setShowBuzzerSetup(false)}>
                     <section className={styles.buzzerSetupCard} onClick={event => event.stopPropagation()} aria-labelledby="buzzerSetupTitle">
-                        <button className={styles.buzzerSetupClose} onClick={() => setShowBuzzerSetup(false)} aria-label="關閉">×</button>
-                        <h2 id="buzzerSetupTitle">設定搶答</h2>
-                        <p>時間結束後，自動顯示最先搶答的學生。</p>
+                        <button className={styles.buzzerSetupClose} onClick={() => setShowBuzzerSetup(false)} aria-label={say('關閉', 'Close')}>×</button>
+                        <h2 id="buzzerSetupTitle">{say('設定搶答', 'Set up a buzz round')}</h2>
+                        <p>{say('時間結束後，自動顯示最先搶答的學生。', 'When time is up, the first pupils to buzz are shown.')}</p>
                         <label>
-                            顯示人數
+                            {say('顯示人數', 'Pupils to show')}
                             <input type="number" min="1" max="12" step="1" value={buzzerDisplayCount} onChange={event => setBuzzerDisplayCount(event.target.value)} />
                         </label>
                         <label>
-                            搶答時間（秒）
+                            {say('搶答時間（秒）', 'Time (seconds)')}
                             <input type="number" min="10" max="300" step="1" value={buzzerDurationSeconds} onChange={event => setBuzzerDurationSeconds(event.target.value)} />
                         </label>
-                        {petRosterError && <p className={styles.buzzerSetupWarning}>{petRosterError} 請確認老師帳戶已登入；名單未能載入時，金幣獎勵亦無法核對。</p>}
+                        {petRosterError && <p className={styles.buzzerSetupWarning}>{petRosterError} {say('請確認老師帳戶已登入；名單未能載入時，金幣獎勵亦無法核對。', 'Check that you are signed in as a teacher. Coins cannot be matched without the list.')}</p>}
                         {buzzerError && <p className={styles.buzzerSetupError}>{buzzerError}</p>}
-                        <button className={styles.buzzerStartBtn} onClick={startBuzzer}>開始倒數</button>
+                        <button className={styles.buzzerStartBtn} onClick={startBuzzer}>{say('開始倒數', 'Start the countdown')}</button>
                     </section>
                 </div>
             )}

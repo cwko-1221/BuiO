@@ -18,6 +18,8 @@ function browserModule(filename) {
 
 const modules = new Map([
   ['/src/brawl/pvp-client.js', browserModule('pvp-client.ts')],
+  ['/src/brawl/app', browserModule('app.ts')],
+  ['/src/access-socket', browserModule('../access-socket.ts')],
   ['/src/brawl/rank-display', browserModule('rank-display.ts')],
   ['/lib/brawl/catalog.mjs', 'export const FIGHTERS = [], STAGES = [];'],
   ['/lib/brawl/duel-frame-wire.mjs', readFileSync(new URL('../pet-app/lib/brawl/duel-frame-wire.mjs', import.meta.url), 'utf8')],

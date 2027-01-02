@@ -8,7 +8,7 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
-import {INPUT as I,DIFFICULTIES} from '../pet-app/lib/brawl/catalog.mjs';
+import {INPUT as I,DIFFICULTIES,fightersForVersion,VERSION} from '../pet-app/lib/brawl/catalog.mjs';
 import {botInput} from './pet-brawl-bot.mjs';
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),'buio-brawl-quality-')),dbFile=path.join(temp,'db.json'),out=path.resolve(process.env.PET_BRAWL_QUALITY_OUT||'artifacts/pet-playtest/brawl-v3/quality');
 await fs.mkdir(out,{recursive:true});await fs.writeFile(dbFile,JSON.stringify({users:[{studentid:'S001',name:'Quality playtest',role:'student',language:'zh-HK'}],studentStats:[],questionLogs:[],_logId:0}));
@@ -16,11 +16,13 @@ process.env.BUIO_JSON_DB_FILE=dbFile;process.env.SUPABASE_DB_URL='';
 const require=createRequire(import.meta.url),repo=require('../pet-app/repositories/pet.repo.js'),store=require('../db/jsonStore.js');await repo.ensureStudent('S001');
 const data=store.load();for(const speciesId of ['starpatch-cat','cloud-ear-dog','pudding-pig'])data.petInstances.push({petId:randomUUID(),studentId:'S001',speciesId,xp:0,stage:1,dailyXp:0,dailyXpDate:'',equippedSkills:[],equippedWearables:[]});Object.assign(data.petProfiles[0],{activePetId:data.petInstances[0].petId,starterEggClaimed:true});store.save();
 const port=await new Promise(resolve=>{const socket=net.createServer();socket.listen(0,'127.0.0.1',()=>{const p=socket.address().port;socket.close(()=>resolve(p));});});
-const server=spawn(process.execPath,['server.js'],{cwd:path.resolve('.'),env:{...process.env,PORT:String(port),MOCK_AUTH:'1',NODE_ENV:'development',PET_APP_DIST_DIR:process.env.PET_APP_DIST_DIR||path.resolve('artifacts/pet-brawl-v3-build')},stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,['server.js'],{cwd:path.resolve('.'),env:{...process.env,PORT:String(port),MOCK_AUTH:'1',NODE_ENV:'development',PET_APP_DIST_DIR:process.env.PET_APP_DIST_DIR||path.resolve('pet-app/dist')},stdio:['ignore','pipe','pipe']});
 let browser,page,logs='';server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);
 const errors=[],consoleErrors=[],results=[];const snapshot=()=>page.evaluate(()=>{const s=window.__petGame.scene.getScene('Brawl');return {state:structuredClone(s.runtime.state),camera:s.cameras.main.scrollX,fps:window.__petGame.loop.actualFps,feedback:{...s.feedback},effects:s.effects.length};});
 async function ready(){await page.waitForFunction(()=>window.__petGame?.scene.isActive('Brawl')&&!document.querySelector('.brawl-loading'));}
 async function leave(){await page.keyboard.press('Escape');await page.locator('[data-brawl="lobby"]').click();await page.locator('.brawl-fighter').first().waitFor();}
+// The story of a chapter is told on pages before, during and after the fight; nothing moves until they are read.
+const readStory=()=>page.evaluate(()=>{let pages=0,next;while((next=document.querySelector('[data-brawl="story-next"]'))&&pages++<60)next.click();return pages;});
 async function shot(name){await page.screenshot({path:path.join(out,name+'.png')});}
 try{
   const baseURL=`http://127.0.0.1:${port}`;for(let i=0;i<200;i++){try{if((await fetch(baseURL+'/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -46,12 +48,12 @@ try{
   // HP, positions, actors, random state or outcomes are modified by the test.
   if(process.env.PET_BRAWL_QUALITY_SKILLS_ONLY!=='1')for(let stage=0;stage<3;stage++){let stageWon=false;for(let attempt=0;attempt<3&&!stageWon;attempt++){
     await page.locator(`[data-brawl="fighter"][data-id="${process.env.PET_BRAWL_CAMPAIGN_FIGHTER||'pudding-pig'}"]`).click();await page.locator('[data-brawl="mode"][data-id="campaign"]').click();await page.locator('[data-brawl="start"]').nth(stage).click();await ready();
-    await page.evaluate(({source,I,DIFFICULTIES})=>{const decide=new Function('I','DIFFICULTIES',`return (${source})`)(I,DIFFICULTIES),scene=window.__petGame.scene.getScene('Brawl'),original=scene.runtime.step;scene.runtime.step=mask=>original(mask??decide(scene.runtime.state));}, {source:botInput.toString(),I,DIFFICULTIES});
+    await page.evaluate(({source,I,DIFFICULTIES,fighters})=>{const decide=new Function('I','DIFFICULTIES','fightersForVersion',`return (${source})`)(I,DIFFICULTIES,()=>fighters),scene=window.__petGame.scene.getScene('Brawl'),original=scene.runtime.step;scene.runtime.step=mask=>original(mask??decide(scene.runtime.state));}, {source:botInput.toString(),I,DIFFICULTIES,fighters:JSON.parse(JSON.stringify(fightersForVersion(VERSION)))});
     let lastZone=-1,lastX=0,maxDelta=0,frames=0,minFps=100,start=Date.now(),zoneScreens=[];
-    while(true){await page.waitForTimeout(1000);const shotState=await snapshot(),s=shotState.state,p=s.actors[0];frames++;minFps=Math.min(minFps,shotState.fps);maxDelta=Math.max(maxDelta,Math.abs(p.x-lastX)/100);lastX=p.x;
+    while(true){await readStory();await page.waitForTimeout(1000);const shotState=await snapshot(),s=shotState.state,p=s.actors[0];frames++;minFps=Math.min(minFps,shotState.fps);maxDelta=Math.max(maxDelta,Math.abs(p.x-lastX)/100);lastX=p.x;
       if(s.zone!==lastZone){lastZone=s.zone;await shot(`stage-${stage+1}-zone-${s.zone+1}`);zoneScreens.push({zone:s.zone,x:p.x/100,camera:shotState.camera});console.log(`stage ${stage+1}, zone ${s.zone+1}, HP ${p.hp}, camera ${shotState.camera.toFixed(1)}, tick ${s.tick}`);}
       if(s.status==='ko'){await page.locator('[data-brawl="retry"]').click();continue;}
-      if(['won','lost'].includes(s.status)){await page.locator('[data-brawl="again"]').waitFor({timeout:20000});await shot(`stage-${stage+1}-result`);results.push({stage:s.stageId,outcome:s.status,ticks:s.tick,seconds:(Date.now()-start)/1000,minFps,zones:zoneScreens,feedback:shotState.feedback});stageWon=s.status==='won';if(stageWon){assert.equal(zoneScreens.length,4);assert.ok(shotState.feedback.cameraDistance>2500);}await page.locator('[data-brawl="again"]').click();break;}
+      if(['won','lost'].includes(s.status)){for(const until=Date.now()+20000;Date.now()<until&&!await page.locator('[data-brawl="again"]').isVisible();){await readStory();await page.waitForTimeout(200);}await page.locator('[data-brawl="again"]').waitFor({timeout:1000});await shot(`stage-${stage+1}-result`);results.push({stage:s.stageId,outcome:s.status,ticks:s.tick,seconds:(Date.now()-start)/1000,minFps,zones:zoneScreens,feedback:shotState.feedback});stageWon=s.status==='won';if(stageWon){assert.equal(zoneScreens.length,4);assert.ok(shotState.feedback.cameraDistance>2500);}await page.locator('[data-brawl="again"]').click();break;}
       assert.ok(Date.now()-start<450000,'campaign finishes in bounded real time');
     }
   }assert.ok(stageWon,`stage ${stage+1} playable in three attempts`);}

@@ -1540,7 +1540,7 @@ export function buildElectric(api) {
   // The electromagnet has no separate start button: closing the circuit is what
   // magnetises the core, so the clips rise on that same action and the button's
   // label would sit over empty bench.
-  const circuitDisplay = dynamicDisplay('OPEN · 24 °C', { scale: [2.3, .68] });
+  const circuitDisplay = dynamicDisplay('未通電 · 24 °C', { scale: [2.3, .68] });
   circuitDisplay.position.set(3.55, 2.45, .83);
   api.root.add(circuitDisplay);
 
@@ -1565,6 +1565,8 @@ export function buildElectric(api) {
   let liftCommanded = false;
   let currentAmps = 0;
   let coilTemperature = 24;
+  let poweredFor = 0;
+  let clipsLifted = false;
   const attachedClips = new Set();
   const magneticForceNewtons = new Map();
   const clipAnchorOffsets = [
@@ -1601,13 +1603,15 @@ export function buildElectric(api) {
     const result = dt > 0 ? circuit.step(dt).electromagnet : circuit.calculate('electromagnet');
     powered = Boolean(result?.powered && switchClosed && coilInstalled);
     currentAmps = powered ? result.current : 0;
-    coilTemperature = 24 + Math.min(7, (result?.heatJoules || 0) * .72);
+    // A few seconds of the model stand for a much longer time, so that a pupil sees the coil reach its reading.
+    coilTemperature = 24 + Math.min(7, (result?.heatJoules || 0) * 5);
     bulb.userData.glass.material.emissiveIntensity = powered ? 2.8 : .04;
     bulb.userData.filament.material.emissiveIntensity = powered ? 3.4 : .08;
-    const status = powered ? `${currentAmps.toFixed(2)} A · ${coilTemperature.toFixed(1)} °C` : 'OPEN · 24 °C';
+    const status = powered ? `${currentAmps.toFixed(2)} A · ${coilTemperature.toFixed(1)} °C` : '未通電 · 24 °C';
     circuitDisplay.userData.setText(status, powered ? '#ffd660' : '#60e0bb');
     fieldRings.forEach((field) => { field.visible = powered; });
-    if (!powered) liftCommanded = false;
+    if (!powered) { liftCommanded = false; clipsLifted = false; }
+    poweredFor = powered ? poweredFor + dt : 0;
     return result;
   }
 
@@ -1721,8 +1725,12 @@ export function buildElectric(api) {
           magneticForceNewtons.set(id, force.length());
           api.setPhysicsForce?.(id, force);
         });
+        clipsLifted ||= attachedClips.size === clipIds.length || poweredFor > 8;
       }
     },
+    // The temperature is asked for once it stands still and the clips hang on the magnet.
+    readingReady: () => powered && coilTemperature >= 31 && clipsLifted,
+    described: () => [bulb, core, clipsRoot],
     getState: () => ({
       experiment: 'electric-crane',
       coilInstalled,
@@ -1946,7 +1954,11 @@ export function buildReflection(api) {
     readout.userData.setText('漫反射：沒有單一反射角', '#f2d25a');
   }
 
+  // Time to look at what the light does now, before a question about it opens.
+  let lookedAt = 0;
+
   function mountSurface(id) {
+    lookedAt = 0;
     for (const [tileId, object] of Object.entries(tiles)) {
       if (tileId === id) continue;
       object.position.copy(homes[tileId]);
@@ -1983,18 +1995,23 @@ export function buildReflection(api) {
     }
     if (action.subject === 'light-angle') {
       api.pressButton(angleHandle);
-      incidenceDeg = THREE.MathUtils.clamp(Number(action.value) || defaultAngle, 15, 70);
+      // Close enough was accepted: the arm clicks into the angle the step asks for, and the display shows it.
+      incidenceDeg = Math.abs(action.value - 55) <= 3 ? 55 : THREE.MathUtils.clamp(Number(action.value) || defaultAngle, 15, 70);
+      lookedAt = 0;
       placeTorch(incidenceDeg);
       refreshBeams();
     }
   };
 
   return {
-    update(time) {
+    update(time, dt = 1 / 60) {
+      lookedAt += dt;
       if (!torchOn) return;
       const flicker = 1 + Math.sin(time * 6.4) * .04;
       incidentBeam.material.opacity = .9 * flicker;
     },
+    readingReady: () => torchOn && Boolean(surface) && lookedAt >= 1.2,
+    described: () => [torch, tiles[surface], ...reflectedBeams.filter((beam) => beam.visible)].filter(Boolean),
     getState() {
       return {
         experiment: 'light-reflection',
@@ -2475,6 +2492,15 @@ export function buildConduction(api) {
       refreshAppearance();
       updateReadout();
     },
+    // The question is about the butter that fell first: it waits until a pupil has seen it fall.
+    // From the start of each piece of butter down to the water it falls in.
+    watched: () => !heating ? [] : [...spoons.values()].filter((record) => record.inWater).map((record) => {
+      const from = record.object.localToWorld(record.butterHome.clone());
+      const surface = worldOf(api, new THREE.Vector3(centre.x, waterTop, centre.z)).y;
+      return new THREE.Box3(new THREE.Vector3(from.x - .2, surface, from.z - .12), new THREE.Vector3(from.x + .2, from.y + .2, from.z + .12));
+    }),
+    described: () => [...spoons.values()].map((record) => record.object),
+    readingReady: () => [...spoons.values()].some((record) => record.butterSplashPlayed),
     getState() {
       return {
         experiment: 'heat-conduction',

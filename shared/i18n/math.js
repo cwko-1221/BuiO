@@ -3,15 +3,15 @@
 // generated there), so they are translated by shared/server-i18n.js instead.
 BuiI18n.register({
   // --- shared chrome ----------------------------------------------------
-  'm.appName':       { 'zh-HK': '杯澳四則特訓', 'en-US': 'Pui O Arithmetic Drills' },
+  'm.appName':       { 'zh-HK': '杯澳四則特訓', 'en-US': 'Bui O Arithmetic Drills' },
   'm.logoAlt':       { 'zh-HK': '校徽', 'en-US': 'School crest' },
   'm.home':          { 'zh-HK': '回主頁', 'en-US': 'Home' },
   'm.loading':       { 'zh-HK': '載入中...', 'en-US': 'Loading…' },
   'm.loadingDots':   { 'zh-HK': '載入中…', 'en-US': 'Loading…' },
 
   // --- QR landing page --------------------------------------------------
-  'm.indexTitle':    { 'zh-HK': '杯澳四則特訓 ✦ 適性學習系統', 'en-US': 'Pui O Arithmetic Drills ✦ Adaptive Practice' },
-  'm.indexDesc':     { 'zh-HK': '杯澳四則特訓 - 首頁', 'en-US': 'Pui O Arithmetic Drills — home' },
+  'm.indexTitle':    { 'zh-HK': '杯澳四則特訓 ✦ 適性學習系統', 'en-US': 'Bui O Arithmetic Drills ✦ Adaptive Practice' },
+  'm.indexDesc':     { 'zh-HK': '杯澳四則特訓 - 首頁', 'en-US': 'Bui O Arithmetic Drills — home' },
   'm.indexLead':     { 'zh-HK': '掃描 QR Code 或點擊按鈕進入系統', 'en-US': 'Scan the QR code, or use the button below' },
   'm.qrZoomTitle':   { 'zh-HK': '點擊放大 QR Code', 'en-US': 'Tap to enlarge the QR code' },
   'm.qrAlt':         { 'zh-HK': '登入 QR Code', 'en-US': 'Sign-in QR code' },
@@ -21,7 +21,7 @@ BuiI18n.register({
   'm.wifiHint':      { 'zh-HK': '請確保 iPad 連上與電腦相同的 Wi-Fi<br>或是輸入網址：<strong style="color:var(--text-primary)">http://{host}</strong>', 'en-US': 'Make sure the iPad is on the same Wi-Fi as this computer,<br>or open <strong style="color:var(--text-primary)">http://{host}</strong>' },
 
   // --- login ------------------------------------------------------------
-  'm.loginTitle':    { 'zh-HK': '登入 ✦ 杯澳四則特訓', 'en-US': 'Sign in ✦ Pui O Arithmetic Drills' },
+  'm.loginTitle':    { 'zh-HK': '登入 ✦ 杯澳四則特訓', 'en-US': 'Sign in ✦ Bui O Arithmetic Drills' },
   'm.loginDesc':     { 'zh-HK': '國小四則運算適性學習系統 - 登入頁面', 'en-US': 'Adaptive arithmetic practice for primary school — sign in' },
   'm.backHome':      { 'zh-HK': '回首頁', 'en-US': 'Back to home' },
   'm.loginHeading':  { 'zh-HK': '系統登入', 'en-US': 'Sign in' },
@@ -41,10 +41,10 @@ BuiI18n.register({
   'm.connectFailed': { 'zh-HK': '連線失敗，請稍後再試', 'en-US': 'Could not connect. Please try again shortly.' },
 
   // --- student hub ------------------------------------------------------
-  'm.hubTitle':      { 'zh-HK': '杯澳四則特訓 ✦ 學生首頁', 'en-US': 'Pui O Arithmetic Drills ✦ Student home' },
+  'm.hubTitle':      { 'zh-HK': '杯澳四則特訓 ✦ 學生首頁', 'en-US': 'Bui O Arithmetic Drills ✦ Student home' },
   'm.hubBack':       { 'zh-HK': '返回平台', 'en-US': 'Back to platform' },
   'm.backMaths':     { 'zh-HK': '返回數學練習', 'en-US': 'Back to maths' },
-  'm.hubBrand':      { 'zh-HK': '杯澳四則特訓', 'en-US': 'Pui O Arithmetic Drills' },
+  'm.hubBrand':      { 'zh-HK': '杯澳四則特訓', 'en-US': 'Bui O Arithmetic Drills' },
   'm.todayPractice': { 'zh-HK': '今日練習', 'en-US': 'Today’s practice' },
   'm.hubLoading':    { 'zh-HK': '載入中…', 'en-US': 'Loading…' },
   'm.dailyTitle':    { 'zh-HK': '隨機練習（每日必做）', 'en-US': 'Daily mixed practice' },
@@ -60,8 +60,8 @@ BuiI18n.register({
   'm.hubLoadFailed': { 'zh-HK': '載入失敗，請重新整理。', 'en-US': 'Could not load. Please refresh.' },
 
   // --- quiz -------------------------------------------------------------
-  'm.quizTitle':     { 'zh-HK': '練習中 ✦ 杯澳四則特訓', 'en-US': 'Practising ✦ Pui O Arithmetic Drills' },
-  'm.quizDesc':      { 'zh-HK': '杯澳四則特訓 - 四則運算練習', 'en-US': 'Pui O Arithmetic Drills — arithmetic practice' },
+  'm.quizTitle':     { 'zh-HK': '練習中 ✦ 杯澳四則特訓', 'en-US': 'Practising ✦ Bui O Arithmetic Drills' },
+  'm.quizDesc':      { 'zh-HK': '杯澳四則特訓 - 四則運算練習', 'en-US': 'Bui O Arithmetic Drills — arithmetic practice' },
   'm.preparing':     { 'zh-HK': '正在準備題目...', 'en-US': 'Getting your questions ready…' },
   'm.progress':      { 'zh-HK': '第 {n} / {total} 題', 'en-US': 'Question {n} of {total}' },
   'm.questionNo':    { 'zh-HK': '第 {n} 題', 'en-US': 'Question {n}' },
@@ -102,8 +102,8 @@ BuiI18n.register({
   'm.fractionAria': { 'zh-HK': '{d}分之{n}', 'en-US': '{n} over {d}' },
 
   // --- teacher dashboard ------------------------------------------------
-  'm.dashTitle':     { 'zh-HK': '學習儀表板 ✦ 杯澳四則特訓', 'en-US': 'Learning dashboard ✦ Pui O Arithmetic Drills' },
-  'm.dashDesc':      { 'zh-HK': '杯澳四則特訓 - 學習儀表板，查看你的學習進度與弱點分析', 'en-US': 'Pui O Arithmetic Drills — progress and weak-point analysis' },
+  'm.dashTitle':     { 'zh-HK': '學習儀表板 ✦ 杯澳四則特訓', 'en-US': 'Learning dashboard ✦ Bui O Arithmetic Drills' },
+  'm.dashDesc':      { 'zh-HK': '杯澳四則特訓 - 學習儀表板，查看你的學習進度與弱點分析', 'en-US': 'Bui O Arithmetic Drills — progress and weak-point analysis' },
   'm.navTeacherDash': { 'zh-HK': '教師儀表板', 'en-US': 'Teacher dashboard' },
   'm.navTeacherTopics': { 'zh-HK': '題目列表', 'en-US': 'Question bank' },
   'm.navMyProgress': { 'zh-HK': '我的學習', 'en-US': 'My progress' },
@@ -196,7 +196,7 @@ BuiI18n.register({
   'm.catOther':      { 'zh-HK': '其他', 'en-US': 'Other' },
 
   // --- question-type picker --------------------------------------------
-  'm.pickerTitle':   { 'zh-HK': '選擇題型 ✦ 杯澳四則特訓', 'en-US': 'Choose a question type ✦ Pui O Arithmetic Drills' },
+  'm.pickerTitle':   { 'zh-HK': '選擇題型 ✦ 杯澳四則特訓', 'en-US': 'Choose a question type ✦ Bui O Arithmetic Drills' },
   'm.pickerBack':    { 'zh-HK': '返回', 'en-US': 'Back' },
   'm.pickerHeading': { 'zh-HK': '選擇題型練習', 'en-US': 'Practise by question type' },
   'm.pickerLead1':   { 'zh-HK': '選一個題型開始練習', 'en-US': 'Pick a type to start' },

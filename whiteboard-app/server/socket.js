@@ -137,12 +137,33 @@ module.exports = function(io, app, {
     notifyRoom(roomId, message);
   }
 
+  /** Sets who may join and shows out connected pupils who no longer belong. */
+  function applyAudience(roomId, room, rules, students) {
+    room.audienceRules = rules;
+    // Enforce the new scope for connected students too, while keeping saved
+    // boards available if their accounts become eligible again later.
+    const enrollments = new Map(students.map(student => [student.studentId, student]));
+    for (const [key, participant] of room.students) {
+      if (canSee(room, { role: 'student', studentId: participant.studentId }, enrollments.get(participant.studentId))) continue;
+      for (const id of participant.sockets) {
+        const client = io.sockets.sockets.get(id);
+        if (client) {
+          const lang = serverI18n.resolveLang({ headers: client.handshake.headers });
+          client.emit('error', lang === 'en-US' ? serverI18n.translate('你不屬於這個課堂。') : '你不屬於這個課堂。');
+          client.leave(roomId);
+          room.studentSocketKeys.delete(id);
+        }
+      }
+      room.students.delete(key);
+    }
+  }
+
   function emitStudentList(roomId) {
     const room = rooms.get(roomId);
     if (!room || !room.teacherSocket) return;
     const studentList = [];
     for (const [participantKey, participant] of room.students) {
-      studentList.push({ socketId: participantKey, name: participant.name, studentId: participant.studentId || null });
+      studentList.push({ socketId: participantKey, name: participant.name, studentId: participant.studentId || null, ...(participant.surface ? { surface: participant.surface } : {}) });
     }
     io.to(room.teacherSocket).emit('student-list', studentList);
   }
@@ -314,23 +335,7 @@ module.exports = function(io, app, {
     const { students } = await rosterProvider();
     if (rules.length && !students.some(student => audience.matchesRules(student, rules))) fail('所選班級或組別沒有學生。', 400);
     if (rooms.get(roomId) !== room) fail('課堂已關閉，請重新開啟。', 404);
-    room.audienceRules = rules;
-    // Enforce the new scope for connected students too, while keeping saved
-    // boards available if their accounts become eligible again later.
-    const enrollments = new Map(students.map(student => [student.studentId, student]));
-    for (const [key, participant] of room.students) {
-      if (canSee(room, { role: 'student', studentId: participant.studentId }, enrollments.get(participant.studentId))) continue;
-      for (const id of participant.sockets) {
-        const client = io.sockets.sockets.get(id);
-        if (client) {
-          const lang = serverI18n.resolveLang({ headers: client.handshake.headers });
-          client.emit('error', lang === 'en-US' ? serverI18n.translate('你不屬於這個課堂。') : '你不屬於這個課堂。');
-          client.leave(roomId);
-          room.studentSocketKeys.delete(id);
-        }
-      }
-      room.students.delete(key);
-    }
+    applyAudience(roomId, room, rules, students);
     emitStudentList(roomId);
     const payload = { audienceRules: rules, audienceLabel: audience.describeRules(rules) };
     save(req.params.roomId);
@@ -396,7 +401,7 @@ module.exports = function(io, app, {
       if (typeof ack === 'function') ack({ ok: true });
     });
 
-    socket.on('join-room', async ({ roomId, name, isTeacher, roomType, audienceRules } = {}) => {
+    socket.on('join-room', async ({ roomId, name, isTeacher, roomType, audienceRules, audienceChosen } = {}) => {
       try {
         await ready();
         if (!socket.connected) return;
@@ -415,6 +420,18 @@ module.exports = function(io, app, {
           if (!socket.connected) return;
           if (rooms.get(roomId) !== existingRoom) fail('課堂已關閉，請重新開啟。', 404);
           if (!canSee(existingRoom, session, student)) fail('你不屬於這個課堂。');
+        }
+        // Classes chosen for a new lesson also count for a board that was never ended.
+        let resumed = false;
+        if (isTeacher && existingRoom && audienceChosen === true) {
+          const rules = audience.normalizeRules(audienceRules);
+          resumed = true;
+          if (JSON.stringify(rules) !== JSON.stringify(existingRoom.audienceRules)) {
+            const { students } = await rosterProvider();
+            if (!socket.connected) return;
+            if (rooms.get(roomId) !== existingRoom) fail('課堂已關閉，請重新開啟。', 404);
+            applyAudience(roomId, existingRoom, rules, students);
+          }
         }
         // Only teachers create rooms. A student reconnecting after an actual
         // end/expiry must not silently create an empty replacement classroom.
@@ -449,7 +466,7 @@ module.exports = function(io, app, {
           emitBuzzerState(roomId);
           for (const participantKey of room.studentBoards.keys()) emitBoardSnapshotToSocket(roomId, participantKey, socket.id);
           emitTeacherConnection(roomId, roomId, earlyRoomState ? [socket.id] : []);
-          socket.emit('room-audience', { audienceRules: room.audienceRules, audienceLabel: audience.describeRules(room.audienceRules) });
+          socket.emit('room-audience', { audienceRules: room.audienceRules, audienceLabel: audience.describeRules(room.audienceRules), ...(resumed ? { resumed } : {}) });
         } else {
           const participantKey = socket.data.studentId ? `student:${socket.data.studentId}` : `guest:${socket.id}`;
           socket.data.studentKey = participantKey;
@@ -568,6 +585,15 @@ module.exports = function(io, app, {
         || !room.buzzer || room.buzzer.id !== roundId || room.buzzer.active) return;
       room.buzzer.dismissed = true;
       emitBuzzerState(roomId);
+    });
+
+    // The proportions of a pupil's board, so that the teacher sees it in the same shape.
+    socket.on('board-surface', (data) => {
+      const room = rooms.get(socket.data.roomId), participantKey = room?.studentSocketKeys.get(socket.id), participant = room?.students.get(participantKey);
+      const width = data?.width, height = data?.height;
+      if (!participant || ![width, height].every(n => Number.isFinite(n) && n > 0 && n <= 10000) || Math.max(width / height, height / width) > 10) return;
+      participant.surface = { width, height };
+      if (room.teacherSocket) io.to(room.teacherSocket).emit('board-surface', { studentId: participantKey, width, height });
     });
 
     socket.on('draw', (data) => {

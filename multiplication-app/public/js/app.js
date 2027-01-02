@@ -213,13 +213,16 @@ function setMessage(message, type = '') {
   state.messageType = type;
 }
 
+let dataRequest = 0;
 async function loadData({ keepDraws = false } = {}) {
+  const request = ++dataRequest;
   state.loading = true;
   render();
   try {
     const requestedGroup = state.group;
     const requestedGrade = state.grade;
     const data = await api(`/?group=${encodeURIComponent(requestedGroup)}&grade=${encodeURIComponent(requestedGrade)}`);
+    if (request !== dataRequest) return; // another group was chosen meanwhile
     state.groups = data.groups || [];
     state.grades = data.grades || [];
     state.students = data.students || [];
@@ -241,13 +244,16 @@ async function loadData({ keepDraws = false } = {}) {
     if (!keepDraws) state.draws = null;
     setMessage('');
   } catch (error) {
+    if (request !== dataRequest) return;
     state.students = [];
     state.recent = [];
     setMessage('');
     window.BuiLoading.recover(error, () => loadData({ keepDraws }));
   } finally {
-    state.loading = false;
-    render();
+    if (request === dataRequest) {
+      state.loading = false;
+      render();
+    }
   }
 }
 

@@ -202,7 +202,7 @@ function loadGameRuntime() {
     const loading = loadPhaser().then(async Phaser => {
       const [{ buildCourse, validateCourse }, { GameScene }] = await Promise.all([
         import('./course.js?v=20260907-ipad-perf-3'),
-        import('./GameScene.js?v=20261226-trinkets'),
+        import('./GameScene.js?v=20261230'),
       ]);
       return { Phaser, buildCourse, validateCourse, GameScene };
     });

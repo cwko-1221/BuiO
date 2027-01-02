@@ -64,7 +64,7 @@ module.exports = function registerArcade(io, app, { hostGraceMs = 60_000, now = 
     const players = ranked(room), asked = new Map();
     for (const player of players) for (const [index, miss] of player.run.missed) { const all = asked.get(index) || { pupils: 0, times: 0 }; all.pupils++; all.times += miss.times; asked.set(index, all); }
     return {
-      players: players.map((player, index) => ({ ...row(room, player), place: index + 1, bestStreak: player.run.bestStreak })),
+      players: players.map(player => ({ ...row(room, player), place: players.findIndex(other => other.score === player.score) + 1, bestStreak: player.run.bestStreak })),
       shared: shared(room), ...(room.fields ? { points: fields.scores(room), fields: fields.view(room) } : {}),
       hard: [...asked].sort((a, b) => b[1].pupils - a[1].pupils || b[1].times - a[1].times).slice(0, 6).map(([index, miss]) => {
         const question = room.set.questions[index];
@@ -77,7 +77,7 @@ module.exports = function registerArcade(io, app, { hostGraceMs = 60_000, now = 
     room.phase = 'ended'; try { room.rules.close?.(room.shared, [...room.players.values()]); } catch (error) { console.error('[arcade] close', room.game.id, error); }
     const all = results(room);
     for (const player of room.players.values()) if (player.socketId) {
-      nsp.to(player.socketId).emit('room:ended', { place: all.players.findIndex(item => item.key === player.key) + 1, players: all.players.slice(0, 40), shared: all.shared, points: all.points?.[player.field], team: player.team, review: player.run.review() });
+      nsp.to(player.socketId).emit('room:ended', { place: all.players.find(item => item.key === player.key)?.place, players: all.players.slice(0, 40), shared: all.shared, points: all.points?.[player.field], team: player.team, review: player.run.review() });
     }
     if (room.hostSocket) nsp.to(room.hostSocket).emit('room:ended', all);
     drop(room); nsp.in(room.code).socketsLeave(room.code);

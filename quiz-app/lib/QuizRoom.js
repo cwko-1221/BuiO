@@ -106,7 +106,7 @@ class QuizRoom {
   leaderboard() {
     return [...this.players.values()]
       .sort((a, b) => b.score - a.score || b.correct - a.correct || a.responseMs - b.responseMs || a.joinedAt - b.joinedAt || a.key.localeCompare(b.key))
-      .map((p, index) => ({ key: p.key, name: p.name, score: p.score, correct: p.correct, rank: index + 1, connected: p.connected, gained: this.participants.has(p.key) ? p.last?.points || 0 : 0 }));
+      .map((p, index, all) => ({ key: p.key, name: p.name, score: p.score, correct: p.correct, rank: all.findIndex(q => q.score === p.score) + 1, connected: p.connected, gained: this.participants.has(p.key) ? p.last?.points || 0 : 0 }));
   }
 
   common(now = Date.now()) {

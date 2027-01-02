@@ -1,10 +1,11 @@
+import { say } from '../utils/say';
 import styles from './ConnectionNotice.module.css';
 
 const MESSAGES = {
-    connecting: '正在連接課堂…',
-    reconnecting: '網絡暫時中斷，正在重新連線；請保留此頁面。',
-    'teacher-reconnecting': '老師暫時斷線，正在重新連線；課堂和筆跡已保留。',
-    unavailable: '未能連接課堂，請確認登入狀態及課堂是否仍然開放。',
+    connecting: say('正在連接課堂…', 'Connecting to the class…'),
+    reconnecting: say('網絡暫時中斷，正在重新連線；請保留此頁面。', 'The connection was lost. Reconnecting; please keep this page open.'),
+    'teacher-reconnecting': say('老師暫時斷線，正在重新連線；課堂和筆跡已保留。', 'Your teacher is reconnecting. The class and your writing are kept.'),
+    unavailable: say('未能連接課堂，請確認登入狀態及課堂是否仍然開放。', 'The class could not be reached. Check that you are signed in and that it is still open.'),
 };
 
 export default function ConnectionNotice({ status }) {

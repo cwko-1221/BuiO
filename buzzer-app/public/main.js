@@ -43,7 +43,9 @@ function lockStudentZoom() {
     if ((event.ctrlKey || event.metaKey) && (['+', '=', '-', '_', '0'].includes(event.key) || ['NumpadAdd', 'NumpadSubtract', 'Numpad0'].includes(event.code))) event.preventDefault();
   }, capture);
 }
-const english = () => user?.language === 'en-US';
+// The page's language is the one of every other page; an account without it falls back to its own setting.
+const english = () => (window.BuiI18n?.lang || user?.language) === 'en-US';
+const audienceName = label => !english() ? label : String(label || '').replaceAll('所有學生', 'All pupils').replaceAll('所有班級', 'All classes').replaceAll('全部組別', 'all groups').replaceAll('中文', 'Chinese').replaceAll('英文', 'English').replaceAll('數學', 'Maths').replaceAll('、', ', ');
 const tr = (zh, en) => english() ? en : zh;
 const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const api = async (path, body) => {
@@ -149,6 +151,7 @@ function phase() {
   return session.phase;
 }
 function remaining() { return Math.min(3, Math.max(1, Math.ceil((session.opensAt - serverTime()) / 1000))); }
+let pressedAt = -1000;
 let lastRound = '', heard = new Set();
 function announce(current) {
   const key = session.id + ':' + session.round;
@@ -176,6 +179,8 @@ function renderSession() {
   document.querySelectorAll('[data-action]').forEach(button => {
     const activate = () => {
       const action = button.dataset.action;
+      // The second press of a double tap would fall on the button that took this one's place.
+      if (action !== 'buzz') { if (performance.now() - pressedAt < 600) return; pressedAt = performance.now(); }
       void act(action === 'correct' || action === 'wrong' ? 'judge' : action,
         action === 'correct' || action === 'wrong' ? { correct: action === 'correct' } : {});
     };
@@ -196,8 +201,8 @@ function renderTeacher(current) {
     ? `<p>${tr('請判斷同學的答案', 'Judge the student’s answer')}</p><div class="judging">${button('correct', tr('✓ 正確', '✓ Correct'), 'correct')}${button('wrong', tr('✕ 錯誤', '✕ Incorrect'), 'wrong')}</div>${button('cancel', tr('取消本題', 'Cancel question'), 'cancel')}`
     : `<p>${session.verdict ? tr(`答對了！已加入 ${session.points} 寵物金幣`, `Correct! ${session.points} pet coins awarded`) : tr('答案錯誤，本題不加分', 'Incorrect. No points awarded.')}</p>${button('start', tr('下一題 · 搶答', 'Next question · Buzz'))}`}`;
   else stage = `<div class="stage-symbol">✓</div><h2>${tr('課堂已結束', 'Class ended')}</h2><p>${tr('已獲得的分數已加入學生的 寵物金幣。', 'Earned points have been added to students’ pet coins.')}</p><a class="primary" href="/buzzer">${tr('開啟新課堂', 'Open a new class')}</a>`;
-  app.innerHTML = `<div class="session-head"><div><h1>${tr('搶答課堂', 'Buzz classroom')}</h1><p class="muted">${esc(session.targetLabel)} · ${tr(`每題 ${session.points} 分 / 金幣`, `${session.points} points / coins per question`)}</p></div>${current !== 'ended' ? button('end', tr('結束課堂', 'End class'), 'end') : ''}</div>
-    <div class="teacher-layout"><section class="panel stage" aria-live="polite"><div class="round-label">${tr(`第 ${session.round || 1} 題`, `Question ${session.round || 1}`)}</div>${stage}</section><aside class="panel roster"><h2>${tr('已加入學生', 'Joined students')} <span class="muted">${session.participantCount}</span></h2><div class="roster-list">${[...(session.participants || [])].sort((a, b) => b.score - a.score).map(row => `<div class="participant"><div>${esc(row.name)}<small>${tr(`成功搶答 ${row.successes} 次`, `${row.successes} successful buzzes`)}</small></div><b>${row.score} ${tr('分', 'pts')}</b></div>`).join('') || `<p class="roster-empty">${tr('學生可從平台「課堂」加入。', 'Students can join from Classes on the portal.')}</p>`}</div></aside></div>`;
+  app.innerHTML = `<div class="session-head"><div><h1>${tr('搶答課堂', 'Buzz classroom')}</h1><p class="muted">${esc(audienceName(session.targetLabel))} · ${tr(`每題 ${session.points} 分 / 金幣`, `${session.points} points / coins per question`)}</p></div>${current !== 'ended' ? button('end', tr('結束課堂', 'End class'), 'end') : ''}</div>
+    <div class="teacher-layout"><section class="panel stage" aria-live="polite"><div class="round-label">${tr(`第 ${session.round || 1} 題`, `Question ${session.round || 1}`)}</div>${stage}</section><aside class="panel roster"><h2>${tr('已加入學生', 'Joined students')} <span class="muted">${session.participantCount}</span></h2><div class="roster-list">${[...(session.participants || [])].sort((a, b) => b.score - a.score).map(row => `<div class="participant"><div>${esc(row.name)}<small>${tr(`成功搶答 ${row.successes} 次`, `Buzzed first: ${row.successes}`)}</small></div><b>${row.score} ${tr('分', 'pts')}</b></div>`).join('') || `<p class="roster-empty">${tr('學生可從平台「課堂」加入。', 'Students can join from Classes on the portal.')}</p>`}</div></aside></div>`;
 }
 function renderStudent(current) {
   lockStudentZoom();
@@ -208,7 +213,7 @@ function renderStudent(current) {
   else if (current === 'open') content = `${button('buzz', tr('搶答', 'Buzz'), 'buzz-button')}<p style="margin-top:30px">${tr('按下按鈕，爭取回答！', 'Press the button to answer!')}</p>`;
   else if (current === 'claimed') content = session.winner?.studentId === user.id
     ? `<div class="stage-symbol" style="margin:0 auto 24px">✓</div><h1>${tr('你成功搶答！', 'You buzzed first!')}</h1><p>${tr('請回答老師的問題', 'Answer your teacher’s question')}</p>`
-    : `<h1>${tr('等待問題', 'Waiting for a question')}</h1><p>${tr('已有同學搶答，等待老師。', 'A classmate buzzed first. Wait for your teacher.')}</p>`;
+    : `<h1>${tr('這次慢了一點', 'Just missed it')}</h1><p>${tr('已有同學搶先，留意下一題。', 'A classmate buzzed first. Get ready for the next one.')}</p>`;
   else if (current === 'judged') content = session.winner?.studentId === user.id
     ? `<h1>${session.verdict ? tr(`答對了！+${session.points} 金幣`, `Correct! +${session.points} coins`) : tr('本題不加分', 'No points this time')}</h1><p>${tr('等待下一題', 'Waiting for the next question')}</p>`
     : `<h1>${tr('等待問題', 'Waiting for a question')}</h1>`;
@@ -222,7 +227,7 @@ function renderSetup() {
   const submit = document.querySelector('#createClass');
   let creating = false, restrictedEmpty = false;
   audienceEditor = mountAudienceEditor(document.querySelector('#audienceEditor'), {
-    roster, rules: [], language: user.language || 'zh-HK',
+    roster, rules: [], language: english() ? 'en-US' : 'zh-HK',
     onChange(rules, count) {
       const restricted = rules.length > 0 && rules.every(rule => rule.classNames.length || rule.groupNames.length);
       restrictedEmpty = restricted && count === 0;
@@ -236,13 +241,14 @@ function renderSetup() {
     try {
       const data = await api('/sessions', { audienceRules: audienceEditor.getRules(), points: Number(document.querySelector('#points').value) });
       await enter(data.session.id);
+      if (data.session.resumed) notice(tr('你在另一部裝置已開啟搶答課堂，已返回該課堂；剛才選擇的班級未有套用。', 'You already have a buzz class open on another device, so you are back in it. The classes you just chose were not applied.'));
     } catch (error) { notice(error.message); }
     finally { creating = false; submit.disabled = restrictedEmpty; }
   });
 }
 async function renderList() {
   const { sessions } = await api('/sessions');
-  app.innerHTML = `<h1>${tr('課堂', 'Classes')}</h1><p class="lead">${tr('選擇老師的搶答課堂加入。', 'Join your teacher’s buzz classroom.')}</p><div class="student-list">${sessions.map(row => `<section class="panel class-card"><div><h2>${esc(row.teacherName)}</h2><p class="muted">${esc(row.roomCode)} · ${tr('搶答課堂', 'Buzz classroom')}</p></div><button class="primary" data-join="${row.id}">${tr('加入課堂', 'Join class')}</button></section>`).join('') || `<section class="panel"><p class="muted">${tr('等待老師開啟課堂', 'Waiting for your teacher to open a class')}</p></section>`}</div>`;
+  app.innerHTML = `<h1>${tr('課堂', 'Classes')}</h1><p class="lead">${tr('選擇老師的搶答課堂加入。', 'Join your teacher’s buzz classroom.')}</p><div class="student-list">${sessions.map(row => `<section class="panel class-card"><div><h2>${esc(row.teacherName)}</h2><p class="muted">${esc(audienceName(row.roomCode))} · ${tr('搶答課堂', 'Buzz classroom')}</p></div><button class="primary" data-join="${row.id}">${tr('加入課堂', 'Join class')}</button></section>`).join('') || `<section class="panel"><p class="muted">${tr('等待老師開啟課堂', 'Waiting for your teacher to open a class')}</p></section>`}</div>`;
   document.querySelectorAll('[data-join]').forEach(button => button.addEventListener('click', () => enter(button.dataset.join).catch(error => notice(error.message))));
 }
 async function init() {
@@ -253,6 +259,7 @@ async function init() {
   document.documentElement.lang = english() ? 'en-US' : 'zh-HK';
   document.querySelector('#back').textContent = tr('返回平台', 'Back to platform');
   document.querySelector('#title').textContent = tr('搶答課堂', 'Buzz classroom');
+  document.title = tr('搶答課堂 · BuiO', 'Buzz classroom · BuiO');
   if (user.role === 'teacher') {
     window.BuiSound?.arm();
     document.querySelector('#connection').insertAdjacentHTML('beforebegin','<buio-sound compact></buio-sound>');

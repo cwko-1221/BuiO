@@ -686,6 +686,9 @@ export function buildFilter(api) {
     }
   }
 
+  // What the panel shows: it falls from the top of the scale to the reading.
+  const shownTurbidity = () => Math.round(90 - THREE.MathUtils.clamp((.62 - meter.userData.needlePivot.rotation.z) / 1.34, 0, 1) * 60);
+
   api.onAction = (action) => {
     if (filterLayers[action.subject]) installLayer(action.subject);
     if (action.subject === 'muddy-water') {
@@ -766,6 +769,9 @@ export function buildFilter(api) {
         turbidityDisplay.userData.setText(`濁度：低 ${Math.round(90 - turbidity * 60)} NTU`, '#60e0bb');
       }
     },
+    // The number is asked for once it stands still.
+    readingReady: () => sensorInserted && !filtering && shownTurbidity() === 30,
+    getState: () => ({ experiment: 'water-filter', filtering, sensorInserted, turbidityNtu: sensorInserted ? shownTurbidity() : null }),
     dispose() {},
   };
 }
@@ -1037,6 +1043,8 @@ export function buildForces(api) {
       // actually rolls on, so the roughness is applied to the track's contact
       // material. Leaving the board's own collider in play made it a kerb.
       const destination = new THREE.Vector3(hinge.x + 2.48, .1, hinge.z);
+      rough.position.copy(destination);
+      rough.rotation.set(0, 0, 0);
       api.setPhysicsPose?.('rough-track', worldPoint(api, destination), worldQuaternion(api), { dynamic: false });
       api.setPhysicsEnabled?.('rough-track', false);
       api.setPhysicsMaterial?.('force-runout-surface', { friction: roughFriction, restitution: .02 });
@@ -1080,11 +1088,23 @@ export function buildForces(api) {
       }
 
     },
+    // The distance can be read once the car stands still.
+    // The whole way the car takes, in pieces that follow the slope.
+    watched: () => {
+      if (!running) return [];
+      const stops = [0, .25, .5, .75, 1].map((part) => startPosition.clone().lerp(hinge, part));
+      stops.push(hinge.clone().setX(hinge.x + runLength));
+      return stops.slice(1).map((to, index) => new THREE.Box3().setFromPoints([worldPoint(api, stops[index]), worldPoint(api, to)])
+        .expandByVector(new THREE.Vector3(.1, 0, .3)).expandByPoint(worldPoint(api, to.clone().setY(Math.max(to.y, stops[index].y) + .75))));
+    },
+    described: () => [cart, rampPivot, runTarget, ...[smoothStopMarker, roughStopMarker].filter((marker) => marker.visible)],
+    readingReady: () => Number.isFinite(roughInstalled ? trialMetres.rough : trialMetres.smooth),
     getState() {
       return {
         experiment: 'force-coaster',
         angleDeg: currentAngle,
         roughInstalled,
+        roughOnTrack: Math.hypot(rough.position.x - hinge.x - 2.48, rough.position.z - hinge.z) < .05,
         running,
         cartSpeed: Number(lastCartSpeed.toFixed(3)),
         comparisonReady,
@@ -1721,6 +1741,8 @@ export function buildAirExpansion(api) {
     bubbles.push({ bubble, phase: index / 14, angle: index * 2.399, radius: .3 + (index % 5) * .13 });
   }
 
+  // On a phone the reading is short enough to stand beside the flask, not over it.
+  const phone = () => window.innerWidth <= 640 || window.innerHeight <= 480 && window.innerWidth <= 960;
   const readout = dynamicDisplay('氣球未套上樽口', { scale: [3.1, .84] });
   readout.position.set(0, 3.05, -2.6);
   api.root.add(readout);
@@ -1752,15 +1774,16 @@ export function buildAirExpansion(api) {
 
   function updateReadout() {
     if (!attached) { readout.userData.setText('氣球未套上樽口', '#8fb7c4'); return; }
-    const volume = balloonVolumeMl();
+    // The number goes with the balloon, not ahead of it.
+    const volume = Math.round(shownVolume);
     if (bath === null) {
-      readout.userData.setText(`室溫 ${roomTemperature} °C · 氣球 0 mL`, '#8fb7c4');
+      readout.userData.setText(phone() ? `${roomTemperature} °C · 0 mL` : `室溫 ${roomTemperature} °C · 氣球 0 mL`, '#8fb7c4');
       return;
     }
     const sign = volume >= 0 ? '+' : '−';
     const accent = bath === 'hot' ? '#f0a37a' : '#8fd4e6';
     readout.userData.setText(
-      `水溫 ${Math.round(bathTemperature())} °C · 氣球 ${sign}${Math.abs(Math.round(volume))} mL`,
+      phone() ? `${Math.round(bathTemperature())} °C · ${sign}${Math.abs(Math.round(volume))} mL` : `水溫 ${Math.round(bathTemperature())} °C · 氣球 ${sign}${Math.abs(Math.round(volume))} mL`,
       accent,
     );
   }
@@ -1874,6 +1897,9 @@ export function buildAirExpansion(api) {
       }
       updateReadout();
     },
+    // What the balloon did is asked once it has done it.
+    readingReady: () => attached && Boolean(bath) && Math.abs(shownVolume - balloonVolumeMl()) < .5,
+    described: () => [bottle],
     getState() {
       const volume = balloonVolumeMl();
       return {
