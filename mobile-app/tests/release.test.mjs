@@ -42,6 +42,10 @@ test('the workflows: by hand only, protected, pinned, read-only, and the same in
   assert.equal(flow.on.workflow_dispatch.inputs.action.default, 'check');
   const gate = job.steps.findIndex(step => step.run === 'npm run check:services');
   assert.ok(gate >= 0 && gate < job.steps.indexOf(withSecrets[0]));
+  assert.equal(job.steps[gate].id, 'services');
+  assert.equal(job.steps[gate]['continue-on-error'], "${{ inputs.action == 'check' }}");
+  assert.equal(job.steps.at(-1).if, "always() && steps.services.outcome == 'failure'");
+  assert.match(job.steps.at(-1).run, /exit 1/);
   assert.equal(job.steps[0].with['persist-credentials'], false);
   const folders = job.steps[0].with['sparse-checkout'].trim().split(/\s+/);
   const consent = await read('tests/consent.test.mjs');
