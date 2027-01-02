@@ -43,6 +43,27 @@ export async function publicPages(origin, get = fetch) {
 }
 
 /** Errors, warnings about signing and results, without the account's own numbers. */
+export function validationSummary(raw, hide = []) {
+  const doc = JSON.parse(raw);
+  const messages = new Set();
+  let failed = false;
+  function visit(value, key = '', issue = false) {
+    if (value == null) return;
+    const field = key.toLowerCase().replace(/[-_]/g, '');
+    if (/^(?:product|validation)?errors?$/.test(field) && (typeof value === 'object' ? Object.keys(value).length : value)) failed = true;
+    if (typeof value === 'object') {
+      for (const [name, child] of Object.entries(value)) visit(child, name, issue || /warnings?|errors?|issues?/.test(field));
+    } else if (/^(?:message|description|localizeddescription|nslocalizeddescription|failureReason|nslocalizedfailurereason|detail|title|code|severity|status|result)$/i.test(field)
+      || (issue && (/^\d+$/.test(field) || /warnings?|errors?/.test(field)))) {
+      const safe = hide.filter(Boolean).reduce((s, id) => s.replaceAll(id, '***'), String(value))
+        .replace(/Bearer\s+\S+|[\w.+-]+@[\w.-]+|\S{80,}/gi,'***').replace(/[\r\n]+/g,' ').slice(0,600);
+      messages.add(field + ': ' + safe);
+    }
+  }
+  visit(doc);
+  return { failed, messages: [...messages].slice(0,25) };
+}
+
 export function telling(output, hide = []) {
   const lines = output.replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '***').replace(/Bearer\s+\S+/gi, 'Bearer ***').split('\n').filter(line => /(?:^|\s)(?:fatal )?error:|\bwarning\b|ITMS-\d+|asset validation|validation with warnings|\*\* .* \*\*|ERROR|No errors|UPLOAD SUCCEEDED|VERIFY SUCCEEDED|Validation (?:failed|errors)|"?message"?\s*[:=]|exportArchive/i.test(line));
   return [...new Set(lines)].slice(-60).map(line => hide.filter(Boolean).reduce((text, value) => text.replaceAll(value, '***'), line.trim()).slice(0, 600));

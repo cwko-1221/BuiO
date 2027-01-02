@@ -32,6 +32,10 @@ async function check(address, api = false) {
   } catch (error) { faults.push(address + ' — ' + (error.cause?.code || error.message)); }
 }
 const jobs = [publicPages(backendUrl).then(messages => faults.push(...messages))];
+if (backupUrl && backupUrl !== backendUrl) jobs.push(publicPages(backupUrl).then(messages => {
+  console.log('Backup privacy and support pages, unresolved:', messages.length);
+  faults.push(...messages);
+}));
 for (const origin of new Set([backendUrl,backupUrl,reviewUrl].filter(Boolean))) {
   jobs.push((async () => {
     if (origin === reviewUrl) {

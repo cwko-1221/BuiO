@@ -7,6 +7,7 @@ import { appendFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { checkApp } from './ios-check.mjs';
+import { validationSummary } from './release-parts.mjs';
 import { releaseInputs, exportOptions, publicPages, telling } from './release-parts.mjs';
 
 if (process.platform !== 'darwin') throw new Error('A release is built on macOS only.');
@@ -23,7 +24,14 @@ function run(title, command, args) {
   if (result.error) throw result.error;
   const output = `${result.stdout}\n${result.stderr}`;
   // The whole log names the account; print only what helps.
-  for (const line of telling(output, [keyId, issuerId, teamId])) console.log(line);
+  const hidden = [keyId, issuerId, teamId];
+  if (args.includes('--output-format')) {
+    let summary;
+    try { summary = validationSummary(result.stdout, hidden); }
+    catch { throw new Error('Apple validation returned unreadable JSON.'); }
+    for (const message of summary.messages) console.log('Apple validation ' + message);
+    if (summary.failed) throw new Error('Apple validation reported errors.');
+  } else for (const line of telling(output, hidden)) console.log(line);
   // altool has returned success after a refused upload in the past.
   if (result.status !== 0 || /UPLOAD FAILED|VERIFY FAILED|Validation failed/i.test(output)) throw new Error(`${title} failed (${result.status}).`);
   return output;
@@ -53,7 +61,7 @@ try {
   // altool finds AuthKey_<id>.p8 by itself in this folder.
   clean.API_PRIVATE_KEYS_DIR = temporary;
   const account = ['--api-key', keyId, '--api-issuer', issuerId];
-  run('Ask Apple to check it', 'xcrun', ['altool', '--validate-app', ipa, '--platform', 'ios', ...account]);
+  run('Ask Apple to check it', 'xcrun', ['altool', '--validate-app', ipa, '--platform', 'ios', '--output-format', 'json', ...account]);
   if (upload) run('Send it to App Store Connect', 'xcrun', ['altool', '--upload-package', ipa, '--platform', 'ios', '--apple-id', appleId,
     '--bundle-id', settings.appId, '--bundle-version', buildNumber, '--bundle-short-version-string', settings.version, ...account]);
   const words = upload ? `Sent ${facts.version} (${facts.build}). Apple now processes it; it then appears under TestFlight.`

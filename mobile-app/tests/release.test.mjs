@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { parse } from 'yaml';
+import { validationSummary } from '../scripts/release-parts.mjs';
+
+test('structured Apple validation reports safe details and blocks errors', () => {
+  const data = {warnings: [{message:'Missing TEAM123456 asset', account:'private'}], errors:[]};
+  assert.deepEqual(validationSummary(JSON.stringify(data), ['TEAM123456']), {failed:false,messages:['message: Missing *** asset']});
+  assert.equal(validationSummary('{"product-errors":[{"code":42}]}').failed,true);
+});
 import { releaseInputs, exportOptions, publicPages, telling } from '../scripts/release-parts.mjs';
 
 const root = new URL('../', import.meta.url), read = file => readFile(new URL(file, root), 'utf8');
