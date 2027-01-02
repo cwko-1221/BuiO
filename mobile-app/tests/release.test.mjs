@@ -31,11 +31,18 @@ test('the printed log leaves out the account and keeps the error', () => {
 });
 
 test('nothing is sent while a public page is missing, asks for a sign-in or has blanks', async () => {
-  const answer = (status, text) => async () => ({ status, text: async () => text });
+  const answer = (status, text, headers = new Headers()) => async () => ({ status, headers, text: async () => text });
   assert.deepEqual(await publicPages('https://example.test', answer(200, '<main>x</main>')), []);
   assert.equal((await publicPages('https://example.test', answer(302, ''))).length, 4);
   assert.match((await publicPages('https://example.test', answer(200, '<main><mark class="blank">x</mark></main>')))[0], /blanks/);
   assert.equal((await publicPages('https://example.test', async () => { throw Error('offline'); })).length, 4);
+  const cfHeaders = new Headers({ 'cf-ray': '123', 'cf-mitigated': 'challenge' });
+  const cfThenOk = async url => url.startsWith('https://primary.test') ? { status: 403, headers: cfHeaders, text: async () => '' } : { status: 200, headers: new Headers(), text: async () => '<main>ok</main>' };
+  assert.deepEqual(await publicPages('https://primary.test', cfThenOk, { fallbackOrigin: 'https://backup.test' }), []);
+  const cfThenFail = async url => url.startsWith('https://primary.test') ? { status: 403, headers: cfHeaders, text: async () => '' } : { status: 500, headers: new Headers(), text: async () => '' };
+  assert.ok((await publicPages('https://primary.test', cfThenFail, { fallbackOrigin: 'https://backup.test' })).length >= 4);
+  const plain403 = async url => url.startsWith('https://primary.test') ? { status: 403, headers: new Headers(), text: async () => '' } : { status: 200, headers: new Headers(), text: async () => '<main>ok</main>' };
+  assert.equal((await publicPages('https://primary.test', plain403, { fallbackOrigin: 'https://backup.test' })).length, 4);
 });
 
 test('the workflows: by hand only, protected, pinned, read-only, and the same in both places', async t => {

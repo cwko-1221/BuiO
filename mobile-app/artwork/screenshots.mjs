@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url)), require = create
 const { webkit } = require('playwright'), bcrypt = require('bcryptjs'), sharp = require('sharp');
 if (!process.argv[2]) throw new Error('Name a folder for the pictures.');
 const output = path.resolve(process.argv[2]), languages = process.argv[3] ? [process.argv[3]] : ['zh', 'en'];
-const SIZES = { iphone: { width: 402, height: 874, scale: 3 }, ipad: { width: 1032, height: 1376, scale: 2 } }; // 1206 x 2622 and 2064 x 2752
+const SIZES = { iphone: { width: 440, height: 956, scale: 3 }, ipad: { width: 1032, height: 1376, scale: 2 } }; // 1320 x 2868 and 2064 x 2752
 const SCENES = [ // name, address, what to press, seconds to wait after it
   ['1-home', '/'], ['2-math', '/quiz.html'], ['3-science-lab', '/science-lab'],
   ['4-experiment', '/science-lab/material-changes/', null, 4], ['5-pet', '/pet', 'button:has-text("開始孵化"), button:has-text("Hatch")', 9]];
@@ -35,10 +35,15 @@ try {
       await page.goto(address, { waitUntil: 'load' }); await page.waitForTimeout(address === '/pet' || address === '/science-lab' ? 6000 : 2500);
       if (press) await page.locator(press).first().click({ timeout: 25000 });
       if (seconds) await page.waitForTimeout(seconds * 1000);
+      if (address === '/science-lab/material-changes/') {
+        await page.locator('#stage[data-kind="observe"] .observation-figure img').waitFor({ state: 'visible', timeout: 30000 });
+        await page.waitForTimeout(800);
+      }
+      if (address === '/pet') await page.locator('[data-action="back-home"]:visible').first().waitFor({timeout:30000});
       // Apple refuses pictures with transparency.
       await sharp(await page.screenshot()).flatten({ background: '#fffdf8' }).removeAlpha().png().toFile(path.join(folder, name + '.png'));
     }
     await context.close(); console.log(`${language} ${device}: ${SCENES.length} pictures`);
   }
-} finally { await browser?.close(); server.kill(); }
+} finally { await browser?.close().catch(() => {}); server.kill(); await new Promise(done => setTimeout(done, 400)); await fs.rm(temporary, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); }
 process.exit(process.exitCode ?? 0); // Playwright's WebKit can keep a handle open on Windows

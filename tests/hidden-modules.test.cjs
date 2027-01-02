@@ -1,6 +1,6 @@
 'use strict';
 
-// Chinese, English and Phonics Express start closed (HIDDEN_MODULES). An administrator opens
+// Chinese, English, Phonics Express and Pokemon RPG start closed (HIDDEN_MODULES). An administrator opens
 // and closes any module on the Admin page: its pages, API and portal card follow at once.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +20,14 @@ async function boot(env, file) {
     file = path.join(dir, 'db.json');
     fs.writeFileSync(file, JSON.stringify({ users }));
   }
-  const port = String(3400 + Math.floor(Math.random() * 400));
+  const port = await new Promise((resolve, reject) => {
+    const probe = require('node:net').createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const selected = String(probe.address().port);
+      probe.close(() => resolve(selected));
+    });
+  });
   const childEnv = { ...process.env, ...env, PORT: port, BUIO_JSON_DB_FILE: file, SUPABASE_DB_URL: '', NODE_ENV: 'test',
     SESSION_SECRET: 'hidden-modules-test', ADMIN_PASSWORD: 'fixture-admin', GOOGLE_API_KEY: '', GOOGLE_CREDENTIALS_JSON: '' };
   // An undefined value would reach the child as the string "undefined".
@@ -34,21 +41,23 @@ async function boot(env, file) {
   return { base, file, stop: () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
-test('by default Chinese, English and Phonics Express are closed and the rest of the platform is untouched', async () => {
+test('by default Chinese, English, Phonics Express and Pokemon RPG are closed and the rest of the platform is untouched', async () => {
   const { base, stop } = await boot({ HIDDEN_MODULES: undefined });
   try {
-    for (const page of ['/chinese', '/chinese/practice', '/english/student', '/phonics', '/phonics/teacher']) {
+    for (const page of ['/chinese', '/chinese/practice', '/english/student', '/phonics', '/phonics/teacher', '/pokemon-rpg', '/pokemon-rpg/preview']) {
       const response = await fetch(base + page, { redirect: 'manual' });
       assert.equal(response.status, 302, page);
       assert.equal(response.headers.get('location'), '/', page);
     }
-    for (const api of ['/api/chinese/student/assignments', '/api/english/teacher/assignments', '/api/phonics/curriculum']) {
+    for (const api of ['/api/chinese/student/assignments', '/api/english/teacher/assignments', '/api/phonics/curriculum', '/api/pokemon-rpg/state']) {
       const response = await fetch(base + api);
       assert.equal(response.status, 410, api);
       assert.equal((await response.json()).code, 'MODULE_HIDDEN');
     }
     assert.equal((await fetch(base + '/api/chinese/upload', { method: 'POST' })).status, 410);
-    assert.match(await (await fetch(base + '/')).text(), /<html [^>]*data-hidden-modules="chinese english phonics"/);
+    assert.equal((await fetch(base + '/shared/art/pokemon-rpg.webp')).status, 404, 'hidden pokemon-rpg art must not be served');
+    assert.equal((await fetch(base + '/pokemon-rpg/assets/any-probe.webp')).status, 404, 'hidden pokemon-rpg dist assets must not be served');
+    assert.match(await (await fetch(base + '/')).text(), /<html [^>]*data-hidden-modules="pokemon-rpg chinese english phonics"/);
     assert.equal((await fetch(base + '/multiplication-checklist', { redirect: 'manual' })).status !== 410, true);
     assert.equal((await fetch(base + '/chinesex')).status, 404, 'only the exact module prefix is closed');
   } finally { stop(); }
@@ -87,9 +96,9 @@ test('an administrator opens and closes modules, and the choice survives a resta
 
     const opened = await set(teacher, 'phonics', false);
     assert.equal(opened.status, 200, await opened.clone().text());
-    assert.deepEqual((await opened.json()).hiddenModules, ['chinese', 'english']);
+    assert.deepEqual((await opened.json()).hiddenModules, ['pokemon-rpg', 'chinese', 'english']);
     assert.equal((await student('/phonics')).status, 200);
-    assert.deepEqual((await (await student('/api/classroom/sessions')).json()).hiddenModules, ['chinese', 'english']);
+    assert.deepEqual((await (await student('/api/classroom/sessions')).json()).hiddenModules, ['pokemon-rpg', 'chinese', 'english']);
 
     for (const id of access.IDS) assert.equal((await set(teacher, id, true)).status, 200, id);
     for (const page of ['/pet', '/PET', '/games', '/game', '/quiz-mode', '/tower-defense', '/buzzer', '/whiteboard/', '/report.html',

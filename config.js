@@ -53,7 +53,7 @@ const sessionMaxAgeDays = Number.isFinite(configuredSessionDays) && configuredSe
 
 // Modules that start closed. The Admin page opens and closes modules from then
 // on, and its choice wins over this list (shared/module-access.js).
-const hiddenModules = Object.freeze((process.env.HIDDEN_MODULES ?? 'chinese,english,phonics')
+const hiddenModules = Object.freeze((process.env.HIDDEN_MODULES ?? 'chinese,english,phonics,pokemon-rpg')
   .split(',').map(id => id.trim().toLowerCase()).filter(Boolean));
 
 module.exports = Object.freeze({
@@ -77,6 +77,7 @@ module.exports = Object.freeze({
   siteDomain: (process.env.SITE_DOMAIN ?? 'buioplatform.com').trim().toLowerCase(),
   // On the school's own site: these account names are led to the review site. Empty: off.
   review: Object.freeze({
+    site: reviewSite,
     accounts: Object.freeze(reviewSite ? [] : (process.env.REVIEW_ACCOUNTS || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean)),
     url: /^https:\/\/[a-z0-9.-]+$/.test(process.env.REVIEW_SITE_URL || '') ? process.env.REVIEW_SITE_URL : '',
   }),

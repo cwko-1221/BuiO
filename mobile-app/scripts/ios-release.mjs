@@ -38,7 +38,7 @@ function run(title, command, args) {
 }
 
 try {
-  const pages = await publicPages(settings.backendUrl);
+  const pages = await publicPages(settings.backendUrl, fetch, { fallbackOrigin: settings.backupUrl });
   if (pages.length) { if (upload) throw new Error(pages.join('\n')); console.log('Before the upload:\n' + pages.join('\n')); }
 
   const keyFile = path.join(temporary, `AuthKey_${keyId}.p8`), archive = path.join(temporary, 'App.xcarchive'), exported = path.join(temporary, 'export');

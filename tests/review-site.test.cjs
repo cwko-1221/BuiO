@@ -38,7 +38,15 @@ test('the review site has its own invented data, and the school leads the review
   const boot = env => spawnSync(process.execPath, ['-e', "require('./config')"], { cwd: root, windowsHide: true, encoding: 'utf8', env: { ...process.env, ...none, SESSION_SECRET: 'x', NODE_ENV: 'production', REVIEW_SITE: '', ...env } }).status;
   assert.equal(boot({}), 1); assert.equal(boot({ ...review }), 0); assert.equal(boot({ ...review, SUPABASE_DB_URL: 'postgres://x' }), 1); assert.equal(boot({ REVIEW_SITE: '1' }), 1);
 
-  const site = await start(t, { ...review, CORS_ORIGINS: 'https://buio-review.onrender.com', NODE_ENV: 'production', SESSION_SECRET: 'test-only'});
+  const site = await start(t, { ...review, CORS_ORIGINS: 'https://buio-review.onrender.com', NODE_ENV: 'production', SESSION_SECRET: 'test-only', HIDDEN_MODULES: '' });
+  // Pokemon RPG is hidden on the review site even in a plain desktop browser and even if HIDDEN_MODULES is empty.
+  const homeHtml = await (await fetch(site + '/', { headers: { 'User-Agent': 'Mozilla/5.0 Safari/604.1' } })).text();
+  assert.match(homeHtml, /<html [^>]*data-hidden-modules="[^"]*\bpokemon-rpg\b/);
+  const rpgPage = await fetch(site + '/pokemon-rpg', { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 Safari/604.1' } });
+  assert.equal(rpgPage.status, 302); assert.equal(rpgPage.headers.get('location'), '/');
+  assert.equal((await fetch(site + '/api/pokemon-rpg/state', { headers: { 'User-Agent': 'Mozilla/5.0 Safari/604.1' } })).status, 410);
+  assert.equal((await fetch(site + '/shared/art/pokemon-rpg.webp', { headers: { 'User-Agent': 'Mozilla/5.0 Safari/604.1' } })).status, 404);
+  assert.equal((await fetch(site + '/pokemon-rpg/assets/any-probe.webp', { headers: { 'User-Agent': 'Mozilla/5.0 Safari/604.1' } })).status, 404);
   for (const [who, role] of [['review-teacher', 'teacher'], ['REVIEW-PUPIL', 'student']]) {
     const answer = await login(site, who, word, { Origin: "https://buio-review.onrender.com" }), body = await answer.json(); assert.equal(answer.status, 200, who); assert.equal(body.student.role, role);
     const cookie = answer.headers.getSetCookie().map(part => part.split(';')[0]).join('; '); assert.match(cookie, /session=/);

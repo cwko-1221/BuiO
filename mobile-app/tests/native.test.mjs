@@ -56,7 +56,13 @@ test('the privacy manifest: no tracking, every kind of data with a purpose, a re
   assert.equal(manifest.NSPrivacyTracking, false); assert.deepEqual(manifest.NSPrivacyTrackingDomains, []);
   const kinds = manifest.NSPrivacyCollectedDataTypes.map(row => row.NSPrivacyCollectedDataType.replace('NSPrivacyCollectedDataType', ''));
   assert.deepEqual(kinds, ['Name', 'UserID', 'PhotosorVideos', 'AudioData', 'GameplayContent', 'OtherUserContent', 'ProductInteraction', 'PerformanceData', 'OtherDiagnosticData']);
-  for (const row of manifest.NSPrivacyCollectedDataTypes) { assert.equal(row.NSPrivacyCollectedDataTypeTracking, false); assert.deepEqual(row.NSPrivacyCollectedDataTypePurposes, ['NSPrivacyCollectedDataTypePurposeAppFunctionality']); }
+  for (const row of manifest.NSPrivacyCollectedDataTypes) {
+    assert.equal(row.NSPrivacyCollectedDataTypeTracking, false);
+    const expected = row.NSPrivacyCollectedDataType === 'NSPrivacyCollectedDataTypeProductInteraction'
+      ? ['NSPrivacyCollectedDataTypePurposeAppFunctionality', 'NSPrivacyCollectedDataTypePurposeProductPersonalization']
+      : ['NSPrivacyCollectedDataTypePurposeAppFunctionality'];
+    assert.deepEqual(row.NSPrivacyCollectedDataTypePurposes, expected);
+  }
   assert.deepEqual(manifest.NSPrivacyAccessedAPITypes, [{ NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] }]);
 });
 

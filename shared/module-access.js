@@ -99,9 +99,10 @@ function refresh() {
 
 const hidden = () => IDS.filter(id => choices[id] ?? config.hiddenModules.includes(id));
 const isHidden = id => choices[id] ?? config.hiddenModules.includes(id);
-/** The same for one visitor: the app never offers some modules, whatever the Admin page says. */
-const hiddenFor = req => isApp(req) ? [...new Set([...hidden(), ...APP_EXCLUDED_MODULES])] : hidden();
-const isHiddenFor = (req, id) => isHidden(id) || (isApp(req) && APP_EXCLUDED_MODULES.includes(id));
+/** The same for one visitor: the app and the review site never offer some modules, whatever the Admin page says. */
+const excludesAppModules = req => isApp(req) || Boolean(config.review?.site);
+const hiddenFor = req => excludesAppModules(req) ? [...new Set([...hidden(), ...APP_EXCLUDED_MODULES])] : hidden();
+const isHiddenFor = (req, id) => isHidden(id) || (excludesAppModules(req) && APP_EXCLUDED_MODULES.includes(id));
 
 /** Wait for the saved choices once after a start, but never hold up a visitor for a slow database. */
 async function ready() {

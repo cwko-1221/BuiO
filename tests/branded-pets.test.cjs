@@ -20,8 +20,9 @@ const lists = value => JSON.parse(execFileSync(process.execPath, ['--input-type=
   console.log(JSON.stringify({ pets: catalog.pets.map(p => p.id), fighters: FIGHTERS.map(f => f.id), whole: JSON.stringify(catalog) }));`],
 { cwd: root, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, ORIGINAL_PETS_ONLY: value } }));
 
-test('the switch removes exactly the 17 branded pets, everywhere at once', () => {
-  assert.equal(BRANDED_PET_IDS.size, 17);
+test('the switch removes exactly the 20 branded/excluded pets, everywhere at once', () => {
+  assert.equal(BRANDED_PET_IDS.size, 20);
+  for (const id of ['circus-clown', 'wooden-humanoid', 'executive-suit']) assert.ok(BRANDED_PET_IDS.has(id), id);
   const all = lists(''), originals = lists('1');
   assert.equal(all.pets.length, 42);
   assert.equal(all.fighters.length, 29);

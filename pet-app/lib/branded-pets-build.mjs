@@ -56,6 +56,11 @@ export function withoutBrandedPets() {
     transform(code, id) {
       const file = id.split('?')[0].replaceAll('\\', '/');
       if (file.includes('/node_modules/') || id.includes('?')) return null;
+      if (file.endsWith('/coast/pet-model.ts') && code.includes("import.meta.glob<string>('./assets/*.glb'")) {
+        const patterns = JSON.stringify(['./assets/*.glb', ...ids.map(name => `!./assets/${name}.glb`)]);
+        code = code.replace("'./assets/*.glb'", patterns);
+        return { code, map: null };
+      }
       const mine = ids.some(name => code.includes(name));
       if (file.endsWith('.json')) return mine ? { code: JSON.stringify(withoutBranded(JSON.parse(code))), map: null } : null;
       const lang = /\.([mc]?[jt]s)x?$/.exec(file)?.[1].slice(-2);
@@ -98,9 +103,11 @@ export function withoutBrandedPets() {
 const LATIN = ['nezuko', 'kamado', 'goku', 'kamehameha', 'spirit bomb', 'shin-?chan', 'cheeky cyclone', 'action beam', 'action mask', 'doraemon', 'take-?copter', 'anywhere door',
   'hello[ -]?kitty', 'argentina(?: no\\. ?10|-number-10)', 'portugal(?: no\\. ?7|-number-7)', 'pikachu', 'pikapi', 'electro ball', 'frieza', 'freeza', 'luffy', 'gum-gum', 'straw hat captain',
   'anya forger', 'spy-family', 'saitama', 'one[ -]punch(?: man)?', 'naruto', 'uzumaki', 'rasengan', 'shadow clones?(?: squad)?', 'monchh?ichi', 'zhao[ -]?yun', 'dynasty[ -]warriors',
-  'kirito', 'sword[ -]art[ -]online', 'starburst stream', 'gundam', 'rx-78(?:-2)?', 'dragon[ -]ball', 'one[ -]piece[ -]luffy', 'blood demon art'];
+  'kirito', 'sword[ -]art[ -]online', 'starburst stream', 'gundam', 'rx-78(?:-2)?', 'dragon[ -]ball', 'one[ -]piece[ -]luffy', 'blood demon art',
+  'circus[ -]clown', 'jolly jester', 'wonder pierrot', 'starlight ringmaster', 'wooden[ -]humanoid', 'wooden drummer', 'rhythm timber', 'ancient bat golem', 'legend of the log', 'executive[ -]suit'];
 const CHINESE = ['禰豆子', '竈門', '孫悟空', '龜波', '元氣玉', '蠟筆小新', '動感光線', '動感超人', '屁屁龍捲風', '多啦A夢', '哆啦A夢', '隨意門', '吉蒂貓', '阿根廷10號', '葡萄牙7號',
-  '比卡超', '皮卡丘', '十萬伏特', '弗利沙', '(?<![一分沿])路飛', '橡膠手槍', '橡膠機關槍', '草帽船長', '安妮亞', '埼玉', '一拳超人', '鳴人', '影分身', '螺旋丸', '木葉忍者', '趙雲', '常山銀龍', '桐人', '星爆氣流斬', '元祖高達', '光束軍刀', '血鬼術'];
+  '比卡超', '皮卡丘', '十萬伏特', '弗利沙', '(?<![一分沿])路飛', '橡膠手槍', '橡膠機關槍', '草帽船長', '安妮亞', '埼玉', '一拳超人', '鳴人', '影分身', '螺旋丸', '木葉忍者', '趙雲', '常山銀龍', '桐人', '星爆氣流斬', '元祖高達', '光束軍刀', '血鬼術',
+  '馬戲小丑', '歡樂小丑', '奇幻丑角', '星光大丑角', '木棍人', '節拍木偶', '古木棒手', '傳說木棍王', '職場精英', '商務顧問', '首席專員', '傳奇總監'];
 const NAMES = new RegExp(`(?<![A-Za-z0-9+/=])(?:${LATIN.join('|')}|${ids.join('|')})(?![A-Za-z0-9+/=])|${CHINESE.join('|')}`, 'gi');
 const plain = text => text.replace(/\\u\{?([0-9a-f]{4,5})\}?/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
 export const brandedNamesIn = text => [...new Set((plain(String(text)).match(NAMES) || []).map(name => name.toLowerCase()))];

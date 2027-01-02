@@ -53,3 +53,9 @@ art-inbox/
 pet-app/art-source/imagegen/
 pokemon-rpg-app/art-sources/
 art-sources/
+
+# Apple signing credentials and provisioning profiles
+*.p8
+*.p12
+*.mobileprovision
+*.dpapi

@@ -470,6 +470,9 @@ const CACHE_APP    = { maxAge: 0, setHeaders: res => res.setHeader('Cache-Contro
 
 // One i18n runtime and one dictionary per module, shared by every page on the
 // platform so the hub's language switch reaches all of them.
+app.use('/shared/art/pokemon-rpg.webp', (req, res, next) => {
+  moduleAccess.ready().then(() => (moduleAccess.isHiddenFor(req, 'pokemon-rpg') ? res.status(404).end() : next())).catch(next);
+});
 app.use('/shared/art', assetStatic(path.join(__dirname, 'shared', 'art'), CACHE_MEDIA));
 app.use('/shared', assetStatic(path.join(__dirname, 'shared'), CACHE_APP));
 app.use(['/src', /^\/boot-recovery\/[0-9]{13}\/src(?=\/)/], assetStatic(path.join(__dirname, 'src'), CACHE_APP));
@@ -783,7 +786,9 @@ const setPokemonRpgHeaders = (res, { document = false } = {}) => {
     res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" + site.connectSources(res.req) + "; media-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
   }
 };
-app.use('/pokemon-rpg/assets', assetStatic(path.join(pokemonRpgDist, 'assets'), {
+app.use('/pokemon-rpg/assets', (req, res, next) => {
+  moduleAccess.ready().then(() => (moduleAccess.isHiddenFor(req, 'pokemon-rpg') ? res.status(404).end() : next())).catch(next);
+}, assetStatic(path.join(pokemonRpgDist, 'assets'), {
   maxAge: config.isProd ? '1y' : 0,
   immutable: config.isProd,
   setHeaders: res => setPokemonRpgHeaders(res),

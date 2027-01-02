@@ -27,17 +27,28 @@ export const exportOptions = teamId => `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `;
 
+export const isCloudflareChallenge = response => response?.status === 403
+  && Boolean(response.headers?.has?.('cf-ray'))
+  && response.headers?.get?.('cf-mitigated') === 'challenge';
+
 /** The two addresses Apple opens must answer without signing in and have no blanks left. */
-export async function publicPages(origin, get = fetch) {
+export async function publicPages(origin, get = fetch, { fallbackOrigin = '' } = {}) {
   const faults = [];
+  let challenged = 0;
   for (const page of ['/privacy', '/support']) for (const language of ['zh', 'en']) {
     const address = `${origin}${page}?lang=${language}`;
     try {
       const answer = await get(address, { redirect: 'manual', signal: AbortSignal.timeout(20000) }), text = await answer.text();
-      if (answer.status !== 200) faults.push(`${address} answers ${answer.status}`);
+      if (isCloudflareChallenge(answer)) { challenged++; faults.push(`${address} answers 403 (Cloudflare runner challenge)`); }
+      else if (answer.status !== 200) faults.push(`${address} answers ${answer.status}`);
       else if (/class="blank"/.test(text)) faults.push(`${address} still has blanks to fill in (legal/school.json)`);
       else if (!text.includes('<main>')) faults.push(`${address} is not the expected page`);
     } catch (error) { faults.push(`${address}: ${error.message}`); }
+  }
+  if (faults.length && challenged === faults.length && fallbackOrigin && fallbackOrigin !== origin) {
+    const backupFaults = await publicPages(fallbackOrigin, get);
+    if (!backupFaults.length) return [];
+    return [...faults, ...backupFaults];
   }
   return faults;
 }
