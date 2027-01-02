@@ -138,3 +138,5 @@ if (render && env.BUIO_DEDUP !== 'off') {
   });
   console.log('[build] identical media linked', {files, bytes});
 }
+
+if (env.REVIEW_SITE === '1') execFileSync(process.execPath, ['scripts/review-films.cjs'], { stdio: 'inherit' });
