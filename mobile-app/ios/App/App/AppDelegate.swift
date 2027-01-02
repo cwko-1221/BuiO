@@ -209,8 +209,9 @@ class BuiOViewController: CAPBridgeViewController {
     }
 
     // Also trusted: the demonstration school for App Review, which has its own data.
+    static let demoHost = "buio-review.onrender.com"
     private var trustedHosts: [String] {
-        platformHosts + ["review.buioplatform.com"].filter { bridge?.config.shouldAllowNavigation(to: $0) == true }
+        platformHosts + [Self.demoHost].filter { bridge?.config.shouldAllowNavigation(to: $0) == true }
     }
 
     @objc private func keyboardFrameChanged(_ notification: Notification) {

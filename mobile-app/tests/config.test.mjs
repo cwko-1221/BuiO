@@ -8,7 +8,7 @@ test('the app stays on the HTTPS addresses of the platform and does not enable H
   assert.equal(capacitor.appId, 'com.buioplatform.learning');
   assert.equal(capacitor.server.url, 'https://app.buioplatform.com');
   // The website changes over to app2 by itself when a connection stalls.
-  assert.deepEqual(capacitor.server.allowNavigation, ['app.buioplatform.com', 'app2.buioplatform.com', 'review.buioplatform.com']);
+  assert.deepEqual(capacitor.server.allowNavigation, ['app.buioplatform.com', 'app2.buioplatform.com', 'buio-review.onrender.com']);
   const fixture = await configuration({ backendUrl: 'http://127.0.0.1:3000', development: true });
   assert.deepEqual(fixture.capacitor.server.allowNavigation, ['127.0.0.1:3000']);
   assert.equal(capacitor.server.cleartext, false);

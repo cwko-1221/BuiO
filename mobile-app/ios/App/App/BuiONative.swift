@@ -487,7 +487,7 @@ final class BuiOShellHost {
               let data = try? JSONSerialization.data(withJSONObject: dict),
               let page = try? JSONDecoder().decode(ShellPage.self, from: data),
               ["login", "home", "tabs"].contains(page.mode) else { dismiss(); return }
-        let content = ShellScreen(page: page) { [weak self] action, value, password in
+        let content = ShellScreen(page: page, canDemo: owner.isPlatform(URL(string: "https://" + BuiOViewController.demoHost + "/")!), demo: web.url?.host == BuiOViewController.demoHost) { [weak self] action, value, password in
             self?.send(action, value, password)
         }
         if mode == page.mode, let host = host { host.rootView = content; return }
@@ -514,6 +514,14 @@ final class BuiOShellHost {
               owner.isPlatform(url), url.path == "/", let address = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = address.scheme, let hostName = address.host else { dismiss(); return }
         let origin = scheme + "://" + hostName + (address.port.map { ":" + String($0) } ?? "")
+        // Switch schools in native code, without handing either page credentials.
+        if action == "demo" || action == "school" {
+            let destination = action == "demo" ? URL(string: "https://"+BuiOViewController.demoHost+"/") : owner.bridge?.config.serverURL
+            guard let destination = destination, owner.isPlatform(destination) else { return }
+            dismiss()
+            web.load(URLRequest(url: destination))
+            return
+        }
         if action == "web" { dismiss() }
         web.callAsyncJavaScript("""
             if (location.origin !== expected || location.pathname !== '/' || !window.BuiOShellAction) return false;
@@ -528,6 +536,8 @@ final class BuiOShellHost {
 
 private struct ShellScreen: View {
     let page: ShellPage
+    let canDemo: Bool
+    let demo: Bool
     let send: (String, String, String) -> Void
     @State private var account = ""
     @State private var password = ""
@@ -536,16 +546,35 @@ private struct ShellScreen: View {
     private func say(_ zh: String, _ en: String) -> String { page.english == true ? en : zh }
     private func login() {
         guard !account.isEmpty, !password.isEmpty, page.busy != true else { return }
-        send("login", account, password)
+        let id = account.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if canDemo && !demo && ["REVIEW-TEACHER", "REVIEW-PUPIL"].contains(id) {
+            send("demo", "", "")
+        } else {
+            send("login", account, password)
+        }
         password = ""
     }
     private var signIn: some View {
         VStack(alignment: .leading, spacing: 18) {
             Image(systemName: "books.vertical.fill").font(.system(size: 44)).foregroundColor(ocean)
             Text(say("杯澳學習平台", "BuiO Learning")).font(.largeTitle.bold())
-            TextField(say("學號或教師號", "Student or teacher ID"), text: $account)
-                .textContentType(.username).textInputAutocapitalization(.characters).disableAutocorrection(true)
-                .padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
+            if canDemo {
+                Button(demo ? say("示範學校 · 回到正式站", "Demo school · Return to school") : say("進入示範學校", "Open demo school")) {
+                    account = ""
+                    password = ""
+                    send(demo ? "school" : "demo", "", "")
+                }.frame(minHeight: 44).disabled(page.busy == true)
+            }
+            if demo {
+                Picker(say("示範帳戶", "Demo account"), selection: $account) {
+                    Text(say("教師", "Teacher")).tag("REVIEW-TEACHER")
+                    Text(say("學生", "Student")).tag("REVIEW-PUPIL")
+                }.pickerStyle(.segmented).onAppear { account = "REVIEW-TEACHER" }
+            } else {
+                TextField(say("學號或教師號", "Student or teacher ID"), text: $account)
+                    .textContentType(.username).textInputAutocapitalization(.characters).disableAutocorrection(true)
+                    .padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
+            }
             SecureField(say("密碼", "Password"), text: $password).textContentType(.password)
                 .submitLabel(.go).onSubmit(login).padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
             if let error = page.error, !error.isEmpty { Text(error).foregroundColor(.red) }

@@ -3,7 +3,7 @@
   "appName": "杯澳學習平台",
   "backendUrl": "https://app.buioplatform.com",
   "backupUrl": "https://app2.buioplatform.com",
-  "reviewUrl": "https://review.buioplatform.com",
+  "reviewUrl": "https://buio-review.onrender.com",
   "version": "1.0.0",
   "buildNumber": 1
 }
