@@ -13,7 +13,7 @@ for (const [studentId,role] of [['REVIEW-TEACHER','teacher'],['REVIEW-PUPIL','st
   assert.equal((await response.json()).student.role,role);
   const token = response.headers.getSetCookie().find(x=>x.startsWith('session='));
   assert.ok(token && !/;\s*domain=/i.test(token) && /;\s*secure/i.test(token) && /;\s*httponly/i.test(token),'Expected private host cookie');
-  const call = path => get(path,{headers:{cookie: token.split(';')[0],'user-agent':'BuiOApp/1.0.0'}});
+  const call = path => get(path,{headers:{cookie: response.headers.getSetCookie().filter(x=>/^session(?:\.sig)?=/.test(x)).map(x=>x.split(';')[0]).join('; '),'user-agent':'BuiOApp/1.0.0'}});
   const read = async path => {
     const r = await call(path);
     assert.equal(r.status,200,path);

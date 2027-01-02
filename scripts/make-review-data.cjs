@@ -12,7 +12,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
 
 const stop = message => { console.error(message); process.exit(1); };
 const file = process.env.BUIO_JSON_DB_FILE && path.resolve(process.env.BUIO_JSON_DB_FILE);
@@ -90,16 +89,13 @@ async function main() {
   await pet.grantCoins(teacherId, ids, 500, { note: '示範', idempotencyKey: 'review-coins' });
 
   // Science inquiry: two short films made of the platform's own drawings, without people or sound.
-  const inquiry = require('../science-inquiry-app/repository'), media = require('../science-inquiry-app/storage'), video = require('../science-inquiry-app/video');
+  const inquiry = require('../science-inquiry-app/repository'), media = require('../science-inquiry-app/storage');
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'buio-review-'));
   try {
     for (const [i, film] of [
       { picture: 'science-lab-hero.webp', kind: 'question', title: '為甚麼不同顏色的水會分層？', description: '示範影片：是不是和水裏的糖有多少有關？', shown: true },
       { picture: 'science-inquiry-hero.webp', kind: 'observation', title: '小芽長高了', description: '示範影片：等老師審批。', shown: false }].entries()) {
-      const source = path.join(work, i + '.mp4');
-      execFileSync(video.ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-i', path.join(__dirname, '../shared/art', film.picture), '-t', '6',
-        '-vf', "scale=1600:-2,crop=960:540:x='(in_w-out_w)*t/6':y='(in_h-out_h)/2',format=yuv420p", '-r', '24', '-c:v', 'libx264', '-preset', 'veryfast', source], { windowsHide: true });
-      const folder = fs.mkdtempSync(path.join(work, 'film-')), made = await video.processVideo(source, folder), id = randomUUID();
+      const made = await require('./review-films.cjs')(film.picture, work, i), id = randomUUID();
       const storageKey = id + '/video.mp4', posterKey = id + '/poster.jpg', owner = pupils[i + 1];
       await media.put(storageKey, made.output, 'video/mp4'); await media.put(posterKey, made.poster, 'image/jpeg');
       const { duration, width, height, originalBytes, videoBytes } = made;
