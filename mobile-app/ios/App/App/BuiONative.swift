@@ -539,6 +539,8 @@ private struct ShellScreen: View {
     let canDemo: Bool
     let demo: Bool
     let send: (String, String, String) -> Void
+    @State private var warming = false
+    @State private var unavailable = false
     @State private var account = ""
     @State private var password = ""
     private var items: [ShellItem] { page.items ?? [] }
@@ -548,42 +550,74 @@ private struct ShellScreen: View {
         guard !account.isEmpty, !password.isEmpty, page.busy != true else { return }
         let id = account.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if canDemo && !demo && ["REVIEW-TEACHER", "REVIEW-PUPIL"].contains(id) {
-            send("demo", "", "")
+            account = ""
+            warming = true
         } else {
             send("login", account, password)
         }
         password = ""
     }
+    @MainActor private func waitForDemo() async {
+        unavailable = false
+        let url = URL(string: "https://" + BuiOViewController.demoHost + "/health/live")!
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpShouldHandleCookies = false
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let deadline = Date().addingTimeInterval(95)
+        while Date() < deadline && !Task.isCancelled && warming {
+            if let (data, response) = try? await session.data(for: request),
+               response.url == url, (response as? HTTPURLResponse)?.statusCode == 200,
+               let result = try? JSONDecoder().decode([String:String].self, from: data),
+               result["status"] == "ok" {
+                guard warming && !Task.isCancelled else { return }
+                warming = false
+                send("demo", "", "")
+                return
+            }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+        }
+        if !Task.isCancelled && warming { warming = false; unavailable = true }
+    }
     private var signIn: some View {
         VStack(alignment: .leading, spacing: 18) {
             Image(systemName: "books.vertical.fill").font(.system(size: 44)).foregroundColor(ocean)
             Text(say("杯澳學習平台", "BuiO Learning")).font(.largeTitle.bold())
-            if canDemo {
-                Button(demo ? say("示範學校 · 回到正式站", "Demo school · Return to school") : say("進入示範學校", "Open demo school")) {
-                    account = ""
-                    password = ""
-                    send(demo ? "school" : "demo", "", "")
-                }.frame(minHeight: 44).disabled(page.busy == true)
-            }
-            if demo {
-                Picker(say("示範帳戶", "Demo account"), selection: $account) {
-                    Text(say("教師", "Teacher")).tag("REVIEW-TEACHER")
-                    Text(say("學生", "Student")).tag("REVIEW-PUPIL")
-                }.pickerStyle(.segmented).onAppear { account = "REVIEW-TEACHER" }
+            if warming {
+                ProgressView(say("正在啟動示範學校，可能要等約一分鐘。", "Starting demo school. This may take a minute."))
+                    .task { await waitForDemo() }
+                Button(say("取消", "Cancel")) { warming = false }.frame(minHeight: 44)
             } else {
-                TextField(say("學號或教師號", "Student or teacher ID"), text: $account)
-                    .textContentType(.username).textInputAutocapitalization(.characters).disableAutocorrection(true)
-                    .padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
+                if unavailable {
+                    Text(say("示範學校暫時未能連線，請重試。", "Demo school unavailable. Please try again.")).foregroundColor(.red)
+                }
+                if canDemo {
+                    Button(demo ? say("示範學校 · 回到正式站", "Demo school · Return to school") : say("進入示範學校", "Open demo school")) {
+                        account = ""
+                        password = ""
+                        if demo { send("school", "", "") } else { warming = true }
+                    }.frame(minHeight: 44).disabled(page.busy == true)
+                }
+                if demo {
+                    Picker(say("示範帳戶", "Demo account"), selection: $account) {
+                        Text(say("教師", "Teacher")).tag("REVIEW-TEACHER")
+                        Text(say("學生", "Student")).tag("REVIEW-PUPIL")
+                    }.pickerStyle(.segmented).onAppear { account = "REVIEW-TEACHER" }
+                } else {
+                    TextField(say("學號或教師號", "Student or teacher ID"), text: $account)
+                        .textContentType(.username).textInputAutocapitalization(.characters).disableAutocorrection(true)
+                        .padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
+                }
+                SecureField(say("密碼", "Password"), text: $password).textContentType(.password)
+                    .submitLabel(.go).onSubmit(login).padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
+                if let error = page.error, !error.isEmpty { Text(error).foregroundColor(.red) }
+                Button(action: login) {
+                    Text(page.busy == true ? say("登入中…", "Signing in…") : say("登入", "Sign in"))
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.borderedProminent).disabled(account.isEmpty || password.isEmpty || page.busy == true)
+                Button(say("語言、私隱及登入協助", "Language, privacy and sign-in help")) { send("web", "", "") }
+                    .frame(minHeight: 44)
             }
-            SecureField(say("密碼", "Password"), text: $password).textContentType(.password)
-                .submitLabel(.go).onSubmit(login).padding().background(.background, in: RoundedRectangle(cornerRadius: 14))
-            if let error = page.error, !error.isEmpty { Text(error).foregroundColor(.red) }
-            Button(action: login) {
-                Text(page.busy == true ? say("登入中…", "Signing in…") : say("登入", "Sign in"))
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-            }.buttonStyle(.borderedProminent).disabled(account.isEmpty || password.isEmpty || page.busy == true)
-            Button(say("語言、私隱及登入協助", "Language, privacy and sign-in help")) { send("web", "", "") }
-                .frame(minHeight: 44)
         }.frame(maxWidth: 430).padding(.top, 38)
     }
     private var dashboard: some View {
