@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="/shared/loading.css?v=20261011-1">
+    <script src="/shared/loading.js?v=20261011-1"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="r.pageTitle">考評報告分析系統</title>
+    <meta name="description" content="學生考評數據可視化分析系統" data-i18n-attr="content:r.pageDesc">
+    <script src="/shared/i18n.js?v=20260910-1"></script>
+    <script src="/shared/i18n/report.js?v=20261226"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/report-app/css/style.css?v=20261228-1">
+    
+    <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+    <link rel="stylesheet" href="/shared/icons.css?v=20261226">
+</head>
+<body>
+    <!-- BuiO 頂部欄 -->
+    <header class="bui-bar buio-topbar">
+        <a class="bui-back" id="buio-logout" href="/" data-i18n="r.home">返回平台</a>
+        <strong class="bui-title" data-i18n="r.brand">考評報告分析</strong>
+        <span class="buio-user"><span class="buio-avatar" id="buio-avatar">T</span><span id="buio-name" data-i18n="r.teacher">老師</span></span>
+    </header>
+
+    <!-- Auth Overlay (Hidden by default for integration) -->
+    <div id="auth-overlay" class="auth-overlay" style="display:none !important; visibility:hidden !important;">
+        <div class="auth-box">
+            <div class="auth-icon"><i data-icon="lock"></i></div>
+            <h2 class="auth-title" data-i18n="r.locked">系統已鎖定</h2>
+            <p class="auth-desc" data-i18n="r.lockedDesc">請輸入密碼以存取學生成績數據</p>
+            <form id="auth-form" class="auth-form">
+                <input type="password" id="auth-password" class="auth-input" placeholder="請輸入密碼..." data-i18n-attr="placeholder:r.passwordPh" autocomplete="off">
+                <button type="submit" class="auth-btn" data-i18n="r.unlock">解鎖</button>
+            </form>
+            <div id="auth-error" class="auth-error" data-i18n="r.wrongPassword">密碼錯誤，請重新輸入</div>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <nav id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo-icon"><i data-icon="chart"></i></div>
+            <h1 class="logo-text" data-i18n="r.logoText">考評分析</h1>
+        </div>
+        <ul class="nav-list">
+            <li class="nav-item active" data-view="home">
+                <span class="nav-icon"><i data-icon="home"></i></span>
+                <span class="nav-label" data-i18n="r.navData">數據管理</span>
+            </li>
+            <li class="nav-item" data-view="student">
+                <span class="nav-icon"><i data-icon="person"></i></span>
+                <span class="nav-label" data-i18n="r.navStudent">個別學生</span>
+            </li>
+            <li class="nav-item" data-view="class">
+                <span class="nav-icon"><i data-icon="people"></i></span>
+                <span class="nav-label" data-i18n="r.navClass">全班分析</span>
+            </li>
+            <li class="nav-item" data-view="subject">
+                <span class="nav-icon"><i data-icon="book"></i></span>
+                <span class="nav-label" data-i18n="r.navSubject">按科目</span>
+            </li>
+            <li class="nav-item" data-view="bell">
+                <span class="nav-icon"><i data-icon="bell"></i></span>
+                <span class="nav-label" data-i18n="r.navBell">分佈曲線</span>
+            </li>
+            <li class="nav-item" data-view="compare">
+                <span class="nav-icon"><i data-icon="chart"></i></span>
+                <span class="nav-label" data-i18n="r.navCompare">趨勢對比</span>
+            </li>
+        </ul>
+        <div class="sidebar-footer">
+            <button id="btn-export-pdf" class="btn-export" title="導出PDF" data-i18n-attr="title:r.exportPdfTitle">
+                <span><i data-icon="file"></i></span> <span data-i18n="r.exportPdf">導出 PDF</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main id="main-content" class="main-content">
+        <!-- ===== HOME VIEW ===== -->
+        <section id="view-home" class="view active">
+            <div class="view-header">
+                <h2 data-i18n="r.dataTitle">數據管理</h2>
+                <p class="view-subtitle" data-i18n="r.dataLead">匯入學生考評數據，開始分析</p>
+            </div>
+            <div id="upload-area" class="upload-area">
+                <div class="upload-icon"><i data-icon="folder"></i></div>
+                <h3 data-i18n="r.dropHere">拖放 XLS 檔案到此處</h3>
+                <p data-i18n="r.orChoose">或點擊選擇檔案（支援多選）</p>
+                <input type="file" id="file-input" multiple accept=".xls,.xlsx" hidden>
+                <button id="btn-choose-files" class="btn-primary" data-i18n="r.chooseFiles">選擇檔案</button>
+            </div>
+            <div id="upload-progress" class="upload-progress hidden">
+                <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+                <p id="progress-text" data-i18n="r.parsing">正在解析...</p>
+            </div>
+            <div id="data-overview" class="data-overview hidden">
+                <div class="stats-row">
+                    <div class="stat-card" id="stat-files"><div class="stat-value">0</div><div class="stat-label" data-i18n="r.statFiles">已匯入檔案</div></div>
+                    <div class="stat-card" id="stat-students"><div class="stat-value">0</div><div class="stat-label" data-i18n="r.statStudents">學生總數</div></div>
+                    <div class="stat-card" id="stat-grades"><div class="stat-value">0</div><div class="stat-label" data-i18n="r.statGrades">年級數</div></div>
+                    <div class="stat-card" id="stat-years"><div class="stat-value">0</div><div class="stat-label" data-i18n="r.statYears">學年數</div></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3 data-i18n="r.importedData">已匯入數據</h3>
+                        <button id="btn-clear-data" class="btn-danger-sm" data-i18n="r.clearAll">清除全部</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table id="data-table" class="data-table">
+                            <thead><tr><th data-i18n="r.colFile">檔案</th><th data-i18n="r.colYear">學年</th><th data-i18n="r.colGrade">年級</th><th data-i18n="r.colClass">班別</th><th data-i18n="r.colTerm">考績期</th><th data-i18n="r.colStudents">學生數</th><th data-i18n="r.colSubjects">科目數</th></tr></thead>
+                            <tbody id="data-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== STUDENT VIEW ===== -->
+        <section id="view-student" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.studentTitle">個別學生分析</h2>
+                <p class="view-subtitle" data-i18n="r.studentLead">追蹤學生的各科成績趨勢</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.pickStudent">選擇學生</label>
+                    <select id="student-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colTerm">考績期</label>
+                    <select id="student-term-select" class="select"><option value="all" data-i18n="r.allTerms">全部</option></select>
+                </div>
+            </div>
+            <div id="student-content" class="hidden">
+                <div class="stats-row" id="student-stats"></div>
+                <div class="charts-grid">
+                    <div class="card chart-card large"><div class="card-header"><h3 data-i18n="r.trendBySubject">各科成績趨勢</h3></div><div class="chart-container"><canvas id="chart-student-trend"></canvas></div></div>
+                    <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.strengthSpread">科目強弱分佈</h3></div><div class="chart-container"><canvas id="chart-student-radar"></canvas></div></div>
+                    <div class="card chart-card">
+                        <div class="card-header">
+                            <h3 data-i18n="r.vsClassAvg">與全班平均對比</h3>
+                            <select id="student-vs-subject-select" class="select" style="min-width: 100px; padding: 4px 24px 4px 8px; font-size: 11px;"></select>
+                        </div>
+                        <div class="chart-container"><canvas id="chart-student-vs-class"></canvas></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h3 data-i18n="r.detailTable">詳細成績表</h3></div>
+                    <div class="table-wrap"><table id="student-detail-table" class="data-table"></table></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== CLASS VIEW ===== -->
+        <section id="view-class" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.classTitle">全班分析</h2>
+                <p class="view-subtitle" data-i18n="r.classLead">綜覽全班表現與分佈</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.colGrade">年級</label>
+                    <select id="class-grade-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colYear">學年</label>
+                    <select id="class-year-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colTerm">考績期</label>
+                    <select id="class-term-select" class="select"></select>
+                </div>
+            </div>
+            <div id="class-content" class="hidden">
+                <div class="stats-row" id="class-stats"></div>
+                <div class="charts-grid">
+                    <div class="card chart-card large"><div class="card-header"><h3 data-i18n="r.subjectAvg">各科平均分</h3></div><div class="chart-container"><canvas id="chart-class-avg"></canvas></div></div>
+                    <div class="card chart-card">
+                        <div class="card-header">
+                            <h3 data-i18n="r.scoreSpread">分數分佈</h3>
+                            <select id="class-dist-subject-select" class="select" style="min-width: 100px; padding: 4px 24px 4px 8px; font-size: 11px;"></select>
+                        </div>
+                        <div class="chart-container"><canvas id="chart-class-dist"></canvas></div>
+                    </div>
+                    <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.passRate">及格率</h3></div><div class="chart-container"><canvas id="chart-class-pass"></canvas></div></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3 data-i18n="r.classRanking">全班排名</h3>
+                        <label class="bell-toggle-label compact" id="class-subpapers-wrap">
+                            <input type="checkbox" id="class-subpapers-toggle" checked>
+                            <span data-i18n="r.showSubPapers">顯示中英文分卷</span>
+                        </label>
+                    </div>
+                    <div class="table-wrap"><table id="class-ranking-table" class="data-table"></table></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== SUBJECT VIEW ===== -->
+        <section id="view-subject" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.subjectTitle">按科目分析</h2>
+                <p class="view-subtitle" data-i18n="r.subjectLead">深入分析單一科目的全班表現</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.pickSubject">選擇科目</label>
+                    <select id="subject-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group hidden" id="subject-subitem-group">
+                    <label data-i18n="r.pickSubItem">分卷</label>
+                    <select id="subject-subitem-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colGrade">年級</label>
+                    <select id="subject-grade-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colYear">學年</label>
+                    <select id="subject-year-select" class="select"></select>
+                </div>
+            </div>
+            <div id="subject-content" class="hidden">
+                <div class="stats-row" id="subject-stats"></div>
+                <div class="charts-grid">
+                    <div class="card chart-card large bell-card bell-card-light" id="subject-bell-card">
+                        <div class="card-header bell-card-header">
+                            <div class="bell-card-title-group">
+                                <h3 data-i18n="r.bellCardTitle">分數分佈曲線（分數 × 人數）</h3>
+                                <span id="subject-bell-meta" class="bell-card-meta"></span>
+                            </div>
+                            <div class="bell-inline-actions">
+                                <select id="subject-bell-cohort-select" class="select select-compact"></select>
+                                <select id="subject-bell-bin-select" class="select select-compact">
+                                    <option value="auto" data-i18n="r.bellBinAuto">區間：自動</option>
+                                    <option value="5" data-i18n="r.bellBin5">每 5% 分數段</option>
+                                    <option value="10" data-i18n="r.bellBin10">每 10% 分數段</option>
+                                </select>
+                                <label class="bell-toggle-label compact">
+                                    <input type="checkbox" id="subject-bell-labels-toggle" checked>
+                                    <span data-i18n="r.bellShowLabelsShort">人數標籤</span>
+                                </label>
+                                <label class="bell-toggle-label compact">
+                                    <input type="checkbox" id="subject-bell-hist-toggle">
+                                    <span data-i18n="r.bellShowHistShort">柱狀圖</span>
+                                </label>
+                                <button type="button" id="btn-subject-bell-download" class="btn-bell-download" title="下載 PNG" data-i18n-attr="title:r.bellDownloadPng">
+                                    <i data-icon="download"></i> <span>PNG</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="bell-canvas-wrap single">
+                            <canvas id="chart-subject-bell" class="bell-canvas"></canvas>
+                        </div>
+                        <div id="subject-bell-metrics" class="bell-metrics-row"></div>
+                    </div>
+                    <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.bandSpread">分數段分佈</h3></div><div class="chart-container"><canvas id="chart-subject-dist"></canvas></div></div>
+                    <div class="card chart-card"><div class="card-header"><h3 data-i18n="r.avgTrend">平均分趨勢</h3></div><div class="chart-container"><canvas id="chart-subject-avg"></canvas></div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== BELL CURVE VIEW ===== -->
+        <section id="view-bell" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.bellTitle">分數分佈曲線</h2>
+                <p class="view-subtitle" data-i18n="r.bellLead">按科目、年級及學段生成「分數（X軸）× 人數（Y軸）」平滑分佈曲線</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.colYear">學年</label>
+                    <select id="bell-year-select" class="select"><option value="" data-i18n="r.needImport">-- 請先匯入數據 --</option></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colGrade">年級</label>
+                    <select id="bell-grade-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.colTerm">考績期</label>
+                    <select id="bell-term-select" class="select"></select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.pickSubject">選擇科目</label>
+                    <select id="bell-subject-select" class="select"></select>
+                </div>
+            </div>
+            <div class="bell-controls-bar">
+                <div class="filter-group">
+                    <label data-i18n="r.bellBinLabel">分數區間</label>
+                    <select id="bell-bin-select" class="select select-compact">
+                        <option value="auto" data-i18n="r.bellBinAuto">自動（依分佈）</option>
+                        <option value="5" data-i18n="r.bellBin5">每 5% 分數段</option>
+                        <option value="10" data-i18n="r.bellBin10">每 10% 分數段</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.bellRangeAxisLabel">分數軸範圍</label>
+                    <select id="bell-range-select" class="select select-compact">
+                        <option value="full" data-i18n="r.bellRangeFull">全距（0 – 滿分）</option>
+                        <option value="focused" data-i18n="r.bellRangeFocused">聚焦實際分數區間</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label data-i18n="r.bellThemeLabel">圖表風格</label>
+                    <select id="bell-theme-select" class="select select-compact">
+                        <option value="light" data-i18n="r.bellThemeLight">白底報告風格</option>
+                        <option value="dark" data-i18n="r.bellThemeDark">深色介面風格</option>
+                    </select>
+                </div>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-subpapers-toggle" checked>
+                    <span data-i18n="r.showSubPapers">顯示中英文分卷</span>
+                </label>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-labels-toggle" checked>
+                    <span data-i18n="r.bellShowLabels">顯示人數標籤</span>
+                </label>
+                <label class="bell-toggle-label">
+                    <input type="checkbox" id="bell-hist-toggle">
+                    <span data-i18n="r.bellShowHist">疊加人數柱狀圖</span>
+                </label>
+            </div>
+            <div id="bell-summary-bar" class="bell-summary-bar hidden"></div>
+            <div id="bell-empty" class="card bell-empty hidden">
+                <div class="bell-empty-icon"><i data-icon="bell"></i></div>
+                <p data-i18n="r.bellEmpty">請先匯入考評數據，或調整篩選條件以生成分數分佈曲線。</p>
+            </div>
+            <div id="bell-cards-grid" class="bell-grid"></div>
+        </section>
+
+        <!-- ===== COMPARE VIEW ===== -->
+        <section id="view-compare" class="view">
+            <div class="view-header">
+                <h2 data-i18n="r.compareTitle">趨勢對比</h2>
+                <p class="view-subtitle" data-i18n="r.compareLead">跨學生、跨科目的對比分析</p>
+            </div>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label data-i18n="r.compareMode">對比模式</label>
+                    <select id="compare-mode" class="select">
+                        <option value="students" data-i18n="r.studentsVs">學生 vs 學生</option>
+                        <option value="subjects" data-i18n="r.subjectsVs">科目 vs 科目</option>
+                    </select>
+                </div>
+                <div id="compare-students-filters" class="filter-group">
+                    <label data-i18n="r.pickStudentsMulti">選擇學生（可多選）</label>
+                    <select id="compare-student-select" class="select" multiple></select>
+                </div>
+                <div id="compare-subject-filter" class="filter-group">
+                    <label data-i18n="r.compareSubject">比較科目</label>
+                    <select id="compare-subject-select" class="select"></select>
+                </div>
+            </div>
+            <div id="compare-content" class="hidden">
+                <div class="charts-grid">
+                    <div class="card chart-card large"><div class="card-header"><h3 id="compare-chart-title" data-i18n="r.compareChart">對比圖表</h3></div><div class="chart-container"><canvas id="chart-compare"></canvas></div></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    
+    <!-- Bypass authentication lock for integrated mode -->
+    <script>
+        sessionStorage.setItem('authenticated', 'true');
+    </script>
+    
+    <script src="/report-app/js/api.js?v=20261226"></script>
+    <script src="/report-app/js/dataManager.js?v=20261230-avg"></script>
+    <script src="/report-app/js/bellCurve.js?v=20261231-avg"></script>
+    <script src="/report-app/js/studentView.js?v=20261231-avg"></script>
+    <script src="/report-app/js/classView.js?v=20261231-avg"></script>
+    <script src="/report-app/js/subjectView.js?v=20261231-avg"></script>
+    <script src="/report-app/js/compareView.js?v=20261231-avg"></script>
+    <script src="/report-app/js/app.js?v=20261226"></script>
+
+    <!-- BuiO Session 驗證 -->
+    <script>
+    (async function() {
+        try {
+            const res = await fetch('/api/auth/me', { credentials: 'include' });
+            if (!res.ok) { window.location.href = '/'; return; }
+            const data = await res.json();
+            if (!data.success || data.student.role !== 'teacher') {
+                window.location.href = data.success ? '/quiz.html' : '/';
+                return;
+            }
+            const name = data.student.name || BuiI18n.t('r.teacher');
+            document.getElementById('buio-name').textContent = name;
+            document.getElementById('buio-avatar').textContent = name[0] || 'T';
+        } catch(e) {
+            window.location.href = '/';
+        }
+        // buio-logout is now a plain <a href="/"> — no listener needed.
+    })();
+    </script>
+</body>
+</html>

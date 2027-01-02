@@ -1,0 +1,7 @@
+# Observation illustration
+
+Generated with the built-in image_gen tool, scientific-educational mode. The original PNG is retained in this folder; the app embeds the resized WebP. This is an illustrative comparison, not measured photographic evidence.
+
+## Prompt
+
+Use case: scientific-educational. Asset type: opening observation image for a Hong Kong Primary 5 interactive science experiment, matching a premium realistic 3D classroom laboratory. A wide diptych, landscape 1536x1024. Two identical clear straight-sided cylindrical glass beakers side by side on a pristine matte white lab bench, soft muted blue-gray background, beautiful soft studio daylight, restrained ivory and dark navy palette. Left beaker contains a low pale cream bread dough with a slightly domed surface, filling about one quarter of beaker. Right beaker contains risen bread dough, filling about two thirds of the identical beaker, dome and small plausible air pockets visible through the glass. Same camera angle, glass size, lighting and starting dough quantity implied. Clear realism with bread dough texture, subtle glass reflections and fine volume tick marks without numbers. Front three-quarter view, generous margins, composition balanced and clean, no people, no decorative microbes, no text, letters, numbers, labels, arrows, captions, logos or watermark. This is a scientific comparison illustration, not a UI mockup.

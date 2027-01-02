@@ -1,0 +1,78 @@
+body.rg-open{box-sizing:border-box}
+.rg-open #buio-rescue .launch{display:none}
+.rg-panel,.rg-panel *,.rg-stem button{box-sizing:border-box}
+.rg-panel{position:relative;z-index:20;width:100%;max-width:100%;margin:14px auto 16px;padding:14px 18px;background:#fffdf6;color:#19394a;border:2px solid #d7c7a7;border-radius:18px;overflow:auto;font:16px/1.45 system-ui,sans-serif;box-shadow:0 4px 18px #19394a18;text-align:left}
+.rg-panel>*{max-width:740px;margin-left:auto;margin-right:auto}
+.rg-panel header,.rg-panel footer,.rg-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+.rg-panel header{justify-content:space-between;color:#076665}
+.rg-panel p{font-weight:700;font-size:18px;margin-top:4px;margin-bottom:8px}
+.rg-panel .rg-say{display:inline-block;max-width:100%}
+.rg-panel button,.rg-stem button,.rg-panel input{display:inline-block;min-width:44px;min-height:44px;padding:5px 10px;border-radius:12px;background:white;border:1px solid #7fa7ac;font:600 16px/1.35 system-ui,sans-serif;color:#115563;cursor:pointer}
+.rg-panel button:hover,.rg-panel button:focus-visible,.rg-stem button:focus-visible{background:#e5f6ff;outline:2px solid #176fbb}
+.rg-panel button[aria-pressed=true],.rg-panel .rg-main{background:#086d70;color:white}
+.rg-panel footer{justify-content:flex-end;margin-top:6px}
+.rg-panel footer button,.rg-panel header button{font-size:14px;padding:5px 9px;border:none;background:#f0efdf}
+.rg-panel [role=status]:not(:empty){padding:7px 9px;margin-top:6px;border-radius:8px;background:#ffedca;color:#73370d}
+.rg-panel svg{display:block;flex:0 0 100%;width:100%;max-width:100%;max-height:190px;margin:0 auto;border-radius:12px;background:repeating-linear-gradient(transparent 0 23px,rgba(136,184,202,.18) 23px 24px);stroke-linecap:round;stroke-linejoin:round}
+.rg-panel svg.rg-animating{overflow:visible}
+.rg-pencil,.rg-ink-ghost{pointer-events:none}
+.rg-choices{flex:0 0 100%;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:4px}
+.rg-choices button{width:100%;min-width:44px;min-height:44px;padding:6px 8px;font-size:clamp(13px,1.45vw,16px);line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+.rg-controls>button[data-act="answer"]{flex:1 1 0;min-width:44px;max-width:260px;font-size:clamp(13px,1.45vw,16px);line-height:1.25;white-space:normal}
+.rg-panel svg text{fill:#153c4b;font:600 15px system-ui,sans-serif}
+.rg-panel output{display:block;width:100%;font-size:21px;color:#173e65;min-height:32px;text-align:center}
+.rg-stem button{font:inherit;background:#eff6fa;padding:3px;color:inherit;margin:2px;vertical-align:middle}
+.rg-stem span{border-radius:9px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.rg-stem .rg-goal{background:#d8f4d8;color:#12533c}
+.rg-stem .rg-fact,.rg-chip{background:#d9ebff;color:#104d79}
+.rg-chip{border-radius:10px;padding:5px 9px}
+.rg-stem .rg-focus{outline:2px solid #c14424;outline-offset:1px}
+.rg-panel .rg-drop{border:2px dashed #0b7371;background:#f1fcfa}
+.rg-panel.compact svg{max-height:135px}
+@media(max-width:759px){
+.rg-panel{margin:10px auto 12px;border-radius:16px;padding:10px 12px}
+.rg-panel svg{max-width:100%;max-height:150px}
+.rg-choices{gap:5px}
+.rg-choices button{padding:5px 4px;font-size:13px}
+.rg-panel.compact svg{max-height:110px}
+.rg-panel p{margin-top:2px;margin-bottom:6px;font-size:16px}
+.rg-panel footer{margin-top:4px}
+.rg-controls{gap:4px}
+.rg-stem button{font-size:17px}
+}
+@media(prefers-reduced-motion:no-preference){.rg-focus{animation:rg-mark .65s ease-out}@keyframes rg-mark{from{opacity:.55}to{opacity:1}}}
+
+.rg-controls input{width:90px}.rg-hint svg rect:first-of-type{stroke:#c54d15;stroke-width:3}.rg-controls button[data-act=card]{touch-action:manipulation}.rg-open .rg-stem{line-height:1.75}
+
+.rg-controls [data-act]{cursor:pointer}.rg-panel svg [data-act]:hover rect{stroke:#a74a18;stroke-width:3}.rg-open .rg-stem .rg-fact,.rg-open .rg-stem .rg-goal{border-radius:10px;box-shadow:0 0 0 1px currentColor}.rg-panel [role=status]:empty{display:none}.rg-panel svg text{pointer-events:none}
+.rg-open #question-text.rg-stem,.rg-open #question-text.rg-stem button{font:600 19px/1.6 system-ui,sans-serif;letter-spacing:normal;white-space:normal}
+.rg-open #question-text.rg-stem{margin:12px auto;text-align:left}
+.rg-open .rg-stem span{display:inline-block;max-width:100%}
+.rg-open #question-card{padding:16px}
+.rg-open .quiz-prompt{min-width:0}
+.rg-open .quiz-prompt .answer-input-wrapper{margin:8px auto}
+.rg-panel svg.rg-digits text{font-size:18px}.rg-panel svg.rg-digits text:last-child{font-size:16px}
+.rg-panel svg.rg-digits text.rg-carry{font-size:12px!important;fill:#c14424;font-weight:800;stroke:#fffdf6;stroke-width:4px;paint-order:stroke}
+.rg-panel p:focus{outline:none}
+
+.rg-panel svg rect[data-act=drop]{stroke:#087773;stroke-dasharray:5 3;stroke-width:2}.rg-panel svg rect[data-act=drop]:hover{stroke:#ad4919}.rg-panel .rg-controls button:focus-visible{outline-offset:-3px}
+.rg-tool-hl{filter:drop-shadow(0 0 6px #d75421);stroke:#d75421!important;stroke-width:5!important}
+text.rg-tool-hl{fill:#d75421!important;stroke:none!important;font-weight:800;filter:drop-shadow(0 0 3px rgba(215,84,33,.45))}
+.rg-tool-trace{pointer-events:none}
+.rg-lab{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px;justify-content:center;width:100%}
+.rg-lab button{background:#fff8e6;border-color:#d79c38;color:#7a4508;font-size:14px;min-height:44px;min-width:44px;padding:6px 10px}
+.rg-lab button.on{background:#e7942f;border-color:#b2461b;color:#fff}
+.rg-tree-node{cursor:pointer}
+.rg-tree-node:hover rect,.rg-tree-node:hover circle{stroke:#b2461b;stroke-width:3}
+.rg-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 .16em;font-size:.86em;font-weight:700}
+.rg-fn{display:block;padding:0 .18em .05em;border-bottom:1.8px solid currentColor;text-align:center;min-width:1.15em}
+.rg-fd{display:block;padding:.05em .18em 0;text-align:center;min-width:1.15em}
+.rg-mixed{display:inline-flex;align-items:center;gap:.08em;vertical-align:middle}
+.rg-panel svg text.rg-svg-f{font-size:12px;font-weight:700}
+
+.rg-reading-ruler [data-count-scale=pointer] text{visibility:hidden}
+#question-card .rg-panel{min-width:0;text-align:left;max-height:50dvh;overflow:auto}
+
+@media(max-width:759px){.rg-panel{max-height:50vh;max-height:50dvh;overflow:auto;overscroll-behavior:contain}}
+
+.rg-panel .rg-controls output{min-width:0;overflow-wrap:anywhere;max-width:100%;white-space:normal}

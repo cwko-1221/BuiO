@@ -1,0 +1,253 @@
+/* ---- 遊戲問答 ----
+   Teacher: three screens one after the other (bank, game, rules); games.js moves between them.
+   Pupil: the open rooms, each one a card to press. */
+html[data-app-ui="games"][data-app-phone] { --page: calc(100dvh - var(--app-top) - var(--app-bottom) - 52px); }
+html[data-app-ui="games"][data-app-phone] body { background: var(--app-bg); }
+html[data-app-ui="games"][data-app-phone] .hub-app { width: auto; max-width: 640px; margin: 0 auto; padding: 0 16px; }
+html[data-app-ui="games"][data-app-phone] .role-badge { display: none; }
+html[data-app-ui="games"][data-app-phone] .loading-view.active { min-height: var(--page); font-size: 15px; }
+html[data-app-ui="games"][data-app-phone] .loader { border-color: var(--app-teal-soft); border-top-color: var(--app-teal); }
+
+/* steps */
+html[data-app-ui="games"][data-app-phone] #teacherView > .hub-hero { display: none; }
+.app-steps { display: none; }
+html[data-app-ui="games"][data-app-phone] .app-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px 0 14px; }
+.app-steps i { height: 5px; border-radius: 3px; background: #e6dac5; transition: background .2s; }
+.app-steps i.is-done { background: var(--app-teal); }
+html[data-app-ui="games"][data-app-phone] .teacher-flow { display: block; }
+html[data-app-ui="games"][data-app-phone] .flow-card { display: none; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; opacity: 1; filter: none; transition: none; }
+html[data-app-ui="games"][data-app-phone][data-app-step="bank"] .bank-card, html[data-app-ui="games"][data-app-phone][data-app-step="game"] .game-card-panel, html[data-app-ui="games"][data-app-phone][data-app-step="rules"] .settings-card { display: flex; flex-direction: column; min-height: calc(var(--page) - 31px); }
+html[data-app-ui="games"][data-app-phone] .flow-card > header { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-app-ui="games"][data-app-phone][data-app-move="next"] .flow-card { animation: app-step-next .24s cubic-bezier(.3, .7, .3, 1); }
+  html[data-app-ui="games"][data-app-phone][data-app-move="back"] .flow-card { animation: app-step-back .24s cubic-bezier(.3, .7, .3, 1); }
+}
+@keyframes app-step-next { from { transform: translateX(40px); opacity: 0; } }
+@keyframes app-step-back { from { transform: translateX(-40px); opacity: 0; } }
+
+/* step 1: the bank */
+html[data-app-ui="games"][data-app-phone] .bank-filters { grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+html[data-app-ui="games"][data-app-phone] .bank-filter-field { position: relative; display: block; padding: 0; border: 0; background: none; }
+html[data-app-ui="games"][data-app-phone] .bank-filter-field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-ui="games"][data-app-phone] .bank-filter-field select { min-height: 44px; padding: 0 34px 0 16px; border: 1px solid var(--app-line); border-radius: 22px; background-color: var(--app-paper); font-size: 16px; font-weight: 700; }
+html[data-app-ui="games"][data-app-phone] .hub-set-list { gap: 0; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); overflow: hidden; }
+html[data-app-ui="games"][data-app-phone] .hub-set-list:has(> .empty-state, > .bank-empty-filter, > .buio-loading-panel) { border: 0; background: none; }
+html[data-app-ui="games"][data-app-phone] .hub-set-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
+html[data-app-ui="games"][data-app-phone] .hub-set-row + .hub-set-row { border-top: 1px solid var(--app-line); }
+html[data-app-ui="games"][data-app-phone] .hub-set { grid-template-columns: 44px minmax(0, 1fr) 20px; gap: 12px; min-height: 72px; padding: 12px 12px 12px 14px; border: 0; border-radius: 0; background: none; }
+html[data-app-ui="games"][data-app-phone] .hub-set.selected { background: var(--app-teal-soft); }
+html[data-app-ui="games"][data-app-phone] .set-orb { width: 44px; height: 44px; border-radius: 13px; background: var(--app-teal-soft); font-size: 0; }
+html[data-app-ui="games"][data-app-phone] .hub-set.selected .set-orb { background: #fff; }
+html[data-app-ui="games"][data-app-phone] .set-orb::before { content: ""; width: 24px; height: 24px; background: var(--app-teal); -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat; }
+html[data-app-ui="games"][data-app-phone] .hub-set b { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+html[data-app-ui="games"][data-app-phone] .hub-set .set-meta { display: flex; font-size: 14px; }
+html[data-app-ui="games"][data-app-phone] .set-tag { padding: 0 8px; border: 0; background: #efe5d3; color: #5a4d3f; font-weight: 700; }
+html[data-app-ui="games"][data-app-phone] .set-tag.is-general { display: none; }
+html[data-app-ui="games"][data-app-phone] .hub-set em { font-size: 0; }
+html[data-app-ui="games"][data-app-phone] .hub-set em::before, html[data-app-ui="games"][data-app-phone] .unified-room::after { content: ""; display: block; width: 10px; height: 10px; border: solid #a2937f; border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
+html[data-app-ui="games"][data-app-phone] .set-actions > button:not(.app-more) { display: none; }
+html[data-app-ui="games"][data-app-phone] .set-actions .app-more { width: 48px; height: auto; min-height: 72px; border-radius: 0; color: var(--app-muted); }
+html[data-app-ui="games"][data-app-phone] .bank-footer { margin: 14px 0 0; }
+html[data-app-ui="games"][data-app-phone] .new-set-button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 2px 12px; min-height: 64px; padding: 10px 14px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="games"][data-app-phone] .new-set-button > span { grid-row: 1 / 3; width: 44px; height: 44px; border-radius: 13px; background: var(--app-teal); color: #fff; font-size: 0; }
+html[data-app-ui="games"][data-app-phone] .new-set-button > span::before { content: ""; width: 24px; height: 24px; background: #fff; -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat; }
+html[data-app-ui="games"][data-app-phone] .new-set-button b { align-self: end; font-size: 16px; }
+html[data-app-ui="games"][data-app-phone] .new-set-button small { align-self: start; margin: 0; font-size: 13px; }
+html[data-app-ui="games"][data-app-phone] .bank-availability-note { margin: 12px 4px 16px; font-size: 13px; }
+
+/* step 2: the game */
+.app-chosen { display: none; }
+html[data-app-ui="games"][data-app-phone] .app-chosen { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 12px; padding: 6px 8px 6px 14px; border: 0; border-radius: 13px; background: var(--app-teal-soft); color: #075e61; font: inherit; font-size: 15px; font-weight: 700; text-align: left; }
+.app-chosen span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-chosen em { flex: none; padding: 0 8px; font-style: normal; font-weight: 800; }
+html[data-app-ui="games"][data-app-phone] .game-choice-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 46%), 1fr)); gap: 12px; }
+html[data-app-ui="games"][data-app-phone] .game-choice { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding: 0; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); box-shadow: 0 3px 10px #6b4c2614; transform: none; }
+html[data-app-ui="games"][data-app-phone] .game-choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
+html[data-app-ui="games"][data-app-phone] .game-choice:last-child:nth-child(odd) .game-art { aspect-ratio: 16 / 6; object-position: 50% 30%; }
+html[data-app-ui="games"][data-app-phone] .game-choice:disabled { opacity: .5; }
+html[data-app-ui="games"][data-app-phone] .game-choice.selected { border-color: var(--app-teal); box-shadow: 0 0 0 2px var(--app-teal); background: var(--app-paper); }
+html[data-app-ui="games"][data-app-phone] .game-art { border-radius: 17px 17px 0 0; }
+html[data-app-ui="games"][data-app-phone] .game-copy { padding: 10px 12px 12px; }
+html[data-app-ui="games"][data-app-phone] .game-copy small, html[data-app-ui="games"][data-app-phone] .game-choice > strong { display: none; }
+html[data-app-ui="games"][data-app-phone] .game-copy b { margin: 0; font-size: 16px; line-height: 1.3; }
+html[data-app-ui="games"][data-app-phone] .game-copy em { margin-top: 3px; font-size: 13px; line-height: 1.45; }
+html[data-app-ui="games"][data-app-phone] .compatibility-note { margin: 12px 4px 16px; font-size: 13px; line-height: 1.5; }
+
+/* step 3: the rules */
+.app-game-card { display: none; }
+html[data-app-ui="games"][data-app-phone] .app-game-card { position: relative; display: block; flex: none; height: 148px; margin-bottom: 16px; border-radius: 20px; background: var(--app-teal) center 34% / cover no-repeat; overflow: hidden; }
+.app-game-card div { position: absolute; inset: auto 0 0; padding: 34px 16px 12px; background: linear-gradient(transparent, #1b1208c7); color: #fff; }
+.app-game-card b { display: block; font-size: 21px; font-weight: 900; line-height: 1.25; }
+.app-game-card span { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-ui="games"][data-app-phone] .settings-panel:not([hidden]) { display: block; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); overflow: hidden; }
+html[data-app-ui="games"][data-app-phone] .settings-panel label { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 58px; padding: 7px 14px; border: 0; border-radius: 0; background: none; }
+html[data-app-ui="games"][data-app-phone] .settings-panel label + label { border-top: 1px solid var(--app-line); }
+html[data-app-ui="games"][data-app-phone] .settings-panel label:has(> .app-segments) { padding-block: 10px 14px; }
+html[data-app-ui="games"][data-app-phone] .settings-panel label > span { flex: 0 1 auto; color: var(--app-ink); font-size: 16px; font-weight: 600; }
+html[data-app-ui="games"][data-app-phone] .settings-panel .toggle-setting { flex-wrap: nowrap; }
+html[data-app-ui="games"][data-app-phone] .settings-panel .toggle-setting > span { flex: 1; }
+html[data-app-ui="games"][data-app-phone] .settings-panel .toggle-setting b { font-size: 16px; font-weight: 600; }
+html[data-app-ui="games"][data-app-phone] .settings-panel select { flex: 0 1 auto; width: auto; max-width: 62%; padding: 0 30px 0 8px; background-position: right 4px center; color: var(--app-teal); font-size: 16px; font-weight: 700; text-align: right; text-align-last: right; }
+html[data-app-ui="games"][data-app-phone] .settings-panel input[type="number"] { flex: none; width: 92px; min-height: 44px; border-radius: 11px; background: #f3ead9; font-size: 17px; font-weight: 800; text-align: center; }
+html[data-app-ui="games"][data-app-phone] .settings-panel label:has(input:disabled) { opacity: .45; }
+html[data-app-ui="games"][data-app-phone] .settings-panel input[type="checkbox"] { flex: none; -webkit-appearance: none; appearance: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: #d9cdb8; transition: background .18s; }
+html[data-app-ui="games"][data-app-phone] .settings-panel input[type="checkbox"]::after { content: ""; position: absolute; inset: 3px auto auto 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px #0003; transition: transform .18s; }
+html[data-app-ui="games"][data-app-phone] .settings-panel input[type="checkbox"]:checked { background: var(--app-teal); }
+html[data-app-ui="games"][data-app-phone] .settings-panel input[type="checkbox"]:checked::after { transform: translateX(20px); }
+html[data-app-ui="games"][data-app-phone] .tower-rules:not([hidden]) { display: block; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="games"][data-app-phone] .tower-rules div { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 6px 16px; border: 0; background: none; }
+html[data-app-ui="games"][data-app-phone] .tower-rules div + div { border-top: 1px solid var(--app-line); border-radius: 0; }
+html[data-app-ui="games"][data-app-phone] .tower-rules small { color: var(--app-ink); font-size: 16px; font-weight: 600; }
+html[data-app-ui="games"][data-app-phone] .tower-rules b { margin: 0; color: var(--app-muted); font-size: 16px; font-weight: 600; }
+html[data-app-ui="games"][data-app-phone] .hub-error { min-height: 0; margin: 10px 4px 0; font-size: 15px; font-weight: 600; }
+html[data-app-ui="games"][data-app-phone] .hub-error:empty { display: none; }
+html[data-app-ui="games"][data-app-phone] .settings-card [data-app-dock] { margin-top: auto; }
+html[data-app-ui="games"][data-app-phone] .create-game-button { min-height: 54px; margin: 0; padding: 8px; border-radius: 16px; font-weight: 800; }
+html[data-app-ui="games"][data-app-phone] .create-game-button span { font-size: 17px; }
+html[data-app-ui="games"][data-app-phone] .create-game-button small { display: none; }
+
+/* the question bank editor: a full page */
+html[data-app-ui="games"][data-app-phone] .bank-modal { place-items: stretch; padding: 0; background: var(--app-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-app-ui="games"][data-app-phone] .bank-modal:not([hidden]) { animation: app-sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-ui="games"][data-app-phone] .bank-editor { width: 100%; height: auto; max-height: 100dvh; border: 0; border-radius: 0; background: var(--app-bg); box-shadow: none; }
+html[data-app-ui="games"][data-app-phone] .bank-editor-head { align-items: center; gap: 8px; min-height: 52px; padding: calc(var(--app-top) + 4px) 8px 4px 16px; background: var(--app-paper); }
+html[data-app-ui="games"][data-app-phone] .bank-editor-head :is(.eyebrow, p) { display: none; }
+html[data-app-ui="games"][data-app-phone] .bank-editor-head h2 { margin: 0; font-size: 18px; }
+html[data-app-ui="games"][data-app-phone] .editor-close { align-self: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--app-ink); font-size: 20px; }
+html[data-app-ui="games"][data-app-phone] .bank-editor-body { padding: 16px; overscroll-behavior: contain; }
+html[data-app-ui="games"][data-app-phone] .set-title-field span, html[data-app-ui="games"][data-app-phone] .question-field span { font-size: 14px; }
+html[data-app-ui="games"][data-app-phone] .set-title-field input, html[data-app-ui="games"][data-app-phone] .question-field input, html[data-app-ui="games"][data-app-phone] .set-title-field select { min-height: 50px; padding: 0 14px; border-radius: 14px; background-color: var(--app-paper); font-size: 16px; }
+html[data-app-ui="games"][data-app-phone] .set-meta-fields { grid-template-columns: 1fr 1fr; gap: 12px; }
+html[data-app-ui="games"][data-app-phone] .excel-toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; padding: 0; border: 0; background: none; }
+html[data-app-ui="games"][data-app-phone] .excel-toolbar > span { grid-column: 1 / -1; margin: 0; font-size: 13px; text-align: center; }
+html[data-app-ui="games"][data-app-phone] .editor-tool-button { min-height: 46px; border: 0; border-radius: 13px; background: #efe5d3; color: var(--app-ink); font-size: 15px; font-weight: 700; }
+html[data-app-ui="games"][data-app-phone] .editor-tool-button.primary { background: var(--app-teal-soft); color: #075e61; }
+html[data-app-ui="games"][data-app-phone] .insert-question-button { min-height: 44px; border: 0; background: none; font-size: 14px; }
+html[data-app-ui="games"][data-app-phone] .editor-questions > .insert-question-row:first-child { display: none; }
+html[data-app-ui="games"][data-app-phone] .editor-question { padding: 6px 14px 14px; border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="games"][data-app-phone] .question-head { min-height: 44px; margin: 0; }
+html[data-app-ui="games"][data-app-phone] .question-number { font-size: 16px; }
+html[data-app-ui="games"][data-app-phone] .remove-question { min-width: 44px; min-height: 44px; margin-right: -8px; color: var(--app-coral); font-size: 15px; font-weight: 700; }
+html[data-app-ui="games"][data-app-phone] .question-field input { background: #fff; }
+html[data-app-ui="games"][data-app-phone] .question-image-tools { margin: 10px 0; }
+html[data-app-ui="games"][data-app-phone] .question-image-tools > span { display: none; }
+html[data-app-ui="games"][data-app-phone] .q-image-remove { width: 46px; height: 46px; border-radius: 13px; }
+html[data-app-ui="games"][data-app-phone] .choice-grid { grid-template-columns: 1fr; gap: 10px; }
+html[data-app-ui="games"][data-app-phone] .choice-field { grid-template-columns: 48px 26px minmax(0, 1fr); min-height: 50px; border-radius: 14px; }
+html[data-app-ui="games"][data-app-phone] .choice-field > input[type="radio"] { -webkit-appearance: none; appearance: none; justify-self: center; width: 28px; height: 28px; margin: 0; border: 2px solid #b9ab95; border-radius: 50%; background: #fff; }
+html[data-app-ui="games"][data-app-phone] .choice-field > input[type="radio"]:checked { border-color: var(--app-teal); background: var(--app-teal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center / 22px no-repeat; }
+html[data-app-ui="games"][data-app-phone] .choice-field > span { background: none; font-size: 16px; }
+html[data-app-ui="games"][data-app-phone] .choice-field > .q-choice-input { padding: 12px 10px 12px 4px; font-size: 16px; }
+html[data-app-ui="games"][data-app-phone] .add-question-button { min-height: 52px; border: 0; border-radius: 15px; background: var(--app-teal-soft); color: #075e61; font-size: 16px; font-weight: 750; }
+html[data-app-ui="games"][data-app-phone] .editor-error { font-size: 15px; font-weight: 600; text-align: center; }
+html[data-app-ui="games"][data-app-phone] .bank-editor-actions { display: block; padding: 10px 16px calc(10px + var(--app-bottom)); border-color: var(--app-line); background: var(--app-paper); }
+html[data-app-ui="games"][data-app-phone] .editor-cancel { display: none; }
+html[data-app-ui="games"][data-app-phone] .editor-save { width: 100%; min-height: 50px; border-radius: 15px; }
+html[data-app-ui="games"][data-app-phone] .editor-save span { font-size: 17px; }
+html[data-app-ui="games"][data-app-phone] .editor-save small { display: none; }
+html[data-app-ui="games"][data-app-phone][data-app-keyboard] .bank-editor-actions { display: none; }
+
+/* pupil: open rooms */
+html[data-app-ui="games"][data-app-phone] .student-view.active { min-height: var(--page); padding: 16px 0 20px; box-sizing: border-box; }
+html[data-app-ui="games"][data-app-phone] .student-hero { display: none; }
+html[data-app-ui="games"][data-app-phone] .room-filter { flex-wrap: nowrap; gap: 8px; margin: 0 -16px 14px; padding: 0 16px; overflow-x: auto; }
+html[data-app-ui="games"][data-app-phone] .room-filter.is-idle { display: none; }
+html[data-app-ui="games"][data-app-phone] .room-filter button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--app-paper); color: var(--app-ink); font-size: 15px; font-weight: 650; }
+html[data-app-ui="games"][data-app-phone] .room-filter button.selected { border-color: var(--app-teal); background: var(--app-teal); color: #fff; }
+html[data-app-ui="games"][data-app-phone] .room-filter button[hidden] { display: none; }
+html[data-app-ui="games"][data-app-phone] .room-refresh-status:not([hidden]) { justify-content: space-between; margin: 0 0 14px; padding: 10px 10px 10px 16px; border-radius: 16px; background: #fff1e2; color: #7a3b05; font-weight: 600; }
+html[data-app-ui="games"][data-app-phone] #retryRoomsBtn { border: 0; border-radius: 12px; background: #fff; color: #7a3b05; font-size: 15px; }
+html[data-app-ui="games"][data-app-phone] .unified-room-list { gap: 14px; }
+html[data-app-ui="games"][data-app-phone] .unified-room { position: relative; display: block; padding: 0; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-paper); box-shadow: 0 4px 14px #6b4c261a; overflow: hidden; transform: none; }
+html[data-app-ui="games"][data-app-phone] .unified-room::after { content: none; }
+html[data-app-ui="games"][data-app-phone] .room-game-mark { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 0; background: var(--room-art, none) center / cover no-repeat, var(--app-teal-soft); font-size: 0; }
+html[data-app-ui="games"][data-app-phone] .unified-room.climb { --room-art: url("/shared/art/climb.webp?v=20261226"); }
+html[data-app-ui="games"][data-app-phone] .unified-room.defence { --room-art: url("/shared/art/tower-defense.webp?v=20261226"); }
+html[data-app-ui="games"][data-app-phone] .unified-room.quiz-mode { --room-art: url("/shared/art/quiz.webp?v=20261226"); }
+html[data-app-ui="games"][data-app-phone] .room-details { display: block; padding: 12px 124px 14px 16px; }
+html[data-app-ui="games"][data-app-phone] .room-details small { color: var(--app-ink); font-size: 19px; font-weight: 900; line-height: 1.3; letter-spacing: 0; }
+html[data-app-ui="games"][data-app-phone] .room-details b { margin-top: 2px; font-size: 15px; font-weight: 700; }
+html[data-app-ui="games"][data-app-phone] .room-details em { margin-top: 1px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-ui="games"][data-app-phone] .room-state { position: absolute; top: 10px; left: 10px; min-height: 28px; padding: 0 11px; border-radius: 14px; background: #fffdf8; color: var(--app-ink); font-size: 13px; font-weight: 700; }
+html[data-app-ui="games"][data-app-phone] .unified-room > strong { position: absolute; right: 14px; bottom: 26px; display: grid; place-items: center; min-width: 88px; min-height: 46px; padding: 0 16px; border-radius: 23px; background: var(--app-teal); font-size: 17px; font-weight: 800; }
+html[data-app-ui="games"][data-app-phone] .empty-state { flex-direction: column; gap: 4px; min-height: 0; padding: 0; border: 0; color: var(--app-ink); font-size: 18px; font-weight: 800; line-height: 1.45; text-align: center; }
+html[data-app-ui="games"][data-app-phone] .student-view .empty-state { min-height: calc(var(--page) - 60px); }
+html[data-app-ui="games"][data-app-phone] .student-view .empty-state::before { content: ""; width: min(320px, 82vw); aspect-ratio: 8 / 5; margin-bottom: 18px; border-radius: 24px; background: #dfc3ef url("/shared/art/game-hero.webp?v=20261226") 88% center / auto 112% no-repeat; }
+html[data-app-ui="games"][data-app-phone] .student-view .empty-state i { margin: 6px 0 0; order: 3; box-shadow: 14px 0 0 -1px var(--app-teal), -14px 0 0 -1px var(--app-teal); }
+html[data-app-ui="games"][data-app-phone] .bank-card .empty-state { min-height: 160px; font-size: 15px; font-weight: 600; }
+@media (orientation: landscape) and (max-height: 480px) {
+  html[data-app-ui="games"][data-app-phone] .hub-app { max-width: none; }
+  html[data-app-ui="games"][data-app-phone] .game-choice-grid { grid-template-columns: repeat(5, 1fr); }
+  html[data-app-ui="games"][data-app-phone] .game-choice:last-child:nth-child(odd) { grid-column: auto; }
+  html[data-app-ui="games"][data-app-phone] .game-choice:last-child:nth-child(odd) .game-art { aspect-ratio: 8 / 5; }
+  html[data-app-ui="games"][data-app-phone] .unified-room-list:has(.unified-room) { grid-template-columns: 1fr 1fr; }
+  html[data-app-ui="games"][data-app-phone] .student-view .empty-state::before { width: 200px; }
+}
+
+/* no connection: the strip at the top says so for the whole page */
+html[data-app-ui="games"][data-app-phone][data-app-note="words"] .room-refresh-status:not([hidden]) { display: none; }
+@media (max-width: 350px) { html[data-app-ui="games"][data-app-phone] .settings-panel .app-segments .app-segment { padding-inline: 1px; font-size: 14px; white-space: nowrap; } }
+
+/* ---- on an iPad: only what differs from the phone (docs/app-release-standard.md, "On an iPad") ---- */
+html[data-app-ui="games"][data-app-pad][data-app-phone] .hub-app.hub-app { max-width: 1120px; padding: 0 var(--app-gap); }
+/* side by side: the banks, then the game and its rules */
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .app-steps, html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] :is(.app-chosen, .app-game-card) { display: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-app.hub-app { padding-top: 16px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .flow-card.flow-card { display: block; min-height: 0; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .bank-card.bank-card { display: flex; margin: 0; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .settings-card.locked { display: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] #gameStep { min-height: 0; margin-bottom: 20px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .flow-card:not(.bank-card) > header { display: block; margin: 0 0 10px; padding: 0; border: 0; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .flow-card > header :is(span, p) { display: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .flow-card > header h2 { margin: 0; color: var(--app-ink); font-size: 17px; font-weight: 800; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-set-list.hub-set-list { flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; min-height: 90px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-set-row.hub-set-row { flex: none; border: 0; border-radius: 13px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-set-row:has(> .hub-set.selected) { background: var(--app-teal-soft); }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-set.hub-set.hub-set { grid-template-columns: 40px minmax(0, 1fr); min-height: 64px; padding: 8px 0 8px 10px; background: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-set em { display: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .set-orb.set-orb { width: 40px; height: 40px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .hub-set.selected b { color: #075e61; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .set-actions .app-more { width: 44px; min-height: 64px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .bank-availability-note { margin-bottom: 0; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two]:lang(en) .bank-filters.bank-filters { grid-template-columns: minmax(0, 1fr); }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice-grid.game-choice-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice.game-choice { grid-column: span 2; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice:nth-child(-n + 2) { grid-column: span 3; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice .game-art.game-art { aspect-ratio: 2 / 1; object-position: 50% 40%; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .compatibility-note:empty { display: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .settings-card [data-app-dock] { margin-top: 8px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .create-game-button.create-game-button { width: auto; min-width: 240px; padding: 8px 28px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .settings-card { scroll-margin-bottom: 8px; }
+@media (max-width: 860px) {
+  html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice.game-choice { grid-column: span 3; }
+  html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice:last-child { grid-column: 1 / -1; }
+  html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .game-choice:last-child .game-art.game-art { aspect-ratio: 5 / 2; }
+}
+/* one after the other, in a narrow window */
+html[data-app-ui="games"][data-app-pad][data-app-phone]:not([data-app-two]) .teacher-view { max-width: 640px; margin: 0 auto; }
+html[data-app-ui="games"][data-app-pad][data-app-phone]:not([data-app-two]) .app-detail-title.app-detail-title { display: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone]:not([data-app-two]) .game-choice-grid.game-choice-grid { grid-template-columns: 1fr 1fr; }
+@media (min-width: 480px) and (max-width: 640px) and (min-height: 481px) { html[data-app-ui="games"][data-app-phone] .game-choice-grid.game-choice-grid { grid-template-columns: 1fr 1fr; } }
+/* the editor is a window in the middle */
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-modal.bank-modal { z-index: 200; place-items: center; padding: 24px; background: #2b231a73; animation: none; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-editor.bank-editor { width: min(720px, 100%); max-height: min(88dvh, 900px); border-radius: 22px; overflow: hidden; box-shadow: 0 18px 60px #33291f40; animation: app-window-in .2s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-editor-head.bank-editor-head { min-height: 60px; padding: 8px 12px 8px 24px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-editor-head h2 { font-size: 20px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-editor-body.bank-editor-body { padding: 20px 24px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-editor .choice-grid.choice-grid { grid-template-columns: 1fr 1fr; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .bank-editor-actions.bank-editor-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 12px 24px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .editor-cancel.editor-cancel { display: block; min-width: 120px; min-height: 50px; border: 0; border-radius: 15px; background: #efe5d3; color: var(--app-ink); font-size: 17px; font-weight: 750; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .editor-save.editor-save { width: auto; min-width: 200px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-keyboard] .bank-editor-actions.bank-editor-actions { display: flex; }
+/* the pupil's rooms */
+html[data-app-ui="games"][data-app-pad][data-app-phone] .student-view.active { min-height: calc(100dvh - var(--app-top) - var(--app-bottom) - var(--app-bar)); padding-top: 20px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .room-filter { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .unified-room-list:has(.unified-room) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .unified-room-list > .unified-room:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 11fr 9fr; align-items: center; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .unified-room:only-child .room-game-mark { height: auto; aspect-ratio: 8 / 5; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .unified-room:only-child .room-details { align-self: center; padding: 16px 28px 84px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .unified-room:only-child .room-details small { font-size: 26px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .unified-room:only-child .room-details :is(b, em) { font-size: 17px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone][data-app-two] .unified-room:only-child > strong { right: auto; bottom: 28px; left: calc(55% + 28px); min-width: 150px; min-height: 52px; border-radius: 26px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .student-view .empty-state { font-size: 21px; }
+html[data-app-ui="games"][data-app-pad][data-app-phone] .student-view .empty-state::before { width: min(440px, 60vw); margin-bottom: 24px; }

@@ -1,0 +1,174 @@
+/* ---- 搶答課堂 ---- */
+html[data-app-ui="buzzer"][data-app-phone] { --work: calc(100dvh - var(--app-top) - var(--app-bottom) - 53px); background: var(--app-bg); }
+html[data-app-ui][data-app-ui="buzzer"][data-app-phone] body { background: var(--app-bg); transition: background .25s; }
+html[data-app-ui="buzzer"][data-app-phone] main { max-width: 640px; padding: 14px 16px 16px; }
+html[data-app-ui="buzzer"][data-app-phone] .topbar.topbar.bui-bar { height: auto; border-bottom: 1px solid var(--app-line); background: var(--app-paper); }
+html[data-app-ui="buzzer"][data-app-phone] .connection { flex: none; padding: 0 6px; font-size: 14px; }
+html[data-app-ui="buzzer"][data-app-phone] .connection.live { width: 10px; height: 10px; margin: 0 10px 0 4px; padding: 0; border-radius: 50%; background: #159c82; font-size: 0; }
+html[data-app-ui="buzzer"] .app-bar-button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--app-ink); }
+html:not([data-app-phone]) :is(.app-bar-button, .app-figures) { display: none; }
+html[data-app-ui="buzzer"][data-app-phone] main :is(.primary, .secondary, .correct, .wrong, .cancel) { min-height: 52px; padding: 8px 18px; border-radius: 16px; font-size: 17px; font-weight: 750; text-decoration: none; }
+html[data-app-ui="buzzer"][data-app-phone] .notice { top: calc(var(--app-top) + 62px); bottom: auto; width: max-content; font-size: 15px; font-weight: 600; }
+html[data-app-ui="buzzer"][data-app-phone] .loading { display: grid; place-items: center; min-height: calc(var(--work) - 30px); padding: 0; font-size: 16px; }
+
+/* open a class */
+html[data-app-ui="buzzer"][data-app-phone] .setup { display: flex; flex-direction: column; min-height: calc(var(--work) - 30px); margin: 0; }
+html[data-app-ui="buzzer"][data-app-phone] .setup > :is(.eyebrow, h1, .lead), html[data-app-ui="buzzer"][data-app-phone] .setup form > h2 { display: none; }
+html[data-app-ui="buzzer"][data-app-phone] .setup::before { content: ""; flex: none; height: 168px; margin-bottom: 14px; border-radius: 22px; background: #f4a08d url("/shared/art/buzzer.webp?v=20261226") center 62% / cover no-repeat; }
+html[data-app-ui="buzzer"][data-app-phone] .setup form { flex: 1; display: flex; flex-direction: column; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-ui="buzzer"][data-app-phone] .form-grid { display: block; margin: 0 0 14px; }
+html[data-app-ui="buzzer"][data-app-phone] .form-grid label { display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 0 12px; min-height: 68px; padding: 8px 14px 8px 16px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); font-size: 17px; font-weight: 700; }
+html[data-app-ui="buzzer"][data-app-phone] .form-grid input { grid-column: 2; grid-row: 1 / 3; min-height: 48px; padding: 0; border: 0; border-radius: 12px; background: #f3ead9; font-size: 20px; font-weight: 800; text-align: center; }
+html[data-app-ui="buzzer"][data-app-phone] .form-grid .hint { grid-column: 1; }
+html[data-app-ui="buzzer"][data-app-phone] .setup [data-app-dock] { margin-top: auto; }
+html[data-app-ui="buzzer"][data-app-phone] #audienceEditor { margin: 0 !important; }
+
+/* the teacher's class: the question fills the screen, its buttons at the bottom of the card, pupils below */
+html[data-app-ui="buzzer"][data-app-phone] .session-head { margin: 0 4px 10px; min-height: 24px; }
+html[data-app-ui="buzzer"][data-app-phone] .session-head h1, html[data-app-ui="buzzer"][data-app-phone] .session-head .end { display: none; }
+html[data-app-ui="buzzer"][data-app-phone] .session-head p { font-size: 15px; line-height: 1.4; }
+html[data-app-ui="buzzer"][data-app-phone] .teacher-layout { gap: 12px; }
+html[data-app-ui="buzzer"][data-app-phone] .stage { box-sizing: border-box; justify-content: flex-start; min-height: calc(var(--work) - 128px); padding: 16px; border-radius: 24px; background: var(--app-paper); box-shadow: 0 4px 16px #6b4c2614; }
+html[data-app-ui="buzzer"][data-app-phone] .round-label { margin: 0 0 auto; padding: 5px 14px; border-radius: 15px; background: #f3ead9; color: var(--app-ink); font-size: 15px; font-weight: 700; }
+html[data-app-ui="buzzer"][data-app-phone] .stage p { margin: 0 0 20px; font-size: 16px; line-height: 1.55; }
+html[data-app-ui="buzzer"][data-app-phone] .stage h2 { margin: 0 0 8px; font-size: 26px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] .stage p:last-of-type { margin-bottom: auto; padding-bottom: 20px; }
+html[data-app-ui="buzzer"][data-app-phone] .stage > :is(button, a) { display: grid; place-items: center; box-sizing: border-box; flex: none; width: 100%; }
+html[data-app-ui="buzzer"][data-app-phone] .stage > .primary { min-height: 68px; border-radius: 20px; font-size: 22px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] main .cancel { background: #efe5d3; color: var(--app-ink); }
+html[data-app-ui="buzzer"][data-app-phone] .stage-symbol { width: 92px; height: 92px; border-radius: 50%; background: var(--app-teal-soft); margin-bottom: 18px; font-size: 48px; }
+html[data-app-ui="buzzer"][data-app-phone] #app:not([data-phase="ended"], [data-phase="claimed"]) .stage-symbol { width: min(250px, 66vw); height: auto; aspect-ratio: 8 / 5; border-radius: 22px; background: #f4a08d url("/shared/art/buzzer.webp?v=20261226") center / cover no-repeat; font-size: 0; }
+html[data-app-ui="buzzer"][data-app-phone] .stage .eyebrow { margin: 0 0 6px; font-size: 16px; letter-spacing: 0; }
+html[data-app-ui="buzzer"][data-app-phone] .winner-name { margin: 0 0 10px; font-size: 48px; font-weight: 900; line-height: 1.2; }
+html[data-app-ui="buzzer"][data-app-phone] .judging { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin: 0 0 12px; }
+html[data-app-ui="buzzer"][data-app-phone] .judging button { min-width: 0; min-height: 76px; border-radius: 20px; font-size: 21px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] .judging .correct { background: #14816b; }
+html[data-app-ui="buzzer"][data-app-phone] .judging .wrong { background: #f6e3dc; color: #a3341f; }
+html[data-app-ui="buzzer"][data-app-phone] .countdown { font-size: 190px; font-weight: 900; line-height: 1; }
+html[data-app-ui="buzzer"][data-app-phone] #app[data-phase="countdown"] .stage { background: var(--app-teal); }
+html[data-app-ui="buzzer"][data-app-phone] #app[data-phase="countdown"] .stage :is(.countdown, p) { color: #fff; }
+html[data-app-ui="buzzer"][data-app-phone] #app[data-phase="claimed"] .stage { background: #fff1c9; }
+html[data-app-ui="buzzer"][data-app-phone] .roster { padding: 14px 16px 6px; border-radius: 20px; background: var(--app-paper); box-shadow: none; }
+html[data-app-ui="buzzer"][data-app-phone] .roster h2 { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+html[data-app-ui="buzzer"][data-app-phone] .roster-list { display: block; }
+html[data-app-ui="buzzer"][data-app-phone] .participant { min-height: 58px; font-size: 17px; font-weight: 700; }
+html[data-app-ui="buzzer"][data-app-phone] .participant + .participant { border-top: 1px solid var(--app-line); }
+html[data-app-ui="buzzer"][data-app-phone] .participant small { margin: 0; font-size: 14px; font-weight: 500; }
+html[data-app-ui="buzzer"][data-app-phone] .participant b { font-size: 18px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] .roster-empty { margin: 0 0 10px; font-size: 15px; line-height: 1.5; }
+
+/* the pupil's open classes */
+html[data-app-ui="buzzer"][data-app-phone] main:not(.student-main) > h1:first-child, html[data-app-ui="buzzer"][data-app-phone] main > h1:first-child + .lead { display: none; }
+html[data-app-ui="buzzer"][data-app-phone] .class-card { position: relative; display: block; padding: 0; border-radius: 22px; background: var(--app-paper); box-shadow: 0 4px 14px #6b4c261a; overflow: hidden; }
+html[data-app-ui="buzzer"][data-app-phone] .class-card::before { content: ""; display: block; height: 170px; background: #f4a08d url("/shared/art/buzzer.webp?v=20261226") center 60% / cover no-repeat; }
+html[data-app-ui="buzzer"][data-app-phone] .class-card > div { padding: 14px 130px 16px 16px; }
+html[data-app-ui="buzzer"][data-app-phone] .class-card h2 { margin: 0 0 2px; font-size: 19px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] .class-card p { font-size: 15px; line-height: 1.4; }
+html[data-app-ui="buzzer"][data-app-phone] main .class-card .primary { position: static; box-sizing: border-box; min-height: 46px; margin: 0; padding: 0; border-radius: 23px; position: absolute; right: 14px; bottom: 16px; width: 104px; }
+html[data-app-ui="buzzer"][data-app-phone] main .class-card .primary::after { content: ""; position: absolute; inset: -200px -20px -20px -400px; }
+html[data-app-ui="buzzer"][data-app-phone] .student-list > .panel:not(.class-card) { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(var(--work) - 60px); padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-ui="buzzer"][data-app-phone] .student-list > .panel:not(.class-card)::before { content: ""; width: min(320px, 82vw); aspect-ratio: 8 / 5; margin-bottom: 18px; border-radius: 24px; background: #f4a08d url("/shared/art/buzzer.webp?v=20261226") center / cover no-repeat; }
+html[data-app-ui="buzzer"][data-app-phone] .student-list > .panel:not(.class-card) p { margin: 0; color: var(--app-ink); font-size: 18px; font-weight: 800; }
+
+/* the pupil's class: one thing at a time, and the colour of the screen says how it went */
+.app-figures { display: none; }
+html[data-app-ui="buzzer"][data-app-phone] .app-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 16px 0; }
+html[data-app-ui="buzzer"][data-app-phone] .app-figures[hidden] { display: none; }
+.app-figures div { display: grid; gap: 1px; padding: 10px 16px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); color: var(--app-ink); }
+.app-figures b { font-size: 26px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.app-figures span { color: var(--app-muted); font-size: 14px; font-weight: 600; }
+html[data-app-ui="buzzer"][data-app-phone] main.student-main { max-width: none; padding: 0; }
+html[data-app-ui="buzzer"][data-app-phone] .student-stats { display: none; }
+html[data-app-ui="buzzer"][data-app-phone] .student-room { box-sizing: border-box; min-height: calc(var(--work) - 90px); padding: 16px; }
+html[data-app-ui="buzzer"][data-app-phone] .student-stage { display: flex; flex-direction: column; align-items: center; width: 100%; }
+html[data-app-ui="buzzer"][data-app-phone] .student-stage h1 { margin: 0 0 6px; color: var(--app-ink); font-size: 30px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] .student-stage p { margin: 0; font-size: 17px; line-height: 1.5; }
+html[data-app-ui="buzzer"][data-app-phone] #app:is([data-phase="waiting"], [data-phase="ended"], [data-phase="preparing"], [data-phase="scheduled"]) .student-stage::before { content: ""; width: min(320px, 82vw); aspect-ratio: 8 / 5; margin-bottom: 20px; border-radius: 24px; background: #f4a08d url("/shared/art/buzzer.webp?v=20261226") center / cover no-repeat; }
+html[data-app-ui="buzzer"][data-app-phone] .student-stage .primary { display: grid; place-items: center; width: 100%; max-width: 300px; box-sizing: border-box; margin-top: 22px; }
+html[data-app-ui="buzzer"][data-app-phone] .buzz-button { width: min(76vw, 340px, 46dvh); height: auto; aspect-ratio: 1; border: 10px solid #fff; background: #d6453d; box-shadow: 0 14px 0 #a12f2b, 0 22px 50px #a12f2b52; font-size: min(17vw, 74px); font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone] .buzz-button:active { opacity: 1; transform: translateY(10px); box-shadow: 0 4px 0 #a12f2b, 0 10px 26px #a12f2b52; }
+html[data-app-ui="buzzer"][data-app-phone] .student-stage .stage-symbol { margin: 0 auto 18px !important; border-radius: 50%; background: #fff; }
+html[data-app-ui][data-app-ui="buzzer"][data-app-phone][data-app-state="ready"] body { background: #fff1c9; }
+html[data-app-ui][data-app-ui="buzzer"][data-app-phone][data-app-state="won"] body { background: var(--app-teal); }
+html[data-app-ui][data-app-ui="buzzer"][data-app-phone][data-app-state="right"] body { background: #14816b; }
+html[data-app-ui][data-app-ui="buzzer"][data-app-phone][data-app-state="wrong"] body { background: #85573a; }
+html[data-app-ui="buzzer"][data-app-phone]:is([data-app-state="won"], [data-app-state="right"], [data-app-state="wrong"]) .student-stage :is(h1, p) { color: #fff; }
+html[data-app-ui="buzzer"][data-app-phone]:is([data-app-state="right"], [data-app-state="wrong"]) .student-stage::before { content: "✓"; display: grid; place-items: center; width: 96px; height: 96px; margin-bottom: 18px; border-radius: 50%; background: #fff; color: #14816b; font-size: 54px; font-weight: 900; }
+html[data-app-ui="buzzer"][data-app-phone][data-app-state="wrong"] .student-stage::before { content: "!"; color: #85573a; }
+@media (max-height: 600px) {
+  html[data-app-ui="buzzer"][data-app-phone] .setup::before { height: 110px; }
+  html[data-app-ui="buzzer"][data-app-phone] .countdown { font-size: 130px; }
+  html[data-app-ui="buzzer"][data-app-phone] #app:not([data-phase="ended"], [data-phase="claimed"]) .stage-symbol { width: 170px; margin-bottom: 12px; }
+  html[data-app-ui="buzzer"][data-app-phone] .stage { min-height: calc(var(--work) - 100px); }
+  html[data-app-ui="buzzer"][data-app-phone] .stage h2 { font-size: 22px; }
+  html[data-app-ui="buzzer"][data-app-phone] .winner-name { font-size: 38px; }
+}
+html[data-app-ui="buzzer"][data-app-phone] .topbar buio-sound { display: grid; align-content: center; height: 44px; line-height: 1; }
+html[data-app-ui="buzzer"][data-app-phone][data-app-state="ready"] { background: #fff1c9; }
+html[data-app-ui="buzzer"][data-app-phone][data-app-state="won"] { background: var(--app-teal); }
+html[data-app-ui="buzzer"][data-app-phone][data-app-state="right"] { background: #14816b; }
+html[data-app-ui="buzzer"][data-app-phone][data-app-state="wrong"] { background: #85573a; }
+
+/* a classmate was faster */
+html[data-app-ui="buzzer"][data-app-phone]:is([data-app-state="late"], [data-app-state="idle"]) .student-stage::before { content: ""; width: min(240px, 62vw); aspect-ratio: 8 / 5; margin-bottom: 20px; border-radius: 24px; background: #f4a08d url("/shared/art/buzzer.webp?v=20261226") center / cover no-repeat; filter: saturate(.35); opacity: .75; }
+html[data-app-ui="buzzer"][data-app-phone][data-app-state="idle"] .student-stage::before { filter: none; opacity: 1; }
+html[data-app-ui="buzzer"][data-app-phone] main .stage .cancel { border: 1.5px solid #b9a688; background: var(--app-paper); color: var(--app-ink); }
+/* the speaker stands on one line with its neighbours, and the title is read in full */
+html[data-app-ui="buzzer"] .topbar buio-sound { display: flex; align-items: center; height: 44px; line-height: 1; }
+@media (max-width: 350px) { html[data-app-ui="buzzer"][data-app-phone] .topbar.bui-bar .bui-title.bui-title.bui-title { font-size: 16px; letter-spacing: -.01em; } }
+html[data-app-ui="buzzer"]:not([data-app-phone]) .stage .cancel { min-height: 48px; padding: 0 22px; border: 1.5px solid #b9a688; border-radius: 14px; background: #fff; color: #33291f; font-size: 16px; font-weight: 700; text-decoration: none; }
+
+/* ---- on an iPad: only what differs from the phone (docs/app-release-standard.md, "On an iPad") ---- */
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] { --work: calc(100dvh - var(--app-top) - var(--app-bottom) - var(--app-bar)); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] main.main, html[data-app-ui="buzzer"][data-app-pad][data-app-phone] main#app { max-width: 1120px; padding: 20px var(--app-gap) 24px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .notice { top: calc(var(--app-top) + 76px); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .loading { min-height: calc(var(--work) - 44px); }
+/* open a class: the picture beside what is chosen */
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .setup::before { height: 220px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup.setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto auto; align-items: start; gap: 0 28px; min-height: calc(var(--work) - 44px); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup::before { grid-area: 1 / 1; height: auto; aspect-ratio: 8 / 5; margin: 0 0 16px; background-position: center; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup form.panel { display: contents; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup form > * { grid-area: 4 / 2; margin-bottom: 8px; text-align: right; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup .form-grid { grid-area: 2 / 1; text-align: left; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup #audienceEditor { grid-area: 1 / 2 / span 3; text-align: left; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .setup [data-app-dock] { grid-area: 5 / 1 / auto / span 2; }
+/* the class: the question fills the left, the pupils stand on the right */
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .teacher-layout { grid-template-columns: minmax(0, 1fr) clamp(240px, 28%, 320px); gap: 24px; align-items: stretch; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage.stage { min-height: calc(var(--work) - 90px); padding: 28px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage h2 { font-size: 34px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage p { font-size: 19px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage > :is(button, a).primary, html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage > :is(button, a) { max-width: 420px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage > .primary { min-height: 76px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .winner-name { font-size: 76px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .stage .eyebrow { font-size: 20px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .judging { max-width: 560px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .judging button { min-height: 92px; font-size: 25px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .countdown { font-size: 300px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] #app:not([data-phase="ended"], [data-phase="claimed"]) .stage-symbol { width: min(440px, 52vw, 48dvh); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .roster { align-self: stretch; box-sizing: border-box; padding: 18px 20px 8px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .roster { height: 0; min-height: 100%; display: flex; flex-direction: column; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .roster-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone]:not([data-app-two]) .stage.stage { min-height: 560px; }
+/* the pupil's open classes */
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-list > .panel:not(.class-card) { grid-column: 1 / -1; min-height: calc(var(--work) - 60px); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-list > .panel:not(.class-card)::before { width: min(440px, 60vw); margin-bottom: 24px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-list > .panel:not(.class-card) p { font-size: 21px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .class-card.class-card:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 11fr 9fr; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .class-card:only-child::before { height: auto; aspect-ratio: 8 / 5; background-position: center; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .class-card:only-child > div { align-self: center; padding: 16px 28px 84px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .class-card:only-child h2 { font-size: 26px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] .class-card:only-child p { font-size: 17px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] main .class-card:only-child .primary { right: auto; bottom: 28px; left: calc(55% + 28px); width: 150px; min-height: 52px; border-radius: 26px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone][data-app-two] main .class-card:only-child .primary::after { inset: -300px -400px -40px -700px; }
+/* the pupil's class */
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .app-figures { width: min(520px, 100% - 2 * var(--app-gap)); margin: 0 auto; padding: 20px 0 0; gap: 16px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .app-figures div { padding: 12px 22px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .app-figures b { font-size: 32px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .app-figures span { font-size: 16px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] main#app.student-main { max-width: none; padding: 0; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-room { min-height: calc(var(--work) - 110px); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-stage h1 { font-size: 40px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .student-stage p { font-size: 21px; }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] .buzz-button { width: min(62vw, 480px, 54dvh); font-size: min(12vw, 104px); }
+html[data-app-ui="buzzer"][data-app-pad][data-app-phone] #app:is([data-phase="waiting"], [data-phase="ended"], [data-phase="preparing"], [data-phase="scheduled"]) .student-stage::before, html[data-app-ui="buzzer"][data-app-pad][data-app-phone]:is([data-app-state="late"], [data-app-state="idle"]) .student-stage::before { width: min(440px, 60vw, 60dvh); margin-bottom: 26px; }

@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/shared/loading.css?v=20261011-1">
+    <script src="/shared/loading.js?v=20261011-1"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title data-i18n="e.teacherTitle">教師儀表板 - English Spelling</title>
+  <script src="/shared/i18n.js?v=20260910-1"></script>
+  <script src="/shared/i18n/english.js?v=20261227-1"></script>
+  <link rel="stylesheet" href="/chinese/css/style.css" />
+  <style>
+    .topbar::before { content: 'E'; background: linear-gradient(135deg, #f59e0b, #ef4444); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="/english/js/common.js"></script>
+  <script>
+    const { api, el, toast, fmtDate, renderTopbar, ensureAuth } = EnglishApp;
+    const t = BuiI18n.t;
+    const root = document.getElementById('root');
+
+    let me = null;
+    const state = {
+      groups: [], assignments: [], categories: [],
+      expandedClass: null,
+      selected: null,
+      attempts: [], attemptDetail: null,
+      browse: null,
+      bankAdmin: null,
+    };
+
+    async function loadAll() {
+      const [g, a, c] = await Promise.all([
+        api('/api/english/teacher/groups'),
+        api('/api/english/teacher/assignments'),
+        api('/api/english/teacher/bank/categories'),
+      ]);
+      state.groups = g.groups;
+      state.assignments = a.assignments;
+      state.categories = c.categories;
+    }
+
+    async function init() {
+      me = await ensureAuth('teacher');
+      if (!me) return;
+      await loadAll();
+      render();
+    }
+
+    function render() {
+      root.innerHTML = '';
+      root.appendChild(renderTopbar({ title: t('e.teacherBrand'), user: me }));
+      const container = el('div', { class: 'container' });
+      container.appendChild(el('div', { class: 'page-head' },
+        el('h1', {}, t('e.dashTitle')),
+        el('p', {}, t('e.dashLead'))
+      ));
+      if (state.selected) container.appendChild(renderDetail(state.selected));
+      else if (state.browse) container.appendChild(renderBrowsePicker());
+      else if (state.bankAdmin) container.appendChild(renderBankAdmin());
+      else {
+        container.appendChild(renderBankAdminEntry());
+        container.appendChild(renderBankCard());
+        container.appendChild(renderCreateCard());
+        container.appendChild(renderClassList());
+      }
+      root.appendChild(container);
+    }
+
+    function renderBankAdminEntry() {
+      return el('div', {
+        class: 'card',
+        style: { display: 'flex', alignItems: 'center', gap: '14px', cursor: 'pointer' },
+        onclick: () => { state.bankAdmin = { category: null, items: [] }; render(); },
+      },
+        el('div', { style: { fontSize: '1.6rem' } }, '🔎'),
+        el('div', { style: { flex: 1 } },
+          el('h2', { style: { margin: 0 } }, t('e.browseBank')),
+          el('p', { class: 'muted', style: { margin: '4px 0 0' } },
+            t('e.browseBankLead'))
+        ),
+        el('span', { class: 'badge info' }, t('e.enterArrow'))
+      );
+    }
+
+    function renderBankCard() {
+      const card = el('div', { class: 'card' });
+      card.appendChild(el('h2', {}, t('e.quickCreate')));
+      card.appendChild(el('p', { class: 'muted', style: { marginTop: '-4px' } },
+        t('e.quickCreateLead')));
+
+      let titleInput, categorySelect, groupSelect;
+      const catOpts = state.categories.length
+        ? state.categories.map(c => el('option', { value: c.category }, t('e.bankOption', { category: c.category, count: c.count })))
+        : [el('option', { value: '', disabled: true }, t('e.noBank'))];
+      const groupOpts = state.groups.length
+        ? state.groups.map(g => el('option', { value: `${g.classname}|${g.group}` }, t('e.groupOption', { label: g.label, count: g.count })))
+        : [el('option', { value: '', disabled: true }, t('e.noGroups'))];
+
+      card.appendChild(el('div', { class: 'form-grid', style: { marginTop: '8px' } },
+        el('div', {},
+          el('label', {}, t('e.assignTitle')),
+          (titleInput = el('input', { type: 'text', placeholder: t('e.assignTitlePh') }))
+        ),
+        el('div', {},
+          el('label', {}, t('e.bankCategory')),
+          (categorySelect = el('select', {}, ...catOpts))
+        )
+      ));
+      card.appendChild(el('div', { class: 'form-row' },
+        el('label', {}, t('e.assignClass')),
+        (groupSelect = el('select', {}, ...groupOpts))
+      ));
+
+      const submit = async (status) => {
+        const title = titleInput.value.trim();
+        if (!title) return toast(t('e.needTitle'), 'error');
+        if (!categorySelect.value) return toast(t('e.needCategory'), 'error');
+        if (!groupSelect.value) return toast(t('e.needClass'), 'error');
+        const [targetClassname, targetGroup] = groupSelect.value.split('|');
+        try {
+          await api('/api/english/teacher/assignments/from-bank', { method: 'POST', body: {
+            targetClassname, targetGroup, title, status, category: categorySelect.value, count: 5,
+          } });
+          await loadAll();
+          render();
+          toast(t(status === 'published' ? 'e.randomPublished' : 'e.savedDraft'), 'success');
+        } catch (e) { toast(e.message, 'error'); }
+      };
+
+      const openBrowse = async () => {
+        const title = titleInput.value.trim();
+        if (!title) return toast(t('e.needTitle'), 'error');
+        if (!categorySelect.value) return toast(t('e.needCategory'), 'error');
+        if (!groupSelect.value) return toast(t('e.needClass'), 'error');
+        try {
+          const { items } = await api(`/api/english/teacher/bank/items?category=${encodeURIComponent(categorySelect.value)}`);
+          state.browse = {
+            category: categorySelect.value,
+            items,
+            picked: new Set(),
+            title,
+            group: groupSelect.value,
+          };
+          render();
+        } catch (e) { toast(e.message, 'error'); }
+      };
+
+      card.appendChild(el('div', { class: 'row', style: { marginTop: '12px' } },
+        el('button', { class: 'btn btn-primary', onclick: () => submit('published') }, t('e.randomPublish')),
+        el('button', { class: 'btn btn-ghost', onclick: openBrowse }, t('e.browsePick')),
+        el('button', { class: 'btn btn-ghost', onclick: () => submit('draft') }, t('e.saveDraft'))
+      ));
+      return card;
+    }
+
+    function renderBrowsePicker() {
+      const b = state.browse;
+      const wrap = el('div');
+      wrap.appendChild(el('div', {
+        class: 'card',
+        style: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' },
+      },
+        el('button', { class: 'btn-back', onclick: () => { state.browse = null; render(); } }, t('e.back')),
+        el('div', { style: { flex: 1, minWidth: '180px' } },
+          el('h2', { style: { margin: 0 } }, t('e.bankHeading', { category: b.category })),
+          el('div', { class: 'muted', style: { marginTop: '4px' } },
+            t('e.pickedPrefix', { title: b.title, group: b.group.replace('|', '') }),
+            el('strong', { style: { color: 'var(--primary)' } }, String(b.picked.size)),
+            ' / 5')
+        ),
+        el('button', {
+          class: 'btn btn-primary',
+          disabled: b.picked.size !== 5,
+          onclick: () => submitPick('published'),
+        }, t('e.createPublish')),
+        el('button', {
+          class: 'btn btn-ghost',
+          disabled: b.picked.size !== 5,
+          onclick: () => submitPick('draft'),
+        }, t('e.saveDraft'))
+      ));
+
+      const grid = el('div', {
+        class: 'card',
+        style: { display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' },
+      });
+      if (!b.items.length) grid.appendChild(el('div', { class: 'empty' }, t('e.categoryEmpty')));
+      for (const item of b.items) {
+        const isPicked = b.picked.has(item.id);
+        const row = el('div', {
+          style: {
+            display: 'flex', alignItems: 'center', gap: '10px', padding: '10px',
+            border: `1px solid ${isPicked ? 'var(--primary)' : 'var(--border)'}`,
+            borderRadius: '10px',
+            background: isPicked ? 'var(--primary-soft)' : 'transparent',
+          },
+        });
+        row.appendChild(renderStaticThumb(item));
+        const label = el('label', {
+          style: { display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0, cursor: 'pointer' },
+        });
+        const checkbox = el('input', {
+          type: 'checkbox',
+          checked: isPicked,
+          style: { width: '18px', height: '18px', flexShrink: 0, accentColor: 'var(--primary)' },
+        });
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) {
+            if (b.picked.size >= 5) {
+              checkbox.checked = false;
+              return toast(t('e.maxFive'), 'error');
+            }
+            b.picked.add(item.id);
+          } else {
+            b.picked.delete(item.id);
+          }
+          render();
+        });
+        label.appendChild(checkbox);
+        label.appendChild(el('div', { style: { minWidth: 0, flex: 1 } },
+          el('div', { style: { fontSize: '1.1rem', fontWeight: 700, letterSpacing: '0.04em' } }, item.word),
+          el('div', { class: 'muted', style: { fontSize: '0.8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.hint || 'No hint')
+        ));
+        row.appendChild(label);
+        grid.appendChild(row);
+      }
+      wrap.appendChild(grid);
+      return wrap;
+    }
+
+    async function submitPick(status) {
+      const b = state.browse;
+      if (!b) return;
+      if (b.picked.size !== 5) return toast(t('e.needFive'), 'error');
+      const [targetClassname, targetGroup] = b.group.split('|');
+      try {
+        await api('/api/english/teacher/assignments/from-bank', { method: 'POST', body: {
+          targetClassname, targetGroup, title: b.title, status, itemIds: [...b.picked],
+        } });
+        state.browse = null;
+        await loadAll();
+        render();
+        toast(t(status === 'published' ? 'e.createdPublished' : 'e.savedDraft'), 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function renderBankAdmin() {
+      const wrap = el('div');
+      wrap.appendChild(el('button', {
+        class: 'btn-back',
+        onclick: () => {
+          if (state.bankAdmin?.category) state.bankAdmin = { category: null, items: [] };
+          else state.bankAdmin = null;
+          render();
+        },
+      }, t(state.bankAdmin.category ? 'e.backCategories' : 'e.back')));
+
+      wrap.appendChild(el('div', { class: 'page-head', style: { marginTop: '12px', marginBottom: '8px' } },
+        el('h1', { style: { fontSize: '1.5rem' } },
+          state.bankAdmin.category ? t('e.bankInCategory', { category: state.bankAdmin.category }) : t('e.browseBank')),
+        el('p', {}, t(state.bankAdmin.category ? 'e.bankAdminLead' : 'e.pickCategory'))
+      ));
+
+      if (!state.bankAdmin.category) {
+        const grid = el('div', {
+          style: { display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' },
+        });
+        if (!state.categories.length) grid.appendChild(el('div', { class: 'card empty' }, t('e.noCategories')));
+        for (const c of state.categories) {
+          grid.appendChild(el('div', {
+            class: 'assignment-card',
+            onclick: () => openCategoryAdmin(c.category),
+          },
+            el('div', {},
+              el('div', { class: 'title' }, c.category),
+              el('div', { class: 'sub' }, t('e.wordCount', { count: c.count }))
+            ),
+            el('span', { class: 'badge info' }, t('e.viewArrow'))
+          ));
+        }
+        wrap.appendChild(grid);
+        return wrap;
+      }
+
+      wrap.appendChild(renderNewItemCard(state.bankAdmin.category));
+
+      const grid = el('div', {
+        class: 'card',
+        style: { display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' },
+      });
+      if (!state.bankAdmin.items.length) grid.appendChild(el('div', { class: 'empty' }, t('e.categoryEmpty')));
+      for (const item of state.bankAdmin.items) {
+        grid.appendChild(el('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '10px', border: '1px solid var(--border)', borderRadius: '10px' },
+        },
+          renderBankThumb(item),
+          el('div', { style: { minWidth: 0, flex: 1 } },
+            el('div', { style: { fontSize: '1.1rem', fontWeight: 700, letterSpacing: '0.04em' } }, item.word),
+            el('div', { class: 'muted', style: { fontSize: '0.8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.hint || 'No hint')
+          ),
+          el('button', {
+            title: t('e.deleteItem'),
+            style: {
+              background: 'transparent', border: '1px solid var(--border)',
+              color: 'var(--danger)', borderRadius: '8px',
+              padding: '4px 8px', fontSize: '0.8rem', cursor: 'pointer', flexShrink: 0,
+            },
+            onclick: async () => {
+              if (!confirm(t('e.confirmDeleteItem', { word: item.word }))) return;
+              try {
+                await api(`/api/english/teacher/bank/items/${item.id}`, { method: 'DELETE' });
+                state.bankAdmin.items = state.bankAdmin.items.filter(x => x.id !== item.id);
+                await refreshCategories();
+                render();
+                toast(t('e.deleted'), 'success');
+              } catch (e) { toast(e.message, 'error'); }
+            },
+          }, t('e.delete'))
+        ));
+      }
+      wrap.appendChild(grid);
+      return wrap;
+    }
+
+    function renderNewItemCard(category) {
+      const card = el('div', { class: 'card' });
+      card.appendChild(el('h3', { style: { margin: 0 } }, t('e.addItem')));
+      card.appendChild(el('p', { class: 'muted', style: { margin: '4px 0 10px' } },
+        t('e.addItemLead', { category })));
+
+      let wordInput, hintInput;
+      let stagedFile = null;
+      const preview = el('div', {
+        title: t('e.tapUpload'),
+        style: {
+          width: '56px', height: '56px', borderRadius: '10px',
+          background: 'rgba(255,255,255,0.05)', border: '1px dashed var(--border)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: 'var(--text-dim)', fontSize: '1.1rem', flexShrink: 0,
+          backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'pointer',
+        },
+      }, t('e.picShort'));
+      const stagedFileInput = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+      stagedFileInput.addEventListener('change', () => {
+        const f = stagedFileInput.files?.[0];
+        if (!f) return;
+        stagedFile = f;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          preview.style.backgroundImage = `url("${ev.target.result}")`;
+          preview.textContent = '';
+        };
+        reader.readAsDataURL(f);
+      });
+      preview.addEventListener('click', () => stagedFileInput.click());
+
+      const row = el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } },
+        (wordInput = el('input', { type: 'text', placeholder: t('e.wordPh'), style: { flex: '1 1 0', minWidth: 0 } })),
+        (hintInput = el('input', { type: 'text', placeholder: t('e.hintPh'), style: { flex: '2 1 0', minWidth: 0 } })),
+        preview,
+        stagedFileInput
+      );
+
+      const addBtn = el('button', {
+        class: 'btn btn-primary',
+        onclick: async () => {
+          const word = wordInput.value.trim();
+          const hint = hintInput.value.trim();
+          if (!/^[a-zA-Z]{2,12}$/.test(word)) return toast(t('e.wordRule'), 'error');
+          addBtn.disabled = true;
+          try {
+            const { item } = await api('/api/english/teacher/bank/items', {
+              method: 'POST',
+              body: { category, word, hint },
+            });
+            if (stagedFile) {
+              const fd = new FormData();
+              fd.append('file', stagedFile);
+              const r = await fetch(`/api/english/teacher/bank/items/${item.id}/image`, {
+                method: 'POST', body: fd, credentials: 'same-origin',
+              });
+              const d = await r.json();
+              if (!r.ok) throw new Error(d.message || t('e.imageUploadFailed'));
+              item.imageUrl = d.publicUrl;
+            }
+            state.bankAdmin.items = [...state.bankAdmin.items, item]
+              .sort((a, b) => a.word.localeCompare(b.word));
+            await refreshCategories();
+            wordInput.value = '';
+            hintInput.value = '';
+            stagedFile = null;
+            stagedFileInput.value = '';
+            preview.style.backgroundImage = '';
+            preview.textContent = t('e.picShort');
+            render();
+            toast(t('e.itemAdded'), 'success');
+          } catch (e) { toast(e.message, 'error'); }
+          finally { addBtn.disabled = false; }
+        },
+      }, t('e.addBtn'));
+
+      card.appendChild(row);
+      card.appendChild(el('div', { style: { marginTop: '10px' } }, addBtn));
+      return card;
+    }
+
+    async function refreshCategories() {
+      try {
+        const { categories } = await api('/api/english/teacher/bank/categories');
+        state.categories = categories;
+      } catch {}
+    }
+
+    async function openCategoryAdmin(category) {
+      try {
+        const { items } = await api(`/api/english/teacher/bank/items?category=${encodeURIComponent(category)}`);
+        state.bankAdmin = { category, items };
+        render();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function emojiCodepointUrl(emoji) {
+      if (!emoji) return null;
+      const cp = Array.from(emoji)
+        .map(c => c.codePointAt(0))
+        .filter(c => c !== 0xFE0F)
+        .map(c => c.toString(16))
+        .join('-');
+      return cp ? `https://github.githubassets.com/images/icons/emoji/unicode/${cp}.png?v8` : null;
+    }
+
+    function renderStaticThumb(item) {
+      const wrap = el('div', {
+        style: {
+          width: '36px', height: '36px', borderRadius: '8px',
+          background: 'rgba(255,255,255,0.06)', overflow: 'hidden',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+        },
+      });
+      const url = item.imageUrl || emojiCodepointUrl(item.emoji);
+      if (url) wrap.appendChild(el('img', { src: url, alt: item.word, style: { width: '100%', height: '100%', objectFit: 'cover' } }));
+      else wrap.appendChild(el('span', { class: 'muted' }, '?'));
+      return wrap;
+    }
+
+    function renderBankThumb(item) {
+      const wrap = el('label', {
+        style: {
+          width: '36px', height: '36px', borderRadius: '8px',
+          background: 'rgba(255,255,255,0.06)', overflow: 'hidden', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+          position: 'relative',
+        },
+        title: t('e.tapChangeImage'),
+      });
+      const url = item.imageUrl || emojiCodepointUrl(item.emoji);
+      if (url) {
+        wrap.appendChild(el('img', {
+          src: url, alt: item.word,
+          style: { width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' },
+        }));
+      } else {
+        wrap.appendChild(el('span', { class: 'muted' }, '?'));
+      }
+
+      const fileInput = el('input', {
+        type: 'file', accept: 'image/*',
+        style: {
+          position: 'absolute', width: '1px', height: '1px', padding: 0,
+          margin: '-1px', overflow: 'hidden', clip: 'rect(0,0,0,0)', border: 0,
+        },
+      });
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        const fd = new FormData();
+        fd.append('file', f);
+        try {
+          const res = await fetch(`/api/english/teacher/bank/items/${item.id}/image`, {
+            method: 'POST', body: fd, credentials: 'same-origin',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || t('e.imageUploadFailed'));
+          item.imageUrl = data.publicUrl;
+          render();
+          toast(t('e.imageUpdated'), 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      wrap.appendChild(fileInput);
+
+      if (item.imageUrl) {
+        wrap.appendChild(el('button', {
+          type: 'button',
+          title: t('e.removeImage'),
+          style: {
+            position: 'absolute', top: '-6px', right: '-6px', width: '18px', height: '18px',
+            border: 'none', borderRadius: '50%', background: 'var(--danger)', color: '#fff',
+            fontSize: '11px', lineHeight: '18px', padding: 0, cursor: 'pointer',
+          },
+          onclick: async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            try {
+              await api(`/api/english/teacher/bank/items/${item.id}/image`, { method: 'DELETE' });
+              item.imageUrl = null;
+              render();
+              toast(t('e.imageRemoved'), 'success');
+            } catch (err) { toast(err.message, 'error'); }
+          },
+        }, '×'));
+      }
+      return wrap;
+    }
+
+    function renderCreateCard() {
+      const card = el('div', { class: 'card' });
+      card.appendChild(el('h2', {}, t('e.manualCreate')));
+      let titleInput, groupSelect;
+      const items = Array.from({ length: 5 }, () => ({ word: '', hint: '', imageUrl: '' }));
+
+      const groupOpts = state.groups.length
+        ? state.groups.map(g => el('option', { value: `${g.classname}|${g.group}` }, t('e.groupOption', { label: g.label, count: g.count })))
+        : [el('option', { value: '', disabled: true }, t('e.noGroups'))];
+      card.appendChild(el('div', { class: 'form-grid' },
+        el('div', {},
+          el('label', {}, t('e.practiceTitleLabel')),
+          (titleInput = el('input', { type: 'text', placeholder: t('e.practiceTitlePh') }))
+        ),
+        el('div', {},
+          el('label', {}, t('e.assignClass')),
+          (groupSelect = el('select', {}, ...groupOpts))
+        )
+      ));
+      card.appendChild(el('h3', {}, t('e.wordItems')));
+      const itemsWrap = el('div');
+      items.forEach((it, i) => itemsWrap.appendChild(renderItemRow(it, i)));
+      card.appendChild(itemsWrap);
+
+      const submit = async (status) => {
+        const title = titleInput.value.trim();
+        if (!title) return toast(t('e.needPracticeTitle'), 'error');
+        if (!groupSelect.value) return toast(t('e.needClass'), 'error');
+        if (items.some(it => !/^[a-zA-Z]{2,12}$/.test(it.word.trim()))) {
+          return toast(t('e.everyWordRule'), 'error');
+        }
+        const [targetClassname, targetGroup] = groupSelect.value.split('|');
+        try {
+          await api('/api/english/teacher/assignments', { method: 'POST', body: {
+            targetClassname, targetGroup, title, status, items,
+          } });
+          await loadAll();
+          render();
+          toast(t(status === 'published' ? 'e.published' : 'e.savedDraft'), 'success');
+        } catch (e) { toast(e.message, 'error'); }
+      };
+      card.appendChild(el('div', { class: 'row', style: { marginTop: '14px' } },
+        el('button', { class: 'btn btn-primary', onclick: () => submit('published') }, t('e.publishBtn')),
+        el('button', { class: 'btn btn-ghost', onclick: () => submit('draft') }, t('e.saveDraft'))
+      ));
+      return card;
+    }
+
+    function renderItemRow(it, i) {
+      const row = el('div', { class: 'assignment-item-form' });
+      row.appendChild(el('div', { class: 'muted', style: { marginBottom: '8px' } }, t('e.itemNo', { n: i + 1 })));
+
+      const preview = el('div', {
+        title: t('e.tapUpload'),
+        style: {
+          width: '56px', height: '56px', borderRadius: '10px',
+          background: 'rgba(255,255,255,0.05)', border: '1px dashed var(--border)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: 'var(--text-dim)', fontSize: '1.1rem', flexShrink: 0,
+          backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'pointer',
+        },
+      }, t('e.picShort'));
+      const fileInput = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        const fd = new FormData();
+        fd.append('file', f);
+        preview.textContent = '...';
+        try {
+          const res = await fetch('/api/english/teacher/upload-image', {
+            method: 'POST', body: fd, credentials: 'same-origin',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || t('e.imageUploadFailed'));
+          it.imageUrl = data.publicUrl;
+          preview.style.backgroundImage = `url("${data.publicUrl}")`;
+          preview.textContent = '';
+          removeBtn.style.display = '';
+        } catch (e) {
+          toast(e.message, 'error');
+          preview.textContent = t('e.picShort');
+        }
+      });
+      preview.addEventListener('click', () => fileInput.click());
+
+      const removeBtn = el('button', {
+        class: 'btn-back', type: 'button',
+        style: { display: 'none', padding: '4px 8px', fontSize: '0.75rem' },
+        onclick: (e) => {
+          e.stopPropagation();
+          it.imageUrl = '';
+          preview.style.backgroundImage = '';
+          preview.textContent = t('e.picShort');
+          fileInput.value = '';
+          removeBtn.style.display = 'none';
+        },
+      }, t('e.remove'));
+
+      const imgCol = el('div', {
+        style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 },
+      }, preview, removeBtn, fileInput);
+
+      const inputsRow = el('div', {
+        style: { display: 'flex', gap: '10px', alignItems: 'flex-start', width: '100%' },
+      },
+        el('input', {
+          type: 'text', placeholder: t('e.wordPh2'),
+          style: { flex: '1 1 0', minWidth: 0 },
+          oninput: e => { it.word = e.target.value; },
+        }),
+        el('input', {
+          type: 'text', placeholder: t('e.hintPh'),
+          style: { flex: '2 1 0', minWidth: 0 },
+          oninput: e => { it.hint = e.target.value; },
+        }),
+        imgCol
+      );
+      row.appendChild(inputsRow);
+      return row;
+    }
+
+    function renderClassList() {
+      const wrap = el('div');
+      wrap.appendChild(el('h2', { style: { margin: '20px 0 12px', fontSize: '1.1rem' } }, t('e.publishedList')));
+      if (!state.assignments.length) {
+        wrap.appendChild(el('div', { class: 'card empty' }, t('e.noAssignments')));
+        return wrap;
+      }
+      const byClass = new Map();
+      for (const a of state.assignments) {
+        if (!byClass.has(a.targetLabel)) byClass.set(a.targetLabel, []);
+        byClass.get(a.targetLabel).push(a);
+      }
+      const labels = [...byClass.keys()].sort();
+      for (const label of labels) wrap.appendChild(renderClassRow(label, byClass.get(label)));
+      return wrap;
+    }
+
+    function renderClassRow(label, list) {
+      const isOpen = state.expandedClass === label;
+      const head = el('div', {
+        class: 'assignment-card',
+        onclick: () => { state.expandedClass = isOpen ? null : label; render(); },
+      },
+        el('div', {},
+          el('div', { class: 'title' }, t('e.classLabel', { label })),
+          el('div', { class: 'sub' }, t('e.practiceCount', { count: list.length }))
+        ),
+        el('span', { class: 'badge info' }, t(isOpen ? 'e.collapse' : 'e.expand'))
+      );
+      if (!isOpen) return head;
+      const items = el('div', { style: { marginLeft: '12px', marginTop: '8px' } });
+      for (const a of list) {
+        items.appendChild(el('div', {
+          class: 'assignment-card', onclick: () => openDetail(a),
+          style: { background: 'rgba(255,255,255,0.04)' },
+        },
+          el('div', {},
+            el('div', { class: 'title' }, a.title),
+            el('div', { class: 'sub' }, t('e.attemptMeta', { date: fmtDate(a.createdAt), attempts: a.attemptCount, targets: a.targetCount }))
+          ),
+          el('span', { class: `badge ${a.status === 'published' ? 'success' : 'warn'}` },
+            t(a.status === 'published' ? 'e.statusPublished' : 'e.statusDraft'))
+        ));
+      }
+      const wrap = el('div');
+      wrap.appendChild(head);
+      wrap.appendChild(items);
+      return wrap;
+    }
+
+    async function openDetail(a) {
+      try {
+        const [{ assignment }, { attempts }] = await Promise.all([
+          api(`/api/english/teacher/assignments/${a.id}`),
+          api(`/api/english/teacher/assignments/${a.id}/attempts`),
+        ]);
+        state.selected = assignment;
+        state.attempts = attempts;
+        state.attemptDetail = null;
+        render();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function renderDetail(a) {
+      const wrap = el('div');
+      wrap.appendChild(el('button', {
+        class: 'btn-back',
+        onclick: () => { state.selected = null; state.attemptDetail = null; render(); },
+      }, t('e.backAssignments')));
+      wrap.appendChild(el('div', { class: 'card', style: { marginTop: '12px' } },
+        el('div', { class: 'row between' },
+          el('div', {},
+            el('h2', { style: { margin: 0 } }, a.title),
+            el('div', { class: 'muted', style: { marginTop: '4px' } },
+              t('e.assignMeta', { label: a.targetLabel, status: t(a.status === 'published' ? 'e.statusPublished' : 'e.statusDraft') }))
+          ),
+          el('div', { class: 'row' },
+            el('button', { class: 'btn btn-ghost', onclick: async () => {
+              const next = a.status === 'published' ? 'draft' : 'published';
+              try {
+                await api(`/api/english/teacher/assignments/${a.id}`, { method: 'PATCH', body: { status: next } });
+                await openDetail(a);
+                await loadAll();
+                toast(t('e.statusUpdated'), 'success');
+              } catch (e) { toast(e.message, 'error'); }
+            } }, t(a.status === 'published' ? 'e.unpublish' : 'e.publishShort')),
+            el('button', { class: 'btn btn-danger', onclick: async () => {
+              if (!confirm(t('e.confirmDeleteAssign', { title: a.title }))) return;
+              try {
+                await api(`/api/english/teacher/assignments/${a.id}`, { method: 'DELETE' });
+                await loadAll();
+                state.selected = null;
+                render();
+                toast(t('e.deleted'), 'success');
+              } catch (e) { toast(e.message, 'error'); }
+            } }, t('e.deleteAssign'))
+          )
+        )
+      ));
+      wrap.appendChild(el('div', { class: 'card' },
+        el('h3', {}, t('e.wordItems')),
+        el('table', {}, el('thead', {}, el('tr', {},
+          el('th', {}, '#'), el('th', {}, t('e.colWord')), el('th', {}, t('e.colHint')), el('th', {}, t('e.colImage'))
+        )), el('tbody', {}, ...a.items.map(it => el('tr', {},
+          el('td', {}, it.orderIndex),
+          el('td', { style: { fontSize: '1.2rem', fontWeight: 600, letterSpacing: '0.05em' } }, it.word),
+          el('td', {}, it.hint || '-'),
+          el('td', {}, it.imageUrl
+            ? el('img', { src: it.imageUrl, style: { width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px' } })
+            : el('span', { class: 'muted' }, '-'))
+        ))))
+      ));
+      wrap.appendChild(el('div', { class: 'card' },
+        el('h3', {}, t('e.attemptsHeading', { count: state.attempts.length })),
+        state.attempts.length === 0
+          ? el('p', { class: 'muted' }, t('e.noAttempts'))
+          : el('table', {}, el('thead', {}, el('tr', {},
+              el('th', {}, t('e.colStudent')), el('th', {}, t('e.colClass')), el('th', {}, t('e.colStatus')),
+              el('th', {}, t('e.colScore')), el('th', {}, t('e.colStart')), el('th', {}, t('e.colFinish')), el('th', {}, '')
+            )), el('tbody', {}, ...state.attempts.map(at => el('tr', {},
+              el('td', {}, `${at.studentName} (${at.studentId})`),
+              el('td', {}, `${at.className} ${at.classNo || ''}`),
+              el('td', {}, el('span', { class: `badge ${at.status === 'completed' ? 'success' : 'warn'}` },
+                t(at.status === 'completed' ? 'e.attemptDone' : 'e.attemptOngoing'))),
+              el('td', {}, `${at.score} / 5`),
+              el('td', {}, fmtDate(at.startedAt)),
+              el('td', {}, at.completedAt ? fmtDate(at.completedAt) : '-'),
+              el('td', {}, el('button', { class: 'btn btn-ghost', onclick: () => openAttemptDetail(at.id) }, t('e.view')))
+            ))))
+      ));
+      if (state.attemptDetail) wrap.appendChild(renderAttemptDetail(state.attemptDetail));
+      return wrap;
+    }
+
+    async function openAttemptDetail(attemptId) {
+      try {
+        const { attempt } = await api(`/api/english/teacher/attempts/${attemptId}`);
+        state.attemptDetail = attempt;
+        render();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function renderAttemptDetail(d) {
+      return el('div', { class: 'card' },
+        el('h3', {}, t('e.attemptHeading', { name: d.studentName, id: d.studentId, score: d.score })),
+        ...d.items.map(it => el('div', { class: 'assignment-item-form' },
+          el('div', { class: 'row between' },
+            el('div', {},
+              el('strong', { style: { fontSize: '1.2rem', letterSpacing: '0.05em' } }, it.word),
+              it.hint ? el('span', { class: 'muted' }, t('e.hintInline', { hint: it.hint })) : null
+            ),
+            el('div', { class: 'row' },
+              el('span', { class: `badge ${it.correct ? 'success' : 'danger'}` }, t(it.correct ? 'e.itemCorrect' : 'e.itemIncomplete')),
+              el('span', { class: 'badge info' }, t('e.hearts', { left: it.heartsLeft }))
+            )
+          )
+        ))
+      );
+    }
+
+    init().catch(e => window.BuiLoading.recover(e, undefined, root));
+  </script>
+</body>
+</html>

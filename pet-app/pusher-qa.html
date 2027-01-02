@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-HK">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Coin pusher visual QA</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #101526; }
+      #stage { position: fixed; inset: 0; }
+      #status { position: fixed; right: 12px; bottom: 12px; padding: 8px 12px; color: white; background: #111827cc; font: 14px system-ui; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="status">Loading 3D machine…</div>
+    <script type="module">
+      import { CoinPusherScene } from '/src/game/CoinPusherScene.ts';
+      const status = document.querySelector('#status');
+      let game;
+      game = await CoinPusherScene.create(document.querySelector('#stage'), (x) => game.dropCoin(x), () => undefined,
+        (available) => { status.textContent = available ? 'Ready · drag downward to drop' : 'WebGL unavailable'; });
+      window.pusherQA = {
+        game,
+        drop: (x = 0) => game.dropCoin(x),
+        sample: () => ({ pusherZ: game.model.pusherZ, coins: game.model.coins.map((coin) => {
+          const p = coin.body.translation();
+          return { x: p.x, y: p.y, z: p.z, falling: coin.falling, dropped: coin.dropped };
+        }) }),
+      };
+      setInterval(() => {
+        const sample = window.pusherQA.sample();
+        const dropped = sample.coins.filter((coin) => coin.dropped);
+        const last = dropped[dropped.length - 1];
+        status.textContent = `pusher ${sample.pusherZ.toFixed(2)} · coins ${sample.coins.length}`
+          + (last ? ` · drop y${last.y.toFixed(2)} z${last.z.toFixed(2)}` : '');
+      }, 120);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,350 @@
+[
+  {
+    "id": "01-head-coast-cap",
+    "name": "海岸探險帽",
+    "avatar": "goat",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 205,
+      "bottom": 562,
+      "slotWidths": [
+        717,
+        717,
+        717
+      ],
+      "edges": [
+        0,
+        724,
+        1448,
+        2172
+      ],
+      "objectWidths": [
+        659,
+        643,
+        665
+      ]
+    },
+    "source": "ImageGen with rounded crown and simplified cap seams",
+    "sha256": "cc59d7871302e8cd7bbfe7431c07d6ef32b506404000410cd4a116ef284e0e55"
+  },
+  {
+    "id": "02-head-moon-tiara",
+    "name": "月牙葉冠",
+    "avatar": "goat",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 227,
+      "bottom": 515,
+      "slotWidths": [
+        731,
+        731,
+        731
+      ],
+      "edges": [
+        0,
+        738,
+        1433,
+        2172
+      ],
+      "objectWidths": [
+        679,
+        359,
+        675
+      ]
+    },
+    "source": "identity refinement three",
+    "sha256": "9af2352ad3013e610beb9bcd2c2b9304b9914a89f483a019de8a840de9db4581"
+  },
+  {
+    "id": "03-face-templeless",
+    "name": "海玻璃無鏡腳眼鏡",
+    "avatar": "star-cat",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 269,
+      "bottom": 545,
+      "slotWidths": [
+        670,
+        670,
+        670
+      ],
+      "edges": [
+        0,
+        724,
+        1448,
+        2172
+      ],
+      "objectWidths": [
+        618,
+        215,
+        614
+      ]
+    },
+    "source": "original ImageGen master",
+    "sha256": "72c1f75902c2d512a05ee272f294d5e44250f230e851ff9a45dc7993942aa8e7"
+  },
+  {
+    "id": "04-face-moon-mask",
+    "name": "月影半面罩",
+    "avatar": "star-cat",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 172,
+      "bottom": 566,
+      "slotWidths": [
+        854,
+        854,
+        854
+      ],
+      "edges": [
+        0,
+        787,
+        1322,
+        2172
+      ],
+      "objectWidths": [
+        737,
+        238,
+        802
+      ]
+    },
+    "source": "identity refinement two",
+    "sha256": "995b2e71c5ebd971747b2325374be7f3923cca0c1b60e31e897362c7a54ed833"
+  },
+  {
+    "id": "05-neck-coast-bandana",
+    "name": "海岸領巾",
+    "avatar": "pig",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 125,
+      "bottom": 657,
+      "slotWidths": [
+        694,
+        694,
+        694
+      ],
+      "edges": [
+        0,
+        724,
+        1429,
+        2172
+      ],
+      "objectWidths": [
+        603,
+        144,
+        642
+      ]
+    },
+    "source": "ImageGen smooth side, pig fit reference",
+    "sha256": "4fe0a2620629bc60448c39812754b6a0a419ee7b23f7cfc342b77af32e4f1499"
+  },
+  {
+    "id": "06-neck-moon-collar",
+    "name": "月光吊墜項圈",
+    "avatar": "turtle",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 152,
+      "bottom": 619,
+      "slotWidths": [
+        683,
+        683,
+        683
+      ],
+      "edges": [
+        0,
+        724,
+        1448,
+        2172
+      ],
+      "objectWidths": [
+        627,
+        412,
+        631
+      ]
+    },
+    "source": "identity refinement two",
+    "sha256": "8ba27aeed6b7eeec2e80338cdd57ac07e34be6f90690696e21d5fa04ad85225e"
+  },
+  {
+    "id": "07-chest-coast-double-button",
+    "name": "海岸雙扣護胸",
+    "avatar": "sunny-golden",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 143,
+      "bottom": 673,
+      "slotWidths": [
+        691,
+        691,
+        691
+      ],
+      "edges": [
+        0,
+        724,
+        1443,
+        2172
+      ],
+      "objectWidths": [
+        615,
+        259,
+        639
+      ]
+    },
+    "source": "original ImageGen master",
+    "sha256": "00d3570568a44ad259edee2b6ba632961ad0167210fa559fb953f66bdface21d"
+  },
+  {
+    "id": "08-chest-moon-vest",
+    "name": "星光短背心",
+    "avatar": "sunny-golden",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 133,
+      "bottom": 642,
+      "slotWidths": [
+        846,
+        846,
+        846
+      ],
+      "edges": [
+        0,
+        696,
+        1509,
+        2172
+      ],
+      "objectWidths": [
+        588,
+        794,
+        589
+      ]
+    },
+    "source": "identity refinement two",
+    "sha256": "3e49e21b79ba98d16b102ff30bf7c9676878cb656ed60561ddc30c1378d4c2d9"
+  },
+  {
+    "id": "09-back-coast-saddlebags",
+    "name": "海岸雙側鞍袋",
+    "avatar": "sunny-golden",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 242,
+      "bottom": 581,
+      "slotWidths": [
+        916,
+        916,
+        916
+      ],
+      "edges": [
+        0,
+        909,
+        1263,
+        2172
+      ],
+      "objectWidths": [
+        864,
+        205,
+        863
+      ]
+    },
+    "source": "ImageGen with clean saddle stitching",
+    "sha256": "50b59c2e3d5453f2838cfe1d327531d46ab31e930a447e8447754ea59817cecc"
+  },
+  {
+    "id": "10-back-moon-wings",
+    "name": "月光短翼背飾",
+    "avatar": "sunny-golden",
+    "width": 2172,
+    "height": 724,
+    "uploadCrop": {
+      "top": 239,
+      "bottom": 496,
+      "slotWidths": [
+        802,
+        802,
+        802
+      ],
+      "edges": [
+        0,
+        800,
+        1372,
+        2172
+      ],
+      "objectWidths": [
+        749,
+        158,
+        750
+      ]
+    },
+    "source": "identity refinement two",
+    "sha256": "3a98a28803bb363740d1d799a40c1829fac5ee47917ef065d1e001044fdd00f1"
+  },
+  {
+    "id": "11-aura-coast-shell",
+    "name": "海玻璃貝殼粒子",
+    "avatar": "orbit",
+    "width": 1774,
+    "height": 887,
+    "uploadCrop": {
+      "top": 132,
+      "bottom": 729,
+      "slotWidths": [
+        670,
+        670,
+        670
+      ],
+      "edges": [
+        0,
+        670,
+        1102,
+        1774
+      ],
+      "objectWidths": [
+        627,
+        250,
+        628
+      ]
+    },
+    "source": "original ImageGen master",
+    "sha256": "ecf20fff444354e71a4a37868e76bcd04607ded3915942f9dfb5aba45fed49aa"
+  },
+  {
+    "id": "12-aura-moon-star",
+    "name": "月灣星晶粒子",
+    "avatar": "orbit",
+    "width": 1899,
+    "height": 828,
+    "uploadCrop": {
+      "top": 56,
+      "bottom": 670,
+      "slotWidths": [
+        596,
+        596,
+        596
+      ],
+      "edges": [
+        0,
+        641,
+        1261,
+        1899
+      ],
+      "objectWidths": [
+        550,
+        171,
+        550
+      ]
+    },
+    "source": "original ImageGen master",
+    "sha256": "de01cb0c09585224f59678370f67c50bf2695eabb2f17de47e72c7c7c19309c6"
+  }
+]

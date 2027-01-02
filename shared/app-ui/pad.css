@@ -1,0 +1,136 @@
+/* The app's frame on an iPad (html[data-app-pad]): the sidebar of pad.js, one bar at the top, a list
+   with its detail, and the sections under the title. Only for the sections named in PAD
+   (shared/app-client.cjs). What is inside keeps the phone layer's looks. */
+html[data-app-pad] { --app-side: 0px; --app-gap: 28px; --app-bar: 64px; --app-side-paper: #f3e9d7; }
+html[data-app-pad][data-app-side="rail"] { --app-side: calc(84px + var(--buio-safe-left, 0px)); }
+html[data-app-pad][data-app-side="full"] { --app-side: calc(264px + var(--buio-safe-left, 0px)); }
+@media (max-width: 800px) { html[data-app-pad] { --app-gap: 20px; } }
+html[data-app-pad] body { margin-left: var(--app-side); }
+html[data-app-pad][data-app-moving] body { transition: margin-left .26s cubic-bezier(.3, .7, .3, 1); }
+html[data-app-pad] [data-buio-status-shield], html[data-app-pad][data-app-note] .buio-loading-status.buio-loading-status { left: var(--app-side) !important; width: auto; right: 0; }
+html[data-app-pad][data-app-ui] [data-buio-status-shield][data-buio-status-shield] { z-index: 120; }
+html[data-app-pad]:not([data-app-note]) .buio-loading-status, html[data-app-pad] :is(.app-toast, .buio-loading-floating) { left: calc(50% + var(--app-side) / 2); }
+html[data-app-pad][data-app-side] :is(.buio-boot.buio-boot, #app > .boot-splash.boot-splash) { left: var(--app-side); }
+/* Coming from another place the page is there in a moment: the drawing shows only when it takes longer. */
+html[data-app-pad][data-app-side] :is(.buio-boot, .boot-splash.boot-splash)::before, html[data-app-pad][data-app-side] :is(.buio-boot::after, .buio-boot > *, .boot-splash > *) { animation: buio-boot-turn .85s linear infinite, app-late .7s step-end backwards; }
+html[data-app-pad][data-app-side] :is(.buio-boot, .boot-splash.boot-splash)::before, html[data-app-pad][data-app-side] :is(.buio-boot > p, .boot-splash > .boot-splash__label) { animation: app-late .7s step-end backwards; }
+
+/* ---- the sidebar ---- */
+.pad-side[hidden], .pad-shade[hidden], html:not([data-app-pad]) :is(.pad-side, .pad-shade) { display: none !important; }
+.pad-side { position: fixed; z-index: 150; inset: 0 auto 0 0; display: flex; flex-direction: column; box-sizing: border-box; width: var(--app-side); padding: var(--app-safe-top) 0 max(10px, var(--app-bottom)) var(--buio-safe-left, 0px); border-right: 1px solid var(--app-line); background: var(--app-side-paper); color: var(--app-ink); font-size: 16px; view-transition-name: app-side; }
+html[data-app-moving] .pad-side { transition: width .26s cubic-bezier(.3, .7, .3, 1); overflow: hidden; }
+.pad-shade { position: fixed; z-index: 149; inset: 0; background: rgba(35, 28, 20, .42); opacity: 0; pointer-events: none; transition: opacity .22s; }
+html[data-app-side-over] .pad-shade { opacity: 1; pointer-events: auto; }
+html[data-app-side-over] .pad-side { width: calc(296px + var(--buio-safe-left, 0px)); box-shadow: 8px 0 40px #33291f33; animation: pad-over .24s cubic-bezier(.2, .8, .3, 1); }
+@keyframes pad-over { from { transform: translateX(-60%); opacity: .3; } }
+.pad-side button { margin: 0; border: 0; box-shadow: none; font: inherit; color: inherit; background: none; }
+.pad-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; height: 64px; padding: 0 10px 0 22px; }
+.pad-head strong { overflow: hidden; font-size: 18px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
+.pad-side:not(.is-whole) .pad-head { justify-content: center; padding: 0; }
+.pad-side .pad-fold { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 12px; color: var(--app-teal); }
+.pad-fold i { position: relative; box-sizing: border-box; width: 24px; height: 19px; border: 2px solid currentColor; border-radius: 5px; }
+.pad-fold i::before { content: ""; position: absolute; top: 0; bottom: 0; left: 5px; border-left: 2px solid currentColor; }
+.pad-list { flex: 1 1 auto; min-height: 0; padding: 2px 12px 22px; overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+.pad-list h2 { margin: 18px 12px 4px; color: var(--app-muted); font-size: 13px; font-weight: 700; line-height: 1.4; }
+.pad-side .pad-item { position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 6px 12px; border-radius: 12px; font-weight: 600; line-height: 1.25; text-align: left; }
+.pad-item + .pad-item { margin-top: 2px; }
+.pad-item .app-icon { width: 24px; height: 24px; color: var(--app-teal); }
+.pad-name { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; }
+.pad-side .pad-item[aria-current] { background: var(--app-teal); color: #fff; font-weight: 700; }
+.pad-side .pad-item[aria-current] .app-icon { color: #fff; }
+.pad-side button:not([aria-current]):active { background: #e6d8be; opacity: 1 !important; }
+@media (hover: hover) { .pad-side button:not([aria-current]):hover { background: #eadec8; } }
+.pad-side button:focus-visible { outline: 3px solid #0b727680; outline-offset: -1px; }
+html[data-app-touch][data-app-touch] .pad-side button:focus-visible { outline: none; }
+.pad-badge { flex: none; box-sizing: border-box; min-width: 24px; padding: 2px 7px; border-radius: 12px; background: var(--app-coral); color: #fff; font-size: 13px; font-weight: 800; line-height: 20px; text-align: center; }
+.pad-foot { flex: none; padding: 8px 12px 0; border-top: 1px solid #e3d5bd; }
+.pad-side .pad-person { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; margin-top: 4px; padding: 4px 10px; border-radius: 12px; font-size: 15px; font-weight: 700; line-height: 1.25; text-align: left; }
+.pad-person small { display: block; color: var(--app-muted); font-size: 13px; font-weight: 500; }
+.pad-face { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: #cfe9e4; color: #0a5558; font-size: 16px; font-weight: 800; }
+.pad-face[data-tint="1"] { background: #fbdccf; color: #8f3018; } .pad-face[data-tint="2"] { background: #fae6b7; color: #6f4a00; } .pad-face[data-tint="3"] { background: #e2dcf7; color: #4c3f9c; } .pad-face[data-tint="4"] { background: #d6e6f8; color: #22558d; }
+/* The rail: an icon with its name under it. */
+.pad-side:not(.is-whole) .pad-list { padding: 2px 6px 12px; }
+.pad-side:not(.is-whole) .pad-foot { padding: 6px 6px 0; }
+.pad-side:not(.is-whole) .pad-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 2px; font-size: 13px; text-align: center; }
+.pad-side:not(.is-whole) .pad-item .pad-name { flex: none; width: 100%; }
+html[lang^="en"] .pad-side:not(.is-whole) .pad-item { padding-inline: 0; letter-spacing: -.03em; }
+html[lang^="en"] .pad-side:not(.is-whole) .pad-item .pad-name { box-sizing: border-box; padding-inline: 3px; }
+html[lang^="en"] .pad-side:not(.is-whole) :is(.pad-list, .pad-foot) { padding-inline: 3px; }
+.pad-side:not(.is-whole) .pad-item + .pad-item { margin-top: 4px; }
+.pad-side:not(.is-whole) .pad-badge { position: absolute; top: 2px; right: 10px; min-width: 20px; padding: 0 5px; font-size: 13px; line-height: 20px; }
+.pad-side:not(.is-whole) .pad-person { justify-content: center; padding: 4px 0; }
+.pad-side:not(.is-whole) .pad-person .pad-name { display: none; }
+.pad-list hr { width: 40px; margin: 10px auto; border: 0; border-top: 1px solid #dccdb2; }
+
+/* ---- from page to page: the sidebar stands, the rest changes softly ---- */
+@media (min-width: 641px) and (min-height: 481px) {
+  ::view-transition-group(app-side) { z-index: 5; animation: none; }
+  ::view-transition-old(app-side) { display: none; }
+  ::view-transition-new(app-side) { animation: none; }
+  :root::view-transition-old(root), :root:active-view-transition-type(back)::view-transition-old(root) { animation: pad-out .12s linear both; }
+  :root::view-transition-new(root), :root:active-view-transition-type(back)::view-transition-new(root) { animation: pad-in .2s ease-out both; }
+}
+@keyframes pad-out { to { opacity: 0; } }
+@keyframes pad-in { from { opacity: 0; } }
+
+/* ---- the one bar at the top ---- */
+html[data-app-pad] .bui-bar.bui-bar.bui-bar { min-height: var(--app-bar); padding: 8px calc(var(--app-gap) - 6px) 8px var(--app-gap); gap: 8px; box-shadow: none; clip-path: none; }
+html[data-app-pad] .bui-title.bui-title.bui-title { font-size: 24px; font-weight: 800; }
+/* The sidebar is the way home; an arrow appears only where there is something to go back to. */
+html[data-app-pad][data-app-side]:not([data-app-pushed]) .bui-back.bui-back.bui-back { display: none; }
+html[data-app-pad][data-app-pushed] .bui-bar.bui-bar.bui-bar { padding-left: 12px; }
+html[data-app-pad] .app-more { font-size: 22px; }
+
+/* ---- the sections of a module: a row under the title ---- */
+html[data-app-pad][data-app-tabs] { --app-tabs-height: 0px; }
+html[data-app-pad][data-app-tabs][data-app-tabs] .app-tabs { inset: calc(var(--app-top) + var(--app-bar)) 0 auto var(--app-side); z-index: 38; gap: 4px; height: 56px; padding: 4px var(--app-gap) 8px calc(var(--app-gap) - 15px); border: 0; border-bottom: 1px solid var(--app-line); background: var(--app-bar-color, var(--app-paper)); }
+html[data-app-pad][data-app-tabs] .bui-bar.bui-bar.bui-bar { margin-bottom: 56px; }
+html[data-app-pad][data-app-tabs][data-app-pushed] .app-tabs { display: none; }
+html[data-app-pad][data-app-tabs][data-app-pushed] .bui-bar.bui-bar.bui-bar { margin-bottom: 0; }
+html[data-app-pad] .app-tabs .app-tab { flex: 0 1 auto; flex-direction: row; gap: 7px; min-height: 44px; padding: 0 15px; border-radius: 22px; font-size: 15px; white-space: nowrap; }
+html[data-app-pad] .app-tabs .app-tab i { width: 22px; height: 22px; background: none; }
+html[data-app-pad] .app-tabs .app-tab i::before { inset: 0; }
+html[data-app-pad] .app-tabs .app-tab[aria-current] { background: var(--app-teal-soft); }
+html[data-app-pad][data-app-ui][data-app-phone][data-app-tabs] body { padding-bottom: calc(24px + var(--app-bottom)) !important; }
+@media (max-width: 860px) { html[data-app-pad][data-app-tabs][data-app-tabs] .app-tabs { padding-left: var(--app-gap); } html[data-app-pad] .app-tabs .app-tab { flex: 1 1 0; padding: 0 6px; } html[data-app-pad] .app-tabs .app-tab i { display: none; } }
+html[data-app-pad][data-app-keyboard][data-app-tabs] .app-tabs { display: flex; }
+html[data-app-pad][data-app-keyboard][data-app-tabs][data-app-pushed] .app-tabs { display: none; }
+
+/* ---- a list with its detail: BuiOAppUI.split(box, list) ---- */
+html[data-app-two] [data-app-split][data-app-split][data-app-split] { display: grid; grid-template-columns: clamp(250px, 34%, 340px) minmax(0, 1fr); align-items: start; gap: 0 24px; }
+html[data-app-two] [data-app-split][data-app-split] > * { grid-column: 2; }
+html[data-app-two] [data-app-split][data-app-split] > [data-app-list] { grid-column: 1; grid-row: 1 / span 30; position: sticky; top: calc(var(--app-top) + var(--app-bar) + var(--app-strip, 0px) + 16px); display: flex; flex-direction: column; box-sizing: border-box; max-height: calc(100dvh - var(--app-top) - var(--app-bar) - var(--app-strip, 0px) - 32px - var(--app-bottom)); }
+html[data-app-two] [data-app-list] > * { flex: none; }
+html[data-app-two] [data-app-list] > .app-rows { flex: 0 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; }
+html[data-app-pad][data-app-tabs]:not([data-app-pushed]) { --app-strip: 56px; }
+html[data-app-pad]:not([data-app-two], [data-app-pushed]) [data-app-split]:has(.app-rows:not([hidden])) > :not([data-app-list], .notice) { display: none !important; }
+html[data-app-pad]:not([data-app-two])[data-app-pushed] [data-app-split] > [data-app-list] { display: none !important; }
+html[data-app-pad] [data-app-split] { overflow-x: clip; }
+html[data-app-pad][data-app-pushed] [data-app-split] > :not([data-app-list]) { animation: pad-push .24s cubic-bezier(.2, .8, .3, 1); }
+@keyframes pad-push { from { transform: translateX(60px); opacity: 0; } }
+html:not([data-app-pad]) .app-rows, .app-rows[hidden] { display: none; }
+.app-rows { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 6px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+.app-rows .app-rows-row { flex: none; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; margin: 0; padding: 8px 12px; border: 0; border-radius: 13px; background: none; box-shadow: none; color: var(--app-ink); font: inherit; font-size: 16px; font-weight: 650; line-height: 1.3; text-align: left; }
+.app-rows-row > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.app-rows-row small { display: block; margin-top: 1px; color: var(--app-muted); font-size: 13px; font-weight: 500; }
+.app-rows-row > b { flex: none; min-width: 26px; box-sizing: border-box; padding: 3px 8px; border-radius: 13px; background: #fbe3dc; color: #97301d; font-size: 14px; line-height: 20px; text-align: center; }
+.app-rows .app-rows-row.is-act { color: var(--app-teal); }
+.app-rows .app-rows-row:active { background: #f3ead9; }
+html[data-app-two] .app-rows .app-rows-row[aria-current] { background: var(--app-teal-soft); color: #075e61; }
+html[data-app-two] .app-rows-row[aria-current] small { color: #35615f; }
+html:not([data-app-two]) .app-rows-row:not(.is-act)::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 3px; border: solid #b3a48e; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.app-detail-title { display: none; }
+html[data-app-pad] .app-detail-title:not([hidden]) { display: block; margin: 0 0 14px; color: var(--app-ink); font-size: 21px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* ---- the main button of a screen: as wide as its words, at the right ---- */
+html[data-app-pad] [data-app-dock][data-app-dock] { justify-content: flex-end; }
+html[data-app-pad] [data-app-dock][data-app-dock] > :is(button, a) { flex: 0 1 auto; min-width: 200px; }
+/* The buttons float over the page: no band behind them. At the end of the page they stand under the last card. */
+html[data-app-pad] [data-app-dock][data-app-dock][data-app-dock][data-app-dock] { background: none; pointer-events: none; }
+html[data-app-pad] [data-app-dock][data-app-dock] > * { pointer-events: auto; }
+html[data-app-pad][data-app-ui] [data-app-dock][data-app-dock] > :is(button, a) { box-shadow: 0 4px 16px #33291f3d; }
+html[data-app-pad][data-app-ui][data-app-phone] [data-app-dock][data-app-dock] > span:not(:empty) { padding: 10px 14px; border-radius: 14px; background: var(--app-paper); box-shadow: 0 4px 16px #33291f3d; }
+html[data-app-pad] .app-button:not(.app-ask *, .app-sheet *) { max-width: 360px; }
+
+@media (prefers-reduced-motion: reduce) { .pad-side, .pad-shade, html[data-app-pad] body, html[data-app-pad] [data-app-split] > * { animation: none !important; transition: none !important; } }
+html[data-app-pad][data-app-ui] .bui-bar.bui-bar { box-sizing: border-box; }

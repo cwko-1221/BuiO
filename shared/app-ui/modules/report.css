@@ -1,0 +1,250 @@
+/* ---- 考評報告 ---- */
+html:not([data-app-phone]) :is(.rp-detail, .rp-tune, .rp-many, .rp-ranks, .rp-more) { display: none !important; }
+html[data-app-phone][data-app-phone] body { display: block; padding-top: 0; }
+html[data-app-phone][data-app-phone] :is(.sidebar, .view-header, .buio-user) { display: none !important; }
+html[data-app-phone][data-app-phone] .main-content.main-content { width: auto; max-width: none; min-height: 0; margin: 0 !important; padding: 12px 14px 20px !important; }
+html[data-app-phone][data-app-phone] .bui-bar.buio-topbar.buio-topbar { position: sticky; }
+html[data-app-phone][data-app-phone] .view .card { margin: 0 0 12px; padding: 14px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); box-shadow: none; transform: none; }
+html[data-app-phone][data-app-phone] .view .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+html[data-app-phone][data-app-phone] .view .card-header h3 { flex: 1 1 auto; margin: 0; color: var(--app-ink); font-size: 17px; font-weight: 800; line-height: 1.35; }
+
+/* ---- what is being looked at: fields with their names inside, two in a row ---- */
+html[data-app-phone][data-app-phone] .view .filters-row { display: flex; flex-flow: row wrap; gap: 8px; width: auto; margin: 0 0 12px; padding: 0; border: 0; background: none; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group { position: relative; display: block; flex: 1 1 calc(50% - 4px); min-width: 0; margin: 0; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group.hidden { display: none; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group:has(#student-select, #subject-select, #compare-student-select, #compare-subject-select, #bell-subject-select) { flex-basis: 100%; order: -1; }
+html[data-app-phone][data-app-phone] #view-class .filters-row .filter-group { flex: 1 1 30%; }
+html[data-app-phone][data-app-phone] #view-class .filters-row .filter-group:first-child { flex: 0 1 84px; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group > label { position: absolute; z-index: 1; left: 13px; top: 8px; margin: 0; color: var(--app-muted); font-size: 13px; font-weight: 600; line-height: 1.2; letter-spacing: 0; text-transform: none; pointer-events: none; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group > :is(select, .rp-many) { display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: none; height: 58px; min-height: 58px; margin: 0; padding: 22px 28px 4px 12px; border: 1px solid var(--app-line); border-radius: 14px; background-color: #fff; color: var(--app-ink); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.3; text-align: left; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group > select { background-position: right 8px bottom 10px; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group:has([data-app-segmented]) { flex: 1 0 100%; }
+html[data-app-phone][data-app-phone] #view-compare .filter-group:has(#compare-mode) { order: -2; }
+html[data-app-phone][data-app-phone] .filters-row .filter-group:has([data-app-segmented]) > label { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone][data-app-phone] .filters-row .filter-group > select[multiple] { display: none; }
+html[data-app-phone][data-app-phone] .rp-many { position: relative; }
+html[data-app-phone][data-app-phone] .rp-many::after { content: ""; position: absolute; right: 14px; bottom: 16px; width: 8px; height: 8px; border: solid var(--app-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+html[data-app-phone] .app-sheet .rp-tick { position: relative; }
+html[data-app-phone] :is(.rp-tune) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 14px; background: #fff; color: #075e61; font: inherit; font-size: 15px; font-weight: 700; }
+html[data-app-phone] .rp-tune .app-icon { width: 20px; height: 20px; }
+html[data-app-phone] .filters-row > .rp-tune { flex: 1 0 100%; }
+
+/* ---- nothing chosen, nothing imported ---- */
+html[data-app-ui] .rp-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 44px 24px; text-align: center; }
+html[data-app-ui] .rp-empty[hidden], html[data-app-phone][data-app-phone] [data-rp-none] > :not(.rp-empty) { display: none !important; }
+html[data-app-ui] .rp-picture { display: grid; place-items: center; width: 88px; height: 88px; margin: 0 0 10px; border-radius: 50%; background: var(--app-teal-soft); color: var(--app-teal); }
+html[data-app-ui] .rp-picture .app-icon { width: 40px; height: 40px; }
+html[data-app-phone] [data-rp-off] { display: none; }
+html[data-app-ui] .rp-empty h3 { margin: 0; color: var(--app-ink); font-size: 20px; font-weight: 800; }
+html[data-app-ui] .rp-empty p { max-width: 290px; margin: 0 0 14px; color: var(--app-muted); font-size: 16px; line-height: 1.6; }
+html[data-app-ui] .rp-empty .app-button { width: auto; min-width: 200px; }
+
+/* ---- figures ---- */
+html[data-app-phone][data-app-phone] .view .stats-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+html[data-app-phone][data-app-phone] .view .stat-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-paper); box-shadow: none; text-align: left; transform: none; }
+html[data-app-phone][data-app-phone] .view .stat-card::before { display: none; }
+html[data-app-phone][data-app-phone] .view .stat-label { order: -1; margin: 0; color: var(--app-muted); font-size: 13px; font-weight: 600; }
+html[data-app-phone][data-app-phone] .view .stat-value { max-width: 100%; margin: 0; color: var(--app-ink); -webkit-text-fill-color: currentColor; background: none; font-size: 22px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+html[data-app-phone][data-app-phone] .view .stat-sub { margin: 0; color: var(--app-muted); font-size: 13px; }
+
+/* ---- the files ---- */
+html[data-app-phone][data-app-phone] .view .upload-area { display: grid; justify-items: center; gap: 6px; margin: 0 0 12px; padding: 22px 18px 18px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); transform: none; }
+html[data-app-phone][data-app-phone] .upload-area .upload-icon { margin: 0; font-size: 40px; line-height: 1; }
+html[data-app-phone][data-app-phone] .upload-area h3 { margin: 0; font-size: 18px; font-weight: 800; }
+html[data-app-phone][data-app-phone] .upload-area p { max-width: 280px; margin: 0 0 10px; color: var(--app-muted); font-size: 15px; line-height: 1.5; }
+html[data-app-phone][data-app-phone] .upload-area .btn-primary { width: 100%; min-height: 50px; margin: 0; border-radius: 15px; background: var(--app-teal); font-size: 17px; font-weight: 750; }
+html[data-app-phone][data-app-phone] #btn-clear-data { display: none; }
+html[data-app-phone][data-app-phone] #view-home .table-wrap { overflow: visible; }
+html[data-app-phone][data-app-phone] #data-table, html[data-app-phone][data-app-phone] #data-table tbody { display: block; width: 100%; min-width: 0; }
+html[data-app-phone][data-app-phone] #data-table thead { display: none; }
+html[data-app-phone][data-app-phone] #data-table tr { position: relative; display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0; padding: 12px 52px 12px 0; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; box-shadow: none; }
+html[data-app-phone][data-app-phone] #data-table tr:first-child { border-top: 0; }
+html[data-app-phone][data-app-phone] #data-table td { position: static; display: inline; width: auto; min-width: 0; padding: 0; border: 0; background: none; color: var(--app-muted); font-size: 14px; line-height: 1.5; text-align: left; }
+html[data-app-phone][data-app-phone] #data-table td::before { content: none; }
+html[data-app-phone][data-app-phone] #data-table td:nth-child(n + 3)::before { content: "\a0·\a0"; color: inherit; font-weight: 400; }
+html[data-app-phone][data-app-phone] #data-table td:nth-child(6)::after { content: " 人"; }
+html[data-app-phone][data-app-phone] #data-table td:nth-child(7)::after { content: " 科"; }
+html[data-app-phone][data-app-phone]:lang(en) #data-table td:nth-child(6)::after { content: " pupils"; }
+html[data-app-phone][data-app-phone]:lang(en) #data-table td:nth-child(7)::after { content: " subjects"; }
+html[data-app-phone][data-app-phone] #data-table td:first-child { flex: 1 0 100%; color: var(--app-ink); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+html[data-app-phone][data-app-phone] #data-table .file-source-link { position: absolute; right: -4px; top: 50%; width: 48px; height: 48px; margin: -24px 0 0; border: 0; background: var(--app-teal); font-size: 0; -webkit-mask: var(--rp-get) center/24px no-repeat; mask: var(--rp-get) center/24px no-repeat; }
+html[data-app-phone] { --rp-get: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-5-5 5 5 5-5M5 20h14'/%3E%3C/svg%3E"); }
+html[data-app-phone][data-app-phone] #data-table .file-source-note { display: block; color: var(--app-muted); font-size: 13px; font-weight: 500; }
+
+/* ---- charts ---- */
+html[data-app-phone][data-app-phone] .view :is(.charts-grid, .bell-grid) { display: block; margin: 0; }
+html[data-app-phone][data-app-phone] .view .chart-container { position: relative; width: auto; height: 280px; min-height: 0; margin: 0 -6px; padding: 0; }
+html[data-app-phone][data-app-phone] .chart-card .card-header > select { flex: 1 0 100%; width: 100%; height: 48px; min-height: 48px; padding: 0 34px 0 14px !important; border: 1px solid var(--app-line); border-radius: 14px; background-color: #fff; font-size: 16px !important; font-weight: 650; }
+
+/* ---- the class by rank ---- */
+html[data-app-phone][data-app-phone]:not([data-rp-print]) #view-class .table-wrap { display: none; }
+html[data-rp-print] .rp-ranks { display: none; }
+html[data-app-phone] .rp-ranks { margin: 0 -14px -14px; }
+html[data-app-phone] .rp-rank { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 18px; align-items: center; gap: 10px; width: 100%; min-height: 56px; margin: 0; padding: 8px 12px 8px 14px; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; color: var(--app-ink); font: inherit; font-size: 16px; text-align: left; }
+html[data-app-phone] .rp-rank::after { content: ""; justify-self: center; width: 8px; height: 8px; border: solid #a59583; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+html[data-app-phone] .rp-place { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f3ead9; color: #5a4d3f; font-size: 15px; font-weight: 800; }
+html[data-app-phone] .rp-rank:nth-child(-n + 3) .rp-place { background: #ffe19a; color: #5c3d00; }
+html[data-app-phone] .rp-who { font-weight: 700; overflow-wrap: anywhere; line-height: 1.3; }
+html[data-app-phone] .rp-who small { display: block; color: var(--app-muted); font-size: 13px; font-weight: 500; }
+html[data-app-phone] .rp-rank > b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+html[data-app-phone] .rp-marks-note { margin: 0 10px 8px; color: var(--app-muted); font-size: 15px; }
+html[data-app-phone] .rp-marks { margin: 0 10px 12px; }
+html[data-app-phone] .rp-marks > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid var(--app-line); color: var(--app-ink); font-size: 16px; font-weight: 650; }
+html[data-app-phone] .rp-marks > .is-part { min-height: 36px; padding-left: 18px; border-top: 0; color: var(--app-muted); font-size: 15px; font-weight: 500; }
+html[data-app-phone] .rp-marks b { font-variant-numeric: tabular-nums; }
+html[data-app-phone] .rp-marks .high { color: #1c6b34; }
+html[data-app-phone] .rp-marks .low { color: #a83a24; }
+
+/* ---- score curves ---- */
+html[data-app-phone][data-app-phone] .view .bell-controls-bar { display: none; }
+html[data-app-phone][data-app-phone] .bell-summary-bar { margin: 0 2px 10px; padding: 0; border: 0; background: none; color: var(--app-muted); font-size: 14px; }
+html[data-app-phone][data-app-phone] .bell-summary-hint { display: none; }
+html[data-app-phone][data-app-phone] .view .bell-card-title-group { flex: 1 1 200px; }
+html[data-app-phone][data-app-phone] .view .bell-card-meta { font-size: 14px; line-height: 1.45; }
+html[data-app-phone][data-app-phone] .view .bell-canvas-wrap { width: auto; height: 310px; margin: 0 -8px; border: 0; border-radius: 12px; background: #fff; box-shadow: none; }
+html[data-app-phone][data-app-phone] .view .bell-canvas-wrap.single { height: 390px; }
+html[data-app-phone][data-app-phone] #view-subject .bell-canvas-wrap.single { height: 360px; }
+html[data-app-phone][data-app-phone] .bell-metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html[data-app-phone][data-app-phone] .bell-metric { padding: 8px 12px; border: 0; border-radius: 12px; background: #f3ead9; }
+html[data-app-phone][data-app-phone] .bell-metric-label { color: var(--app-muted); font-size: 13px; }
+html[data-app-phone][data-app-phone] .bell-metric-val { font-size: 16px; font-weight: 750; }
+html[data-app-phone][data-app-phone] .btn-bell-download { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 14px; background: #fff; color: #075e61; font-size: 15px; transform: none; justify-content: center; }
+html[data-app-phone][data-app-phone] .view :is(.bell-subpaper-badge, .bell-total-badge) { border: 0; background: var(--app-teal-soft); color: #075e61; }
+html[data-app-phone][data-app-phone] .view .bell-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+html[data-app-phone][data-app-phone] .bell-inline-actions > select:not([data-app-segmented]) { flex: 1 0 100%; height: 48px; min-height: 48px; border-radius: 14px; font-size: 16px; }
+html[data-app-phone][data-app-phone] .bell-inline-actions > :is(.rp-tune, .btn-bell-download) { flex: 1 1 0; }
+/* The settings, in their sheet. */
+html[data-app-phone] .rp-settings { display: flex; flex-direction: column; padding: 0 10px 12px; }
+html[data-app-phone][data-app-phone] .rp-settings .bell-controls-bar { display: contents; }
+html[data-app-phone][data-app-phone] .rp-settings .filter-group { display: block; margin: 0 0 14px; }
+html[data-app-phone][data-app-phone] .rp-settings .filter-group > label { display: block; margin: 0 0 6px; color: var(--app-muted); font-size: 14px; font-weight: 650; }
+html[data-app-phone][data-app-phone] .rp-settings > .app-segments { margin-bottom: 14px; }
+html[data-app-phone][data-app-phone] :is(.rp-settings, .card-header) .bell-toggle-label { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; color: var(--app-ink); font-size: 16px; font-weight: 600; }
+html[data-app-phone][data-app-phone] .bell-toggle-label.bell-toggle-label > input { flex: none; order: 2; -webkit-appearance: none; appearance: none; width: 52px; height: 32px; min-width: 0; min-height: 0; margin: 0; border: 0; border-radius: 16px; background: #cdbfa9; transition: background .2s; }
+html[data-app-phone][data-app-phone] .bell-toggle-label.bell-toggle-label > input::before { content: ""; display: block; width: 28px; height: 28px; margin: 2px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transform: none; transition: transform .2s; }
+html[data-app-phone][data-app-phone] .bell-toggle-label.bell-toggle-label > input:checked { background: var(--app-teal); }
+html[data-app-phone][data-app-phone] .bell-toggle-label.bell-toggle-label > input:checked::before { transform: translateX(20px); }
+
+html[data-app-phone][data-app-phone] .view .bell-inline-actions.bell-inline-actions > :is(.bell-toggle-label, .app-segments, #subject-bell-bin-select) { display: none; }
+html[data-app-phone][data-app-phone] .rp-settings select:not([data-app-segmented]) { width: 100%; height: 50px; min-height: 50px; border-radius: 14px; font-size: 16px; }
+html[data-app-phone][data-app-phone] .rp-settings .filter-group:has(+ .bell-toggle-label) { margin-bottom: 16px; }
+
+/* ---- marks in every subject and term: subjects stay, terms slide ---- */
+html[data-app-phone][data-app-phone] #view-student .table-wrap { margin: 0 -14px -14px; overflow-x: auto; overscroll-behavior-x: contain; }
+html[data-app-phone][data-app-phone] #student-detail-table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; }
+html[data-app-phone][data-app-phone] #student-detail-table :is(th, td) { min-width: 78px; padding: 10px 8px; border: 0; border-top: 1px solid var(--app-line); background: var(--app-paper); color: var(--app-ink); font-size: 15px; font-weight: 600; line-height: 1.3; text-align: right; white-space: nowrap; }
+html[data-app-phone][data-app-phone] #student-detail-table th { padding: 8px; background: #f3ead9; color: #5a4d3f; font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+html[data-app-phone][data-app-phone] #student-detail-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 84px; padding-left: 14px; text-align: left; box-shadow: 1px 0 0 var(--app-line); }
+html[data-app-phone][data-app-phone] #student-detail-table :is(th, td):last-child { padding-right: 14px; }
+html[data-app-phone][data-app-phone] #student-detail-table .subitem-row td { padding-block: 6px; border-top: 0; color: var(--app-muted); font-size: 14px; font-weight: 500; }
+
+/* ---- on paper ---- */
+html[data-rp-print] .view.active { background: #fffdf8; }
+html[data-app-phone][data-rp-print][data-rp-print] .view .chart-container { width: 340px; margin: 0 auto; }
+html[data-app-phone][data-rp-print][data-rp-print] .view .bell-canvas-wrap { width: 340px; margin: 0 auto; }
+html[data-app-phone][data-rp-print][data-rp-print] .view .table-wrap { overflow: visible; }
+html[data-app-phone][data-rp-print][data-rp-print] #class-ranking-table :is(th, td) { position: static; min-width: 0; padding: 4px 3px; font-size: 10px; white-space: normal; box-shadow: none; }
+html[data-app-phone][data-rp-print][data-rp-print] #class-ranking-table th.subitem-th { color: #5a4d3f; }
+html[data-rp-print] .view.active :is(.bell-toggle-label, .bell-inline-actions, .btn-bell-download, .rp-tune) { display: none !important; }
+html[data-app-phone][data-app-phone] .toast.toast { left: 16px; right: 16px; bottom: calc(var(--app-tabs-height) + var(--app-bottom) + 14px); z-index: 400; width: max-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 12px 18px; border: 0; border-radius: 14px; background: #33291f; color: #fff; font-size: 15px; font-weight: 650; text-align: center; box-shadow: 0 4px 16px #0003; }
+/* The picture maker cannot read a place given as a sum. */
+html[data-app-phone][data-rp-print][data-rp-print] select { background-image: none !important; background-position: 0 0 !important; }
+html[data-app-ui] .rp-empty :is(button, p):empty { display: none; }
+html[data-app-phone][data-rp-fail][data-rp-fail] .buio-loading-panel { display: none !important; }
+html[data-app-phone][data-app-phone] #data-table td:first-child { display: block; flex: 1 0 100%; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+html[data-app-phone]:has(.view.active[data-rp-none]) .buio-loading-status { display: none !important; }
+/* ---- a pupil's marks, one term at a time ---- */
+html[data-app-phone][data-app-phone]:not([data-rp-print]) #view-student .table-wrap, html[data-rp-print] .rp-detail { display: none; }
+html[data-app-phone] .rp-detail .app-segments { margin: 0 -14px 6px; padding: 0 14px; }
+html[data-app-phone] .rp-detail .rp-marks { margin: 0 -14px -14px; }
+html[data-app-phone] .rp-detail .rp-marks > .is-part { padding: 0 40px 4px 30px; }
+html[data-app-phone] .rp-subject { display: grid; grid-template-columns: minmax(0, 1fr) auto 14px; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 6px 14px; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: none; box-shadow: none; color: var(--app-ink); font: inherit; font-size: 16px; font-weight: 700; text-align: left; }
+html[data-app-phone] .rp-subject::after { content: ""; justify-self: center; width: 8px; height: 8px; border: solid #a59583; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+html[data-app-phone] .app-sheet .rp-marks > div:not(.is-part) { background: #f8f0e2; margin: 0 -10px; padding: 0 10px; border-top: 0; border-radius: 8px; }
+/* the ranking on paper is one table */
+html[data-app-phone][data-rp-print][data-rp-print] :is(#class-ranking-table, #student-detail-table) { display: table; width: 100%; min-width: 0; border-collapse: collapse; }
+html[data-app-phone][data-rp-print][data-rp-print] #student-detail-table :is(th, td) { position: static; min-width: 0; padding: 4px 3px; font-size: 10px; white-space: normal; box-shadow: none; }
+
+/* ---- on an iPad: the app's frame, with the pupils beside their marks ---- */
+html[data-app-pad][data-app-phone][data-app-phone] .main-content.main-content { padding: 16px var(--app-gap) 0 !important; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .card { padding: 18px; }
+/* What is being looked at stands in one row. */
+html[data-app-pad][data-app-phone][data-app-phone] .view .filters-row { flex-wrap: nowrap; gap: 10px; margin-bottom: 16px; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .filters-row .filter-group:not(#x) { flex: 1 1 0; min-width: 0; order: 0; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .filters-row .filter-group:has(#subject-select, #bell-subject-select, #compare-student-select, #compare-subject-select):not(#x) { flex-grow: 1.4; }
+html[data-app-pad][data-app-phone][data-app-phone] #view-compare .filters-row { flex-wrap: wrap; }
+html[data-app-pad][data-app-phone][data-app-phone] #view-compare .filter-group:has(#compare-mode):not(#x) { flex: 1 0 100%; max-width: 420px; margin-right: max(0px, 100% - 420px); }
+html[data-app-pad][data-app-phone] .view .filters-row > .rp-tune { flex: none; height: 58px; }
+html[data-app-pad][data-app-phone][data-app-phone] #view-student .filters-row .filter-group:has(#student-select).filter-group { display: none; }
+html[data-app-pad][data-app-phone][data-app-phone] #view-student .filters-row .filter-group:has(#student-term-select).filter-group { max-width: 460px; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .upload-area { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; align-items: center; gap: 0 16px; padding: 18px 20px; }
+html[data-app-pad] .upload-area .upload-icon { grid-row: 1 / span 2; }
+html[data-app-pad][data-app-phone][data-app-phone] .upload-area p { grid-column: 2; max-width: none; margin: 2px 0 0; }
+html[data-app-pad][data-app-phone][data-app-phone] .upload-area .btn-primary { grid-area: 1 / 3 / span 2; width: auto; min-width: 150px; }
+html[data-app-pad][data-app-phone][data-app-phone] #view-subject .filter-group:has(#subject-grade-select):not(#x) { flex-grow: 1.3; }
+@media (max-width: 1130px) {
+  html[data-app-pad][data-app-phone][data-app-phone] #view-bell .filters-row { flex-wrap: wrap; }
+  html[data-app-pad][data-app-phone][data-app-phone] #view-bell .filters-row .filter-group:not(#x) { flex: 1 1 28%; }
+  html[data-app-pad][data-app-phone][data-app-phone] #view-bell .filters-row .filter-group:has(#bell-subject-select):not(#x) { flex: 1 1 50%; }
+}
+@media (max-width: 740px) {
+  html[data-app-pad][data-app-phone][data-app-phone] #view-subject .filters-row { flex-wrap: wrap; }
+  html[data-app-pad][data-app-phone][data-app-phone] #view-subject .filters-row .filter-group:not(#x) { flex: 1 1 40%; }
+}
+html[data-app-pad][data-app-phone][data-app-phone] .bell-grid .card-header { flex-wrap: nowrap; align-items: flex-start; }
+html[data-app-pad][data-app-phone][data-app-phone] .bell-grid .bell-card-title-group { flex: 1 1 0; min-width: 0; }
+/* The pupils */
+.rp-side { display: none; }
+html[data-app-pad] .rp-side:not([hidden]) { display: flex; flex-direction: column; }
+html[data-app-pad]:not([data-app-two])[data-app-pushed] .rp-side.rp-side { display: none; }
+html[data-app-pad][data-app-phone][data-app-phone] .rp-class { box-sizing: border-box; width: 100%; height: 48px; min-height: 48px; margin: 0 0 10px; padding: 0 34px 0 14px; border: 1px solid var(--app-line); border-radius: 14px; background-color: #fff; color: var(--app-ink); font: inherit; font-size: 16px; font-weight: 700; }
+html[data-app-pad][data-app-phone][data-app-phone] .rp-class[hidden] { display: none; }
+html[data-app-pad] .rp-side .app-search { box-sizing: border-box; width: 100%; height: 46px; margin: 0; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 14px; background: #fff; color: var(--app-ink); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+html[data-app-pad] .rp-side .app-search.app-search:focus { outline: 2px solid var(--app-teal); outline-offset: -1px; border-color: transparent; box-shadow: none; }
+html[data-app-pad] .rp-none { margin: 20px 8px; color: var(--app-muted); font-size: 15px; text-align: center; }
+html[data-app-pad][data-app-phone][data-app-phone] #view-student[data-rp-none] > .rp-side { display: flex; }
+/* Figures and charts: as many beside each other as fit. */
+html[data-app-pad][data-app-phone][data-app-phone] .view .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+html[data-app-pad] .view > :is(#student-content, #class-content, #subject-content) { container-type: inline-size; }
+@container (max-width: 500px) { html[data-app-pad][data-app-phone][data-app-phone] .view .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+html[data-app-pad][data-app-phone][data-app-phone] .view :is(.charts-grid, .bell-grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-bottom: 14px; }
+html[data-app-pad][data-app-phone][data-app-phone] .view :is(.charts-grid, .bell-grid) > .card { min-width: 0; margin: 0; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .charts-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(300px, 50% - 7px)), 1fr)); }
+html[data-app-pad][data-app-phone][data-app-phone] .view .charts-grid > .large { grid-column: 1 / -1; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .bell-grid.single { grid-template-columns: minmax(0, 1fr); }
+html[data-app-pad][data-app-phone][data-app-phone] .chart-card .card-header:has(> select) { flex-wrap: nowrap; }
+html[data-app-pad][data-app-phone][data-app-phone] .chart-card .card-header > select { flex: 0 1 180px; width: auto; min-width: 0; height: 44px; min-height: 44px; }
+html[data-app-pad][data-app-phone][data-app-phone] .chart-card .card-header:has(> select) > h3 { flex: 1 1 0; }
+html[data-app-pad][data-app-phone][data-app-phone] .view .bell-inline-actions.bell-inline-actions { flex-wrap: nowrap; }
+html[data-app-pad][data-app-phone][data-app-phone] .bell-inline-actions > select:not([data-app-segmented]) { flex: 1 1 0; min-width: 0; height: 44px; min-height: 44px; }
+html[data-app-pad][data-app-phone][data-app-phone] .bell-inline-actions > :is(.rp-tune, .btn-bell-download) { flex: none; }
+html[data-app-pad][data-app-phone][data-app-phone] .bell-metrics-row { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); }
+/* The class by rank, with every subject where there is room */
+html[data-app-pad] .rp-ranks { margin: 0 -18px -18px; }
+html[data-app-pad] .rp-rank { padding-inline: 18px; }
+html[data-app-pad] .rp-ranks[data-whole] .rp-rank { grid-template-columns: 34px minmax(112px, 1.6fr) repeat(var(--n), minmax(0, 1fr)) 62px 10px; gap: 6px; min-height: 52px; }
+html[data-app-pad] .rp-cell { font-size: 15px; font-weight: 550; text-align: center; font-variant-numeric: tabular-nums; }
+html[data-app-pad] .rp-cell.high { color: #1c6b34; font-weight: 700; }
+html[data-app-pad] .rp-cell.low { color: #a83a24; font-weight: 700; }
+html[data-app-pad] .rp-ranks[data-whole] .rp-rank > b { text-align: right; }
+html[data-app-pad] .rp-ranks[data-whole] .rp-who { font-size: 15px; }
+html[data-app-pad] .rp-ranks .rp-rank.rp-head { min-height: 40px; border-top: 0; background: #f3ead9; color: #5a4d3f; font-size: 13px; font-weight: 700; }
+html[data-app-pad] .rp-head :is(.rp-cell, .rp-who) { font-size: 13px; font-weight: 700; line-height: 1.3; }
+html[data-app-pad] .rp-head > :last-child { text-align: right; }
+html[data-app-pad] .rp-rank.rp-head::after { visibility: hidden; }
+/* The marks, with every term where there is room */
+html[data-app-pad] .rp-detail .rp-marks { margin: 0 -18px -18px; }
+html[data-app-pad] .rp-detail .app-segments { margin: 0 -18px 6px; padding: 0 18px; }
+html[data-app-pad] .rp-subject { padding-inline: 18px; }
+html[data-app-pad] .rp-detail[data-whole] > :is(.rp-term, .app-segments) { display: none; }
+html[data-app-pad] .rp-marks > .rp-terms { display: block; }
+html[data-app-pad] .rp-terms > div { display: grid; grid-template-columns: minmax(110px, 1.4fr) repeat(var(--n), minmax(0, 1fr)); align-items: center; gap: 8px; min-height: 46px; padding: 4px 18px; border-top: 1px solid var(--app-line); font-size: 16px; font-weight: 700; }
+html[data-app-pad] .rp-terms b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+html[data-app-pad] .rp-terms > .is-part { min-height: 32px; padding-left: 34px; border-top: 0; color: var(--app-muted); font-size: 15px; font-weight: 500; }
+html[data-app-pad] .rp-terms > .is-part b { font-weight: 500; }
+html[data-app-pad] .rp-terms > .rp-head { min-height: 38px; border-top: 0; background: #f3ead9; color: #5a4d3f; font-size: 13px; }
+html[data-app-pad] .rp-terms > .rp-head b { font-weight: 700; }
+/* On paper the whole width, without the list of pupils */
+html[data-app-pad][data-app-phone][data-rp-print][data-rp-print] .view :is(.chart-container, .bell-canvas-wrap) { width: auto; max-width: 100%; margin: 0 auto; }
+html[data-app-pad][data-rp-print][data-rp-print] #view-student { display: block; }
+html[data-app-pad][data-rp-print][data-rp-print] .rp-side.rp-side { display: none; }

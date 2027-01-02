@@ -1,0 +1,445 @@
+{
+  "gyarados-attempt-1": {
+    "width": 1280,
+    "height": 720,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "front-coil-gap",
+        "bounds": [
+          105,
+          450,
+          145,
+          520
+        ]
+      },
+      {
+        "name": "back-coil-gap",
+        "bounds": [
+          490,
+          450,
+          535,
+          500
+        ]
+      },
+      {
+        "name": "user-back-lower-coil-frame59",
+        "bounds": [
+          440,
+          495,
+          525,
+          565
+        ],
+        "frameRanges": [
+          [
+            8,
+            15
+          ],
+          [
+            31,
+            39
+          ],
+          [
+            55,
+            63
+          ],
+          [
+            78,
+            87
+          ]
+        ]
+      }
+    ],
+    "note": "Only background-colored pixels in these source-coordinate anatomical gaps may change. Blue scales, cream belly plates and fins must remain intact; inspect moving frames before approval."
+  },
+  "venusaur-nano-kling-batch": {
+    "width": 1284,
+    "height": 716,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          165,
+          155,
+          205,
+          215
+        ]
+      },
+      {
+        "name": "user-marked-gap-2",
+        "bounds": [
+          240,
+          160,
+          300,
+          217
+        ]
+      },
+      {
+        "name": "user-marked-gap-3",
+        "bounds": [
+          574,
+          155,
+          625,
+          212
+        ]
+      },
+      {
+        "name": "user-marked-gap-4",
+        "bounds": [
+          665,
+          160,
+          706,
+          215
+        ]
+      },
+      {
+        "name": "user-marked-gap-5",
+        "bounds": [
+          1008,
+          152,
+          1056,
+          216
+        ]
+      },
+      {
+        "name": "user-marked-gap-6",
+        "bounds": [
+          1088,
+          160,
+          1134,
+          216
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing.",
+    "minComponentPixels": 1,
+    "edgeColor": "nearest-foreground",
+    "edgeUnmix": true
+  },
+  "charizard-nano-kling-batch": {
+    "width": 1284,
+    "height": 716,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          292,
+          298,
+          430,
+          545
+        ]
+      },
+      {
+        "name": "user-marked-gap-2",
+        "bounds": [
+          130,
+          345,
+          202,
+          475
+        ]
+      },
+      {
+        "name": "user-marked-gap-3",
+        "bounds": [
+          708,
+          322,
+          850,
+          560
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing.",
+    "edgeColor": "nearest-foreground",
+    "edgeUnmix": true,
+    "minComponentPixels": 1
+  },
+  "sylveon-autonomous-batch2-v1": {
+    "width": 1284,
+    "height": 716,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          140,
+          420,
+          180,
+          525
+        ]
+      },
+      {
+        "name": "user-marked-gap-2",
+        "bounds": [
+          520,
+          250,
+          605,
+          430
+        ]
+      },
+      {
+        "name": "user-marked-gap-3",
+        "bounds": [
+          678,
+          406,
+          752,
+          515
+        ]
+      },
+      {
+        "name": "user-marked-gap-4",
+        "bounds": [
+          890,
+          409,
+          945,
+          515
+        ]
+      },
+      {
+        "name": "user-marked-gap-5",
+        "bounds": [
+          1050,
+          355,
+          1150,
+          417
+        ]
+      },
+      {
+        "name": "user-new-back-legs",
+        "bounds": [
+          610,
+          460,
+          680,
+          640
+        ]
+      },
+      {
+        "name": "user-new-front-bow",
+        "bounds": [
+          255,
+          305,
+          320,
+          400
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing.",
+    "edgeColor": "nearest-foreground",
+    "edgeUnmix": true,
+    "minComponentPixels": 1
+  },
+  "meowth-nano-kling-v3": {
+    "width": 1284,
+    "height": 716,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          280,
+          275,
+          445,
+          510
+        ]
+      },
+      {
+        "name": "user-marked-gap-2",
+        "bounds": [
+          1084,
+          404,
+          1167,
+          500
+        ]
+      },
+      {
+        "name": "user-marked-gap-3",
+        "bounds": [
+          950,
+          430,
+          1000,
+          510
+        ]
+      },
+      {
+        "name": "user-marked-gap-4",
+        "bounds": [
+          1010,
+          487,
+          1068,
+          535
+        ]
+      },
+      {
+        "name": "user-marked-gap-5",
+        "bounds": [
+          640,
+          500,
+          716,
+          600
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing.",
+    "edgeColor": "nearest-foreground",
+    "edgeUnmix": true,
+    "minComponentPixels": 1
+  },
+  "lucario-attempt-1": {
+    "width": 1284,
+    "height": 716,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          110,
+          300,
+          205,
+          435
+        ]
+      },
+      {
+        "name": "user-marked-gap-2",
+        "bounds": [
+          225,
+          300,
+          300,
+          425
+        ]
+      },
+      {
+        "name": "user-marked-gap-3",
+        "bounds": [
+          666,
+          298,
+          745,
+          435
+        ]
+      },
+      {
+        "name": "user-marked-gap-4",
+        "bounds": [
+          1062,
+          308,
+          1108,
+          420
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing.",
+    "edgeColor": "nearest-foreground",
+    "edgeUnmix": true,
+    "minComponentPixels": 1
+  },
+  "dragonite-attempt-1": {
+    "width": 1280,
+    "height": 720,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          302,
+          342,
+          395,
+          470
+        ]
+      },
+      {
+        "name": "user-new-front-hand",
+        "bounds": [
+          105,
+          345,
+          175,
+          435
+        ]
+      },
+      {
+        "name": "user-new-back-left-hand",
+        "bounds": [
+          515,
+          345,
+          590,
+          445
+        ]
+      },
+      {
+        "name": "user-new-back-right-hand",
+        "bounds": [
+          700,
+          345,
+          765,
+          420
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing.",
+    "edgeColor": "nearest-foreground",
+    "edgeUnmix": true,
+    "minComponentPixels": 1
+  },
+  "mewtwo-attempt-1": {
+    "width": 1280,
+    "height": 720,
+    "reviewedBackgroundRegions": [
+      {
+        "name": "user-marked-gap-1",
+        "bounds": [
+          245,
+          238,
+          304,
+          350
+        ]
+      },
+      {
+        "name": "user-marked-gap-2",
+        "bounds": [
+          315,
+          325,
+          365,
+          404
+        ]
+      },
+      {
+        "name": "user-marked-gap-3",
+        "bounds": [
+          665,
+          240,
+          726,
+          340
+        ]
+      },
+      {
+        "name": "user-marked-gap-4",
+        "bounds": [
+          750,
+          215,
+          805,
+          325
+        ]
+      },
+      {
+        "name": "user-marked-gap-5",
+        "bounds": [
+          515,
+          245,
+          610,
+          395
+        ]
+      },
+      {
+        "name": "user-marked-gap-6",
+        "bounds": [
+          986,
+          270,
+          1033,
+          370
+        ]
+      },
+      {
+        "name": "user-marked-gap-7",
+        "bounds": [
+          1000,
+          158,
+          1042,
+          215
+        ]
+      }
+    ],
+    "note": "Candidate only: expanded marked areas require per-frame review before publishing."
+  }
+}

@@ -1,0 +1,223 @@
+/* ---- 唔好望落嚟 ---- waiting rooms, the teacher's board, results; on the mountain only the edges change. */
+html[data-app-ui="game"][data-app-phone] { background: var(--app-bg); }
+html[data-app-ui="game"][data-app-phone] body { background: var(--app-bg); font-size: 16px; }
+html[data-app-ui][data-app-ui="game"][data-app-phone] body { padding: 0 !important; }
+html[data-app-ui][data-app-ui="game"][data-app-phone] .screen:not(#gameScreen) { padding: var(--app-top) 0 0 !important; min-height: 100dvh; box-sizing: border-box; }
+html[data-app-ui="game"][data-app-phone] .bui-bar.bui-bar.bui-bar.bui-bar { position: sticky; z-index: 70; top: var(--app-top); box-shadow: 0 -30px 0 var(--app-paper), 0 calc(-1 * var(--app-top)) 0 var(--app-paper); }
+html[data-app-ui="game"][data-app-phone] .app-game-bar > .bui-title:first-child { padding-left: 14px; }
+html[data-app-ui="game"][data-app-phone]:has(#gameScreen.active) { --app-bar-color: transparent; }
+html[data-app-ui="game"]:not([data-app-phone]) :is(.app-game-bar, .app-climb, .app-game-more) { display: none; }
+html[data-app-ui="game"][data-app-phone] .panel-center { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 14px 16px 0; }
+html[data-app-ui="game"][data-app-phone] .card { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: none !important; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+html[data-app-ui="game"][data-app-phone] .card > .game-logo { display: none; }
+html[data-app-ui="game"][data-app-phone] .btn { min-height: 52px; border: 0; border-radius: 15px; box-shadow: none; font-size: 17px; font-weight: 750; }
+html[data-app-ui="game"][data-app-phone] .btn.secondary { background: #efe5d3; }
+html[data-app-ui="game"][data-app-phone] .btn:not(.secondary):disabled { opacity: 1; background: #a9b9b6; }
+.app-climb { flex: none; aspect-ratio: 16 / 9; margin-bottom: 14px; border-radius: 22px; background: #8bc7ef url("/shared/art/climb.webp?v=20261226") center / cover no-repeat; }
+html[data-app-ui="game"][data-app-phone] .app-dock { display: grid; gap: 10px; margin: auto -16px 0; padding: 10px 16px calc(10px + var(--app-bottom)); }
+html[data-app-ui][data-app-ui="game"][data-app-phone] .app-dock.app-dock { margin-bottom: 0; }
+html[data-app-ui="game"][data-app-phone] .app-dock .btn { width: 100%; margin: 0 !important; }
+html[data-app-ui="game"][data-app-phone] :is(.error-msg):not(:empty) { margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: #fde9e4; color: #9c2f1d; font-size: 15px; font-weight: 600; text-align: left; }
+
+/* join */
+html[data-app-ui="game"][data-app-phone] #joinScreen h1 { display: none; }
+html[data-app-ui="game"][data-app-phone] #joinScreen .sub { margin: 0 4px 16px; color: var(--app-muted); font-size: 16px; line-height: 1.55; }
+html[data-app-ui="game"][data-app-phone] .room-list { display: grid; gap: 12px; margin: 0; }
+html[data-app-ui="game"][data-app-phone] .room-list > .muted { padding: 18px; border-radius: 18px; background: #f3ead9; font-size: 16px; text-align: center; }
+html[data-app-ui="game"][data-app-phone] .room-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; margin: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="game"][data-app-phone] .room-emoji { flex: none; width: 62px; height: 62px; border-radius: 14px; background: #8bc7ef url("/shared/art/climb.webp?v=20261226") 60% 40% / auto 135% no-repeat; font-size: 0; }
+html[data-app-ui="game"][data-app-phone] .room-info { flex: 1; min-width: 0; text-align: left; }
+html[data-app-ui="game"][data-app-phone] .room-info b { font-size: 17px; }
+html[data-app-ui="game"][data-app-phone] .room-info small { display: block; overflow: hidden; color: var(--app-muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-ui="game"][data-app-phone] .room-phase { flex: none; padding: 7px 12px; font-size: 14px; font-weight: 700; }
+
+/* waiting for the teacher */
+html[data-app-ui="game"][data-app-phone] #lobbyScreen :is(h1, .sub) { margin: 0; padding-inline: 16px; border: solid var(--app-line); border-width: 0 1px; background: var(--app-paper); text-align: left; }
+html[data-app-ui="game"][data-app-phone] #lobbyScreen h1 { padding-top: 14px; border-top-width: 1px; border-radius: 18px 18px 0 0; padding-top: 14px; font-size: 19px; line-height: 1.35; }
+html[data-app-ui="game"][data-app-phone] #lobbyScreen .sub { padding-top: 3px; padding-bottom: 14px; border-bottom-width: 1px; border-radius: 0 0 18px 18px; color: var(--app-muted); font-size: 15px; line-height: 1.5; }
+html[data-app-ui="game"][data-app-phone] .lobby-wait { order: 9; margin: auto 0 calc(16px + var(--app-bottom)); padding: 16px; border-radius: 16px; background: var(--app-teal-soft); color: #075e61; font-size: 17px; font-weight: 750; text-align: center; }
+html[data-app-ui="game"][data-app-phone] .lobby-wait + div { margin: 14px 0 20px !important; padding: 16px !important; border: 1px solid var(--app-line); border-radius: 18px !important; background: var(--app-paper) !important; font-size: 16px !important; line-height: 1.5; }
+html[data-app-ui="game"][data-app-phone] .lobby-wait + div br { display: none; }
+html[data-app-ui="game"][data-app-phone] .lobby-wait + div > * { display: flex; align-items: center; gap: 12px; }
+html[data-app-ui="game"][data-app-phone] .lobby-wait + div > span { margin-top: 12px; }
+html[data-app-ui="game"][data-app-phone] .lobby-wait + div > b { color: var(--app-ink); font-size: 17px; }
+
+/* the teacher waiting for pupils */
+html[data-app-ui="game"][data-app-phone] .join-hint { margin: 0 0 14px; padding: 12px 16px; border-radius: 16px; background: var(--app-teal-soft); color: #075e61; font-size: 15px; line-height: 1.5; }
+html[data-app-ui="game"][data-app-phone] #lobbyScreen #lobbyTitle { display: none; }
+html[data-app-ui="game"][data-app-phone] #lobbyScreen #lobbyInfo { padding: 14px 16px; border-width: 1px; border-radius: 18px; order: -1; margin-bottom: 14px; }
+html[data-app-ui="game"][data-app-phone] #lobbyScreen .app-climb { order: -2; }
+html[data-app-ui="game"][data-app-phone] .roster { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; gap: 8px; min-height: 60px; margin: 0 0 16px; }
+html[data-app-ui="game"][data-app-phone] .roster > .muted { width: 100%; padding: 20px; border: 2px dashed #d9cbb2; border-radius: 18px; font-size: 16px; text-align: center; }
+html[data-app-ui="game"][data-app-phone] .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 15px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-paper); color: var(--app-ink); font-size: 16px; font-weight: 700; }
+html[data-app-ui="game"][data-app-phone] #lobbyScreen #cancelRoomBtn { display: none; }
+
+/* on the mountain: energy and time in one row, the climb under them, thumbs at the bottom */
+html[data-app-ui="game"][data-app-phone] #audioBtn { display: none; }
+.app-game-more { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--game-line, #fff3); border-radius: 14px; background: rgba(31, 42, 68, .94); color: #fff; font: 900 22px/1 sans-serif; pointer-events: auto; }
+html[data-app-ui="game"][data-app-phone] .hud.hud { padding: calc(8px + var(--app-top)) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
+html[data-app-ui="game"][data-app-phone] .hud-pill { padding: 0 12px; font-size: 15px; line-height: 36px; white-space: nowrap; }
+html[data-app-ui="game"][data-app-phone] .hud .timer-pill { font-size: 18px; line-height: 42px; }
+html[data-app-ui="game"][data-app-phone] .hud .reset-position-btn { min-height: 44px; border-width: 1px; border-radius: 14px; font-size: 15px; }
+html[data-app-ui="game"][data-app-phone] .energy-copy { display: flex; }
+html[data-app-ui="game"][data-app-phone] .energy-copy small { display: none; }
+html[data-app-ui="game"][data-app-phone] .energy-copy strong { min-width: 28px; font-size: 18px; text-align: center; }
+@media (orientation: portrait) {
+  html[data-app-ui="game"][data-app-phone] .hud { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+  html[data-app-ui="game"][data-app-phone] :is(.hud-cluster) { display: contents; }
+  html[data-app-ui="game"][data-app-phone] .hud .spacer { display: none; }
+  html[data-app-ui="game"][data-app-phone] .energy-wrap { grid-area: 1 / 1 / 2 / 4; grid-template-columns: 30px auto minmax(0, 1fr); min-width: 0; height: 44px; padding: 0 12px 0 7px; border: 1px solid var(--game-line); border-radius: 14px; background: rgba(31, 42, 68, .94); box-sizing: border-box; }
+  html[data-app-ui="game"][data-app-phone] .energy-bar { width: auto; height: 14px; }
+  html[data-app-ui="game"][data-app-phone] .timer-pill { grid-area: 1 / 4; }
+  html[data-app-ui="game"][data-app-phone] .app-game-more { grid-area: 1 / 5; }
+  html[data-app-ui="game"][data-app-phone] .altitude-pill { grid-area: 2 / 1; }
+  html[data-app-ui="game"][data-app-phone] .stage-pill { display: block; grid-area: 2 / 2; }
+  html[data-app-ui="game"][data-app-phone] .streak-pill { grid-area: 2 / 3; justify-self: start; }
+  html[data-app-ui="game"][data-app-phone] .reset-position-btn { grid-area: 2 / 4 / 3 / 6; justify-self: end; }
+  html[data-app-ui="game"][data-app-phone] #toasts { top: calc(var(--app-top) + 116px); width: calc(100% - 32px); }
+  html[data-app-ui="game"][data-app-phone] .toast { white-space: normal; text-align: center; border-radius: 18px; }
+  html[data-app-ui="game"][data-app-phone] .touch-controls { height: auto; padding: 0 16px calc(14px + var(--app-bottom)); }
+  html[data-app-ui="game"][data-app-phone] :is(.tbtn, #btnJump) { width: min(112px, 28vw); height: min(112px, 28vw); flex-basis: min(112px, 28vw); }
+  html[data-app-ui="game"][data-app-phone] .answer-btn-float { right: 16px; bottom: calc(var(--app-bottom) + 30px + min(112px, 28vw)); width: auto; min-width: 118px; min-height: 58px; grid-template-columns: auto auto; justify-content: center; padding: 8px 16px; border-radius: 20px; font-size: 19px; }
+  html[data-app-ui="game"][data-app-phone] .answer-btn-float .zap { grid-row: auto; font-size: 22px; }
+}
+@media (orientation: landscape) {
+  html[data-app-ui="game"][data-app-phone] .hud { align-items: center; }
+  html[data-app-ui="game"][data-app-phone] .touch-controls { padding: 0 calc(16px + env(safe-area-inset-right)) calc(12px + var(--app-bottom) / 2) calc(16px + env(safe-area-inset-left)); height: auto; }
+  html[data-app-ui="game"][data-app-phone] :is(.tbtn, #btnJump) { width: 92px; height: 92px; flex-basis: 92px; font-size: 38px; }
+  html[data-app-ui="game"][data-app-phone] .answer-btn-float { right: calc(16px + env(safe-area-inset-right)); bottom: calc(126px + var(--app-bottom) / 2); }
+  html[data-app-ui="game"][data-app-phone] .answer-btn-float small { display: none; }
+}
+
+/* a question comes up from the bottom, under the thumbs */
+html[data-app-ui="game"][data-app-phone] .q-box { box-sizing: border-box; }
+html[data-app-ui="game"][data-app-phone] .q-choice { min-height: 56px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-paper); font-size: 19px; }
+html[data-app-ui="game"][data-app-phone] .q-choice.correct { border-color: #159c82; background: #d9f7ec; box-shadow: inset 0 0 0 1px #159c82; }
+html[data-app-ui="game"][data-app-phone] .q-choice.wrong { border-color: var(--app-coral); background: #ffe3e3; box-shadow: inset 0 0 0 1px var(--app-coral); }
+html[data-app-ui="game"][data-app-phone] .q-feedback:empty { display: none; }
+html[data-app-ui="game"][data-app-phone] .q-close.btn.secondary { background: var(--app-teal); color: #fff; }
+@media (orientation: portrait) {
+  html[data-app-ui="game"][data-app-phone] .q-overlay { align-items: flex-end; padding: calc(16px + var(--app-top)) 0 0; background: rgba(15, 22, 40, .6); }
+  html[data-app-ui="game"][data-app-phone] .q-box { padding: 24px 16px calc(16px + var(--app-bottom)); border-radius: 24px 24px 0 0; background: var(--app-bg); }
+  html[data-app-ui="game"][data-app-phone] .q-text { margin-bottom: 18px; font-size: 24px; line-height: 1.4; }
+}
+
+/* the teacher's board */
+html[data-app-ui="game"][data-app-phone] #liveScreen :is(.host-shell, .host-card) { width: auto; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-app-ui="game"][data-app-phone] #liveScreen .host-topbar { display: none; }
+html[data-app-ui="game"][data-app-phone] #liveScreen .host-shell { padding: 14px 16px calc(16px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-phone] #liveTimer { flex: none; padding: 0 14px !important; border: 0; background: var(--app-teal) !important; font-size: 19px; line-height: 38px; }
+html[data-app-ui="game"][data-app-phone] #endGameBtn { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--app-coral) !important; font: inherit; font-size: 16px; font-weight: 750; }
+html[data-app-ui="game"][data-app-phone] #endGameBtn::before { display: none; }
+html[data-app-ui="game"][data-app-phone] .board-wrap { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; }
+html[data-app-ui="game"][data-app-phone] #mountainCanvas { position: sticky; top: calc(var(--app-top) + 74px); width: 72px; height: min(480px, calc(100dvh - var(--app-top) - var(--app-bottom) - 104px)); border-radius: 18px; }
+html[data-app-ui="game"][data-app-phone] .live-list { display: grid; gap: 8px; max-height: none; overflow: visible; }
+html[data-app-ui="game"][data-app-phone] .live-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px 10px; margin: 0; padding: 11px 14px 13px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-paper); }
+html[data-app-ui="game"][data-app-phone] .live-row.finished { background: #fff3cf; }
+html[data-app-ui="game"][data-app-phone] .live-row .name { overflow: hidden; font-size: 17px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+html[data-app-ui="game"][data-app-phone] .live-row .pct { width: auto; font-size: 17px; font-weight: 800; }
+html[data-app-ui="game"][data-app-phone] .live-row .bar { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+
+/* results */
+html[data-app-ui="game"][data-app-phone] #resultScreen .card { padding-top: 0; }
+html[data-app-ui="game"][data-app-phone] #resultScreen .game-logo { display: grid; place-items: center; width: 76px; height: 76px; margin: 0; padding: 18px 0 0; box-sizing: content-box; width: 100%; border-radius: 22px 22px 0 0; background: var(--app-teal); color: #ffd76a; font-size: 52px; line-height: 1; }
+html[data-app-ui="game"][data-app-phone] #resultScreen h1 { margin: 0; padding: 8px 16px 0; background: var(--app-teal); color: #fff; font-size: 26px; text-align: center; }
+html[data-app-ui="game"][data-app-phone] #resultScreen .sub { margin: 0 0 16px; padding: 4px 16px 20px; border-radius: 0 0 22px 22px; background: var(--app-teal); color: #fff; font-size: 16px; text-align: center; }
+html[data-app-ui="game"][data-app-phone] .results-list { max-height: none; margin: 0 0 16px; overflow: hidden; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+html[data-app-ui="game"][data-app-phone] .result-row { min-height: 58px; margin: 0; padding: 6px 14px; border-radius: 0; background: none; box-sizing: border-box; }
+html[data-app-ui="game"][data-app-phone] .result-row + .result-row { border-top: 1px solid var(--app-line); }
+html[data-app-ui="game"][data-app-phone] .result-row.top1 { background: #fff3cf; }
+html[data-app-ui="game"][data-app-phone] .result-row .name { min-width: 0; font-size: 17px; overflow-wrap: anywhere; }
+html[data-app-ui="game"][data-app-phone] .result-row .stat { font-size: 14px; white-space: nowrap; }
+html[data-app-ui="game"][data-app-phone] .result-row .height { min-width: 48px; color: var(--app-teal); font-size: 18px; text-align: right; }
+
+/* the page to open a room by hand, seen when a room could not be made from the games page */
+html[data-app-ui="game"][data-app-phone] :is(#setupScreen, #editorScreen) .host-shell { padding: 14px 16px calc(20px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-phone] :is(#setupScreen, #editorScreen) .host-card { padding: 16px; border: 1px solid var(--app-line); border-radius: 20px; background: var(--app-paper); box-shadow: none; }
+html[data-app-ui="game"][data-app-phone] #editorScreen .host-shell { padding-top: 14px; }
+@media (orientation: landscape) { html[data-app-ui="game"][data-app-phone] .answer-btn-float { grid-template-columns: auto auto; grid-template-rows: auto; justify-content: center; width: auto; min-width: 118px; min-height: 58px; border-radius: 20px; font-size: 19px; } html[data-app-ui="game"][data-app-phone] .answer-btn-float .zap { grid-row: auto; width: 26px; height: 30px; background: none; } }
+@media (max-width: 350px) { html[data-app-ui="game"][data-app-phone] .stage-pill { display: none; } html[data-app-ui="game"][data-app-phone] #joinScreen .app-climb, html[data-app-ui="game"][data-app-phone] #lobbyScreen .app-climb { aspect-ratio: 5 / 2; } }
+@media (orientation: landscape) and (max-width: 760px) { html[data-app-ui="game"][data-app-phone] .energy-wrap { grid-template-columns: 26px auto 76px; } }
+html[data-app-ui="game"][data-app-phone] .lobby-wait { position: sticky; bottom: calc(10px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-phone] #liveTimer { box-shadow: none; }
+
+/* the teacher closed the room */
+.app-room-closed { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; padding: calc(16px + var(--app-top)) 24px calc(16px + var(--app-bottom)); overflow-y: auto; background: var(--app-bg); color: var(--app-ink); text-align: center; box-sizing: border-box; }
+.app-room-closed .app-climb { width: min(300px, 78vw); margin-bottom: 12px; }
+.app-room-closed h1 { margin: 0; font-size: 26px; font-weight: 900; }
+.app-room-closed p { max-width: 320px; margin: 0; color: var(--app-muted); font-size: 16px; line-height: 1.55; }
+.app-room-closed .app-button { width: 100%; max-width: 300px; margin-top: 14px; }
+@media (max-height: 480px) { .app-room-closed .app-climb { width: auto; height: 34vh; } }
+
+/* the line is lost: one message. On the mountain a small label under the figures, elsewhere a strip that moves the page down */
+html[data-app-ui="game"][data-app-phone][data-app-play] { --app-note: 0px !important; }
+html[data-app-ui="game"][data-app-phone][data-app-play] .buio-loading-status { display: none !important; }
+.app-offline { position: fixed; z-index: 95; top: calc(var(--app-top) + 112px); left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 20px; background: #7a2f1ef2; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+@media (orientation: landscape) { .app-offline { top: calc(var(--app-top) + 66px); } }
+html[data-app-ui="game"][data-app-phone]:not([data-app-play]) .app-offline { display: none; }
+html[data-app-ui="game"][data-app-phone]:has(#hostConnection:not([hidden])) { --app-note: 40px !important; }
+html[data-app-ui="game"][data-app-phone]:has(#hostConnection:not([hidden])) .buio-loading-status { display: none !important; }
+html[data-app-ui="game"][data-app-phone] #hostConnection:not([hidden]) { position: fixed; z-index: 9000; top: var(--app-safe-top); left: 0; right: 0; transform: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; max-width: none; min-height: 40px; margin: 0 !important; padding: 4px 16px; border: 0; border-radius: 0; background: #fcebc4; color: #573b00; font-size: 15px; font-weight: 650; }
+@media (max-width: 350px) and (max-height: 600px) { html[data-app-ui="game"][data-app-phone] #lobbyScreen .app-climb { display: none; } html[data-app-ui="game"][data-app-phone] .lobby-wait + div { margin-bottom: 14px !important; padding: 12px 14px !important; } html[data-app-ui="game"][data-app-phone] .lobby-wait + div > span { margin-top: 8px; } }
+
+/* ---- on an iPad: only what differs from the phone (docs/app-release-standard.md, "On an iPad") ---- */
+@media (orientation: portrait) { html[data-app-ui="game"][data-app-pad][data-app-phone] .answer-btn-float small { display: none; } }
+/* before the start: the picture beside the words, the names or the rooms */
+html[data-app-ui="game"][data-app-pad][data-app-phone] .panel-center { box-sizing: border-box; width: 100%; max-width: 1176px; margin: 0 auto; padding: 20px var(--app-gap) 0; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .app-climb { aspect-ratio: 8 / 5; background-position: center; margin-bottom: 18px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] :is(#joinScreen, #lobbyScreen) .card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 0 28px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #joinScreen .card { grid-template-rows: auto auto auto 1fr; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #joinScreen .card > * { grid-column: 2; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #joinScreen .card > .app-climb { grid-column: 1; grid-row: 1 / span 4; margin: 0; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #joinScreen .sub { margin-top: 4px; font-size: 18px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #lobbyScreen .card { grid-template-rows: repeat(5, auto) 1fr auto; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #lobbyScreen .card:not(:has(.roster)) > * { grid-column: 2; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #lobbyScreen .card:not(:has(.roster)) > .app-climb { grid-column: 1; grid-row: 1 / span 6; margin: 0; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #lobbyScreen .card:has(.roster) > * { grid-column: 1; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #lobbyScreen .card:has(.roster) > .roster { grid-column: 2; grid-row: 1 / span 6; margin: 0; }
+html[data-app-ui="game"][data-app-pad][data-app-phone][data-app-two] #lobbyScreen .card:has(.roster) > .app-dock { grid-column: 1 / -1; grid-row: 7; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .roster[data-word]::before { white-space: pre; content: attr(data-word) "  " attr(data-count); width: 100%; margin: 2px 0 6px; font-size: 22px; font-weight: 800; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .lobby-wait { position: static; margin: 0; padding: 18px; font-size: 19px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .lobby-wait + div { font-size: 18px !important; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #lobbyScreen h1 { font-size: 24px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #lobbyScreen .sub { font-size: 17px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .join-hint { font-size: 17px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .chip { min-height: 48px; padding: 0 18px; border-radius: 24px; font-size: 18px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .app-dock.app-dock { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 12px; margin: auto 0 0; padding: 14px 0 calc(14px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .app-dock.app-dock .btn { flex: 0 0 auto; width: auto; min-width: 210px; }
+/* the teacher's board has the whole screen */
+html[data-app-ui="game"][data-app-pad][data-app-phone] #liveScreen .host-shell.host-shell { box-sizing: border-box; width: 100%; max-width: 1240px; margin: 0 auto; padding: 20px var(--app-gap) calc(20px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .board-wrap.board-wrap { grid-template-columns: auto minmax(0, 1fr); gap: 24px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #mountainCanvas { width: auto; height: min(738px, 100dvh - var(--app-top) - var(--app-bottom) - 110px); aspect-ratio: 130 / 480; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .live-list.live-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; align-content: start; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .live-row { padding: 14px 18px 16px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .live-row :is(.name, .pct) { font-size: 20px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .live-row .bar { height: 14px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #liveTimer { font-size: 24px; line-height: 44px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #resultScreen .card { max-width: 780px !important; margin: 0 auto; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .result-row { min-height: 66px; padding-inline: 22px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .result-row .name { font-size: 20px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .result-row .stat { font-size: 17px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .result-row .height { font-size: 21px; }
+/* on the mountain: larger figures and buttons for larger hands */
+html[data-app-ui="game"][data-app-pad][data-app-phone] .hud-pill { padding: 0 16px; font-size: 18px; line-height: 44px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .hud .timer-pill { font-size: 22px; line-height: 48px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .energy-copy strong { font-size: 21px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] :is(.app-game-more, .hud .reset-position-btn) { min-height: 48px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .app-game-more { width: 48px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] :is(.tbtn, #btnJump) { width: 118px; height: 118px; flex-basis: 118px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .answer-btn-float.answer-btn-float { min-width: 150px; min-height: 68px; font-size: 23px; }
+@media (orientation: portrait) { html[data-app-ui="game"][data-app-pad][data-app-phone] .answer-btn-float { right: 24px; bottom: calc(var(--app-bottom) + 154px); } html[data-app-ui="game"][data-app-pad][data-app-phone] .touch-controls { padding: 0 24px calc(20px + var(--app-bottom)); } }
+@media (orientation: landscape) { html[data-app-ui="game"][data-app-pad][data-app-phone] .answer-btn-float { right: 24px; bottom: calc(var(--app-bottom) + 150px); } html[data-app-ui="game"][data-app-pad][data-app-phone] .touch-controls { padding: 0 24px calc(18px + var(--app-bottom)); } html[data-app-ui="game"][data-app-pad][data-app-phone] .energy-wrap { grid-template-columns: 30px auto 200px; } html[data-app-ui="game"][data-app-pad][data-app-phone] .energy-bar { width: 200px; } }
+/* the question sets, opened directly */
+html[data-app-ui="game"][data-app-pad][data-app-phone] :is(#setupScreen, #editorScreen) .host-shell { box-sizing: border-box; width: 100%; max-width: 1176px !important; margin: 0 auto; padding: 20px var(--app-gap) calc(24px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #editorScreen .host-shell { max-width: 860px !important; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #editorScreen .host-topbar { flex-direction: row-reverse; justify-content: flex-end; gap: 14px; min-height: 48px; margin: 0 0 14px; padding-top: var(--app-top); }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #editorScreen .host-topbar h1 { font-size: 24px; font-weight: 800; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #editorScreen .host-topbar h1 > :is(svg, i, .bui-icon) { display: none; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #setList .tag { white-space: nowrap; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] #createRoomBtn { display: flex; width: auto; min-width: 240px; margin-left: auto; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .q-overlay { align-items: center; justify-content: center; padding: calc(24px + var(--app-top)) 24px calc(24px + var(--app-bottom)); }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .q-box { width: min(720px, 100%); max-width: none; padding: 30px; border-radius: 26px; background: var(--app-bg); }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .q-text { font-size: 30px; }
+html[data-app-ui="game"][data-app-pad][data-app-phone] .q-choice { min-height: 76px; font-size: 23px; }

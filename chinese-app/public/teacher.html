@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/shared/loading.css?v=20261011-1">
+    <script src="/shared/loading.js?v=20261011-1"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title data-i18n="c.teacherTitle">教師後台 ・ 粵語學習</title>
+  <script src="/shared/i18n.js?v=20260910-1"></script>
+  <script src="/shared/i18n/chinese.js?v=20261227-1"></script>
+  <link rel="stylesheet" href="/chinese/css/style.css" />
+</head>
+<body>
+  <div id="root"></div>
+  <script src="/chinese/js/common.js"></script>
+  <script>
+    const { api, el, toast, fmtDate, renderTopbar, ensureAuth } = ChineseApp;
+    const t = BuiI18n.t;
+    const root = document.getElementById('root');
+
+    let me = null;
+    const state = {
+      groups: [], assignments: [], categories: [],
+      expandedClass: null,          // e.g. "1A"
+      selected: null,               // assignment object
+      attempts: [], attemptDetail: null,
+      // browse-and-pick from question bank (selection only, exactly 5)
+      browse: null,                 // { category, items, picked: Set, title, group }
+      // bank admin (view categories + edit per-item image)
+      bankAdmin: null,              // { category, items }
+    };
+
+    async function loadAll() {
+      const [g, a, c] = await Promise.all([
+        api('/api/chinese/teacher/groups'),
+        api('/api/chinese/teacher/assignments'),
+        api('/api/chinese/teacher/bank/categories'),
+      ]);
+      state.groups = g.groups;
+      state.assignments = a.assignments;
+      state.categories = c.categories;
+    }
+
+    async function init() {
+      me = await ensureAuth('teacher'); if (!me) return;
+      await loadAll();
+      render();
+    }
+
+    function render() {
+      root.innerHTML = '';
+      root.appendChild(renderTopbar({ title: t('c.platform'), user: me }));
+      const container = el('div', { class: 'container' });
+      container.appendChild(el('div', { class: 'page-head' },
+        el('h1', {}, t('c.dashTitle')),
+        el('p', {}, t('c.dashLead'))
+      ));
+      if (state.selected) container.appendChild(renderDetail(state.selected));
+      else if (state.browse) container.appendChild(renderBrowsePicker());
+      else if (state.bankAdmin) container.appendChild(renderBankAdmin());
+      else {
+        container.appendChild(renderBankAdminEntry());
+        container.appendChild(renderBankCard());
+        container.appendChild(renderCreateCard());
+        container.appendChild(renderClassList());
+      }
+      root.appendChild(container);
+    }
+
+    // ------------------ Quick-create from question bank ------------------
+    function renderBankCard() {
+      const card = el('div', { class: 'card' });
+      card.appendChild(el('h2', {}, t('c.quickCreate')));
+      card.appendChild(el('p', { class: 'muted', style: { marginTop: '-4px' } },
+        t('c.quickCreateLead')));
+
+      let titleInput, categorySelect, groupSelect;
+      const catOpts = state.categories.length
+        ? state.categories.map(c => el('option', { value: c.category }, t('c.bankOption', { category: c.category, count: c.count })))
+        : [el('option', { value: '', disabled: true }, t('c.bankEmptyOpt'))];
+      const groupOpts = state.groups.length
+        ? state.groups.map(g => el('option', { value: `${g.classname}|${g.group}` }, t('c.groupOption', { label: g.label, count: g.count })))
+        : [el('option', { value: '', disabled: true }, t('c.noGroups'))];
+
+      card.appendChild(el('div', { class: 'form-grid', style: { marginTop: '8px' } },
+        el('div', {},
+          el('label', {}, t('c.assignTitle')),
+          (titleInput = el('input', { type: 'text', placeholder: t('c.assignTitlePh') }))
+        ),
+        el('div', {},
+          el('label', {}, t('c.bankCategory')),
+          (categorySelect = el('select', {}, ...catOpts))
+        ),
+      ));
+      card.appendChild(el('div', { class: 'form-row' },
+        el('label', {}, t('c.assignClass')),
+        (groupSelect = el('select', {}, ...groupOpts))
+      ));
+
+      const submit = async (status) => {
+        const title = titleInput.value.trim();
+        if (!title) return toast(t('c.needTitle'), 'error');
+        if (!categorySelect.value) return toast(t('c.needCategory'), 'error');
+        if (!groupSelect.value) return toast(t('c.needClass'), 'error');
+        const [targetClassname, targetGroup] = groupSelect.value.split('|');
+        try {
+          await api('/api/chinese/teacher/assignments/from-bank', { method: 'POST', body: {
+            targetClassname, targetGroup, title, status, category: categorySelect.value, count: 5,
+          } });
+          await loadAll(); render();
+          toast(t(status === 'published' ? 'c.randomPublished' : 'c.savedDraft'), 'success');
+        } catch (e) { toast(e.message, 'error'); }
+      };
+      const openBrowse = async () => {
+        if (!categorySelect.value) return toast(t('c.needCategoryFirst'), 'error');
+        if (!groupSelect.value) return toast(t('c.needClassFirst'), 'error');
+        const title = titleInput.value.trim();
+        if (!title) return toast(t('c.needTitle'), 'error');
+        try {
+          const { items } = await api(`/api/chinese/teacher/bank/items?category=${encodeURIComponent(categorySelect.value)}`);
+          state.browse = {
+            category: categorySelect.value,
+            items, picked: new Set(),
+            title, group: groupSelect.value,
+          };
+          render();
+        } catch (e) { toast(e.message, 'error'); }
+      };
+
+      card.appendChild(el('div', { class: 'row', style: { marginTop: '12px' } },
+        el('button', { class: 'btn btn-primary', onclick: () => submit('published') }, t('c.randomPublish')),
+        el('button', { class: 'btn btn-ghost', onclick: openBrowse }, t('c.browsePick')),
+        el('button', { class: 'btn btn-ghost', onclick: () => submit('draft') }, t('c.saveDraft')),
+      ));
+      return card;
+    }
+
+    // ------------------ Browse & pick from bank ------------------
+    function renderBrowsePicker() {
+      const b = state.browse;
+      const wrap = el('div');
+
+      const statusBar = el('div', { class: 'card', style: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' } },
+        el('button', { class: 'btn-back', onclick: () => { state.browse = null; render(); } }, t('c.cancel')),
+        el('div', { style: { flex: 1, minWidth: '160px' } },
+          el('h2', { style: { margin: 0 } }, t('c.bankHeading', { category: b.category })),
+          el('div', { class: 'muted', style: { marginTop: '4px' } },
+            t('c.pickedPrefix', { title: b.title, group: b.group.replace('|', '') }),
+            el('strong', { id: 'pickedCount', style: { color: 'var(--primary)' } }, String(b.picked.size)),
+            ` / 5`)
+        ),
+        el('button', {
+          class: 'btn btn-primary', id: 'createFromPickBtn',
+          disabled: b.picked.size !== 5,
+          onclick: () => submitPick('published'),
+        }, t('c.createPublish')),
+        el('button', {
+          class: 'btn btn-ghost',
+          disabled: b.picked.size !== 5,
+          onclick: () => submitPick('draft'),
+        }, t('c.saveDraft')),
+      );
+      wrap.appendChild(statusBar);
+
+      const grid = el('div', {
+        class: 'card',
+        style: { display: 'grid', gap: '8px',
+                 gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' },
+      });
+      for (const item of b.items) {
+        const isPicked = b.picked.has(item.id);
+        const row = el('div', {
+          style: {
+            display: 'flex', alignItems: 'center', gap: '10px', padding: '10px',
+            border: `1px solid ${isPicked ? 'var(--primary)' : 'var(--border)'}`,
+            borderRadius: '10px',
+            background: isPicked ? 'var(--primary-soft)' : 'transparent',
+            transition: 'background 0.12s, border-color 0.12s',
+          },
+        });
+
+        // Thumb is display-only in the pick flow — image editing lives in
+        // the dedicated 瀏覽題庫 admin view.
+        row.appendChild(renderStaticThumb(item));
+
+        // Label wraps just the checkbox + text → clicking text toggles select.
+        const label = el('label', {
+          style: { display: 'flex', alignItems: 'center', gap: '10px',
+                   flex: 1, minWidth: 0, cursor: 'pointer' },
+        });
+        const checkbox = el('input', {
+          type: 'checkbox', checked: isPicked,
+          style: { width: '18px', height: '18px', flexShrink: '0', accentColor: 'var(--primary)' },
+        });
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) {
+            if (b.picked.size >= 5) {
+              checkbox.checked = false;
+              return toast(t('c.maxFive'), 'error');
+            }
+            b.picked.add(item.id);
+          } else {
+            b.picked.delete(item.id);
+          }
+          render();
+        });
+        label.appendChild(checkbox);
+        label.appendChild(el('div', { style: { minWidth: 0, flex: 1 } },
+          el('div', { style: { fontSize: '1.1rem', fontWeight: '700' } }, item.traditionalText),
+          el('div', { class: 'muted', style: { fontSize: '0.8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.englishMeaning),
+        ));
+        row.appendChild(label);
+        grid.appendChild(row);
+      }
+      wrap.appendChild(grid);
+      return wrap;
+    }
+
+    function emojiCodepointUrl(emoji) {
+      if (!emoji) return null;
+      const cp = Array.from(emoji)
+        .map(c => c.codePointAt(0))
+        .filter(c => c !== 0xFE0F)
+        .map(c => c.toString(16))
+        .join('-');
+      return cp ? `https://github.githubassets.com/images/icons/emoji/unicode/${cp}.png?v8` : null;
+    }
+
+    function renderStaticThumb(item) {
+      const wrap = el('div', {
+        style: { width: '36px', height: '36px', borderRadius: '8px',
+                 background: 'rgba(255,255,255,0.06)', overflow: 'hidden',
+                 display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0' },
+      });
+      const url = item.imageUrl || emojiCodepointUrl(item.emoji);
+      if (url) wrap.appendChild(el('img', { src: url, alt: item.englishMeaning,
+        style: { width: '100%', height: '100%', objectFit: 'cover' } }));
+      else wrap.appendChild(el('span', { class: 'muted' }, '?'));
+      return wrap;
+    }
+
+    // ------------------ Bank admin (browse + edit images) ------------------
+    function renderBankAdminEntry() {
+      return el('div', {
+        class: 'card',
+        style: { display: 'flex', alignItems: 'center', gap: '14px', cursor: 'pointer' },
+        onclick: () => { state.bankAdmin = { category: null, items: [] }; render(); },
+      },
+        el('div', { style: { fontSize: '1.6rem' } }, '🔍'),
+        el('div', { style: { flex: 1 } },
+          el('h2', { style: { margin: 0 } }, t('c.browseBank')),
+          el('p', { class: 'muted', style: { margin: '4px 0 0' } },
+            t('c.browseBankLead'))
+        ),
+        el('span', { class: 'badge info' }, t('c.enterArrow'))
+      );
+    }
+
+    function renderBankAdmin() {
+      const wrap = el('div');
+      wrap.appendChild(el('button', {
+        class: 'btn-back',
+        onclick: () => {
+          if (state.bankAdmin?.category) {
+            state.bankAdmin = { category: null, items: [] };
+          } else {
+            state.bankAdmin = null;
+          }
+          render();
+        },
+      }, t(state.bankAdmin.category ? 'c.backCategories' : 'c.back')));
+
+      wrap.appendChild(el('div', { class: 'page-head', style: { marginTop: '12px', marginBottom: '8px' } },
+        el('h1', { style: { fontSize: '1.5rem' } },
+          state.bankAdmin.category ? t('c.bankInCategory', { category: state.bankAdmin.category }) : t('c.browseBank')),
+        el('p', {}, t(state.bankAdmin.category ? 'c.tapToReplace' : 'c.pickCategory'))
+      ));
+
+      if (!state.bankAdmin.category) {
+        // Category grid
+        const grid = el('div', {
+          style: { display: 'grid', gap: '12px',
+                   gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' },
+        });
+        if (!state.categories.length) {
+          grid.appendChild(el('div', { class: 'card empty' }, t('c.bankEmpty')));
+        }
+        for (const c of state.categories) {
+          grid.appendChild(el('div', {
+            class: 'assignment-card',
+            onclick: () => openCategoryAdmin(c.category),
+          },
+            el('div', {},
+              el('div', { class: 'title' }, c.category),
+              el('div', { class: 'sub' }, t('c.itemCount', { count: c.count }))
+            ),
+            el('span', { class: 'badge info' }, t('c.viewArrow'))
+          ));
+        }
+        wrap.appendChild(grid);
+        return wrap;
+      }
+
+      // New-item form for the current category
+      wrap.appendChild(renderNewItemCard(state.bankAdmin.category));
+
+      // Items grid for the selected category
+      const grid = el('div', {
+        class: 'card',
+        style: { display: 'grid', gap: '8px',
+                 gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' },
+      });
+      for (const item of state.bankAdmin.items) {
+        grid.appendChild(el('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '10px',
+                   border: '1px solid var(--border)', borderRadius: '10px', position: 'relative' },
+        },
+          renderBankThumb(item),
+          el('div', { style: { minWidth: 0, flex: 1 } },
+            el('div', { style: { fontSize: '1.1rem', fontWeight: '700' } }, item.traditionalText),
+            el('div', { class: 'muted', style: { fontSize: '0.8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.englishMeaning),
+          ),
+          el('button', {
+            title: t('c.deleteItem'),
+            style: {
+              background: 'transparent', border: '1px solid var(--border)',
+              color: 'var(--danger)', borderRadius: '8px',
+              padding: '4px 8px', fontSize: '0.8rem', cursor: 'pointer', flexShrink: '0',
+            },
+            onclick: async () => {
+              if (!confirm(t('c.confirmDeleteItem', { text: item.traditionalText }))) return;
+              try {
+                await api(`/api/chinese/teacher/bank/items/${item.id}`, { method: 'DELETE' });
+                state.bankAdmin.items = state.bankAdmin.items.filter(x => x.id !== item.id);
+                await refreshCategories();
+                render();
+                toast(t('c.deleted'), 'success');
+              } catch (e) { toast(e.message, 'error'); }
+            },
+          }, t('c.delete')),
+        ));
+      }
+      wrap.appendChild(grid);
+      return wrap;
+    }
+
+    function renderNewItemCard(category) {
+      const card = el('div', { class: 'card' });
+      card.appendChild(el('h3', { style: { margin: 0 } }, t('c.addItem')));
+      card.appendChild(el('p', { class: 'muted', style: { margin: '4px 0 10px' } },
+        t('c.addItemLead', { category })));
+
+      let charInput, meaningInput;
+      let stagedFile = null;
+
+      // Clickable image preview on the right (matches assignment-item form).
+      const preview = el('div', {
+        title: t('c.tapUpload'),
+        style: { width: '56px', height: '56px', borderRadius: '10px',
+                 background: 'rgba(255,255,255,0.05)', border: '1px dashed var(--border)',
+                 display: 'flex', alignItems: 'center', justifyContent: 'center',
+                 color: 'var(--text-dim)', fontSize: '1.1rem', flexShrink: '0',
+                 backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'pointer' },
+      }, '📷');
+      const stagedFileInput = el('input', { type: 'file', accept: 'image/*',
+        style: { display: 'none' } });
+      stagedFileInput.addEventListener('change', () => {
+        const f = stagedFileInput.files?.[0]; if (!f) return;
+        stagedFile = f;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          preview.style.backgroundImage = `url("${ev.target.result}")`;
+          preview.textContent = '';
+        };
+        reader.readAsDataURL(f);
+      });
+      preview.addEventListener('click', () => stagedFileInput.click());
+
+      const row = el('div', {
+        style: { display: 'flex', gap: '10px', alignItems: 'center' },
+      },
+        (charInput = el('input', {
+          type: 'text', placeholder: t('c.traditionalPh'),
+          style: { flex: '1 1 0', minWidth: '0' },
+        })),
+        (meaningInput = el('input', {
+          type: 'text', placeholder: t('c.meaningPh'),
+          style: { flex: '2 1 0', minWidth: '0' },
+        })),
+        preview,
+        stagedFileInput,
+      );
+
+      const addBtn = el('button', {
+        class: 'btn btn-primary',
+        onclick: async () => {
+          const tt = charInput.value.trim();
+          const em = meaningInput.value.trim();
+          if (!tt || !em) return toast(t('c.needBoth'), 'error');
+          addBtn.disabled = true;
+          try {
+            const { item } = await api('/api/chinese/teacher/bank/items', {
+              method: 'POST',
+              body: { category, traditionalText: tt, englishMeaning: em },
+            });
+            if (stagedFile) {
+              const fd = new FormData(); fd.append('file', stagedFile);
+              const r = await fetch(`/api/chinese/teacher/bank/items/${item.id}/image`, {
+                method: 'POST', body: fd, credentials: 'same-origin',
+              });
+              const d = await r.json();
+              if (!r.ok) throw new Error(d.message || t('c.imageUploadFailed'));
+              item.imageUrl = d.publicUrl;
+            }
+            state.bankAdmin.items = [...state.bankAdmin.items, item]
+              .sort((a, b) => a.traditionalText.localeCompare(b.traditionalText));
+            await refreshCategories();
+            charInput.value = ''; meaningInput.value = '';
+            stagedFile = null;
+            preview.style.backgroundImage = ''; preview.textContent = '📷';
+            stagedFileInput.value = '';
+            render();
+            toast(t('c.itemAdded'), 'success');
+          } catch (e) { toast(e.message, 'error'); }
+          finally { addBtn.disabled = false; }
+        },
+      }, t('c.addBtn'));
+
+      card.appendChild(row);
+      card.appendChild(el('div', { style: { marginTop: '10px' } }, addBtn));
+      return card;
+    }
+
+    async function refreshCategories() {
+      try {
+        const { categories } = await api('/api/chinese/teacher/bank/categories');
+        state.categories = categories;
+      } catch {}
+    }
+
+    async function openCategoryAdmin(category) {
+      try {
+        const { items } = await api(`/api/chinese/teacher/bank/items?category=${encodeURIComponent(category)}`);
+        state.bankAdmin = { category, items };
+        render();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function renderBankThumb(item) {
+      // Use a <label> wrapping the hidden <input type=file> so the browser
+      // forwards every click on the label/img natively — no programmatic
+      // .click() (which some browsers block when the input is display:none).
+      const wrap = el('label', {
+        style: { width: '36px', height: '36px', borderRadius: '8px',
+                 background: 'rgba(255,255,255,0.06)', overflow: 'hidden', cursor: 'pointer',
+                 display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0',
+                 position: 'relative' },
+        title: t('c.tapChangeImage'),
+      });
+      const url = item.imageUrl || emojiCodepointUrl(item.emoji);
+      if (url) {
+        wrap.appendChild(el('img', {
+          src: url, alt: item.englishMeaning,
+          style: { width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' },
+        }));
+      } else {
+        wrap.appendChild(el('span', { class: 'muted' }, '?'));
+      }
+
+      // visually hidden but kept in the layout so .click forwarding works
+      const fileInput = el('input', {
+        type: 'file', accept: 'image/*',
+        style: { position: 'absolute', width: '1px', height: '1px',
+                 padding: 0, margin: '-1px', overflow: 'hidden',
+                 clip: 'rect(0,0,0,0)', border: 0 },
+      });
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0]; if (!f) return;
+        const fd = new FormData(); fd.append('file', f);
+        try {
+          const res = await fetch(`/api/chinese/teacher/bank/items/${item.id}/image`, {
+            method: 'POST', body: fd, credentials: 'same-origin',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || t('c.uploadFailedShort'));
+          item.imageUrl = data.publicUrl;
+          render();
+          toast(t('c.imageUpdated'), 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      wrap.appendChild(fileInput);
+
+      if (item.imageUrl) {
+        const resetBtn = el('button', {
+          type: 'button',
+          title: t('c.restoreDefault'),
+          style: {
+            position: 'absolute', top: '-6px', right: '-6px', width: '18px', height: '18px',
+            border: 'none', borderRadius: '50%', background: 'var(--danger)', color: '#fff',
+            fontSize: '11px', lineHeight: '18px', padding: 0, cursor: 'pointer',
+          },
+          onclick: async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            try {
+              await api(`/api/chinese/teacher/bank/items/${item.id}/image`, { method: 'DELETE' });
+              item.imageUrl = null;
+              render();
+              toast(t('c.restoredDefault'), 'success');
+            } catch (err) { toast(err.message, 'error'); }
+          },
+        }, '×');
+        wrap.appendChild(resetBtn);
+      }
+
+      return wrap;
+    }
+
+    async function submitPick(status) {
+      const b = state.browse; if (!b) return;
+      if (b.picked.size !== 5) return toast(t('c.needFive'), 'error');
+      const [targetClassname, targetGroup] = b.group.split('|');
+      try {
+        await api('/api/chinese/teacher/assignments/from-bank', { method: 'POST', body: {
+          targetClassname, targetGroup, title: b.title, status,
+          itemIds: [...b.picked],
+        } });
+        state.browse = null;
+        await loadAll(); render();
+        toast(t(status === 'published' ? 'c.createdPublished' : 'c.savedDraft'), 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // ------------------ Create assignment ------------------
+    function renderCreateCard() {
+      const card = el('div', { class: 'card' });
+      card.appendChild(el('h2', {}, t('c.newAssignment')));
+      let titleInput, groupSelect;
+      const items = Array.from({ length: 5 }, () => ({
+        traditionalText: '', englishMeaning: '', imageUrl: '',
+      }));
+
+      const groupOpts = state.groups.length
+        ? state.groups.map(g => el('option', { value: `${g.classname}|${g.group}` }, t('c.groupOption', { label: g.label, count: g.count })))
+        : [el('option', { value: '', disabled: true }, t('c.noGroups'))];
+      card.appendChild(el('div', { class: 'form-grid' },
+        el('div', {},
+          el('label', {}, t('c.assignTitle')),
+          (titleInput = el('input', { type: 'text', placeholder: t('c.lessonPh') }))
+        ),
+        el('div', {},
+          el('label', {}, t('c.assignClass')),
+          (groupSelect = el('select', {}, ...groupOpts))
+        )
+      ));
+      card.appendChild(el('h3', {}, t('c.practiceItems')));
+      const itemsWrap = el('div');
+      items.forEach((it, i) => itemsWrap.appendChild(renderItemRow(it, i)));
+      card.appendChild(itemsWrap);
+
+      const submit = async (status) => {
+        const title = titleInput.value.trim();
+        if (!title) return toast(t('c.needTitle'), 'error');
+        if (!groupSelect.value) return toast(t('c.needClass'), 'error');
+        if (items.some(it => !it.traditionalText.trim() || !it.englishMeaning.trim())) {
+          return toast(t('c.needAllItems'), 'error');
+        }
+        const [targetClassname, targetGroup] = groupSelect.value.split('|');
+        try {
+          await api('/api/chinese/teacher/assignments', { method: 'POST', body: {
+            targetClassname, targetGroup, title, status, items,
+          } });
+          await loadAll(); render();
+          toast(t(status === 'published' ? 'c.published' : 'c.savedDraft'), 'success');
+        } catch (e) { toast(e.message, 'error'); }
+      };
+      card.appendChild(el('div', { class: 'row', style: { marginTop: '14px' } },
+        el('button', { class: 'btn btn-primary', onclick: () => submit('published') }, t('c.publishBtn')),
+        el('button', { class: 'btn btn-ghost', onclick: () => submit('draft') }, t('c.saveDraft')),
+      ));
+      return card;
+    }
+
+    function renderItemRow(it, i) {
+      const row = el('div', { class: 'assignment-item-form' });
+      row.appendChild(el('div', { class: 'muted', style: { marginBottom: '8px' } }, t('c.itemNo', { n: i + 1 })));
+
+      // Preview doubles as the upload trigger — click to pick.
+      const preview = el('div', {
+        class: 'item-image-preview',
+        title: t('c.tapUpload'),
+        style: { width: '56px', height: '56px', borderRadius: '10px',
+                 background: 'rgba(255,255,255,0.05)', border: '1px dashed var(--border)',
+                 display: 'flex', alignItems: 'center', justifyContent: 'center',
+                 color: 'var(--text-dim)', fontSize: '1.1rem', flexShrink: '0',
+                 backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'pointer' },
+      }, '📷');
+      const fileInput = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0]; if (!f) return;
+        const fd = new FormData(); fd.append('file', f);
+        preview.textContent = '…';
+        try {
+          const res = await fetch('/api/chinese/teacher/upload-image', {
+            method: 'POST', body: fd, credentials: 'same-origin',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || t('c.uploadFailedShort'));
+          it.imageUrl = data.publicUrl;
+          preview.style.backgroundImage = `url("${data.publicUrl}")`;
+          preview.textContent = '';
+          removeBtn.style.display = '';
+        } catch (e) { toast(e.message, 'error'); preview.textContent = '📷'; }
+      });
+      preview.addEventListener('click', () => fileInput.click());
+
+      const removeBtn = el('button', {
+        class: 'btn-back', type: 'button',
+        style: { display: 'none', padding: '4px 8px', fontSize: '0.75rem' },
+        onclick: (e) => {
+          e.stopPropagation();
+          it.imageUrl = ''; preview.style.backgroundImage = ''; preview.textContent = '📷';
+          fileInput.value = ''; removeBtn.style.display = 'none';
+        },
+      }, t('c.remove'));
+
+      const imgCol = el('div', {
+        style: { display: 'flex', flexDirection: 'column', alignItems: 'center',
+                 gap: '4px', flexShrink: '0' },
+      }, preview, removeBtn, fileInput);
+
+      const inputsRow = el('div', {
+        style: { display: 'flex', gap: '10px', alignItems: 'flex-start', width: '100%' },
+      },
+        el('input', {
+          type: 'text', placeholder: t('c.traditionalPh2'),
+          style: { flex: '1 1 0', minWidth: '0' },
+          oninput: e => it.traditionalText = e.target.value,
+        }),
+        el('input', {
+          type: 'text', placeholder: t('c.meaningPh2'),
+          style: { flex: '2 1 0', minWidth: '0' },
+          oninput: e => it.englishMeaning = e.target.value,
+        }),
+        imgCol,
+      );
+      row.appendChild(inputsRow);
+      return row;
+    }
+
+    // ------------------ Class-grouped list ------------------
+    function renderClassList() {
+      const wrap = el('div');
+      wrap.appendChild(el('h2', { style: { margin: '20px 0 12px', fontSize: '1.1rem' } }, t('c.publishedList')));
+
+      if (!state.assignments.length) {
+        wrap.appendChild(el('div', { class: 'card empty' }, t('c.noAssignments')));
+        return wrap;
+      }
+
+      // Group assignments by targetLabel
+      const byClass = new Map();
+      for (const a of state.assignments) {
+        if (!byClass.has(a.targetLabel)) byClass.set(a.targetLabel, []);
+        byClass.get(a.targetLabel).push(a);
+      }
+      // Sort class labels ('1A','1B','2A',...)
+      const labels = [...byClass.keys()].sort();
+      for (const label of labels) {
+        wrap.appendChild(renderClassRow(label, byClass.get(label)));
+      }
+      return wrap;
+    }
+
+    function renderClassRow(label, list) {
+      const isOpen = state.expandedClass === label;
+      const head = el('div', {
+        class: 'assignment-card',
+        onclick: () => { state.expandedClass = isOpen ? null : label; render(); },
+      },
+        el('div', {},
+          el('div', { class: 'title' }, t('c.classLabel', { label })),
+          el('div', { class: 'sub' }, t('c.assignCount', { count: list.length }))
+        ),
+        el('span', { class: 'badge info' }, t(isOpen ? 'c.collapse' : 'c.expand'))
+      );
+      if (!isOpen) return head;
+      const items = el('div', { style: { marginLeft: '12px', marginTop: '8px' } });
+      for (const a of list) {
+        items.appendChild(el('div', {
+          class: 'assignment-card', onclick: () => openDetail(a),
+          style: { background: 'rgba(255,255,255,0.04)' },
+        },
+          el('div', {},
+            el('div', { class: 'title' }, a.title),
+            el('div', { class: 'sub' }, t('c.attemptMeta', { date: fmtDate(a.createdAt), attempts: a.attemptCount, targets: a.targetCount }))
+          ),
+          el('span', { class: `badge ${a.status === 'published' ? 'success' : 'warn'}` },
+            t(a.status === 'published' ? 'c.statusPublished' : 'c.statusDraft'))
+        ));
+      }
+      const wrap = el('div');
+      wrap.appendChild(head);
+      wrap.appendChild(items);
+      return wrap;
+    }
+
+    async function openDetail(a) {
+      try {
+        const [{ assignment }, { attempts }] = await Promise.all([
+          api(`/api/chinese/teacher/assignments/${a.id}`),
+          api(`/api/chinese/teacher/assignments/${a.id}/attempts`),
+        ]);
+        state.selected = assignment; state.attempts = attempts;
+        state.attemptDetail = null;
+        render();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // ------------------ Detail view ------------------
+    function renderDetail(a) {
+      const wrap = el('div');
+      wrap.appendChild(el('button', {
+        class: 'btn-back', onclick: () => { state.selected = null; state.attemptDetail = null; render(); }
+      }, t('c.backAssignments')));
+      wrap.appendChild(el('div', { class: 'card', style: { marginTop: '12px' } },
+        el('div', { class: 'row between' },
+          el('div', {},
+            el('h2', { style: { margin: 0 } }, a.title),
+            el('div', { class: 'muted', style: { marginTop: '4px' } },
+              t('c.assignMeta', { label: a.targetLabel, status: t(a.status === 'published' ? 'c.statusPublished' : 'c.statusDraft') }))
+          ),
+          el('div', { class: 'row' },
+            el('button', { class: 'btn btn-ghost', onclick: async () => {
+              const next = a.status === 'published' ? 'draft' : 'published';
+              try {
+                await api(`/api/chinese/teacher/assignments/${a.id}`, { method: 'PATCH', body: { status: next } });
+                openDetail(a); await loadAll();
+                toast(t('c.updated'), 'success');
+              } catch (e) { toast(e.message, 'error'); }
+            } }, t(a.status === 'published' ? 'c.unpublish' : 'c.publishShort')),
+            el('button', { class: 'btn btn-danger', onclick: async () => {
+              if (!confirm(t('c.confirmDeleteAssign', { title: a.title }))) return;
+              try {
+                await api(`/api/chinese/teacher/assignments/${a.id}`, { method: 'DELETE' });
+                await loadAll(); state.selected = null; render();
+                toast(t('c.deleted'), 'success');
+              } catch (e) { toast(e.message, 'error'); }
+            } }, t('c.deleteAssign'))
+          )
+        )
+      ));
+      wrap.appendChild(el('div', { class: 'card' },
+        el('h3', {}, t('c.practiceItems')),
+        el('table', {}, el('thead', {}, el('tr', {},
+          el('th', {}, '#'), el('th', {}, t('c.colTraditional')), el('th', {}, 'Jyutping'),
+          el('th', {}, t('c.colMeaning')), el('th', {}, t('c.colImage')),
+        )), el('tbody', {}, ...a.items.map(it => el('tr', {},
+          el('td', {}, it.orderIndex),
+          el('td', { style: { fontSize: '1.3rem' } }, it.traditionalText),
+          el('td', {}, it.jyutping),
+          el('td', {}, it.englishMeaning),
+          el('td', {}, it.imageUrl
+            ? el('img', { src: it.imageUrl, style: { width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px' } })
+            : el('span', { class: 'muted' }, '—')
+          ),
+        ))))
+      ));
+      wrap.appendChild(el('div', { class: 'card' },
+        el('h3', {}, t('c.attemptsHeading', { count: state.attempts.length })),
+        state.attempts.length === 0
+          ? el('p', { class: 'muted' }, t('c.noAttempts'))
+          : el('table', {}, el('thead', {}, el('tr', {},
+              el('th', {}, t('c.colStudent')), el('th', {}, t('c.colClass')), el('th', {}, t('c.colStatus')),
+              el('th', {}, t('c.colScore')), el('th', {}, t('c.colStart')), el('th', {}, t('c.colFinish')), el('th', {}, ''),
+            )), el('tbody', {}, ...state.attempts.map(at => el('tr', {},
+              el('td', {}, `${at.studentName} (${at.studentId})`),
+              el('td', {}, `${at.className} ${at.classNo || ''}`),
+              el('td', {}, el('span', { class: `badge ${at.status === 'completed' ? 'success' : 'warn'}` },
+                t(at.status === 'completed' ? 'c.attemptDone' : 'c.attemptOngoing'))),
+              el('td', {}, `${at.score} / 5`),
+              el('td', {}, fmtDate(at.startedAt)),
+              el('td', {}, at.completedAt ? fmtDate(at.completedAt) : '—'),
+              el('td', {}, el('button', { class: 'btn btn-ghost', onclick: () => openAttemptDetail(at.id) }, t('c.details')))
+            ))))
+      ));
+      if (state.attemptDetail) wrap.appendChild(renderAttemptDetail(state.attemptDetail));
+      return wrap;
+    }
+
+    async function openAttemptDetail(attemptId) {
+      try {
+        const { attempt } = await api(`/api/chinese/teacher/attempts/${attemptId}`);
+        state.attemptDetail = attempt;
+        render();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function pronunciationBadge(label, correct, score, status) {
+      const cls = status === 'inconclusive' ? 'warn' : (correct ? 'success' : 'danger');
+      const value = typeof score === 'number' ? ` ${Math.round(score)}%` : '';
+      return el('span', { class: `badge ${cls}` }, `${label}${value}`);
+    }
+
+    function qualitySummary(label, quality) {
+      const q = quality?.metrics;
+      if (!q) return null;
+      const assessment = quality?.assessment;
+      const combined = assessment?.combined;
+      const scoring = combined
+        ? t('c.scoringDetail', { acoustic: Math.round(combined.acousticScore), match: Math.round(combined.recognizedPronunciationScore), final: Math.round(combined.score) })
+        : '';
+      return el('div', { class: 'muted', style: { marginTop: '4px' } },
+        t('c.qualityLine', { label, verdict: quality.ok ? t('c.qualityOk') : BuiI18n.server(quality.reason), ms: q.durationMs, snr: q.snrDb, scoring }));
+    }
+
+    function renderAttemptDetail(d) {
+      return el('div', { class: 'card' },
+        el('h3', {}, t('c.attemptHeading', { name: d.studentName, id: d.studentId, score: d.score })),
+        ...d.items.map(it => el('div', { class: 'assignment-item-form' },
+          el('div', { class: 'row between' },
+            el('div', {},
+              el('strong', { style: { fontSize: '1.3rem' } }, it.traditionalText),
+              el('span', { class: 'muted' }, `  ${it.jyutping} ・ ${it.englishMeaning}`)
+            ),
+            el('div', { class: 'row' },
+              el('span', { class: `badge ${it.handwritingCorrect ? 'success' : 'danger'}` }, t('c.badgeWrite')),
+              pronunciationBadge(t('c.badgeRead'), it.speechCorrect, it.speechPronunciationScore, it.speechPronunciationStatus),
+              pronunciationBadge(t('c.badgeAssess'), it.assessmentCorrect, it.assessmentPronunciationScore, it.assessmentPronunciationStatus),
+            )
+          ),
+          it.speechTranscript ? el('div', { class: 'muted', style: { marginTop: '6px' } }, t('c.transcriptRead', { text: it.speechTranscript })) : null,
+          qualitySummary(t('c.badgeRead'), it.speechAudioQuality),
+          it.speechRecordingUrl ? el('audio', { controls: true, src: it.speechRecordingUrl }) : null,
+          it.assessmentTranscript ? el('div', { class: 'muted', style: { marginTop: '6px' } }, t('c.transcriptAssess', { text: it.assessmentTranscript })) : null,
+          qualitySummary(t('c.badgeAssess'), it.assessmentAudioQuality),
+          it.assessmentRecordingUrl ? el('audio', { controls: true, src: it.assessmentRecordingUrl }) : null,
+        ))
+      );
+    }
+
+    init().catch(e => window.BuiLoading.recover(e, undefined, root));
+  </script>
+</body>
+</html>

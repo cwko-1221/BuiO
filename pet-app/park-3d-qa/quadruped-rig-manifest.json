@@ -1,0 +1,3001 @@
+{
+  "version": 2,
+  "rigFamily": "quadruped",
+  "socketParents": {
+    "HatSocket": "Head",
+    "FaceSocket": "Head",
+    "NeckSocket": "Body",
+    "BackSocket": "Body",
+    "ChestSocket": "Body"
+  },
+  "pets": {
+    "star-cat": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "star-cat",
+      "torsoCenterX": 0.0028,
+      "headCenterX": -0.0126,
+      "foreY": -0.2784,
+      "hindY": 0.3536,
+      "torsoLength": 0.632,
+      "torsoWidth": 0.8043,
+      "backZ": 0.7739,
+      "bellyZ": 0.2206,
+      "skullWidth": 1.0591,
+      "faceWidth": 0.7737,
+      "shoulderSpan": 0.2376,
+      "hipSpan": 0.297,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          -0.0126,
+          -0.2829,
+          1.4164
+        ],
+        "FaceSocket": [
+          -0.0126,
+          -0.6813,
+          1.069
+        ],
+        "NeckSocket": [
+          -0.0007,
+          -0.4194,
+          0.8139
+        ],
+        "BackSocket": [
+          0.0028,
+          0.2145,
+          0.7739
+        ],
+        "ChestSocket": [
+          0.0028,
+          -0.5917,
+          0.4862
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          -0.0126,
+          1.4164,
+          0.2829
+        ],
+        "FaceSocket": [
+          -0.0126,
+          1.069,
+          0.6813
+        ],
+        "NeckSocket": [
+          -0.0007,
+          0.8139,
+          0.4194
+        ],
+        "BackSocket": [
+          0.0028,
+          0.7739,
+          -0.2145
+        ],
+        "ChestSocket": [
+          0.0028,
+          0.4862,
+          0.5917
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.23,
+          "stance": 0.64
+        },
+        "Fore.R": {
+          "touchdown": 0.73,
+          "stance": 0.64
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.59
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.59
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            0.0028,
+            0.5858,
+            -0.0756
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            1.0868,
+            0.3249
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.1801,
+            1.3376,
+            0.3173
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.1801,
+            1.3376,
+            0.3173
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            -0.0126,
+            1.4164,
+            0.2829
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.761,
+            -0.409
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.118,
+            0.56,
+            0.2763
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.1221,
+            0.225,
+            0.2336
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.1507,
+            0.6,
+            -0.3527
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.1629,
+            0.235,
+            -0.4363
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.1235,
+            0.56,
+            0.2806
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.1284,
+            0.225,
+            0.2444
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.1593,
+            0.6,
+            -0.3544
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.1773,
+            0.235,
+            -0.4321
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.1629,
+            0.073,
+            -0.3333
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.1221,
+            0.073,
+            0.2946
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.1773,
+            0.073,
+            -0.3291
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.1284,
+            0.073,
+            0.3054
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            -0.0126,
+            1.069,
+            0.6813
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            -0.0007,
+            0.8139,
+            0.4194
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            0.0028,
+            0.7739,
+            -0.2145
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            0.0028,
+            0.4862,
+            0.5917
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "blue-puppy": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "blue-puppy",
+      "torsoCenterX": 0.0058,
+      "headCenterX": -0.0011,
+      "foreY": -0.2619,
+      "hindY": 0.3521,
+      "torsoLength": 0.6139,
+      "torsoWidth": 0.7419,
+      "backZ": 0.7162,
+      "bellyZ": 0.2202,
+      "skullWidth": 0.6244,
+      "faceWidth": 0.7336,
+      "shoulderSpan": 0.2172,
+      "hipSpan": 0.3326,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          -0.0011,
+          -0.2657,
+          1.5261
+        ],
+        "FaceSocket": [
+          -0.0011,
+          -0.6346,
+          1.0965
+        ],
+        "NeckSocket": [
+          0.0006,
+          -0.385,
+          0.7562
+        ],
+        "BackSocket": [
+          0.0058,
+          0.217,
+          0.7162
+        ],
+        "ChestSocket": [
+          0.0058,
+          -0.5355,
+          0.4583
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          -0.0011,
+          1.5261,
+          0.2657
+        ],
+        "FaceSocket": [
+          -0.0011,
+          1.0965,
+          0.6346
+        ],
+        "NeckSocket": [
+          0.0006,
+          0.7562,
+          0.385
+        ],
+        "BackSocket": [
+          0.0058,
+          0.7162,
+          -0.217
+        ],
+        "ChestSocket": [
+          0.0058,
+          0.4583,
+          0.5355
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.2,
+          "stance": 0.65
+        },
+        "Fore.R": {
+          "touchdown": 0.7,
+          "stance": 0.65
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.61
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.61
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            0.0058,
+            0.5476,
+            -0.0721
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            1.0868,
+            0.3101
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.2082,
+            1.3376,
+            0.3029
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.2082,
+            1.3376,
+            0.3029
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            -0.0011,
+            1.5261,
+            0.2657
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.02,
+            0.53,
+            -0.44
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.1125,
+            0.54,
+            0.244
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.1359,
+            0.205,
+            0.2102
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.1676,
+            0.55,
+            -0.3674
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.1834,
+            0.215,
+            -0.4602
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.1248,
+            0.54,
+            0.2797
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.1482,
+            0.205,
+            0.2356
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.1818,
+            0.55,
+            -0.3367
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.2051,
+            0.215,
+            -0.4063
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.1834,
+            0.073,
+            -0.3572
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.1359,
+            0.073,
+            0.2712
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.2051,
+            0.073,
+            -0.3033
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.1482,
+            0.073,
+            0.2966
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            -0.0011,
+            1.0965,
+            0.6346
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            0.0006,
+            0.7562,
+            0.385
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            0.0058,
+            0.7162,
+            -0.217
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            0.0058,
+            0.4583,
+            0.5355
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "golden-pup": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "golden-pup",
+      "torsoCenterX": -0.0033,
+      "headCenterX": 0.0015,
+      "foreY": -0.341,
+      "hindY": 0.4657,
+      "torsoLength": 0.8066,
+      "torsoWidth": 0.6965,
+      "backZ": 0.875,
+      "bellyZ": 0.2905,
+      "skullWidth": 0.5737,
+      "faceWidth": 0.9831,
+      "shoulderSpan": 0.2754,
+      "hipSpan": 0.4218,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          0.0015,
+          -0.3197,
+          1.5271
+        ],
+        "FaceSocket": [
+          0.0015,
+          -0.6736,
+          1.0845
+        ],
+        "NeckSocket": [
+          -0.0006,
+          -0.4698,
+          0.8838
+        ],
+        "BackSocket": [
+          -0.0033,
+          0.1591,
+          0.875
+        ],
+        "ChestSocket": [
+          -0.0033,
+          -0.6272,
+          0.5711
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          0.0015,
+          1.5271,
+          0.3197
+        ],
+        "FaceSocket": [
+          0.0015,
+          1.0845,
+          0.6736
+        ],
+        "NeckSocket": [
+          -0.0006,
+          0.8838,
+          0.4698
+        ],
+        "BackSocket": [
+          -0.0033,
+          0.875,
+          -0.1591
+        ],
+        "ChestSocket": [
+          -0.0033,
+          0.5711,
+          0.6272
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.19,
+          "stance": 0.64
+        },
+        "Fore.R": {
+          "touchdown": 0.69,
+          "stance": 0.64
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.59
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.59
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            -0.0033,
+            0.6763,
+            -0.08
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            1.0868,
+            0.344
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.1803,
+            1.3376,
+            0.336
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.1803,
+            1.3376,
+            0.336
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            0.0015,
+            1.5271,
+            0.3197
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.8,
+            -0.43
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.1485,
+            0.62,
+            0.3404
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.1676,
+            0.245,
+            0.2948
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.2259,
+            0.63,
+            -0.464
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.2516,
+            0.253,
+            -0.5605
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.1445,
+            0.62,
+            0.3416
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.1665,
+            0.245,
+            0.2918
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.2189,
+            0.63,
+            -0.4673
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.247,
+            0.253,
+            -0.556
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.2516,
+            0.073,
+            -0.4575
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.1676,
+            0.073,
+            0.3558
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.247,
+            0.073,
+            -0.453
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.1665,
+            0.073,
+            0.3528
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            0.0015,
+            1.0845,
+            0.6736
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            -0.0006,
+            0.8838,
+            0.4698
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            -0.0033,
+            0.875,
+            -0.1591
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            -0.0033,
+            0.5711,
+            0.6272
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "sunny-golden": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "sunny-golden",
+      "hasShell": false,
+      "torsoCenterX": -0.022130217403173447,
+      "headCenterX": 0.0,
+      "foreY": -0.41216206550598145,
+      "hindY": 0.303857684135437,
+      "torsoLength": 0.7160197496414185,
+      "torsoWidth": 0.4794098138809204,
+      "backZ": 1.0231339931488037,
+      "bellyZ": 0.5085524320602417,
+      "skullWidth": 0.4858969449996948,
+      "faceWidth": 0.19373869895935059,
+      "shoulderSpan": 0.3662630468606949,
+      "hipSpan": 0.3522372841835022,
+      "socketsThree": {
+        "HatSocket": [
+          0.0,
+          1.5183,
+          0.645
+        ],
+        "FaceSocket": [
+          0.0,
+          1.2,
+          0.9956
+        ],
+        "NeckSocket": [
+          -0.0228,
+          0.861,
+          0.4322
+        ],
+        "BackSocket": [
+          -0.0221,
+          1.0231,
+          -0.0174
+        ],
+        "ChestSocket": [
+          -0.0221,
+          0.535,
+          0.6141
+        ]
+      },
+      "socketsBlender": {
+        "HatSocket": [
+          0.0,
+          -0.645,
+          1.5183
+        ],
+        "FaceSocket": [
+          0.0,
+          -0.9956,
+          1.2
+        ],
+        "NeckSocket": [
+          -0.0228,
+          -0.4322,
+          0.861
+        ],
+        "BackSocket": [
+          -0.0221,
+          0.0174,
+          1.0231
+        ],
+        "ChestSocket": [
+          -0.0221,
+          -0.6141,
+          0.535
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.12,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.19,
+          "stance": 0.64
+        },
+        "Fore.R": {
+          "touchdown": 0.69,
+          "stance": 0.64
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.58
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.58
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            0.0,
+            0.78,
+            -0.1747
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.98,
+            0.4506
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.1771,
+            1.36,
+            0.5568
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.1702,
+            1.36,
+            0.5489
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            0.0,
+            1.5183,
+            0.645
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0483,
+            0.8371,
+            -0.5
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.2129,
+            0.66,
+            0.4305
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.2036,
+            0.28,
+            0.4261
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.1534,
+            0.66,
+            0.3938
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.1581,
+            0.28,
+            0.4014
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.1906,
+            0.68,
+            -0.2828
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.1898,
+            0.29,
+            -0.2777
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.1616,
+            0.68,
+            -0.3249
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.2067,
+            0.29,
+            -0.3026
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.2245,
+            0.073,
+            -0.1862
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.1937,
+            0.073,
+            0.5411
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.2696,
+            0.073,
+            -0.2174
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.1723,
+            0.073,
+            0.5135
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            0.0,
+            1.2,
+            0.9956
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            -0.0228,
+            0.861,
+            0.4322
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            -0.0221,
+            1.0231,
+            -0.0174
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            -0.0221,
+            0.535,
+            0.6141
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "pig": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "pig",
+      "torsoCenterX": -0.0018,
+      "headCenterX": 0.0056,
+      "foreY": -0.2243,
+      "hindY": 0.4239,
+      "torsoLength": 0.6482,
+      "torsoWidth": 0.959,
+      "backZ": 0.8518,
+      "bellyZ": 0.1601,
+      "skullWidth": 0.9605,
+      "faceWidth": 0.8009,
+      "shoulderSpan": 0.3779,
+      "hipSpan": 0.375,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          0.0056,
+          -0.2132,
+          1.5216
+        ],
+        "FaceSocket": [
+          0.0056,
+          -0.6109,
+          1.0623
+        ],
+        "NeckSocket": [
+          0.0025,
+          -0.3369,
+          0.6528
+        ],
+        "BackSocket": [
+          -0.0018,
+          0.398,
+          0.8518
+        ],
+        "ChestSocket": [
+          -0.0018,
+          -0.4745,
+          0.4921
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          0.0056,
+          1.5216,
+          0.2132
+        ],
+        "FaceSocket": [
+          0.0056,
+          1.0623,
+          0.6109
+        ],
+        "NeckSocket": [
+          0.0025,
+          0.6528,
+          0.3369
+        ],
+        "BackSocket": [
+          -0.0018,
+          0.8518,
+          -0.398
+        ],
+        "ChestSocket": [
+          -0.0018,
+          0.4921,
+          0.4745
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.21,
+          "stance": 0.69
+        },
+        "Fore.R": {
+          "touchdown": 0.71,
+          "stance": 0.69
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.64
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.64
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            -0.0018,
+            0.6166,
+            -0.0738
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.76,
+            0.255
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.2324,
+            1.28,
+            0.2
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.2436,
+            1.28,
+            0.2
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            0.0056,
+            1.5216,
+            0.2132
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.59,
+            -0.51
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.2011,
+            0.478,
+            0.2086
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.2198,
+            0.176,
+            0.1691
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.1971,
+            0.5,
+            -0.4643
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.221,
+            0.193,
+            -0.5307
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.1934,
+            0.478,
+            0.24
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.2135,
+            0.176,
+            0.1809
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.1951,
+            0.5,
+            -0.3835
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.2115,
+            0.193,
+            -0.4663
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.221,
+            0.073,
+            -0.4277
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.2198,
+            0.073,
+            0.2301
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.2115,
+            0.073,
+            -0.3633
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.2135,
+            0.073,
+            0.2419
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            0.0056,
+            1.0623,
+            0.6109
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            0.0025,
+            0.6528,
+            0.3369
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            -0.0018,
+            0.8518,
+            -0.398
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            -0.0018,
+            0.4921,
+            0.4745
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "rabbit": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "rabbit",
+      "torsoCenterX": 0.0006,
+      "headCenterX": -0.0045,
+      "foreY": -0.2171,
+      "hindY": 0.4047,
+      "torsoLength": 0.6218,
+      "torsoWidth": 1.3543,
+      "backZ": 0.7785,
+      "bellyZ": 0.2547,
+      "skullWidth": 0.5861,
+      "faceWidth": 0.6105,
+      "shoulderSpan": 0.19,
+      "hipSpan": 0.5507,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          -0.0045,
+          -0.1886,
+          1.5216
+        ],
+        "FaceSocket": [
+          -0.0045,
+          -0.5501,
+          1.0847
+        ],
+        "NeckSocket": [
+          0.0029,
+          -0.3234,
+          0.6262
+        ],
+        "BackSocket": [
+          0.0006,
+          0.3674,
+          0.7785
+        ],
+        "ChestSocket": [
+          0.0006,
+          -0.4533,
+          0.5062
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          -0.0045,
+          1.5216,
+          0.1886
+        ],
+        "FaceSocket": [
+          -0.0045,
+          1.0847,
+          0.5501
+        ],
+        "NeckSocket": [
+          0.0029,
+          0.6262,
+          0.3234
+        ],
+        "BackSocket": [
+          0.0006,
+          0.7785,
+          -0.3674
+        ],
+        "ChestSocket": [
+          0.0006,
+          0.5062,
+          0.4533
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.28,
+          "stance": 0.64
+        },
+        "Fore.R": {
+          "touchdown": 0.78,
+          "stance": 0.64
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.59
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.59
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            0.0006,
+            0.6004,
+            -0.0642
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.73,
+            0.24
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.2625,
+            1.26,
+            0.19
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.2535,
+            1.26,
+            0.19
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            -0.0045,
+            1.5216,
+            0.1886
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.479,
+            -0.44
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.0992,
+            0.5,
+            0.2157
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.1087,
+            0.215,
+            0.1606
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.2908,
+            0.53,
+            -0.4042
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.3296,
+            0.217,
+            -0.469
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.1005,
+            0.5,
+            0.2186
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.1137,
+            0.215,
+            0.1624
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.2931,
+            0.53,
+            -0.4051
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.3318,
+            0.217,
+            -0.4748
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.3296,
+            0.073,
+            -0.366
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.1087,
+            0.073,
+            0.2216
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.3318,
+            0.073,
+            -0.3718
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.1137,
+            0.073,
+            0.2234
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            -0.0045,
+            1.0847,
+            0.5501
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            0.0029,
+            0.6262,
+            0.3234
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            0.0006,
+            0.7785,
+            -0.3674
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            0.0006,
+            0.5062,
+            0.4533
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "goat": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "goat",
+      "torsoCenterX": -0.0018,
+      "headCenterX": 0.0064,
+      "foreY": -0.1822,
+      "hindY": 0.3806,
+      "torsoLength": 0.5628,
+      "torsoWidth": 0.6033,
+      "backZ": 0.7113,
+      "bellyZ": 0.2842,
+      "skullWidth": 0.5073,
+      "faceWidth": 0.4593,
+      "shoulderSpan": 0.1827,
+      "hipSpan": 0.1999,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          0.0064,
+          -0.2656,
+          1.3033
+        ],
+        "FaceSocket": [
+          0.0064,
+          -0.4833,
+          1.1176
+        ],
+        "NeckSocket": [
+          0.0007,
+          -0.2776,
+          0.7513
+        ],
+        "BackSocket": [
+          -0.0018,
+          0.223,
+          0.7113
+        ],
+        "ChestSocket": [
+          -0.0018,
+          -0.3942,
+          0.4892
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          0.0064,
+          1.3033,
+          0.2656
+        ],
+        "FaceSocket": [
+          0.0064,
+          1.1176,
+          0.4833
+        ],
+        "NeckSocket": [
+          0.0007,
+          0.7513,
+          0.2776
+        ],
+        "BackSocket": [
+          -0.0018,
+          0.7113,
+          -0.223
+        ],
+        "ChestSocket": [
+          -0.0018,
+          0.4892,
+          0.3942
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.22,
+          "stance": 0.63
+        },
+        "Fore.R": {
+          "touchdown": 0.72,
+          "stance": 0.63
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.58
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.58
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            -0.0018,
+            0.5661,
+            -0.0535
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            1.0868,
+            0.2301
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.1726,
+            1.055,
+            0.24
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.1854,
+            1.055,
+            0.24
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            0.0064,
+            1.3033,
+            0.2656
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.65,
+            -0.39
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.0974,
+            0.577,
+            0.1787
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.114,
+            0.235,
+            0.136
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.1119,
+            0.57,
+            -0.3843
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.1288,
+            0.242,
+            -0.4538
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.0972,
+            0.577,
+            0.1857
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.1085,
+            0.235,
+            0.1334
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.1025,
+            0.57,
+            -0.3769
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.1193,
+            0.242,
+            -0.4497
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.1288,
+            0.073,
+            -0.3508
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.114,
+            0.073,
+            0.197
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.1193,
+            0.073,
+            -0.3467
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.1085,
+            0.073,
+            0.1944
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            0.0064,
+            1.1176,
+            0.4833
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            0.0007,
+            0.7513,
+            0.2776
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            -0.0018,
+            0.7113,
+            -0.223
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            -0.0018,
+            0.4892,
+            0.3942
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "turtle": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "turtle",
+      "torsoCenterX": 0.0025,
+      "headCenterX": -0.0102,
+      "foreY": -0.2507,
+      "hindY": 0.5101,
+      "torsoLength": 0.7609,
+      "torsoWidth": 1.1515,
+      "backZ": 0.9769,
+      "bellyZ": 0.1648,
+      "skullWidth": 0.6073,
+      "faceWidth": 0.6247,
+      "shoulderSpan": 0.6052,
+      "hipSpan": 0.7413,
+      "hasShell": true,
+      "socketsBlender": {
+        "HatSocket": [
+          -0.0102,
+          -0.3933,
+          1.5246
+        ],
+        "FaceSocket": [
+          -0.0102,
+          -0.7334,
+          1.1758
+        ],
+        "NeckSocket": [
+          -0.0009,
+          -0.3108,
+          0.7469
+        ],
+        "BackSocket": [
+          0.0025,
+          0.1906,
+          0.9769
+        ],
+        "ChestSocket": [
+          0.0025,
+          -0.3843,
+          0.5546
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          -0.0102,
+          1.5246,
+          0.3933
+        ],
+        "FaceSocket": [
+          -0.0102,
+          1.1758,
+          0.7334
+        ],
+        "NeckSocket": [
+          -0.0009,
+          0.7469,
+          0.3108
+        ],
+        "BackSocket": [
+          0.0025,
+          0.9769,
+          -0.1906
+        ],
+        "ChestSocket": [
+          0.0025,
+          0.5546,
+          0.3843
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.45,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.25,
+          "stance": 0.72
+        },
+        "Fore.R": {
+          "touchdown": 0.75,
+          "stance": 0.72
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.69
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.69
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            0.0025,
+            0.7008,
+            -0.0789
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.0,
+            0.84,
+            0.37
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.1833,
+            1.3376,
+            0.3314
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.1833,
+            1.3376,
+            0.3314
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            -0.0102,
+            1.5246,
+            0.3933
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.0,
+            1.0151,
+            -0.4419
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            -0.3139,
+            0.405,
+            0.239
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            -0.3443,
+            0.153,
+            0.1751
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.3871,
+            0.372,
+            -0.5229
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            -0.4332,
+            0.138,
+            -0.6023
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.3121,
+            0.405,
+            0.2625
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.3303,
+            0.153,
+            0.2114
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.3928,
+            0.372,
+            -0.4973
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.4368,
+            0.138,
+            -0.5564
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            -0.4332,
+            0.073,
+            -0.4993
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            -0.3443,
+            0.073,
+            0.2361
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.4368,
+            0.073,
+            -0.4534
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.3303,
+            0.073,
+            0.2724
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            -0.0102,
+            1.1758,
+            0.7334
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            -0.0009,
+            0.7469,
+            0.3108
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            0.0025,
+            0.9769,
+            -0.1906
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            0.0025,
+            0.5546,
+            0.3843
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    },
+    "kitten": {
+      "version": 2,
+      "rigFamily": "quadruped",
+      "pet": "kitten",
+      "torsoCenterX": 0.1096,
+      "headCenterX": 0.1252,
+      "foreY": -0.2983,
+      "hindY": 0.2345,
+      "torsoLength": 0.5328,
+      "torsoWidth": 0.5499,
+      "backZ": 0.6439,
+      "bellyZ": 0.24,
+      "skullWidth": 0.9231,
+      "faceWidth": 0.5858,
+      "shoulderSpan": 0.1794,
+      "hipSpan": 0.2274,
+      "hasShell": false,
+      "socketsBlender": {
+        "HatSocket": [
+          0.1252,
+          -0.2825,
+          1.2064
+        ],
+        "FaceSocket": [
+          0.1252,
+          -0.6043,
+          0.9372
+        ],
+        "NeckSocket": [
+          0.1268,
+          -0.3851,
+          0.6349
+        ],
+        "BackSocket": [
+          0.1096,
+          0.064,
+          0.6439
+        ],
+        "ChestSocket": [
+          0.1096,
+          -0.4913,
+          0.4339
+        ]
+      },
+      "socketsThree": {
+        "HatSocket": [
+          0.1252,
+          1.2064,
+          0.2825
+        ],
+        "FaceSocket": [
+          0.1252,
+          0.9372,
+          0.6043
+        ],
+        "NeckSocket": [
+          0.1268,
+          0.6349,
+          0.3851
+        ],
+        "BackSocket": [
+          0.1096,
+          0.6439,
+          -0.064
+        ],
+        "ChestSocket": [
+          0.1096,
+          0.4339,
+          0.4913
+        ]
+      },
+      "socketParents": {
+        "HatSocket": "Head",
+        "FaceSocket": "Head",
+        "NeckSocket": "Body",
+        "BackSocket": "Body",
+        "ChestSocket": "Body"
+      },
+      "socketAxes": {
+        "up": "+Y",
+        "forward": "+Z"
+      },
+      "coastWalkRate": 1.3,
+      "coastRunRate": 1.25,
+      "boneAxes": {
+        "bodyUp": "+Y",
+        "bodyForward": "+Z",
+        "limbAlong": "+Y",
+        "limbAcross": "+X"
+      },
+      "coastSupport": {
+        "Fore.L": {
+          "touchdown": 0.22,
+          "stance": 0.64
+        },
+        "Fore.R": {
+          "touchdown": 0.72,
+          "stance": 0.64
+        },
+        "Hind.L": {
+          "touchdown": 0,
+          "stance": 0.59
+        },
+        "Hind.R": {
+          "touchdown": 0.5,
+          "stance": 0.59
+        }
+      },
+      "joints": [
+        {
+          "name": "Body",
+          "parent": null,
+          "position": [
+            0.1096,
+            0.5066,
+            -0.067
+          ],
+          "socket": false
+        },
+        {
+          "name": "Head",
+          "parent": "Body",
+          "position": [
+            0.125,
+            0.68,
+            0.25
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.L",
+          "parent": "Head",
+          "position": [
+            -0.0598,
+            1.12,
+            0.29
+          ],
+          "socket": false
+        },
+        {
+          "name": "Ear.R",
+          "parent": "Head",
+          "position": [
+            0.3102,
+            1.12,
+            0.29
+          ],
+          "socket": false
+        },
+        {
+          "name": "HatSocket",
+          "parent": "Head",
+          "position": [
+            0.1252,
+            1.2064,
+            0.2825
+          ],
+          "socket": true
+        },
+        {
+          "name": "Tail",
+          "parent": "Body",
+          "position": [
+            0.12,
+            0.66,
+            -0.313
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.L",
+          "parent": "Body",
+          "position": [
+            0.018,
+            0.53,
+            0.2975
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.L",
+          "parent": "Fore.L",
+          "position": [
+            0.0168,
+            0.212,
+            0.2366
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.L",
+          "parent": "Body",
+          "position": [
+            -0.0011,
+            0.52,
+            -0.2301
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.L",
+          "parent": "Hind.L",
+          "position": [
+            0.0025,
+            0.221,
+            -0.3088
+          ],
+          "socket": false
+        },
+        {
+          "name": "Fore.R",
+          "parent": "Body",
+          "position": [
+            0.206,
+            0.53,
+            0.299
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePaw.R",
+          "parent": "Fore.R",
+          "position": [
+            0.2248,
+            0.212,
+            0.2438
+          ],
+          "socket": false
+        },
+        {
+          "name": "Hind.R",
+          "parent": "Body",
+          "position": [
+            0.2361,
+            0.52,
+            -0.2389
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPaw.R",
+          "parent": "Hind.R",
+          "position": [
+            0.2626,
+            0.221,
+            -0.3238
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.L",
+          "parent": "HindPaw.L",
+          "position": [
+            0.0025,
+            0.073,
+            -0.2058
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.L",
+          "parent": "ForePaw.L",
+          "position": [
+            0.0168,
+            0.073,
+            0.2976
+          ],
+          "socket": false
+        },
+        {
+          "name": "HindPad.R",
+          "parent": "HindPaw.R",
+          "position": [
+            0.2626,
+            0.073,
+            -0.2208
+          ],
+          "socket": false
+        },
+        {
+          "name": "ForePad.R",
+          "parent": "ForePaw.R",
+          "position": [
+            0.2248,
+            0.073,
+            0.3048
+          ],
+          "socket": false
+        },
+        {
+          "name": "FaceSocket",
+          "parent": "Head",
+          "position": [
+            0.1252,
+            0.9372,
+            0.6043
+          ],
+          "socket": true
+        },
+        {
+          "name": "NeckSocket",
+          "parent": "Body",
+          "position": [
+            0.1268,
+            0.6349,
+            0.3851
+          ],
+          "socket": true
+        },
+        {
+          "name": "BackSocket",
+          "parent": "Body",
+          "position": [
+            0.1096,
+            0.6439,
+            -0.064
+          ],
+          "socket": true
+        },
+        {
+          "name": "ChestSocket",
+          "parent": "Body",
+          "position": [
+            0.1096,
+            0.4339,
+            0.4913
+          ],
+          "socket": true
+        }
+      ],
+      "runStyle": "paired-bound"
+    }
+  }
+}

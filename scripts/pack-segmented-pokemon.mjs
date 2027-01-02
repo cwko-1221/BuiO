@@ -1,0 +1,15 @@
+import fs from 'node:fs/promises';import path from 'node:path';import crypto from 'node:crypto';import sharp from 'sharp';
+const slug=process.argv[2];if(!slug)throw Error('Pass a review slug');
+const inputName=process.argv[3]||'segmented-fullframe-v1';if(!['segmented-fullframe-v1','refined-fullframe-v2','connected-marked-v1','recovered-marked-v2','claws-restored-v3','user-new-gaps-v4','back-gap-v5'].includes(inputName))throw Error('Unknown cutout stage');
+const dir=path.resolve('artifacts/pokemon-rpg-art-overhaul/user-animation-review/pokemon-video',slug),input=path.join(dir,inputName);
+const r=JSON.parse(await fs.readFile(path.join(input,'report.json'),'utf8'));
+const hash=crypto.createHash('sha256').update(await fs.readFile(path.join(dir,'original.mp4'))).digest('hex');
+if(!r.complete||r.processedFrames!==r.decodedFrames||r.sourceSha256!==hash)throw Error('Incomplete or mismatched source cutouts');
+const divisor=inputName==='segmented-fullframe-v1'?2:1;
+const cellWidth=Math.ceil(r.sourceGeometry.width/divisor),cellHeight=Math.ceil(r.sourceGeometry.height/divisor),columns=10,rows=Math.ceil(r.decodedFrames/columns),layers=[];
+for(let i=0;i<r.decodedFrames;i++)layers.push({input:await sharp(path.join(input,`frame-${String(i).padStart(4,'0')}.png`)).resize(cellWidth,cellHeight).png().toBuffer(),left:(i%columns)*cellWidth,top:Math.floor(i/columns)*cellHeight});
+const atlas=await sharp({create:{width:columns*cellWidth,height:rows*cellHeight,channels:4,background:'#00000000'}}).composite(layers).webp({lossless:true,effort:1}).toBuffer();
+const file=`segmentation-atlas-${crypto.createHash('sha256').update(atlas).digest('hex').slice(0,12)}.webp`;
+await fs.writeFile(path.join(dir,file),atlas);
+await fs.writeFile(path.join(dir,'segmentation-manifest.json'),JSON.stringify({file,inputDirectory:inputName,method:r.method||'semantic segmentation',regressionFrames:r.records.some(x=>x.probes?.length)?r.records.map(({frame,probes})=>({frame,probes})):null,columns,cellWidth,cellHeight,frameCount:r.decodedFrames,sourceSha256:hash,model:r.model,provider:r.provider,complete:true},null,2));
+console.log(slug,r.decodedFrames,'packed');

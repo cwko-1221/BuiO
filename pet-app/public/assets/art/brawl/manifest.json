@@ -1,0 +1,5293 @@
+{
+  "version": "brawl-v2",
+  "frameSize": 256,
+  "fighters": {
+    "starpatch-cat": {
+      "pages": [
+        "/pet/assets/art/brawl/starpatch-cat-a-515bbd9c0360.webp",
+        "/pet/assets/art/brawl/starpatch-cat-b-891c91e1bc26.webp"
+      ],
+      "clips": {
+        "idle": {
+          "page": 0,
+          "start": 0,
+          "count": 8
+        },
+        "walk": {
+          "page": 0,
+          "start": 8,
+          "count": 8
+        },
+        "run": {
+          "page": 0,
+          "start": 16,
+          "count": 8
+        },
+        "attack1": {
+          "page": 0,
+          "start": 24,
+          "count": 8
+        },
+        "attack2": {
+          "page": 0,
+          "start": 32,
+          "count": 8
+        },
+        "attack3": {
+          "page": 1,
+          "start": 40,
+          "count": 8
+        },
+        "jump": {
+          "page": 0,
+          "start": 40,
+          "count": 8
+        },
+        "air": {
+          "page": 0,
+          "start": 48,
+          "count": 8
+        },
+        "guard": {
+          "page": 1,
+          "start": 0,
+          "count": 4
+        },
+        "break": {
+          "page": 1,
+          "start": 4,
+          "count": 4
+        },
+        "hit": {
+          "page": 1,
+          "start": 8,
+          "count": 4
+        },
+        "fall": {
+          "page": 1,
+          "start": 12,
+          "count": 4
+        },
+        "rise": {
+          "page": 1,
+          "start": 16,
+          "count": 4
+        },
+        "skill1": {
+          "page": 1,
+          "start": 24,
+          "count": 8
+        },
+        "skill2": {
+          "page": 1,
+          "start": 32,
+          "count": 8
+        },
+        "win": {
+          "page": 1,
+          "start": 48,
+          "count": 8
+        }
+      }
+    },
+    "cloud-ear-dog": {
+      "pages": [
+        "/pet/assets/art/brawl/cloud-ear-dog-a-f5de038000c9.webp",
+        "/pet/assets/art/brawl/cloud-ear-dog-b-f60dda8fb9e1.webp"
+      ],
+      "clips": {
+        "idle": {
+          "page": 0,
+          "start": 0,
+          "count": 8
+        },
+        "walk": {
+          "page": 0,
+          "start": 8,
+          "count": 8
+        },
+        "run": {
+          "page": 0,
+          "start": 16,
+          "count": 8
+        },
+        "attack1": {
+          "page": 0,
+          "start": 24,
+          "count": 8
+        },
+        "attack2": {
+          "page": 0,
+          "start": 32,
+          "count": 8
+        },
+        "attack3": {
+          "page": 1,
+          "start": 40,
+          "count": 8
+        },
+        "jump": {
+          "page": 0,
+          "start": 48,
+          "count": 8
+        },
+        "air": {
+          "page": 0,
+          "start": 56,
+          "count": 8
+        },
+        "guard": {
+          "page": 1,
+          "start": 0,
+          "count": 4
+        },
+        "break": {
+          "page": 1,
+          "start": 4,
+          "count": 4
+        },
+        "hit": {
+          "page": 1,
+          "start": 8,
+          "count": 4
+        },
+        "fall": {
+          "page": 1,
+          "start": 12,
+          "count": 4
+        },
+        "rise": {
+          "page": 1,
+          "start": 16,
+          "count": 4
+        },
+        "skill1": {
+          "page": 1,
+          "start": 24,
+          "count": 8
+        },
+        "skill2": {
+          "page": 1,
+          "start": 32,
+          "count": 8
+        },
+        "win": {
+          "page": 1,
+          "start": 56,
+          "count": 8
+        }
+      }
+    },
+    "pudding-pig": {
+      "pages": [
+        "/pet/assets/art/brawl/pudding-pig-a-d88bdea4b117.webp",
+        "/pet/assets/art/brawl/pudding-pig-b-32107c17646d.webp"
+      ],
+      "clips": {
+        "idle": {
+          "page": 0,
+          "start": 0,
+          "count": 8
+        },
+        "walk": {
+          "page": 0,
+          "start": 8,
+          "count": 8
+        },
+        "run": {
+          "page": 0,
+          "start": 16,
+          "count": 8
+        },
+        "attack1": {
+          "page": 0,
+          "start": 24,
+          "count": 8
+        },
+        "attack2": {
+          "page": 0,
+          "start": 32,
+          "count": 8
+        },
+        "attack3": {
+          "page": 1,
+          "start": 40,
+          "count": 8
+        },
+        "jump": {
+          "page": 0,
+          "start": 48,
+          "count": 8
+        },
+        "air": {
+          "page": 0,
+          "start": 56,
+          "count": 8
+        },
+        "guard": {
+          "page": 1,
+          "start": 0,
+          "count": 4
+        },
+        "break": {
+          "page": 1,
+          "start": 4,
+          "count": 4
+        },
+        "hit": {
+          "page": 1,
+          "start": 8,
+          "count": 4
+        },
+        "fall": {
+          "page": 1,
+          "start": 12,
+          "count": 4
+        },
+        "rise": {
+          "page": 1,
+          "start": 16,
+          "count": 4
+        },
+        "skill1": {
+          "page": 1,
+          "start": 24,
+          "count": 8
+        },
+        "skill2": {
+          "page": 1,
+          "start": 32,
+          "count": 8
+        },
+        "win": {
+          "page": 1,
+          "start": 56,
+          "count": 8
+        }
+      }
+    }
+  },
+  "enemies": {
+    "url": "/pet/assets/art/brawl/enemies-f3521aa38573.webp",
+    "rows": {
+      "mushroom": 0,
+      "thrower": 1,
+      "shield": 2,
+      "slime": 3,
+      "puppet": 4,
+      "squirrel": 5,
+      "golem": 6
+    }
+  },
+  "backgrounds": {
+    "sunny-training": "/pet/assets/art/brawl/panorama-wide-sunny-training-card-03255fe29057.webp",
+    "windbell-forest": "/pet/assets/art/brawl/panorama-wide-windbell-forest-card-8af1206cc1f4.webp",
+    "starcrystal-cave": "/pet/assets/art/brawl/panorama-wide-starcrystal-cave-card-6e1e65ad1443.webp",
+    "starlamp-harbor": "/pet/assets/art/brawl/panorama-wide-starlamp-harbor-card-376ba071f940.webp",
+    "rainleaf-marsh": "/pet/assets/art/brawl/panorama-wide-rainleaf-marsh-card-0d9b5f378f73.webp",
+    "sunken-tide-city": "/pet/assets/art/brawl/panorama-wide-sunken-tide-city-card-3c0ca0fd0026.webp",
+    "coral-archive": "/pet/assets/art/brawl/panorama-wide-coral-archive-card-4a8376e533e1.webp",
+    "storm-beacon": "/pet/assets/art/brawl/panorama-wide-storm-beacon-card-503c11a4139a.webp",
+    "ember-forge": "/pet/assets/art/brawl/panorama-wide-ember-forge-card-cb85641922d9.webp",
+    "ashen-clocktower": "/pet/assets/art/brawl/panorama-wide-ashen-clocktower-card-990b06690805.webp",
+    "frost-mirror-field": "/pet/assets/art/brawl/panorama-wide-frost-mirror-field-card-fd6367bb5643.webp",
+    "winter-rail": "/pet/assets/art/brawl/panorama-wide-winter-rail-card-18162f21e7cc.webp",
+    "thunder-ridge": "/pet/assets/art/brawl/panorama-wide-thunder-ridge-card-c5bac0d6e10e.webp",
+    "hanging-garden": "/pet/assets/art/brawl/panorama-wide-hanging-garden-card-33d5e9b790ff.webp",
+    "hourglass-labyrinth": "/pet/assets/art/brawl/panorama-wide-hourglass-labyrinth-card-04f83b74e234.webp",
+    "nameless-theater": "/pet/assets/art/brawl/panorama-wide-nameless-theater-card-7c0349407b9b.webp",
+    "moon-gate-fortress": "/pet/assets/art/brawl/panorama-wide-moon-gate-fortress-card-202aa0c81fbf.webp",
+    "echo-battlefield": "/pet/assets/art/brawl/panorama-wide-echo-battlefield-card-0bf0c35ad621.webp",
+    "starbridge-duel": "/pet/assets/art/brawl/panorama-wide-starbridge-duel-card-97de288d1461.webp",
+    "dawn-star-court": "/pet/assets/art/brawl/panorama-wide-dawn-star-court-card-e4d36ce66c82.webp"
+  },
+  "worlds": {
+    "sunny-training": "/pet/assets/art/brawl/world-sunny-training-2d700535659d.webp",
+    "windbell-forest": "/pet/assets/art/brawl/world-windbell-forest-7fff8f6ba115.webp",
+    "starcrystal-cave": "/pet/assets/art/brawl/world-starcrystal-cave-672014170573.webp"
+  },
+  "effects": {
+    "url": "/pet/assets/art/brawl/effects-a43b5661984a.webp",
+    "frameSize": 181,
+    "clips": {
+      "slash": {
+        "start": 0,
+        "count": 8
+      },
+      "burst": {
+        "start": 8,
+        "count": 8
+      },
+      "bolt": {
+        "start": 16,
+        "count": 8
+      },
+      "vortex": {
+        "start": 24,
+        "count": 8
+      },
+      "shock": {
+        "start": 32,
+        "count": 8
+      },
+      "dust": {
+        "start": 40,
+        "count": 8
+      }
+    }
+  },
+  "elementalFx": {
+    "url": "/pet/assets/art/brawl/elemental-aa3b659851e1.webp",
+    "frameSize": 256,
+    "frames": {
+      "fire-plume": 0,
+      "fireball": 1,
+      "fire-eruption": 2,
+      "ice-crystal": 3,
+      "blizzard": 4,
+      "lightning": 5,
+      "ki-head": 6,
+      "spiral-orb": 7,
+      "gold-aura": 8,
+      "tidal-wave": 9,
+      "leaf-storm": 10,
+      "cosmic-burst": 11,
+      "wind-tornado": 12,
+      "rock-eruption": 13,
+      "mud-ball": 14,
+      "moon-disc": 15,
+      "ribbon-bow": 16,
+      "root-eruption": 17,
+      "bloodflame": 18,
+      "pressure-wave": 19
+    }
+  },
+  "areas": {
+    "sunny-training": [
+      "/pet/assets/art/brawl/adventure-sunny-training-1-df55f1047bc0.webp",
+      "/pet/assets/art/brawl/adventure-sunny-training-2-436ae0d12690.webp",
+      "/pet/assets/art/brawl/adventure-sunny-training-3-0f8d9204d6d7.webp",
+      "/pet/assets/art/brawl/adventure-sunny-training-4-cff0679d5f91.webp"
+    ],
+    "windbell-forest": [
+      "/pet/assets/art/brawl/adventure-windbell-forest-1-30d4c6e4c97e.webp",
+      "/pet/assets/art/brawl/adventure-windbell-forest-2-3ff5a484b83d.webp",
+      "/pet/assets/art/brawl/adventure-windbell-forest-3-2e6dc3d2220f.webp",
+      "/pet/assets/art/brawl/adventure-windbell-forest-4-22b09f873c7c.webp"
+    ],
+    "starcrystal-cave": [
+      "/pet/assets/art/brawl/adventure-starcrystal-cave-1-21aa295dc3a2.webp",
+      "/pet/assets/art/brawl/adventure-starcrystal-cave-2-3b9d23e03485.webp",
+      "/pet/assets/art/brawl/adventure-starcrystal-cave-3-8d4fbe78eb65.webp",
+      "/pet/assets/art/brawl/adventure-starcrystal-cave-4-f0adb463efef.webp"
+    ],
+    "starlamp-harbor": [
+      "/pet/assets/art/brawl/adventure-starlamp-harbor-1-e7657e7c491d.webp",
+      "/pet/assets/art/brawl/adventure-starlamp-harbor-2-a295cba064f5.webp",
+      "/pet/assets/art/brawl/adventure-starlamp-harbor-3-2d02bbd1d898.webp",
+      "/pet/assets/art/brawl/adventure-starlamp-harbor-4-1d4f14ccfc0e.webp"
+    ],
+    "rainleaf-marsh": [
+      "/pet/assets/art/brawl/adventure-rainleaf-marsh-1-5f97d25897f2.webp",
+      "/pet/assets/art/brawl/adventure-rainleaf-marsh-2-89ec7b78e855.webp",
+      "/pet/assets/art/brawl/adventure-rainleaf-marsh-3-abcd2316b787.webp",
+      "/pet/assets/art/brawl/adventure-rainleaf-marsh-4-48efdbb15e30.webp"
+    ],
+    "sunken-tide-city": [
+      "/pet/assets/art/brawl/adventure-sunken-tide-city-1-0144cb74233d.webp",
+      "/pet/assets/art/brawl/adventure-sunken-tide-city-2-6e5ff56e54e8.webp",
+      "/pet/assets/art/brawl/adventure-sunken-tide-city-3-b102706136bc.webp",
+      "/pet/assets/art/brawl/adventure-sunken-tide-city-4-499620b3aa75.webp"
+    ],
+    "coral-archive": [
+      "/pet/assets/art/brawl/adventure-coral-archive-1-5d7e136972a7.webp",
+      "/pet/assets/art/brawl/adventure-coral-archive-2-39253de2aa5a.webp",
+      "/pet/assets/art/brawl/adventure-coral-archive-3-863d164d8556.webp",
+      "/pet/assets/art/brawl/adventure-coral-archive-4-bd955c58f97b.webp"
+    ],
+    "storm-beacon": [
+      "/pet/assets/art/brawl/adventure-storm-beacon-1-c50bfda8fa39.webp",
+      "/pet/assets/art/brawl/adventure-storm-beacon-2-08d29876a727.webp",
+      "/pet/assets/art/brawl/adventure-storm-beacon-3-973d9650ef36.webp",
+      "/pet/assets/art/brawl/adventure-storm-beacon-4-ed327bec8e10.webp"
+    ],
+    "ember-forge": [
+      "/pet/assets/art/brawl/adventure-ember-forge-1-2544cb718597.webp",
+      "/pet/assets/art/brawl/adventure-ember-forge-2-647d7e51d83d.webp",
+      "/pet/assets/art/brawl/adventure-ember-forge-3-e399e50cd59d.webp",
+      "/pet/assets/art/brawl/adventure-ember-forge-4-96ce48875b7c.webp"
+    ],
+    "ashen-clocktower": [
+      "/pet/assets/art/brawl/adventure-ashen-clocktower-1-ef75b0ee27de.webp",
+      "/pet/assets/art/brawl/adventure-ashen-clocktower-2-351690269721.webp",
+      "/pet/assets/art/brawl/adventure-ashen-clocktower-3-670085bd337a.webp",
+      "/pet/assets/art/brawl/adventure-ashen-clocktower-4-363ff218c922.webp"
+    ],
+    "frost-mirror-field": [
+      "/pet/assets/art/brawl/adventure-frost-mirror-field-1-56201b2f2051.webp",
+      "/pet/assets/art/brawl/adventure-frost-mirror-field-2-c17231616aa6.webp",
+      "/pet/assets/art/brawl/adventure-frost-mirror-field-3-a0a0db48f4ae.webp",
+      "/pet/assets/art/brawl/adventure-frost-mirror-field-4-8541095079a6.webp"
+    ],
+    "winter-rail": [
+      "/pet/assets/art/brawl/adventure-winter-rail-1-b6d61b83092f.webp",
+      "/pet/assets/art/brawl/adventure-winter-rail-2-64f43fb2598b.webp",
+      "/pet/assets/art/brawl/adventure-winter-rail-3-debc87cc9448.webp",
+      "/pet/assets/art/brawl/adventure-winter-rail-4-c549e08d3703.webp"
+    ],
+    "thunder-ridge": [
+      "/pet/assets/art/brawl/adventure-thunder-ridge-1-bcae7db3bef5.webp",
+      "/pet/assets/art/brawl/adventure-thunder-ridge-2-580091e64a05.webp",
+      "/pet/assets/art/brawl/adventure-thunder-ridge-3-73de28857a63.webp",
+      "/pet/assets/art/brawl/adventure-thunder-ridge-4-fabaa5b9d2e4.webp"
+    ],
+    "hanging-garden": [
+      "/pet/assets/art/brawl/adventure-hanging-garden-1-91fd3d3e7ca8.webp",
+      "/pet/assets/art/brawl/adventure-hanging-garden-2-21db88d38065.webp",
+      "/pet/assets/art/brawl/adventure-hanging-garden-3-c15bdde5464d.webp",
+      "/pet/assets/art/brawl/adventure-hanging-garden-4-e6a3967af5a9.webp"
+    ],
+    "hourglass-labyrinth": [
+      "/pet/assets/art/brawl/adventure-hourglass-labyrinth-1-e517b98086ea.webp",
+      "/pet/assets/art/brawl/adventure-hourglass-labyrinth-2-fe2f81cf34b5.webp",
+      "/pet/assets/art/brawl/adventure-hourglass-labyrinth-3-c44b73cb5093.webp",
+      "/pet/assets/art/brawl/adventure-hourglass-labyrinth-4-cb1e6cb33b99.webp"
+    ],
+    "nameless-theater": [
+      "/pet/assets/art/brawl/adventure-nameless-theater-1-bbea5f3c58c9.webp",
+      "/pet/assets/art/brawl/adventure-nameless-theater-2-7a460cf32cc2.webp",
+      "/pet/assets/art/brawl/adventure-nameless-theater-3-9cb71d6aff27.webp",
+      "/pet/assets/art/brawl/adventure-nameless-theater-4-7e5923c9b0d0.webp"
+    ],
+    "moon-gate-fortress": [
+      "/pet/assets/art/brawl/adventure-moon-gate-fortress-1-b4af0c4d78aa.webp",
+      "/pet/assets/art/brawl/adventure-moon-gate-fortress-2-7e970a1b9ed2.webp",
+      "/pet/assets/art/brawl/adventure-moon-gate-fortress-3-17eef13db168.webp",
+      "/pet/assets/art/brawl/adventure-moon-gate-fortress-4-4d6c053feb3f.webp"
+    ],
+    "echo-battlefield": [
+      "/pet/assets/art/brawl/adventure-echo-battlefield-1-731b2ff573d8.webp",
+      "/pet/assets/art/brawl/adventure-echo-battlefield-2-2e816c56f159.webp",
+      "/pet/assets/art/brawl/adventure-echo-battlefield-3-b8d3f0073464.webp",
+      "/pet/assets/art/brawl/adventure-echo-battlefield-4-a944e5a8cd97.webp"
+    ],
+    "starbridge-duel": [
+      "/pet/assets/art/brawl/adventure-starbridge-duel-1-028b0a6e2073.webp",
+      "/pet/assets/art/brawl/adventure-starbridge-duel-2-97a3eae35282.webp",
+      "/pet/assets/art/brawl/adventure-starbridge-duel-3-d0bbe582ecf6.webp",
+      "/pet/assets/art/brawl/adventure-starbridge-duel-4-023e322992fb.webp"
+    ],
+    "dawn-star-court": [
+      "/pet/assets/art/brawl/adventure-dawn-star-court-1-25aba6c35b34.webp",
+      "/pet/assets/art/brawl/adventure-dawn-star-court-2-36590a969daa.webp",
+      "/pet/assets/art/brawl/adventure-dawn-star-court-3-0ad937e9bf11.webp",
+      "/pet/assets/art/brawl/adventure-dawn-star-court-4-9314a9f3cec5.webp"
+    ]
+  },
+  "enemySprites": {
+    "paper-sentry": {
+      "url": "/pet/assets/art/brawl/adventure-paper-sentry-4820cc2b0ae9.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "reed-frog": {
+      "url": "/pet/assets/art/brawl/adventure-reed-frog-85bb88a3581a.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "tide-crab": {
+      "url": "/pet/assets/art/brawl/adventure-tide-crab-17fe0f90bb64.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "bubble-jelly": {
+      "url": "/pet/assets/art/brawl/adventure-bubble-jelly-7e9350e00e5b.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "ember-salamander": {
+      "url": "/pet/assets/art/brawl/adventure-ember-salamander-94525a1373a4.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "gear-beetle": {
+      "url": "/pet/assets/art/brawl/adventure-gear-beetle-d19221bf7a89.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "frost-bat": {
+      "url": "/pet/assets/art/brawl/adventure-frost-bat-b592a83fb5b6.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "storm-kite": {
+      "url": "/pet/assets/art/brawl/adventure-storm-kite-70b802ca1853.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "root-pod": {
+      "url": "/pet/assets/art/brawl/adventure-root-pod-597e834c08e3.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "sand-scarab": {
+      "url": "/pet/assets/art/brawl/adventure-sand-scarab-20027ccde3f3.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "blank-puppet": {
+      "url": "/pet/assets/art/brawl/adventure-blank-puppet-e65264295ebe.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "echo-wisp": {
+      "url": "/pet/assets/art/brawl/adventure-echo-wisp-45568512ccb5.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "letter-knight": {
+      "url": "/pet/assets/art/brawl/adventure-letter-knight-34e917297192.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "reed-heron": {
+      "url": "/pet/assets/art/brawl/adventure-reed-heron-58547bb1ae15.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "tide-shell": {
+      "url": "/pet/assets/art/brawl/adventure-tide-shell-3ade110da2ba.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "ink-octopus": {
+      "url": "/pet/assets/art/brawl/adventure-ink-octopus-84e5040e8ac3.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "beacon-heron": {
+      "url": "/pet/assets/art/brawl/adventure-beacon-heron-1aebfdaa774d.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "furnace-lion": {
+      "url": "/pet/assets/art/brawl/adventure-furnace-lion-4cbfbad23d3a.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "clock-owl": {
+      "url": "/pet/assets/art/brawl/adventure-clock-owl-c74b274e6ccd.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "frost-mirror-fox": {
+      "url": "/pet/assets/art/brawl/adventure-frost-mirror-fox-7a412eaf5c71.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "snow-mammoth": {
+      "url": "/pet/assets/art/brawl/adventure-snow-mammoth-4a60b2aace66.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "thunder-ray": {
+      "url": "/pet/assets/art/brawl/adventure-thunder-ray-dc48f90d7ec4.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "root-stag": {
+      "url": "/pet/assets/art/brawl/adventure-root-stag-8c9c556c47b5.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "hourglass-sphinx": {
+      "url": "/pet/assets/art/brawl/adventure-hourglass-sphinx-1b1aba170001.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "moon-gate-knight": {
+      "url": "/pet/assets/art/brawl/adventure-moon-gate-knight-f7e18a46491f.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "echo-hydra": {
+      "url": "/pet/assets/art/brawl/adventure-echo-hydra-a055dfe04671.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "moon-ferryman": {
+      "url": "/pet/assets/art/brawl/adventure-moon-ferryman-d7d29dfc7643.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "echo-heart": {
+      "url": "/pet/assets/art/brawl/adventure-echo-heart-6967e467b837.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    },
+    "blank-marionette": {
+      "url": "/pet/assets/art/brawl/adventure-blank-marionette-0304b5038117.webp",
+      "row": 0,
+      "rows": 1,
+      "frames": 8
+    }
+  },
+  "storyPortraits": {
+    "paperfox": "/pet/assets/art/brawl/adventure-portrait-paperfox-47a42f772214.webp",
+    "dragon": "/pet/assets/art/brawl/adventure-portrait-dragon-cfee732ad77f.webp",
+    "tideguide": "/pet/assets/art/brawl/adventure-portrait-tideguide-48bc941ab1bc.webp"
+  },
+  "adventure": {
+    "chapters": 20,
+    "sections": 80,
+    "version": "adventure-v9",
+    "backgroundVersion": "panoramas-v2"
+  },
+  "skillFx": {
+    "gum-pistol": {
+      "url": "/pet/assets/art/brawl/skill-gum-pistol-e1ec5d16c33e.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.6971153846153847,
+      "originX": 0.03125
+    },
+    "gum-gatling": {
+      "url": "/pet/assets/art/brawl/skill-gum-gatling-b184cf0edbf5.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5210755813953488,
+      "originX": 0.03125
+    },
+    "blink": {
+      "url": "/pet/assets/art/brawl/skill-blink-4890fac2f171.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.49295774647887325,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "flurry": {
+      "url": "/pet/assets/art/brawl/skill-flurry-59bac8fae51f.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5371671597633136,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "gale-blades": {
+      "url": "/pet/assets/art/brawl/skill-gale-blades-848e6b337a3b.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.580221036585366,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "cyclone-eye": {
+      "url": "/pet/assets/art/brawl/skill-cyclone-eye-3f16f2357e23.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.48570936639118456,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "seismic-fault": {
+      "url": "/pet/assets/art/brawl/skill-seismic-fault-2a07a00d9879.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.45086805555555554,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "mud-mortar": {
+      "url": "/pet/assets/art/brawl/skill-mud-mortar-eee98060dc90.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5909090909090909,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "fetch": {
+      "url": "/pet/assets/art/brawl/skill-fetch-964a639510f0.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4948361823361823,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "rally": {
+      "url": "/pet/assets/art/brawl/skill-rally-a78a4d837767.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5443444730077122,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "moon-disc": {
+      "url": "/pet/assets/art/brawl/skill-moon-disc-fc4a4b08bfed.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5484330484330484,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "moonfall": {
+      "url": "/pet/assets/art/brawl/skill-moonfall-457295748b2a.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.42437500000000006,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "flame-breath": {
+      "url": "/pet/assets/art/brawl/skill-flame-breath-9b6c9634d071.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5098600508905853,
+      "heightRatio": 0.875,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "kamehameha": {
+      "url": "/pet/assets/art/brawl/skill-kamehameha-f4afc282133e.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.6168981481481481,
+      "heightRatio": 0.875,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "rasengan": {
+      "url": "/pet/assets/art/brawl/skill-rasengan-34dc96bf186a.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5024651972157772,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "bubble-volley": {
+      "url": "/pet/assets/art/brawl/skill-bubble-volley-71cbc852b257.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.3291471962616822,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "bubble-snare": {
+      "url": "/pet/assets/art/brawl/skill-bubble-snare-28508786f529.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4900956284153006,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "shell-counter": {
+      "url": "/pet/assets/art/brawl/skill-shell-counter-81a634872e88.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.45320512820512815,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "moss-garden": {
+      "url": "/pet/assets/art/brawl/skill-moss-garden-2422e537a43a.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5238013698630137,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "blazing-nut": {
+      "url": "/pet/assets/art/brawl/skill-blazing-nut-06c7ecb0e7ed.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.522463768115942,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "leaf-blade": {
+      "url": "/pet/assets/art/brawl/skill-leaf-blade-96adea1c866e.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5576492537313433,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "leaf-tempest": {
+      "url": "/pet/assets/art/brawl/skill-leaf-tempest-475d06595680.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5005000000000001,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "glacial-wall": {
+      "url": "/pet/assets/art/brawl/skill-glacial-wall-81777e6149a5.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4664440203562341,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "polar-blizzard": {
+      "url": "/pet/assets/art/brawl/skill-polar-blizzard-4bbf6ad4c858.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.489041095890411,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "horn-lightning": {
+      "url": "/pet/assets/art/brawl/skill-horn-lightning-db22e504d5d0.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5615264797507787,
+      "heightRatio": 0.875,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "storm-verdict": {
+      "url": "/pet/assets/art/brawl/skill-storm-verdict-b9b55689bb77.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5116525423728814,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "tidal-bore": {
+      "url": "/pet/assets/art/brawl/skill-tidal-bore-31d1a60e1aeb.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.489193083573487,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "coral-pool": {
+      "url": "/pet/assets/art/brawl/skill-coral-pool-c92ee4975e4b.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5293367346938775,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "bloodflame-torrent": {
+      "url": "/pet/assets/art/brawl/skill-bloodflame-torrent-7a0da0b3c0af.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5630914826498423,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "blood-bloom": {
+      "url": "/pet/assets/art/brawl/skill-blood-bloom-c3257e38c0a2.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4889033942558747,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "spirit-bomb": {
+      "url": "/pet/assets/art/brawl/skill-spirit-bomb-51a624ec0efc.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.44731920199501246,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "cheeky-cyclone": {
+      "url": "/pet/assets/art/brawl/skill-cheeky-cyclone-d0df3fdb7bbb.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4571384039900249,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "action-beam": {
+      "url": "/pet/assets/art/brawl/skill-action-beam-7b70dd2cd230.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.677572202166065,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "air-cannon": {
+      "url": "/pet/assets/art/brawl/skill-air-cannon-6e0ebd481f12.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5375381097560976,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "ribbon-flight": {
+      "url": "/pet/assets/art/brawl/skill-ribbon-flight-c42e059fb578.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4340093085106383,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "friendship-glow": {
+      "url": "/pet/assets/art/brawl/skill-friendship-glow-9f46773f56af.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5641077170418006,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "take-copter": {
+      "url": "/pet/assets/art/brawl/skill-take-copter-ba85adc05aba.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.511461318051576,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.9,
+      "anchor": "center"
+    },
+    "orbit-dribble": {
+      "url": "/pet/assets/art/brawl/skill-orbit-dribble-179527dfd409.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4963942307692308,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "curved-shot": {
+      "url": "/pet/assets/art/brawl/skill-curved-shot-63adb49c5d58.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5659274193548387,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "bicycle-cannon": {
+      "url": "/pet/assets/art/brawl/skill-bicycle-cannon-fb6ce7949377.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.548888036809816,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "power-kick": {
+      "url": "/pet/assets/art/brawl/skill-power-kick-d3d01499d70d.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5591796874999999,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "electro-ball": {
+      "url": "/pet/assets/art/brawl/skill-electro-ball-0af187011f40.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4917721518987342,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "thunderbolt": {
+      "url": "/pet/assets/art/brawl/skill-thunderbolt-600a3a03ddcb.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5714536516853932,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "emperor-orb": {
+      "url": "/pet/assets/art/brawl/skill-emperor-orb-bcec3cb2b657.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4795454545454545,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "foreseen-counter": {
+      "url": "/pet/assets/art/brawl/skill-foreseen-counter-1ea39d063e0d.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.45072115384615385,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "consecutive-punches": {
+      "url": "/pet/assets/art/brawl/skill-consecutive-punches-5448637169d4.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5277578796561605,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "serious-punch": {
+      "url": "/pet/assets/art/brawl/skill-serious-punch-b1a0ba0510fc.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.497107969151671,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "shadow-clones": {
+      "url": "/pet/assets/art/brawl/skill-shadow-clones-949f6d52638f.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.5782871972318339,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "death-beam": {
+      "url": "/pet/assets/art/brawl/skill-death-beam-b81bb5232bd6.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.645541958041958,
+      "heightRatio": 0.875,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "mind-scan": {
+      "url": "/pet/assets/art/brawl/skill-mind-scan-aa775eaa5667.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.45626675603217154,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "dragon-fang": {
+      "url": "/pet/assets/art/brawl/skill-dragon-fang-8db557db6450.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.6017228739002932,
+      "heightRatio": 0.875,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "silver-dragon-ward": {
+      "url": "/pet/assets/art/brawl/skill-silver-dragon-ward-38c0b3f97660.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.3465792181069959,
+      "heightRatio": 0.875,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "crossblade-wave": {
+      "url": "/pet/assets/art/brawl/skill-crossblade-wave-cf87a62734b7.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.47036384976525825,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "starburst-stream": {
+      "url": "/pet/assets/art/brawl/skill-starburst-stream-430f965f65c3.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.47692307692307695,
+      "heightRatio": 0.875,
+      "originX": 0.03125,
+      "originY": 0.5,
+      "anchor": "left"
+    },
+    "banana-prank": {
+      "url": "/pet/assets/art/brawl/skill-banana-prank-d6c79553fc02.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.530440414507772,
+      "heightRatio": 0.8749999999999999,
+      "originX": 0.5,
+      "originY": 0.9375,
+      "anchor": "ground"
+    },
+    "plush-hug": {
+      "url": "/pet/assets/art/brawl/skill-plush-hug-1420360dd314.webp",
+      "frameWidth": 512,
+      "frameHeight": 256,
+      "frames": 8,
+      "widthRatio": 0.4486143187066975,
+      "heightRatio": 0.8750000000000001,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "rx-beam-rifle": {
+      "url": "/pet/assets/art/brawl/gundam-rx-78-2-rifle-fx-f016a8408d96.webp",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 8,
+      "widthRatio": 0.9,
+      "heightRatio": 0.9,
+      "originX": 0.5,
+      "originY": 0.5,
+      "anchor": "center"
+    },
+    "rx-beam-saber": {
+      "url": "/pet/assets/art/brawl/gundam-rx-78-2-saber-fx-bf9a38e26713.webp",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 8,
+      "widthRatio": 0.9,
+      "heightRatio": 0.9,
+      "originX": 0.15,
+      "originY": 0.5,
+      "anchor": "center"
+    }
+  },
+  "fighterSkillAnimations": {
+    "dragon-ball-goku": [
+      {
+        "url": "/pet/assets/art/brawl/goku-kamehameha-poses-5f5d10687156.webp",
+        "frameWidth": 160,
+        "frameHeight": 160,
+        "clips": {
+          "skill1": {
+            "start": 0,
+            "count": 8,
+            "emitters": [
+              {
+                "x": 43.18,
+                "y": -65.3
+              },
+              {
+                "x": -20.16,
+                "y": -56.74
+              },
+              {
+                "x": -22.84,
+                "y": -52.81
+              },
+              {
+                "x": -23.73,
+                "y": -57.81
+              },
+              {
+                "x": 69.22,
+                "y": -67.8
+              },
+              {
+                "x": 69.58,
+                "y": -75.65
+              },
+              {
+                "x": 67.8,
+                "y": -75.29
+              },
+              {
+                "x": 42.64,
+                "y": -64.94
+              }
+            ]
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/dragon-ball-goku-casts-d811320747ab.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "skill2": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "cast",
+            "displaySize": 288,
+            "originY": 0.8984375,
+            "emitterRole": "overhead",
+            "emitters": [
+              {
+                "x": 14.81,
+                "y": -53.98
+              },
+              {
+                "x": 3.56,
+                "y": -146.63
+              },
+              {
+                "x": -0.83,
+                "y": -175.19
+              },
+              {
+                "x": 0.23,
+                "y": -188.84
+              },
+              {
+                "x": 91.48,
+                "y": -77.11
+              },
+              {
+                "x": 84.12,
+                "y": -78.92
+              },
+              {
+                "x": 45.36,
+                "y": -57.47
+              },
+              {
+                "x": 57.54,
+                "y": -55.48
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "starpatch-cat": {
+      "url": "/pet/assets/art/brawl/starpatch-cat-casts-fe51562ec17b.webp",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 270,
+          "originY": 0.9322916666666666,
+          "emitterRole": "claws",
+          "emitters": [
+            {
+              "x": 60.86,
+              "y": -31.2
+            },
+            {
+              "x": 46.82,
+              "y": -26.24
+            },
+            {
+              "x": 44.39,
+              "y": -40.92
+            },
+            {
+              "x": 58.85,
+              "y": -46.24
+            },
+            {
+              "x": 124.74,
+              "y": -43.88
+            },
+            {
+              "x": 107.32,
+              "y": -36.78
+            },
+            {
+              "x": 31.2,
+              "y": -11.93
+            },
+            {
+              "x": 56.67,
+              "y": -34.94
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 270,
+          "originY": 0.9322916666666666,
+          "emitterRole": "claws",
+          "emitters": [
+            {
+              "x": 42.45,
+              "y": -51.09
+            },
+            {
+              "x": 51.98,
+              "y": -43.8
+            },
+            {
+              "x": 22.27,
+              "y": -62.1
+            },
+            {
+              "x": 67.81,
+              "y": -48.89
+            },
+            {
+              "x": 106.77,
+              "y": -44.09
+            },
+            {
+              "x": 72.79,
+              "y": -18.69
+            },
+            {
+              "x": 95.07,
+              "y": -22.43
+            },
+            {
+              "x": 50.91,
+              "y": -32.76
+            }
+          ]
+        }
+      }
+    },
+    "cloud-ear-dog": {
+      "url": "/pet/assets/art/brawl/cloud-ear-dog-casts-f261df00d6b6.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 180,
+          "originY": 0.8984375,
+          "emitterRole": "mouth",
+          "emitters": [
+            {
+              "x": 45.41,
+              "y": -93.48
+            },
+            {
+              "x": 39.89,
+              "y": -93.62
+            },
+            {
+              "x": 47.08,
+              "y": -92.28
+            },
+            {
+              "x": 59.86,
+              "y": -80.25
+            },
+            {
+              "x": 62.71,
+              "y": -56.2
+            },
+            {
+              "x": 57.66,
+              "y": -61.82
+            },
+            {
+              "x": 69.01,
+              "y": -65.83
+            },
+            {
+              "x": 59.93,
+              "y": -75.25
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 180,
+          "originY": 0.8984375,
+          "emitterRole": "mouth",
+          "emitters": [
+            {
+              "x": 58.55,
+              "y": -39.55
+            },
+            {
+              "x": 53.54,
+              "y": -47.79
+            },
+            {
+              "x": 56.03,
+              "y": -75.46
+            },
+            {
+              "x": 31.33,
+              "y": -102.84
+            },
+            {
+              "x": 51.82,
+              "y": -103.78
+            },
+            {
+              "x": 54.58,
+              "y": -107.41
+            },
+            {
+              "x": 66.13,
+              "y": -67.76
+            },
+            {
+              "x": 57.27,
+              "y": -77.44
+            }
+          ]
+        }
+      }
+    },
+    "pudding-pig": {
+      "url": "/pet/assets/art/brawl/pudding-pig-casts-f6d5290afd7c.webp",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 270,
+          "originY": 0.9322916666666666,
+          "emitterRole": "ground",
+          "emitters": [
+            {
+              "x": 62.1,
+              "y": 0
+            },
+            {
+              "x": 69.22,
+              "y": 0
+            },
+            {
+              "x": 68.31,
+              "y": 0
+            },
+            {
+              "x": 53.42,
+              "y": 0
+            },
+            {
+              "x": 53.96,
+              "y": 0
+            },
+            {
+              "x": 48.57,
+              "y": 0
+            },
+            {
+              "x": 48.45,
+              "y": 0
+            },
+            {
+              "x": 57.52,
+              "y": 0
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 270,
+          "originY": 0.9322916666666666,
+          "emitterRole": "mouth",
+          "emitters": [
+            {
+              "x": 60.57,
+              "y": -55.96
+            },
+            {
+              "x": 61.14,
+              "y": -67.37
+            },
+            {
+              "x": 60.44,
+              "y": -97.68
+            },
+            {
+              "x": 72.24,
+              "y": -94.57
+            },
+            {
+              "x": 74.57,
+              "y": -85.86
+            },
+            {
+              "x": 55.43,
+              "y": -111.19
+            },
+            {
+              "x": 62.86,
+              "y": -74.5
+            },
+            {
+              "x": 58.92,
+              "y": -57.61
+            }
+          ]
+        }
+      }
+    },
+    "golden-retriever-dog": {
+      "url": "/pet/assets/art/brawl/golden-retriever-dog-casts-ff2ba2a3021f.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "mouth",
+          "emitters": [
+            {
+              "x": 66.29,
+              "y": -79.5
+            },
+            {
+              "x": 45.81,
+              "y": -79.91
+            },
+            {
+              "x": 64.89,
+              "y": -59.77
+            },
+            {
+              "x": 62.57,
+              "y": -74.91
+            },
+            {
+              "x": 92.05,
+              "y": -62.95
+            },
+            {
+              "x": 83.06,
+              "y": -57.34
+            },
+            {
+              "x": 70.91,
+              "y": -81.48
+            },
+            {
+              "x": 63.02,
+              "y": -74.39
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "chest",
+          "emitters": [
+            {
+              "x": 28.31,
+              "y": -47.24
+            },
+            {
+              "x": 36.7,
+              "y": -47.89
+            },
+            {
+              "x": 22.88,
+              "y": -50.7
+            },
+            {
+              "x": 26.74,
+              "y": -52.21
+            },
+            {
+              "x": 25.01,
+              "y": -51.34
+            },
+            {
+              "x": 26.49,
+              "y": -49.19
+            },
+            {
+              "x": 31.53,
+              "y": -47.89
+            },
+            {
+              "x": 31.07,
+              "y": -48.32
+            }
+          ]
+        }
+      }
+    },
+    "crescent-rabbit": {
+      "url": "/pet/assets/art/brawl/crescent-rabbit-casts-6133be4aea1a.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "paw",
+          "emitters": [
+            {
+              "x": 22.71,
+              "y": -50.8
+            },
+            {
+              "x": 29.23,
+              "y": -49.22
+            },
+            {
+              "x": 24.41,
+              "y": -39.36
+            },
+            {
+              "x": 28.15,
+              "y": -77.06
+            },
+            {
+              "x": 64.1,
+              "y": -54.24
+            },
+            {
+              "x": 58.88,
+              "y": -59.43
+            },
+            {
+              "x": 53.55,
+              "y": -29.54
+            },
+            {
+              "x": 19.6,
+              "y": -45.35
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "paw",
+          "emitters": [
+            {
+              "x": 3.25,
+              "y": -51.37
+            },
+            {
+              "x": 20.66,
+              "y": -86.58
+            },
+            {
+              "x": 16.03,
+              "y": -98.89
+            },
+            {
+              "x": -3.82,
+              "y": -113.37
+            },
+            {
+              "x": -2.71,
+              "y": -107.51
+            },
+            {
+              "x": -8.38,
+              "y": -142.3
+            },
+            {
+              "x": 8.33,
+              "y": -43.93
+            },
+            {
+              "x": 13.74,
+              "y": -42.56
+            }
+          ]
+        }
+      }
+    },
+    "bubble-otter": {
+      "url": "/pet/assets/art/brawl/bubble-otter-casts-f10d277196c0.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "mouth",
+          "emitters": [
+            {
+              "x": 29.47,
+              "y": -84.94
+            },
+            {
+              "x": 33.41,
+              "y": -81.48
+            },
+            {
+              "x": 35.49,
+              "y": -86.19
+            },
+            {
+              "x": 41.65,
+              "y": -85.25
+            },
+            {
+              "x": 62.98,
+              "y": -82.73
+            },
+            {
+              "x": 65.97,
+              "y": -81.48
+            },
+            {
+              "x": 33.5,
+              "y": -83.05
+            },
+            {
+              "x": 32.02,
+              "y": -85.25
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "paw",
+          "emitters": [
+            {
+              "x": 30.01,
+              "y": -52.07
+            },
+            {
+              "x": 45.2,
+              "y": -61.92
+            },
+            {
+              "x": 35.76,
+              "y": -86.09
+            },
+            {
+              "x": 47.04,
+              "y": -54.95
+            },
+            {
+              "x": 70.42,
+              "y": -56.79
+            },
+            {
+              "x": 52.34,
+              "y": -54.24
+            },
+            {
+              "x": 22.13,
+              "y": -33.51
+            },
+            {
+              "x": 21.84,
+              "y": -48.6
+            }
+          ]
+        }
+      }
+    },
+    "mossback-turtle": {
+      "url": "/pet/assets/art/brawl/mossback-turtle-casts-efb8962c2685.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "shell",
+          "emitters": [
+            {
+              "x": 22.15,
+              "y": -68.13
+            },
+            {
+              "x": 8.73,
+              "y": -68.48
+            },
+            {
+              "x": 7.8,
+              "y": -66.38
+            },
+            {
+              "x": 1.25,
+              "y": -61.14
+            },
+            {
+              "x": 3.43,
+              "y": -63.24
+            },
+            {
+              "x": 4.99,
+              "y": -64.64
+            },
+            {
+              "x": 7.49,
+              "y": -65.34
+            },
+            {
+              "x": 10.92,
+              "y": -77.91
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "ground",
+          "emitters": [
+            {
+              "x": 61.11,
+              "y": 0
+            },
+            {
+              "x": 81.86,
+              "y": 0
+            },
+            {
+              "x": 68.88,
+              "y": 0
+            },
+            {
+              "x": 56.43,
+              "y": 0
+            },
+            {
+              "x": 58.62,
+              "y": 0
+            },
+            {
+              "x": 59.49,
+              "y": 0
+            },
+            {
+              "x": 66.7,
+              "y": 0
+            },
+            {
+              "x": 69.6,
+              "y": 0
+            }
+          ]
+        }
+      }
+    },
+    "spark-hamster": {
+      "url": "/pet/assets/art/brawl/spark-hamster-casts-b543c9ed1389.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "mouth",
+          "emitters": [
+            {
+              "x": 33.94,
+              "y": -111.29
+            },
+            {
+              "x": 54.24,
+              "y": -98.69
+            },
+            {
+              "x": 61.26,
+              "y": -96.83
+            },
+            {
+              "x": 59.08,
+              "y": -87.43
+            },
+            {
+              "x": 86.82,
+              "y": -48.45
+            },
+            {
+              "x": 78.54,
+              "y": -46.85
+            },
+            {
+              "x": 63.28,
+              "y": -74.89
+            },
+            {
+              "x": 57.32,
+              "y": -77.23
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "paw",
+          "emitters": [
+            {
+              "x": 31.74,
+              "y": -56.83
+            },
+            {
+              "x": -19.15,
+              "y": -97.25
+            },
+            {
+              "x": -28.07,
+              "y": -131.48
+            },
+            {
+              "x": -16.42,
+              "y": -111.8
+            },
+            {
+              "x": 101.03,
+              "y": -57.01
+            },
+            {
+              "x": 90.11,
+              "y": -38.7
+            },
+            {
+              "x": 32.41,
+              "y": -46.09
+            },
+            {
+              "x": 24.07,
+              "y": -49.14
+            }
+          ]
+        }
+      }
+    },
+    "leaftail-fox": {
+      "url": "/pet/assets/art/brawl/leaftail-fox-casts-577521b87d74.webp",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 432,
+          "originY": 0.9322916666666666,
+          "emitterRole": "tail",
+          "emitters": [
+            {
+              "x": -75.59,
+              "y": -77.11
+            },
+            {
+              "x": -75.07,
+              "y": -83.16
+            },
+            {
+              "x": -53.9,
+              "y": -160.87
+            },
+            {
+              "x": -87.93,
+              "y": -95.78
+            },
+            {
+              "x": -59.18,
+              "y": -113.22
+            },
+            {
+              "x": 158.09,
+              "y": -82.8
+            },
+            {
+              "x": 92.37,
+              "y": -103.68
+            },
+            {
+              "x": -55.54,
+              "y": -93.6
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 432,
+          "originY": 0.9322916666666666,
+          "emitterRole": "tail",
+          "emitters": [
+            {
+              "x": -55.16,
+              "y": -114.69
+            },
+            {
+              "x": -39.95,
+              "y": -121.37
+            },
+            {
+              "x": -54.87,
+              "y": -113.14
+            },
+            {
+              "x": -45.83,
+              "y": -128.06
+            },
+            {
+              "x": -39.91,
+              "y": -131.66
+            },
+            {
+              "x": -62.03,
+              "y": -95.14
+            },
+            {
+              "x": -71.3,
+              "y": -106.97
+            },
+            {
+              "x": -47.73,
+              "y": -108
+            }
+          ]
+        }
+      }
+    },
+    "snowfeather-penguin": {
+      "url": "/pet/assets/art/brawl/snowfeather-penguin-casts-b97beeac919d.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "ground",
+          "emitters": [
+            {
+              "x": 26.71,
+              "y": 0
+            },
+            {
+              "x": 25.69,
+              "y": 0
+            },
+            {
+              "x": 32.52,
+              "y": 0
+            },
+            {
+              "x": 39.58,
+              "y": 0
+            },
+            {
+              "x": 32.12,
+              "y": 0
+            },
+            {
+              "x": 30.96,
+              "y": 0
+            },
+            {
+              "x": 41.41,
+              "y": 0
+            },
+            {
+              "x": 24.76,
+              "y": 0
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "wing",
+          "emitters": [
+            {
+              "x": 11.31,
+              "y": -55.13
+            },
+            {
+              "x": 49.4,
+              "y": -83.07
+            },
+            {
+              "x": 33.38,
+              "y": -116.37
+            },
+            {
+              "x": 34.47,
+              "y": -104.81
+            },
+            {
+              "x": 68.06,
+              "y": -79.92
+            },
+            {
+              "x": 73.99,
+              "y": -79.92
+            },
+            {
+              "x": 71.68,
+              "y": -68.06
+            },
+            {
+              "x": 20.96,
+              "y": -47.42
+            }
+          ]
+        }
+      }
+    },
+    "thunderhorn-goat": {
+      "url": "/pet/assets/art/brawl/thunderhorn-goat-casts-6e8e67480676.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "horn",
+          "emitters": [
+            {
+              "x": 42.96,
+              "y": -89.22
+            },
+            {
+              "x": 48.12,
+              "y": -104.71
+            },
+            {
+              "x": 50.13,
+              "y": -90.17
+            },
+            {
+              "x": 63.69,
+              "y": -64.23
+            },
+            {
+              "x": 103.12,
+              "y": -75.56
+            },
+            {
+              "x": 105.77,
+              "y": -77.49
+            },
+            {
+              "x": 23.85,
+              "y": -122.43
+            },
+            {
+              "x": 33.91,
+              "y": -132.74
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "horn",
+          "emitters": [
+            {
+              "x": 19.08,
+              "y": -143.68
+            },
+            {
+              "x": 25.28,
+              "y": -143.57
+            },
+            {
+              "x": 6.63,
+              "y": -145.84
+            },
+            {
+              "x": 1.84,
+              "y": -143.1
+            },
+            {
+              "x": -3.02,
+              "y": -170.44
+            },
+            {
+              "x": 8.79,
+              "y": -159.39
+            },
+            {
+              "x": 26.09,
+              "y": -119.02
+            },
+            {
+              "x": 35.96,
+              "y": -138.48
+            }
+          ]
+        }
+      }
+    },
+    "coral-seal": {
+      "url": "/pet/assets/art/brawl/coral-seal-casts-aac7244a840c.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "flipper",
+          "emitters": [
+            {
+              "x": -19.27,
+              "y": -17.66
+            },
+            {
+              "x": -5.34,
+              "y": -32.15
+            },
+            {
+              "x": -35.05,
+              "y": -34.21
+            },
+            {
+              "x": 72.46,
+              "y": -45.66
+            },
+            {
+              "x": 89.25,
+              "y": -45.62
+            },
+            {
+              "x": 91.12,
+              "y": -44.99
+            },
+            {
+              "x": 32.89,
+              "y": -6.49
+            },
+            {
+              "x": -2.15,
+              "y": -27.53
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "flipper",
+          "emitters": [
+            {
+              "x": 46.12,
+              "y": -51.08
+            },
+            {
+              "x": 35.61,
+              "y": -49.99
+            },
+            {
+              "x": 35.88,
+              "y": -53.7
+            },
+            {
+              "x": 40.06,
+              "y": -53.26
+            },
+            {
+              "x": 26.1,
+              "y": -52.61
+            },
+            {
+              "x": 18.14,
+              "y": -53.48
+            },
+            {
+              "x": 28.4,
+              "y": -53.04
+            },
+            {
+              "x": 13.3,
+              "y": -48.46
+            }
+          ]
+        }
+      }
+    },
+    "nezuko-kamado": {
+      "url": "/pet/assets/art/brawl/nezuko-kamado-casts-ae3494066016.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "palm",
+          "emitters": [
+            {
+              "x": -28.35,
+              "y": -87.25
+            },
+            {
+              "x": -32.84,
+              "y": -55.73
+            },
+            {
+              "x": -45.65,
+              "y": -91.69
+            },
+            {
+              "x": 78.83,
+              "y": -103.2
+            },
+            {
+              "x": 91.98,
+              "y": -100.73
+            },
+            {
+              "x": 95.84,
+              "y": -91.62
+            },
+            {
+              "x": -8.72,
+              "y": -87.97
+            },
+            {
+              "x": 3.44,
+              "y": -61.36
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "palm",
+          "emitters": [
+            {
+              "x": 1.41,
+              "y": -79.77
+            },
+            {
+              "x": -36.45,
+              "y": -143.61
+            },
+            {
+              "x": -4.91,
+              "y": -168.47
+            },
+            {
+              "x": -5.94,
+              "y": -137.2
+            },
+            {
+              "x": -1.48,
+              "y": -145.21
+            },
+            {
+              "x": 4.03,
+              "y": -132.84
+            },
+            {
+              "x": 1.24,
+              "y": -75.17
+            },
+            {
+              "x": -0.49,
+              "y": -69.12
+            }
+          ]
+        }
+      }
+    },
+    "crayon-shin-chan": {
+      "url": "/pet/assets/art/brawl/crayon-shin-chan-casts-0df5ea5abe44.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "hip",
+          "emitters": [
+            {
+              "x": 19.03,
+              "y": -41.36
+            },
+            {
+              "x": 14.01,
+              "y": -41.04
+            },
+            {
+              "x": 5.29,
+              "y": -42.48
+            },
+            {
+              "x": 6.47,
+              "y": -34.62
+            },
+            {
+              "x": 10.44,
+              "y": -41.2
+            },
+            {
+              "x": 10.07,
+              "y": -41.68
+            },
+            {
+              "x": 6.49,
+              "y": -43.76
+            },
+            {
+              "x": 8.08,
+              "y": -42.64
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "palm",
+          "emitters": [
+            {
+              "x": 13.42,
+              "y": -58.43
+            },
+            {
+              "x": 0.3,
+              "y": -87.65
+            },
+            {
+              "x": 0.59,
+              "y": -105.77
+            },
+            {
+              "x": 59.95,
+              "y": -82.45
+            },
+            {
+              "x": 80,
+              "y": -99.13
+            },
+            {
+              "x": 76.38,
+              "y": -93
+            },
+            {
+              "x": 0.3,
+              "y": -81.45
+            },
+            {
+              "x": 17.81,
+              "y": -53.4
+            }
+          ]
+        }
+      }
+    },
+    "doraemon": {
+      "url": "/pet/assets/art/brawl/doraemon-casts-82f3adbbe2f6.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "barrel",
+          "emitters": [
+            {
+              "x": 1.31,
+              "y": -60.3
+            },
+            {
+              "x": 90.54,
+              "y": -108.23
+            },
+            {
+              "x": 60.68,
+              "y": -119.45
+            },
+            {
+              "x": 78.38,
+              "y": -96.19
+            },
+            {
+              "x": 59.57,
+              "y": -102.52
+            },
+            {
+              "x": 94.42,
+              "y": -70.52
+            },
+            {
+              "x": 5.99,
+              "y": -59.8
+            },
+            {
+              "x": 38.26,
+              "y": -53
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "head",
+          "emitters": [
+            {
+              "x": 5.45,
+              "y": -58.75
+            },
+            {
+              "x": -29.51,
+              "y": -138.31
+            },
+            {
+              "x": 9.11,
+              "y": -133.17
+            },
+            {
+              "x": 20.53,
+              "y": -143.22
+            },
+            {
+              "x": 12.19,
+              "y": -140.42
+            },
+            {
+              "x": 42.02,
+              "y": -132.41
+            },
+            {
+              "x": 5.77,
+              "y": -148.42
+            },
+            {
+              "x": -2.25,
+              "y": -149.97
+            }
+          ]
+        },
+        "flight": {
+          "start": 12,
+          "count": 2,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "head",
+          "emitters": [
+            {
+              "x": 12.19,
+              "y": -140.42
+            },
+            {
+              "x": 42.02,
+              "y": -132.41
+            }
+          ]
+        },
+        "flightAttack": {
+          "start": 13,
+          "count": 1,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "hand",
+          "emitters": [
+            {
+              "x": 105.81,
+              "y": -64.83
+            }
+          ]
+        }
+      }
+    },
+    "hello-kitty": {
+      "url": "/pet/assets/art/brawl/hello-kitty-casts-d83606aeaa0b.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "paw",
+          "emitters": [
+            {
+              "x": 45.17,
+              "y": -95.4
+            },
+            {
+              "x": 45.64,
+              "y": -92.76
+            },
+            {
+              "x": 70.36,
+              "y": -77.79
+            },
+            {
+              "x": -40.24,
+              "y": -63.24
+            },
+            {
+              "x": 72.94,
+              "y": -59.71
+            },
+            {
+              "x": 55.17,
+              "y": -58.95
+            },
+            {
+              "x": 29.84,
+              "y": -37.21
+            },
+            {
+              "x": 37.78,
+              "y": -35.37
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "paw",
+          "emitters": [
+            {
+              "x": -0.05,
+              "y": -54.15
+            },
+            {
+              "x": 0.8,
+              "y": -53.93
+            },
+            {
+              "x": 7.13,
+              "y": -78.43
+            },
+            {
+              "x": 2.04,
+              "y": -51.79
+            },
+            {
+              "x": 4.07,
+              "y": -52.43
+            },
+            {
+              "x": -0.61,
+              "y": -53.93
+            },
+            {
+              "x": -3.01,
+              "y": -33.76
+            },
+            {
+              "x": 38.15,
+              "y": -36.84
+            }
+          ]
+        }
+      }
+    },
+    "argentina-number-10": {
+      "url": "/pet/assets/art/brawl/argentina-number-10-casts-65bc6bbe5ca4.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "boot",
+          "emitters": [
+            {
+              "x": 28.66,
+              "y": -8.53
+            },
+            {
+              "x": -30.77,
+              "y": -22.21
+            },
+            {
+              "x": 30.84,
+              "y": -10.1
+            },
+            {
+              "x": 44.19,
+              "y": -22.37
+            },
+            {
+              "x": 38.46,
+              "y": -24.45
+            },
+            {
+              "x": 44.69,
+              "y": -5.73
+            },
+            {
+              "x": 41.52,
+              "y": -8.69
+            },
+            {
+              "x": 17.91,
+              "y": -6.09
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "boot",
+          "emitters": [
+            {
+              "x": 31.57,
+              "y": -7.14
+            },
+            {
+              "x": -35.27,
+              "y": -23.18
+            },
+            {
+              "x": -47.9,
+              "y": -14.65
+            },
+            {
+              "x": -66.13,
+              "y": -49.44
+            },
+            {
+              "x": 69.71,
+              "y": -34.38
+            },
+            {
+              "x": 49.11,
+              "y": -89.02
+            },
+            {
+              "x": 23.52,
+              "y": -4.39
+            },
+            {
+              "x": 22.88,
+              "y": -5.97
+            }
+          ]
+        }
+      }
+    },
+    "portugal-number-7": {
+      "url": "/pet/assets/art/brawl/portugal-number-7-casts-5c33c82b594a.webp",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 432,
+          "originY": 0.9322916666666666,
+          "emitterRole": "boot",
+          "emitters": [
+            {
+              "x": 37.1,
+              "y": -4.77
+            },
+            {
+              "x": -4.88,
+              "y": -16.82
+            },
+            {
+              "x": 59.27,
+              "y": -57.42
+            },
+            {
+              "x": 21.12,
+              "y": -49.99
+            },
+            {
+              "x": -14.68,
+              "y": -98.16
+            },
+            {
+              "x": 50.33,
+              "y": -141.45
+            },
+            {
+              "x": 23.62,
+              "y": -42.76
+            },
+            {
+              "x": 32.77,
+              "y": -5.49
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 432,
+          "originY": 0.9322916666666666,
+          "emitterRole": "boot",
+          "emitters": [
+            {
+              "x": -27.66,
+              "y": -17.27
+            },
+            {
+              "x": -47.35,
+              "y": -37.25
+            },
+            {
+              "x": 61.87,
+              "y": -37.1
+            },
+            {
+              "x": 25.25,
+              "y": -9.2
+            },
+            {
+              "x": 48.7,
+              "y": -73.38
+            },
+            {
+              "x": 66.37,
+              "y": -91.06
+            },
+            {
+              "x": 46.4,
+              "y": -20.9
+            },
+            {
+              "x": 17.63,
+              "y": -6.48
+            }
+          ]
+        }
+      }
+    },
+    "dragon-ball-frieza": {
+      "url": "/pet/assets/art/brawl/dragon-ball-frieza-casts-ebc3318d0902.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "finger",
+          "emitters": [
+            {
+              "x": -17.87,
+              "y": -85.87
+            },
+            {
+              "x": -24.44,
+              "y": -107.73
+            },
+            {
+              "x": -31.81,
+              "y": -100.88
+            },
+            {
+              "x": 68.15,
+              "y": -95.89
+            },
+            {
+              "x": 68.29,
+              "y": -91.39
+            },
+            {
+              "x": 62.81,
+              "y": -91.01
+            },
+            {
+              "x": 4.49,
+              "y": -87.13
+            },
+            {
+              "x": 17.75,
+              "y": -77
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "palm",
+          "emitters": [
+            {
+              "x": -13.33,
+              "y": -52
+            },
+            {
+              "x": -18.1,
+              "y": -79.81
+            },
+            {
+              "x": -18.78,
+              "y": -94.16
+            },
+            {
+              "x": -30.77,
+              "y": -144.63
+            },
+            {
+              "x": 74.59,
+              "y": -59.24
+            },
+            {
+              "x": 51.9,
+              "y": -62
+            },
+            {
+              "x": -0.52,
+              "y": -55.8
+            },
+            {
+              "x": -1.64,
+              "y": -50.47
+            }
+          ]
+        }
+      }
+    },
+    "one-piece-luffy": {
+      "url": "/pet/assets/art/brawl/one-piece-luffy-casts-ff0e284ec1d8.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "shoulder",
+          "emitters": [
+            {
+              "x": -14.86,
+              "y": -53.89
+            },
+            {
+              "x": -9.21,
+              "y": -79
+            },
+            {
+              "x": -9.57,
+              "y": -68.52
+            },
+            {
+              "x": 1.19,
+              "y": -55.67
+            },
+            {
+              "x": 20.21,
+              "y": -75.39
+            },
+            {
+              "x": 18.03,
+              "y": -75.67
+            },
+            {
+              "x": -13.43,
+              "y": -55.81
+            },
+            {
+              "x": -10,
+              "y": -51.17
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "shoulder",
+          "emitters": [
+            {
+              "x": -14.25,
+              "y": -58.04
+            },
+            {
+              "x": -8.15,
+              "y": -72.41
+            },
+            {
+              "x": -11.75,
+              "y": -70.89
+            },
+            {
+              "x": -12.73,
+              "y": -66.2
+            },
+            {
+              "x": 19.92,
+              "y": -75.39
+            },
+            {
+              "x": 10.39,
+              "y": -66.95
+            },
+            {
+              "x": -9.88,
+              "y": -56.17
+            },
+            {
+              "x": -8.14,
+              "y": -54.57
+            }
+          ]
+        }
+      }
+    },
+    "spy-family-anya": {
+      "url": "/pet/assets/art/brawl/spy-family-anya-casts-9656f9183d18.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "temple",
+          "emitters": [
+            {
+              "x": -11.41,
+              "y": -97.82
+            },
+            {
+              "x": -11.48,
+              "y": -100.74
+            },
+            {
+              "x": -13.53,
+              "y": -97.82
+            },
+            {
+              "x": -14.5,
+              "y": -99.28
+            },
+            {
+              "x": -13.1,
+              "y": -94.08
+            },
+            {
+              "x": -12.24,
+              "y": -92.61
+            },
+            {
+              "x": -19.07,
+              "y": -99.62
+            },
+            {
+              "x": 5.12,
+              "y": -86.44
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "palm",
+          "emitters": [
+            {
+              "x": -3.12,
+              "y": -58.8
+            },
+            {
+              "x": -3.76,
+              "y": -70.8
+            },
+            {
+              "x": -3.26,
+              "y": -78.18
+            },
+            {
+              "x": 1.14,
+              "y": -77.11
+            },
+            {
+              "x": 43.9,
+              "y": -80.65
+            },
+            {
+              "x": 6.75,
+              "y": -76.85
+            },
+            {
+              "x": 0.5,
+              "y": -33.81
+            },
+            {
+              "x": -0.25,
+              "y": -36.5
+            }
+          ]
+        }
+      }
+    },
+    "one-punch-saitama": {
+      "url": "/pet/assets/art/brawl/one-punch-saitama-casts-b36ae91a72a2.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "fist",
+          "emitters": [
+            {
+              "x": 13.52,
+              "y": -62.42
+            },
+            {
+              "x": -31.8,
+              "y": -82.05
+            },
+            {
+              "x": -44.93,
+              "y": -98.53
+            },
+            {
+              "x": 3.13,
+              "y": -55.32
+            },
+            {
+              "x": 68.26,
+              "y": -86.52
+            },
+            {
+              "x": 71.69,
+              "y": -77.8
+            },
+            {
+              "x": 10.19,
+              "y": -49.27
+            },
+            {
+              "x": 28.97,
+              "y": -41.27
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "fist",
+          "emitters": [
+            {
+              "x": -43.77,
+              "y": -97.23
+            },
+            {
+              "x": -19.39,
+              "y": -81.44
+            },
+            {
+              "x": -11.01,
+              "y": -40.04
+            },
+            {
+              "x": -8.71,
+              "y": -43.68
+            },
+            {
+              "x": 72.83,
+              "y": -82.26
+            },
+            {
+              "x": 85.51,
+              "y": -83.37
+            },
+            {
+              "x": -14.96,
+              "y": -40.53
+            },
+            {
+              "x": 28.9,
+              "y": -44.21
+            }
+          ]
+        }
+      }
+    },
+    "naruto-uzumaki": {
+      "url": "/pet/assets/art/brawl/naruto-uzumaki-casts-7ee069f65fc3.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "seal",
+          "emitters": [
+            {
+              "x": 2.42,
+              "y": -72.43
+            },
+            {
+              "x": 1.45,
+              "y": -78.89
+            },
+            {
+              "x": 5.56,
+              "y": -79.78
+            },
+            {
+              "x": 7.91,
+              "y": -52.8
+            },
+            {
+              "x": 4.73,
+              "y": -78.09
+            },
+            {
+              "x": 4.73,
+              "y": -77.3
+            },
+            {
+              "x": 7.94,
+              "y": -46.07
+            },
+            {
+              "x": -2.77,
+              "y": -54.32
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "palm",
+          "emitters": [
+            {
+              "x": 8.92,
+              "y": -56.25
+            },
+            {
+              "x": 13.4,
+              "y": -52.57
+            },
+            {
+              "x": 24.61,
+              "y": -54.49
+            },
+            {
+              "x": -27.87,
+              "y": -64.24
+            },
+            {
+              "x": 69.37,
+              "y": -72.53
+            },
+            {
+              "x": 66.9,
+              "y": -75.22
+            },
+            {
+              "x": 36.88,
+              "y": -51.22
+            },
+            {
+              "x": -0.96,
+              "y": -44.98
+            }
+          ]
+        }
+      }
+    },
+    "dynasty-warriors-zhao-yun": {
+      "url": "/pet/assets/art/brawl/dynasty-warriors-zhao-yun-casts-90e7d7a6a62a.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "weapon",
+          "emitters": [
+            {
+              "x": 103,
+              "y": -51.62
+            },
+            {
+              "x": -77.39,
+              "y": -139.32
+            },
+            {
+              "x": -81.88,
+              "y": -83.88
+            },
+            {
+              "x": 105.7,
+              "y": -91.12
+            },
+            {
+              "x": 129.98,
+              "y": -69.72
+            },
+            {
+              "x": 116.21,
+              "y": -127.69
+            },
+            {
+              "x": 118.05,
+              "y": -23.63
+            },
+            {
+              "x": 16.71,
+              "y": -144.06
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "hand",
+          "emitters": [
+            {
+              "x": 23.65,
+              "y": -92.66
+            },
+            {
+              "x": -7.19,
+              "y": -105.44
+            },
+            {
+              "x": 13.29,
+              "y": -114.96
+            },
+            {
+              "x": 24.25,
+              "y": -82.39
+            },
+            {
+              "x": 9.38,
+              "y": -88.97
+            },
+            {
+              "x": -0.34,
+              "y": -88.67
+            },
+            {
+              "x": -6.31,
+              "y": -71.34
+            },
+            {
+              "x": 38.28,
+              "y": -70.6
+            }
+          ]
+        }
+      }
+    },
+    "sword-art-online-kirito": {
+      "url": "/pet/assets/art/brawl/sword-art-online-kirito-casts-9aefd4fe70e3.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "weapon",
+          "emitters": [
+            {
+              "x": 70.87,
+              "y": -21.89
+            },
+            {
+              "x": 72.04,
+              "y": -13.96
+            },
+            {
+              "x": 70.8,
+              "y": -141.73
+            },
+            {
+              "x": 19.9,
+              "y": -77.28
+            },
+            {
+              "x": 119.58,
+              "y": -117.09
+            },
+            {
+              "x": 97.14,
+              "y": -126.84
+            },
+            {
+              "x": 131.7,
+              "y": -51.47
+            },
+            {
+              "x": 69.28,
+              "y": -21.11
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "hand",
+          "emitters": [
+            {
+              "x": 27.57,
+              "y": -48.5
+            },
+            {
+              "x": -8.5,
+              "y": -102.94
+            },
+            {
+              "x": 0.4,
+              "y": -51.01
+            },
+            {
+              "x": 30.45,
+              "y": -83.07
+            },
+            {
+              "x": 21.16,
+              "y": -46.85
+            },
+            {
+              "x": 17.64,
+              "y": -68.51
+            },
+            {
+              "x": 57.36,
+              "y": -61.77
+            },
+            {
+              "x": 56.01,
+              "y": -41.36
+            }
+          ]
+        }
+      }
+    },
+    "monchhichi": {
+      "url": "/pet/assets/art/brawl/monchhichi-casts-02cc660f6343.webp",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "clips": {
+        "skill1": {
+          "start": 0,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "hand",
+          "emitters": [
+            {
+              "x": 6.73,
+              "y": -36.43
+            },
+            {
+              "x": 7.61,
+              "y": -63.06
+            },
+            {
+              "x": -46.94,
+              "y": -48.87
+            },
+            {
+              "x": -44.04,
+              "y": -91.41
+            },
+            {
+              "x": 54.75,
+              "y": -70.31
+            },
+            {
+              "x": 47.42,
+              "y": -99.49
+            },
+            {
+              "x": 16.81,
+              "y": -32.46
+            },
+            {
+              "x": 14.3,
+              "y": -28.12
+            }
+          ]
+        },
+        "skill2": {
+          "start": 8,
+          "count": 8,
+          "poseTimeline": "cast",
+          "displaySize": 288,
+          "originY": 0.8984375,
+          "emitterRole": "hand",
+          "emitters": [
+            {
+              "x": 17.27,
+              "y": -35.16
+            },
+            {
+              "x": 5.71,
+              "y": -59.27
+            },
+            {
+              "x": 48.47,
+              "y": -67.5
+            },
+            {
+              "x": 47.57,
+              "y": -68.44
+            },
+            {
+              "x": 21.57,
+              "y": -51.35
+            },
+            {
+              "x": 20.27,
+              "y": -44.2
+            },
+            {
+              "x": 49.39,
+              "y": -68.22
+            },
+            {
+              "x": 18.92,
+              "y": -37.97
+            }
+          ]
+        }
+      }
+    },
+    "gundam-rx-78-2": [
+      {
+        "url": "/pet/assets/art/brawl/gundam-rx-78-2-rifle-poses-f44ae378308d.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "skill1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "cast",
+            "emitters": [
+              {
+                "x": 49.19,
+                "y": -9.05
+              },
+              {
+                "x": 85.95,
+                "y": -107.76
+              },
+              {
+                "x": 88.38,
+                "y": -94.01
+              },
+              {
+                "x": 89.88,
+                "y": -94.01
+              },
+              {
+                "x": 66.5,
+                "y": -109.1
+              },
+              {
+                "x": 88.14,
+                "y": -97.35
+              },
+              {
+                "x": 60.27,
+                "y": -31.12
+              },
+              {
+                "x": 48.07,
+                "y": -12.32
+              }
+            ],
+            "emitterRole": "weapon",
+            "displaySize": 432,
+            "originY": 0.9245000000000001
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/gundam-rx-78-2-saber-poses-94b9b9d42f43.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "skill2": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "cast",
+            "emitters": [
+              {
+                "x": -26.39,
+                "y": -40.65
+              },
+              {
+                "x": -34.7,
+                "y": -83.31
+              },
+              {
+                "x": -29.11,
+                "y": -124.04
+              },
+              {
+                "x": -24.12,
+                "y": -147.31
+              },
+              {
+                "x": 2.38,
+                "y": -37.14
+              },
+              {
+                "x": 6.8,
+                "y": -70.55
+              },
+              {
+                "x": 71.41,
+                "y": -69.05
+              },
+              {
+                "x": -20.3,
+                "y": -21
+              }
+            ],
+            "emitterRole": "weapon",
+            "displaySize": 432,
+            "originY": 0.9245000000000001
+          }
+        }
+      }
+    ]
+  },
+  "panoramas": {
+    "sunny-training": {
+      "url": "/pet/assets/art/brawl/panorama-wide-sunny-training-06f1799cf07f.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "windbell-forest": {
+      "url": "/pet/assets/art/brawl/panorama-wide-windbell-forest-adf632cef097.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "starcrystal-cave": {
+      "url": "/pet/assets/art/brawl/panorama-wide-starcrystal-cave-668c52eeafd5.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "starlamp-harbor": {
+      "url": "/pet/assets/art/brawl/panorama-wide-starlamp-harbor-d6086eea8dbe.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "rainleaf-marsh": {
+      "url": "/pet/assets/art/brawl/panorama-wide-rainleaf-marsh-39a3ceaf9eb4.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "sunken-tide-city": {
+      "url": "/pet/assets/art/brawl/panorama-wide-sunken-tide-city-6b618f97f152.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "coral-archive": {
+      "url": "/pet/assets/art/brawl/panorama-wide-coral-archive-8fe338dc4fd1.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "storm-beacon": {
+      "url": "/pet/assets/art/brawl/panorama-wide-storm-beacon-44ffa9a8c3e6.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "ember-forge": {
+      "url": "/pet/assets/art/brawl/panorama-wide-ember-forge-942d7738ea88.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "ashen-clocktower": {
+      "url": "/pet/assets/art/brawl/panorama-wide-ashen-clocktower-930a4b4f9b47.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "frost-mirror-field": {
+      "url": "/pet/assets/art/brawl/panorama-wide-frost-mirror-field-f4f68694d435.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "winter-rail": {
+      "url": "/pet/assets/art/brawl/panorama-wide-winter-rail-3d48f0cebcd9.webp",
+      "width": 3342,
+      "height": 469,
+      "floorLine": 0.45
+    },
+    "thunder-ridge": {
+      "url": "/pet/assets/art/brawl/panorama-wide-thunder-ridge-8fe27803b38f.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "hanging-garden": {
+      "url": "/pet/assets/art/brawl/panorama-wide-hanging-garden-4c1092437b74.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "hourglass-labyrinth": {
+      "url": "/pet/assets/art/brawl/panorama-wide-hourglass-labyrinth-40506e600382.webp",
+      "width": 3342,
+      "height": 469,
+      "floorLine": 0.45
+    },
+    "nameless-theater": {
+      "url": "/pet/assets/art/brawl/panorama-wide-nameless-theater-8c33c8c8438b.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "moon-gate-fortress": {
+      "url": "/pet/assets/art/brawl/panorama-wide-moon-gate-fortress-5981f4dc5f34.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "echo-battlefield": {
+      "url": "/pet/assets/art/brawl/panorama-wide-echo-battlefield-67752a52b753.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "starbridge-duel": {
+      "url": "/pet/assets/art/brawl/panorama-wide-starbridge-duel-f0103d4db3f4.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    },
+    "dawn-star-court": {
+      "url": "/pet/assets/art/brawl/panorama-wide-dawn-star-court-1b9b1f77d170.webp",
+      "width": 3344,
+      "height": 470,
+      "floorLine": 0.45
+    }
+  },
+  "fighterAttackAnimations": {
+    "starpatch-cat": [
+      {
+        "url": "/pet/assets/art/brawl/starpatch-cat-normal-ground-b346cfb2349b.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/starpatch-cat-normal-finish-air-7b8961e95703.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          }
+        }
+      }
+    ],
+    "cloud-ear-dog": [
+      {
+        "url": "/pet/assets/art/brawl/cloud-ear-dog-normal-ground-a264612e45a4.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/cloud-ear-dog-normal-finish-air-87315d686f68.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          }
+        }
+      }
+    ],
+    "pudding-pig": [
+      {
+        "url": "/pet/assets/art/brawl/pudding-pig-normal-ground-54bb9aa95d4c.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/pudding-pig-normal-finish-air-7fd40b4689d8.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 270,
+            "originY": 0.9333333333333333
+          }
+        }
+      }
+    ],
+    "golden-retriever-dog": [
+      {
+        "url": "/pet/assets/art/brawl/golden-retriever-dog-normal-ground-f854479f2280.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/golden-retriever-dog-normal-finish-air-460e44f4ca2e.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "crescent-rabbit": [
+      {
+        "url": "/pet/assets/art/brawl/crescent-rabbit-normal-ground-ac72324ca83c.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/crescent-rabbit-normal-finish-air-0352ebacb006.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "bubble-otter": [
+      {
+        "url": "/pet/assets/art/brawl/bubble-otter-normal-ground-999ec9e7089f.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/bubble-otter-normal-finish-air-e03d6bc29398.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "mossback-turtle": [
+      {
+        "url": "/pet/assets/art/brawl/mossback-turtle-normal-ground-31da24c2d449.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/mossback-turtle-normal-finish-air-a5c67f393d2d.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "spark-hamster": [
+      {
+        "url": "/pet/assets/art/brawl/spark-hamster-normal-ground-91274c676756.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/spark-hamster-normal-finish-air-b0abbc346fd1.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "leaftail-fox": [
+      {
+        "url": "/pet/assets/art/brawl/leaftail-fox-normal-ground-72177ca078a6.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/leaftail-fox-normal-finish-air-0f5c2156bd80.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "snowfeather-penguin": [
+      {
+        "url": "/pet/assets/art/brawl/snowfeather-penguin-normal-ground-dc32425f0e54.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/snowfeather-penguin-normal-finish-air-3acd2964a5e4.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "thunderhorn-goat": [
+      {
+        "url": "/pet/assets/art/brawl/thunderhorn-goat-normal-ground-15a04ea88134.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/thunderhorn-goat-normal-finish-air-20b8b4b2a810.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "coral-seal": [
+      {
+        "url": "/pet/assets/art/brawl/coral-seal-normal-ground-6fc846cfab0a.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/coral-seal-normal-finish-air-32ede4bdf0cd.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89846875
+          }
+        }
+      }
+    ],
+    "nezuko-kamado": [
+      {
+        "url": "/pet/assets/art/brawl/nezuko-kamado-normal-ground-73e97565bdfa.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/nezuko-kamado-normal-finish-air-abfd3d603f47.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      }
+    ],
+    "dragon-ball-goku": [
+      {
+        "url": "/pet/assets/art/brawl/dragon-ball-goku-normal-ground-c082dce60583.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/dragon-ball-goku-normal-finish-air-7f60ad3a43ac.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      }
+    ],
+    "crayon-shin-chan": [
+      {
+        "url": "/pet/assets/art/brawl/crayon-shin-chan-normal-ground-6cc8c9f2a333.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/crayon-shin-chan-normal-finish-air-b07ff4d2698e.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      }
+    ],
+    "doraemon": [
+      {
+        "url": "/pet/assets/art/brawl/doraemon-normal-ground-5d1952793400.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/doraemon-normal-finish-air-3a35f99b23f1.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      }
+    ],
+    "hello-kitty": [
+      {
+        "url": "/pet/assets/art/brawl/hello-kitty-normal-ground-a50021d4a8a2.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/hello-kitty-normal-finish-air-d91bf45b8394.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8984375
+          }
+        }
+      }
+    ],
+    "argentina-number-10": [
+      {
+        "url": "/pet/assets/art/brawl/argentina-number-10-normal-ground-c876895efa98.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/argentina-number-10-normal-finish-air-3629d99ddde3.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "portugal-number-7": [
+      {
+        "url": "/pet/assets/art/brawl/portugal-number-7-normal-ground-412a24295f49.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89453125
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89453125
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/portugal-number-7-normal-finish-air-a5144c02bf34.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89453125
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.89453125
+          }
+        }
+      }
+    ],
+    "dragon-ball-frieza": [
+      {
+        "url": "/pet/assets/art/brawl/dragon-ball-frieza-normal-ground-d1e5efa638a9.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/dragon-ball-frieza-normal-finish-air-f2db91b989fe.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "one-piece-luffy": [
+      {
+        "url": "/pet/assets/art/brawl/one-piece-luffy-normal-ground-64135bb1cfe6.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/one-piece-luffy-normal-finish-air-519ff8817708.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "spy-family-anya": [
+      {
+        "url": "/pet/assets/art/brawl/spy-family-anya-normal-ground-fc037f3d3831.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/spy-family-anya-normal-finish-air-252f920edcb6.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "one-punch-saitama": [
+      {
+        "url": "/pet/assets/art/brawl/one-punch-saitama-normal-ground-1d203eda16e5.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/one-punch-saitama-normal-finish-air-dcc2080276de.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "naruto-uzumaki": [
+      {
+        "url": "/pet/assets/art/brawl/naruto-uzumaki-normal-ground-4e627f7e8fbe.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/naruto-uzumaki-normal-finish-air-33bf751495b6.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "monchhichi": [
+      {
+        "url": "/pet/assets/art/brawl/monchhichi-normal-ground-39c549891221.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/monchhichi-normal-finish-air-74c0ae49d2c2.webp",
+        "frameWidth": 256,
+        "frameHeight": 256,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 288,
+            "originY": 0.8945625
+          }
+        }
+      }
+    ],
+    "dynasty-warriors-zhao-yun": [
+      {
+        "url": "/pet/assets/art/brawl/dynasty-warriors-zhao-yun-normal-ground-bcd7a29dd10d.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/dynasty-warriors-zhao-yun-normal-finish-air-1dc056dc5683.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          }
+        }
+      }
+    ],
+    "sword-art-online-kirito": [
+      {
+        "url": "/pet/assets/art/brawl/sword-art-online-kirito-normal-ground-025c0d1a56b9.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          },
+          "attack2": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          }
+        }
+      },
+      {
+        "url": "/pet/assets/art/brawl/sword-art-online-kirito-normal-finish-air-869d921b11cc.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          },
+          "air": {
+            "start": 8,
+            "count": 8,
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9297083333333334
+          }
+        }
+      }
+    ],
+    "gundam-rx-78-2": [
+      {
+        "url": "/pet/assets/art/brawl/gundam-rx-78-2-saber-poses-94b9b9d42f43.webp",
+        "frameWidth": 384,
+        "frameHeight": 384,
+        "clips": {
+          "attack1": {
+            "start": 0,
+            "count": 8,
+            "frames": [
+              0,
+              1,
+              2,
+              4,
+              4,
+              6,
+              7,
+              0
+            ],
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9245000000000001
+          },
+          "attack2": {
+            "start": 0,
+            "count": 8,
+            "frames": [
+              0,
+              1,
+              3,
+              5,
+              5,
+              6,
+              7,
+              0
+            ],
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9245000000000001
+          },
+          "attack3": {
+            "start": 0,
+            "count": 8,
+            "frames": [
+              0,
+              1,
+              2,
+              6,
+              6,
+              4,
+              7,
+              0
+            ],
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9245000000000001
+          },
+          "air": {
+            "start": 0,
+            "count": 8,
+            "frames": [
+              0,
+              2,
+              3,
+              4,
+              4,
+              6,
+              7,
+              0
+            ],
+            "poseTimeline": "strike",
+            "displaySize": 432,
+            "originY": 0.9245000000000001
+          }
+        }
+      }
+    ]
+  }
+}

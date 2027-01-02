@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BuiO · 3D 試戴圖鑑</title>
+<style>
+body{background:#e2f1ed;color:#164f50;margin:auto;max-width:980px;font:16px system-ui;padding:16px}
+a{display:inline-block;border-radius:20px;padding:8px 14px;text-decoration:none;color:inherit;background:white;margin:3px}
+a[aria-current]{background:#16645e;color:white}
+main{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+figure{margin:0 0 16px}img{width:100%;display:block}
+@media(max-width:620px){main{grid-template-columns:repeat(2,1fr)}}
+</style>
+<h2>BuiO　寵物試戴圖鑑</h2>
+<nav><a href="?coast">海岸探險</a><a href="?cap">帽子正面</a><a href="?profile">帽子側面</a><a href="?rear">帽子背面</a><a href="?moon">月光派對</a><a href="?guard">雙扣護胸</a><a href="?star">星光胸片</a><a href="?bags">鞍袋背面</a><a href="?vest">胸片側面</a><a href="?back">短翼背面</a></nav>
+<main></main>
+<script type=module>
+import * as T from 'three'
+import {loadWalker} from './src/coast/pet-model'
+
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+r.setSize(320,300)
+document.body.append(r.domElement)
+const s=new T.Scene()
+s.background=new T.Color(0xe2f1ed)
+const light=new T.DirectionalLight(0xffeedc,2.3)
+light.position.set(-3,5,4)
+s.add(light,new T.HemisphereLight(0xfff8ef,0xaca5ca,2))
+const c=new T.OrthographicCamera(-.85,.85,.8,-.8,.01,20)
+const shot=async (id,items,yaw)=>{
+
+
+ const w=await loadWalker(id,1,undefined,'CoastWalk',items.split(' '))
+ s.add(w.pivot)
+ let count=0
+ for(let i=0;i<100;i++){
+ count=0;w.pivot.traverse(o=>{if(o.name.startsWith('gear-')&&o.children.length)count++})
+ if(count===items.split(' ').length) break
+ await new Promise(resolve=>setTimeout(resolve,25))
+ }
+ if(count!==items.split(' ').length)throw Error('load '+id)
+ for(let i=0;i<15;i++)w.update(.016,false,0)
+ c.position.set(4*Math.sin(yaw),1.98,4*Math.cos(yaw));c.lookAt(0,.53,0)
+ r.render(s,c)
+ const result=r.domElement.toDataURL()
+ w.pivot.removeFromParent();w.release()
+ return result
+}
+const pets=['sunny-golden-retriever','cloud-ear-dog','golden-retriever-dog','starpatch-cat','crescent-rabbit','thunderhorn-goat','pudding-pig','leaftail-fox','mossback-turtle']
+const sets={cap:['01',0],profile:['01',1.57],rear:['01',2.65],coast:['01 05 09 11',.52],moon:['02 04 06 10 12',-.35],vest:['08',1.15],guard:['07',-.38],star:['08',.3],bags:['09',-2.1],back:['10 02',2.65]}
+const name=Object.hasOwn(sets,location.search.slice(1))?location.search.slice(1):'coast'
+r.domElement.style.display='none'
+const names=['陽光金毛犬','雲耳幼犬','金毛幼犬','星斑幼貓','月芽兔','雷角小羊','布丁小豬','葉尾幼狐','苔背小龜']
+document.querySelector('a[href="?'+name+'"]').setAttribute('aria-current','page')
+for(const [i,id] of pets.entries()){
+ const img=new Image()
+ img.src=await shot(id,...sets[name])
+ img.alt=names[i]
+ const save=document.createElement('a')
+ save.href=img.src
+ save.download=id+'-'+name+'.png'
+ save.style='padding:0;background:transparent;display:block'
+ save.append(img)
+ const card=document.createElement('figure')
+ card.append(save,names[i])
+ document.querySelector('main').append(card)
+}
+</script>

@@ -1,0 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import { readFile,writeFile,mkdir,cp } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),source=path.join(root,'science-lab-app/microbe-lab'),out=path.join(root,'exports/google-sites/microbe-lab');
+execFileSync(process.execPath,[path.join(source,'build.mjs'),out],{cwd:root,stdio:'inherit'});
+await mkdir(path.join(out,'review-source'),{recursive:true});
+await cp(source,path.join(out,'review-source/microbe-lab'),{recursive:true,filter:src=>!['node_modules','dist'].includes(path.basename(src))});
+await cp(path.join(root,'science-lab-app/node_modules/three/LICENSE'),path.join(out,'THREE-LICENSE.txt'));
+await cp(path.join(root,'science-lab-app/art-source/microbe-lab/IMAGE-PROMPT.md'),path.join(out,'IMAGE-PROMPT.md'));
+await cp(path.join(root,'science-lab-app/art-source/microbe-lab/INGREDIENTS-PROMPT.md'),path.join(out,'INGREDIENTS-PROMPT.md'));
+await writeFile(path.join(out,'使用說明.md'),`# 微生物研究所｜看不見的麵包師\n\n1. 直接開啟 microbe-lab.html 試玩，不需要登入、伺服器或網絡。\n2. Google Sites：插入 → 嵌入 → 嵌入程式碼，貼入 microbe-lab-embed.txt 全文。建議使用整頁嵌入；區塊嵌入建議高度至少 760px。\n3. 流程與空氣研究所、變化研究所一致：載入 → 觀察過場 → 觀察圖片 → 提問 → 假說過場 → 假說 → 3D 操作 → 分析過場 → 分析與反思 → 完成。\n4. 把量勺拖入材料碗，即會由右向左舀滿並自動提起。量壺移近杯口會逐漸對準傾斜，途中仍可拖開，對準後放手才倒水，用攪拌棒在杯內畫圈。亦可點材料標籤舀取、點容器標籤倒入，以及按「用棒攪拌」。量勺顯示實際分量，提起後可拖到杯口，放手倒入。實驗一的 A 不加酵母。先完成 A 的配料、攪拌及放置才解鎖 B，再解鎖 C。混合均勻後把容器拖到同字母溫控座，亦可按放置按鈕。\n5. 相同時間後比較體積，保存第一輪，進行第二輪溫度比較。完成兩輪再分析，完成三題實驗證據分析與結論反思後，直接進入研究完成及報告。\n6. 設定可選繁體中文／English、縮時速度、提示音及減少動態效果。語言切換保留當前進度；暫停、開啟視窗及離開分頁時暫停計時。重新載入會重新開始。\n7. 滑鼠拖動空白位置可轉動，滾輪縮放。所有必要操作均有可聚焦按鈕；M 攪拌、P 放置、空白鍵暫停。手機可點材料標籤舀取，再點容器標籤倒入；鍵盤聚焦材料後按住 Enter／空白鍵舀取。\n8. 完成後可查看及選取研究報告文字；直接開啟 HTML 可下載文字報告。若嵌入沙盒禁止下載，使用選取文字複製。\n\nHTML 和 TXT 完全相同，Three.js、程式、樣式及圖片均內嵌，不需要外部程式或 API。參考資料連結只有主動點擊才會開啟。程式未壓縮或混淆。\n\n供評審查看：review-source/microbe-lab。重建：安裝 Node 22.12 或以上，在該資料夾執行 npm install、npm test、npm run build，輸出位於 dist。Three.js 授權見 THREE-LICENSE.txt；AI 圖片提示詞見 IMAGE-PROMPT.md。\n\n科學界線：這是定性教學模擬，時間、溫度反應及相對體積均非實測數據。起始相對體積為 100；不以麵糰體積推論酵母數量，不以本次溫度比較推論所有酵母的最佳溫度。微觀窗是示意動畫。\n\nGoogle Sites 實際帳戶的貼入、嵌入高度及發布仍須在該帳戶預覽確認；本機使用 allow-scripts 沙盒及阻擋外部網絡的環境驗證。\n`);
+console.log(`Competition package: ${out}`);

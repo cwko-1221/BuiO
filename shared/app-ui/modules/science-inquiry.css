@@ -1,0 +1,182 @@
+/* ---- 科學探究閣: a feed of short videos; sharing one stays under the thumb ---- */
+[data-app-phone] main { padding: 12px 16px 8px; }
+[data-app-phone] :is(#roleLabel, .journey, .workspace-head, .refresh:not(.sq-again), #footerHint, #sectionTitle, .title-dot) { display: none; }
+[data-app-phone] .sq-again { width: 44px; height: 44px; margin-left: auto; padding: 0; color: var(--app-ink); }
+[data-app-phone] .sq-again .app-icon { width: 23px; height: 23px; }
+[data-app-phone] .sq-again:disabled .app-icon { animation: sq-turn .8s linear infinite; }
+@keyframes sq-turn { to { transform: rotate(360deg); } }
+[data-app-phone] body:not([data-scope="published"]) :is(.bui-hero, .reward-banner) { display: none; }
+[data-app-phone] body[data-role="teacher"] .bui-hero { display: none; }
+[data-app-phone] .reward-banner { display: flex; align-items: center; gap: 10px; margin: 10px 0 12px; padding: 10px 14px; border: 0; border-radius: 14px; background: #fff0cc; color: #6b4a06; font-size: 14px; line-height: 1.4; }
+[data-app-phone] .reward-banner .app-icon { flex: none; width: 24px; height: 24px; color: #a8730b; }
+[data-app-phone] .section-intro { margin: 0; }
+[data-app-phone] #sectionDescription { display: none; }
+[data-app-phone] .notice { display: none; }
+[data-app-phone] .notice.sq-failed { display: grid; justify-items: center; gap: 16px; margin: 40px 0 0; padding: 28px 20px; border-radius: 20px; background: var(--app-paper); color: var(--app-ink); font-size: 16px; text-align: center; }
+[data-app-phone] .notice.sq-failed .app-button { max-width: 220px; }
+
+/* a video of the feed */
+[data-app-phone] .video-grid { gap: 14px; }
+[data-app-phone] .video-card { border-color: var(--app-line); border-radius: 20px; background: var(--app-paper); animation: none; }
+[data-app-phone] .video-wrap { aspect-ratio: 16 / 9; background: #17271f; }
+[data-app-phone] .duration { top: 10px; bottom: auto; padding: 3px 8px; border-radius: 8px; background: #000000a6; font-weight: 650; }
+[data-app-phone] .card-content { padding: 12px 16px 14px; }
+[data-app-phone] .card-top { gap: 6px; margin-bottom: 8px; }
+[data-app-phone] :is(.kind-badge, .status-badge, .reward-badge) { padding: 3px 9px; border-radius: 9px; font-weight: 650; }
+[data-app-phone] .kind-badge { background: var(--app-teal-soft); color: #075e61; }
+[data-app-phone] .kind-badge.question { background: #ece7fb; color: #55418f; }
+[data-app-phone] .status-badge.pending { background: #fff0cc; color: #745008; }
+[data-app-phone] .status-badge.rejected { background: #fbe3dd; color: #96321f; }
+[data-app-phone] .status-badge.published { background: #e3f2e9; color: #1c5f42; }
+[data-app-phone] .reward-badge { background: #fff0cc; color: #745008; }
+[data-app-phone] .video-card h3 { margin: 0 0 4px; font-size: 17px; line-height: 1.4; }
+[data-app-phone] .video-description { max-height: none; margin: 0 0 8px; overflow: visible; font-size: 15px; line-height: 1.6; }
+[data-app-phone] .card-bottom { min-height: 44px; padding: 6px 0 0; border: 0; }
+[data-app-phone] .author { color: var(--app-ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
+[data-app-phone] .author small { color: var(--app-muted); font-weight: 400; }
+[data-app-phone] .like { justify-content: center; min-width: 68px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #f4ecdd; color: #5a4d3f; font-size: 15px; font-weight: 700; }
+[data-app-phone] .like svg { width: 21px; height: 21px; stroke-width: 2; }
+[data-app-phone] .like[aria-pressed="true"] { background: #fbe3dd; color: #b3402a; }
+[data-app-phone] .like:disabled { background: none; padding: 0; justify-content: flex-end; opacity: 1; cursor: default; }
+[data-app-phone] .teacher-comments { margin: 4px 0 6px; padding: 0; border: 0; }
+[data-app-phone] .teacher-comments h4 { display: none; }
+[data-app-phone] .teacher-comment { margin: 0 0 6px; padding: 10px 14px; border-radius: 4px 16px 16px; background: var(--app-teal-soft); }
+[data-app-phone] .comment-author { color: #075e61; }
+[data-app-phone] .teacher-comment p { margin: 2px 0 0; font-size: 15px; line-height: 1.55; }
+[data-app-phone] .review-note { margin: 8px 0 0; padding: 10px 14px; border-radius: 12px; background: #fff0cc; color: #5d4208; font-size: 15px; line-height: 1.55; }
+[data-app-phone] .pagination { padding: 14px 0; }
+[data-app-phone] .pagination .secondary { width: 100%; min-height: 48px; border-radius: 14px; font-size: 16px; }
+[data-app-phone] .empty { padding: 40px 20px; border: 0; border-radius: 20px; background: var(--app-paper); font-size: 15px; line-height: 1.6; }
+[data-app-phone] .empty strong { color: var(--app-ink); font-size: 18px; }
+[data-app-phone] .empty-symbol { width: 68px; height: 68px; background: var(--app-teal-soft); color: var(--app-teal); }
+[data-app-phone] .empty-symbol .app-icon { width: 32px; height: 32px; }
+[data-app-phone] .empty.sq-wait::before { content: ""; display: block; width: 34px; height: 34px; margin: 0 auto 14px; box-sizing: border-box; border: 4px solid var(--app-teal-soft); border-top-color: var(--app-teal); border-radius: 50%; animation: sq-turn .8s linear infinite; }
+[data-app-phone] .sq-dock .primary { gap: 10px; min-height: 54px; border-radius: 17px; background: var(--app-teal); color: #fff; font-size: 17px; font-weight: 750; }
+[data-app-phone] .sq-dock .app-icon { width: 24px; height: 24px; }
+
+/* the teacher's review */
+[data-app-phone] .review-filters:not([hidden]) { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin: 0 0 12px; padding: 3px; border-radius: 13px; background: #efe5d3; }
+[data-app-phone] .filter { min-height: 44px; padding: 4px; border-radius: 10px; background: none; color: #5a4d3f; font-size: 15px; font-weight: 650; }
+html:lang(en)[data-app-phone] .filter { padding: 4px 0; font-size: clamp(13px, 4vw, 15px); letter-spacing: -.01em; }
+[data-app-phone] .filter[aria-pressed="true"] { background: #fff; color: #075e61; font-weight: 800; box-shadow: 0 1px 4px #33291f2e; }
+[data-app-phone] .review-box { display: flex; gap: 8px; margin-top: 8px; padding-top: 0; border: 0; }
+[data-app-phone] .review-box :is(label, textarea) { display: none; }
+[data-app-phone] .public-comment-editor { flex: 1 1 0; margin: 0; padding: 0; border: 0; }
+[data-app-phone] .review-actions { flex: 2 1 0; flex-direction: row-reverse; flex-wrap: nowrap; margin: 0; }
+[data-app-phone] .review-box button { flex: 1 1 0; width: 100%; min-height: 48px; margin: 0; padding: 4px 6px; border: 0; border-radius: 14px; font-size: 15px; font-weight: 700; line-height: 1.2; }
+[data-app-phone] .review-box .secondary { background: #efe5d3; color: var(--app-ink); }
+[data-app-phone] .review-box .danger { background: #fbe3dd; color: #96321f; }
+html[data-app-phone] dialog::backdrop { backdrop-filter: none; }
+.sq-ask { display: grid; gap: 14px; padding: 0 8px 6px; }
+.sq-ask p { margin: 0; color: var(--app-muted); font-size: 15px; line-height: 1.55; }
+.sq-ask textarea { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 1px solid #cdbd9f; border-radius: 14px; background: #fff; color: var(--app-ink); font: inherit; font-size: 16px; line-height: 1.5; resize: none; }
+
+/* sending a video */
+html[data-app-phone] #uploadDialog[open][open] { display: flex; flex-direction: column; height: calc(100dvh - var(--app-top) - 12px); max-height: none !important; padding: 0; overflow: hidden; background: var(--app-bg); }
+[data-app-phone] #uploadDialog .dialog-heading { flex: none; align-items: center; min-height: 56px; box-sizing: border-box; padding: 6px 8px 6px 20px; border-bottom: 1px solid var(--app-line); background: var(--app-paper); }
+[data-app-phone] #uploadDialog .eyebrow, [data-app-phone] :is(#uploadLead, .file-symbol, #filePrompt, #selectedFile, #cancelUpload) { display: none; }
+[data-app-phone] #uploadDialog h2 { font-size: 18px; line-height: 1.6; }
+[data-app-phone] #closeUpload { display: grid; place-items: center; width: 44px; height: 44px; background: none; color: var(--app-ink); }
+[data-app-phone] #uploadForm { flex: 1; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; padding: 16px 16px 0; overflow-y: auto; overscroll-behavior: contain; }
+[data-app-phone] #uploadForm > * { flex: none; }
+[data-app-phone] .file-picker { margin: 0 0 16px; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column; }
+[data-app-phone] .file-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+[data-app-phone] .file-actions label { flex-direction: column; gap: 8px; min-height: 124px; box-sizing: border-box; border: 0; border-radius: 20px; background: var(--app-paper); color: var(--app-teal); font-size: 16px; font-weight: 750; box-shadow: inset 0 0 0 1px var(--app-line); }
+[data-app-phone] .file-actions #cameraLabel { order: -1; background: var(--app-teal); color: #fff; box-shadow: none; }
+[data-app-phone] .file-actions label .app-icon { width: 38px; height: 38px; }
+[data-app-phone] .file-actions > button { grid-column: 1 / -1; min-height: 44px; border: 0; border-radius: 14px; font-size: 14px; }
+[data-app-phone] #recordVideo { background: none; color: #075e61; font-weight: 650; }
+[data-app-phone] #stopRecording { min-height: 56px; background: var(--app-coral); color: #fff; font-size: 17px; font-weight: 750; }
+[data-app-phone] #fileLimit { order: 2; margin: 4px 0 0; }
+[data-app-phone] .preview { order: -1; max-height: 42dvh; margin: 0 0 10px; border-radius: 18px; background: #17271f; }
+[data-app-phone] #recordingStatus { order: -1; margin: 0 0 8px; color: #96321f; font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; }
+[data-app-phone] [data-step="recording"] :is(.file-actions label, #fileLimit), [data-app-phone] [data-step="chosen"] :is(#fileLimit, #recordVideo) { display: none; }
+[data-app-phone] [data-step="chosen"] .file-actions label { flex-direction: row; min-height: 46px; border-radius: 14px; background: #efe5d3; color: var(--app-ink); font-size: 15px; box-shadow: none; }
+[data-app-phone] [data-step="chosen"] .file-actions label .app-icon { width: 21px; height: 21px; }
+[data-app-phone] [data-step="chosen"] .file-actions #cameraLabel { background: #efe5d3; color: var(--app-ink); }
+[data-app-phone] [data-step="recording"] #uploadForm > :not(.file-picker, .form-error[class]) { display: none; }
+[data-app-phone] [data-step="sending"] #uploadForm > :not(.file-picker, .upload-progress), [data-app-phone] [data-step="sending"] .file-picker > :not(.preview) { display: none; }
+[data-app-phone] [data-step="sending"] .preview { pointer-events: none; }
+[data-app-phone] [data-step="sending"] .upload-progress { padding: 8px 8px 0; font-size: 17px; font-weight: 700; text-align: center; }
+[data-app-phone] [data-step="sending"] #closeUpload { visibility: hidden; }
+[data-app-phone] .kind-field { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2px; margin: 0 0 16px; padding: 3px; border-radius: 13px; background: #efe5d3; }
+[data-app-phone] .kind-field legend { display: none; }
+[data-app-phone] .kind-field label { position: relative; justify-content: center; min-height: 44px; border-radius: 10px; color: #5a4d3f; font-size: 15px; font-weight: 650; }
+[data-app-phone] .kind-field label:has(:checked) { background: #fff; color: #075e61; font-weight: 800; box-shadow: 0 1px 4px #33291f2e; }
+[data-app-phone] .kind-field input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+[data-app-phone] #uploadForm .field { margin-bottom: 14px; font-size: 14px; }
+[data-app-phone] #uploadForm .field :is(input, textarea) { box-sizing: border-box; min-height: 48px; margin-top: 6px; border-color: #cdbd9f; border-radius: 13px; background: #fff; font-size: 16px; }
+[data-app-phone] #uploadForm textarea { resize: none; line-height: 1.5; }
+[data-app-phone] .privacy-hint { position: relative; margin: 0 0 12px; padding: 12px 14px 12px 46px; border-radius: 14px; background: var(--app-teal-soft); color: #22484a; line-height: 1.6; }
+[data-app-phone] .privacy-hint .app-icon { position: absolute; top: 12px; left: 14px; width: 22px; height: 22px; color: var(--app-teal); }
+[data-app-phone] .form-error { order: -1; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fbe3dd; color: #96321f; font-size: 15px; line-height: 1.5; }
+[data-app-phone] .upload-progress { margin: 0 0 10px; font-size: 14px; }
+[data-app-phone] .upload-progress progress { -webkit-appearance: none; appearance: none; height: 10px; border: 0; border-radius: 5px; overflow: hidden; background: #e6dac5; }
+[data-app-phone] .upload-progress progress::-webkit-progress-bar { background: #e6dac5; }
+[data-app-phone] .upload-progress progress::-webkit-progress-value { border-radius: 5px; background: var(--app-teal); transition: width .3s; }
+[data-app-phone] .upload-progress progress:not([value]) { background: linear-gradient(90deg, #e6dac5 25%, var(--app-teal) 50%, #e6dac5 75%) 0 / 200% 100%; animation: sq-flow 1.4s linear infinite; }
+[data-app-phone] .upload-progress progress:not([value])::-webkit-progress-bar { background: none; }
+@keyframes sq-flow { from { background-position: 200% 0; } to { background-position: 0 0; } }
+[data-app-phone] .upload-progress p { margin: 12px 0 0; line-height: 1.5; }
+[data-app-phone] #uploadForm > .dialog-actions { position: sticky; z-index: 2; bottom: 0; order: 9; margin: auto -16px 0; padding: 10px 16px calc(10px + var(--app-bottom)); background: linear-gradient(transparent, var(--app-bg) 12px); }
+[data-app-phone] #submitUpload { flex: 1; min-height: 54px; border-radius: 17px; font-size: 17px; font-weight: 750; }
+
+@media (orientation: landscape) and (max-height: 480px) {
+  [data-app-phone] .bui-hero.bui-hero { display: none; }
+  html[data-app-phone] .sq-dock[data-app-dock] { justify-content: flex-end; pointer-events: none; padding: 6px 0; background: none; }
+  html[data-app-phone] .sq-dock[data-app-dock] > button { flex: none; min-height: 48px; padding: 0 22px; border-radius: 24px; pointer-events: auto; box-shadow: 0 4px 14px #33291f40; }
+  [data-app-phone] .video-grid { grid-template-columns: 1fr 1fr; }
+  [data-app-phone] #uploadForm .file-picker { max-width: 520px; width: 100%; margin-inline: auto; }
+}
+
+/* A letter with a tail (g, p, y) is not cut in the bar. */
+html[data-app-phone] [data-app-title][data-app-title][data-app-title], html[data-app-phone] .bui-title.bui-title.bui-title { line-height: 1.6; }
+
+/* 「告訴老師」 */
+[data-app-phone] .tell-more { width: 44px; height: 44px; color: #5a4d3f; }
+[data-app-phone] .card-bottom { gap: 4px; }
+[data-app-phone] .like { order: 1; }
+[data-app-phone] .tell-more { order: 2; }
+[data-app-phone] dialog.tell-dialog[open] { display: flex; flex-direction: column; }
+[data-app-phone] .tell-dialog > * { flex: none; }
+[data-app-phone] .tell-dialog .tell-buttons button { min-height: 52px; border-radius: 16px; font-size: 17px; }
+[data-app-phone] .tell-dialog .secondary, [data-app-phone] .tell-box .secondary { border: 0; background: #efe5d3; color: var(--app-ink); }
+[data-app-phone] .tell-waiting { margin: 0 0 12px; }
+/* Narrow phones: the rabbit stays whole beside the words. */
+@media (max-width: 350px) {
+  html[data-app-phone] .bui-hero.bui-hero.bui-hero.bui-hero { background: linear-gradient(90deg, var(--hero-wall, var(--b-soft)) 38%, transparent 44%), var(--hero) right -44px center / auto 104% no-repeat, var(--hero-wall, var(--b-soft)); }
+  html[data-app-phone] .bui-hero.bui-hero.bui-hero.bui-hero > * { max-width: 42%; }
+  html[data-app-phone] .bui-hero.bui-hero.bui-hero.bui-hero :is(h1, h2) { font-size: 17px; }
+}
+
+/* ---- on an iPad: the feed in columns; the review as a list with its video ---- */
+html[data-app-pad][data-app-phone] main { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 1160px; min-height: calc(100dvh - var(--app-top) - var(--app-bar) - 56px); margin: 0 auto; padding: 16px var(--app-gap) 0; }
+html[data-app-pad][data-app-phone] main > * { flex: none; }
+html[data-app-pad][data-app-phone] .bui-hero.bui-hero { margin-bottom: 4px; }
+html[data-app-pad][data-app-phone] .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-items: start; gap: 18px; }
+html[data-app-pad][data-app-phone] .video-grid > .empty { grid-column: 1 / -1; box-sizing: border-box; width: 100%; max-width: 640px; margin: 5vh auto 0; }
+html[data-app-pad][data-app-phone] .pagination .secondary { width: auto; min-width: 220px; }
+html[data-app-pad][data-app-phone] .pagination { text-align: center; }
+html[data-app-pad][data-app-phone] .notice.sq-failed { max-width: 560px; margin-inline: auto; }
+html[data-app-pad][data-app-phone] .sq-dock.sq-dock { margin-top: auto; }
+[data-sq-off] { display: none !important; }
+html[data-app-pad] .sq-side .review-filters:not([hidden]) { grid-template-columns: 1fr 1fr; grid-auto-flow: row; margin: 0; }
+html[data-app-pad]:lang(en) .sq-side .filter { font-size: 15px; }
+html[data-app-pad] .sq-side .pagination { padding: 10px 0 0; }
+html[data-app-pad] .sq-side .pagination .secondary { width: 100%; min-width: 0; }
+html[data-app-pad][data-app-phone] [data-app-split] > .video-grid { display: block; }
+html[data-app-pad][data-app-phone] [data-app-split] .video-card { max-width: 720px; }
+html[data-app-pad][data-app-phone] [data-app-split] .card-content { padding: 18px 20px 20px; }
+html[data-app-pad][data-app-phone] [data-app-split] .video-card h3 { font-size: 21px; }
+html[data-app-pad][data-app-phone] [data-app-split] .video-description { font-size: 16px; }
+html[data-app-pad][data-app-phone] [data-app-split] .review-box { gap: 12px; margin-top: 14px; }
+html[data-app-pad][data-app-phone] [data-app-split] .review-actions { gap: 12px; }
+/* Sending: as high as the form, not as the screen. */
+html[data-app-pad][data-app-phone] #uploadDialog[open][open] { width: min(600px, calc(100vw - 48px)); height: fit-content; max-height: calc(100dvh - var(--app-top) - 48px) !important; }
+html[data-app-pad][data-app-phone] .file-actions label { min-height: 104px; }
+html[data-app-pad][data-app-phone] [data-step="chosen"] .file-actions label { min-height: 46px; }
+html[data-app-pad][data-app-phone] #uploadForm > .dialog-actions { justify-content: flex-end; padding-bottom: 16px; }
+html[data-app-pad][data-app-phone] [data-app-split] .review-box :is(.public-comment-editor, .review-actions) { flex: 0 1 auto; }
+html[data-app-pad][data-app-phone] [data-app-split] .review-box { justify-content: space-between; }
+html[data-app-pad][data-app-phone] [data-app-split] .review-box button { flex: 1 1 auto; width: auto; padding: 4px 14px; white-space: nowrap; }
+@media (min-width: 1000px) { html[data-app-pad][data-app-phone] [data-app-split] .review-box button { min-width: 120px; } }

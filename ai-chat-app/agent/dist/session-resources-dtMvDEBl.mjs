@@ -1,0 +1,1 @@
+const e=new Set;function t(t){return e.add(t),()=>{e.delete(t)}}function n(t){let n=[];for(let r of e)try{r(t)}catch(e){n.push(e)}if(n.length>0)throw AggregateError(n,`Failed to cleanup session resources`)}export{t as n,n as t};

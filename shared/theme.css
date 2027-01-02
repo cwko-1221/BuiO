@@ -1,0 +1,47 @@
+/* One look for every module: warm paper, wood-brown ink, one teal for the main action. Loaded after a module's own
+   stylesheet. src/styles.css holds the same values for the portal, which ships as a single file. */
+:root {
+  --b-bg: #fbf4e8; --b-surface: #fffdf8; --b-soft: #f3efe2; --b-ink: #33291f; --b-muted: #6d6051; --b-line: #e8dcc8;
+  --b-teal: #0b7276; --b-teal-soft: #dff0ec; --b-coral: #b9432e; --b-green: #23724f; --b-amber: #8a5a00;
+  --b-radius: 20px; --b-shadow: 0 6px 18px rgba(107, 76, 38, .09);
+}
+/* The bar on top: the way out is always first, then the name of the page. */
+.bui-bar.bui-bar {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: flex-start; gap: 14px;
+  width: 100%; max-width: none; height: auto; min-height: 68px; margin: 0;
+  padding: 10px max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
+  border: 0; border-bottom: 1px solid var(--b-line); border-radius: 0;
+  background: var(--b-surface); color: var(--b-ink); box-shadow: none; backdrop-filter: none;
+}
+.bui-back.bui-back {
+  order: -1; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 46px; margin: 0; padding: 0 16px 0 12px;
+  border: 1px solid var(--b-line); border-radius: 14px; background: #fff; color: var(--b-ink);
+  font-size: 1rem; font-weight: 700; line-height: 1.2; text-decoration: none; white-space: nowrap; box-shadow: none; cursor: pointer;
+}
+.bui-back.bui-back:hover { background: var(--b-soft); }
+.bui-back.bui-back::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bui-title.bui-title { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--b-ink); font-size: 1.2rem; font-weight: 800; line-height: 1.25; letter-spacing: 0; }
+@media (max-width: 560px) {
+  .bui-bar.bui-bar { gap: 10px; min-height: 60px; padding-inline: 12px; }
+  .bui-back.bui-back { padding: 0 12px 0 9px; }
+  .bui-title.bui-title { font-size: 1.05rem; }
+}
+body { background: var(--b-bg); }
+/* A module's own picture (shared/art, drawn by scripts/platform-art) with the words on its plain left side. */
+.bui-hero.bui-hero {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; box-sizing: border-box; width: 100%; max-width: none;
+  min-height: clamp(250px, 27vw, 360px); padding: 28px clamp(22px, 4vw, 48px); border: 0; border-radius: 28px; overflow: hidden;
+  background: var(--b-soft) var(--hero) right center / cover no-repeat; color: var(--b-ink); box-shadow: none; text-align: left;
+}
+.bui-hero.bui-hero > * { max-width: var(--hero-text, min(31%, 400px)); }
+.bui-hero.bui-hero :is(h1, h2) { margin: 0 0 10px; color: var(--b-ink); font-size: clamp(1.65rem, 2.7vw, 2.4rem); font-weight: 900; line-height: 1.18; letter-spacing: 0; text-shadow: none; }
+.bui-hero.bui-hero p { margin: 0; color: #4a3d30; font-size: 1.08rem; line-height: 1.6; text-shadow: none; }
+@media (max-width: 720px) {
+  .bui-hero.bui-hero { justify-content: flex-start; min-height: 0; padding: 22px 20px calc(44vw + 12px); border-radius: 22px; background-position: right bottom; background-size: 100% 100%, auto 52vw; background-color: var(--hero-wall, var(--b-soft));
+    background-image: linear-gradient(var(--hero-wall, transparent) calc(100% - 51vw), transparent calc(100% - 38vw)), var(--hero); }
+  .bui-hero.bui-hero > * { max-width: 100%; }
+}

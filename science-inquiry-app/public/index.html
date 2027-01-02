@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <script defer data-network-only src="/shared/loading.js?v=20261201-network"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183d35">
+  <title>科學探究閣 · 杯澳學校</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23245642'/%3E%3Cpath d='M25 13h14m-11 0v17L16 49q-2 4 3 4h26q5 0 3-4L36 30V13M23 39h18' fill='none' stroke='%23d6ee92' stroke-width='4'/%3E%3C/svg%3E">
+  <script src="/shared/i18n.js"></script>
+  <link rel="stylesheet" href="/science-inquiry/styles.css?v=20261226">
+  <link rel="stylesheet" href="/shared/theme.css?v=20261226">
+  <link rel="stylesheet" href="/science-inquiry/reports.css?v=1">
+  <script src="/science-inquiry/app.js?v=1" defer></script>
+  <script src="/science-inquiry/reports.js?v=1" defer></script>
+  <script src="/shared/sound.js?v=2" data-arm></script>
+</head>
+<body>
+  <header class="topbar bui-bar"><a class="bui-back" id="backLink" href="/">返回平台</a><strong class="bui-title">科學探究閣</strong><span id="roleLabel"></span></header>
+  <main>
+    <section class="bui-hero" style="--hero:url('/shared/art/science-inquiry-hero.webp?v=20261226');--hero-wall:#ddeaa8">
+      <h1 id="pageTitle">科學探究閣<span class="title-dot">.</span></h1><p class="hero-description" id="heroDescription">每一個「為甚麼」，都是發現的開始。<br>拍下生活中的小發現，一起探索大世界。</p><button class="primary hero-button" id="openUpload" hidden>＋ 分享我的發現</button><p id="teacherLead" hidden></p>
+    </section>
+    <div class="journey" id="journey"><span><b>01</b> 留心觀察</span><i>→</i><span><b>02</b> 拍片提問</span><i>→</i><span><b>03</b> 審核後分享</span></div>
+    <p class="reward-banner" id="rewardInfo">每段影片首次通過老師審核，即可獲得 1,000 個寵物樂園金幣。</p>
+    <section class="workspace" aria-label="科學探究影片">
+      <div class="workspace-head"><div class="tabs" id="tabs" role="tablist" aria-label="影片分類"></div><button class="refresh" id="refresh" type="button">重新整理</button></div>
+      <div class="review-filters" id="reviewFilters" hidden></div>
+      <div class="section-intro"><h2 id="sectionTitle"></h2><p id="sectionDescription"></p></div>
+      <div class="notice" id="notice" role="status" hidden></div>
+      <div class="video-grid" id="videos" role="tabpanel" aria-live="polite"><div class="empty">正在載入科學探究影片…</div></div>
+      <div class="pagination"><button class="secondary" id="loadMore" hidden>載入更多</button></div>
+    </section>
+    <footer id="footerHint">保護自己和同學的私隱；安全觀察，讓好奇心帶路。</footer>
+  </main>
+  <dialog id="uploadDialog" aria-labelledby="uploadTitle">
+    <div class="dialog-heading"><div><p class="eyebrow">A LITTLE DISCOVERY</p><h2 id="uploadTitle">分享我的發現</h2></div><button class="icon-button" id="closeUpload" aria-label="關閉">✕</button></div>
+    <form id="uploadForm">
+      <p class="form-lead" id="uploadLead">你看到了甚麼有趣的現象？有甚麼想和同學一起研究？</p>
+      <div class="file-picker"><span class="file-symbol" aria-hidden="true">▷</span><strong id="filePrompt">用影片記錄你的發現</strong><p id="fileLimit">MP4、MOV、WebM · 最長 1 分鐘 · 最大 250 MB</p><div class="file-actions"><label class="secondary" for="videoFile" id="chooseLabel">選擇影片</label><input id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" hidden><label class="secondary" for="cameraFile" id="cameraLabel">拍攝影片</label><input id="cameraFile" type="file" accept="video/*" capture="environment" hidden><button class="secondary" type="button" id="recordVideo">開啟鏡頭錄影</button><button class="danger" type="button" id="stopRecording" hidden>停止錄影</button></div><p id="recordingStatus" role="status" hidden></p><video class="preview" id="preview" controls playsinline preload="metadata" hidden></video><p class="selected-file" id="selectedFile"></p></div>
+      <fieldset class="kind-field"><legend id="kindLegend">這次我想分享…</legend><label><input type="radio" name="kind" value="observation" checked><span id="observationLabel">科學發現</span></label><label><input type="radio" name="kind" value="question"><span id="questionLabel">科學疑問</span></label></fieldset>
+      <label class="field" for="videoTitle"><span id="titleLabel">給發現一個標題（選填）</span><input id="videoTitle" name="title" maxlength="100" placeholder="例如：為甚麼冰水杯外面會出現水珠？"></label>
+      <label class="field" for="description"><span id="descriptionLabel">說說你的觀察或疑問（選填）</span><textarea id="description" name="description" maxlength="2000" rows="3" placeholder="我觀察到… 我想知道…"></textarea></label>
+      <p class="privacy-hint" id="privacyHint">拍攝時請注意安全，避免拍到他人的樣貌或個人資料。系統會在保留清晰度的同時壓縮影片；老師審核發佈後，同學才會看到。每段影片首次通過審核，可獲得 1,000 個寵物樂園金幣。</p>
+      <div class="upload-progress" id="uploadProgress" hidden><progress id="progress" max="100" value="0"></progress><p id="progressText" role="status"></p></div><p class="form-error" id="uploadError" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="secondary" type="button" id="cancelUpload">取消</button><button class="primary" id="submitUpload" type="submit">提交老師審核 ↗</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

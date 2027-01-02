@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+const base='artifacts/pokemon-rpg-art-overhaul/user-animation-review/pokemon-video/meowth-nano-kling-v3/';
+const data=JSON.parse(await fs.readFile('artifacts/pokemon-rpg-art-overhaul/meowth-frame-analysis/seam.json','utf8'));
+let html=await fs.readFile(base+'index.html','utf8');
+if(!html.includes('x.lineTo(895,315)'))throw Error('Expected original crop not found; do not silently modify another preview');
+html=html.replace('const v=document.querySelector',`const seam=${JSON.stringify(data.seam)};const v=document.querySelector`);
+const before="x.moveTo(500,0);x.lineTo(815,0);x.lineTo(815,300);x.lineTo(895,315);x.lineTo(895,716);x.lineTo(500,716);x.closePath()}else{x.moveTo(815,0);x.lineTo(1284,0);x.lineTo(1284,716);x.lineTo(895,716);x.lineTo(895,315);x.lineTo(815,300);x.closePath()";
+const after="x.moveTo(500,0);x.lineTo(seam[0],0);for(let y=1;y<716;y++)x.lineTo(seam[y],y);x.lineTo(500,716);x.closePath()}else{x.moveTo(seam[0],0);x.lineTo(1284,0);x.lineTo(1284,716);x.lineTo(seam[715],715);for(let y=714;y>=0;y--)x.lineTo(seam[y],y);x.closePath()";
+if(!html.includes(before))throw Error('Original crop geometry not found');
+html=html.replace(before,after);
+html=html.replace('採固定折線遮罩分欄；請同時核對原片，細節可能受遮罩影響。','按全段影格中的空隙重新分欄；細線相距極近，請同時核對原片。');
+await fs.writeFile(base+'index.html',html);
+console.log(JSON.stringify({url:'http://127.0.0.1:3189/pokemon-video/meowth-nano-kling-v3/?crop=2',sourceUnchanged:true,analyzedFrames:data.frames,seamForegroundSamples:data.touched}));

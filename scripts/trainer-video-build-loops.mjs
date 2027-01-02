@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
+const run=promisify(execFile),id=process.argv[2];if(!['azure','violet','blaze'].includes(id))throw Error('Known trainer only');
+const source=`pokemon-rpg-app/art-sources/overhaul/trainer-video-production/${id}/${id}-walk-three-view-seedance-fast-v1.mp4`,dir=`artifacts/pokemon-rpg-art-overhaul/trainer-video-production/${id}`;
+await fs.mkdir(dir+'/loop-review',{recursive:true});await run('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',source,'-vf','scale=384:216,crop=384:108:0:108','-pix_fmt','rgb24','-f','rawvideo',dir+'/loop-review/lower-body.rgb']);
+const raw=await fs.readFile(dir+'/loop-review/lower-body.rgb'),stride=384*108*3,count=raw.length/stride;
+const minFrame=24,maxFrame=Math.min(count-3,Math.floor((count/24-.3)*24));
+function distance(a,b){let sum=0,n=0;for(let p=0;p<stride;p+=6){const d=raw[a*stride+p]-raw[b*stride+p];sum+=d*d;n++}return sum/n}
+const periods=[];for(let period=18;period<=36;period++){let score=0,n=0;for(let f=minFrame;f+period<maxFrame;f+=2){score+=distance(f,f+period);n++}periods.push({period,score:score/n})}periods.sort((a,b)=>a.score-b.score);
+const cuts=[];for(const {period}of periods.slice(0,4))for(let s=minFrame+2;s+period<maxFrame-2;s++){let d=0;for(let k=-2;k<=2;k++)d+=distance(s+k,s+period+k);cuts.push({startFrame:s,endFrameExclusive:s+period,frameCount:period,startSeconds:s/24,endSeconds:(s+period)/24,duration:period/24,score:d/5})}cuts.sort((a,b)=>a.score-b.score);
+const selected=[];for(const c of cuts){if(selected.every(p=>Math.abs(p.startFrame-c.startFrame)>8))selected.push(c);if(selected.length===3)break}
+for(let i=0;i<selected.length;i++){const c=selected[i];c.id=String.fromCharCode(65+i);c.file=`loop-${c.id}.mp4`;await run('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',source,'-vf',`trim=start_frame=${c.startFrame}:end_frame=${c.endFrameExclusive},setpts=PTS-STARTPTS`,'-an','-c:v','libx264','-crf','18','-pix_fmt','yuv420p',dir+'/'+c.file])}
+const result={id,source,fps:24,frameCount:count,searchRangeSeconds:[minFrame/24,maxFrame/24],method:'Chronological native frames, fixed full-width picture; pixel recurrence only suggests cuts. No interpolation, reversal, per-frame scale or pose correction.',selected,userAccepted:false,atlasInstalled:false,newGenerationCalls:0};await fs.writeFile(dir+'/loop-candidates.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));

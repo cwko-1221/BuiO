@@ -1,0 +1,193 @@
+/* ---- 音素列車 ---- */
+[data-app-phone] :is(.user-chip, .top-actions, .eyebrow:not(#wordMode)) { display: none !important; }
+[data-app-phone] main { width: auto; margin: 0; padding: 12px 16px 16px; }
+[data-app-phone] .panel { box-shadow: none; }
+[data-app-phone] .summary-row[hidden] { display: none; }
+/* Messages come in under the bar, away from the buttons. */
+[data-app-phone] .toast { top: calc(var(--app-top) + 62px); bottom: auto; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); border-radius: 16px; font-size: 15px; line-height: 1.4; text-align: center; transform: translate(-50%, -20px); }
+/* On a small phone the word stands right under the bar: the message comes in between the track and the carriages. */
+@media (max-height: 620px) and (orientation: portrait) { [data-app-phone] .toast.toast { top: auto; bottom: calc(var(--app-bottom) + 142px); } }
+[data-app-phone] .toast.show { transform: translate(-50%, 0); }
+
+/* figures */
+[data-app-phone] .summary-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 16px; }
+[data-app-phone] .summary-card { flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 84px; padding: 10px 4px; border-radius: 16px; background: var(--app-paper); text-align: center; }
+[data-app-phone] .summary-card .summary-icon { width: 26px; height: 26px; background: none; font-size: 20px; color: var(--app-teal); }
+[data-app-phone] .summary-card strong { font-size: 20px; line-height: 1.15; }
+[data-app-phone] .summary-card span { margin: 0; line-height: 1.3; }
+
+/* lines: one row each */
+[data-app-phone] .section-heading { margin: 0 4px 10px; }
+[data-app-phone] .section-heading h2 { margin: 0; font-size: 18px; }
+[data-app-phone] .ph-note { margin: 16px 4px 0; color: var(--app-muted); font-size: 13px; line-height: 1.55; }
+[data-app-phone] .level-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; overflow: hidden; border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); }
+[data-app-phone] .level-card { display: grid; grid-template-columns: 56px minmax(0, 1fr) 12px; align-items: center; gap: 1px 12px; min-height: 84px; padding: 12px 16px 12px 12px; border: 0; border-radius: 0; background: none; transform: none; box-shadow: none; }
+[data-app-phone] .level-card + .level-card { border-top: 1px solid #f0e7d8; }
+[data-app-phone] .level-card-head { grid-area: 1 / 1 / 4; display: block; }
+[data-app-phone] .level-number { display: none; }
+[data-app-phone] .level-badge { box-sizing: border-box; width: 56px; min-width: 0; height: 56px; padding: 2px; border-radius: 16px; font-size: 18px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+[data-app-phone] .level-card:nth-child(3n + 2) .level-badge { background: var(--app-teal-soft); }
+[data-app-phone] .level-card:nth-child(3n) .level-badge { background: #ece7f8; }
+[data-app-phone] .level-card h3 { grid-area: 1 / 2; margin: 0; font-size: 17px; line-height: 1.3; }
+[data-app-phone] .level-card .subtitle { grid-area: 2 / 2; color: var(--app-muted); font-size: 14px; font-weight: 500; }
+[data-app-phone] .level-card > p { display: none; }
+[data-app-phone] .level-card-footer { grid-area: 3 / 2; flex-direction: row-reverse; justify-content: flex-end; gap: 10px; margin-top: 4px; color: var(--app-muted); }
+[data-app-phone] .mini-progress { flex: 1; width: auto; max-width: 120px; height: 6px; background: #eee3d0; }
+[data-app-phone] .level-card::after { content: ""; grid-area: 1 / 3 / 4; width: 8px; height: 8px; border: solid #a08d73; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+[data-app-phone] .accent-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; padding: 14px; border-radius: 18px; }
+[data-app-phone] .accent-compare > div { grid-column: 1 / -1; }
+[data-app-phone] .secondary-button { min-height: 46px; border-color: var(--app-line); border-radius: 13px; background: #fff; font-size: 15px; font-weight: 700; }
+
+/* one word on one screen */
+[data-app-phone] body[data-game] { box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
+[data-app-phone] body[data-game] main { flex: 1; min-height: 0; display: flex; padding: 0; }
+[data-app-phone] body[data-game] #accentPreviewPanel { display: none; }
+[data-app-phone] #gameScreen:not(.hidden) { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+[data-app-phone] .game-toolbar { flex: none; display: flex; gap: 12px; margin: 0; padding: 8px 16px; }
+[data-app-phone] #backToLevels { display: none; }
+[data-app-phone] .journey-progress { flex: 1; flex-direction: row-reverse; gap: 10px; color: var(--app-ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+[data-app-phone] .progress-track { flex: 1; height: 8px; background: #e6dac5; }
+[data-app-phone] .star-counter { min-width: 0; font-size: 17px; }
+[data-app-phone] .play-card { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: clamp(6px, 1.5dvh, 14px); margin: 0; padding: 0 16px 10px; border: 0; border-radius: 0; background: none; overflow: visible; }
+[data-app-phone] .sky-scene { display: none; }
+[data-app-phone] .target-card { flex: none; justify-content: flex-start; gap: 14px; box-sizing: border-box; width: 100%; max-width: 560px; min-height: 0; margin: 0 auto; padding: 10px 14px 10px 10px; border-radius: 20px; background: var(--app-paper); box-shadow: none; }
+[data-app-phone] .target-card > div { flex: 1; min-width: 0; }
+[data-app-phone] .target-picture { width: clamp(76px, 13dvh, 112px); height: clamp(76px, 13dvh, 112px); border-radius: 14px; }
+[data-app-phone] #wordMode, [data-app-phone] .audio-note:not(.error) { display: none; }
+[data-app-phone] .target-card h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; }
+[data-app-phone] .sound-button { width: 100%; min-height: 46px; border: 0; border-radius: 13px; font-size: 16px; }
+[data-app-phone] .track-zone { flex: 1 1 130px; box-sizing: border-box; width: 100%; max-width: 560px; min-height: 104px; max-height: 210px; margin: 0 auto; align-items: flex-end; padding: 8px 12px 24px; border-width: 2px; border-radius: 20px; overflow: hidden; }
+[data-app-phone] .rail { left: 0; right: 0; bottom: 12px; height: 6px; border-width: 3px 0; }
+[data-app-phone] .rail::before { top: -8px; height: 16px; }
+[data-app-phone] .locomotive { flex: none; font-size: 50px; }
+[data-app-phone] .joined-train { margin-bottom: 9px; flex: 0 1 auto; min-width: 0; min-height: 0; }
+[data-app-phone] .joined-carriage { flex: 1 1 74px; box-sizing: border-box; min-width: 0; width: 74px; height: 64px; margin-left: 4px; padding: 2px; border-width: 2.5px; font-size: 24px; line-height: 1.15; }
+[data-app-phone] .joined-carriage small { font-weight: 600; }
+[data-app-phone] .joined-carriage::before, [data-app-phone] .joined-carriage::after { bottom: -10px; width: 13px; height: 13px; border-width: 2.5px; }
+[data-app-phone] .joined-carriage::before { left: 7px; }
+[data-app-phone] .joined-carriage::after { right: 7px; }
+[data-app-phone] .track-zone:is([data-count="5"], [data-count="6"], [data-count="7"]) .joined-carriage { font-size: 19px; }
+[data-app-phone] .drop-hint { align-self: center; margin-left: 12px; font-size: 15px; line-height: 1.4; }
+[data-app-phone] .blend-readout { flex: none; display: flex; align-items: baseline; justify-content: center; gap: 10px; min-width: 0; margin: 0 auto; padding: 6px 16px; border-radius: 14px; }
+[data-app-phone] .blend-readout strong { font-size: 24px; line-height: 1.3; }
+[data-app-phone] .blend-readout small { display: none; }
+[data-app-phone] .carriage-bank { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; box-sizing: border-box; width: 100%; max-width: 560px; min-height: 0; margin: 0 auto; padding: 6px 2px 8px; border: 0; background: none; }
+[data-app-phone] .carriage-bank:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-app-phone] .carriage-bank:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-app-phone] .carriage { display: grid; align-content: center; box-sizing: border-box; width: 100%; min-height: clamp(62px, 11dvh, 92px); padding: 4px; border-radius: 15px; box-shadow: 0 5px 0 #d2a735; }
+[data-app-phone] .carriage .letters { font-size: clamp(24px, 4dvh, 32px); line-height: 1.15; }
+[data-app-phone] .carriage-slot .mini-sound { top: -8px; right: -5px; width: 36px; min-width: 0; height: 36px; min-height: 0; display: grid; place-items: center; padding: 0; color: var(--app-teal); font-size: 18px; }
+[data-app-phone] .carriage-slot .mini-sound::after { content: ""; position: absolute; inset: -5px; }
+[data-app-phone] .game-actions { flex: none; display: flex; flex-direction: row; gap: 10px; box-sizing: border-box; width: 100%; max-width: 560px; margin: 0 auto; }
+[data-app-phone] .game-actions button { flex: 1; min-height: 50px; padding: 0 8px; border-radius: 15px; font-size: 16px; box-shadow: none; }
+[data-app-phone] .game-actions .primary-button { flex: 1.5; }
+
+/* arrived */
+[data-app-phone]:has(.celebration:not(.hidden)) { --app-bar-color: #a39e98; }
+[data-app-phone] .result-actions { flex-direction: row; }
+[data-app-phone] .celebration { place-items: end stretch; padding: 0; background: rgba(35, 28, 20, .42); backdrop-filter: none; }
+[data-app-phone] .result-card { box-sizing: border-box; width: 100%; padding: 28px 20px calc(16px + var(--app-bottom)); border: 0; border-radius: 26px 26px 0 0; animation: app-sheet-in .22s cubic-bezier(.2, .8, .3, 1); }
+[data-app-phone] .result-emoji { font-size: 52px; line-height: 1; color: #d28a00; }
+[data-app-phone] .result-card h2 { margin: 10px 0 4px; font-size: 25px; }
+[data-app-phone] .result-card p { margin: 0; font-size: 16px; }
+[data-app-phone] .result-stars { margin: 10px 0 18px; font-size: 40px; line-height: 1.1; }
+[data-app-phone] .result-actions button { flex: 1; min-height: 52px; padding: 0 8px; border-radius: 15px; font-size: 16px; box-shadow: none; }
+
+/* teachers */
+[data-app-phone] .teacher-main > .bui-hero { display: none; }
+[data-app-phone] .filter-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; padding: 0; border: 0; border-radius: 0; background: none; }
+[data-app-phone] .filter-panel label { gap: 4px; min-width: 0; font-weight: 600; }
+[data-app-phone] .filter-panel select { width: 100%; min-height: 48px; border-color: var(--app-line); border-radius: 13px; font-size: 16px; font-weight: 650; background-color: #fff; }
+[data-app-phone] #refreshSummary { display: none; }
+[data-app-phone] .accent-panel { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin: 0 0 12px; padding: 14px; border-radius: 18px; }
+[data-app-phone] .accent-panel > div { grid-column: 1 / -1; }
+[data-app-phone] .accent-panel h2 { margin: 0 0 2px; font-size: 17px; }
+[data-app-phone] .accent-panel p { font-size: 14px; line-height: 1.45; }
+[data-app-phone] .accent-panel label > span { display: none; }
+[data-app-phone] .accent-panel #saveAccent { min-height: 50px; padding: 0 18px; border-radius: 13px; font-size: 0; box-shadow: none; }
+[data-app-phone] .accent-panel #saveAccent::after { content: "儲存"; font-size: 16px; }
+[data-app-phone]:lang(en) .accent-panel #saveAccent::after { content: "Save"; }
+[data-app-phone] .accent-panel:has(#saveAccent:disabled) > :not(div) { display: none; }
+[data-app-phone] .table-panel { padding: 0; border: 0; background: none; }
+[data-app-phone] .table-panel .section-heading { margin: 4px 4px 10px; }
+[data-app-phone] .table-panel .section-heading p { margin: 2px 0 0; font-size: 13px; }
+[data-app-phone] .table-wrap { overflow: hidden; border-color: var(--app-line); border-radius: 18px; background: var(--app-paper); }
+[data-app-phone] .table-wrap :is(table, tbody) { display: block; min-width: 0; background: none; }
+[data-app-phone] .table-wrap thead { display: none; }
+[data-app-phone] .table-wrap tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 3px 12px; min-height: 64px; box-sizing: border-box; padding: 10px 16px; }
+[data-app-phone] .table-wrap tr + tr { border-top: 1px solid #f0e7d8; }
+[data-app-phone] .table-wrap td { display: block; padding: 0; border: 0; color: var(--app-muted); font-size: 13px; white-space: normal; }
+[data-app-phone] .table-wrap td:nth-child(1) { grid-area: 1 / 1; color: var(--app-ink); font-size: 16px; font-weight: 700; }
+[data-app-phone] .table-wrap td:nth-child(1) small { color: var(--app-muted); font-size: 13px; font-weight: 500; }
+[data-app-phone] .table-wrap td:nth-child(4) { grid-area: 1 / 2; color: var(--app-ink); font-size: 15px; font-weight: 700; }
+[data-app-phone] .table-wrap td:nth-child(5) { grid-area: 1 / 3; min-width: 46px; color: #8a5800; font-size: 15px; font-weight: 800; text-align: right; }
+[data-app-phone] .table-wrap td:nth-child(2) { grid-area: 2 / 1; }
+[data-app-phone] .table-wrap td:nth-child(3) { grid-area: 2 / 1; justify-self: end; }
+[data-app-phone] .table-wrap td:nth-child(6) { grid-area: 2 / 2 / 3 / 4; text-align: right; }
+[data-app-phone] .table-wrap td[colspan] { grid-area: 1 / 1 / 2 / 4; padding: 20px 0; font-size: 15px; font-weight: 500; text-align: center; }
+
+/* On its side: the word and the train on the left, the carriages on the right. */
+@media (orientation: landscape) and (max-height: 480px) {
+  [data-app-phone] .game-toolbar { padding: 4px 16px 6px; }
+  [data-app-phone] .play-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px 16px; padding-bottom: 8px; }
+  [data-app-phone] .target-card { grid-area: 1 / 1; padding: 6px 12px 6px 6px; }
+  [data-app-phone] .target-picture { width: 74px; height: 74px; }
+  [data-app-phone] .target-card h2 { margin: 0 0 4px; font-size: 18px; }
+  [data-app-phone] .track-zone { grid-area: 2 / 1; min-height: 0; max-height: none; height: 100%; }
+  [data-app-phone] .blend-readout { grid-area: 3 / 1; }
+  [data-app-phone] .carriage-bank { grid-area: 1 / 2 / 3 / 3; align-content: center; }
+  [data-app-phone] .game-actions { grid-area: 3 / 2; }
+  [data-app-phone] .audio-note.error { grid-area: 2 / 1; align-self: start; }
+  [data-app-phone] .celebration { place-items: end center; }
+  [data-app-phone] .result-card { width: min(560px, 100%); padding-top: 14px; }
+  [data-app-phone] .result-emoji { display: none; }
+}
+/* A wrong carriage shakes and blushes once; it does not stay red over the right one. */
+[data-app-phone] .track-zone.wrong { border-color: rgba(15, 139, 141, .28); background: rgba(240, 251, 248, .7); animation: shake .28s linear, ph-wrong 1.4s ease-out; }
+@keyframes ph-wrong { from { border-color: #e65050; background: #fff0ee; } }
+[data-app-phone] .summary-row[hidden] + .section-heading { margin-top: 16px; }
+
+/* A letter with a tail (g, p, y) is not cut in the bar. */
+html[data-app-phone] [data-app-title][data-app-title][data-app-title], html[data-app-phone] .bui-title.bui-title.bui-title { line-height: 1.6; }
+/* Narrow phones: the date has a line of its own. */
+@media (max-width: 350px) { [data-app-phone] .table-wrap td:nth-child(6) { grid-area: 3 / 1 / 4 / 4; text-align: left; } }
+@media (max-width: 350px) { [data-app-phone] .table-wrap td:nth-child(3) { grid-area: 2 / 2 / 3 / 4; justify-self: end; } }
+
+/* ---- on an iPad ---- */
+html[data-app-pad][data-app-phone] main { box-sizing: border-box; width: 100%; max-width: 1040px; margin: 0 auto; padding: 16px var(--app-gap) 24px; }
+html[data-app-pad][data-app-phone] .summary-row { gap: 12px; }
+html[data-app-pad] .level-grid.level-grid { grid-template-columns: 1fr 1fr; gap: 14px; overflow: visible; border: 0; border-radius: 0; background: none; }
+html[data-app-pad] .level-grid .level-card.level-card { min-height: 100px; padding: 16px 18px 16px 16px; border: 1px solid var(--app-line); border-radius: 20px; background: var(--app-paper); }
+/* One word: the picture, the train and its carriages close together in the middle. */
+html[data-app-pad][data-app-phone] body[data-game] main { max-width: none; padding: 0; }
+html[data-app-pad][data-app-phone] .play-card { justify-content: center; gap: clamp(14px, 2.6dvh, 30px); padding-bottom: calc(20px + var(--app-bottom)); }
+html[data-app-pad][data-app-phone] .play-card > * { max-width: 760px; }
+html[data-app-pad][data-app-phone] .game-toolbar { box-sizing: border-box; width: 100%; max-width: 808px; margin: 0 auto; padding: 14px 24px; }
+html[data-app-pad][data-app-phone] .target-card { gap: 24px; max-width: 760px; padding: 16px 24px 16px 16px; }
+html[data-app-pad][data-app-phone] .target-picture { width: clamp(112px, 17dvh, 170px); height: clamp(112px, 17dvh, 170px); }
+html[data-app-pad][data-app-phone] .target-card h2 { font-size: 28px; }
+html[data-app-pad][data-app-phone] .target-card .sound-button { width: auto; min-width: 260px; min-height: 52px; font-size: 17px; }
+html[data-app-pad][data-app-phone] .track-zone { flex: 0 1 230px; max-width: 760px; min-height: 150px; max-height: 230px; padding: 8px 24px 26px; }
+html[data-app-pad][data-app-phone] .locomotive { font-size: 68px; }
+html[data-app-pad][data-app-phone] .joined-carriage { flex: 0 1 112px; width: 112px; height: 88px; font-size: 34px; }
+html[data-app-pad][data-app-phone] .drop-hint { font-size: 17px; }
+html[data-app-pad][data-app-phone] .carriage-bank { gap: 18px 20px; max-width: 760px; }
+html[data-app-pad][data-app-phone] .carriage { min-height: 104px; }
+html[data-app-pad][data-app-phone] .carriage .letters { font-size: 40px; }
+html[data-app-pad][data-app-phone] .carriage-slot .mini-sound { width: 44px; height: 44px; font-size: 21px; }
+html[data-app-pad][data-app-phone] .game-actions { justify-content: center; max-width: 760px; }
+html[data-app-pad][data-app-phone] .game-actions button { flex: 0 1 240px; }
+html[data-app-pad][data-app-phone] .celebration { place-items: center; }
+html[data-app-pad][data-app-phone] .result-card { width: min(480px, calc(100vw - 48px)); padding: 32px 28px 28px; border-radius: 26px; animation: none; }
+/* The teacher's page: classes and the chosen one. */
+html[data-app-pad] .filter-panel.filter-panel { display: block; margin: 0; }
+html[data-app-pad] .filter-panel label { display: grid; }
+html[data-app-pad] .filter-panel label:has(#className) { display: none; }
+html[data-app-pad][data-app-two] .filter-panel.filter-panel { display: flex; flex-flow: column nowrap; align-items: stretch; }
+html[data-app-pad] [data-ph-off] { display: none !important; }
+html[data-app-pad][data-app-phone] .teacher-main .summary-row { margin-top: 0; }
+html[data-app-pad][data-app-phone] .accent-panel { padding: 16px 18px; }
+html[data-app-pad][data-app-phone] .accent-panel > div { grid-column: 1 / -1; }
+html[data-app-pad][data-app-phone] .accent-panel > label { max-width: 360px; }
+html[data-app-pad][data-app-phone] .table-panel .section-heading { flex-wrap: wrap; gap: 2px 14px; }
+html[data-app-pad][data-app-phone] .table-panel .section-heading p { max-width: none; }

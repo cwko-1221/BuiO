@@ -1,0 +1,284 @@
+/* 欠交功課 on a phone. [data-app-phone] is written twice to stand above the app's earlier rules. */
+html[data-app-phone][data-app-phone] body { background: var(--app-bg); }
+html[data-app-phone][data-app-phone] .bui-bar .date-chip, html[data-app-phone][data-app-phone] .panel-head { display: none; }
+html[data-app-phone][data-app-phone] .hw-layout.hw-layout { display: block; max-width: 640px; margin: 0 auto; padding: 12px 12px 0; }
+html[data-app-phone][data-app-phone] .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+html[data-app-phone][data-app-phone] .panel.panel { min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-app-phone][data-app-phone] :is(.main > .notice, .student-message-bottom) { display: none; }
+html[data-app-phone][data-app-phone] .notice.notice { margin: 0 0 12px !important; padding: 10px 14px; border: 0; border-radius: 14px; background: #e8f1fb; color: #1f568c; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+html[data-app-phone][data-app-phone] .main > .notice.error { display: block; margin: 0 !important; background: #fdebe5; color: #8e2c1a; }
+html[data-app-phone] .app-sheet .hw-about { margin: 6px 10px 12px; color: var(--app-muted); font-size: 16px; line-height: 1.65; }
+html:not([data-app-phone]) :is(.hw-day, .hw-step, .hw-tools, .hw-none, .hw-pieces, .hw-count, .hw-total, .hw-explain, .hw-file, .hw-more) { display: none !important; }
+
+/* ---- what is being looked at: a short row of fields with their names inside ---- */
+html[data-app-phone][data-app-phone] .panel .filters.filters.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; overflow: visible; }
+html[data-app-phone][data-app-phone] .filters > div:empty { display: none; }
+html[data-app-phone][data-app-phone] .filters .field.field { position: relative; display: block; flex: 1 1 90px; min-width: 0; max-width: none; }
+html[data-app-phone][data-app-phone] .filters .field.field[data-hw-main] { flex: 2 1 120px; }
+html[data-app-phone][data-app-phone] .filters .field.field[data-hw-class] { flex: 0 1 80px; }
+html[data-app-phone][data-app-phone] .filters .field.field[data-hw-year] { flex: 0 1 112px; order: 5; }
+html[data-app-phone][data-app-phone] .filters .field.field[data-hw-date] { flex: 1 1 44%; }
+html[data-app-phone][data-app-phone] .filters .field.field > label { position: absolute; z-index: 1; left: 13px; top: 8px; color: var(--app-muted); font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+html[lang^="en"][data-app-phone][data-app-phone] .filters .field.field[data-hw-class] { flex-basis: 96px; }
+html[data-app-phone][data-app-phone] .filters .field.field > :is(select, input) { display: block; width: 100%; height: 58px; min-height: 58px; margin: 0; padding: 22px 28px 4px 12px; border: 1px solid var(--app-line); border-radius: 14px; background-color: #fff; color: var(--app-ink); font-size: 16px; font-weight: 700; line-height: 1.3; }
+html[data-app-phone][data-app-phone] .filters .field.field > input[type="date"] { padding-right: 8px; -webkit-appearance: none; appearance: none; text-align: left; }
+html[data-app-phone][data-app-phone] .filters .field.field > input[readonly] { border-color: transparent; background: #f3ead9; color: var(--app-muted); }
+html[data-app-phone][data-app-phone] .filters .field.field > select { background-position: right 8px bottom 10px; }
+html[data-app-phone][data-app-phone] .filters .field.field:has([data-app-segmented]) { flex: 1 0 100%; order: 6; }
+html[data-app-phone][data-app-phone] .filters .field.field:has([data-app-segmented]) > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone][data-app-phone] .teacher-class-filter .field.field:has([data-app-segmented]) { flex: 1 1 50%; order: 0; }
+html[data-app-phone][data-app-phone] .teacher-class-filter .field.field .app-segments { height: 58px; align-items: stretch; }
+/* The day, with an arrow on each side. */
+html[data-app-phone][data-app-phone] .filters .field.field[data-hw-day] { flex: 1 0 100%; order: -1; display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; height: 52px; border: 1px solid var(--app-line); border-radius: 14px; background: #fff; }
+html[data-app-phone][data-app-phone] .filters .field[data-hw-day] > label { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone][data-app-phone] .filters .field[data-hw-day] > input[type="date"] { grid-area: 1 / 2; height: 50px; min-height: 50px; padding: 0; border: 0; background: none; opacity: 0; }
+.hw-day { grid-area: 1 / 2; color: var(--app-ink); font-size: 16px; font-weight: 700; text-align: center; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hw-step { grid-area: 1 / 1; height: 50px; margin: 0; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--app-teal); }
+.hw-step.is-next { grid-area: 1 / 3; }
+.hw-step::before { content: ""; display: block; width: 11px; height: 11px; margin: 0 auto; border: solid currentColor; border-width: 0 0 2.6px 2.6px; transform: translateX(2px) rotate(45deg); }
+.hw-step.is-next::before { transform: translateX(-2px) rotate(-135deg); }
+.hw-step:disabled { color: #cfc3ae; }
+
+.hw-chips { display: flex; gap: 8px; margin: 0 -12px; padding: 0 12px; overflow-x: auto; overscroll-behavior-x: contain; }
+.hw-chips[hidden] { display: none; }
+.hw-chip { flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 220px; min-height: 44px; margin: 0; padding: 6px 15px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-paper); color: var(--app-ink); font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hw-chip[aria-pressed="true"] { border-color: var(--app-teal); background: var(--app-teal); color: #fff; }
+.hw-chip b { min-width: 14px; padding: 2px 6px; border-radius: 10px; background: #fbe3dc; color: #97301d; font-size: 13px; line-height: 1.25; text-align: center; }
+.hw-chip[aria-pressed="true"] b { background: #ffffff33; color: #fff; }
+.hw-chip.is-add { border-style: dashed; border-color: #a9c6bf; background: none; color: var(--app-teal); }
+.hw-chip.is-add::before { content: "+"; font-size: 19px; line-height: 1; }
+
+/* ---- a teacher's classes ---- */
+html[data-app-phone][data-app-phone] :is(.teacher-class-total, [data-buio-homework-filters], [data-buio-homework-empty], .teacher-class-card-head, .missing-record-heading, [data-hw-off]):not(#x) { display: none !important; }
+.hw-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+html[data-app-phone][data-app-phone] .teacher-class-card.teacher-class-card { overflow: visible; border: 0; border-radius: 0; background: none; }
+html[data-app-phone][data-app-phone] .missing-record-list.missing-record-list { display: block; padding: 0; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; overflow: clip; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row:not(.missing-record-heading) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 98px; grid-template-areas: "student status" "homework status" "date status"; gap: 2px 10px; align-items: center; min-width: 0; padding: 12px 12px 12px 14px; border: 0; border-top: 1px solid #f0e7d7; border-radius: 0; background: none; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row > span:nth-child(2) strong { display: block; color: var(--app-ink); font-size: 16px; line-height: 1.35; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row > span:nth-child(2) small { display: none; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row > span:nth-child(3) { padding: 0; background: none; color: #4a3f33; font-size: 15px; line-height: 1.4; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row > span:nth-child(1) { color: var(--app-muted); font-size: 13px; line-height: 1.4; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row > span:nth-child(1) small { display: inline; margin: 0; font-size: 13px; color: inherit; }
+html[data-app-phone][data-app-phone] .missing-record-row.missing-record-row > .missing-record-status { display: contents; }
+html[data-app-phone][data-app-phone] .missing-record-status > .status-tag { display: none; }
+/* The whole left side opens that day's record. */
+html[data-app-phone][data-app-phone] .record-correction.record-correction { position: absolute; inset: 0 112px 0 0; width: auto; min-height: 0; margin: 0; padding: 0 0 12px; display: flex; align-items: flex-end; justify-content: flex-end; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--app-teal); font-size: 13px; font-weight: 700; line-height: 1.4; text-decoration: none; }
+html[data-app-phone][data-app-phone] .record-correction::after { content: ""; width: 6px; height: 6px; margin: 0 3px 5px 5px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+html[data-app-phone][data-app-phone] :is(.caught-up-check, .analysis-made-up-label):not(#x) { grid-area: status; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; width: 98px; min-height: 44px; margin: 0; padding: 4px 8px; border: 1.5px solid #d9ccb6; border-radius: 22px; background: #fff; color: var(--app-muted); font-size: 14px; font-weight: 700; white-space: nowrap; }
+html[data-app-phone][data-app-phone] :is(.caught-up-check, .analysis-made-up-label):not(#x):has(input:checked) { border-color: #bfe0cf; background: #e3f3ea; color: #1c6343; }
+html[data-app-phone][data-app-phone] :is(.caught-up-check, .analysis-made-up-label):not(#x) input { -webkit-appearance: none; appearance: none; box-sizing: border-box; flex: none; display: grid; place-content: center; width: 18px; height: 18px; min-height: 0; margin: 0; border: 2px solid #b9ab94; border-radius: 50%; background: none; }
+html[data-app-phone][data-app-phone] :is(.caught-up-check, .analysis-made-up-label):not(#x) input:checked { border-color: #23724f; background: #23724f; }
+html[data-app-phone][data-app-phone] :is(.caught-up-check, .analysis-made-up-label):not(#x) input:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.hw-none { margin: 0; padding: 40px 20px; color: var(--app-muted); font-size: 15px; text-align: center; }
+.hw-none[hidden] { display: none; }
+
+/* ---- the button that saves ---- */
+html[data-app-phone][data-app-phone] .panel [data-app-dock][data-app-dock] { flex-wrap: nowrap; align-items: center; justify-content: stretch; margin: 6px 0 0 !important; padding: 14px 0 10px; }
+html[data-app-phone][data-app-phone] [data-app-dock] .button.button { width: auto; min-height: 50px; margin: 0; border-radius: 15px; font-size: 17px; }
+html[data-app-phone][data-app-phone] .panel [data-app-dock] .button.secondary { background: var(--app-teal); border-color: var(--app-teal); color: #fff; }
+html[data-app-phone][data-app-phone] [data-app-dock] > span { flex: none; padding: 0 4px 0 8px; color: var(--app-muted); font-size: 15px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .panel [data-app-dock] :is(#addTeacherHomework, #addHomework, #deleteRecord) { display: none; }
+html[data-app-phone][data-app-phone] .teacher-class-card:not([data-hw-changed]) .teacher-class-card-actions[data-app-dock] { display: none; }
+html[data-app-phone][data-app-phone] .panel:not([data-hw-changed]) [data-app-dock]:has(#saveAnalysisMadeUp), html[data-app-phone][data-app-phone] .actions:has(#runAnalysis, #runClassAnalysis) { display: none; }
+
+/* ---- the class list for monitors ---- */
+html[data-app-phone][data-app-phone] .student-list { display: block; margin-top: 12px; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; overflow: clip; }
+html[data-app-phone][data-app-phone] .student-list:has(.empty) { border: 0; background: none; }
+html[data-app-phone][data-app-phone] .student-check.student-check { display: flex; flex-direction: row-reverse; gap: 12px; min-height: 58px; padding: 8px 14px; border: 0; border-top: 1px solid #f0e7d7; border-radius: 0; background: none; }
+html[data-app-phone][data-app-phone] .student-list > :first-child { border-top: 0; }
+html[data-app-phone][data-app-phone] .student-check.student-check:has(input:checked) { background: #eaf5f1; }
+html[data-app-phone][data-app-phone] .student-check span { flex: 1; min-width: 0; gap: 1px; }
+html[data-app-phone][data-app-phone] .student-check strong { font-size: 16px; line-height: 1.3; }
+html[data-app-phone][data-app-phone] .student-check small { font-size: 13px; }
+html[data-app-phone][data-app-phone] .student-check input { -webkit-appearance: none; appearance: none; flex: none; display: grid; place-content: center; width: 26px; height: 26px; min-height: 0; margin: 0; border: 2px solid #c9bba3; border-radius: 50%; background: #fff; }
+html[data-app-phone][data-app-phone] .student-check input:checked { border-color: var(--app-teal); background: var(--app-teal); }
+html[data-app-phone][data-app-phone] .student-check input:checked::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+
+/* ---- a day's record: one pupil, one row ---- */
+.hw-pieces { margin-bottom: 12px; }
+html[data-app-phone][data-app-phone] .homework-card.homework-card { margin: 0; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; overflow: clip; }
+html[data-app-phone][data-app-phone] .homework-title.homework-title { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; padding: 12px 12px 8px; background: none; }
+html[data-app-phone][data-app-phone] .homework-title > div:first-child { flex: 1 1 auto; min-width: 0; }
+html[data-app-phone][data-app-phone] .homework-title strong { display: none; }
+html[data-app-phone][data-app-phone] .homework-name.homework-name { width: 100%; min-height: 48px; padding: 8px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: #fbf7ef; color: var(--app-ink); font-size: 16px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .homework-name::placeholder { color: #857764; font-weight: 500; }
+html[data-app-phone][data-app-phone] .homework-name.homework-name:disabled { border-color: transparent; background: none; padding-left: 2px; opacity: 1; -webkit-text-fill-color: var(--app-ink); }
+html[data-app-phone][data-app-phone] .remove-homework.remove-homework { flex: none; width: auto; min-width: 52px; min-height: 48px; padding: 0 8px; border: 0; background: none; box-shadow: none; color: var(--app-coral); font-size: 15px; }
+.hw-count { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px 6px 16px; color: var(--app-muted); font-size: 14px; font-weight: 600; }
+.hw-count button { flex: none; min-height: 44px; margin: 0; padding: 0 12px; border: 0; border-radius: 12px; background: var(--app-teal-soft); color: #075e61; font-size: 14px; font-weight: 700; }
+.hw-count button[hidden] { display: none; }
+html[data-app-phone][data-app-phone] .status-table.status-table, html[data-app-phone][data-app-phone] .status-table > tbody { display: block; width: 100%; min-width: 0; }
+html[data-app-phone][data-app-phone] :is(.status-table, .analysis-table) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone][data-app-phone] .status-table tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 58px; padding: 6px 8px 6px 12px; border-top: 1px solid #f0e7d7; }
+html[data-app-phone][data-app-phone] .status-table.status-table tr > td:nth-child(n) { width: auto; padding: 0; border: 0; font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+html[data-app-phone][data-app-phone] .status-table tr > td:nth-child(1) { grid-area: 1 / 2; }
+html[data-app-phone][data-app-phone] .status-table tr > td:nth-child(1) small { display: none; }
+html[data-app-phone][data-app-phone] .status-table.status-table tr > td:nth-child(2) { grid-area: 1 / 1; color: var(--app-muted); font-size: 14px; text-align: center; }
+html[data-app-phone][data-app-phone] .status-table tr[data-hw-state="missing"] { background: #fdf3ef; }
+html[data-app-phone][data-app-phone] .status-options.status-options { display: grid; grid-template-columns: repeat(3, 52px); gap: 0; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label { position: relative; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 0 2px; border: 1px solid #e0d5c1; border-radius: 0; background: #fff; color: var(--app-muted); font-size: 14px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label:nth-child(1) { border-radius: 12px 0 0 12px; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label:nth-child(2) { border-width: 1px 0; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label:nth-child(3) { border-radius: 0 12px 12px 0; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label:has(input[value="complete"]:checked) { background: #dff1e7; color: #1c6343; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label:has(input[value="missing"]:checked) { background: var(--app-coral); color: #fff; }
+html[data-app-phone][data-app-phone] .status-options.status-options > label:has(input[value="absent"]:checked) { border-color: #6d6051; background: #6d6051; color: #fff; }
+html[data-app-phone][data-app-phone] .status-options.status-options > .made-up-option.made-up-option { grid-column: 1 / -1; margin-top: 8px; border: 1.5px solid #d9ccb6; border-radius: 12px; }
+html[data-app-phone][data-app-phone] tr:not([data-hw-state="missing"]) .made-up-option.made-up-option:not(:has(input:checked)) { display: none; }
+html[data-app-phone][data-app-phone] .status-options.status-options > .made-up-option.made-up-option:has(input:checked) { border-color: #23724f; background: #e3f3ea; color: #1c6343; }
+html[lang^="en"][data-app-phone][data-app-phone] .status-options.status-options { grid-template-columns: 50px 62px 58px; }
+html[data-app-phone][data-app-phone] .status-tag { min-height: 28px; padding: 4px 11px; font-size: 14px; }
+@media (max-width: 359px) {
+  html[data-app-phone][data-app-phone] .filters .field.field[data-hw-main]:not(:last-child) { flex: 2 1 80px; }
+  html[data-app-phone][data-app-phone] .filters .field.field[data-hw-class] { flex-basis: 68px; }
+  html[data-app-phone][data-app-phone] .filters .field.field[data-hw-year] { flex-basis: 100px; }
+  html[data-app-phone][data-app-phone] .filters .field.field[data-hw-main] ~ .field.field[data-hw-year]:last-child:has(#analysisYear) { flex-grow: 1; }
+  html[data-app-phone][data-app-phone] .filters .field.field > :is(select, input) { padding-left: 10px; padding-right: 20px; }
+  html[data-app-phone][data-app-phone] .filters .field.field > select { background-position: right 3px bottom 10px; }
+  html[data-app-phone][data-app-phone] .filters .field.field > label { left: 11px; }
+  html[data-app-phone][data-app-phone] .status-table tr { grid-template-columns: 24px minmax(0, 1fr); }
+  html[data-app-phone][data-app-phone] .status-table tr > td:nth-child(3):nth-child(3) { grid-column: 2; padding: 6px 0 4px !important; }
+  html[data-app-phone][data-app-phone] .status-options.status-options.status-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ---- figures ---- */
+html[data-app-phone][data-app-phone] .hw-total, html[data-app-phone][data-app-phone] .analysis-total { margin: 12px 0; padding: 14px 16px; border: 0; border-radius: 16px; background: var(--app-teal); color: #fff; font-size: 15px; font-weight: 600; line-height: 1.4; }
+html[data-app-phone][data-app-phone] .hw-total { display: flex; align-items: baseline; gap: 8px; }
+html[data-app-phone][data-app-phone] .analysis-total { margin-top: 0; }
+html[data-app-phone][data-app-phone] .hw-total b, html[data-app-phone][data-app-phone] .analysis-total strong { margin: 0 2px; font-size: 26px; font-weight: 800; line-height: 1; }
+.hw-total small { margin-left: auto; font-size: 14px; }
+html[data-app-phone][data-app-phone] .analysis-table.analysis-table, html[data-app-phone][data-app-phone] .analysis-table > tbody { display: block; width: 100%; margin: 0; }
+html[data-app-phone][data-app-phone] .analysis-table > tbody { box-sizing: border-box; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; overflow: clip; }
+html[data-app-phone][data-app-phone] .analysis-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) 98px; grid-template-areas: "homework homework status" "subject date status"; gap: 2px 8px; align-items: center; padding: 12px 12px 12px 14px; border-top: 1px solid #f0e7d7; }
+html[data-app-phone][data-app-phone] :is(.analysis-table > tbody, .status-table > tbody, .class-analysis-students) > :first-child, html[data-app-phone][data-app-phone] .missing-record-heading + .missing-record-row.missing-record-row { border-top: 0 !important; }
+html[data-app-phone][data-app-phone] .analysis-table.analysis-table tr > td { width: auto; padding: 0; border: 0; color: var(--app-muted); font-size: 14px; }
+html[data-app-phone][data-app-phone] .analysis-table tr > td:nth-child(1) { grid-area: date; }
+html[data-app-phone][data-app-phone] .analysis-table tr > td:nth-child(2) { grid-area: subject; }
+html[data-app-phone][data-app-phone] .analysis-table.analysis-table tr > td:nth-child(3) { grid-area: homework; color: var(--app-ink); font-size: 16px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .analysis-table tr > td:nth-child(4) { display: none; }
+html[data-app-phone][data-app-phone] .analysis-table tr > td:nth-child(5) { grid-area: status; }
+html[data-app-phone][data-app-phone] .class-analysis-students { display: block; margin: 0; border: 1px solid var(--app-line); border-radius: 16px; background: #fff; overflow: clip; }
+html[data-app-phone][data-app-phone] .class-analysis-student.class-analysis-student { border: 0; border-top: 1px solid #f0e7d7; border-radius: 0; background: none; }
+html[data-app-phone][data-app-phone] .class-analysis-student.class-analysis-student > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 14px; align-items: center; gap: 5px 12px; min-height: 58px; padding: 10px 14px; border: 0; background: none; list-style: none; }
+html[data-app-phone] .class-analysis-student > summary::-webkit-details-marker { display: none; }
+html[data-app-phone][data-app-phone] .class-analysis-student > summary::after { content: ""; grid-area: 1 / 3; width: 8px; height: 8px; border: solid #a4957e; border-width: 0 2.2px 2.2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
+html[data-app-phone][data-app-phone] .class-analysis-student[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+html[data-app-phone][data-app-phone] .class-analysis-student > summary::before { content: ""; grid-area: 2 / 1 / 3 / 3; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #d0694f var(--part, 0%), #f3ead9 0); }
+html[data-app-phone][data-app-phone] .class-analysis-student-name strong { font-size: 16px; }
+html[data-app-phone][data-app-phone] .class-analysis-student-name small { display: none; }
+html[data-app-phone][data-app-phone] .class-analysis-student-count.class-analysis-student-count { font-size: 0; }
+html[data-app-phone][data-app-phone] .class-analysis-student-count.class-analysis-student-count strong { color: #97301d; font-size: 18px; font-weight: 800; }
+html[data-app-phone][data-app-phone] .class-analysis-student[data-hw-none] .class-analysis-student-count.class-analysis-student-count strong { color: #857764; font-weight: 600; }
+html[data-app-phone][data-app-phone] .class-analysis-record-list.class-analysis-record-list { margin: 0 14px 12px; padding: 0 12px; border-radius: 12px; background: #fbf6ec; }
+html[data-app-phone][data-app-phone] .class-analysis-record-heading.class-analysis-record-heading { display: none; }
+html[data-app-phone][data-app-phone] .class-analysis-record-row.class-analysis-record-row:not(.class-analysis-record-heading) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "homework homework status" "subject date status"; gap: 2px 8px; min-width: 0; padding: 10px 0; border: 0; border-top: 1px solid #efe4d0; }
+html[data-app-phone][data-app-phone] .class-analysis-record-heading + .class-analysis-record-row.class-analysis-record-row:nth-child(n) { border-top: 0; }
+html[data-app-phone][data-app-phone] .class-analysis-record-row > span:nth-child(3) { font-size: 15px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .class-analysis-record-row > span:nth-child(-n+2) { color: var(--app-muted); font-size: 13px; }
+html[data-app-phone][data-app-phone] .class-analysis-empty { padding: 0 14px 14px; font-size: 14px; }
+
+/* ---- the Excel report ---- */
+html[data-app-phone][data-app-phone] .panel > .hint { display: none; }
+html[data-app-phone][data-app-phone] .panel:has(#summaryExportYear) .filters .field.field[data-hw-year] { flex: 1 1 40%; order: 0; }
+html[data-app-phone][data-app-phone] .panel:has(#summaryExportYear) .filters .field.field:has([data-app-segmented]) { order: -1; }
+html[data-app-phone][data-app-phone] .homework-export-settings.homework-export-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 8px 0 0; }
+html[data-app-phone][data-app-phone] .homework-export-settings .field > label { font-size: 14px; }
+html[data-app-phone][data-app-phone] .homework-export-settings .field select { min-height: 48px; border-radius: 14px; }
+html[data-app-phone][data-app-phone] .report-version { margin: 12px 4px 0; color: var(--app-muted); font-size: 14px; line-height: 1.5; }
+html[data-app-phone][data-app-phone] #exportSummary { width: 100%; min-height: 50px; border-radius: 15px; font-size: 17px; }
+.hw-explain { display: block; width: 100%; min-height: 48px; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--app-teal); font-size: 15px; font-weight: 700; }
+html[data-app-phone][data-app-phone] .report-upload.report-upload { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 14px 14px 4px; border: 1px solid var(--app-line); border-radius: 18px; background: #fff; }
+html[data-app-phone][data-app-phone] .panel:has(.report-upload) .panel-head { display: block; margin: 4px 4px 10px; }
+html[data-app-phone][data-app-phone] .panel:has(.report-upload) .panel-head h2 { font-size: 17px; }
+html[data-app-phone][data-app-phone] .report-upload .hint, html[data-app-phone][data-app-phone] .report-upload .field > :is(label:not(.hw-file), small, input) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone][data-app-phone] .report-upload .hw-file { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 8px 14px; border: 1.5px dashed #a9c6bf; border-radius: 14px; background: #f4faf7; color: var(--app-teal); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+html[data-app-phone][data-app-phone] .report-upload .button { width: 100%; min-height: 50px; border-radius: 15px; font-size: 16px; }
+
+/* ---- nothing here, and not open ---- */
+html[data-app-phone][data-app-phone] :is(.empty, .loading-inline) { margin: 0 !important; padding: 48px 24px; border: 0; border-radius: 0; background: none; color: var(--app-muted); font-size: 16px; font-weight: 600; text-align: center; }
+html[data-app-phone][data-app-phone] .empty .button { width: auto; min-height: 50px; padding: 0 28px; border-radius: 15px; font-size: 16px; }
+.hw-closed { display: grid; justify-items: center; gap: 10px; padding: 16vh 32px 24px; text-align: center; }
+.hw-round { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; background: var(--app-teal-soft); color: var(--app-teal); }
+.hw-round .app-icon { width: 40px; height: 40px; }
+.hw-closed h2 { margin: 10px 0 0; font-size: 20px; }
+.hw-closed p { margin: 0 0 14px; max-width: 290px; color: var(--app-muted); font-size: 16px; line-height: 1.6; }
+html[data-app-phone][data-app-phone] .hw-closed .app-button { width: auto; min-height: 50px; padding: 0 32px; border-radius: 15px; font-size: 17px; text-decoration: none; }
+html[data-app-phone] #app:has(> .loading, > .hw-made) .loading { min-height: 60vh; }
+html[data-app-phone] .loading > div { border: 0; background: none; box-shadow: none; }
+
+html[data-app-phone][data-app-phone] .panel:has(#teacherClassYear) { padding: 0; }
+html[data-app-phone][data-app-phone] .panel:has(#classAnalysisFrom) .filters .field.field:is([data-hw-class], [data-hw-year]) { flex: 1 1 40%; order: 0; }
+html[data-app-phone][data-app-phone] .panel:has(#classAnalysisFrom) .filters .field.field:has([data-app-segmented]) { order: -1; }
+html[data-app-phone][data-app-phone] .filters + .notice.notice { margin: 10px 0 0 !important; }
+/* A dock with no tabs under it covers the strip at the very bottom as well. */
+html[data-app-phone][data-app-phone]:not([data-app-tabs]) .panel [data-app-dock][data-app-dock] { bottom: 0; padding-bottom: calc(10px + var(--app-bottom)); }
+html[data-app-phone][data-app-phone]:has([data-app-dock]) .app-toast { bottom: calc(92px + var(--app-tabs-height) + var(--app-bottom)); }
+html[data-app-phone]:has(#app > .loading:only-child) .buio-loading-status { display: none !important; }
+/* what could not be loaded, and what is still on its way */
+html[data-app-phone][data-app-phone] #app .buio-loading-panel:not(.buio-loading-floating) { display: none !important; }
+html[data-app-phone][data-app-phone] #app:has(> .hw-fail) { min-height: 70vh; }
+.hw-layout .hw-fail { padding: 28px 24px 32px; }
+html[data-app-phone][data-hw-fail] .panel > .empty { display: none; }
+html[data-app-phone] .empty[data-hw-wait]::before { content: ""; display: block; box-sizing: border-box; width: 30px; height: 30px; margin: 0 auto 14px; border: 3px solid var(--app-teal-soft); border-top-color: var(--app-teal); border-radius: 50%; animation: hw-turn .9s linear infinite; }
+@keyframes hw-turn { to { transform: rotate(360deg); } }
+html:not([data-app-phone]) .hw-fail { display: none; }
+/* room for the longer words, and for a thumb between two of them */
+html[data-app-phone][data-app-phone] .record-correction.record-correction { inset-inline-end: 128px; }
+html[data-app-phone][data-app-phone]:lang(en) .missing-record-row.missing-record-row:not(.missing-record-heading) { grid-template-columns: minmax(0, 1fr) 124px; }
+html[data-app-phone][data-app-phone]:lang(en) .analysis-table tr { grid-template-columns: auto minmax(0, 1fr) 124px; }
+html[data-app-phone][data-app-phone]:lang(en) :is(.caught-up-check, .analysis-made-up-label):not(#x) { width: 124px; padding: 4px 12px; }
+html[data-app-phone][data-app-phone]:lang(en) .record-correction.record-correction { inset-inline-end: 152px; }
+html[data-app-phone][data-app-phone] #app > .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+html[data-app-phone][data-app-phone] #app > .loading::before { width: 30px; height: 30px; margin: 0; border: 3px solid var(--app-teal-soft); border-top-color: var(--app-teal); }
+html[data-app-phone][data-app-phone] .analysis-table tr { grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) 98px; }
+html[data-app-phone][data-app-phone]:lang(en) .analysis-table tr { grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) 124px; }
+html[data-app-phone][data-app-phone] .analysis-table tr > td:is(:nth-child(1), :nth-child(2)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 更正記錄 stands beside the date, which is always short; where two English words do not fit there, on a line of its own. */
+html[data-app-phone][data-app-phone] .record-correction.record-correction { align-items: flex-start; padding: 12px 0 0; }
+html[data-app-phone][data-app-phone] .record-correction::after { margin-top: 6px; }
+@media (max-width: 374px) {
+  html[data-app-phone][data-app-phone]:lang(en) .missing-record-row.missing-record-row:not(.missing-record-heading) { padding-bottom: 36px; }
+  html[data-app-phone][data-app-phone]:lang(en) .record-correction.record-correction { align-items: flex-end; justify-content: flex-start; padding: 0 0 12px 14px; }
+}
+
+/* ---- on an iPad: the list on the left, its detail on the right (homework.js, beside) ---- */
+.hw-side { display: contents; }
+html[data-app-pad][data-app-phone][data-app-phone] .hw-layout.hw-layout { max-width: 1120px; padding: 16px var(--app-gap) 0; }
+html[data-app-pad] .hw-side { display: block; }
+html[data-app-pad][data-app-phone] :is(.hw-tools > .hw-chips, .hw-pieces):not(#x) { display: none; }
+html[data-app-pad][data-app-phone][data-app-phone] [data-app-split] .field:has(> #analysisStudent):not(#x) { display: none; }
+html[data-app-pad] .hw-tools:has(> .app-segments:not([hidden])) { max-width: 460px; margin-bottom: 14px; }
+html[data-app-pad][data-app-phone][data-app-phone] .panel .filters.filters.filters { gap: 10px; }
+/* The filters of a list are one box: fields side by side while they fit. */
+html[data-app-pad][data-app-phone][data-app-phone] [data-app-list] .filters .field.field:is([data-hw-main], [data-hw-class], [data-hw-year], [data-hw-date]) { flex: 1 1 calc(50% - 5px); order: 0; }
+html[data-app-pad][data-app-phone][data-app-phone] [data-app-list] .filters .field.field:has([data-app-segmented]) { flex: 1 0 100%; order: -1; }
+html[data-app-pad][data-app-phone][data-app-phone] [data-app-list] .filters .field.field[data-hw-main] { min-width: 50%; }
+html[data-app-pad]:not([data-app-two]) [data-app-split] { gap: 12px; }
+html[data-app-pad][data-app-phone][data-app-phone] .class-analysis-student.class-analysis-student > summary { display: none; }
+html[data-app-pad][data-app-phone][data-app-phone] .class-analysis-student .class-analysis-record-list.class-analysis-record-list { margin: 0; padding: 0 16px; background: none; }
+html[data-app-pad][data-app-phone][data-app-phone] .class-analysis-student .class-analysis-empty { padding: 40px 20px; text-align: center; }
+html[data-app-pad][data-app-phone][data-app-phone] :is(.missing-record-row.missing-record-row:not(.missing-record-heading), .analysis-table tr, .class-analysis-record-row) { padding-block: 13px; }
+html[data-app-pad][data-app-phone][data-app-phone] .record-correction.record-correction { min-width: 96px; }
+/* A pupil's three answers are as wide as a thumb likes. */
+@media (min-width: 1000px) { html[data-app-pad][data-app-phone][data-app-phone] .status-options.status-options { grid-template-columns: repeat(3, 72px); } }
+/* The class list of the monitors: two columns. */
+html[data-app-pad][data-app-phone][data-app-phone] .student-list:not(:has(.empty)) { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #f0e7d7; }
+html[data-app-pad][data-app-phone][data-app-phone] .student-list .student-check.student-check { border: 0; background: #fff; }
+html[data-app-pad][data-app-phone][data-app-phone] .student-list .student-check.student-check:has(input:checked) { background: #eaf5f1; }
+html[data-app-pad][data-app-phone][data-app-phone] .student-list > .student-check:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* The report: a column to read, not a wide page. */
+html[data-app-pad][data-app-phone][data-app-phone] .panel:is(:has(#summaryExportYear), :has(.report-upload)) { box-sizing: border-box; width: 100%; max-width: 640px; margin: 0 auto; }
+html[data-app-pad][data-app-phone][data-app-phone] .panel:is(:has(#summaryExportYear), :has(.report-upload)) :is(.button, .actions) { width: 100%; }
+html[data-app-pad] .hw-fail, html[data-app-pad] .hw-closed { padding-top: 12vh; }
+html[data-app-pad][data-app-phone][data-app-phone] .panel [data-app-dock][data-app-dock] { justify-content: flex-end; bottom: 0; padding-bottom: calc(10px + var(--app-bottom)); }
+html[data-app-two] .hw-side.hw-side { display: flex; }
+html[data-app-pad][data-app-phone] .app-detail-title + :is(.empty, .hw-total) { margin-top: 0 !important; }
+html[data-app-pad][data-app-phone][data-app-phone] [data-app-list] .filters .field.field[data-hw-date] { flex-basis: 136px; }
+html[data-app-pad] [data-app-list] .hw-day { font-size: 15px; line-height: 1.3; white-space: normal; word-break: keep-all; }
+html[data-app-pad][data-app-phone][data-app-phone] .class-analysis-record-row.class-analysis-record-row:not(.class-analysis-record-heading) { grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "homework homework status" "subject date status"; }
+html[data-app-pad][data-app-phone] .class-analysis-record-row > span:nth-child(1) { grid-area: date; }
+html[data-app-pad][data-app-phone] .class-analysis-record-row > span:nth-child(2) { grid-area: subject; }
+html[data-app-pad][data-app-phone] .class-analysis-record-row > span:nth-child(3) { grid-area: homework; }
+html[data-app-pad][data-app-phone] .class-analysis-record-row > span:nth-child(4) { grid-area: status; }
+html[data-app-pad] .hw-tools { gap: 0; }
+html[data-app-pad][data-app-phone] .teacher-classes-panel.teacher-classes-panel { gap: 0; }

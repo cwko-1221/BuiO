@@ -1,0 +1,56 @@
+<!doctype html><meta charset=utf-8><body style="background:#e2f1ed"><header>Rendering</header>
+<script type=module>
+import * as T from 'three'
+import {loadWalker} from './src/coast/pet-model'
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+const s=new T.Scene()
+s.background=new T.Color(0xe2f1ed)
+const l=new T.DirectionalLight(0xffeedc,2.3)
+l.position.set(-3,5,4)
+s.add(l,new T.HemisphereLight(0xfff8ef,0xaca5ca,2))
+const pets=['sunny-golden-retriever','cloud-ear-dog','golden-retriever-dog','starpatch-cat','crescent-rabbit','thunderhorn-goat','pudding-pig','leaftail-fox','mossback-turtle']
+const version=location.search.slice(1)
+const recording=location.hostname==="127.0.0.1" && location.port==="5213" && /^r[2-9][0-9]?$/.test(version)
+const sheet=(w,h)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a.getContext('2d')}
+
+const save=async(key,blob)=>recording && fetch('/pet/proof/'+version+'-'+key,{method:'POST',body:blob})
+const status=document.querySelector('header')
+const target=new T.Vector3()
+function draw(ctx,col,row,size,h,theta,elev,focus){
+ if(r.domElement.width!==size||r.domElement.height!==size)r.setSize(size,size)
+ const c=new T.OrthographicCamera(-h/2,h/2,h/2,-h/2,.01,20)
+ c.position.setFromSphericalCoords(4,Math.PI/2-elev,theta).add(focus)
+ c.lookAt(focus)
+ r.render(s,c)
+ ctx.drawImage(r.domElement,col*size,row*size)
+}
+const ids=['02','04','05','06','07','08','09','10']
+const hero=sheet(1350,450)
+const sheets={rear:sheet(1600,1800),front:sheet(1600,1800),side:sheet(1600,1800),motion:sheet(1600,1800)}
+for(const i of [3,0,1,2,4,5,6,7,8]){
+ const w=await loadWalker(pets[i],1,undefined,'CoastWalk',ids)
+ s.add(w.pivot)
+ const mounts=ids.map(id=>w.pivot.getObjectByName('gear-'+id))
+ for(let k=0;k<300&&mounts.some(m=>!m.children.length);k++)await new Promise(resolve=>setTimeout(resolve,20))
+ for(const [key,ctx] of Object.entries(sheets)){
+  for(let n=0;n<15;n++)w.update(.02,key==='motion',0,1,undefined,{gait:key==='motion'?'run':'idle'})
+  for(const [j,m] of mounts.entries()){
+   mounts.forEach(x=>x.visible=x===m)
+   m.children[0].getWorldPosition(target)
+   if(i===3&&j===3&&key!=='rear'){
+    const pose=key==='front'?0:key==='side'?1:2
+    draw(hero,pose,0,450,1.38,[.32,Math.PI/2,-1.25][pose],.12,new T.Vector3(0,.55,0))
+   }
+   draw(ctx,j,i,200,key==='rear'?1.28:j<2?.94:j<6?.53:1.02,key==='rear'?2.21:key==='front'?(j<6?.18:2.65):key==='side'?Math.PI/2:-1.28,key==="rear"?.4:j<6?.04:.24,key==="rear"?new T.Vector3(0,.54,0):target)
+  }
+ }
+ status.textContent=pets[i]
+ s.remove(w.pivot);w.release()
+}
+for(const [k,ctx] of Object.entries({...sheets,detail:hero})){
+ await save(k==="rear"?"coast":k,await new Promise(resolve=>ctx.canvas.toBlob(resolve)))
+ ctx.canvas.style.width='100%';document.body.append(ctx.canvas)
+}
+status.textContent='Done'
+</script>
+

@@ -1,0 +1,338 @@
+/* The app's phone layout. shared/app-client.cjs adds this file to pages opened in the
+   app and to no page of the website. [data-app-phone] is set by app-ui.js on a phone. */
+html[data-app-ui] { --app-safe-top: var(--buio-safe-top, env(safe-area-inset-top, 0px)); --app-top: calc(var(--app-safe-top) + var(--app-note, 0px)); --app-bottom: var(--buio-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --app-ink: #33291f; --app-muted: #6d6051; --app-line: #e8dcc8; --app-paper: #fffdf8; --app-teal: #0b7276; --app-teal-soft: #dff0ec; --app-bg: var(--b-bg, #fbf4e8); --app-coral: #b9432e;
+  --app-tabs-height: 0px; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* One list of fonts for every page. The iPhone's own come first; the others are for Android and for a computer, a Latin one before the Chinese ones, whose apostrophe is as wide as a character. */
+html[data-app-ui] { --app-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif; --font-primary: var(--app-font); --font: var(--app-font); --sans: var(--app-font); }
+html[data-app-ui][data-app-ui][data-app-ui], html[data-app-ui][data-app-ui][data-app-ui] body, html[data-app-ui][data-app-ui] #buio-rescue#buio-rescue { font-family: var(--app-font); }
+html[data-app-ui][data-app-ui] #buio-rescue#buio-rescue button { font-family: inherit; }
+html[data-app-ui], html[data-app-ui] * { scrollbar-width: none; }
+html[data-app-ui] ::-webkit-scrollbar { display: none; }
+html[data-app-phone] { overscroll-behavior-y: none; }
+html[data-app-phone] body { overflow-x: clip; }
+
+/* ---- touch ---- */
+html[data-app-ui] :is(button, a, summary, label, [role="button"], [role="tab"]) { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+html[data-app-touch][data-app-touch] :is(button, a, summary, select, label, dialog, h1, h2, h3, main, section, div, [role], [tabindex], input:is([type="checkbox"], [type="radio"], [type="range"])):not(textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="range"])):is(:focus, :focus-visible) { outline: none !important; }
+html[data-app-phone]:not([data-app-ui="pet"], [data-app-ui="game"], [data-app-ui="arcade"], [data-app-ui="tower-defense"], [data-app-ui="science-lab"]) :is(button, a[href], summary, [role="button"], [role="tab"]):not(:disabled, .app-tab):active { opacity: .62; }
+/* The strip behind the clock belongs to the bar under it, and a bar that stays on top stays below the strip. */
+html[data-app-ui] [data-buio-status-shield] { background: var(--app-bar-color, var(--app-paper)) !important; }
+html[data-buio-layout="document"][data-app-ui] .bui-bar.bui-bar.bui-bar, html[data-buio-layout="document"][data-app-ui] [data-app-bar][data-app-bar][data-app-bar] { top: var(--app-top); }
+
+/* ---- from page to page ---- */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) { animation-duration: .26s; }
+  ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; animation: .26s cubic-bezier(.3, .7, .3, 1) both app-page-under; }
+  ::view-transition-new(root) { z-index: 1; animation-name: app-page-over; }
+  :root:active-view-transition-type(back)::view-transition-old(root) { z-index: 1; animation-name: app-page-over; animation-direction: reverse; animation-timing-function: cubic-bezier(.7, 0, .7, .3); }
+  :root:active-view-transition-type(back)::view-transition-new(root) { z-index: 0; animation-name: app-page-under; animation-direction: reverse; animation-timing-function: cubic-bezier(.7, 0, .7, .3); }
+}
+@keyframes app-page-over { from { transform: translateX(100%); } }
+@keyframes app-page-under { to { transform: translateX(-24%); opacity: .7; } }
+
+/* ---- "loading" and messages: under the bar, away from what is at the bottom ---- */
+html[data-app-phone] .buio-loading-status { top: calc(var(--app-safe-top) + 4px); right: auto; bottom: auto; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); gap: 9px; padding: 6px 14px 6px 10px; border: 1px solid var(--app-line); border-radius: 20px; background: var(--app-paper); color: var(--app-ink); box-shadow: 0 4px 14px #33291f1f; font-size: 14px; }
+html[data-app-phone] .buio-loading-status small { font-size: 13px; }
+html[data-app-phone] .buio-loading-status .buio-spinner { width: 18px; height: 18px; border-color: var(--app-teal-soft); border-top-color: var(--app-teal); }
+html[data-app-phone][data-app-note="line"] .buio-loading-status { top: var(--app-safe-top); left: 0; transform: none; width: 100%; max-width: none; height: 3px; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: none; box-shadow: none; pointer-events: none; }
+html[data-app-phone][data-app-note="line"] .buio-loading-status > * { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone][data-app-note="line"] .buio-loading-status::after { content: ""; position: absolute; inset: 0 60% 0 0; border-radius: 0 2px 2px 0; background: var(--app-teal); animation: app-note-run 1.1s ease-in-out infinite; }
+@keyframes app-note-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+html[data-app-phone][data-app-note="words"] { --app-note: 40px; }
+html[data-app-phone][data-app-note="words"] .buio-loading-status { top: var(--app-safe-top); left: 0; transform: none; justify-content: center; box-sizing: border-box; width: 100%; max-width: none; min-height: 40px; padding: 4px 16px; border: 0; border-radius: 0; background: #fcebc4; color: #573b00; box-shadow: none; line-height: 1.3; }
+html[data-app-phone][data-app-note="words"] .buio-loading-status .buio-spinner { border-color: #573b0033; border-top-color: #573b00; }
+html[data-app-phone][data-app-note="words"]:has(.buio-loading-status small:not(:empty)) { --app-note: 54px; }
+html[data-app-phone][data-app-note="words"][data-buio-layout="document"] body { margin-top: var(--app-note) !important; }
+@media (prefers-reduced-motion: reduce) { html[data-app-phone][data-app-note="line"] .buio-loading-status::after { inset: 0; animation: none; opacity: .6; } }
+html[data-app-phone] .buio-loading-panel.buio-loading-floating { box-sizing: border-box; bottom: calc(12px + var(--app-tabs-height) + var(--app-bottom)); width: calc(100vw - 24px); border: 1px solid var(--app-line); border-radius: 18px; background: var(--app-paper); color: var(--app-ink); }
+html[data-app-phone] :is(.buio-loading-status, .buio-loading-panel) :is(button, a) { min-height: 44px; border: 0; border-radius: 12px; background: var(--app-teal-soft); color: #075e61; font-weight: 700; }
+.app-toast { position: fixed; z-index: 2147483000; bottom: calc(20px + var(--app-tabs-height, 0px) + var(--app-bottom, 0px)); left: 50%; box-sizing: border-box; width: max-content; max-width: calc(100vw - 40px); padding: 12px 18px; border-radius: 22px; background: #33291f; color: #fffdf8; font-size: 15px; font-weight: 600; line-height: 1.4; text-align: center; transform: translateX(-50%); animation: app-fade-in .2s; pointer-events: none; }
+.app-icon { display: inline-block; flex: none; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat; }
+
+/* ---- one bar for every module: an arrow, the title, and at most a few small buttons ---- */
+html[data-app-phone] .bui-bar.bui-bar.bui-bar { flex-wrap: nowrap; gap: 4px; min-height: 52px; padding: 4px 12px 4px 4px; }
+html[data-app-phone] .bui-back.bui-back.bui-back { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 0; gap: 0; }
+html[data-app-phone] .bui-back.bui-back.bui-back > * { font-size: 0; }
+html[data-app-phone] .bui-back.bui-back.bui-back::before { width: 26px; height: 26px; }
+html[data-app-phone] .bui-back.bui-back.bui-back:active { background: var(--app-teal-soft); }
+html[data-app-phone] .bui-title.bui-title.bui-title { flex: 1 1 0; font-size: 18px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* On its side the page keeps clear of the camera; the bar's colour still runs from edge to edge. */
+@media (orientation: landscape) { html[data-app-phone] .bui-bar.bui-bar.bui-bar, html[data-app-phone] [data-app-bar][data-app-bar] { box-shadow: 0 0 0 100vmax var(--app-bar-color, var(--app-paper)); clip-path: inset(0 -100vmax); } }
+
+/* ---- pictures: a short banner, so the work itself is on the first screen ---- */
+/* Words on the left half, the picture on the right half. The description is left out: it repeats the title. */
+html[data-app-phone] .bui-hero.bui-hero.bui-hero { justify-content: center; min-height: 112px; padding: 12px 16px; border-radius: 20px; background: linear-gradient(90deg, var(--hero-wall, var(--b-soft)) 50%, transparent 68%), var(--hero) right -34px center / auto 118% no-repeat, var(--hero-wall, var(--b-soft)); }
+html[data-app-phone] .bui-hero.bui-hero.bui-hero > * { max-width: min(50%, 300px); }
+html[data-app-phone] .bui-hero.bui-hero.bui-hero :is(h1, h2) { margin: 0; font-size: 20px; line-height: 1.3; text-wrap: balance; }
+html[data-app-phone] .bui-hero.bui-hero.bui-hero > :is(h1, h2) ~ button, html[data-app-phone] .bui-hero.bui-hero.bui-hero > :is(h1, h2) ~ :is(div, a) { margin-top: 8px; }
+html[data-app-phone] .bui-hero.bui-hero.bui-hero p:not([data-app-keep]) { display: none; }
+
+/* ---- lists: pressed through to app-ui.js, which opens a sheet ---- */
+html[data-app-phone] select:not([multiple], [size], [data-app-native]) {
+  pointer-events: none; -webkit-appearance: none; appearance: none; min-height: 46px; padding-right: 34px; font-size: 16px; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236d6051' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 10 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center; background-size: 18px; background-repeat: no-repeat;
+}
+
+/* ---- choices side by side ---- */
+[data-app-segmented]:not(#_) { display: none; }
+.app-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto); gap: 2px; box-sizing: border-box; width: 100%; margin: 0; padding: 3px; border-radius: 13px; background: #efe5d3; }
+.app-segments .app-segment { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 44px; margin: 0; padding: 4px 8px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: #5a4d3f; font: inherit; font-size: 15px; font-weight: 650; line-height: 1.2; text-align: center; }
+.app-segments .app-segment[aria-checked="true"] { background: #fff; color: #075e61; font-weight: 800; box-shadow: 0 1px 4px #33291f2e; }
+.app-segments .app-segment:disabled { opacity: .45; }
+.app-segments.is-chips { display: flex; gap: 8px; width: auto; padding: 2px 0; border-radius: 0; background: none; overflow-x: auto; overscroll-behavior-x: contain; }
+.app-segments.is-chips .app-segment { flex: none; min-width: 48px; min-height: 44px; padding: 0 16px; border: 1px solid var(--app-line); border-radius: 22px; background: var(--app-paper); color: var(--app-ink); white-space: nowrap; }
+.app-segments.is-chips .app-segment { position: relative; }
+.app-segments.is-chips .app-segment[aria-checked="true"] { border-color: var(--app-teal); background: var(--app-teal); color: #fff; box-shadow: none; }
+
+/* ---- the main button of a screen: the module gives its row data-app-dock. It stays above the tabs, in the flow of the page, so nothing hides behind it. ---- */
+html[data-app-phone] [data-app-dock] { position: sticky; z-index: 60; bottom: calc(var(--app-tabs-height) + var(--app-bottom)); display: flex; gap: 10px; box-sizing: border-box; margin: 12px 0 0; padding: 10px 0; background: linear-gradient(transparent, var(--app-bg) 12px); }
+html[data-app-phone] [data-app-dock] > :is(button, a) { flex: 1 1 0; min-height: 50px; }
+/* Without tabs the row reaches the edge of the screen, over the strip the phone keeps free. */
+html[data-app-phone]:not([data-app-tabs]) [data-app-dock] { bottom: 0; padding-bottom: calc(10px + var(--app-bottom)); }
+html[data-app-phone][data-buio-layout="document"]:not([data-app-tabs]) [data-app-dock] { margin-bottom: calc(-1 * var(--app-bottom)); }
+html[data-app-phone][data-app-keyboard][data-app-keyboard] [data-app-dock] { position: static; padding-bottom: 10px; }
+html[data-app-phone] [data-app-dock] > :empty { display: none; }
+.app-notice { display: grid; justify-items: center; gap: 10px; margin: 0 auto; padding: 16vh 32px 24px; color: var(--app-ink); font-family: var(--app-font); text-align: center; }
+.app-notice > span { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; background: var(--app-teal-soft); color: var(--app-teal); }
+.app-notice .app-icon { width: 40px; height: 40px; }
+.app-notice p { margin: 10px 0 14px; max-width: 290px; font-size: 20px; font-weight: 800; line-height: 1.4; }
+.app-notice .app-button.app-button { width: auto; padding: 0 32px; color: #fff; text-decoration: none; }
+.app-button { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 50px; margin: 0; padding: 8px 18px; border: 0; border-radius: 15px; background: var(--app-teal); color: #fff; font: inherit; font-size: 17px; font-weight: 750; line-height: 1.25; text-align: center; text-decoration: none; }
+.app-button.is-plain { background: #efe5d3; color: var(--app-ink); }
+.app-button.is-danger { background: var(--app-coral); color: #fff; }
+.app-ask { display: grid; gap: 10px; padding: 6px 8px 0; }
+.app-ask-text { margin: 0 8px 14px; color: var(--app-muted); font-size: 16px; line-height: 1.55; }
+dialog.app-sheet.is-ask .app-sheet-close { visibility: hidden; }
+
+/* ---- fields ---- */
+.app-field-error { grid-column: 1 / -1; display: block; box-sizing: border-box; margin: 6px 0 2px; color: #a5321a; font-size: 14px; font-weight: 650; line-height: 1.4; text-align: left; white-space: normal; }
+html[data-app-ui] :is(input, select, textarea)[data-app-wrong][data-app-wrong] { border-color: var(--app-coral) !important; box-shadow: 0 0 0 1px var(--app-coral) !important; }
+html[data-app-ui] :disabled:is(.primary-action, .app-button, [data-app-dock] > button) { opacity: 1; background: #ddd1bd !important; color: #6d6051 !important; box-shadow: none; }
+
+/* ---- the chooser of classes and groups: its layout is modules/audience.css. Until that is there the website's is not shown for a moment. ---- */
+html[data-app-phone] .classroom-audience:not([data-au-mode]) { animation: app-late 1.5s step-end backwards; }
+@keyframes app-late { from { visibility: hidden; } }
+
+/* ---- the AI help button (shared/rescue.js): in the bar, level with the arrow back ---- */
+html[data-app-ui] #buio-rescue#buio-rescue button { min-width: 44px; min-height: 44px; }
+html[data-app-phone] #buio-rescue .launch.launch { top: calc(var(--app-top) + 4px); right: calc(10px + var(--buio-safe-right, env(safe-area-inset-right, 0px))); padding: 0 13px; border: 0; box-shadow: none; white-space: nowrap; }
+html[data-app-phone] body.has-rescue :is(#navbar, .topbar).bui-bar.bui-bar.bui-bar.bui-bar, html[data-app-phone] body.has-rescue :is(#navbar, .topbar)[data-app-bar][data-app-bar][data-app-bar] { padding-right: 126px !important; }
+@media (max-width: 360px) { html[data-app-phone] #buio-rescue .launch.launch { padding: 0 10px; } html[data-app-phone] body.has-rescue :is(#navbar, .topbar).bui-bar.bui-bar.bui-bar.bui-bar, html[data-app-phone] body.has-rescue :is(#navbar, .topbar)[data-app-bar][data-app-bar][data-app-bar] { padding-right: 110px !important; } html[data-app-phone] body.has-rescue :is(#navbar, .topbar) :is(.bui-title, h1, [data-app-title]):is(.bui-title, h1, [data-app-title]):is(.bui-title, h1, [data-app-title]) { font-size: 17px; } }
+html[data-app-phone] body.has-rescue :is(#navbar, .topbar) :is(.bui-title, h1, [data-app-title]) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Its card: one style, and a place away from what it speaks of (drawRescue in app-ui.js). */
+html[data-app-ui] #buio-rescue .quick-demo.quick-demo { display: none; }
+html[data-app-ui]:not([data-app-phone]) #buio-rescue .launch.launch { border: 0; box-shadow: none; }
+/* The button turns itself: the notice of shared/loading.js would lie on it. */
+html[data-app-ui]:not([data-app-phone]):has(#buio-rescue .launch[aria-busy="true"]) .buio-loading-status { visibility: hidden; }
+html[data-app-ui] #buio-rescue .launch[aria-busy="true"] { display: inline-flex; align-items: center; gap: 8px; }
+html[data-app-ui] #buio-rescue .launch[aria-busy="true"]::before { content: ""; box-sizing: border-box; width: 16px; height: 16px; border: 2.5px solid #ffffff66; border-top-color: #fff; border-radius: 50%; animation: app-turn .85s linear infinite; }
+@keyframes app-turn { to { transform: rotate(360deg); } }
+html[data-app-ui] #buio-rescue#buio-rescue section { border-color: var(--app-line); border-radius: 20px; background: var(--app-paper); color: var(--app-ink); }
+html[data-app-ui] #buio-rescue#buio-rescue strong { color: var(--app-teal); font-size: 15px; font-weight: 700; }
+html[data-app-ui] #buio-rescue#buio-rescue footer { flex-wrap: nowrap; gap: 10px; }
+html[data-app-ui] #buio-rescue#buio-rescue footer button { flex: 1 1 0; min-height: 46px; padding: 6px 10px; border-radius: 14px; background: #efe5d3; box-shadow: none; color: var(--app-ink); font-size: 16px; font-weight: 750; }
+html[data-app-ui] #buio-rescue#buio-rescue footer .next { background: var(--app-teal); color: #fff; }
+html[data-app-ui] #buio-rescue#buio-rescue .close { width: 44px; padding: 0; background: none; color: var(--app-muted); }
+html[data-app-phone]:not([data-app-ui="online-homework"]) #buio-rescue#buio-rescue section { right: 10px; left: 10px !important; width: auto; max-width: 520px; margin: 0 auto; padding: 4px 14px 14px; }
+html[data-app-phone] #buio-rescue#buio-rescue section[data-app-hint="low"] { top: auto !important; bottom: calc(8px + var(--app-bottom)); }
+html[data-app-phone] #buio-rescue#buio-rescue section[data-app-hint="high"] { top: var(--app-hint-top, 100px) !important; }
+html[data-app-phone] #buio-rescue#buio-rescue section:is([data-app-hint="left"], [data-app-hint="right"]) { top: var(--app-hint-top, 60px) !important; width: calc(50% - 20px); max-height: calc(100dvh - var(--app-hint-top, 60px) - 8px); margin: 0; }
+html[data-app-phone] #buio-rescue#buio-rescue section[data-app-hint="left"] { right: auto; left: calc(10px + var(--buio-safe-left, 0px)) !important; }
+html[data-app-phone] #buio-rescue#buio-rescue section[data-app-hint="right"] { right: calc(10px + var(--buio-safe-right, 0px)); left: auto !important; }
+/* The arrow starts at the place the card has on the website; the ring alone shows what is meant. */
+html[data-app-phone] #buio-rescue#buio-rescue svg path { display: none; }
+html[data-app-phone] #buio-rescue svg:not([style*="hidden"]) ellipse { visibility: visible !important; }
+@media (max-width: 360px), (max-height: 640px) { html[data-app-phone] #buio-rescue#buio-rescue p { margin: 0 0 8px; font-size: 16px; line-height: 1.4; } html[data-app-phone] #buio-rescue#buio-rescue section:not(.columns) canvas { height: 54px; margin-bottom: 8px; } html[data-app-phone] #buio-rescue#buio-rescue footer button { min-height: 44px; } }
+
+/* ---- figures: BuiOAppUI.stats(...) ---- */
+html[data-app-phone] [data-app-stats][data-app-stats] { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
+html[data-app-phone] [data-app-stats][data-app-stats] > * { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; box-sizing: border-box; min-width: 0; min-height: 76px; margin: 0; padding: 10px 14px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-paper); box-shadow: none; color: var(--app-muted); font-size: 13px; line-height: 1.3; text-align: left; }
+html[data-app-phone] [data-app-stats][data-app-stats] > * :is(strong, b) { color: var(--app-ink); font-size: 24px; font-weight: 800; line-height: 1.15; }
+
+/* ---- sheets ---- */
+dialog.app-sheet.app-sheet.app-sheet { position: fixed; inset: auto 0 0; box-sizing: border-box; width: 100%; max-width: 560px !important; max-height: min(86dvh, 700px) !important; margin: 0 auto; padding: 0; display: flex; flex-direction: column;
+  overflow: hidden; border: 0; border-radius: 22px 22px 0 0; background: var(--app-paper); color: var(--app-ink); box-shadow: 0 -10px 40px #0003; font-family: inherit; animation: app-sheet-in .22s cubic-bezier(.2,.8,.3,1); }
+dialog.app-sheet::backdrop { background: rgba(35, 28, 20, .42); animation: app-fade-in .2s; }
+dialog.app-sheet.is-closing.is-closing { transform: translateY(100%) !important; transition: transform .18s ease-in; }
+dialog.app-sheet.is-closing::backdrop { opacity: 0; transition: opacity .18s; }
+@keyframes app-sheet-in { from { transform: translateY(100%); } }
+@keyframes app-fade-in { from { opacity: 0; } }
+.app-sheet-grip { flex: none; width: 38px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: #d9ccb6; }
+.app-sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 20px; }
+.app-sheet .app-sheet-head h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 0; color: var(--app-ink); font-size: 18px; font-weight: 800; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; }
+.app-sheet .app-sheet-close { flex: none; width: auto; min-width: 64px; min-height: 44px; margin: 0; padding: 0 12px; border: 0; background: none; box-shadow: none; color: var(--app-teal); font-weight: 700; font-size: 16px; line-height: 1; font-family: inherit; }
+.app-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px calc(16px + var(--app-bottom)); }
+.app-sheet .app-search { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 12px; background: #fff; color: var(--app-ink); font-size: 16px; }
+.app-options { display: grid; gap: 2px; }
+.app-option-group { padding: 14px 10px 4px; color: var(--app-muted); font-size: 13px; font-weight: 700; }
+.app-sheet .app-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; margin: 0; padding: 10px 14px; border: 0; border-radius: 13px; background: none; box-shadow: none; color: var(--app-ink); font-weight: 500; font-size: 16px; line-height: 1.35; font-family: inherit; text-align: left; }
+.app-sheet .app-option .app-option-text { flex: 1 1 auto; min-width: 0; }
+.app-sheet .app-option small { display: block; margin-top: 2px; color: var(--app-muted); font-size: 13px; font-weight: 500; line-height: 1.4; }
+.app-sheet .app-option .app-icon { color: var(--app-teal); }
+.app-sheet .app-option.is-danger, .app-sheet .app-option.is-danger .app-icon { color: var(--app-coral); }
+.app-sheet .app-option[hidden], .app-option-group[hidden] { display: none; }
+.app-sheet .app-option:active { background: #f3ead9; }
+.app-sheet .app-option:disabled { opacity: .45; }
+.app-sheet .app-option[aria-selected="true"] { background: var(--app-teal-soft); color: #075e61; font-weight: 800; }
+.app-sheet .app-option[aria-selected="true"]::after { content: ""; flex: none; width: 9px; height: 16px; margin-right: 4px; border: solid currentColor; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+
+/* The modules' own windows rise from the bottom as well. */
+html[data-app-phone] dialog[open]:not(.app-sheet):modal { inset: auto 0 0 !important; box-sizing: border-box; width: 100% !important; max-width: 100% !important; max-height: calc(100dvh - var(--app-top) - 20px) !important; margin: 0 !important; border: 0; border-radius: 22px 22px 0 0; overflow-y: auto; overscroll-behavior: contain; animation: app-sheet-in .22s cubic-bezier(.2,.8,.3,1); }
+html[data-app-phone] dialog[open]:not(.app-sheet):modal::backdrop { background: rgba(35, 28, 20, .42); }
+/* A window made of a plain box: BuiOAppUI.panels('.modal-box') */
+html[data-app-phone] [data-app-panel][data-app-panel] { position: fixed; inset: auto 0 0; z-index: 9000; box-sizing: border-box; width: 100%; max-width: 100%; max-height: calc(100dvh - var(--app-top) - 20px); margin: 0; padding-bottom: calc(18px + var(--app-bottom)); border: 0; border-radius: 22px 22px 0 0; overflow-y: auto; overscroll-behavior: contain; animation: app-sheet-in .22s cubic-bezier(.2,.8,.3,1); }
+/* Which classes may join: shared/classroom-audience-dialog.mjs */
+html[data-app-phone] dialog.classroom-audience-dialog.classroom-audience-dialog { padding: 20px 16px 0; background: var(--app-paper); color: var(--app-ink); }
+html[data-app-phone] .classroom-audience-dialog-actions.classroom-audience-dialog-actions { bottom: 0; margin: 12px -16px 0; padding: 10px 16px calc(12px + var(--app-bottom)); border-color: var(--app-line); background: var(--app-paper); }
+html[data-app-phone] .classroom-audience-dialog-actions.classroom-audience-dialog-actions button { flex: 1 1 0; min-height: 50px; border: 0; border-radius: 15px; background: #efe5d3; color: var(--app-ink); font-size: 17px; font-weight: 750; }
+html[data-app-phone] .classroom-audience-dialog-actions.classroom-audience-dialog-actions button[type="submit"] { background: var(--app-teal); color: #fff; }
+
+/* ---- sections ---- */
+.app-tabs { display: none; }
+html[data-app-phone][data-app-tabs] { --app-tabs-height: 58px; }
+html[data-app-phone][data-app-tabs][data-app-keyboard] { --app-tabs-height: 0px; }
+html[data-app-phone][data-app-tabs] .app-tabs { position: fixed; inset: auto 0 0; z-index: 90; display: flex; box-sizing: border-box; height: calc(var(--app-tabs-height) + var(--app-bottom)); padding: 0 max(4px, env(safe-area-inset-right)) var(--app-bottom) max(4px, env(safe-area-inset-left)); border-top: 1px solid var(--app-line); background: var(--app-paper); }
+html[data-app-phone][data-app-tabs][data-app-keyboard] .app-tabs { display: none; }
+.app-tabs .app-tab { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--app-muted); font-weight: 600; font-size: 13px; line-height: 1.2; font-family: inherit; }
+.app-tabs .app-tab i { position: relative; display: block; width: 52px; height: 28px; border-radius: 14px; background: none; -webkit-mask: none; mask: none; }
+.app-tabs .app-tab i::before { content: ""; position: absolute; inset: 2px 14px; background: currentColor; -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat; }
+.app-tabs .app-tab:active i { background: #f3ead9; }
+.app-tabs .app-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-tabs .app-tab[aria-current] { color: #075e61; font-weight: 800; }
+.app-tabs .app-tab[aria-current] i { background: var(--app-teal-soft); }
+html[data-app-ui][data-app-phone][data-app-tabs] body { padding-bottom: calc(18px + var(--app-tabs-height) + var(--app-bottom)) !important; }
+
+/* ---- tables ---- */
+html[data-app-phone] table[data-app-table="cards"] { display: block; width: 100%; min-width: 0; border: 0; background: none; }
+html[data-app-phone] table[data-app-table="cards"] > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-app-phone] table[data-app-table="cards"] > tbody { display: grid; gap: 10px; }
+html[data-app-phone] table[data-app-table="cards"] > tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 16px; background: var(--app-paper); }
+html[data-app-phone] table[data-app-table="cards"] > tbody > tr[hidden] { display: none; }
+html[data-app-phone] table[data-app-table="cards"] > tbody > tr > * { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; text-align: left; white-space: normal; font-size: 15px; }
+html[data-app-phone] table[data-app-table="cards"] > tbody > tr > :first-child, html[data-app-phone] table[data-app-table="cards"] > tbody > tr > [colspan] { grid-column: 1 / -1; font-size: 16px; font-weight: 800; }
+html[data-app-phone] table[data-app-table="cards"] > tbody > tr > [data-app-name]:not(:first-child, [data-app-name=""])::before { content: attr(data-app-name); display: block; margin-bottom: 1px; color: var(--app-muted); font-size: 12px; font-weight: 600; }
+html[data-app-phone] table[data-app-table="wide"] :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--app-paper); }
+
+@media (prefers-reduced-motion: reduce) { dialog.app-sheet, dialog.app-sheet::backdrop, .app-toast, html[data-app-phone] dialog[open] { animation: none !important; } }
+
+/* The page's own sections, now in the bar at the bottom. */
+html[data-app-phone][data-app-tabs] :is(.nav:not(.app-tabs), .teacher-tool-tabs, .navbar-nav, #sidebar) { display: none !important; }
+
+/* ---- bars that were not built from the shared one: app-ui.js marks their parts ---- */
+html[data-app-phone] [data-app-bar][data-app-bar] { display: flex; flex-flow: row nowrap; align-items: center; justify-content: flex-start; gap: 4px; box-sizing: border-box; width: auto; min-height: 52px; height: auto; margin-top: 0; padding: 4px 12px 4px 4px; }
+html[data-app-phone] [data-app-back][data-app-back][data-app-back] { order: -1; position: static; flex: 0 0 44px; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: inherit; font-size: 0; }
+html[data-app-phone] [data-app-back][data-app-back][data-app-back] > * { display: none; }
+html[data-app-phone] [data-app-back][data-app-back][data-app-back]::before { content: ""; width: 26px; height: 26px; background: currentColor; -webkit-mask: var(--app-arrow) center / contain no-repeat; mask: var(--app-arrow) center / contain no-repeat; }
+html[data-app-ui] { --app-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E"); }
+html[data-app-phone] [data-app-title][data-app-title][data-app-title] { flex: 1 1 0; min-width: 0; margin: 0; font-size: 18px; font-weight: 800; line-height: 1.6; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-app-phone] [data-app-hide][data-app-hide] { display: none !important; }
+html[data-app-ui] .app-more { flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: inherit; font-size: 24px; font-weight: 800; line-height: 1; }
+html:not([data-app-phone]) .app-more, html:not([data-app-phone]) [data-app-made] { display: none !important; }
+
+/* ---- drawings: the names of shared/icons.css, and a few more ---- */
+[data-app-icon="ban"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM6 6l12 12'/%3E%3C/svg%3E"); }
+[data-app-icon="home"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 11.5 12 4.5l8 7M6.5 10v9.5h11V10M10.3 19.5v-5h3.4v5'/%3E%3C/svg%3E"); }
+[data-app-icon="lock"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10.5h10a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 7 10.5ZM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5'/%3E%3C/svg%3E"); }
+[data-app-icon="unlock"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10.5h10a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 7 10.5ZM8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2'/%3E%3C/svg%3E"); }
+[data-app-icon="check"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+[data-app-icon="cross"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 6.5 11 11m0-11-11 11'/%3E%3C/svg%3E"); }
+[data-app-icon="clock"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+[data-app-icon="chart"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 19.5h15M7 16.5v-4M12 16.5v-9M17 16.5v-6'/%3E%3C/svg%3E"); }
+[data-app-icon="radar"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3.5 8 5.8-3 9.7H7L4 9.3ZM12 8l4 3-1.5 4.5h-4L8.3 11ZM12 3.5V8'/%3E%3C/svg%3E"); }
+[data-app-icon="book"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10 5 7.5 4.5 4 4.5v13c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-13c-3.5 0-6 .5-8 2ZM12 6.5v13'/%3E%3C/svg%3E"); }
+[data-app-icon="people"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 11.5a2.5 2.5 0 1 0-1-4.8M17 14c2.2.4 3.7 2.2 3.7 4.5'/%3E%3C/svg%3E"); }
+[data-app-icon="person"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 20c0-3.5 3-6 7-6s7 2.5 7 6'/%3E%3C/svg%3E"); }
+[data-app-icon="target"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 12v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="sound"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10v4h3l4.5 4V6L7.5 10ZM15 9.5c1.3 1.5 1.3 3.5 0 5M17.5 7.5c2.5 2.7 2.5 6.3 0 9'/%3E%3C/svg%3E"); }
+[data-app-icon="mute"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10v4h3l4.5 4V6L7.5 10ZM15.5 9.8l4.5 4.5m0-4.5-4.5 4.5'/%3E%3C/svg%3E"); }
+[data-app-icon="mic"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 14.5a3 3 0 0 0 3-3v-5a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3'/%3E%3C/svg%3E"); }
+[data-app-icon="image"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14v14H5ZM5 16l4-4 3 3 3-3.5 4 4M9 9.2v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="pencil"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 19 1-4L16 5l3 3L9 18ZM14 7l3 3'/%3E%3C/svg%3E"); }
+[data-app-icon="trash"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.5 11v5m3-5v5'/%3E%3C/svg%3E"); }
+[data-app-icon="redo"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2.3-5.2M19.5 3.5V8H15'/%3E%3C/svg%3E"); }
+[data-app-icon="bulb"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 17.5h5M10.5 20.5h3M9 15c-2-1.3-3-3-3-5a6 6 0 0 1 12 0c0 2-1 3.7-3 5v2.5H9Z'/%3E%3C/svg%3E"); }
+[data-app-icon="file"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3.5h7l4 4v13H7ZM14 3.5v4h4M10 12h5M10 16h5'/%3E%3C/svg%3E"); }
+[data-app-icon="upload"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15.5V5M7.5 9 12 4.5 16.5 9M5 15.5v4h14v-4'/%3E%3C/svg%3E"); }
+[data-app-icon="download"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4.5V15M7.5 11l4.5 4.5 4.5-4.5M5 15.5v4h14v-4'/%3E%3C/svg%3E"); }
+[data-app-icon="bell"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 16.5c1.3-1.5 1.5-3 1.5-6a4.5 4.5 0 0 1 9 0c0 3 .2 4.5 1.5 6ZM10.5 19.5h3M12 6V4'/%3E%3C/svg%3E"); }
+[data-app-icon="folder"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6.5h6l2 2.5h9v10h-17Z'/%3E%3C/svg%3E"); }
+[data-app-icon="trophy"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 4.5h8v5a4 4 0 0 1-8 0ZM8 6H4.5c0 3 1.3 5 4 5M16 6h3.5c0 3-1.3 5-4 5M12 13.5V17M8.5 20h7M9.5 20c0-2 1-3 2.5-3s2.5 1 2.5 3'/%3E%3C/svg%3E"); }
+[data-app-icon="flag"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 20.5V4M6 5h12l-3 4 3 4H6'/%3E%3C/svg%3E"); }
+[data-app-icon="bolt"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3.5 5.5 13.5H11l-1 7 7.5-10H12Z'/%3E%3C/svg%3E"); }
+[data-app-icon="star"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 4 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8Z'/%3E%3C/svg%3E"); }
+[data-app-icon="gear"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1A2 2 0 1 1 4.2 17l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7A2 2 0 1 1 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 1 1 19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.1a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1Z'/%3E%3C/svg%3E"); }
+[data-app-icon="abacus"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 4v16M19.5 4v16M4.5 8h15M4.5 16h15M8.5 6v4M11 6v4M15.5 6v4M8.5 14v4M13 14v4M15.5 14v4'/%3E%3C/svg%3E"); }
+[data-app-icon="dice"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14v14H5ZM9 9v.01M15 9v.01M12 12v.01M9 15v.01M15 15v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="plus"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+[data-app-icon="minus"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E"); }
+[data-app-icon="times"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7l10 10M17 7 7 17'/%3E%3C/svg%3E"); }
+[data-app-icon="divide"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 6.5v.01M12 17.5v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="ruler"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16 16 4l4 4L8 20ZM8 12l2 2M11 9l2 2M14 6l2 2'/%3E%3C/svg%3E"); }
+[data-app-icon="save"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h11l3 3v11H5ZM8.5 5v4.5h6V5M8.5 19v-5.5h7V19'/%3E%3C/svg%3E"); }
+[data-app-icon="stop"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10H7Z'/%3E%3C/svg%3E"); }
+[data-app-icon="play"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5.5v13l10.5-6.5Z'/%3E%3C/svg%3E"); }
+[data-app-icon="warning"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4.5 3.5 19h17ZM12 10v4.5M12 17v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="mountain"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 19 9.5 7l4 7 2-3L21 19ZM8 10l1.5 1.5L11 10'/%3E%3C/svg%3E"); }
+[data-app-icon="tent"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5 3.5 19h17ZM12 5v14M12 12l-3 7M12 12l3 7M10 3l2 2 2-2'/%3E%3C/svg%3E"); }
+[data-app-icon="sparkle"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4c.8 4.5 2.5 6.2 7 7-4.5.8-6.2 2.5-7 7-.8-4.5-2.5-6.2-7-7 4.5-.8 6.2-2.5 7-7ZM18.5 16v4M16.5 18h4'/%3E%3C/svg%3E"); }
+[data-app-icon="flame"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5c.5 3 5.5 5 5.5 10a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.3 1.5 1 2 1.7 2.3C10 8.5 10.5 5.5 12 3.5Z'/%3E%3C/svg%3E"); }
+[data-app-icon="medal"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM9.5 10 6.5 3.5M14.5 10l3-6.5M12 13v4'/%3E%3C/svg%3E"); }
+[data-app-icon="gem"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 5h10l3.5 5L12 20 3.5 10ZM3.5 10h17M9 10l3 10 3-10M9 10l1.5-5M15 10l-1.5-5'/%3E%3C/svg%3E"); }
+[data-app-icon="sun"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4'/%3E%3C/svg%3E"); }
+[data-app-icon="enter"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 4.5h9v15h-9M4 12h10M10.5 8l4 4-4 4'/%3E%3C/svg%3E"); }
+[data-app-icon="thumb"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10.5h3.5v9H4.5ZM8 11l3.5-7c1.5 0 2.3 1 2 2.5L13 10h5a1.8 1.8 0 0 1 1.7 2.2l-1.3 6A1.8 1.8 0 0 1 16.7 19.5H8'/%3E%3C/svg%3E"); }
+[data-app-icon="camera"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z'/%3E%3C/svg%3E"); }
+[data-app-icon="chat"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L7 19.8V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 9h8M8 12h5'/%3E%3C/svg%3E"); }
+[data-app-icon="send"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12 20 4.5 14.5 20l-3-6.5ZM11.5 13.5 20 4.5'/%3E%3C/svg%3E"); }
+[data-app-icon="copy"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 8.5h11v11h-11ZM5 15.5h-.5v-11h11V5'/%3E%3C/svg%3E"); }
+[data-app-icon="letter"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16v11.5H4ZM4 7l8 6 8-6'/%3E%3C/svg%3E"); }
+[data-app-icon="train"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16.5V8h5v3h6V8.5h3.5l1.5 8ZM5 5.5h3M7.5 19.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16 19.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM12 11V7'/%3E%3C/svg%3E"); }
+[data-app-icon="magic"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 19 9-9M12.5 8.5l3 3M16 3.5v3M14.5 5h3M20 9.5v3M18.5 11h3M8 4.5v2M7 5.5h2'/%3E%3C/svg%3E"); }
+[data-app-icon="number"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l2-1.5V16M11.5 9a1.7 1.7 0 1 1 3 1.3L11.5 16h3.5M18 8h2.5l-1.5 3c1 0 1.7.8 1.7 2.2 0 1.6-1 2.8-2.7 2.8'/%3E%3C/svg%3E"); }
+[data-app-icon="coin"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM14.5 9.5c-.6-1-4.5-1.5-4.5.8 0 2 4.7 1 4.7 3.3 0 2.2-4.2 2-4.9.8M12 7v10'/%3E%3C/svg%3E"); }
+[data-app-icon="next"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.500 6l6 6-6 6'/%3E%3C/svg%3E"); }
+[data-app-icon="more"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12h.01M12 12h.01M18 12h.01'/%3E%3C/svg%3E"); }
+[data-app-icon="grid"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h5.500v5.500H5ZM13.500 5H19v5.500h-5.500ZM5 13.500h5.500V19H5ZM13.500 13.500H19V19h-5.500Z'/%3E%3C/svg%3E"); }
+[data-app-icon="search"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.300 15.300 20 20'/%3E%3C/svg%3E"); }
+[data-app-icon="logout"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4.500H6A1.500 1.500 0 0 0 4.500 6v12A1.500 1.500 0 0 0 6 19.500h4M10 12h10M16 8l4 4-4 4'/%3E%3C/svg%3E"); }
+[data-app-icon="globe"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17'/%3E%3C/svg%3E"); }
+[data-app-icon="shield"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.500 5 6v5.500c0 4.300 2.900 7.300 7 9 4.100-1.700 7-4.700 7-9V6ZM9 12l2.200 2.200L15.200 10'/%3E%3C/svg%3E"); }
+[data-app-icon="info"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM12 11v5M12 8v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="help"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM9.700 9.500a2.400 2.400 0 1 1 3.300 2.200c-.7.4-1 .8-1 1.600M12 16.300v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="key"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 15.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 11.500h8.500v3M17 11.500v2.500'/%3E%3C/svg%3E"); }
+[data-app-icon="eye"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12c2.300-4 5.300-6 9-6s6.700 2 9 6c-2.300 4-5.300 6-9 6s-6.700-2-9-6ZM12 14.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600Z'/%3E%3C/svg%3E"); }
+[data-app-icon="hide"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4l16 16M9.500 6.400A9 9 0 0 1 12 6c3.700 0 6.700 2 9 6a15 15 0 0 1-2.500 3.200M6.300 7.700A14 14 0 0 0 3 12c2.300 4 5.300 6 9 6a9.500 9.500 0 0 0 4.200-1M10 10.200a2.800 2.800 0 0 0 3.900 3.900'/%3E%3C/svg%3E"); }
+[data-app-icon="calendar"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6h14v13.500H5ZM5 10.500h14M8.500 3.800V8M15.500 3.800V8'/%3E%3C/svg%3E"); }
+[data-app-icon="board"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H4ZM12 16v3.500M8.500 20h7'/%3E%3C/svg%3E"); }
+[data-app-icon="school"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V9.500L12 4.500l8 5V20ZM9.700 20v-5h4.600v5M12 9.500v.01'/%3E%3C/svg%3E"); }
+[data-app-icon="bars"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7h14M5 12h14M5 17h9'/%3E%3C/svg%3E"); }
+[data-app-icon="up"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 16V8.500M8.500 11.500 12 8l3.500 3.500'/%3E%3C/svg%3E"); }
+buio-sound[compact] { --app-sound-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10v4h3l4.5 4V6L7.5 10ZM15 9.5c1.3 1.5 1.3 3.5 0 5M17.5 7.5c2.5 2.7 2.5 6.3 0 9'/%3E%3C/svg%3E"); --app-sound-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10v4h3l4.5 4V6L7.5 10ZM15.5 9.8l4.5 4.5m0-4.5-4.5 4.5'/%3E%3C/svg%3E"); }
+buio-music { --app-music: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z'/%3E%3C/svg%3E"); }
+[data-app-icon="music"] { --app-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z'/%3E%3C/svg%3E"); }
+
+/* ---- windows where there is room (iPad): in the middle, or at the button that opened them ---- */
+html[data-app-wide] dialog.app-sheet.app-sheet.app-sheet { inset: 0; width: min(560px, calc(100vw - 48px)); height: fit-content; max-height: min(82dvh, 760px) !important; margin: auto; border-radius: 22px; box-shadow: 0 18px 60px #33291f40; animation: app-window-in .2s cubic-bezier(.2, .8, .3, 1); }
+html[data-app-wide] dialog.app-sheet.is-closing.is-closing { transform: scale(.98) !important; opacity: 0; transition: transform .14s, opacity .14s; }
+@keyframes app-window-in { from { transform: scale(.95); opacity: 0; } }
+html[data-app-wide] .app-sheet-grip { display: none; }
+html[data-app-wide] .app-sheet-head { padding: 12px 10px 6px 24px; }
+html[data-app-wide] .app-sheet-body { padding: 0 16px 20px; }
+html[data-app-wide] dialog.app-sheet.app-sheet.app-sheet.is-ask { width: min(400px, calc(100vw - 48px)); }
+html[data-app-wide] dialog.app-sheet.is-ask .app-sheet-close { display: none; }
+html[data-app-wide] dialog.app-sheet.is-ask .app-sheet-head { justify-content: center; padding: 22px 24px 4px; text-align: center; }
+html[data-app-wide] dialog.app-sheet.is-ask .app-ask-text { text-align: center; }
+html[data-app-wide] dialog.app-sheet.is-ask .app-ask { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); direction: rtl; }
+html[data-app-wide] dialog.app-sheet.is-ask .app-ask > * { direction: ltr; }
+html[data-app-wide] dialog.app-sheet.app-sheet.app-sheet.is-popover { inset: auto; width: var(--pop-width); max-height: none !important; margin: 0; border: 1px solid var(--app-line); border-radius: 18px; box-shadow: 0 10px 40px #33291f38; animation-name: app-pop-in; }
+@keyframes app-pop-in { from { transform: scale(.9); opacity: 0; } }
+html[data-app-wide] dialog.app-sheet.is-popover::backdrop { background: #33291f14; }
+html[data-app-wide] dialog.app-sheet.is-popover .app-sheet-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+html[data-app-wide] dialog.app-sheet.is-popover .app-sheet-body { padding: 8px; }
+html[data-app-wide] .app-sheet .app-option:focus-visible { outline: 3px solid #0b727680; outline-offset: -3px; }
+html[data-app-wide][data-app-touch] .app-sheet .app-option:focus-visible { outline: none; }
+html[data-app-phone][data-app-wide] dialog[open]:not(.app-sheet):modal { inset: 0 !important; width: min(680px, calc(100vw - 48px)) !important; height: fit-content; max-height: min(86dvh, 860px) !important; margin: auto !important; border-radius: 22px; animation-name: app-window-in; }

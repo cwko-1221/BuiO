@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';
+import sharp from 'sharp';
+import { MAP_ZONES } from '../pokemon-rpg-app/src/data/world.mjs';
+const bounds={minX:-14,maxX:30,minZ:-3,maxZ:27},width=1600,height=900;
+const project=p=>[(p.x-bounds.minX)/(bounds.maxX-bounds.minX)*width,(p.z-bounds.minZ)/(bounds.maxZ-bounds.minZ)*height];
+const region=MAP_ZONES.coast.terrainRegions.find(r=>r.id==='tidal-bay');
+const points=region.outline.map(p=>project(p).join(',')).join(' ');
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#d8cbaa"/><polygon points="${points}" fill="#329da9"/></svg>`;
+const base='pokemon-rpg-app/art-sources/overhaul/coast-floor-guide-v1';
+await fs.writeFile(`${base}.svg`,svg);await sharp(Buffer.from(svg)).png().toFile(`${base}.png`);
+await fs.writeFile(`${base}.json`,JSON.stringify({kind:'ground-only-layout-guide',bounds,width,height,landColor:'#d8cbaa',waterColor:'#329da9'},null,2));
+console.log(`${base}.png — layout reference only`);
