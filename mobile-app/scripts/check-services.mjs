@@ -13,7 +13,7 @@ try {
 }
 async function check(address, api = false) {
   try {
-    const r = await fetch(address, { redirect:'manual', signal:AbortSignal.timeout(12000) });
+    const r = await fetch(address, { headers:{Origin:new URL(address).origin}, redirect:'manual', signal:AbortSignal.timeout(12000) });
     const type = r.headers.get('content-type') || '';
     const good = api
       ? r.status === 401 && type.includes('application/json') && (await r.json()).success === false
@@ -24,7 +24,25 @@ async function check(address, api = false) {
 }
 const jobs = [publicPages(backendUrl).then(messages => faults.push(...messages))];
 for (const origin of new Set([backendUrl,backupUrl,reviewUrl].filter(Boolean))) {
-  jobs.push(check(origin + '/'), check(origin + '/api/offline-practice',true));
+  jobs.push((async () => {
+    if (origin === reviewUrl) {
+      // Match the iOS demo launch budget without relaxing the warm-page limits.
+      const started = Date.now();
+      let ready = false, reason = 'not ready';
+      while (Date.now() - started < 95000) {
+        const remaining = Math.max(1, 95000 - (Date.now() - started));
+        try {
+          const r = await fetch(origin + '/health/live', { redirect:'manual', signal:AbortSignal.timeout(Math.min(10000,remaining)) });
+          if (r.status === 200 && (await r.json()).status === 'ok') { ready = true; break; }
+          reason = 'HTTP ' + r.status;
+        } catch (error) { reason = error.cause?.code || error.message; }
+        await new Promise(resolve => setTimeout(resolve, Math.min(3000, Math.max(0,95000 - (Date.now() - started)))));
+      }
+      console.log('Demo readiness (ms)',Date.now() - started);
+      if (!ready) { faults.push(origin + ' not ready within 95 seconds: ' + reason); return; }
+    }
+    await Promise.all([check(origin + '/'), check(origin + '/api/offline-practice',true)]);
+  })());
 }
 await Promise.all(jobs);
 for (const issue of faults.sort()) console.error('CHECK',issue);

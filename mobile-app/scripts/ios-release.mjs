@@ -57,7 +57,7 @@ try {
   if (upload) run('Send it to App Store Connect', 'xcrun', ['altool', '--upload-package', ipa, '--platform', 'ios', '--apple-id', appleId,
     '--bundle-id', settings.appId, '--bundle-version', buildNumber, '--bundle-short-version-string', settings.version, ...account]);
   const words = upload ? `Sent ${facts.version} (${facts.build}). Apple now processes it; it then appears under TestFlight.`
-    : `Checked ${facts.version} (${facts.build}). Nothing was sent.`;
+    : `Checked ${facts.version} (${facts.build}). Apple validation completed. No TestFlight upload was requested.`;
   console.log('\n' + words);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, words + '\n');
 } finally { rmSync(temporary, { recursive: true, force: true }); }

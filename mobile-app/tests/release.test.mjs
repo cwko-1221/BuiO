@@ -38,6 +38,10 @@ test('the workflows: by hand only, protected, pinned, read-only, and the same in
   for (const source of [release, pilot]) for (const [, action] of source.matchAll(/uses: (\S+)/g)) assert.match(action, /@[0-9a-f]{40}$/);
   const withSecrets = job.steps.filter(step => JSON.stringify(step).includes('secrets.')); assert.equal(withSecrets.length, 1, 'one step sees the key');
   assert.doesNotMatch(withSecrets[0].run, /\$\{\{/); assert.doesNotMatch(release, /upload-artifact/, 'the signed app is not left on a public page');
+  assert.match(flow.on.workflow_dispatch.inputs.action.description, /Apple signing and online validation/);
+  assert.equal(flow.on.workflow_dispatch.inputs.action.default, 'check');
+  const gate = job.steps.findIndex(step => step.run === 'npm run check:services');
+  assert.ok(gate >= 0 && gate < job.steps.indexOf(withSecrets[0]));
   assert.equal(job.steps[0].with['persist-credentials'], false);
   const folders = job.steps[0].with['sparse-checkout'].trim().split(/\s+/);
   const consent = await read('tests/consent.test.mjs');

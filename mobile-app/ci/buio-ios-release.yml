@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: check = nothing is sent; upload = send to TestFlight
+        description: check = Apple signing and online validation; upload = also send to TestFlight
         type: choice
         options: [check, upload]
         default: check
@@ -53,7 +53,9 @@ jobs:
           npm run prepare:app
           npx cap sync ios
           npm test
-      - name: Build, sign, check and send
+      - name: Verify school and demo endpoints before signing
+        run: npm run check:services
+      - name: Apple signing and validation, optional TestFlight upload
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
