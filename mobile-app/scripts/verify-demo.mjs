@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const site = 'https://buio-review.onrender.com';
 const password = readFileSync(0,'utf8').trim();
 assert.ok(password.length >= 10, 'Supply demo password via stdin');
-const get = (path, options = {}) => fetch(site + path, {...options, redirect:'error',signal:AbortSignal.timeout(90000)});
+const get = (path, options = {}) => fetch(site + path, {...options, headers:{origin:site,...options.headers}, redirect:'error',signal:AbortSignal.timeout(90000)});
 assert.equal((await get('/')).status,200);
 assert.equal((await get('/api/offline-practice')).status,401);
 for (const [studentId,role] of [['REVIEW-TEACHER','teacher'],['REVIEW-PUPIL','student']]) {

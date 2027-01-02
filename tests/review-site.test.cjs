@@ -38,9 +38,9 @@ test('the review site has its own invented data, and the school leads the review
   const boot = env => spawnSync(process.execPath, ['-e', "require('./config')"], { cwd: root, windowsHide: true, encoding: 'utf8', env: { ...process.env, ...none, SESSION_SECRET: 'x', NODE_ENV: 'production', REVIEW_SITE: '', ...env } }).status;
   assert.equal(boot({}), 1); assert.equal(boot({ ...review }), 0); assert.equal(boot({ ...review, SUPABASE_DB_URL: 'postgres://x' }), 1); assert.equal(boot({ REVIEW_SITE: '1' }), 1);
 
-  const site = await start(t, { ...review, NODE_ENV: 'production', SESSION_SECRET: 'test-only'});
+  const site = await start(t, { ...review, CORS_ORIGINS: 'https://buio-review.onrender.com', NODE_ENV: 'production', SESSION_SECRET: 'test-only'});
   for (const [who, role] of [['review-teacher', 'teacher'], ['REVIEW-PUPIL', 'student']]) {
-    const answer = await login(site, who, word), body = await answer.json(); assert.equal(answer.status, 200, who); assert.equal(body.student.role, role);
+    const answer = await login(site, who, word, { Origin: "https://buio-review.onrender.com" }), body = await answer.json(); assert.equal(answer.status, 200, who); assert.equal(body.student.role, role);
     const cookie = answer.headers.getSetCookie().map(part => part.split(';')[0]).join('; '); assert.match(cookie, /session=/);
     const read = async address => { const got = await fetch(site + address, { headers: { cookie, 'User-Agent': 'x BuiOApp/1.0.0' } }); assert.equal(got.status, 200, address); return got.json(); };
     const videos = await read('/api/science-inquiry/videos'); assert.equal(videos.items.filter(row => row.status === 'published').length, 1);

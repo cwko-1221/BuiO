@@ -5,7 +5,7 @@ services:
     runtime: node
     region: singapore
     plan: free
-    branch: main
+    branch: apple-review
     autoDeployTrigger: "off"
     buildCommand: npm install
     startCommand: node scripts/make-review-data.cjs && node server.js
@@ -15,6 +15,11 @@ services:
         value: production
       - key: REVIEW_SITE
         value: "1"
+      - key: SITE_DOMAIN
+        value: localhost.invalid
+      - key: CORS_ORIGINS
+        # Set to the exact HTTPS origin of this demonstration service.
+        value: https://buio-review.onrender.com
       - key: REVIEW_ACCOUNTS
         sync: false
       - key: REVIEW_PASSWORD
